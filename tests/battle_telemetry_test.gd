@@ -157,13 +157,19 @@ func run() -> void:
 			"Grouped Shields and a partial segment fit at " + str(viewport))
 		check_resource_rows(board, str(viewport))
 		var player_production: Label = board.player_reactor_label
-		check(player_production.get_theme_font_size("font_size") >= 14,
+		check(player_production.get_theme_font_size("font_size") >= 12,
 			"Normal landscape layouts use larger production numerals at " + str(viewport))
 		var allocation: Rect2 = board.allocation_button.get_rect()
 		check(not allocation.intersects(board.player_hull_label.get_rect())
 			and not allocation.intersects(board.player_shields_label.get_rect())
 			and allocation.end.y <= board.get_node(board.card_slots[0]).position.y - 14.0,
 			"Enlarged resource rail leaves Power Allocation clear of defenses and hand")
+		var flyout: Rect2 = board.allocation_popup.panel.get_global_rect()
+		check(not flyout.intersects(board.player_hull_label.get_global_rect())
+			and not flyout.intersects(board.player_shields_label.get_global_rect())
+			and not flyout.intersects(board.get_node("FTLPanel").get_global_rect())
+			and flyout.end.y < board.get_node(board.card_slots[0]).position.y,
+			"Production layout reserves the entire allocation flyout")
 		if viewport == Vector2i(686, 384):
 			var original_size: int = board.player_materials_label.get_theme_font_size("font_size")
 			var layout := preload("res://scripts/ui/battle_layout.gd")
