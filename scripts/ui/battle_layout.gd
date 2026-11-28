@@ -12,9 +12,10 @@ const PRODUCTION_VERTICAL_PAD := 1.0
 static func safe_insets(view: Control) -> Vector4:
 	if not OS.has_feature("android") and not OS.has_feature("ios"):
 		return Vector4.ZERO
-	return scaled_insets(
+	var inset := scaled_insets(
 		DisplayServer.get_display_safe_area(), DisplayServer.window_get_size(), view.size
 	)
+	return symmetric_horizontal_insets(inset) if OS.has_feature("android") else inset
 
 
 static func scaled_insets(safe: Rect2i, window: Vector2i, logical: Vector2) -> Vector4:
@@ -29,9 +30,15 @@ static func scaled_insets(safe: Rect2i, window: Vector2i, logical: Vector2) -> V
 	)
 
 
-static func safe_bounds(view_size: Vector2, inset: Vector4) -> Rect2:
+## Mirror the larger cutout inset on both sides, regardless of landscape orientation.
+static func symmetric_horizontal_insets(inset: Vector4) -> Vector4:
 	var side := maxf(inset.x, inset.z)
-	return Rect2(side, inset.y, view_size.x - side * 2, view_size.y - inset.y - inset.w)
+	return Vector4(side, inset.y, side, inset.w)
+
+
+static func safe_bounds(view_size: Vector2, inset: Vector4) -> Rect2:
+	var mirrored := symmetric_horizontal_insets(inset)
+	return Rect2(mirrored.x, mirrored.y, view_size.x - mirrored.x * 2, view_size.y - mirrored.y - mirrored.w)
 
 
 static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) -> void:
