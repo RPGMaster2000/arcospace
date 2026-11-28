@@ -12,7 +12,7 @@ var strip: Control
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 5)
+	add_theme_constant_override("separation", 6)
 	readout = RichTextLabel.new()
 	readout.bbcode_enabled = true
 	readout.fit_content = true

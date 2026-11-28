@@ -28,6 +28,12 @@ func capture(label: String) -> void:
 	if frame.get_width() > 1150:
 		frame.resize(1150, roundi(frame.get_height() * 1150.0 / frame.get_width()), Image.INTERPOLATE_LANCZOS)
 	frame.save_webp(directory.path_join(label + ".webp"), false, 0.81)
+func check_padding(frame: Control, controls: Array, horizontal: float, vertical: float, label: String) -> void:
+	var area := frame.get_global_rect()
+	var interior := Rect2(area.position + Vector2(horizontal, vertical), area.size - Vector2(horizontal, vertical) * 2.0).grow(1.0)
+	for control in controls:
+		check(interior.encloses(control.get_global_rect()), label + " padded " + str(control.name))
+
 func layout_checks(label: String) -> void:
 	var modal = host.card_management
 	for dimensions in LANDSCAPE:
@@ -36,6 +42,7 @@ func layout_checks(label: String) -> void:
 		var bounds: Rect2 = root.get_visible_rect()
 		print("Card layout %s %s: logical=%s gallery=%s details=%s footer=%s columns=%d" % [label, dimensions, bounds.size, modal.gallery.size, modal.details_scroll.get_parent().get_parent().size, modal.footer.get_global_rect(), modal.gallery.grid.columns])
 		check(bounds.encloses(modal.footer.get_global_rect()), label + " fixed footer " + str(dimensions))
+		check_padding(modal.frame, [modal.heading, modal.save_quit_button, modal.gallery, modal.details_panel, modal.footer], 16, 12, label)
 		check(bounds.encloses(modal.confirm_button.get_global_rect()), label + " confirm reachable")
 		check(modal.gallery.get_global_rect().end.x <= modal.details_scroll.get_global_rect().position.x, label + " columns separated")
 		var gallery_position: int = modal.gallery.scroll.scroll_vertical
@@ -78,6 +85,7 @@ func run() -> void:
 		check(not host.current_deck_viewer.shade.visible, "Covered HUD cannot activate")
 		check(modal.confirm_button.disabled, "Selection required")
 		check(not modal.gallery.filters.visible, "Small offers hide filters")
+		check_padding(modal.frame, [modal.heading, modal.save_quit_button, modal.gallery, modal.footer], 16, 12, "Offer")
 		var selected: Resource = modal.gallery.visible_cards[0]
 		modal.gallery.grid.get_child(0).pressed.emit()
 		check(modal.selected_card == selected and modal.selection.text.contains(selected.card_name), "Selection updates details immediately")
@@ -98,8 +106,13 @@ func run() -> void:
 		check(archive.layer > modal.layer and archive.shade.visible, "Deck archive opens above reward")
 		check(archive.composition.families.reduce(func(total, n): return total + n, 0) == host.state.player_pool().size(),
 			"Composition matches the actual owned deck")
+		await settle()
+		check_padding(archive.frame, [archive.title, archive.return_button, archive.composition, archive.gallery], 18, 16, "Archive")
+		var bar: VScrollBar = archive.gallery.scroll.get_v_scroll_bar()
+		if bar.visible:
+			check(archive.gallery.grid.get_global_rect().end.x <= bar.get_global_rect().position.x - 8.0,
+				"Archive cards clear the scrollbar gutter")
 		if dimensions.x == 1280:
-			await settle()
 			await capture("archive")
 		modal.confirm_button.pressed.emit()
 		check(Save.encode(host.state) == checkpoint, "Covered reward cannot commit and opening archive consumes no RNG")
@@ -259,6 +272,7 @@ func run() -> void:
 	await settle()
 	check(modal.margin.get_global_rect().encloses(modal.footer.get_global_rect()) and modal.footer.get_global_rect().position.x >= 54,
 		"Asymmetric safe margins keep the purchase action reachable")
+	check_padding(modal.frame, [modal.heading, modal.gallery, modal.footer], 16, 12, "Asymmetric safe area")
 	await capture("compact-insets")
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
 	var previous: int = preferences.ui_motion()

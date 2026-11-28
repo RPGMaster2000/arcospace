@@ -18,6 +18,7 @@ const Scroll = preload("res://scripts/ui/encounter_scroll.gd")
 const FADE_TIME = 0.22
 var shade: ColorRect
 var margin: MarginContainer
+var frame: PanelContainer
 var heading: Label
 var instruction: Label
 var gallery: VBoxContainer
@@ -57,11 +58,12 @@ func _ready() -> void:
 	margin = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(margin)
-	Holo.plate(margin, Holo.frame("dialog"))
+	frame = Safe.framed_content(margin, 16, 12)
 	var column = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
-	margin.add_child(column)
+	column.add_theme_constant_override("separation", 12)
+	frame.add_child(column)
 	var header = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
 	column.add_child(header)
 	heading = _label("", 27)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL

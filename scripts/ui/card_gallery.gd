@@ -27,7 +27,7 @@ var count: Label
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 14)
 	filters = HFlowContainer.new()
 	filters.add_theme_constant_override("h_separation", 8)
 	add_child(filters)
@@ -61,6 +61,8 @@ func _ready() -> void:
 	filters.add_child(count)
 	scroll = Scroll.new()
 	scroll.explicit_touch_drag = true
+	# Keep the scrollbar out of the card edges and selection accents.
+	scroll.add_theme_constant_override("h_separation", 10)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(scroll)
 	grid = GridContainer.new()
@@ -190,7 +192,9 @@ func rebuild() -> void:
 func _fit() -> void:
 	if not is_instance_valid(grid):
 		return
-	var width := maxf(1.0, scroll.size.x - 16)
+	# Reserve the scrollbar gutter even when filtering makes it temporarily unnecessary.
+	var gutter: float = scroll.get_v_scroll_bar().get_combined_minimum_size().x + scroll.get_theme_constant("h_separation")
+	var width := maxf(1.0, scroll.size.x - maxf(16.0, gutter))
 	var gap := float(grid.get_theme_constant("h_separation"))
 	var columns := maxi(1, floori((width + gap) / (190.0 + gap)))
 	if offer_layout:
