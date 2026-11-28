@@ -357,11 +357,7 @@ func layout() -> void:
 	if not active: return
 	var inset := Vector4(12,12,12,12)
 	if OS.has_feature("android"):
-		var safe: Rect2i = DisplayServer.get_display_safe_area()
-		var window: Vector2i = DisplayServer.window_get_size()
-		if window.x>0 and window.y>0 and safe.size.x>0:
-			var ratio := size/Vector2(window)
-			inset += Vector4(safe.position.x*ratio.x,safe.position.y*ratio.y,(window.x-safe.end.x)*ratio.x,(window.y-safe.end.y)*ratio.y)
+		inset += preload("res://scripts/ui/battle_layout.gd").safe_insets(self)
 	# Keep longer generated names readable inside the existing screen space.
 	var title_width: float = title.get_theme_font("font").get_string_size(title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,96).x
 	var title_size := mini(96, int(96 * size.x * 0.9 / maxf(1, title_width)))
