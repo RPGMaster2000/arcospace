@@ -19,6 +19,7 @@ var return_button: Button
 var previous_focus: Control
 var composition: VBoxContainer
 var margin: MarginContainer
+var frame: PanelContainer
 
 
 func _ready() -> void:
@@ -32,11 +33,12 @@ func _ready() -> void:
 	shade.add_child(margin)
 	shade.resized.connect(func(): Safe.fit(margin, 20))
 	Safe.fit(margin, 20)
-	Holo.plate(margin, Holo.frame("dialog"))
+	frame = Safe.framed_content(margin, 18, 16)
 	var column = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	margin.add_child(column)
+	column.add_theme_constant_override("separation", 14)
+	frame.add_child(column)
 	var header = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 16)
 	column.add_child(header)
 	title = Label.new()
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
