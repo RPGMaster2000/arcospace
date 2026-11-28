@@ -9,6 +9,7 @@ const NAMES = ["Balanced", "Offense", "Defense", "Systems"]
 const HINTS = ["Normal draw weights", "Attacks draw at %s× weight",
 	"Protection draws at %s× weight", "Resource cards draw at %s× weight"]
 const TARGET := 48.0
+const DETAIL_WIDTH := 218.0
 
 var shade: Control
 var panel: Control
@@ -97,6 +98,11 @@ func set_mode(mode: String) -> void:
 	for index in choices.size(): _paint(index)
 
 
+## Include the optional hold-description panel in the reserved horizontal lane.
+func expanded_width() -> float:
+	return (TARGET + Holo.DEFAULT.related_gap) * MODES.size() - Holo.DEFAULT.related_gap + Holo.DEFAULT.spacing + DETAIL_WIDTH
+
+
 func fit() -> void:
 	_step = TARGET + Holo.DEFAULT.related_gap
 	var launcher := _anchor.get_global_rect()
@@ -105,7 +111,7 @@ func fit() -> void:
 	for index in choices.size():
 		choices[index].position = Vector2(index * _step, 0)
 	detail.position = Vector2(panel.size.x + Holo.DEFAULT.spacing, 0)
-	detail.size = Vector2(218, TARGET)
+	detail.size = Vector2(DETAIL_WIDTH, TARGET)
 
 
 func toggle(mode: String, multiplier: float) -> void:
