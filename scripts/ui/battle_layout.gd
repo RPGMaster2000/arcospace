@@ -60,25 +60,27 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 	var status_height := 45.0
 	var status_y := hand.position.y - 14.0 - status_height
 	var allocation_y := status_y - BUTTON_SIZE.y - tokens.related_gap
-	var y := bounds.position.y + 82.0
+	var y := bounds.position.y + 76.0
 	var rail := 100.0 if bounds.size.x >= 880 else 82.0
-	# Defense telemetry occupies the inner lanes. A rail that clears it can
-	# use part of that vertical band without moving the hand or ship readouts.
+	# Defense telemetry occupies the inner lanes. Reserve the complete open
+	# allocation flyout (including its hold tooltip), not just its launcher.
 	var card_width := hand.size.x * hand.scale.x
 	var group_width := minf(258.0, card_width * 1.30)
 	var min_flank := (group_width + card_width) * 0.5 + gap * 2
 	var max_flank := midpoint - left - group_width * 0.5
 	var flank := clampf(view._defense_flank_offset(), min_flank, maxf(min_flank, max_flank))
 	var defense_left := midpoint - flank - group_width * 0.5
-	if left + rail + gap <= defense_left:
+	var flyout_end: float = left + rail + tokens.related_gap + view.allocation_popup.expanded_width()
+	if flyout_end + gap <= defense_left:
 		allocation_y += SIDE_RAIL_EXTRA_HEIGHT
 	var row_budget := (allocation_y - y - gap * 2 - tokens.related_gap) / 3.0
 	_set_production_font(view, 14 if rail >= 100.0 else 12)
 	var rows := _measure_resource_rows(view)
 	var min_height := rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
 	# Preserve a vertical rail on tighter screens whenever it still fits.
-	if row_budget < min_height:
-		_set_production_font(view, 12)
+	for fallback in [13, 12]:
+		if row_budget >= min_height: break
+		_set_production_font(view, mini(fallback, 14 if rail >= 100.0 else 12))
 		rows = _measure_resource_rows(view)
 		min_height = rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
 	var horizontal := row_budget < min_height
