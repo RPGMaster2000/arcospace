@@ -156,6 +156,14 @@ func run() -> void:
 		check(compact_strip.width <= player_stack.size.x and compact_strip.multiplier == "×40",
 			"Grouped Shields and a partial segment fit at " + str(viewport))
 		check_resource_rows(board, str(viewport))
+		var player_production: Label = board.player_reactor_label
+		check(player_production.get_theme_font_size("font_size") >= 14,
+			"Normal landscape layouts use larger production numerals at " + str(viewport))
+		var allocation: Rect2 = board.allocation_button.get_rect()
+		check(not allocation.intersects(board.player_hull_label.get_rect())
+			and not allocation.intersects(board.player_shields_label.get_rect())
+			and allocation.end.y <= board.get_node(board.card_slots[0]).position.y - 14.0,
+			"Enlarged resource rail leaves Power Allocation clear of defenses and hand")
 		if viewport == Vector2i(686, 384):
 			var original_size: int = board.player_materials_label.get_theme_font_size("font_size")
 			var layout := preload("res://scripts/ui/battle_layout.gd")
@@ -193,6 +201,10 @@ func check_resource_rows(board: Control, context: String) -> void:
 				and reserve.size.y >= reserve.get_line_height()
 				and badge_text.size.y >= badge_text.get_line_height(),
 				"Every resource row fits its font metrics on %s at %s" % [tile.name, context])
+			check(badge_text.get_theme_font_size("font_size") == board.player_reactor_label.get_theme_font_size("font_size"),
+				"Both sides share production type size at " + context)
+			check(badge_text.size.y + 4.0 <= badge.size.y + 0.01,
+				"Production has extra vertical breathing room at " + context)
 			var backdrop: Control = badge.get_child(0, true)
 			check(badge.get_global_rect().encloses(backdrop.get_global_rect()),
 				"The badge backdrop stays inside the badge at " + context)
