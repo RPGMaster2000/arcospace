@@ -268,11 +268,15 @@ func run() -> void:
 	await capture("outpost")
 	root.size = Vector2i(686, 384)
 	await settle()
-	preload("res://scripts/ui/card_screen_margins.gd").apply(modal.margin, 20, Vector4(34, 10, 8, 18))
+	var mirrored := preload("res://scripts/ui/battle_layout.gd").symmetric_horizontal_insets(Vector4(34, 10, 8, 18))
+	preload("res://scripts/ui/card_screen_margins.gd").apply(modal.margin, 20, mirrored)
 	await settle()
 	check(modal.margin.get_global_rect().encloses(modal.footer.get_global_rect()) and modal.footer.get_global_rect().position.x >= 54,
 		"Asymmetric safe margins keep the purchase action reachable")
-	check_padding(modal.frame, [modal.heading, modal.gallery, modal.footer], 16, 12, "Asymmetric safe area")
+	check_padding(modal.frame, [modal.heading, modal.gallery, modal.footer], 16, 12, "Mirrored safe area")
+	check(is_equal_approx(modal.frame.get_global_rect().position.x, 54.0)
+		and is_equal_approx(modal.shade.get_global_rect().end.x - modal.frame.get_global_rect().end.x, 54.0),
+		"Android card screens have equal margins on both sides")
 	await capture("compact-insets")
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
 	var previous: int = preferences.ui_motion()
