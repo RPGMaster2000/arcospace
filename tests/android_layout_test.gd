@@ -48,6 +48,16 @@ func mouse(position: Vector2, pressed: bool, button: int = MOUSE_BUTTON_LEFT) ->
 	root.push_input(event, true)
 
 func run() -> void:
+	var layout = preload("res://scripts/ui/battle_layout.gd")
+	for raw in [Vector4(60, 10, 0, 18), Vector4(0, 10, 60, 18), Vector4(12, 10, 60, 18)]:
+		check(layout.symmetric_horizontal_insets(raw) == Vector4(60, 10, 60, 18),
+			"Android mirrors the larger horizontal inset without changing vertical insets")
+	check(layout.symmetric_horizontal_insets(Vector4.ZERO) == Vector4.ZERO, "No cutout adds no margin")
+	if not OS.has_feature("android") and not OS.has_feature("ios"):
+		var probe := Control.new()
+		probe.size = Vector2(1280, 720)
+		check(layout.safe_insets(probe) == Vector4.ZERO, "Desktop retains normal margins")
+		probe.free()
 	host = Host.instantiate()
 	host.persistence_enabled = false
 	host.use_star_map = false # Keep coverage of the preserved grid presentation.
