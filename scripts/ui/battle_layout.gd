@@ -6,7 +6,9 @@ const PRODUCTION = ["synthesizer", "reactor", "quarters"]
 const BUTTON_SIZE = Vector2(48, 48)
 const RESOURCE_VERTICAL_PAD := 2.0
 const RESOURCE_ROW_GAP := 1.0
-const PRODUCTION_VERTICAL_PAD := 1.0
+const PRODUCTION_VERTICAL_PAD := 2.0
+const RESOURCE_TARGET_HEIGHT := 80.0
+const SIDE_RAIL_EXTRA_HEIGHT := 32.0
 
 
 static func safe_insets(view: Control) -> Vector4:
@@ -58,14 +60,36 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 	var status_height := 45.0
 	var status_y := hand.position.y - 14.0 - status_height
 	var allocation_y := status_y - BUTTON_SIZE.y - tokens.related_gap
-	var y := bounds.position.y + 82.0
+	var y := bounds.position.y + 76.0
 	var rail := 100.0 if bounds.size.x >= 880 else 82.0
+	# Defense telemetry occupies the inner lanes. Reserve the complete open
+	# allocation flyout (including its hold tooltip), not just its launcher.
+	var card_width := hand.size.x * hand.scale.x
+	var group_width := minf(258.0, card_width * 1.30)
+	var min_flank := (group_width + card_width) * 0.5 + gap * 2
+	var max_flank := midpoint - left - group_width * 0.5
+	var flank := clampf(view._defense_flank_offset(), min_flank, maxf(min_flank, max_flank))
+	var defense_left := midpoint - flank - group_width * 0.5
+	var flyout_end: float = left + rail + tokens.related_gap + view.allocation_popup.expanded_width()
+	if flyout_end + gap <= defense_left:
+		allocation_y += SIDE_RAIL_EXTRA_HEIGHT
 	var row_budget := (allocation_y - y - gap * 2 - tokens.related_gap) / 3.0
+	_set_production_font(view, 14 if rail >= 100.0 else 12)
 	var rows := _measure_resource_rows(view)
 	var min_height := rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
+	# Preserve a vertical rail on tighter screens whenever it still fits.
+	for fallback in [13, 12]:
+		if row_budget >= min_height: break
+		_set_production_font(view, mini(fallback, 14 if rail >= 100.0 else 12))
+		rows = _measure_resource_rows(view)
+		min_height = rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
 	var horizontal := row_budget < min_height
-	var height := min_height if horizontal else minf(row_budget, maxf(72.0, min_height))
-	if horizontal: rail = clampf((right - left - gap * 5) / 6.0, 64, 91)
+	if horizontal:
+		rail = clampf((right - left - gap * 5) / 6.0, 64, 91)
+		_set_production_font(view, 12 if rail >= 82.0 else 11)
+		rows = _measure_resource_rows(view)
+		min_height = rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
+	var height := min_height if horizontal else minf(row_budget, maxf(RESOURCE_TARGET_HEIGHT, min_height))
 	for side in ["Player", "Enemy"]:
 		var x := left if side == "Player" else right - rail
 		var direction := 1.0 if side == "Player" else -1.0
@@ -82,11 +106,6 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 	emp.position = Vector2(resources.end.x + tokens.related_gap, resources.position.y)
 	emp.size = Vector2(materials.size.x * 0.24, resources.size.y)
 
-	var card_width := hand.size.x * hand.scale.x
-	var group_width := minf(258.0, card_width * 1.30)
-	var min_flank := (group_width + card_width) * 0.5 + gap * 2
-	var max_flank := midpoint - left - group_width * 0.5
-	var flank := clampf(view._defense_flank_offset(), min_flank, maxf(min_flank, max_flank))
 	var tile_width := (group_width - gap) * 0.5
 	for side in ["Player", "Enemy"]:
 		var player: bool = side == "Player"
@@ -114,6 +133,14 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 		right - rail - gap - view.hud.enemy_panel.HANDLE_WIDTH, allocation.position.y - gap)
 
 
+static func _set_production_font(view: Control, font_size: int) -> void:
+	for side in ["Player", "Enemy"]:
+		for i in PRODUCTION.size():
+			var label: Label = view.get_node("%sResource%d/%s" % [side, i + 1, PRODUCTION[i]])
+			if label.get_theme_font_size("font_size") != font_size:
+				label.add_theme_font_size_override("font_size", font_size)
+
+
 static func _measure_resource_rows(view: Control) -> Vector3:
 	# Share the tallest measured row on either side so the rails mirror even
 	# when shaped text uses a different fallback font.
@@ -137,8 +164,8 @@ static func _fit_resource(tile: Control, index: int, pad: float, rows: Vector3, 
 	var production: Label = tile.get_node(PRODUCTION[index])
 	var family: Label = tile.get_node("FamilyLabel")
 	var badge: Control = tile.get_node("ProductionBadge")
-	# Grow the insets and gaps with spare height. All three rows keep the
-	# same type sizes when the viewport changes.
+	# Grow insets and gaps with spare height; production uses the shared
+	# readable font selected for the available rail width and height.
 	var extra := (tile.size.y - min_height) * 0.25
 	var gap := RESOURCE_ROW_GAP + extra
 	family.position = Vector2(pad, RESOURCE_VERTICAL_PAD + extra)

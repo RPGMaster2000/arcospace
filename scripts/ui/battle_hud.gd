@@ -190,14 +190,16 @@ func _style_telemetry(board_view: Control) -> void:
 			panel.depth_color = background.darkened(0.27)
 			Holo.plate(widget, panel)
 			var production := Holo.frame("status." + PRODUCTION[i], tint)
-			production.bg_color = background.lightened(0.06)
+			production.bg_color = background.lightened(0.10)
 			production.depth_color = background
-			production.border_color = Color(tint, 0.38)
+			production.border_color = Color(tint, 0.62)
 			production.details = 0
 			production.cut = 3
 			production.set_content_margin_all(0)
 			Holo.plate(badge, production)
-			widget.get_node(PRODUCTION[i]).add_theme_font_size_override("font_size", 11)
+			var production_label: Label = widget.get_node(PRODUCTION[i])
+			production_label.add_theme_font_size_override("font_size", 14)
+			production_label.add_theme_color_override("font_color", tint.lightened(0.30))
 			widget.get_node(key).add_theme_font_size_override("font_size", 22)
 			widget.get_node(key).add_theme_color_override("font_color", skin.text)
 			var family := Label.new()
