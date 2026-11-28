@@ -19,9 +19,7 @@ static func framed_content(margin: MarginContainer, horizontal: int, vertical: i
 
 
 static func fit(margin: MarginContainer, padding: int) -> void:
-	var window := DisplayServer.window_get_size()
-	var inset := Layout.scaled_insets(DisplayServer.get_display_safe_area(), window, margin.size) 		if OS.has_feature("android") or OS.has_feature("ios") else Vector4.ZERO
-	apply(margin, padding, inset)
+	apply(margin, padding, Layout.safe_insets(margin))
 
 
 static func apply(margin: MarginContainer, padding: int, inset: Vector4) -> void:
