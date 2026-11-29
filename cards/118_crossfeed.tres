@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Crossfeed"
+tier = 1
+family = "materials"
+cost = 5
+allocation_category = "systems"
+description = "If Energy is lower than Crew, gain 6 Energy. Else gain 6 Crew. Play again."
+effects = {"conditional":{"target":"self","attribute":"energy","comparison":"below","compare_target":"self","compare_attribute":"crew","then":{"energy":6},"else":{"crew":6}}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"self","attribute":"energy","comparison":"below","compare_target":"self","compare_attribute":"crew","then":{"energy":7},"else":{"crew":7}}},{"conditional":{"target":"self","attribute":"energy","comparison":"below","compare_target":"self","compare_attribute":"crew","then":{"energy":8},"else":{"crew":8}}}])

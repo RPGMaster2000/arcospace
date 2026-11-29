@@ -130,6 +130,7 @@ static func encode(state: Resource) -> Dictionary:
 	if not state.warzone_outcome.is_empty(): data.warzone_outcome = state.warzone_outcome.duplicate(true)
 	if state.ship() in [State.Deck.GANYMEDE, State.Deck.THUNDERBOLT] and deck.revised_starting_decks:
 		data.revised_starting_decks = true
+	if deck.specialized_starting_decks: data.specialized_starting_decks = true
 	if state.is_defense() and state.defense_poi_version > 0: data.defense_poi_version = state.defense_poi_version
 	if deck.batch.active: data.card_batch = deck.batch
 	if state.is_defense(): data.defense_poi_effects = state.poi_effects.snapshot()
@@ -224,6 +225,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	var cards: Dictionary = _catalog(Cards.CARDS)
 	if not players.has(data.get("ship_id")): return null
 	if not data.get("revised_starting_decks", false) is bool: return null
+	if not data.get("specialized_starting_decks", false) is bool: return null
 	if not data.get("seed") is String or not data.seed.is_valid_int(): return null
 	for key in ["system_name", "last_outcome", "pending_choice", "pending_card"]:
 		if not data.get(key) is String or data[key].length() > 65536: return null

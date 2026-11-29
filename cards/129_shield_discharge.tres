@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Shield Discharge"
+tier = 1
+family = "energy"
+cost = 4
+allocation_category = "offense"
+description = "Spend 5 Shields. Deal 7 damage."
+effects = {"shield_sacrifice":5,"damage":7}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"shield_sacrifice":5,"damage":10},{"shield_sacrifice":5,"damage":13}])

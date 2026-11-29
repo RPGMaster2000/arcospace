@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Shield Relay"
+tier = 1
+family = "crew"
+cost = 5
+allocation_category = "systems"
+description = "Spend 3 Shields. Gain 6 Energy. Play again."
+effects = {"shield_sacrifice":3,"energy":6}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"shield_sacrifice":3,"energy":7},{"shield_sacrifice":3,"energy":8}])

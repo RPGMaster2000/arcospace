@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Fabrication Orders"
+tier = 1
+family = "crew"
+cost = 4
+allocation_category = "systems"
+description = "Gain 5 Materials. Play again."
+effects = {"materials":5}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"materials":6},{"materials":7}])

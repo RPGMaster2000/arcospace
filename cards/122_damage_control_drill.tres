@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Damage Control Drill"
+tier = 1
+family = "crew"
+cost = 4
+allocation_category = "defense"
+description = "Below half Hull, restore 6 Hull. Else gain 5 Shields."
+effects = {"conditional":{"target":"self","attribute":"hull","comparison":"below","threshold":0.5,"fraction_of":"hull_capacity","then":{"hull":6},"else":{"shields":5}}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"self","attribute":"hull","comparison":"below","threshold":0.5,"fraction_of":"hull_capacity","then":{"hull":8},"else":{"shields":7}}},{"conditional":{"target":"self","attribute":"hull","comparison":"below","threshold":0.5,"fraction_of":"hull_capacity","then":{"hull":10},"else":{"shields":9}}}])

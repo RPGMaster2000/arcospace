@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Assault Orders"
+tier = 1
+family = "crew"
+cost = 6
+allocation_category = "offense"
+description = "If enemy Shields are 5 or less, deal 9 damage. Else remove 10 Shields."
+effects = {"conditional":{"target":"enemy","attribute":"shields","comparison":"at_most","threshold":5,"then":{"damage":9},"else":{"break_shields":10}}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"enemy","attribute":"shields","comparison":"at_most","threshold":5,"then":{"damage":11},"else":{"break_shields":12}}},{"conditional":{"target":"enemy","attribute":"shields","comparison":"at_most","threshold":5,"then":{"damage":13},"else":{"break_shields":14}}}])

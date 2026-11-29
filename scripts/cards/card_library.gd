@@ -128,4 +128,48 @@ const SYNERGY_CARDS = [
 	preload("res://cards/115_last_stand_command.tres"),
 ]
 
-const CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS
+# New Tier I starter specializations; keep legacy base/enemy pools unchanged.
+const STARTER_CARDS = [
+	preload("res://cards/116_adaptive_maneuver.tres"),
+	preload("res://cards/117_tactical_resupply.tres"),
+	preload("res://cards/118_crossfeed.tres"),
+	preload("res://cards/119_flanking_strike.tres"),
+	preload("res://cards/120_assault_orders.tres"),
+	preload("res://cards/121_capacitor_breach.tres"),
+	preload("res://cards/122_damage_control_drill.tres"),
+	preload("res://cards/123_armor_conversion.tres"),
+	preload("res://cards/124_fortress_salvo.tres"),
+	preload("res://cards/125_fabrication_orders.tres"),
+	preload("res://cards/126_kinetic_salvage.tres"),
+	preload("res://cards/127_production_dividend.tres"),
+	preload("res://cards/128_shield_relay.tres"),
+	preload("res://cards/129_shield_discharge.tres"),
+	preload("res://cards/130_shield_dividend_array.tres"),
+	preload("res://cards/131_infiltration_strike.tres"),
+	preload("res://cards/132_supply_intercept.tres"),
+	preload("res://cards/133_targeted_infiltration.tres"),
+]
+
+# Historical expeditions keep the exact pre-specialization pool and slot order.
+const STARTER_LEGACY = {
+	"res://cards/116_adaptive_maneuver.tres": preload("res://cards/15_boarding_party.tres"),
+	"res://cards/117_tactical_resupply.tres": preload("res://cards/40_supply_diversion.tres"),
+	"res://cards/118_crossfeed.tres": preload("res://cards/36_salvage_strike.tres"),
+	"res://cards/119_flanking_strike.tres": preload("res://cards/15_boarding_party.tres"),
+	"res://cards/120_assault_orders.tres": preload("res://cards/40_supply_diversion.tres"),
+	"res://cards/121_capacitor_breach.tres": preload("res://cards/41_shield_collapse.tres"),
+	"res://cards/122_damage_control_drill.tres": preload("res://cards/15_boarding_party.tres"),
+	"res://cards/123_armor_conversion.tres": preload("res://cards/36_salvage_strike.tres"),
+	"res://cards/124_fortress_salvo.tres": preload("res://cards/42_overloaded_warhead.tres"),
+	"res://cards/125_fabrication_orders.tres": preload("res://cards/15_boarding_party.tres"),
+	"res://cards/126_kinetic_salvage.tres": preload("res://cards/36_salvage_strike.tres"),
+	"res://cards/127_production_dividend.tres": preload("res://cards/24_crew_capture.tres"),
+	"res://cards/128_shield_relay.tres": preload("res://cards/15_boarding_party.tres"),
+	"res://cards/129_shield_discharge.tres": preload("res://cards/41_shield_collapse.tres"),
+	"res://cards/130_shield_dividend_array.tres": preload("res://cards/36_salvage_strike.tres"),
+	"res://cards/131_infiltration_strike.tres": preload("res://cards/15_boarding_party.tres"),
+	"res://cards/132_supply_intercept.tres": preload("res://cards/40_supply_diversion.tres"),
+	"res://cards/133_targeted_infiltration.tres": preload("res://cards/19_system_disruption.tres"),
+}
+
+const CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS + STARTER_CARDS

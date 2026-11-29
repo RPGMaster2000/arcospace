@@ -14,6 +14,7 @@ var acquired_cards: Array[Resource] = []
 ## Old saves retain their historical starting pool without newly authored signatures.
 var signatures_enabled: bool = true
 var revised_starting_decks := true
+var specialized_starting_decks := true
 var upgraded_cards: Dictionary = {}
 var removed_starting_cards: Dictionary = {}
 var pending_card: Resource
@@ -32,6 +33,7 @@ func reset() -> void:
 	batch_protected.clear()
 	signatures_enabled = true
 	revised_starting_decks = true
+	specialized_starting_decks = true
 	acquired_cards.clear()
 	upgraded_cards.clear()
 	removed_starting_cards.clear()
@@ -46,7 +48,7 @@ func reset() -> void:
 func snapshot() -> Dictionary:
 	var levels: Dictionary = {}
 	for key in upgraded_cards: levels[key] = upgraded_cards[key].upgrade_level
-	return {"signatures_enabled": signatures_enabled, "revised_starting_decks": revised_starting_decks,
+	return {"signatures_enabled": signatures_enabled, "revised_starting_decks": revised_starting_decks, "specialized_starting_decks": specialized_starting_decks,
 		"acquired": _ids(acquired_cards), "removed": removed_starting_cards.keys(),
 		"upgrades": levels, "pending_choice": pending_choice, "offers": _ids(card_offers),
 		"pending_card": pending_card.identity_key() if pending_card != null else "",
@@ -78,6 +80,8 @@ func player_pool(profile: Resource) -> Array[Resource]:
 	var retained: Array = []
 	for starting_card in starting:
 		var card: Resource = starting_card
+		if not specialized_starting_decks:
+			card = Cards.STARTER_LEGACY.get(card.identity_key(), card)
 		if not revised_starting_decks:
 			if profile == GANYMEDE and card == GANYMEDE_NEW_CARD:
 				card = GANYMEDE_LEGACY_CARD
@@ -349,6 +353,7 @@ func restore(data: Dictionary, cards: Dictionary) -> void:
 	for id in batch.queue: batch_queue.append(cards[id])
 	signatures_enabled = bool(data.get("signatures_enabled", false))
 	revised_starting_decks = data.get("revised_starting_decks", false)
+	specialized_starting_decks = data.get("specialized_starting_decks", false)
 	pending_choice = data.pending_choice
 	upgrades_remaining = int(data.upgrades_remaining)
 	for id in data.acquired: acquired_cards.append(cards[id])
