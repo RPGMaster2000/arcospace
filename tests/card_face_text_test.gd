@@ -128,6 +128,14 @@ func _initialize() -> void:
 		),
 		"Relative production retains both targets"
 	)
+	# Explicitly cover the compact sabotage branch and special-effect extra action.
+	var infiltration: Resource = preload("res://cards/133_targeted_infiltration.tres").with_upgrade(2)
+	check(
+		Face.card_text(infiltration) == "If enemy Reactor>yours\nFoe Reactor-1; hit 4\nElse: 7 damage.\nSteal ≤6 Energy.",
+		"Both sabotage branches retain every effect in four compact rows"
+	)
+	var relay: Resource = preload("res://cards/128_shield_relay.tres")
+	check(Face.card_text(relay).ends_with("Play again."), "Shield sacrifice does not hide extra action")
 	var random_before: int = Effects.combat_rng.state
 	for base in Library.CARDS:
 		for level in range(base.max_upgrades + 1):
