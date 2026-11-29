@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Capacitor Breach"
+tier = 1
+family = "energy"
+cost = 7
+allocation_category = "offense"
+description = "Deal 7 damage. If this hit breaks enemy Shields, gain 4 Energy."
+effects = {"damage":7,"energy_on_shield_break":4}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"damage":9,"energy_on_shield_break":5},{"damage":11,"energy_on_shield_break":6}])

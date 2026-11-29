@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Supply Intercept"
+tier = 1
+family = "crew"
+cost = 4
+allocation_category = "offense"
+description = "Steal up to 2 Materials and 2 Energy. Play again."
+effects = {"steal":{"materials":2,"energy":2}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"steal":{"materials":3,"energy":3}},{"steal":{"materials":4,"energy":4}}])

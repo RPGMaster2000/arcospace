@@ -43,6 +43,13 @@ static func condition(rule: Dictionary) -> String:
 static func rows(effects: Dictionary, family: String, compact: bool = false) -> Array[String]:
 	var result: Array[String] = []
 	var handled: Array = []
+	# Compact a single enemy production change plus ordinary damage without changing resolution.
+	# Use a short explicit target and verb so both effects fit a single face line.
+	if compact and effects.size() == 2 and effects.has("enemy_production") and effects.has("damage"):
+		var changes: Dictionary = effects.enemy_production
+		if changes.size() == 1 and changes.has("reactor"):
+			result.append("Foe Reactor%+d; hit %d" % [int(changes.reactor), int(effects.damage)])
+			return result
 	var gains: Array = RESOURCES.filter(func(key): return int(effects.get(key, 0)) > 0) if compact else []
 	var combine_gains: bool = compact and gains.size() > 1
 	for key in ["hull", "shields"] + RESOURCES + PRODUCTION.keys():
@@ -217,7 +224,8 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 static func card_text(card: Resource) -> String:
 	if card != null and (card.effects.has("shield_sacrifice") or card.effects.has("hull_sacrifice")
 		or card.effects.has("energy_on_shield_break") or card.effects.has("materials_from_shields")):
-		return Data.describe_effects(card.effects).replace("; ", "\n")
+		var special_text := Data.describe_effects(card.effects).replace("; ", "\n")
+		return special_text + ("\nPlay again." if card.play_again else "")
 
 	var text := rows(card.effects, card.family)
 	if text.size() >= 5 or card.effects.get("steal", {}).size() > 1:

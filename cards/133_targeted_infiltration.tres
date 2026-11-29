@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Targeted Infiltration"
+tier = 1
+family = "crew"
+cost = 9
+allocation_category = "offense"
+description = "If enemy Reactor exceeds yours, reduce it by 1. Else steal up to 4 Energy and deal 3 damage."
+effects = {"conditional":{"target":"enemy","attribute":"reactor","comparison":"above","compare_target":"self","compare_attribute":"reactor","then":{"enemy_production":{"reactor":-1}},"else":{"steal":{"energy":4},"damage":3}}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"enemy","attribute":"reactor","comparison":"above","compare_target":"self","compare_attribute":"reactor","then":{"enemy_production":{"reactor":-1},"damage":2},"else":{"steal":{"energy":5},"damage":5}}},{"conditional":{"target":"enemy","attribute":"reactor","comparison":"above","compare_target":"self","compare_attribute":"reactor","then":{"enemy_production":{"reactor":-1},"damage":4},"else":{"steal":{"energy":6},"damage":7}}}])

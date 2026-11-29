@@ -54,7 +54,7 @@ func snapshot() -> Dictionary:
 
 
 func run() -> void:
-	check(Library.CARDS.size() == 115, "115 registered identities")
+	check(Library.CARDS.size() == 133, "133 registered identities")
 	var occurrences: Dictionary = {}
 	for index in range(6):
 		var base: Resource = Library.CARDS[68 + index]
@@ -268,6 +268,8 @@ func test_presentation() -> void:
 		var producers: Array = Library.CARDS.slice(68, 74)
 		for index in [4, 9, 13, 15, 18, 23, 25]:
 			producers.append(Library.SYNERGY_CARDS[index])
+		producers.append(preload("res://cards/127_production_dividend.tres"))
+		producers.append(preload("res://cards/133_targeted_infiltration.tres"))
 		check(gallery.visible_cards.size() == producers.size()
 			and producers.all(func(card): return card in gallery.visible_cards),
 			"Production gallery shows original sabotage and new production cards")

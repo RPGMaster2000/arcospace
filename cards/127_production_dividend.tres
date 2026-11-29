@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Production Dividend"
+tier = 1
+family = "materials"
+cost = 6
+allocation_category = "systems"
+description = "If Synthesizer is 3 or higher, gain 5 Energy and 4 Crew. Else Synthesizer +1."
+effects = {"conditional":{"target":"self","attribute":"synthesizer","comparison":"at_least","threshold":3,"then":{"energy":5,"crew":4},"else":{"synthesizer":1}}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"self","attribute":"synthesizer","comparison":"at_least","threshold":3,"then":{"energy":6,"crew":5},"else":{"synthesizer":1,"materials":2}}},{"conditional":{"target":"self","attribute":"synthesizer","comparison":"at_least","threshold":3,"then":{"energy":7,"crew":6},"else":{"synthesizer":1,"materials":4}}}])

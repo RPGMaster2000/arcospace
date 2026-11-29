@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Infiltration Strike"
+tier = 1
+family = "crew"
+cost = 4
+allocation_category = "offense"
+description = "Deal 3 Hull damage, bypassing Shields. Steal up to 2 Energy."
+effects = {"damage":3,"pierce":1,"steal":{"energy":2}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"damage":4,"pierce":1,"steal":{"energy":3}},{"damage":5,"pierce":1,"steal":{"energy":4}}])

@@ -109,6 +109,23 @@ func _initialize() -> void:
 	state.card_offers = supplied
 	supplied.append(incoming)
 	check(state.acquired_cards.size() == 1 and state.removed_starting_cards.has(removed) and state.card_offers.is_empty(), "Facade containers and setter inputs cannot alias ledgers")
+	# Old saves keep every original starting slot; new saves retain the specialized pool.
+	var library = preload("res://scripts/cards/card_library.gd")
+	for ship_index in Ships.PLAYERS.size():
+		var fresh = State.new()
+		fresh.start(ship_index, rules, 431)
+		var payload: Dictionary = Save.encode(fresh)
+		check(payload.get("specialized_starting_decks", false), "New deck revision is serialized")
+		var roundtrip: Resource = Save.new().decode(payload, rules)
+		check(roundtrip != null and roundtrip.player_pool() == fresh.player_pool(), "Specialized pool survives save")
+		payload.erase("specialized_starting_decks")
+		var historical: Resource = Save.new().decode(payload, rules)
+		var expected: Array = []
+		for original in Ships.PLAYERS[ship_index].starting_cards:
+			expected.append(library.STARTER_LEGACY.get(original.identity_key(), original))
+		check(historical != null and historical.player_pool() == expected, "Historical pool order survives save")
+		if historical != null:
+			check(not Save.encode(historical).has("specialized_starting_decks"), "Legacy deck flag stays absent")
 	# These payloads were recorded by the pre-refactor codec, not encoded by this owner.
 	var baseline: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/deck_ownership_baseline.json"))
 	for kind in ["replacement", "upgrade"]:

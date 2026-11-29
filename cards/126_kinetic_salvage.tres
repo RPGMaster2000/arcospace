@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Kinetic Salvage"
+tier = 1
+family = "materials"
+cost = 5
+allocation_category = "offense"
+description = "Deal 6 damage. Gain Materials per Shield damage, up to 4."
+effects = {"damage":6,"materials_from_shields":4}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"damage":8,"materials_from_shields":5},{"damage":10,"materials_from_shields":6}])

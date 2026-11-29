@@ -100,6 +100,11 @@ func run() -> void:
 		# Frozen pre-signature baseline: compare the original 28-card configurations.
 		var player: Resource = current_ship.duplicate(false)
 		player.starting_cards = current_ship.starting_cards.filter(func(card: Resource): return card.signature_ship < 0)
+		# Reconstruct the frozen pre-specialization identities before earlier legacy swaps.
+		var library = preload("res://scripts/cards/card_library.gd")
+		for slot in player.starting_cards.size():
+			var card: Resource = player.starting_cards[slot]
+			player.starting_cards[slot] = library.STARTER_LEGACY.get(card.identity_key(), card)
 		if player.ship_name == "Ganymede":
 			var slot: int = player.starting_cards.find(preload("res://cards/47_siege_charges.tres"))
 			assert(slot >= 0)

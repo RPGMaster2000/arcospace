@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Adaptive Maneuver"
+tier = 1
+family = "crew"
+cost = 5
+allocation_category = "defense"
+description = "If your Shields are lower than enemy Shields, gain 7 Shields. Else deal 6 damage."
+effects = {"conditional":{"target":"self","attribute":"shields","comparison":"below","compare_target":"enemy","compare_attribute":"shields","then":{"shields":7},"else":{"damage":6}}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"self","attribute":"shields","comparison":"below","compare_target":"enemy","compare_attribute":"shields","then":{"shields":9},"else":{"damage":8}}},{"conditional":{"target":"self","attribute":"shields","comparison":"below","compare_target":"enemy","compare_attribute":"shields","then":{"shields":11},"else":{"damage":10}}}])

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Fortress Salvo"
+tier = 1
+family = "materials"
+cost = 7
+allocation_category = "offense"
+description = "Below half Hull, deal 10 damage and restore 3 Hull. Else deal 7 damage and gain 4 Shields."
+effects = {"conditional":{"target":"self","attribute":"hull","comparison":"below","threshold":0.5,"fraction_of":"hull_capacity","then":{"damage":10,"hull":3},"else":{"damage":7,"shields":4}}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"self","attribute":"hull","comparison":"below","threshold":0.5,"fraction_of":"hull_capacity","then":{"damage":12,"hull":4},"else":{"damage":9,"shields":5}}},{"conditional":{"target":"self","attribute":"hull","comparison":"below","threshold":0.5,"fraction_of":"hull_capacity","then":{"damage":14,"hull":5},"else":{"damage":11,"shields":6}}}])
