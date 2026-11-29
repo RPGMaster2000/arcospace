@@ -5,6 +5,7 @@ signal developer_one_hit_kill_changed(enabled: bool)
 var developer_one_hit_kill_available := false
 var developer_one_hit_kill_enabled := false
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
 @export var menu_width: float = 300.0
 ## TUNE: Open toward the viewscreen so the resource column stays readable.
 @export var popup_indent: float = 124.0
@@ -45,7 +46,7 @@ func _ready() -> void:
 				)
 				or (event is InputEventScreenTouch and event.pressed)
 			):
-				dismiss()
+				_request_dismiss()
 	)
 	panel = PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -66,29 +67,37 @@ func _ready() -> void:
 		lethal_hit.toggled.connect(func(enabled: bool): developer_one_hit_kill_changed.emit(enabled))
 		Style.action(lethal_hit)
 		column.add_child(lethal_hit)
-	close_button = _entry(column, "Close", func(): pass)
+	close_button = _entry(column, "Close", _request_dismiss, false)
 	pressed.connect(
 		func():
 			panel.position = global_position + Vector2(popup_indent, size.y + 8)
 			panel.size.x = menu_width
-			popup.show()
+			Motion.open_window(popup)
 			settings_option.grab_focus()
 	)
 	popup.hide()
 
 
+func _request_dismiss() -> void:
+	Motion.close_window(popup, dismiss)
+
+
 func dismiss() -> void:
+	Motion.reset_window(popup)
 	popup.hide()
 	grab_focus()
 
 
 func _input(event: InputEvent) -> void:
+	if Motion.window_closing(popup):
+		get_viewport().set_input_as_handled()
+		return
 	if popup.visible and event.is_action_pressed("ui_cancel"):
-		dismiss()
+		_request_dismiss()
 		get_viewport().set_input_as_handled()
 
 
-func _entry(column: VBoxContainer, caption: String, action: Callable) -> Button:
+func _entry(column: VBoxContainer, caption: String, action: Callable, navigate: bool = true) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size = Vector2(menu_width, 56)
@@ -97,7 +106,8 @@ func _entry(column: VBoxContainer, caption: String, action: Callable) -> Button:
 	column.add_child(button)
 	button.pressed.connect(
 		func():
-			dismiss()
+			if Motion.window_closing(popup): return
+			if navigate: dismiss()
 			action.call()
 	)
 	return button

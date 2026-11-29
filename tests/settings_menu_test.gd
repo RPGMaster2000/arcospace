@@ -84,6 +84,7 @@ func run() -> void:
 		escape.action = "ui_cancel"
 		escape.pressed = true
 		root.push_input(escape, true)
+		await create_timer(0.18, true).timeout
 		await settle()
 		check(not paused and not settings.shade.visible, "Escape closes settings and restores play")
 		music.play_starmap()

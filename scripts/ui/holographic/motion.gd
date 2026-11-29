@@ -39,6 +39,68 @@ static func reveal(target: Control, seconds: float = -1.0) -> void:
 	target.modulate.a = 0.48
 	start(target, &"panel").tween_property(target, "modulate:a", 1.0, time)
 
+# Quick modal transitions are distinct from decorative panel/button feedback.
+# Controllers retain synchronous teardown for scene changes and committed actions.
+const WINDOW_OPEN_SECONDS := 0.14
+const WINDOW_CLOSE_SECONDS := 0.12
+
+
+static func window_closing(target: Control) -> bool:
+	return target.has_meta("holo_window_blocker")
+
+
+static func reset_window(target: Control) -> void:
+	stop(target, &"window")
+	if window_closing(target):
+		var blocker: Control = target.get_meta("holo_window_blocker")
+		target.remove_meta("holo_window_blocker")
+		if is_instance_valid(blocker):
+			target.remove_child(blocker)
+			blocker.queue_free()
+	target.modulate.a = 1.0
+
+
+static func open_window(target: Control) -> void:
+	var interrupted := window_closing(target)
+	var alpha := target.modulate.a if interrupted else 0.0
+	reset_window(target)
+	target.show()
+	var seconds := duration(WINDOW_OPEN_SECONDS)
+	if seconds <= 0.0 or not target.is_inside_tree():
+		return
+	target.modulate.a = alpha
+	start(target, &"window").set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(target, "modulate:a", 1.0, seconds)
+
+
+static func close_window(target: Control, finish: Callable) -> void:
+	if not target.visible or window_closing(target):
+		return
+	var seconds := duration(WINDOW_CLOSE_SECONDS)
+	if seconds <= 0.0 or not target.is_inside_tree():
+		finish.call()
+		return
+	stop(target, &"window")
+	# Preserve the modal input barrier while it fades. A second press cannot
+	# activate controls underneath, including controls in a nested window.
+	var blocker := Control.new()
+	blocker.name = "WindowFadeInputBarrier"
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	target.add_child(blocker)
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.gui_input.connect(func(_event): blocker.accept_event())
+	target.set_meta("holo_window_blocker", blocker)
+	var focus := target.get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focus) and (focus == target or target.is_ancestor_of(focus)):
+		focus.release_focus()
+	var tween := target.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	target.set_meta("holo_window", tween)
+	tween.tween_property(target, "modulate:a", 0.0, seconds)
+	tween.tween_callback(func():
+		target.remove_meta("holo_window")
+		finish.call()
+	)
+
 
 static func bind_button(button: Button) -> void:
 	if button.has_meta("holo_response"): return

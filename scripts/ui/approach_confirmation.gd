@@ -5,13 +5,13 @@ extends CanvasLayer
 @export var visual_settings: Resource = preload("res://resources/visual/alpha_visual_settings.tres")
 signal cancelled
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
 var shade: ColorRect
 var panel: PanelContainer
 var column: VBoxContainer
 var heading: Label
 var cancel_button: Button
 var initiate: Button
-var tween: Tween
 var previous_focus: Control
 
 
@@ -44,7 +44,7 @@ func _ready() -> void:
 		button.add_theme_font_size_override("font_size", 23)
 		Presentation.action(button, button == initiate)
 		actions.add_child(button)
-	cancel_button.pressed.connect(func(): cancelled.emit())
+	cancel_button.pressed.connect(_request_cancel)
 	shade.resized.connect(_fit)
 	panel.minimum_size_changed.connect(func(): _fit.call_deferred())
 	shade.hide()
@@ -58,15 +58,11 @@ func _fit() -> void:
 
 
 func present(value: String) -> void:
-	previous_focus = get_viewport().gui_get_focus_owner()
+	if not shade.visible:
+		previous_focus = get_viewport().gui_get_focus_owner()
 	heading.text = value
-	shade.modulate.a = 0
-	shade.show()
+	Motion.open_window(shade)
 	_fit()
-	if tween:
-		tween.kill()
-	tween = create_tween()
-	tween.tween_property(shade, "modulate:a", 1.0, visual_settings.ui_transition_duration)
 	var controls = _focus_controls()
 	for index in range(controls.size()):
 		var control: Control = controls[index]
@@ -79,9 +75,14 @@ func present(value: String) -> void:
 	cancel_button.grab_focus()
 
 
+func _request_cancel() -> void:
+	Motion.close_window(shade, func():
+		dismiss()
+		cancelled.emit())
+
+
 func dismiss() -> void:
-	if tween:
-		tween.kill()
+	Motion.reset_window(shade)
 	shade.hide()
 	if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree():
 		previous_focus.grab_focus()
@@ -90,8 +91,11 @@ func dismiss() -> void:
 func _input(event: InputEvent) -> void:
 	if not shade.visible:
 		return
+	if Motion.window_closing(shade):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
-		cancelled.emit()
+		_request_cancel()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		# Keep keyboard focus in the modal, including the optional repair slider.
