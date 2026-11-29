@@ -18,44 +18,44 @@ Each pool has 29 distinct identities. It includes 25 ordinary Tier 1 cards, one 
 
 ### Endeavour starting identities
 
-- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Hull Overhaul, Breach Charge, Salvage Strike, Overloaded Warhead, Industrial Interference.
+- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Hull Overhaul, Breach Charge, Crossfeed, Overloaded Warhead, Industrial Interference.
 - **Energy:** Emergency Power Cell, Hull Nanobots, Shield Recharge, Reactor Upgrade, Laser Burst, Plasma Strike, Energy Surge, Phase Lance, Pulse Repeater, Reactor Interference.
-- **Crew:** Boarding Party, Missile Team, Quarters Upgrade, Torpedo Salvo, Cargo Raid, Missile Barrage, Supply Diversion, Personnel Disruption, Adaptive Command.
+- **Crew:** Adaptive Maneuver, Missile Team, Quarters Upgrade, Torpedo Salvo, Cargo Raid, Missile Barrage, Tactical Resupply, Personnel Disruption, Adaptive Command.
 
 ### Thunderbolt starting identities
 
 - **Materials:** Shield Plating, Synthesizer Upgrade, Shield Disruptor, Reactor Salvage, Industrial Interference.
-- **Energy:** Emergency Power Cell, Hull Nanobots, Shield Recharge, Reactor Upgrade, Laser Burst, Plasma Strike, Energy Surge, Phase Lance, Drain Beam, Shield Exchange, Polaron Burst, Pulse Repeater, Shield Collapse, Capacitor Overload, Core Destabilization, Relentless Barrage.
-- **Crew:** Boarding Party, Missile Team, Quarters Upgrade, System Disruption, Energy Siphon, Cargo Raid, Supply Diversion, Command Infiltration.
+- **Energy:** Emergency Power Cell, Hull Nanobots, Shield Recharge, Reactor Upgrade, Laser Burst, Plasma Strike, Energy Surge, Phase Lance, Drain Beam, Shield Exchange, Polaron Burst, Pulse Repeater, Capacitor Breach, Capacitor Overload, Core Destabilization, Relentless Barrage.
+- **Crew:** Flanking Strike, Missile Team, Quarters Upgrade, System Disruption, Energy Siphon, Cargo Raid, Assault Orders, Command Infiltration.
 
 ### Titania starting identities
 
-- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Shield Disruptor, Hull Overhaul, Crew Capture, Breach Charge, Salvage Strike, Overloaded Warhead, Fabrication Strike, Reactive Armor.
+- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Shield Disruptor, Hull Overhaul, Crew Capture, Breach Charge, Armor Conversion, Fortress Salvo, Fabrication Strike, Reactive Armor.
 - **Energy:** Emergency Power Cell, Shield Recharge, Reactor Upgrade, Laser Burst, Energy Surge, Reactor Interference.
-- **Crew:** Boarding Party, Missile Team, Shield Breachers, Quarters Upgrade, Torpedo Salvo, Cargo Raid, Missile Barrage, Supply Diversion, Desperate Conversion, Personnel Disruption.
+- **Crew:** Damage Control Drill, Missile Team, Shield Breachers, Quarters Upgrade, Torpedo Salvo, Cargo Raid, Missile Barrage, Supply Diversion, Desperate Conversion, Personnel Disruption.
 
 ### Ganymede starting identities
 
-- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Siege Charges, Hull Overhaul, Crew Capture, Breach Charge, Salvage Strike, Reactor Salvage, Overloaded Warhead, Fabrication Strike, Industrial Repurposing.
+- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Siege Charges, Hull Overhaul, Production Dividend, Breach Charge, Kinetic Salvage, Reactor Salvage, Overloaded Warhead, Fabrication Strike, Industrial Repurposing.
 - **Energy:** Emergency Power Cell, Shield Recharge, Reactor Upgrade, Laser Burst, Energy Surge, Pulse Repeater, Core Destabilization.
-- **Crew:** Boarding Party, Missile Team, Quarters Upgrade, Torpedo Salvo, Energy Siphon, Cargo Raid, Supply Diversion, Personnel Disruption.
+- **Crew:** Fabrication Orders, Missile Team, Quarters Upgrade, Torpedo Salvo, Energy Siphon, Cargo Raid, Supply Diversion, Personnel Disruption.
 
 ### Callisto starting identities
 
-- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Salvage Strike, Reactor Salvage, Industrial Interference.
-- **Energy:** Emergency Power Cell, Hull Nanobots, Shield Recharge, Reactor Upgrade, Laser Burst, Plasma Strike, Energy Surge, Phase Lance, Drain Beam, Shield Exchange, Polaron Burst, Pulse Repeater, Shield Collapse, Core Destabilization, Shield Capacitor.
-- **Crew:** Boarding Party, Quarters Upgrade, Energy Siphon, Cargo Raid, Supply Diversion, Command Infiltration.
+- **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Structural Reinforcement, Shield Dividend Array, Reactor Salvage, Industrial Interference.
+- **Energy:** Emergency Power Cell, Hull Nanobots, Shield Recharge, Reactor Upgrade, Laser Burst, Plasma Strike, Energy Surge, Phase Lance, Drain Beam, Shield Exchange, Polaron Burst, Pulse Repeater, Shield Discharge, Core Destabilization, Shield Capacitor.
+- **Crew:** Shield Relay, Quarters Upgrade, Energy Siphon, Cargo Raid, Supply Diversion, Command Infiltration.
 
 ### Orion starting identities
 
 - **Materials:** Shield Plating, Shield Array, Hull Patch, Synthesizer Upgrade, Salvage Strike, Reactor Salvage, Fabrication Strike.
 - **Energy:** Emergency Power Cell, Shield Recharge, Reactor Upgrade, Laser Burst, Plasma Strike, Energy Surge, Phase Lance, Pulse Repeater, Reactor Interference.
-- **Crew:** Boarding Party, Missile Team, Shield Breachers, Quarters Upgrade, System Disruption, Torpedo Salvo, Energy Siphon, Cargo Raid, Missile Barrage, Supply Diversion, Desperate Conversion, Command Infiltration, Boarding Operations.
+- **Crew:** Infiltration Strike, Missile Team, Shield Breachers, Quarters Upgrade, Targeted Infiltration, Torpedo Salvo, Energy Siphon, Cargo Raid, Missile Barrage, Supply Intercept, Desperate Conversion, Command Infiltration, Boarding Operations.
 
 
 ## Expanded library and deck capacity
 
-The 115 identities comprise the original 80 shared cards, eight prototypes and 27 specialization cards. The existing starting pools stay at 29 identities. Synergy cards enter player pools through acquisition at the existing ×3.0 acquired identity weight. See [the balance study](card_synergy_balance.md) for the six ship affinities, paired comparisons and practical Tier 3 availability.
+The 133 identities comprise the original 80 shared cards, eight prototypes, 27 specialization cards and 18 Tier 1 starter cards. Starting pools stay at 29 identities. Existing saves preserve their historical starting pools. Synergy cards enter player pools through acquisition at the existing ×3.0 acquired identity weight. See [the balance study](card_synergy_balance.md) for the six ship affinities, paired comparisons and practical Tier 3 availability.
 
 `ExpeditionRules.max_deck_identities` defaults to **34**, Inspector label **Max Deck Identities** (range 25–100). Starting and acquired identities count once; upgrades/copies do not. Capacity cannot invalidate a custom starting pool larger than its configured limit. Ordinary acquisitions grow the pool until full. Selecting a reward at capacity fixes that incoming card and opens the existing gallery as **Deck Full**. Select an owned identity, explicitly Replace Card, or Keep Current Deck. No removal happens before confirmation; declining gives no refund. Removed identities lose their private upgrade and acquired weight; retained identities keep theirs. A removed starting identity may be acquired again at base level with normal acquired weight.
 
@@ -105,16 +105,16 @@ The catalogue lists costs and all three complete effect sets.
 | Laser Burst | energy / 6 | Tier 1 | Offense | `{"conditional":{"attribute":"shields","comparison":"equal","target":"enemy","then":{"damage":3},"threshold":0},"damage":6}` | `{"conditional":{"attribute":"shields","comparison":"equal","target":"enemy","then":{"damage":4},"threshold":0},"damage":8}` | `{"conditional":{"attribute":"shields","comparison":"equal","target":"enemy","then":{"damage":5},"threshold":0},"damage":10}` | false | true | true | true | true | true | true | `cards/12_laser_burst.tres` |
 | Plasma Strike | energy / 9 | Tier 1 | Offense | `{"damage":10}` | `{"break_shields":2,"damage":14}` | `{"break_shields":4,"damage":18}` | false | true | true | false | false | true | true | `cards/13_plasma_strike.tres` |
 | Energy Surge | energy / 0 | Tier 1 | Systems | `{"energy":3}` | `{"energy":4}` | `{"energy":5}` | true | true | true | true | true | true | true | `cards/14_energy_surge.tres` |
-| Boarding Party | crew / 4 | Tier 1 | Offense | `{"damage":4}` | `{"damage":6,"steal":{"materials":2}}` | `{"damage":8,"steal":{"materials":3}}` | false | true | true | true | true | true | true | `cards/15_boarding_party.tres` |
+| Boarding Party | crew / 4 | Tier 1 | Offense | `{"damage":4}` | `{"damage":6,"steal":{"materials":2}}` | `{"damage":8,"steal":{"materials":3}}` | false | false | false | false | false | false | false | `cards/15_boarding_party.tres` |
 | Missile Team | crew / 6 | Tier 1 | Offense | `{"conditional":{"attribute":"shields","comparison":"at_least","else":{"damage":6},"target":"enemy","then":{"break_shields":4,"damage":6},"threshold":10}}` | `{"conditional":{"attribute":"shields","comparison":"at_least","else":{"damage":8},"target":"enemy","then":{"break_shields":5,"damage":8},"threshold":10}}` | `{"conditional":{"attribute":"shields","comparison":"at_least","else":{"damage":10},"target":"enemy","then":{"break_shields":6,"damage":10},"threshold":10}}` | false | true | true | true | true | false | true | `cards/16_missile_team.tres` |
 | Shield Breachers | crew / 7 | Tier 1 | Offense | `{"break_shields":8,"conditional":{"attribute":"shields","comparison":"equal","target":"enemy","then":{"materials":4},"threshold":0}}` | `{"break_shields":11,"conditional":{"attribute":"shields","comparison":"equal","target":"enemy","then":{"materials":5},"threshold":0}}` | `{"break_shields":14,"conditional":{"attribute":"shields","comparison":"equal","target":"enemy","then":{"materials":6},"threshold":0}}` | false | false | false | true | false | false | true | `cards/17_shield_breachers.tres` |
 | Quarters Upgrade | crew / 8 | Tier 1 | Systems | `{"quarters":1}` | `{"crew":4,"quarters":1}` | `{"crew":7,"quarters":1,"shields":5}` | false | true | true | true | true | true | true | `cards/18_quarters_upgrade.tres` |
-| System Disruption | crew / 9 | Tier 1 | Offense | `{"random_sabotage":1}` | `{"drain":{"energy":3},"random_sabotage":1}` | `{"damage":3,"drain":{"energy":6},"random_sabotage":1}` | false | false | true | false | false | false | true | `cards/19_system_disruption.tres` |
+| System Disruption | crew / 9 | Tier 1 | Offense | `{"random_sabotage":1}` | `{"drain":{"energy":3},"random_sabotage":1}` | `{"damage":3,"drain":{"energy":6},"random_sabotage":1}` | false | false | true | false | false | false | false | `cards/19_system_disruption.tres` |
 | Torpedo Salvo | crew / 10 | Tier 1 | Offense | `{"conditional":{"attribute":"hull","comparison":"at_most","else":{"damage":12},"target":"enemy","then":{"damage":16},"threshold":15}}` | `{"conditional":{"attribute":"hull","comparison":"at_most","else":{"damage":15},"target":"enemy","then":{"damage":20},"threshold":15}}` | `{"conditional":{"attribute":"hull","comparison":"at_most","else":{"damage":18},"target":"enemy","then":{"damage":24},"threshold":15}}` | false | true | false | true | true | false | true | `cards/20_torpedo_salvo.tres` |
 | Phase Lance | energy / 9 | Tier 1 | Offense | `{"damage":10,"pierce":0.5}` | `{"damage":13,"pierce":0.6}` | `{"damage":16,"pierce":0.75}` | false | true | true | false | false | true | true | `cards/21_phase_lance.tres` |
 | Energy Siphon | crew / 5 | Tier 1 | Offense | `{"steal":{"energy":5}}` | `{"shields":3,"steal":{"energy":7}}` | `{"shields":6,"steal":{"energy":9}}` | false | false | true | false | true | true | true | `cards/22_energy_siphon.tres` |
 | Cargo Raid | crew / 6 | Tier 1 | Offense | `{"damage":4,"steal":{"materials":4}}` | `{"damage":6,"steal":{"materials":6}}` | `{"damage":9,"steal":{"materials":8}}` | false | true | true | true | true | true | true | `cards/23_cargo_raid.tres` |
-| Crew Capture | materials / 6 | Tier 1 | Offense | `{"steal":{"crew":4}}` | `{"hull":2,"steal":{"crew":6}}` | `{"hull":4,"steal":{"crew":8}}` | false | false | false | true | true | false | false | `cards/24_crew_capture.tres` |
+| Crew Capture | materials / 6 | Tier 1 | Offense | `{"steal":{"crew":4}}` | `{"hull":2,"steal":{"crew":6}}` | `{"hull":4,"steal":{"crew":8}}` | false | false | false | true | false | false | false | `cards/24_crew_capture.tres` |
 | Drain Beam | energy / 8 | Tier 1 | Offense | `{"drain":{"crew":7,"energy":7,"materials":7}}` | `{"drain":{"crew":9,"energy":9,"materials":9},"shields":3}` | `{"drain":{"crew":11,"energy":11,"materials":11},"shields":6}` | false | false | true | false | false | true | false | `cards/25_emp_pulse.tres` |
 | Shield Exchange | energy / 8 | Tier 1 | Offense | `{"swap_shields":true}` | `{"damage":3,"swap_shields":true}` | `{"damage":6,"energy":2,"swap_shields":true}` | false | false | true | false | false | true | false | `cards/26_shield_exchange.tres` |
 | Missile Barrage | crew / 13 | Tier 1 | Offense | `{"damage":16}` | `{"damage":21}` | `{"break_shields":4,"damage":26}` | false | true | false | true | false | false | true | `cards/27_missile_barrage.tres` |
@@ -126,13 +126,13 @@ The catalogue lists costs and all three complete effect sets.
 | Omega Overcharge | energy / 16 | Tier 2 | Defense | `{"hull":6,"shields":20}` | `{"hull":8,"shields":26}` | `{"hull":10,"shields":32}` | false | false | false | false | false | false | false | `cards/33_omega_overcharge.tres` |
 | Sabotage Commandos | crew / 18 | Tier 2 | Offense | `{"damage":18,"sabotage":2}` | `{"damage":22,"drain":{"energy":3},"sabotage":2}` | `{"damage":26,"drain":{"energy":6},"sabotage":2}` | false | false | false | false | false | false | false | `cards/34_sabotage_commandos.tres` |
 | Damage Control | crew / 23 | Tier 2 | Defense | `{"hull":18,"shields":6}` | `{"hull":22,"shields":10}` | `{"hull":26,"shields":14}` | false | false | false | false | false | false | false | `cards/35_damage_control.tres` |
-| Salvage Strike | materials / 5 | Tier 1 | Offense | `{"damage":4,"random_gain":2}` | `{"damage":6,"random_gain":3}` | `{"damage":9,"random_gain":4}` | false | true | false | true | true | true | true | `cards/36_salvage_strike.tres` |
+| Salvage Strike | materials / 5 | Tier 1 | Offense | `{"damage":4,"random_gain":2}` | `{"damage":6,"random_gain":3}` | `{"damage":9,"random_gain":4}` | false | false | false | false | false | false | true | `cards/36_salvage_strike.tres` |
 | Pulse Repeater | energy / 6 | Tier 1 | Offense | `{"damage":3}` | `{"damage":5}` | `{"damage":7}` | true | true | true | false | true | true | true | `cards/37_pulse_repeater.tres` |
 | Cataclysm Protocol | crew / 26 | Tier 2 | Offense | `{"damage":18,"hull":15}` | `{"damage":22,"hull":18}` | `{"damage":26,"hull":21}` | false | false | false | false | false | false | false | `cards/38_cataclysm_protocol.tres` |
 | Reactor Salvage | materials / 7 | Tier 1 | Systems | `{"production_other":{"production":1,"resource":5,"type":"reactor"}}` | `{"production_other":{"production":1,"resource":8,"type":"reactor"}}` | `{"production_other":{"production":1,"resource":11,"type":"reactor"},"shields":4}` | false | false | true | false | true | true | true | `cards/39_reactor_salvage.tres` |
-| Supply Diversion | crew / 4 | Tier 1 | Systems | `{"random_gain_other":2}` | `{"random_gain_other":3}` | `{"random_gain_other":4}` | true | true | true | true | true | true | true | `cards/40_supply_diversion.tres` |
-| Shield Collapse | energy / 6 | Tier 1 | Offense | `{"shield_collapse":{"chance":0.5,"self_damage":10,"threshold":10}}` | `{"shield_collapse":{"chance":0.35,"self_damage":7,"threshold":10}}` | `{"shield_collapse":{"chance":0.2,"self_damage":4,"threshold":10}}` | false | false | true | false | false | true | false | `cards/41_shield_collapse.tres` |
-| Overloaded Warhead | materials / 7 | Tier 1 | Offense | `{"damage":10,"self_damage":4}` | `{"damage":13,"self_damage":3}` | `{"damage":16,"self_damage":2}` | false | true | false | true | true | false | false | `cards/42_overloaded_warhead.tres` |
+| Supply Diversion | crew / 4 | Tier 1 | Systems | `{"random_gain_other":2}` | `{"random_gain_other":3}` | `{"random_gain_other":4}` | true | false | false | true | true | true | false | `cards/40_supply_diversion.tres` |
+| Shield Collapse | energy / 6 | Tier 1 | Offense | `{"shield_collapse":{"chance":0.5,"self_damage":10,"threshold":10}}` | `{"shield_collapse":{"chance":0.35,"self_damage":7,"threshold":10}}` | `{"shield_collapse":{"chance":0.2,"self_damage":4,"threshold":10}}` | false | false | false | false | false | false | false | `cards/41_shield_collapse.tres` |
+| Overloaded Warhead | materials / 7 | Tier 1 | Offense | `{"damage":10,"self_damage":4}` | `{"damage":13,"self_damage":3}` | `{"damage":16,"self_damage":2}` | false | true | false | false | true | false | false | `cards/42_overloaded_warhead.tres` |
 | Emergency Reserves | energy / 13 | Tier 2 | Systems | `{"random_gain_range_other":{"max":15,"min":12}}` | `{"random_gain_range_other":{"max":18,"min":16}}` | `{"random_gain_range_other":{"max":22,"min":19}}` | false | false | false | false | false | false | false | `cards/43_emergency_reserves.tres` |
 | Desperate Conversion | crew / 9 | Tier 1 | Systems | `{"random_gain_other":20,"self_damage_regular":8}` | `{"random_gain_other":23,"self_damage_regular":6}` | `{"random_gain_other":26,"self_damage_regular":4}` | false | false | false | true | false | false | true | `cards/44_desperate_conversion.tres` |
 | Emergency Bulkheads | materials / 8 | Tier 1 | Defense | `{"conditional":{"attribute":"hull","comparison":"at_most","target":"self","then":{"shields":5},"threshold":20},"shields":9}` | `{"conditional":{"attribute":"hull","comparison":"at_most","target":"self","then":{"shields":6},"threshold":20},"shields":11}` | `{"conditional":{"attribute":"hull","comparison":"at_most","target":"self","then":{"shields":7},"threshold":20},"shields":13}` | false | false | false | false | false | false | false | `cards/45_emergency_bulkheads.tres` |
@@ -206,6 +206,8 @@ The catalogue lists costs and all three complete effect sets.
 | Total Infiltration | crew / 22 | Tier 3 | Offense | `{"damage":12,"pierce":1.0,"steal":{"crew":8,"energy":8,"materials":8}}` | `{"damage":15,"pierce":1.0,"steal":{"crew":9,"energy":9,"materials":9}}` | `{"damage":18,"pierce":1.0,"steal":{"crew":10,"energy":10,"materials":10}}` | false | false | false | false | false | false | false | `cards/113_total_infiltration.tres` |
 | Fleet Quartermaster | crew / 24 | Tier 3 | Systems | `{"conditional":{"attribute":"synthesizer","compare_attribute":"reactor","compare_target":"self","comparison":"below","else":{"reactor":1},"target":"self","then":{"synthesizer":1},"threshold":0},"energy":10,"materials":15}` | `{"conditional":{"attribute":"synthesizer","compare_attribute":"reactor","compare_target":"self","comparison":"below","else":{"reactor":1},"target":"self","then":{"synthesizer":1},"threshold":0},"energy":12,"materials":17}` | `{"conditional":{"attribute":"synthesizer","compare_attribute":"reactor","compare_target":"self","comparison":"below","else":{"reactor":1},"target":"self","then":{"synthesizer":1},"threshold":0},"energy":14,"materials":19}` | false | false | false | false | false | false | false | `cards/114_fleet_quartermaster.tres` |
 | Last Stand Command | crew / 24 | Tier 3 | Defense | `{"conditional":{"attribute":"hull","comparison":"below","else":{"damage":10},"fraction_of":"hull_capacity","target":"self","then":{"hull":18},"threshold":0.5},"shields":10}` | `{"conditional":{"attribute":"hull","comparison":"below","else":{"damage":12},"fraction_of":"hull_capacity","target":"self","then":{"hull":21},"threshold":0.5},"shields":12}` | `{"conditional":{"attribute":"hull","comparison":"below","else":{"damage":14},"fraction_of":"hull_capacity","target":"self","then":{"hull":24},"threshold":0.5},"shields":14}` | false | false | false | false | false | false | false | `cards/115_last_stand_command.tres` |
+
+See [Phase 1 starter specialization](starter_specialization.md) for the 18 new identities and their base effects. Each Resource includes two authored upgrades.
 
 ## Draws and upgrades
 
