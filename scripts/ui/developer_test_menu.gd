@@ -7,8 +7,10 @@ const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
 const Factions = preload("res://scripts/expedition/faction_catalog.gd")
 const Launch = preload("res://scripts/expedition/developer_launch.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
 
 static var last_configuration := {"mode": "warzone", "stage": 1, "rank": -1}
+var shade: ColorRect
 var ship_name: String
 var mode: OptionButton
 var stage: OptionButton
@@ -35,7 +37,7 @@ var _open := false
 func _ready() -> void:
 	layer = 221
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var shade := ColorRect.new()
+	shade = ColorRect.new()
 	shade.color = Color(0, 0, 0, 0.8)
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,7 +111,7 @@ func _ready() -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	column.add_child(actions)
-	back_button = _action(actions, "Back", close)
+	back_button = _action(actions, "Back", _request_close)
 	geography_button = _action(actions, "Environment & Seed", _toggle_geography)
 	_update_scenario_selectors()
 	launch_button = _action(actions, "Launch Test", _launch_selected, true)
@@ -123,6 +125,7 @@ func _ready() -> void:
 	get_tree().paused = true
 	get_tree().quit_on_go_back = false
 	_open = true
+	Motion.open_window(shade)
 	mode.grab_focus()
 
 
@@ -187,7 +190,7 @@ func _toggle_geography() -> void:
 
 
 func _launch_selected() -> void:
-	if not _open:
+	if not _open or Motion.window_closing(shade):
 		return
 	var seed_text := expedition_seed.text.strip_edges()
 	if not seed_text.is_empty() and (not seed_text.is_valid_int() or int(seed_text) == 0):
@@ -209,9 +212,15 @@ func _launch_selected() -> void:
 	launch_requested.emit(last_configuration.duplicate())
 
 
+func _request_close() -> void:
+	if _open:
+		Motion.close_window(shade, close)
+
+
 func close() -> void:
 	if not _open:
 		return
+	Motion.reset_window(shade)
 	_restore_input()
 	hide()
 	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
@@ -226,10 +235,15 @@ func _restore_input() -> void:
 		get_tree().quit_on_go_back = _was_back_quit
 
 
+func _input(_event: InputEvent) -> void:
+	if _open and Motion.window_closing(shade):
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _open and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		close()
+		_request_close()
 
 
 func _notification(what: int) -> void:
@@ -238,7 +252,7 @@ func _notification(what: int) -> void:
 			if selector.get_popup().visible:
 				selector.get_popup().hide()
 				return
-		close()
+		_request_close()
 
 
 func _exit_tree() -> void:

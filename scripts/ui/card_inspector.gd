@@ -183,15 +183,17 @@ func _confirm() -> void:
 
 func _request_close() -> void:
 	if leaving: return
-	if not read_only or Motion.duration(0.16) == 0.0:
+	if Motion.duration(Motion.WINDOW_CLOSE_SECONDS) == 0.0:
 		dismiss()
 		return
 	leaving = true
+	consumed = true
+	confirm_button.disabled = true
 	cancel_button.disabled = true
 	compare_button.disabled = true
 	if tween: tween.kill()
 	tween = create_tween()
-	tween.tween_property(shade, "modulate:a", 0.0, 0.16)
+	tween.tween_property(shade, "modulate:a", 0.0, Motion.WINDOW_CLOSE_SECONDS)
 	tween.tween_callback(dismiss)
 
 
@@ -213,6 +215,9 @@ func _input(event: InputEvent) -> void:
 	if inspection != null and inspection.is_open():
 		return
 	if not shade.visible:
+		return
+	if leaving:
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_request_close()
