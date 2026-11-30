@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const Cards = preload("res://scripts/cards/card_library.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const LANDSCAPE := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1080), Vector2i(686, 384)]
@@ -119,7 +120,7 @@ func run() -> void:
 		archive.return_button.pressed.emit()
 		if preload("res://scripts/ui/menu_preferences.gd").ui_motion() != 0:
 			check(archive.shade.visible, "Archive stays modal until fade completes")
-		await create_timer(0.18).timeout
+		await WindowWait.until_closed(archive.shade)
 		check(not archive.shade.visible, "Archive fade finishes")
 		check(modal.revision == revision and modal.selected_card == selected and modal.gallery.scroll.scroll_vertical == scroll_position,
 			"Archive return preserves offers, selection and scroll")

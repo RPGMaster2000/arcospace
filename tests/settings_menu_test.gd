@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -89,7 +90,7 @@ func run() -> void:
 			settings.present()
 			check(paused and not settings.HoloMotion.window_closing(settings.shade), "Reopening interrupts close without losing pause ownership")
 			root.push_input(escape, true)
-		await create_timer(0.18, true).timeout
+		await WindowWait.until_closed(settings.shade)
 		await settle()
 		check(not paused and not settings.shade.visible, "Escape closes settings and restores play")
 		music.play_starmap()

@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 # Integration contract: navigation, tactical drawers and unobstructed battle geometry.
 var failures: int = 0
 var checks: int = 0
@@ -154,6 +155,7 @@ func run() -> void:
 			)
 		await capture("menu-%d" % dimensions.x)
 		await activate(menu.close_button)
+		await WindowWait.until_closed(menu.popup)
 		check(not menu.popup.visible, "Close dismisses Battle Menu")
 		await activate(menu)
 		await activate(menu.settings_option)
@@ -179,6 +181,7 @@ func run() -> void:
 			root.push_input(outside, true)
 			await process_frame
 		await settle()
+		await WindowWait.until_closed(menu.popup)
 		check(not menu.popup.visible, "Outside tap dismisses navigation")
 		await activate(board.allocation_button, true)
 		check(board.allocation_popup.shade.visible, "Relocated allocation opens")

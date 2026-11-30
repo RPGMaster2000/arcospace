@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const Modifiers = preload("res://scripts/combat_modifier.gd")
 const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
@@ -125,6 +126,7 @@ func run() -> void:
 	click_at(host.grid.get_child(enemy_index).get_global_rect().get_center())
 	check(host.view_kind == "system", "Modal blocks underlying encounter activation")
 	click_at(host.resource_bar.overlay.close.get_global_rect().get_center())
+	await WindowWait.until_closed(host.resource_bar.overlay.shade)
 	await settle()
 	check(not host.resource_bar.overlay.shade.visible, "Touch-emulated Close dismisses legend")
 	Input.emulate_touch_from_mouse = false
