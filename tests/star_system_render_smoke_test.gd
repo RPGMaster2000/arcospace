@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 # Actual GUI event routing and rendered frames, using production viewport proportions.
 var checks := 0
 var failures := 0
@@ -80,6 +81,7 @@ func run():
 		await tap(host.resource_bar.entries.energy,touch)
 		check(host.resource_bar.overlay.shade.visible,"Existing resource modal accepts GUI mouse/touch taps")
 		await tap(host.resource_bar.overlay.close,touch)
+		await WindowWait.until_closed(host.resource_bar.overlay.shade)
 		check(not host.resource_bar.overlay.shade.visible,"Modal closes through GUI input")
 	host.map_destination = poi
 	host.show_poi(poi)

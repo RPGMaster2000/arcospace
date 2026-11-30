@@ -51,7 +51,7 @@ func _ready() -> void:
 	return_button.text = "Return"
 	return_button.custom_minimum_size = Vector2(140, 52)
 	Style.action(return_button)
-	return_button.pressed.connect(dismiss)
+	return_button.pressed.connect(_request_dismiss)
 	header.add_child(return_button)
 	composition = Composition.new()
 	column.add_child(composition)
@@ -74,15 +74,15 @@ func show_ship(ship: Resource) -> void:
 
 
 func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: bool = false) -> void:
-	previous_focus = get_viewport().gui_get_focus_owner()
+	if not shade.visible:
+		previous_focus = get_viewport().gui_get_focus_owner()
 	inspector.dismiss()
 	layer = 150 if over_reward else 110
 	inspector.layer = layer + 10
 	title.text = caption
 	composition.display(values, capacity)
 	gallery.set_cards(values)
-	shade.show()
-	HoloMotion.reveal(shade, 0.32)
+	HoloMotion.open_window(shade)
 	_reveal_cards.call_deferred()
 	return_button.grab_focus()
 
@@ -91,9 +91,13 @@ func _reveal_cards() -> void:
 	if shade.visible: gallery.reveal_visible()
 
 
+func _request_dismiss() -> void:
+	HoloMotion.close_window(shade, dismiss)
+
+
 func dismiss() -> void:
 	if not shade.visible: return
-	HoloMotion.restore_panel(shade)
+	HoloMotion.reset_window(shade)
 	inspector.dismiss()
 	shade.hide()
 	closed.emit()
@@ -106,8 +110,11 @@ func _input(event: InputEvent) -> void:
 	if inspection != null and inspection.is_open():
 		return
 	if not shade.visible or inspector.shade.visible: return
+	if HoloMotion.window_closing(shade):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
-		dismiss()
+		_request_dismiss()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
 		var controls: Array[Control] = [return_button]

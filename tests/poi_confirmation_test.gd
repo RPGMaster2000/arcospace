@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 var host: Control
 var checks = 0
 var failures = 0
@@ -83,6 +84,7 @@ func run() -> void:
 		click(host.return_button.get_global_rect().get_center())
 		check(host.view_kind == "poi" and host.confirmation.shade.visible, "Shade blocks underlying navigation")
 		click(host.confirmation.cancel_button.get_global_rect().get_center())
+		await WindowWait.until_closed(host.confirmation.shade)
 		check(not host.confirmation.shade.visible and host.selected_approach == -1, "Cancel closes selection")
 		check(host.state.rng.state == rng_state and host.state.salvage == salvage and host.state.hull == hull and host.state.pressure == ftl and not host.state.encounters[0].completed, "Cancel preserves RNG, resources and encounter")
 		host.approach_buttons[0].pressed.emit()
@@ -90,6 +92,7 @@ func run() -> void:
 		escape.action = "ui_cancel"
 		escape.pressed = true
 		root.push_input(escape, true)
+		await WindowWait.until_closed(host.confirmation.shade)
 		check(not host.confirmation.shade.visible, "Back/Escape cancels")
 		host.approach_buttons[0].pressed.emit()
 		await settle()

@@ -233,6 +233,7 @@ func verify_menu() -> void:
 		menu._open_developer_testing()
 		check(menu.developer_menu.difficulty.selected == 1, "The chosen configuration is remembered in this session")
 		await keyboard(KEY_ESCAPE)
+		await create_timer(0.18, true).timeout
 		check(not paused, "Backing out restores title interaction")
 	current_scene.queue_free()
 	await process_frame

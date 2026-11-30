@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 var checks := 0
@@ -67,6 +68,7 @@ func run() -> void:
 		check(overlay.shade.visible and overlay.body.text.contains("SYSTEM DETAILS"),"Mouse/touch globe opens the unchanged panel")
 		if dimensions.x == 960: await capture("open-960-540")
 		await activate(overlay.close,dimensions.x == 960)
+		await WindowWait.until_closed(overlay.shade)
 		check(not overlay.shade.visible and Save.encode(host.state) == before,"Closing panel leaves strategic time, RNG and save state unchanged")
 	var sites: Array = host.state.defense.construction_sites.keys()
 	check(not sites.is_empty(),"Valid construction site available")

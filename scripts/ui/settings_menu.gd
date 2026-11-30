@@ -63,7 +63,7 @@ func _ready() -> void:
 	close_button = _button("Close")
 	close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	header.add_child(close_button)
-	close_button.pressed.connect(dismiss)
+	close_button.pressed.connect(_request_dismiss)
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -218,6 +218,9 @@ func _fit() -> void:
 
 func present() -> void:
 	if shade.visible:
+		if HoloMotion.window_closing(shade):
+			HoloMotion.open_window(shade)
+			close_button.grab_focus()
 		return
 	_previous_focus = get_viewport().gui_get_focus_owner()
 	_was_paused = get_tree().paused
@@ -229,14 +232,17 @@ func present() -> void:
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	music_volume.set_value_no_signal(_music.volume)
 	sfx_volume.set_value_no_signal(_sfx.volume)
-	shade.show()
+	HoloMotion.open_window(shade)
 	_fit()
-	HoloMotion.reveal(panel)
 	close_button.grab_focus()
 
 
+func _request_dismiss() -> void:
+	HoloMotion.close_window(shade, dismiss)
+
+
 func dismiss() -> void:
-	HoloMotion.restore_panel(panel)
+	HoloMotion.reset_window(shade)
 	shade.hide()
 	_restore_pause()
 	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
@@ -319,8 +325,11 @@ func _request_quit() -> void:
 func _input(event: InputEvent) -> void:
 	if not shade.visible:
 		return
+	if HoloMotion.window_closing(shade):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
-		dismiss()
+		_request_dismiss()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		var controls: Array[Control] = [close_button, music_toggle]

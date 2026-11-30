@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Catalog = preload("res://scripts/expedition/faction_catalog.gd")
 const Details = preload("res://scripts/ui/system_details.gd")
@@ -179,6 +180,7 @@ func run() -> void:
 		)
 		await capture("details-%d-%d" % [dimensions.x, dimensions.y])
 		await activate(overlay.close, dimensions.x == 960)
+		await WindowWait.until_closed(overlay.shade)
 		check(not overlay.shade.visible, "Mouse/touch closes modal")
 		check(
 			SAVE.encode(host.state) == before,

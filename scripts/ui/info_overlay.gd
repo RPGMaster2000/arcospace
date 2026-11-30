@@ -30,7 +30,7 @@ func _ready() -> void:
 	close.text = "Close"
 	close.custom_minimum_size.y = 48
 	Presentation.action(close)
-	close.pressed.connect(dismiss)
+	close.pressed.connect(_request_dismiss)
 	column.add_child(close)
 	var scroll = preload("res://scripts/ui/encounter_scroll.gd").new()
 	scroll.explicit_touch_drag = true
@@ -71,12 +71,12 @@ func _fit() -> void:
 func show_text(value: String) -> void:
 	extra.hide()
 	desired_height = 320
-	previous_focus = get_viewport().gui_get_focus_owner()
-	body.text = value
 	var opening := not shade.visible
-	shade.show()
 	if opening:
-		HoloMotion.reveal(panel)
+		previous_focus = get_viewport().gui_get_focus_owner()
+	body.text = value
+	if opening or HoloMotion.window_closing(shade):
+		HoloMotion.open_window(shade)
 		Holo.audio(Holo.DEFAULT.panel_sound, self)
 	close.grab_focus()
 	_fit()
@@ -93,8 +93,12 @@ func show_reference(section: String = "") -> void:
 	_fit()
 
 
+func _request_dismiss() -> void:
+	HoloMotion.close_window(shade, dismiss)
+
+
 func dismiss() -> void:
-	HoloMotion.restore_panel(panel)
+	HoloMotion.reset_window(shade)
 	extra.hide()
 	shade.hide()
 	if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree():
@@ -102,8 +106,11 @@ func dismiss() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if HoloMotion.window_closing(shade):
+		get_viewport().set_input_as_handled()
+		return
 	if shade.visible and event is InputEventKey and event.keycode == KEY_TAB:
 		get_viewport().set_input_as_handled()
 	if shade.visible and event.is_action_pressed("ui_cancel"):
-		dismiss()
+		_request_dismiss()
 		get_viewport().set_input_as_handled()
