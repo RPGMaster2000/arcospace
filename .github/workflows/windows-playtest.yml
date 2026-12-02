@@ -47,28 +47,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Project import failed" }
           & $env:GODOT --headless --path . --export-release "Windows Desktop" build/windows/Arcospace.exe
           if ($LASTEXITCODE -ne 0 -or !(Test-Path build/windows/Arcospace.pck)) { throw "Windows export failed" }
-      - name: Start and continue in the exported application
+      - name: Launch and exit the installed release
         shell: pwsh
         run: |
           $exe = (Resolve-Path build/windows/Arcospace.exe).Path
           $directory = Split-Path $exe -Parent
-          $pack = Join-Path $directory "Arcospace.pck"
-          $launch = Start-Process $exe -WorkingDirectory $directory -ArgumentList "--headless", "--audio-driver", "Dummy", "--quit-after", "60" -PassThru
+          $log = "$env:RUNNER_TEMP\windows-release.log"
+          $launch = Start-Process $exe -WorkingDirectory $directory -ArgumentList "--headless", "--audio-driver", "Dummy", "--log-file", "`"$log`"", "--quit-after", "60" -PassThru
           if (!$launch.WaitForExit(60000)) {
             Stop-Process -Id $launch.Id -Force
             throw "Ordinary startup timed out"
           }
-          if ($launch.ExitCode -ne 0) { throw "Ordinary startup failed" }
-          $log = "$env:RUNNER_TEMP\windows-startup.log"
-          $process = Start-Process $exe -WorkingDirectory $directory -ArgumentList "--main-pack", "`"$pack`"", "--headless", "--audio-driver", "Dummy", "--log-file", "`"$log`"", "--script", "res://tests/startup_flow_test.gd", "--", "--verify-default-playtest" -PassThru
-          if (!$process.WaitForExit(300000)) {
-            Stop-Process -Id $process.Id -Force
-            throw "Startup smoke test timed out"
-          }
           $result = Get-Content $log -Raw
           Write-Host $result
-          if ($process.ExitCode -ne 0 -or $result -notmatch 'Startup flow: \d+ checks, 0 failures' -or $result -match '(?m)^SCRIPT ERROR|^ERROR:') {
-            throw "Exported startup failed"
+          if ($launch.ExitCode -ne 0 -or $result -notmatch 'Godot Engine' -or $result -match '(?m)^SCRIPT ERROR|^ERROR:') {
+            throw "Ordinary startup failed"
+          }
+      - name: Verify the packed game flow on Windows
+        shell: pwsh
+        run: |
+          # Official release templates restrict script and pack overrides. Use the
+          # same release PCK with the pinned editor executable for scripted input.
+          $pack = (Resolve-Path build/windows/Arcospace.pck).Path
+          $result = & $env:GODOT --main-pack $pack --headless --audio-driver Dummy --script res://tests/startup_flow_test.gd -- --playtest --verify-continue 2>&1 | Out-String
+          Write-Host $result
+          if ($LASTEXITCODE -ne 0 -or $result -notmatch 'Startup flow: \d+ checks, 0 failures' -or $result -match '(?m)^SCRIPT ERROR|^ERROR:') {
+            throw "Packaged game flow failed"
           }
       - uses: actions/upload-artifact@v4
         with:
