@@ -85,8 +85,8 @@ func run() -> void:
 			"Combat values match new profile"
 		)
 		check(
-			board.enemy_hand.card_pool == profile.starting_cards,
-			"Actual enemy hand uses the defined existing-card deck"
+			board.enemy_hand.card_pool == preload("res://scripts/cards/card_library.gd").enemy_trap_pool(profile.starting_cards, profile),
+			"Actual enemy hand uses the faction pool with its single reaction slot"
 		)
 		check(
 			model.has_method("animate_hit") and model.has_method("set_shield_strength"),

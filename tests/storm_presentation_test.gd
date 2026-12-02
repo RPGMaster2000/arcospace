@@ -65,7 +65,7 @@ func run() -> void:
 				for index in range(snapshot.cards.size()):
 					var original: Resource = board.hand.cards[index]
 					var shown: Dictionary = snapshot.cards[index]
-					check(shown.ion_glow == (original.family == Mod.storm_family(kind)),"Only matching cards glow")
+					check(shown.ion_glow == (original.family == Mod.storm_family(kind) and not original.effects.has("trap")),"Only amplified matching cards glow")
 					check(shown.storm_color == Mod.storm_color(kind,true),"Card glow tint supplied")
 				check(mod.status_text(2).contains("AMPLIFIED"),"Active status text")
 				display.cinematic_enabled = true

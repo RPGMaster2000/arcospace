@@ -206,5 +206,54 @@ const PERSISTENT_STARTER_CARDS = [
 	preload("res://cards/146_field_scrambler.tres"),
 ]
 
+const TRAP_CARDS = [
+	preload("res://cards/147_threat_response.tres"),
+	preload("res://cards/148_contingency_reserve.tres"),
+	preload("res://cards/149_retaliation_salvo.tres"),
+	preload("res://cards/150_pursuit_fire.tres"),
+	preload("res://cards/151_reactive_plating.tres"),
+	preload("res://cards/152_emergency_reserve.tres"),
+	preload("res://cards/153_salvage_crew.tres"),
+	preload("res://cards/154_reclamation_matrix.tres"),
+	preload("res://cards/155_energy_absorption.tres"),
+	preload("res://cards/156_shield_reflection.tres"),
+	preload("res://cards/157_double_agent.tres"),
+	preload("res://cards/158_counterintelligence.tres"),
+]
+const TRAP_STARTER_LEGACY = {
+	"res://cards/147_threat_response.tres": preload("res://cards/02_shield_array.tres"),
+	"res://cards/148_contingency_reserve.tres": preload("res://cards/09_hull_nanobots.tres"),
+	"res://cards/149_retaliation_salvo.tres": preload("res://cards/01_shield_plating.tres"),
+	"res://cards/150_pursuit_fire.tres": preload("res://cards/09_hull_nanobots.tres"),
+	"res://cards/151_reactive_plating.tres": preload("res://cards/02_shield_array.tres"),
+	"res://cards/152_emergency_reserve.tres": preload("res://cards/16_missile_team.tres"),
+	"res://cards/153_salvage_crew.tres": preload("res://cards/16_missile_team.tres"),
+	"res://cards/154_reclamation_matrix.tres": preload("res://cards/02_shield_array.tres"),
+	"res://cards/155_energy_absorption.tres": preload("res://cards/02_shield_array.tres"),
+	"res://cards/156_shield_reflection.tres": preload("res://cards/09_hull_nanobots.tres"),
+	"res://cards/157_double_agent.tres": preload("res://cards/16_missile_team.tres"),
+	"res://cards/158_counterintelligence.tres": preload("res://cards/02_shield_array.tres"),
+}
+
 const REWARD_CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS + STARTER_CARDS
-const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS
+const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS
+
+
+## Add a reaction matching the strongest public family preference. Work on
+## a detached pool to preserve frozen enemy profiles and custom resources.
+static func enemy_trap_pool(pool: Array, profile: Resource) -> Array[Resource]:
+	var result: Array[Resource] = []
+	result.assign(pool)
+	var favored := "materials"
+	for family in ["energy", "crew"]:
+		if profile.card_family_weights.get(family, 1.0) > profile.card_family_weights.get(favored, 1.0):
+			favored = family
+	var trap: Resource = {"materials": TRAP_CARDS[4], "energy": TRAP_CARDS[3], "crew": TRAP_CARDS[10]}[favored]
+	if trap not in result:
+		for i in result.size():
+			var held: Resource = result[i]
+			if held in BASE_CARDS and held.tier == 1 and held.family == trap.family and held != profile.signature_card:
+				result[i] = trap
+				return result
+		result.append(trap)
+	return result

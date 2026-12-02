@@ -33,7 +33,10 @@ func run() -> void:
 	var effect_ids := Cards.PERSISTENT_STARTER_CARDS.map(func(card): return card.identity_key())
 	for index in Ships.PLAYERS.size():
 		if selected >= 0 and index != selected: continue
-		var ship: Resource = Ships.PLAYERS[index]
+		var ship: Resource = Ships.PLAYERS[index].duplicate()
+		var phase_two_pool: Array[Resource] = []
+		phase_two_pool.assign(ship.starting_cards.map(func(item): return Cards.TRAP_STARTER_LEGACY.get(item.identity_key(), item)))
+		ship.starting_cards = phase_two_pool
 		var legacy: Resource = ship.duplicate()
 		var old_pool: Array[Resource] = []
 		old_pool.assign(ship.starting_cards.map(

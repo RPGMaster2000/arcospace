@@ -282,6 +282,8 @@ func refresh_panels(data: Dictionary) -> void:
 	for side in _ongoing:
 		var body: Label = _ongoing[side]
 		var readout := "\n\n".join(Persistent.readout(data[side], side, data.current_actor))
+		if side == "enemy" and data.enemy.get("unknown_trap", false):
+			readout += ("\n\n" if not readout.is_empty() else "") + "Enemy trap armed. Its effect is hidden until triggered."
 		if body.text != readout: body.text = readout
 		body.get_parent().visible = not readout.is_empty()
 	_modifier.text = data.enemy_modifier
@@ -460,7 +462,36 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 			shown.present and player_can_act and shown.affordable, int(shown.affordable),
 			same_card and shown.present and not data.presentation_locked and button.is_visible_in_tree()
 		)
+		var occupied: bool = int(data.player.get("armed_trap", {}).get("slot", -1)) == slot
+		button.set_armed(occupied)
+		if occupied: button.disabled = data.presentation_locked or data.resolving_card or not data.winner.is_empty()
 		button.set_discardable(shown.present and player_can_act)
+
+
+## Public face appears only after the resolver has consumed the private record.
+func reveal_trap(card: Resource, side: String) -> void:
+	var host: Control = header.player if side == "player" else header.enemy
+	var previous := host.get_node_or_null("TrapReveal")
+	if previous != null:
+		host.remove_child(previous)
+		previous.queue_free()
+	var face = preload("res://scenes/card.tscn").instantiate()
+	face.name = "TrapReveal"
+	face.inspection_enabled = false
+	face.card_data = card
+	host.add_child(face)
+	face.get_node("DiscardButton").hide()
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in face.find_children("*", "Control", true, false):
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.z_index = 80
+	var factor := clampf(host.get_viewport_rect().size.y / 1250.0, 0.38, 0.65)
+	face.scale = Vector2.ONE * factor
+	face.position = Vector2(host.size.x if side == "player" else -198 * factor, host.size.y + 24)
+	var tween := face.create_tween()
+	tween.tween_interval(0.85)
+	tween.tween_property(face, "modulate:a", 0.0, preload("res://scripts/ui/holographic/motion.gd").duration(0.14))
+	tween.tween_callback(face.queue_free)
 
 
 func shield_stack(side: String) -> Control:

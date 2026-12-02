@@ -35,6 +35,8 @@ var _affordability_ink := 1.0:
 			if box != null:
 				ThemeStyle.shade_affordability(box, presentation_settings.card_base_color, family_tint, value,
 					interaction_selected or preview_selected or interaction_hovered or state in ["hover", "pressed"])
+var trap_back: Control
+var armed := false
 var storm_active := false
 var storm_color := Color(0.15, 0.55, 1.0)
 var theme_stamp := ""
@@ -129,6 +131,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if (
 		event is InputEventMouseButton
+		and not armed
 		and event.button_index == MOUSE_BUTTON_RIGHT
 		and event.pressed
 	):
@@ -395,6 +398,45 @@ func apply_card_theme() -> void:
 	focus.set_content_margin_all(0)
 	add_theme_stylebox_override("focus", focus)
 	queue_redraw()
+
+
+func set_armed(active: bool) -> void:
+	if active and trap_back == null:
+		trap_back = preload("res://scripts/ui/battle_deck_visual.gd").new()
+		trap_back.name = "ArmedTrap"
+		trap_back.stack = false
+		trap_back.assembly = 1.0
+		var backing := ColorRect.new()
+		backing.color = Holo.DEFAULT.surface_depth
+		backing.color.a = 1.0
+		backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		trap_back.add_child(backing)
+		backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		backing.show_behind_parent = true
+		add_child(trap_back)
+		var caption := Label.new()
+		caption.text = "ARMED TRAP"
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		trap_back.add_child(caption)
+		caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		caption.offset_top = 18
+		caption.offset_left = -78
+		caption.offset_right = 78
+	if active:
+		trap_back.position = Vector2.ZERO
+		trap_back.size = Vector2(size.x, $DiscardButton.position.y)
+		trap_back.pivot_offset = trap_back.size * 0.5
+		$DiscardButton.text = "Disarm Trap"
+		$DiscardButton.tooltip_text = "End turn. Draw a replacement. No refund."
+	if armed == active: return
+	armed = active
+	trap_back.visible = active
+	if not active:
+		refresh_card()
+	elif HoloMotion.duration(0.16) > 0:
+		trap_back.scale.x = 0.05
+		HoloMotion.start(trap_back, &"flip").tween_property(trap_back, "scale:x", 1.0, 0.16)
 
 
 func set_discardable(allowed: bool) -> void:

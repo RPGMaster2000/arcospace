@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Contingency Reserve"
+family = "energy"
+cost = 3
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · Enemy discards: +8 lowest reserve."
+effects = {"trap":{"kind":"reserve","amount":8}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reserve","amount":10}},{"trap":{"kind":"reserve","amount":12}}])

@@ -118,11 +118,13 @@ func _initialize() -> void:
 		check(payload.get("specialized_starting_decks", false), "New deck revision is serialized")
 		var roundtrip: Resource = Save.new().decode(payload, rules)
 		check(roundtrip != null and roundtrip.player_pool() == fresh.player_pool(), "Specialized pool survives save")
+		payload.erase("trap_starting_decks")
 		payload.erase("specialized_starting_decks")
 		payload.erase("persistent_starting_decks")
 		var historical: Resource = Save.new().decode(payload, rules)
 		var expected: Array = []
 		for original in Ships.PLAYERS[ship_index].starting_cards:
+			original = library.TRAP_STARTER_LEGACY.get(original.identity_key(), original)
 			var prior: Resource = library.PERSISTENT_STARTER_LEGACY.get(original.identity_key(), original)
 			expected.append(library.STARTER_LEGACY.get(prior.identity_key(), prior))
 		check(historical != null and historical.player_pool() == expected, "Historical pool order survives save")

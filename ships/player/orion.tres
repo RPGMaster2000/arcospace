@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" uid="uid://b36leqx5vbv1c" path="res://scripts/ships/ship_data.gd" id="1_s4cye"]
 [ext_resource type="Resource" path="res://cards/01_shield_plating.tres" id="Card1"]
-[ext_resource type="Resource" path="res://cards/02_shield_array.tres" id="Card2"]
+[ext_resource type="Resource" path="res://cards/158_counterintelligence.tres" id="Card2"]
 [ext_resource type="Resource" path="res://cards/03_hull_patch.tres" id="Card3"]
 [ext_resource type="Resource" path="res://cards/04_synthesizer_upgrade.tres" id="Card4"]
 [ext_resource type="Resource" path="res://cards/08_energy_cell.tres" id="Card8"]
@@ -12,7 +12,7 @@
 [ext_resource type="Resource" path="res://cards/13_plasma_strike.tres" id="Card13"]
 [ext_resource type="Resource" path="res://cards/14_energy_surge.tres" id="Card14"]
 [ext_resource type="Resource" path="res://cards/131_infiltration_strike.tres" id="Card15"]
-[ext_resource type="Resource" path="res://cards/16_missile_team.tres" id="Card16"]
+[ext_resource type="Resource" path="res://cards/157_double_agent.tres" id="Card16"]
 [ext_resource type="Resource" path="res://cards/146_field_scrambler.tres" id="Card17"]
 [ext_resource type="Resource" path="res://cards/18_quarters_upgrade.tres" id="Card18"]
 [ext_resource type="Resource" path="res://cards/133_targeted_infiltration.tres" id="Card19"]

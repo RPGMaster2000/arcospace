@@ -15,6 +15,7 @@ var acquired_cards: Array[Resource] = []
 var signatures_enabled: bool = true
 var revised_starting_decks := true
 var specialized_starting_decks := true
+var trap_starting_decks := true
 var persistent_starting_decks := true
 var upgraded_cards: Dictionary = {}
 var removed_starting_cards: Dictionary = {}
@@ -35,6 +36,7 @@ func reset() -> void:
 	signatures_enabled = true
 	revised_starting_decks = true
 	specialized_starting_decks = true
+	trap_starting_decks = true
 	persistent_starting_decks = true
 	acquired_cards.clear()
 	upgraded_cards.clear()
@@ -51,7 +53,7 @@ func snapshot() -> Dictionary:
 	var levels: Dictionary = {}
 	for key in upgraded_cards: levels[key] = upgraded_cards[key].upgrade_level
 	return {"signatures_enabled": signatures_enabled, "revised_starting_decks": revised_starting_decks, "specialized_starting_decks": specialized_starting_decks,
-		"persistent_starting_decks": persistent_starting_decks, "acquired": _ids(acquired_cards), "removed": removed_starting_cards.keys(),
+		"trap_starting_decks": trap_starting_decks, "persistent_starting_decks": persistent_starting_decks, "acquired": _ids(acquired_cards), "removed": removed_starting_cards.keys(),
 		"upgrades": levels, "pending_choice": pending_choice, "offers": _ids(card_offers),
 		"pending_card": pending_card.identity_key() if pending_card != null else "",
 		"batch": {"active":batch_active,"queue":_ids(batch_queue),"protected":batch_protected.duplicate()}, "upgrades_remaining": upgrades_remaining, "upgraded_this_event": upgraded_this_event.keys()}
@@ -82,6 +84,8 @@ func player_pool(profile: Resource) -> Array[Resource]:
 	var retained: Array = []
 	for starting_card in starting:
 		var card: Resource = starting_card
+		if not trap_starting_decks:
+			card = Cards.TRAP_STARTER_LEGACY.get(card.identity_key(), card)
 		if not persistent_starting_decks:
 			card = Cards.PERSISTENT_STARTER_LEGACY.get(card.identity_key(), card)
 		if not specialized_starting_decks:
@@ -114,7 +118,9 @@ func available_reward_cards(profile: Resource, minimum_tier: int = 1, include_pr
 	for card in player_pool(profile):
 		owned[card.identity_key()] = true
 	var candidates: Array[Resource] = []
-	for card in (Cards.REWARD_CARDS if include_prototype else Cards.BASE_CARDS):
+	var pool: Array = Cards.REWARD_CARDS if include_prototype else Cards.BASE_CARDS
+	if include_prototype and trap_starting_decks: pool = pool + Cards.TRAP_CARDS
+	for card in pool:
 		if card.tier >= minimum_tier and card.signature_ship < 0 and not owned.has(card.identity_key()):
 			candidates.append(card)
 	return candidates
@@ -358,6 +364,7 @@ func restore(data: Dictionary, cards: Dictionary) -> void:
 	signatures_enabled = bool(data.get("signatures_enabled", false))
 	revised_starting_decks = data.get("revised_starting_decks", false)
 	specialized_starting_decks = data.get("specialized_starting_decks", false)
+	trap_starting_decks = data.get("trap_starting_decks", false)
 	persistent_starting_decks = data.get("persistent_starting_decks", false)
 	pending_choice = data.pending_choice
 	upgrades_remaining = int(data.upgrades_remaining)

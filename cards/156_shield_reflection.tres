@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Shield Reflection"
+family = "energy"
+cost = 5
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · Shield hit: return blocked damage (max 7)."
+effects = {"trap":{"kind":"reflect","amount":7}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reflect","amount":9}},{"trap":{"kind":"reflect","amount":11}}])

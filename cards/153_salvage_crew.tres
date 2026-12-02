@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Salvage Crew"
+family = "crew"
+cost = 3
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · Enemy discards: +10 Materials."
+effects = {"trap":{"kind":"salvage","amount":10}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"salvage","amount":12}},{"trap":{"kind":"salvage","amount":14}}])

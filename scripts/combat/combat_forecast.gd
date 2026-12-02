@@ -30,6 +30,7 @@ class Draws extends RefCounted:
 # Outcomes are attainable detached states, not expected values or equally weighted samples.
 # complete=false means a bounded subset only; never infer guarantees from that subset.
 static func predict(card: Resource, actor: Dictionary, target: Dictionary, context: Dictionary = {}) -> Dictionary:
+	target = preload("res://scripts/combat/traps.gd").public_ship(target)
 	var result: Dictionary = {"affordable":Modifier.can_play_in_context(card, actor, context),"outcomes":[],"complete":true,"uncertain":false,"possible_win":false,"guaranteed_win":false,"possible_self_destruction":false,"guaranteed_self_destruction":false,"limitations":[],"replays":0}
 	if not result.affordable: return result
 	var miss_rate: float = float(context.get("miss_rate",30)) / 100.0 if context.get("kind",0) == 4 and Modifier.is_combat(card.effects) else 0.0
@@ -71,4 +72,9 @@ static func predict(card: Resource, actor: Dictionary, target: Dictionary, conte
 		all_dead = all_dead and dead
 	result.guaranteed_win = result.complete and all_win
 	result.guaranteed_self_destruction = result.complete and all_dead
+	if target.get("unknown_trap", false):
+		result.limitations.append("An unknown enemy trap may change this outcome.")
+		result.uncertain = true
+		result.guaranteed_win = false
+		result.guaranteed_self_destruction = false
 	return result

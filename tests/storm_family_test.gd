@@ -56,7 +56,7 @@ func _initialize() -> void:
 					mod.active = true
 					mod.ion_factor = factor
 					var shown: Resource = mod.preview(card)
-					var matches: bool = card.family == Mod.storm_family(kind)
+					var matches: bool = card.family == Mod.storm_family(kind) and not card.effects.has("trap")
 					check(shown.effects == (Mod._scaled(card.effects,factor) if matches else card.effects),"Only matching family preview scales")
 					if matches:
 						check(shown.description.begins_with(Mod.STORMS[kind].short + " ×" + str(factor) + " · "), "Card preview shows the applied multiplier")

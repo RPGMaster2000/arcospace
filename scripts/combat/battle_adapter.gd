@@ -58,14 +58,14 @@ static func result(board: Node) -> Result:
 	return data
 
 
-static func sync_hand(hand: Node, pool: Array[Resource], weights: Dictionary, upgrades: Dictionary) -> void:
+static func sync_hand(hand: Node, pool: Array[Resource], weights: Dictionary, upgrades: Dictionary, protected_slot := -1) -> void:
 	hand.card_pool.assign(pool)
 	hand.identity_weights = weights.duplicate()
-	hand.apply_upgrades(upgrades)
+	hand.apply_upgrades(upgrades, protected_slot)
 	var owned: Dictionary = {}
 	for card in pool:
 		owned[card.identity_key()] = true
 	for index in range(hand.cards.size()):
 		var card: Resource = hand.cards[index]
-		if card != null and not owned.has(card.identity_key()):
+		if index != protected_slot and card != null and not owned.has(card.identity_key()):
 			hand.replace_card(index)

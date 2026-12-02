@@ -1,6 +1,7 @@
 extends RefCounted
 # Shared rule sequence for live presentation and headless diagnostics.
 # Callers own hands, RNG policy and impact cues; existing modules own effect formulas.
+const Traps = preload("res://scripts/combat/traps.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
 const Rules = preload("res://scripts/match_rules.gd")
@@ -11,6 +12,8 @@ class Resolution extends RefCounted:
 	var hull_damage: Dictionary = {"actor": 0, "target": 0}
 	var extra_action: bool = false
 	var direct_damage: int = 0
+	var armed := false
+	var disarmed := false
 	var paid: int = 0
 
 
@@ -22,15 +25,30 @@ static func can_play(card: Resource, discard: bool, actor: Dictionary, context: 
 static func resolve(
 	card: Resource, discard: bool, actor: Dictionary, target: Dictionary,
 	modifier: Node = null, generator: RandomNumberGenerator = null, attack_advantage: String = "",
-	developer_lethal_hit: bool = false
+	developer_lethal_hit: bool = false, slot: int = -1, round_number: int = 1
 ) -> Resolution:
 	if not can_play(card, discard, actor, modifier.forecast_context() if modifier != null else {}):
 		return null
 	var result = Resolution.new()
 	result.paid = 0 if discard else Persistent.cost(card, actor)
+	if actor.has(Traps.KEY) and slot == Traps.occupied(actor):
+		if not discard or actor[Traps.KEY].card != card.identity_key(): return null
+		actor.erase(Traps.KEY)
+		Persistent.record_action(actor, false)
+		result.disarmed = true
+		return result
+	if card.effects.has("trap") and not discard:
+		if slot < 0 or slot >= 6: return null
+		actor[card.family] -= result.paid
+		if result.paid < card.cost: Persistent.spend(actor, "discount")
+		Persistent.record_action(actor, false)
+		Traps.arm(card, actor, slot, round_number)
+		result.armed = true
+		return result
 	if discard:
 		Persistent.record_action(actor, true)
 		actor[card.family] += floori(card.cost / 3.0)
+		Traps.after_discard(target, result.hull_damage)
 	elif modifier != null:
 		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage)
 		result.hull_damage = modifier.last_hull_damage.duplicate(true)

@@ -126,6 +126,8 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 	if not current_card.mechanical_tags.is_empty():
 		var tags: Array = Array(current_card.mechanical_tags).map(func(tag): return tag.capitalize())
 		metadata.text += "\n" + " · ".join(tags)
+	if current_card.effects.has("trap"):
+		metadata.text += "\nArming ends your turn and holds this slot until triggered. Disarming costs a turn and gives no refund."
 	if current_card.payable_cost() != current_card.cost:
 		metadata.text += "\nPay %d this action" % current_card.payable_cost()
 	metadata.add_theme_font_size_override("font_size", settings.information_panel_text_size)

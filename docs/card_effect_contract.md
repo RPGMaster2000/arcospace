@@ -398,6 +398,24 @@ not add to it. Recording is enabled when a battle's card pool uses this history.
 Printed costs remain on the card definition. The hand shows the payable value
 with a down arrow when a discount applies, and inspection shows both. Tactical
 target highlights use the shared forecast when an active effect changes the
-action. Both drawers show public active effects. Future hidden traps can hook
-into the same before-payment, effect-resolution and turn boundaries. Armed
-slots, information visibility and trap reveal logic belong to the trap phase.
+action. Both drawers show public active effects. Trap identities have a separate visibility boundary.
+
+## Trap resolution
+
+Each ship owns at most one battle-local `armed_trap` record. It contains the base identity, frozen upgrade, original hand index, arming round and authored reaction. The original card stays in the six-card hand and counts toward duplicate limits. Arming pays the effective price, consumes a qualifying discount and ends the turn. Arming a second trap is illegal. Tap an owned armed card to inspect it. **Disarm Trap** spends a turn and replaces the card without a refund. An unarmed trap still discards normally.
+
+| Boundary | Resolution |
+|---|---|
+| Enemy pays | Validate first. An unaffordable or illegal action cannot trigger a trap. Weather determines which hostile effects land. Storms leave trap values unchanged. |
+| Before the first qualifying damage packet | Threat Response restores Shields before damage. Solar flare suppresses this reaction and leaves it armed. Restoration modifiers apply. |
+| Damage reaches Hull | Apply piercing, Shield absorption and existing Hull protection first. Reactive Plating spends its remaining budget across actual incoming Hull hits of that card, including a conditional second hit. |
+| During economic effects | Double Agent negates theft throughout the card and takes available Crew once. Counterintelligence spends one budget across direct production reductions and resource drains in ordinary resolver order. Transfers, swaps and temporary production jams retain their own rules. |
+| After a successful card | Use actual absorbed damage, Hull loss, broken Shields or the landed card's Defense allocation as specified on the trap. Shield clearing can break a field. A swap or a self-sacrifice alone does not count as absorbed damage. |
+| After an ordinary discard | Apply the usual discard refund, then resolve the opponent's discard trap. Equal lowest reserves use Materials, Energy, Crew order. Disarming never counts as a discard. |
+| Outcome and refill | Retaliation is part of the same exchange, even on a lethal hit. Both ships at zero Hull produce the existing draw. Protection can avert a defeat. A surviving battle refills the reacting slot immediately. The acting card retains its own Play Again or normal turn transition. |
+
+Only qualifying opposing card effects and ordinary discards dispatch these hooks. Income, deployed weapons, environmental damage, abilities, Resource Overdrive, EMP and other traps cannot start a second reaction. The resolver claims the trap before applying its effect. Rendering, interrupted animation and input refreshes cannot repeat a claim or draw.
+
+Forecasts and AI evaluate a public snapshot of the opponent. Its only trap field is an unknown-trap flag. Forecast values describe the card alone and lose their guarantees when that flag is present. A reaction's face, name and upgrade first become public upon activation.
+
+An ordinary expedition continues to restart an unfinished battle from its entry checkpoint. The existing prototype settled-turn checkpoint validates the occupied hand identity, level, slot and exact authored effect before restoring it. Battle results, retreat and scene replacement release the battle-local record. Deck ownership and earned upgrades persist independently.

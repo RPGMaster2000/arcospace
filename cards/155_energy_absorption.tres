@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Energy Absorption"
+family = "materials"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · Shield hit: gain Energy per point blocked (max 8)."
+effects = {"trap":{"kind":"absorb","amount":8}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"absorb","amount":10}},{"trap":{"kind":"absorb","amount":12}}])

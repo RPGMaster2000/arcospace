@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Threat Response"
+family = "materials"
+cost = 5
+allocation_category = "defense"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · Before enemy damage: +6 Shields."
+effects = {"trap":{"kind":"screen","amount":6}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"screen","amount":8}},{"trap":{"kind":"screen","amount":10}}])

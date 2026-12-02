@@ -9,6 +9,8 @@ const CardLibrary = preload("res://scripts/cards/card_library.gd")
 @export var starting_hand: Array[Resource] = []
 ## For standard player openings only; the signature still uses its ordinary pool draw weight later.
 var signature_card: Resource
+## Optional query into the owning ship state. The hand never stores a second trap record.
+var occupied_trap_slot: Callable
 ## Player-only soft preference: other identities remain eligible, including small pools.
 var anti_repeat_enabled: bool = false
 var last_replaced_identity: String = ""
@@ -54,6 +56,7 @@ func select_allocation(mode: String) -> bool:
 
 
 func deal(size: int) -> void:
+	if occupied_trap_slot.is_valid() and int(occupied_trap_slot.call()) >= 0: return
 	last_replaced_identity = ""
 	cards.clear()
 	for slot in range(size):
@@ -65,6 +68,7 @@ func deal(size: int) -> void:
 
 
 func deal_player_opening() -> void:
+	if occupied_trap_slot.is_valid() and int(occupied_trap_slot.call()) >= 0: return
 	last_replaced_identity = ""
 	# Opening only: two costs from each family, without changing replacement draws.
 	# Fixed Inspector/test cards keep their slots when they satisfy quota and eligibility.
@@ -182,15 +186,16 @@ func _eligible(card: Resource, excluded_slot: int) -> bool:
 #region Owned card updates
 
 
-func apply_upgrades(upgrades: Dictionary) -> void:
+func apply_upgrades(upgrades: Dictionary, protected_slot := -1) -> void:
 	for slot in range(card_pool.size()):
 		card_pool[slot] = upgrades.get(card_pool[slot].identity_key(), card_pool[slot])
 	for slot in range(cards.size()):
-		if cards[slot] != null:
+		if slot != protected_slot and cards[slot] != null:
 			cards[slot] = upgrades.get(cards[slot].identity_key(), cards[slot])
 
 
 func replace_card(slot: int) -> void:
+	if occupied_trap_slot.is_valid() and int(occupied_trap_slot.call()) == slot: return
 	if slot < 0 or slot >= cards.size():
 		return
 	# Exclude the used card when counting copies for its replacement.
