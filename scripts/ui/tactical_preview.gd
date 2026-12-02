@@ -275,7 +275,7 @@ func refresh_targets() -> void:
 	targets = Targets.analyze(source.card_data, context)
 	_clear_marks()
 	var colors: Dictionary = {"positive": settings.target_positive, "negative": settings.target_negative, "uncertain": settings.target_uncertain, "cost": settings.target_cost}
-	var symbols: Dictionary = {"positive": "+", "negative": "−", "uncertain": "?", "cost": "$!" if context.player[source.card_data.family] < source.card_data.cost else "$"}
+	var symbols: Dictionary = {"positive": "+", "negative": "−", "uncertain": "?", "cost": "$!" if context.player[source.card_data.family] < source.card_data.payable_cost() else "$"}
 	for key in targets:
 		if not indicators.has(key): continue
 		var control: Control = indicators[key]
@@ -287,7 +287,9 @@ func refresh_targets() -> void:
 		for index in range(targets[key].size()):
 			var meaning: String = targets[key][index]
 			target_marks.append([indicators[key], colors[meaning], symbols[meaning], index])
-	inspect.tooltip_text = "Cost: %d %s%s. + gain; − loss; ? uncertain; $ payment." % [source.card_data.cost, source.card_data.family, " (unaffordable)" if context.player[source.card_data.family] < source.card_data.cost else ""]
+	var payable: int = source.card_data.payable_cost()
+	var printed: String = " (printed %d)" % source.card_data.cost if payable != source.card_data.cost else ""
+	inspect.tooltip_text = "Pay %d %s%s%s. + gain; − loss; ? uncertain; $ payment." % [payable, source.card_data.family, printed, " (unaffordable)" if context.player[source.card_data.family] < payable else ""]
 
 
 func _draw() -> void:

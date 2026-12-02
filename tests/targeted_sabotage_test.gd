@@ -54,7 +54,7 @@ func snapshot() -> Dictionary:
 
 
 func run() -> void:
-	check(Library.CARDS.size() == 133, "133 registered identities")
+	check(Library.CARDS.size() == 146, "146 registered identities")
 	var occurrences: Dictionary = {}
 	for index in range(6):
 		var base: Resource = Library.CARDS[68 + index]

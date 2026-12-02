@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Armored Systems"
+family = "materials"
+cost = 5
+allocation_category = "defense"
+mechanical_tags = PackedStringArray("fortification", "countermeasures")
+description = "Gain 3 Shields. Prevent up to 2 production loss from the first sabotage card next enemy turn."
+effects = {"shields":3,"persistent":{"kind":"production_guard","amount":2}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"shields":3,"persistent":{"kind":"production_guard","amount":3}},{"shields":3,"persistent":{"kind":"production_guard","amount":4}}])

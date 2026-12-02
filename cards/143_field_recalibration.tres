@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Field Recalibration"
+family = "materials"
+cost = 4
+allocation_category = "defense"
+mechanical_tags = PackedStringArray("fortification", "engineering")
+description = "Your next Shield restoration gains +5 through your next turn. Play again."
+effects = {"persistent":{"kind":"shield_bonus","amount":5}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"shield_bonus","amount":6}},{"persistent":{"kind":"shield_bonus","amount":7}}])

@@ -18,6 +18,7 @@ signal developer_one_hit_kill_changed(enabled: bool)
 const BattleResult = preload("res://scripts/combat/battle_result.gd")
 const BattleSetup = preload("res://scripts/combat/battle_setup.gd")
 const BattleEnvironment = preload("res://scripts/expedition/battle_environment.gd")
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const BattleAdapter = preload("res://scripts/combat/battle_adapter.gd")
 var battle_setup: BattleSetup
 var expedition: Resource
@@ -304,6 +305,9 @@ func _ready() -> void:
 		BattleAdapter.apply_setup(self, battle_setup)
 		expedition.deck_changed.connect(_sync_expedition_hand)
 		starting_player_hull = player_hull
+	if Persistent.uses_history(hand.card_pool) or Persistent.uses_history(enemy_hand.card_pool):
+		_player_state.combat_history = Persistent.history()
+		_enemy_state.combat_history = Persistent.history()
 	modifier.configure(int(setup_settings.get("modifier", 0)), battle_setup.battle_seed if battle_setup != null else -1)
 	if expedition != null and expedition.system_number < 3:
 		enemy_hand.tier_three_chance = 0.0
@@ -514,13 +518,22 @@ func _begin_turn(side: String) -> void:
 			ftl.begin_player_turn()
 			if was_offline and ftl.disabled_turns == 0:
 				$ModifierDisplay.ftl_online(ftl.can_warp())
-	var state: Dictionary = ship_snapshot(side)
+	var scheduled_impact := false
 	if winner.is_empty():
-		var before_income := state.duplicate()
-		Execution.begin_turn(state)
-		apply_ship_snapshot(side, state)
-		hud.production_pulse(side, before_income, state)
-	battle_effects.play_changes(before, _both_states(), "", "", 0, asteroid_event or turret_event)
+		var other := "enemy" if side == "player" else "player"
+		var before_income := _both_states()
+		var states: Dictionary = before_income.duplicate(true)
+		var report: Dictionary = Execution.begin_turn(states[side], states[other], modifier.shields_disabled())
+		var pending: Array[Dictionary] = _stage_overflow(before_income, states, report, side)
+		for combatant in states: apply_ship_snapshot(combatant, states[combatant])
+		hud.production_pulse(side, report.income)
+		scheduled_impact = int(report.get("direct_damage", 0)) > 0
+		if scheduled_impact: $ModifierDisplay.announce("AUTOMATED FIRE")
+		if pending.is_empty():
+			if scheduled_impact: _apply_hull_report(report, side, true)
+		else:
+			_arm_pending_damage(pending, report, side)
+	battle_effects.play_changes(before, _both_states(), "", "", 0, asteroid_event or turret_event or scheduled_impact)
 	resolving_card = battle_effects.busy or resolving_card
 	_check_winner()
 	refresh_display()
@@ -560,8 +573,7 @@ func _fire_turret_support() -> bool:
 # Guard legality and lock input while CardMotion invokes _resolve_card at its animation cue.
 # After all presentation finishes, either retain the extra action or advance the actor/round.
 func _can_play_card(card: Resource, discard: bool, side: String) -> bool:
-	return Execution.can_play(card, discard, ship_snapshot(side)) and (
-		discard or not modifier.shields_disabled() or not card.effects.has("shield_sacrifice"))
+	return Execution.can_play(card, discard, ship_snapshot(side), modifier.forecast_context())
 
 
 func _act(side: String, slot: int, discard: bool) -> bool:
@@ -600,7 +612,7 @@ func _act(side: String, slot: int, discard: bool) -> bool:
 	var source: Control = get_node(card_slots[slot]) if side == "player" else null
 	var motion = $CardMotion
 	await motion.animate_action(
-		modifier.preview(card), source, side, discard,
+		_card_preview(card, side) if not discard else modifier.preview(card), source, side, discard,
 		_resolve_after_activation.bind(side, slot, discard, card)
 	)
 	if storm_card:
@@ -663,7 +675,9 @@ func _ai_state(side: String) -> Dictionary:
 
 func _finish_turn(side: String) -> void:
 	hud.close_panels()
-	_announce_failure(Execution.end_turn(_both_states(), systems_failure, side, systems_failure_turns))
+	var states := _both_states()
+	_announce_failure(Execution.end_turn(states, systems_failure, side, systems_failure_turns))
+	for combatant in states: apply_ship_snapshot(combatant, states[combatant])
 	if _check_winner():
 		refresh_display()
 		return
@@ -756,7 +770,7 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 		_both_states(),
 		side,
 		card.family,
-		0 if discard else card.cost,
+		resolution.paid,
 		(
 			not discard
 			and (
@@ -1156,9 +1170,21 @@ func _present_replacement(slot: int) -> void:
 		motion.fade_played_player()
 
 
+func _card_preview(card: Resource, side: String) -> Resource:
+	var preview: Resource = modifier.preview(card)
+	var ship = _player_state if side == "player" else _enemy_state
+	if card != null and ship.active_effects.has("discount"):
+		var cost := Persistent.cost(card, ship.snapshot())
+		if cost != card.cost:
+			if preview == card: preview = card.duplicate()
+			preview.set_meta("inspection_base", card.get_meta("inspection_base", card))
+			preview.set_meta("payable_cost", cost)
+	return preview
+
+
 func _shown_card(card: Resource) -> Dictionary:
 	return {
-		"preview": modifier.preview(card),
+		"preview": _card_preview(card, "player"),
 		"identity": card,
 		"present": card != null,
 		"affordable": _can_play_card(card, false, "player"),
@@ -1205,6 +1231,7 @@ func _display_snapshot() -> Dictionary:
 		"effects_busy": battle_effects.busy,
 		"shields_disabled": modifier.shields_disabled(),
 		"nebula_miss_rate": modifier.miss_rate if modifier.kind == 4 else 0,
+		"attack_advantage": battle_environment.get("mothership_advantage", ""),
 		"rewards_text": victory_description(),
 		"strategic_summary": strategic_summary,
 		"salvage_earned": result_salvage_gained,
@@ -1410,6 +1437,9 @@ func _record_result() -> void:
 	earned_strategic = strategic_victory()
 	result_hull = player_hull
 	result_recorded = true
+	for ship in [_player_state, _enemy_state]:
+		ship.active_effects.clear()
+		ship.combat_history.clear()
 	if winner == "player":
 		battles_won += 1
 		if expedition != null and not expedition.is_defense():

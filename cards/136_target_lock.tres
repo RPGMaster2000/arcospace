@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Target Lock"
+family = "crew"
+cost = 4
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("assault", "tactics")
+description = "Your next damaging card deals +4 damage through your next turn. Play again."
+effects = {"persistent":{"kind":"attack_bonus","amount":4}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"attack_bonus","amount":5}},{"persistent":{"kind":"attack_bonus","amount":6}}])

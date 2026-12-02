@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Reactor Blackout"
+family = "crew"
+cost = 5
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("sabotage", "interdiction")
+description = "Steal up to 2 Energy. Enemy Reactor generates 2 less Energy next turn."
+effects = {"steal":{"energy":2},"persistent":{"kind":"production_jam","amount":2,"stat":"reactor"}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"steal":{"energy":2},"persistent":{"kind":"production_jam","amount":3,"stat":"reactor"}},{"steal":{"energy":2},"persistent":{"kind":"production_jam","amount":4,"stat":"reactor"}}])

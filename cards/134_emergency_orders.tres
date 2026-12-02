@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Emergency Orders"
+family = "crew"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("logistics", "tactics")
+description = "Your next Offense card costs 3 less through your next turn. Play again."
+effects = {"persistent":{"kind":"discount","amount":3,"category":"offense"}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"discount","amount":4,"category":"offense"}},{"persistent":{"kind":"discount","amount":5,"category":"offense"}}])

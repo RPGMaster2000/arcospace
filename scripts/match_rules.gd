@@ -2,6 +2,7 @@ extends RefCounted
 
 # RESPONSIBILITY: Check win conditions and grant production income.
 # DOES NOT: Select cards, change hands or update the scene.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const RESOURCES = preload("res://scripts/combat/ship_combat_state.gd").RESOURCES
 const SYSTEMS_FAILURE_THRESHOLD = 2
 const PRODUCTION = preload("res://scripts/combat/ship_combat_state.gd").PRODUCTION
@@ -29,6 +30,12 @@ static func systems_failure_triggered(ship: Dictionary) -> bool:
 	return offline_systems(ship).size() >= SYSTEMS_FAILURE_THRESHOLD
 
 
-static func income(actor: Dictionary) -> void:
+static func income(actor: Dictionary) -> Dictionary:
+	var earned := {}
 	for index in range(RESOURCES.size()):
-		actor[RESOURCES[index]] += actor[PRODUCTION[index]]
+		var resource: String = RESOURCES[index]
+		var production: String = PRODUCTION[index]
+		var amount := maxi(0, int(actor[production]) + Persistent.income_delta(actor, production))
+		actor[resource] += amount
+		earned[resource] = amount
+	return earned

@@ -9,7 +9,8 @@ const EXPECTED = [
 	[35,12,10,10,10,2,2,2,14,0.0], [28,17,14,10,8,1,3,2,11,0.35],
 	[40,6,16,17,16,3,2,3,17,-0.1], [35,12,8,12,10,3,1,2,14,0.0],
 	[35,12,10,8,12,2,3,1,14,0.0], [35,12,8,12,10,1,2,3,14,0.0]]
-const COUNTS = [[10,10,9],[5,16,8],[13,6,10],[14,7,8],[8,15,6],[7,9,13]]
+# The Phase 2A substitutions change three ships' printed resource mix.
+const COUNTS = [[10,10,9],[5,17,7],[14,6,9],[14,7,8],[8,15,6],[7,10,12]]
 const PREMIUM = ["Deploy boarding teams","Deep-core mining","Advanced fabrication","Reinforce EMP Pulse systems","Deep atmospheric dive","Board pirate flagship","Evacuate scientists","Shielded expedition","Stabilize corridor"]
 var failures: int = 0
 var checks: int = 0
@@ -42,7 +43,7 @@ func run() -> void:
 			identities[card.identity_key()] = true
 			counts[card.family] += 1
 			if card.cost <= profile.get(card.family): affordable[card.family] += 1
-		check(identities.size() == 29 and counts.values() == COUNTS[index], "Exact 29-card family distribution")
+		check(identities.size() == 29 and counts.values() == COUNTS[index], "Exact 29-card family distribution for " + profile.ship_name)
 		for count in affordable.values(): check(count >= 2, "At least two immediately affordable cards per family")
 		var signature: Array = identities.keys()
 		signature.sort()

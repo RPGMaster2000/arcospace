@@ -43,6 +43,11 @@ func _initialize() -> void:
 	check(same_keys(Contract.FORMS, Contract.COVERAGE), "Every effect has an explicit consumer ledger entry")
 	for key in Contract.COVERAGE:
 		check(Contract.COVERAGE[key].split("/").size() == 6, "Six reviewed consumer decisions: " + key)
+	invalid({"persistent":{"kind":"discount","amount":3,"uses":5}}, "persistent.uses")
+	invalid({"persistent":{"kind":"production_jam","amount":2,"stat":"hull"}}, "persistent.stat")
+	invalid({"persistent":{"kind":"penetration","amount":61}}, "persistent.amount")
+	invalid({"persistent":{"kind":"hull_guard","amount":3,"uses":2}}, "persistent.uses")
+	invalid({"retaliation":1.5}, "retaliation")
 	invalid({"unknown":1}, "unknown")
 	invalid({"damage":"4"}, "damage")
 	invalid({"hull":true}, "hull")
@@ -117,6 +122,8 @@ func consumer_cases() -> void:
 	# Each supported key has an executable fixture and a meaningful target expectation.
 	# Companion keys belong in the SAME dictionary (e.g. pierce modifies damage).
 	var samples: Dictionary = {
+		"persistent":[{"persistent":{"kind":"scheduled_damage","amount":3,"uses":2}}, ""],
+		"retaliation":[{"retaliation":3}, "enemy_hull"],
 		"shield_sacrifice":[{"shield_sacrifice":6},"player_shields"],
 		"hull_sacrifice":[{"hull_sacrifice":8},"player_hull"],
 		"energy_on_shield_break":[{"damage":12,"energy_on_shield_break":6},"player_energy"],
@@ -145,13 +152,17 @@ func consumer_cases() -> void:
 		var enemy: Dictionary = Ship.new().snapshot()
 		enemy.shields = 12
 		enemy.energy = 2
+		if key == "retaliation":
+			enemy.shields = 0
+			actor.combat_history = Effects.Persistent.history()
+			actor.combat_history.previous_incoming = {"hull": 4}
 		var before: Array = [actor.duplicate(true),enemy.duplicate(true),card.effects.duplicate(true)]
 		var rng_before: int = Effects.combat_rng.state
 		check(Contract.card(card).is_empty(), "Valid consumer fixture: " + key)
 		check(not Data.describe_effects(card.effects).is_empty(), "Description: " + key)
 		check(not Text.comparison(card,valid_card()).is_empty(), "Upgrade inspection: " + key)
 		var preview: Dictionary = Targets.analyze(card,{"player":actor,"enemy":enemy})
-		check(preview.has(samples[key][1]), "Tactical target: " + key)
+		check(preview.is_empty() if samples[key][1].is_empty() else preview.has(samples[key][1]), "Tactical target: " + key)
 		if key.begins_with("random_"): check("uncertain" in preview[samples[key][1]], "Uncertain random preview: " + key)
 		var ai = AI.new()
 		ai.rng.seed = 42

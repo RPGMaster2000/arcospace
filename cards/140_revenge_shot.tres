@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Revenge Shot"
+family = "energy"
+cost = 5
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("assault", "countermeasures")
+description = "Deal 4 damage, plus 1 per Hull lost to enemy fire last turn (max +4)."
+effects = {"damage":4,"retaliation":4}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"damage":4,"retaliation":6},{"damage":4,"retaliation":8}])

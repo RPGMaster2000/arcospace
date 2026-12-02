@@ -230,7 +230,9 @@ func refresh_card() -> void:
 		_rarity_plate.show()
 	elif is_instance_valid(_rarity_plate):
 		_rarity_plate.hide()
-	$CostLabel.text = str(card_data.cost)
+	var payable: int = card_data.payable_cost()
+	$CostLabel.text = str(payable) + ("↓" if payable < card_data.cost else "")
+	$CostLabel.tooltip_text = "Pay %d (printed %d)" % [payable, card_data.cost] if payable < card_data.cost else ""
 	$DescriptionLabel.text = Summary.card_text(card_data)
 	var artwork: Variant = (
 		card_data.get_meta("card_art") if card_data.has_meta("card_art") else null

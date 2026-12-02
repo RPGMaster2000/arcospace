@@ -1,6 +1,7 @@
 extends "res://tests/card_progression_simulation.gd"
 # Reproducible single-encounter diagnostic using production draw, effects, modifier,
 # AI, failure and EMP components. No presentation, rewards or expedition bonuses.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
 const Drive = preload("res://scripts/ftl_drive.gd")
 const Board = preload("res://scripts/board.gd")
@@ -104,6 +105,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		brains[0].tactical_weights = audit.weights
 		drive.charge_target += int(audit.get("emp_bonus", 0))
 		use_emp = audit.emp
+	if Persistent.uses_history(hands[0].card_pool) or Persistent.uses_history(hands[1].card_pool):
+		for combatant in states: combatant.combat_history = Persistent.history()
 	hands[0].deal_player_opening()
 	hands[1].deal(6)
 	var stats: Dictionary = audit.get("cards", {})
@@ -133,6 +136,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	var recovery_sequences := 0
 	var recovery_sequence_turns := 0
 	var longest_recovery_run := 0
+	var track_effects: bool = audit.get("track_effects", false)
+	var activity := {"plays": 0, "discards": 0, "spent": 0, "created": 0, "replaced": 0,
+		"declined": 0, "expired_unused": 0, "active_unused_at_end": 0, "longest_chain": 0,
+		"scheduled_damage": 0}
 	var cursor: Dictionary = {"side": "player", "round": 1}
 	while cursor.round <= ROUND_LIMIT:
 		var round_number: int = cursor.round
@@ -151,16 +158,27 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			if not result.is_empty():
 				break
 			drive.begin_player_turn()
-		Execution.begin_turn(states[side])
+		var scheduled := Execution.begin_turn(states[side], states[1-side], modifier.shields_disabled())
+		if int(scheduled.get("direct_damage", 0)) > 0:
+			if side == 0:
+				activity.scheduled_damage += int(scheduled.direct_damage)
+			else:
+				var prior: int = scheduled.target_before
+				var loss: int = Board.permanent_damage(prior, prior - int(scheduled.target), player.hull_capacity)
+				gross_damage += loss
+				if drive.take_hull_damage(loss): disruptions += 1
+			result = outcome(states, clock)
+			if not result.is_empty(): break
 		if detailed:
 			for i in Rules.RESOURCES.size():
-				flows[side].income[i] += states[side][Rules.PRODUCTION[i]]
+				flows[side].income[i] += scheduled.income[Rules.RESOURCES[i]]
 				flows[side].reserves[i] += states[side][Rules.RESOURCES[i]]
 			if side == 1:
 				for held in hands[1].cards:
 					_count_card(enemy_stats, held, "held_turns")
 					if Execution.can_play(held, false, states[1]): _count_card(enemy_stats, held, "affordable")
 		var used_slot := -1
+		var chain := 0
 		if modern:
 			turns[side] += 1
 			var actor: Dictionary = states[side]
@@ -189,7 +207,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 				completed_turn = true
 				break
 			var card: Resource = hands[side].cards[move.slot]
-			assert(move.discard or states[side][card.family] >= card.cost)
+			assert(Execution.can_play(card, move.discard, states[side], modifier.forecast_context()))
 			var before_hull: int = states[0].hull
 			var old_shields: int = states[side].shields
 			var old_hull: int = states[side].hull
@@ -198,13 +216,22 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			var target_hull: int = states[1-side].hull
 			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier)
 			assert(resolution != null)
+			if track_effects and side == 0:
+				activity.spent += resolution.paid
+				if move.discard:
+					activity.discards += 1
+				else:
+					activity.plays += 1
+					chain += 1
+					activity.longest_chain = maxi(activity.longest_chain, chain)
+					for event in resolution.hull_damage.get("persistent_events", []): activity[event] += 1
 			if detailed:
 				if side == 1: _count_card(enemy_stats, card, "discarded" if move.discard else "played")
 				if not move.discard:
 					var active_flow: Dictionary = flows[side]
 					var target_flow: Dictionary = flows[1-side]
 					var damage: Dictionary = resolution.hull_damage
-					active_flow.spent[Rules.RESOURCES.find(card.family)] += card.cost
+					active_flow.spent[Rules.RESOURCES.find(card.family)] += resolution.paid
 					active_flow.hull_dealt += damage.target
 					active_flow.damage += resolution.direct_damage
 					active_flow.offensive_plays += int(resolution.direct_damage > 0)
@@ -271,7 +298,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		if not completed_turn:
 			result = "action_limit"
 			break
-		Execution.end_turn({"player": states[0], "enemy": states[1]}, clock, names[side], failure_turns)
+		var expired: Array[Dictionary] = []
+		Execution.end_turn({"player": states[0], "enemy": states[1]}, clock, names[side], failure_turns, expired if track_effects else null)
+		for effect in expired:
+			if effect.source in audit.get("starter_effect_ids", []) and not effect.used: activity.expired_unused += 1
 		result = outcome(states, clock)
 		if not result.is_empty():
 			break
@@ -285,6 +315,12 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		record.merge({"hull_lost": maxi(0, player.hull_capacity - states[0].hull), "gross_hull_damage": gross_damage,
 			"resource_sum": [int(resource_sum.x), int(resource_sum.y), int(resource_sum.z)],
 			"resource_samples": samples, "dead_hands": dead_hands, "turns": turns})
+	if track_effects:
+		for combatant in states:
+			for effect in combatant.get(Persistent.ACTIVE, {}).values():
+				if effect.source in audit.get("starter_effect_ids", []) and not effect.used: activity.active_unused_at_end += 1
+		record.phase_two = activity
+		record.production = Rules.PRODUCTION.map(func(key): return states[0][key])
 	if audit.has("rarity_policy"):
 		record.remaining_hull = states[0].hull
 		record.remaining_shields = states[0].shields

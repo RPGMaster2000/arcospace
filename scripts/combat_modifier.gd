@@ -162,6 +162,9 @@ func meter_value(round_number: int) -> float:
 
 
 static func is_combat(effects: Dictionary) -> bool:
+	if effects.has("retaliation"): return true
+	if effects.get("persistent", {}).get("kind", "") in ["repair_block", "shield_suppression", "production_jam"]:
+		return true
 	for key in [
 		"damage",
 		"break_shields",
@@ -188,6 +191,7 @@ static func is_combat(effects: Dictionary) -> bool:
 static func _scaled(effects: Dictionary, factor: float) -> Dictionary:
 	var result: Dictionary = effects.duplicate(true)
 	for key in result:
+		if key in ["persistent", "retaliation"]: continue
 		if key == "sabotage" and result[key] is bool:
 			# Legacy true means -1 to each enemy production; ion scales this amount too.
 			result[key] = int(floor((1.0 if result[key] else 0.0) * factor))
@@ -208,14 +212,18 @@ func forecast_context() -> Dictionary:
 
 
 # Shared detached-state execution. Caller owns snapshots, report and RNG/draw policy.
+static func can_play_in_context(card: Resource, actor: Dictionary, context: Dictionary) -> bool:
+	return Effects.can_pay(card, actor) and not (context.get("kind", 0) == 3
+		and context.get("active", false) and card.effects.has("shield_sacrifice"))
+
+
 static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionary, context: Dictionary,
 	generator: RandomNumberGenerator, report: Dictionary, forecast_draws: RefCounted = null,
 	missed: bool = false, attack_advantage: String = "") -> bool:
-	if not Effects.can_pay(card, actor):
-		return false
-	if context.get("kind", 0) == 3 and context.get("active", false) and card.effects.has("shield_sacrifice"):
+	if not can_play_in_context(card, actor, context):
 		return false
 	var modified: Resource = card.duplicate(true)
+	modified.set_meta("card_identity", card.identity_key())
 	if missed:
 		modified.effects = ({"self_damage":card.effects.self_damage} if card.effects.has("self_damage") else {})
 	elif storm_applies(card,context):
@@ -229,7 +237,7 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 		modified.effects = modified.effects.duplicate(true)
 		modified.effects.erase("shields")
 		modified.effects.erase("swap_shields")
-	var played: bool = Effects.play(modified,actor,target,generator,false,report,-1,forecast_draws,attack_advantage)
+	var played: bool = Effects.play(modified,actor,target,generator,false,report,-1,forecast_draws,attack_advantage,flare)
 	if flare:
 		actor.shields = saved_actor_shields
 		target.shields = saved_target_shields

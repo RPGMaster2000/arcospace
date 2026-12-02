@@ -11,7 +11,7 @@
 [ext_resource type="Resource" path="res://cards/08_energy_cell.tres" id="Card8"]
 [ext_resource type="Resource" path="res://cards/10_shield_recharge.tres" id="Card10"]
 [ext_resource type="Resource" path="res://cards/11_reactor_upgrade.tres" id="Card11"]
-[ext_resource type="Resource" path="res://cards/12_laser_burst.tres" id="Card12"]
+[ext_resource type="Resource" path="res://cards/140_revenge_shot.tres" id="Card12"]
 [ext_resource type="Resource" path="res://cards/14_energy_surge.tres" id="Card14"]
 [ext_resource type="Resource" path="res://cards/122_damage_control_drill.tres" id="Card15"]
 [ext_resource type="Resource" path="res://cards/16_missile_team.tres" id="Card16"]
@@ -25,7 +25,7 @@
 [ext_resource type="Resource" path="res://cards/123_armor_conversion.tres" id="Card36"]
 [ext_resource type="Resource" path="res://cards/40_supply_diversion.tres" id="Card40"]
 [ext_resource type="Resource" path="res://cards/124_fortress_salvo.tres" id="Card42"]
-[ext_resource type="Resource" path="res://cards/44_desperate_conversion.tres" id="Card44"]
+[ext_resource type="Resource" path="res://cards/139_armored_systems.tres" id="Card44"]
 
 [ext_resource type="PackedScene" path="res://scenes/ships/titania.tscn" id="VisualModel"]
 

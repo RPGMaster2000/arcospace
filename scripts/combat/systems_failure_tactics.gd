@@ -10,7 +10,7 @@ static func recovery_costs(cards: Array, actor: Dictionary, enemy: Dictionary) -
 		if card == null:
 			continue
 		var funded: Dictionary = actor.duplicate(true)
-		funded[card.family] = maxi(funded[card.family], card.cost)
+		funded[card.family] = maxi(funded[card.family], Effects.Persistent.cost(card, actor))
 		var target: Dictionary = enemy.duplicate(true)
 		Effects.play(card, funded, target, null, true)
 		if (
@@ -32,7 +32,7 @@ static func discard(
 	for slot in held:
 		var card: Resource = cards[slot]
 		var funded: Dictionary = actor.duplicate(true)
-		funded[card.family] = maxi(funded[card.family], card.cost)
+		funded[card.family] = maxi(funded[card.family], Effects.Persistent.cost(card, actor))
 		var target: Dictionary = enemy.duplicate(true)
 		Effects.play(card, funded, target, null, true)
 		var restores: bool = (

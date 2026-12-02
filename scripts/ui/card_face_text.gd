@@ -143,7 +143,8 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 	if effects.has("pierce"):
 		handled.append("pierce")
 		if float(effects.pierce) < 1.0:
-			result.append("%s%% bypasses Shields." % number(float(effects.pierce) * 100))
+			var template := "%s%% Shield pierce." if effects.has("persistent") else "%s%% bypasses Shields."
+			result.append(template % number(float(effects.pierce) * 100))
 	for key in ["drain", "steal"]:
 		if not effects.has(key):
 			continue
@@ -213,6 +214,21 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 					otherwise[0] = otherwise[0].trim_prefix("Deal ")
 				otherwise[0] = "Else: " + otherwise[0]
 			result.append_array(otherwise)
+	if effects.has("persistent"):
+		handled.append("persistent")
+		var spec: Dictionary = effects.persistent
+		match spec.kind:
+			"penetration":
+				if int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
+					result.append("Next eligible attack:\n+%d%% Shield pierce.\nThrough next own turn." % spec.amount)
+				else:
+					result.append(Data.describe_effects({"persistent": spec}))
+			"repair_block":
+				result.append("Next enemy turn:\nBlock 1 Hull repair.")
+			"production_guard":
+				result.append("Next enemy turn:\nFirst sabotage:\nPrevent ≤%d lost\nproduction." % spec.amount)
+			_:
+				result.append(Data.describe_effects({"persistent": spec}))
 	# Future effects must stay visible and fail the audit if too long, rather
 	# than silently disappearing from the card face.
 	for key in effects:

@@ -3,6 +3,7 @@ extends RefCounted
 const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
 const ShieldStack = preload("res://scripts/ui/holographic/shield_stack.gd")
 
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
@@ -23,6 +24,7 @@ var nodes: Dictionary = {}
 var cards: Array[Control] = []
 var card_slots: Array[NodePath] = []
 var tactical: Control
+var _ongoing: Dictionary = {}
 var player_panel: Control
 var enemy_panel: Control
 var _boons: Label
@@ -138,6 +140,8 @@ func _init(board_view: Control) -> void:
 			var signature: Resource = player_ship.signature_card
 			_player_profile.text = "%s · %s" % [signature.card_name, signature.description]
 	_player_profile.get_parent().visible = not _player_profile.text.is_empty()
+	_ongoing.player = player_panel.add_section("ACTIVE EFFECTS")
+	_ongoing.enemy = enemy_panel.add_section("ACTIVE EFFECTS")
 	_boons = player_panel.add_section("ACTIVE BOONS")
 	_system = player_panel.add_section("BATTLE SUPPORT")
 	_modifier = player_panel.add_section("BATTLE MODIFIER")
@@ -275,6 +279,11 @@ func refresh_panels(data: Dictionary) -> void:
 	var boons: PackedStringArray = data.active_boons
 	_boons.text = "\n".join(boons)
 	_boons.get_parent().visible = not boons.is_empty()
+	for side in _ongoing:
+		var body: Label = _ongoing[side]
+		var readout := "\n\n".join(Persistent.readout(data[side], side, data.current_actor))
+		if body.text != readout: body.text = readout
+		body.get_parent().visible = not readout.is_empty()
 	_modifier.text = data.enemy_modifier
 	_modifier.get_parent().visible = not _modifier.text.is_empty()
 	_modifier.get_parent().get_child(0).modulate = data.modifier_tint
@@ -476,10 +485,10 @@ func finish_boot() -> void:
 	nodes.FTLPanel.settle_display()
 
 
-func production_pulse(side: String, before: Dictionary, after: Dictionary) -> void:
+func production_pulse(side: String, income: Dictionary) -> void:
 	for index in RESERVES.size():
 		var family: String = RESERVES[index]
-		if after[family] <= before[family]: continue
+		if int(income.get(family, 0)) <= 0: continue
 		SignalAccent.sweep(nodes["%sResource%d" % [side.capitalize(), index + 1]], Holo.family(family), 0.38, &"production")
 
 

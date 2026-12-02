@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Automated Turret"
+family = "materials"
+cost = 7
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("automation", "assault")
+description = "Deal 3 damage after production on each of your next 3 turns."
+effects = {"persistent":{"kind":"scheduled_damage","amount":3,"uses":3}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"scheduled_damage","amount":4,"uses":3}},{"persistent":{"kind":"scheduled_damage","amount":5,"uses":3}}])

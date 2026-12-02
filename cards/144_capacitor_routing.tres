@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Capacitor Routing"
+family = "crew"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("engineering", "logistics")
+description = "Your next Energy card costs 2 less through your next turn. Play again."
+effects = {"persistent":{"kind":"discount","amount":2,"family":"energy"}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"discount","amount":3,"family":"energy"}},{"persistent":{"kind":"discount","amount":4,"family":"energy"}}])

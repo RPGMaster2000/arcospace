@@ -2,6 +2,8 @@
 extends Resource
 class_name CardData
 
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
+
 # RESPONSIBILITY: Store Inspector-editable card data.
 # EXTEND: Validate authoring with card_effect_contract.gd; see docs/card_effect_contract.md.
 # DOES NOT: Change game state or manage turns.
@@ -11,6 +13,8 @@ class_name CardData
 @export_enum("offense", "defense", "systems") var allocation_category: String = "systems"
 ## TUNE: Complete replacement effects for Upgrade I and II. Base effects/cost stay unchanged.
 @export var upgrade_effects: Array[Dictionary] = []
+## Secondary classifications, independent of Power Allocation.
+@export var mechanical_tags: PackedStringArray = []
 ## -1 is a regular card; 0..5 designate the sole owning starting ship.
 @export_range(-1, 5, 1) var signature_ship: int = -1
 @export_range(0, 2, 1) var max_upgrades: int = 2
@@ -73,6 +77,8 @@ static func describe_effects(values: Dictionary) -> String:
 	for key in values:
 		var value = values[key]
 		match key:
+			"persistent": parts.append(Persistent.describe_card(value))
+			"retaliation": parts.append("+1 damage per Hull lost to enemy fire last turn (max %d)" % int(value))
 			"shield_sacrifice": parts.append("Spend %d Shields" % int(value))
 			"hull_sacrifice": parts.append("Spend %d Hull (must survive)" % int(value))
 			"energy_on_shield_break": parts.append("If hit clears Shields: +%d Energy" % int(value))
@@ -177,6 +183,10 @@ static func describe_effects(values: Dictionary) -> String:
 			_:
 				parts.append("%+d %s" % [int(value), str(key).capitalize()])
 	return "; ".join(parts)
+
+
+func payable_cost() -> int:
+	return int(get_meta("payable_cost", cost))
 
 
 func identity_key() -> String:
