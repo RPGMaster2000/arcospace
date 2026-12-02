@@ -51,8 +51,16 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path build/windows/Arcospace.exe).Path
+          $directory = Split-Path $exe -Parent
+          $pack = Join-Path $directory "Arcospace.pck"
+          $launch = Start-Process $exe -WorkingDirectory $directory -ArgumentList "--headless", "--audio-driver", "Dummy", "--quit-after", "60" -PassThru
+          if (!$launch.WaitForExit(60000)) {
+            Stop-Process -Id $launch.Id -Force
+            throw "Ordinary startup timed out"
+          }
+          if ($launch.ExitCode -ne 0) { throw "Ordinary startup failed" }
           $log = "$env:RUNNER_TEMP\windows-startup.log"
-          $process = Start-Process $exe -ArgumentList "--headless", "--audio-driver", "Dummy", "--log-file", "`"$log`"", "--script", "res://tests/startup_flow_test.gd", "--", "--verify-default-playtest" -PassThru
+          $process = Start-Process $exe -WorkingDirectory $directory -ArgumentList "--main-pack", "`"$pack`"", "--headless", "--audio-driver", "Dummy", "--log-file", "`"$log`"", "--script", "res://tests/startup_flow_test.gd", "--", "--verify-default-playtest" -PassThru
           if (!$process.WaitForExit(300000)) {
             Stop-Process -Id $process.Id -Force
             throw "Startup smoke test timed out"
