@@ -116,6 +116,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		for card in hands[0].cards: _count_card(stats, card, "drawn")
 	if detailed:
 		for card in hands[1].cards: _count_card(enemy_stats, card, "drawn")
+	var trap_counts := [{}, {}]
 	var flows := [{}, {}]
 	if detailed:
 		for flow in flows:
@@ -214,8 +215,23 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			var old_resource: int = states[side][card.family]
 			var target_shields: int = states[1-side].shields
 			var target_hull: int = states[1-side].hull
-			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier)
+			var armed_round: int = states[side].get("armed_trap", {}).get("round", round_number)
+			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier, null, "", false, move.slot, round_number)
 			assert(resolution != null)
+			if audit.has("trap_study"):
+				if resolution.armed:
+					_count_card(trap_counts[side], card, "armed")
+					_count_card(trap_counts[side], card, "paid", resolution.paid)
+				if resolution.disarmed:
+					_count_card(trap_counts[side], card, "disarmed")
+					_count_card(trap_counts[side], card, "rounds_to_remove", round_number - armed_round)
+				if resolution.hull_damage.has("trap"):
+					var fired: Dictionary = resolution.hull_damage.trap
+					var reacted: Resource = hands[1-side].cards[int(fired.slot)]
+					_count_card(trap_counts[1-side], reacted, "activated")
+					_count_card(trap_counts[1-side], reacted, "realized", int(resolution.hull_damage.trap_value))
+					_count_card(trap_counts[1-side], reacted, "rounds_to_trigger", round_number - int(fired.round))
+					_count_card(trap_counts[1-side], reacted, "lethal_prevented", int(resolution.hull_damage.get("lethal_prevented", false)))
 			if track_effects and side == 0:
 				activity.spent += resolution.paid
 				if move.discard:
@@ -261,9 +277,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 						_count_card(stats, card, "shield_gain", maxi(0, states[0].shields - old_shields))
 						_count_card(stats, card, "hull_gain", maxi(0, states[0].hull - old_hull))
 						_count_card(stats, card, "family_net", states[0][card.family] - old_resource)
-				hands[side].cards[move.slot] = null
-				used_slot = move.slot
-			else: hands[side].replace_card(move.slot)
+				if not resolution.armed:
+					hands[side].cards[move.slot] = null
+					used_slot = move.slot
+			elif not resolution.armed: hands[side].replace_card(move.slot)
 			actions += 1
 			var previous: Dictionary = clock.remaining.duplicate()
 			clock.sync({"player": states[0], "enemy": states[1]}, names[side], failure_turns)
@@ -273,6 +290,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			result = outcome(states, clock)
 			if not result.is_empty():
 				break
+			if resolution.hull_damage.has("trap"):
+				_refill(hands, 1-side, int(resolution.hull_damage.trap.slot), round_number, stats if side == 1 and modern else enemy_stats)
 			if modern and resolution.extra_action:
 				_refill(hands, side, used_slot, round_number, stats if side == 0 else enemy_stats)
 				used_slot = -1
@@ -315,6 +334,13 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		record.merge({"hull_lost": maxi(0, player.hull_capacity - states[0].hull), "gross_hull_damage": gross_damage,
 			"resource_sum": [int(resource_sum.x), int(resource_sum.y), int(resource_sum.z)],
 			"resource_samples": samples, "dead_hands": dead_hands, "turns": turns})
+	if audit.has("trap_study"):
+		for side in 2:
+			if states[side].has("armed_trap"):
+				var held: Dictionary = states[side].armed_trap
+				_count_card(trap_counts[side], hands[side].cards[int(held.slot)], "inactive")
+				_count_card(trap_counts[side], hands[side].cards[int(held.slot)], "rounds_to_end", rounds - int(held.round))
+		record.traps = trap_counts
 	if track_effects:
 		for combatant in states:
 			for effect in combatant.get(Persistent.ACTIVE, {}).values():

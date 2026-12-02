@@ -14,6 +14,7 @@ var synthesizer: int = 2
 var reactor: int = 2
 var quarters: int = 2
 var active_effects: Dictionary[String, Dictionary] = {}
+var armed_trap: Dictionary = {}
 var combat_history: Dictionary = {}
 
 
@@ -31,6 +32,7 @@ func snapshot() -> Dictionary:
 	}
 	if not active_effects.is_empty(): result.active_effects = active_effects.duplicate(true)
 	if not combat_history.is_empty(): result.combat_history = combat_history.duplicate(true)
+	if not armed_trap.is_empty(): result.armed_trap = armed_trap.duplicate(true)
 	return result
 
 
@@ -45,6 +47,7 @@ func apply_snapshot(values: Dictionary) -> void:
 	synthesizer = int(values["synthesizer"])
 	reactor = int(values["reactor"])
 	quarters = int(values["quarters"])
+	armed_trap = values.get("armed_trap", {}).duplicate(true)
 	active_effects.assign(values.get("active_effects", {}).duplicate(true))
 	combat_history = values.get("combat_history", {}).duplicate(true)
 
@@ -56,6 +59,7 @@ func copy() -> RefCounted:
 
 
 func configure_profile(profile: Resource) -> void:
+	armed_trap.clear()
 	active_effects.clear()
 	combat_history.clear()
 	hull = profile.hull_capacity

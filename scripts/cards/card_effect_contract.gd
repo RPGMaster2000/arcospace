@@ -13,6 +13,7 @@ const TARGETS = ["self", "enemy"]
 const CATEGORIES = ["offense", "defense", "systems"]
 # Value forms, not runtime dispatch. Every key needs a reviewed consumer decision and parity case.
 const FORMS = {
+	"trap": "trap",
 	"persistent": "persistent", "retaliation": "retaliation",
 	"shield_sacrifice": "number",
 	"hull_sacrifice": "number",
@@ -32,6 +33,7 @@ const FORMS = {
 # Review ledger: execution, descriptions, targets, modifiers, AI, upgrade inspection.
 # Not a second registry: no cards or handlers are registered here. Details are in the coverage table.
 const COVERAGE = {
+	"trap": "occupied-slot/trigger/public/fixed/expected-value/magnitude",
 	"persistent": "turn-and-action/special/forecast/fixed/simulation/special",
 	"retaliation": "previous-turn/special/forecast/fixed/simulation/special",
 	"shield_sacrifice": "atomic-cost/special/signed/fixed/simulation/special",
@@ -120,6 +122,11 @@ static func effects(value: Variant, path: String = "effects", ancestors: Array =
 					issue(errors, at, "Dictionary", item)
 					continue
 				match form:
+					"trap":
+						if not ancestors.is_empty(): issue(errors, at, "top-level arming action", item)
+						fields(item, ["kind", "amount"], ["kind", "amount"], at, errors)
+						member(item.get("kind"), preload("res://scripts/combat/traps.gd").COPY.keys(), at + ".kind", errors)
+						bounded_int(item.get("amount"), 1, 60, at + ".amount", errors)
 					"persistent": persistent_spec(item, at, errors)
 					"resources", "production":
 						fields(item, RESOURCES if form == "resources" else PRODUCTION, [], at, errors)
@@ -204,8 +211,14 @@ static func card(definition: Resource) -> Array[String]:
 	if definition.upgrade_effects.size() > 2: issue(errors, path + ".upgrade_effects", "at most two replacement Dictionaries", definition.upgrade_effects)
 	if definition.upgrade_level < 0 or definition.upgrade_level > definition.max_upgrades:
 		issue(errors, path + ".upgrade_level", "0..max_upgrades", definition.upgrade_level)
+	if definition.effects.has("trap") and (definition.play_again or definition.effects.size() != 1):
+		issue(errors, path, "standalone trap ending its owner's turn", definition.effects)
 	errors.append_array(effects(definition.effects, path + " — Base"))
 	for index in range(definition.upgrade_effects.size()):
+		var upgrade: Dictionary = definition.upgrade_effects[index]
+		if definition.effects.has("trap") or upgrade.has("trap"):
+			if upgrade.size() != 1 or not upgrade.get("trap") is Dictionary or not definition.effects.get("trap") is Dictionary or upgrade.trap.get("kind") != definition.effects.trap.get("kind"):
+				issue(errors, path, "upgrade preserving trap trigger and action", upgrade)
 		errors.append_array(effects(definition.upgrade_effects[index], path + " — Upgrade " + (["I", "II"][index] if index < 2 else str(index + 1))))
 	# Only inspect copies after structural checks: malformed dictionaries must never reach descriptions.
 	if errors.is_empty():

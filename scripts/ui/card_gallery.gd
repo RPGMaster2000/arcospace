@@ -32,7 +32,7 @@ func _ready() -> void:
 	filters.add_theme_constant_override("h_separation", 8)
 	add_child(filters)
 	filters.visible = show_toolbar
-	for value in ["All", "Attack", "Defense", "Production", "Utility"]:
+	for value in ["All", "Attack", "Defense", "Production", "Utility", "Trap"]:
 		var button = Button.new()
 		button.text = value
 		button.toggle_mode = true
@@ -90,6 +90,7 @@ func _ready() -> void:
 
 
 static func matches(card: Resource, value: String) -> bool:
+	if value == "Trap": return card.effects.has("trap")
 	return matches_effects(card.effects, value) or (value == "Utility" and card.play_again)
 
 

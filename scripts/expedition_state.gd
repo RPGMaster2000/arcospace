@@ -1863,6 +1863,8 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 		setup.enemy_draw_rates = Vector2(deployment.tier_two, deployment.tier_three)
 	else:
 		setup.enemy_cards = Deck.enemy_pool(setup.enemy_profile, system_number, built_in)
+	if _deck.trap_starting_decks and built_in and setup.enemy_profile != null:
+		setup.enemy_cards = Deck.Cards.enemy_trap_pool(setup.enemy_cards, setup.enemy_profile)
 	pending_bonuses.clear()
 	pending_penalties.clear()
 	return setup

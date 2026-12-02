@@ -305,6 +305,9 @@ func _ready() -> void:
 		BattleAdapter.apply_setup(self, battle_setup)
 		expedition.deck_changed.connect(_sync_expedition_hand)
 		starting_player_hull = player_hull
+	if expedition == null and enemy_ship_data != null and enemy_ship_data.resource_path.begins_with("res://ships/enemy/"):
+		var library = preload("res://scripts/cards/card_library.gd")
+		enemy_hand.card_pool = library.enemy_trap_pool(enemy_hand.card_pool if not enemy_hand.card_pool.is_empty() else library.BASE_CARDS, enemy_ship_data)
 	if Persistent.uses_history(hand.card_pool) or Persistent.uses_history(enemy_hand.card_pool):
 		_player_state.combat_history = Persistent.history()
 		_enemy_state.combat_history = Persistent.history()
@@ -341,6 +344,8 @@ func _ready() -> void:
 	$FTLPanel/WarpButton.pressed.connect(_warp_out)
 	for active_hand in [hand, enemy_hand]:
 		active_hand.current_round = turn_number
+	hand.occupied_trap_slot = func(): return _player_state.armed_trap.get("slot", -1)
+	enemy_hand.occupied_trap_slot = func(): return _enemy_state.armed_trap.get("slot", -1)
 	if resume_combat.is_empty():
 		hand.deal_player_opening()
 		enemy_hand.deal(card_slots.size())
@@ -436,6 +441,10 @@ static func permanent_damage(before: int, after: int, capacity: int) -> int:
 
 
 func _on_card_pressed(slot: int) -> void:
+	if Execution.Traps.occupied(ship_snapshot("player")) == slot:
+		var view = get_node(card_slots[slot])
+		view.hold_input.overlay().present(view, view, view.presentation_settings)
+		return
 	_act("player", slot, false)
 
 
@@ -611,10 +620,14 @@ func _act(side: String, slot: int, discard: bool) -> bool:
 			return false
 	var source: Control = get_node(card_slots[slot]) if side == "player" else null
 	var motion = $CardMotion
-	await motion.animate_action(
-		_card_preview(card, side) if not discard else modifier.preview(card), source, side, discard,
-		_resolve_after_activation.bind(side, slot, discard, card)
-	)
+	if (not discard and card.effects.has("trap")) or Execution.Traps.occupied(ship_snapshot(side)) == slot:
+		# Never pass a private card to the ordinary played-card reveal.
+		_resolve_card(side, slot, discard, card)
+	else:
+		await motion.animate_action(
+			_card_preview(card, side) if not discard else modifier.preview(card), source, side, discard,
+			_resolve_after_activation.bind(side, slot, discard, card)
+		)
 	if storm_card:
 		await $ModifierDisplay.hold_result()
 	if motion.cancelling or not is_inside_tree() or is_queued_for_deletion():
@@ -734,7 +747,7 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 	var developer_lethal_hit: bool = side == "player" and developer_one_hit_kill \
 		and BuildProfile.developer_tools() and expedition != null and not expedition.developer_test.is_empty()
 	var advantage: String = battle_environment.get("mothership_advantage", "") if side == "player" else ""
-	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit)
+	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit, slot, turn_number)
 	if resolution == null:
 		return false
 	$ModifierDisplay.announce(resolution.announcement, modifier.storm_color(modifier.kind) if modifier.kind in [6,7] else Color.WHITE)
@@ -744,14 +757,16 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 	if delay_visuals: battle_effects.defer_card_presentation()
 	var report: Dictionary = resolution.hull_damage
 	var determined: Dictionary = {side: actor, other: target}
+	var terminal_exchange := report.has("trap") and not Execution.outcome(determined, systems_failure).is_empty()
 	var pending: Array[Dictionary] = _stage_overflow(before, determined, report, side)
 	apply_ship_snapshot(side, actor)
 	apply_ship_snapshot(other, target)
 	_sync_systems_failure()
 	if pending.is_empty():
 		_apply_hull_report(report, side, true)
-	active_hand.cards[slot] = null
-	pending_card_draws[side].append(slot)
+	if not resolution.armed:
+		active_hand.cards[slot] = null
+		pending_card_draws[side].append(slot)
 	extra_action_requested = resolution.extra_action
 	var who: String = "You" if side == "player" else "Enemy"
 	var action: String = "discarded" if discard else "played"
@@ -759,12 +774,26 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 	if side == "enemy":
 		shown_name = preload("res://scripts/ui/enemy_card_flavor.gd").title(card, enemy_ship_data)
 	$LastActionLabel.text = "%s %s %s" % [who, action, shown_name]
-	if discard:
+	if resolution.armed or resolution.disarmed:
+		$LastActionLabel.text = "%s %s a trap" % [who, "armed" if resolution.armed else "disarmed"]
+	elif discard:
 		$LastActionLabel.text += (
 			" (+%d %s)" % [int(floor(card.cost / 3.0)), card.family.capitalize()]
 		)
 	elif extra_action_requested:
 		$LastActionLabel.text += " — play again"
+	if report.has("trap"):
+		var triggered: Dictionary = report.trap
+		var defending_hand = enemy_hand if other == "enemy" else hand
+		var defending_slot := int(triggered.slot)
+		var revealed: Resource = defending_hand.cards[defending_slot]
+		$LastActionLabel.text += "  ·  %s · %s" % [triggered.name, Execution.Traps.describe(triggered)]
+		$ModifierDisplay.announce("TRAP · " + str(triggered.name))
+		if revealed != null: hud.reveal_trap(revealed, other)
+		# Evaluate the determined exchange, even when visual Hull loss is staged.
+		if not terminal_exchange:
+			defending_hand.replace_card(defending_slot)
+			if other == "player": _present_replacement(defending_slot)
 	battle_effects.play_changes(
 		before,
 		_both_states(),
@@ -1207,7 +1236,7 @@ func _display_snapshot() -> Dictionary:
 		modifier_details += "\nTemporal Rift · Tier 2 draw chance ×2 for both ships."
 	return {
 		"player": ship_snapshot("player"),
-		"enemy": ship_snapshot("enemy"),
+		"enemy": Execution.Traps.public_ship(ship_snapshot("enemy")),
 		"player_name": player_ship_data.ship_name if player_ship_data != null else "Player Ship",
 		"player_subtitle": (player_ship_data.signature_card.card_name if player_ship_data.signature_card != null
 			else player_ship_data.subtitle) if player_ship_data != null else "",
@@ -1438,6 +1467,7 @@ func _record_result() -> void:
 	result_hull = player_hull
 	result_recorded = true
 	for ship in [_player_state, _enemy_state]:
+		ship.armed_trap.clear()
 		ship.active_effects.clear()
 		ship.combat_history.clear()
 	if winner == "player":
@@ -1462,7 +1492,7 @@ func battle_result() -> BattleResult:
 
 
 func _sync_expedition_hand() -> void:
-	BattleAdapter.sync_hand(hand, expedition.player_pool(), expedition.acquired_draw_weights(), expedition.upgraded_cards)
+	BattleAdapter.sync_hand(hand, expedition.player_pool(), expedition.acquired_draw_weights(), expedition.upgraded_cards, Execution.Traps.occupied(ship_snapshot("player")))
 
 
 #endregion

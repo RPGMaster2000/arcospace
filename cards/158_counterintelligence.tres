@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Counterintelligence"
+family = "materials"
+cost = 4
+allocation_category = "defense"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · Block enemy drain or production loss (≤3 total)."
+effects = {"trap":{"kind":"counter","amount":3}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"counter","amount":5}},{"trap":{"kind":"counter","amount":7}}])

@@ -4,6 +4,7 @@ extends Node
 # DOES NOT: Spend resources, apply real effects or advance turns.
 # EXTEND: Score simulated copies here; never sample live combat RNG or mutate a hand.
 # Review card_effect_contract.gd coverage without treating a missing heuristic as a strategy defect.
+const Traps = preload("res://scripts/combat/traps.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
 const Forecast = preload("res://scripts/combat/combat_forecast.gd")
@@ -22,14 +23,20 @@ var hull_capacity: int = 35
 
 # Prefer safe immediate wins, then configured tactical scores or fallback priorities; discard if nothing is affordable.
 func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Dictionary = {}) -> Dictionary:
+	enemy = Traps.public_ship(enemy)
+	var locked_slot := Traps.occupied(actor)
 	var held: Array[int] = []
 	var affordable: Array[int] = []
 	for slot in range(cards.size()):
 		var card: Resource = cards[slot]
+		if slot == locked_slot: continue
 		if card != null:
 			held.append(slot)
 			if Modifier.can_play_in_context(card, actor, context):
 				affordable.append(slot)
+	if locked_slot >= 0 and affordable.is_empty() and (held.is_empty() or
+		Traps.value(actor[Traps.KEY], actor, enemy, context.get("kind") == 3 and context.get("active", false)) < 3.0):
+		return {"slot": locked_slot, "discard": true}
 	if held.is_empty():
 		return {}
 	if affordable.is_empty():
@@ -77,7 +84,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 	var production_pressure: bool = not Rules.offline_systems(enemy).is_empty()
 	var persistent_choices: bool = actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE)
 	for slot in affordable:
-		persistent_choices = persistent_choices or Persistent.includes(cards[slot].effects, "persistent") or Persistent.includes(cards[slot].effects, "retaliation")
+		persistent_choices = persistent_choices or cards[slot].effects.has("trap") or Persistent.includes(cards[slot].effects, "persistent") or Persistent.includes(cards[slot].effects, "retaliation")
 		var categories: Array[String] = (
 			preload("res://scripts/cards/card_preferences.gd").categories(cards[slot])
 		)
@@ -88,7 +95,13 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 			or cards[slot].effects.has("sabotage")
 		)
 	if not tactical_weights.is_empty() or production_pressure or persistent_choices:
-		return {"slot": _tactical_pick(affordable, cards, actor, enemy, context), "discard": false}
+		var best := _tactical_pick(affordable, cards, actor, enemy, context)
+		var choice: Resource = cards[best]
+		if choice.effects.has("trap"):
+			var estimate := Traps.value(choice.effects.trap, actor, enemy, kind == 3 and context.get("active", false))
+			if estimate < 1.0 + 0.30 * Persistent.cost(choice, actor):
+				return {"slot": best, "discard": true}
+		return {"slot": best, "discard": false}
 	var attacks: Array[int] = []
 	var repairs: Array[int] = []
 	var upgrades: Array[int] = []
@@ -141,6 +154,8 @@ func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: D
 				if context.get("kind", 0) == 4 and Modifier.is_combat(card.effects):
 					inflicted *= 1.0 - float(context.get("miss_rate", 30)) / 100.0
 				future = next_effects + inflicted
+			if card.effects.has("trap"):
+				future = Traps.value(card.effects.trap, actor, enemy, context.get("kind") == 3 and context.get("active", false)) - 1.0
 			score += (_position_score(card, actor, enemy, next_actor, next_enemy) + future) / targets.size()
 		score += rng.randf_range(-tactical_variation, tactical_variation) * maxf(1.0, absf(score))
 		if score > best_score:

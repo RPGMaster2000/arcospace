@@ -66,6 +66,12 @@ static func restore(board: Node, data: Dictionary) -> void:
 		var cards := {}
 		for card in hand.card_pool: cards[card.identity_key()] = card
 		hand.cards.assign(saved.cards.map(func(id): return cards.get(id)))
+		var trap: Dictionary = data.ships[side].get("armed_trap", {})
+		if not trap.is_empty():
+			for base in Cards.TRAP_CARDS:
+				if base.identity_key() == trap.card:
+					hand.cards[int(trap.slot)] = base.with_upgrade(int(trap.level))
+					break
 		hand.current_round = board.turn_number
 		hand.last_replaced_identity = saved.last
 		hand.rng.state = int(saved.rng)
@@ -94,6 +100,8 @@ static func _normalized_ship(saved: Dictionary) -> Dictionary:
 	for effect in ship.get(Persistent.ACTIVE, {}).values():
 		for key in ["amount", "uses", "turn_ends", "turns"]:
 			if effect.has(key): effect[key] = int(effect[key])
+	if ship.has("armed_trap"):
+		for field in ["slot", "round", "amount", "level"]: ship.armed_trap[field] = int(ship.armed_trap[field])
 	var history: Dictionary = ship.get(Persistent.HISTORY, {})
 	if not history.is_empty():
 		for period in ["incoming", "previous_incoming"]:
@@ -170,6 +178,20 @@ static func valid(data: Variant) -> bool:
 		if not hand.get("pending") is Array or hand.pending.size() > 6: return false
 		for slot in hand.pending:
 			if not _number(slot, 0, 5): return false
+		if data.ships[side].has("armed_trap"):
+			if not _valid_trap(data.ships[side].armed_trap, hand, int(data.counters.turn_number)): return false
 		for id in hand.cards:
 			if not id is String or (id != "" and not identities.has(id)): return false
 	return true
+
+
+static func _valid_trap(value: Variant, hand: Dictionary, round_number: int) -> bool:
+	if not value is Dictionary or value.size() != 7: return false
+	if not _number(value.get("slot"), 0, 5) or not _number(value.get("round"), 1, round_number): return false
+	if not _number(value.get("level"), 0, 2) or not _number(value.get("amount"), 1, 60): return false
+	if int(value.slot) in hand.pending or value.get("card") != hand.cards[int(value.slot)]: return false
+	for base in Cards.TRAP_CARDS:
+		if base.identity_key() != value.card: continue
+		var card: Resource = base.with_upgrade(int(value.level))
+		return value.get("kind") == card.effects.trap.kind and value.amount == card.effects.trap.amount and value.get("name") == card.card_name
+	return false

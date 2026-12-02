@@ -166,3 +166,65 @@ human playtests to judge whether players can plan around an expiring effect.
 Add more varied disruption within the existing action and turn boundaries.
 Those boundaries leave room for future before-action and after-action
 reactions once trap visibility and occupied hand slots are designed.
+
+## Phase 3 — reactive combat
+
+Each new expedition keeps 29 starter identities. Two existing slots per ship become Tier I traps. Power Allocation uses the normal Offense, Defense and Systems categories. Existing expeditions keep their original starter identities, upgrades and reward pool. In new expeditions, unowned traps can appear in the ordinary reward pool.
+
+| Ship | Removed slots | New traps (printed cost, Base / I / II magnitude) | Reason |
+|---|---|---|---|
+| Endeavour | Shield Array, Hull Nanobots | Threat Response (5 Materials, 6 / 8 / 10)<br>Contingency Reserve (3 Energy, 8 / 10 / 12) | Retain Shield Plating and Hull Patch as immediate defenses. Add a pre-hit Shield response and discard recovery. |
+| Thunderbolt | Shield Plating, Hull Nanobots | Retaliation Salvo (7 Materials, 7 / 9 / 11)<br>Pursuit Fire (5 Energy, 8 / 10 / 12) | Exchange two immediate defenses for retaliation and pressure against defensive plays. Shield Recharge remains available. |
+| Titania | Shield Array, Missile Team | Reactive Plating (5 Materials, 8 / 10 / 12)<br>Emergency Reserve (4 Crew, 9 / 11 / 13) | Keep immediate Shield sources and Shield Breachers. Trade a second Shield builder and a generic missile attack for Hull protection and emergency Crew. |
+| Ganymede | Missile Team, Shield Array | Salvage Crew (3 Crew, 10 / 12 / 14)<br>Reclamation Matrix (5 Materials, 10 / 12 / 14) | Trade a generic attack and overlapping Shield builder for industrial recovery. Fabrication Orders and Automated Turret remain. |
+| Callisto | Shield Array, Hull Nanobots | Energy Absorption (4 Materials, 8 / 10 / 12)<br>Shield Reflection (5 Energy, 7 / 9 / 11) | Keep Shield Recharge, Hull Patch and Shield Relay. Reward holding Shields until the enemy actually hits. |
+| Orion | Missile Team, Shield Array | Double Agent (4 Crew, 5 / 7 / 9)<br>Counterintelligence (4 Materials, 3 / 5 / 7) | Keep the signature, direct disruption and cheap attacks. Add counters to theft, drain and production cuts. |
+
+Enemy pools use one reaction matching the strongest family preference. An eligible ordinary card of the same family gives up its slot. Signature and higher-tier cards are preserved.
+
+### Paired combat study
+
+Run `godot --headless --path . --script res://tests/trap_balance_audit.gd -- /tmp/traps.jsonl 10`. The two builds share seeds 1–10, all six ships, three opponents (Marauder, Hollow Choir and Sentinel Dreadnought), and three environments (clear, Solar Flare and Nebula). Both use the same tactical policies, unupgraded starters and EMP when available. Each build has 540 battles. A successful EMP counts as a win here.
+
+| Ship | Previous wins / 90 | Trap wins / 90 | Previous mean rounds | Trap mean rounds |
+|---|---:|---:|---:|---:|
+| Endeavour | 82 | 72 | 15.0 | 15.2 |
+| Thunderbolt | 66 | 62 | 10.6 | 10.3 |
+| Titania | 82 | 82 | 16.7 | 17.6 |
+| Ganymede | 68 | 54 | 14.3 | 14.0 |
+| Callisto | 67 | 56 | 15.7 | 14.9 |
+| Orion | 67 | 64 | 13.4 | 14.5 |
+| All ships | 432 / 540 | 390 / 540 | 14.3 | 14.4 |
+
+| Outcome | Previous | Trap decks |
+|---|---:|---:|
+| emp escape | 282 | 262 |
+| loss hull | 108 | 149 |
+| loss systems | 0 | 1 |
+| win hull | 129 | 110 |
+| win systems | 21 | 18 |
+
+| Trap | Armed | Triggered | Disarmed | Still armed at end | Mean rounds to trigger | Paid | Realized |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Threat Response | 49 | 40 | 1 | 8 | 0.7 | 245 | 240 |
+| Contingency Reserve | 52 | 15 | 6 | 31 | 6.2 | 156 | 120 |
+| Retaliation Salvo | 50 | 41 | 0 | 9 | 1.9 | 350 | 287 |
+| Pursuit Fire | 162 | 113 | 0 | 49 | 2.0 | 810 | 901 |
+| Reactive Plating | 54 | 42 | 0 | 12 | 1.7 | 270 | 237 |
+| Emergency Reserve | 41 | 27 | 2 | 12 | 3.4 | 164 | 243 |
+| Salvage Crew | 57 | 20 | 7 | 30 | 5.8 | 171 | 200 |
+| Reclamation Matrix | 49 | 40 | 0 | 9 | 1.1 | 245 | 400 |
+| Energy Absorption | 60 | 38 | 5 | 17 | 1.3 | 240 | 236 |
+| Shield Reflection | 37 | 27 | 0 | 10 | 3.4 | 173 | 132 |
+| Double Agent | 142 | 62 | 17 | 63 | 3.5 | 568 | 268 |
+| Counterintelligence | 51 | 13 | 0 | 38 | 2.0 | 204 | 35 |
+
+Players armed 590 traps and enemies armed 214. Across both sides, 478/804 fired, 38 were disarmed and 288 occupied their slot at the end. Mean time occupying a slot was 3.7 rounds. Reactive Plating prevented 0 otherwise lethal damage packets in the sample. The targeted lethal-hit regression exercises this boundary independently.
+
+Paid totals count effective resource costs. Realized totals use the units of the individual reaction (damage, prevention, Shields, gained reserves or protected production). Double Agent counts Crew transferred and excludes the value of the blocked theft. These units have different tactical values.
+
+In the initial countermeasure study, protection limited to production sabotage fired in 7 of 48 armings. Counterintelligence now covers direct resource drains with the same shared budget. Discard reactions also have long waits. Their lower arming costs reflect that risk. Compare these specialist cards against opponents that attack their triggering system before committing a hand slot.
+
+These are automated matchups, with fixed decks and AI controlling both sides. A heuristic that values protection poorly can lose an action even when the trap later activates. Human testing should focus on whether a face-down threat changes the next play, whether it is worth spending a turn to disarm, and how easily players can inspect and remove an armed card on a phone.
+
+[Unarmed hand](../images/traps/hand.webp) · [Armed slot on ultrawide](../images/traps/armed.webp) · [Reaction on compact landscape](../images/traps/revealed.webp)

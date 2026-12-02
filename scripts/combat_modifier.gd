@@ -17,7 +17,7 @@ static func storm_color(selection: int, glow: bool = false) -> Color:
 	return STORMS.get(selection,{}).get("glow" if glow else "color",Color.WHITE)
 static func storm_applies(card: Resource, context: Dictionary) -> bool:
 	var selection: int = context.get("kind",0)
-	return card != null and STORMS.has(selection) and context.get("active",false) and card.family == context.get("storm_family",storm_family(selection))
+	return card != null and not card.effects.has("trap") and STORMS.has(selection) and context.get("active",false) and card.family == context.get("storm_family",storm_family(selection))
 func affects_card(card: Resource) -> bool:
 	return storm_applies(card,forecast_context())
 func storm_text() -> String:
@@ -191,7 +191,7 @@ static func is_combat(effects: Dictionary) -> bool:
 static func _scaled(effects: Dictionary, factor: float) -> Dictionary:
 	var result: Dictionary = effects.duplicate(true)
 	for key in result:
-		if key in ["persistent", "retaliation"]: continue
+		if key in ["persistent", "retaliation", "trap"]: continue
 		if key == "sabotage" and result[key] is bool:
 			# Legacy true means -1 to each enemy production; ion scales this amount too.
 			result[key] = int(floor((1.0 if result[key] else 0.0) * factor))
@@ -237,7 +237,7 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 		modified.effects = modified.effects.duplicate(true)
 		modified.effects.erase("shields")
 		modified.effects.erase("swap_shields")
-	var played: bool = Effects.play(modified,actor,target,generator,false,report,-1,forecast_draws,attack_advantage,flare)
+	var played: bool = Effects.play(modified,actor,target,generator,false,report,-1,forecast_draws,attack_advantage,flare,not missed)
 	if flare:
 		actor.shields = saved_actor_shields
 		target.shields = saved_target_shields

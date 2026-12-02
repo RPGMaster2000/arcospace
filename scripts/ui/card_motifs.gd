@@ -165,7 +165,7 @@ static func texture_for(card: Resource) -> Texture2D:
 	if card == null:
 		return null
 	var base: Resource = card.get_meta("inspection_base", card)
-	var key: String = ASSIGNMENTS.get(base.identity_key(), "")
+	var key: String = "risk" if card.effects.has("trap") else ASSIGNMENTS.get(base.identity_key(), "")
 	if key.is_empty():
 		return null
 	if not initialized:

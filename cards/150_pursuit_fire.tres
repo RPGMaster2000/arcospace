@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Pursuit Fire"
+family = "energy"
+cost = 5
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("trap")
+description = "Trap · After enemy Defense: deal 8 damage."
+effects = {"trap":{"kind":"pursuit","amount":8}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"pursuit","amount":10}},{"trap":{"kind":"pursuit","amount":12}}])

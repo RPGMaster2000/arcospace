@@ -12,6 +12,7 @@ var turn: Label
 var round_label: Label
 var player_info: Button
 var _backdrops: Dictionary = {}
+var enemy_trap: Control
 var _owner := ""
 var _extra_action: Tween
 
@@ -39,6 +40,13 @@ func _init(board: Control, open_player: Callable) -> void:
 		subtitle.add_theme_color_override("font_color", palette.text)
 		subtitle.add_theme_font_size_override("font_size", 14)
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if label == player else HORIZONTAL_ALIGNMENT_RIGHT
+	enemy_trap = preload("res://scripts/ui/battle_deck_visual.gd").new()
+	enemy_trap.name = "UnknownTrap"
+	enemy_trap.stack = false
+	enemy_trap.assembly = 1.0
+	enemy_trap.scale = Vector2.ONE * 0.38
+	enemy_trap.hide()
+	enemy.add_child(enemy_trap)
 	player_info = Button.new()
 	player_info.name = "PlayerIdentityButton"
 	player_info.accessibility_name = "Open player ship and battle systems"
@@ -55,6 +63,7 @@ func _init(board: Control, open_player: Callable) -> void:
 func update(data: Dictionary) -> void:
 	player.text = data.player_name
 	player.get_node("Subtitle").text = data.player_subtitle
+	enemy_trap.visible = data.get("enemy", {}).get("unknown_trap", false)
 	enemy.text = data.enemy_name
 	enemy.get_node("Subtitle").text = data.enemy_subtitle
 	enemy.tooltip_text = "%s\n%s" % [enemy.text, data.enemy_subtitle]
@@ -122,6 +131,7 @@ func fit(width: float, left: float, right: float, top: float) -> void:
 		subtitle.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		subtitle.position = Vector2(0, 33)
 		subtitle.size = Vector2(side_width, 16)
+	enemy_trap.position = Vector2(-30, 8)
 	player_info.position = Vector2(-pad, 0)
 	player_info.size = Vector2(side_width + 2 * pad, height)
 	turn.position = Vector2(center - turn_width * 0.5, top + 24)

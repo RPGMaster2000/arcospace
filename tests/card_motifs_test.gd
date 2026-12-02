@@ -33,7 +33,7 @@ func run() -> void:
 		if row.size() == 4:
 			rows[int(row[0])] = row
 	check(
-		Cards.CARDS.size() == 146 and rows.size() == 80 and Motifs.ASSIGNMENTS.size() == 139,
+		Cards.CARDS.size() == 158 and rows.size() == 80 and Motifs.ASSIGNMENTS.size() == 139,
 		"Original 80 assignments, 27 synergy motifs, 31 starter motifs and one private enemy entry"
 	)
 	var view = Scene.instantiate()
@@ -42,7 +42,7 @@ func run() -> void:
 	for base in Cards.CARDS:
 		var number: int = base.resource_path.get_file().get_slice("_", 0).to_int()
 		if not rows.has(number):
-			if base in Cards.SYNERGY_CARDS + Cards.STARTER_CARDS + Cards.PERSISTENT_STARTER_CARDS:
+			if base in Cards.SYNERGY_CARDS + Cards.STARTER_CARDS + Cards.PERSISTENT_STARTER_CARDS + Cards.TRAP_CARDS:
 				for level in range(3):
 					check(Motifs.texture_for(base.with_upgrade(level)) != null, "Synergy artwork survives upgrades")
 			else:

@@ -2,6 +2,7 @@ extends RefCounted
 
 # RESPONSIBILITY: Pay for and apply a card to two state dictionaries.
 # DOES NOT: Draw cards, grant turn income, choose AI moves or update the UI.
+const Traps = preload("res://scripts/combat/traps.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const RESOURCES = preload("res://scripts/combat/ship_combat_state.gd").RESOURCES
 const PRODUCTION = preload("res://scripts/combat/ship_combat_state.gd").PRODUCTION
@@ -14,7 +15,7 @@ static var combat_rng: RandomNumberGenerator = _new_rng()
 
 
 static func can_pay(card: Resource, actor: Dictionary) -> bool:
-	if card == null or actor.get(card.family, 0) < Persistent.cost(card, actor):
+	if card == null or (card.effects.has("trap") and actor.has(Traps.KEY)) or actor.get(card.family, 0) < Persistent.cost(card, actor):
 		return false
 	var effects: Dictionary = card.effects
 	return (int(actor.shields) >= int(effects.get("shield_sacrifice", 0))
@@ -34,7 +35,8 @@ static func play(
 	simulation_production_target: int = -1,
 	forecast_draws: RefCounted = null,
 	attack_advantage: String = "",
-	shields_offline: bool = false
+	shields_offline: bool = false,
+	card_landed: bool = true
 ) -> bool:
 	damage_report.clear()
 	damage_report.merge({"actor": 0, "target": 0})
@@ -44,7 +46,7 @@ static func play(
 	actor[card.family] -= paid
 	if paid < card.cost: Persistent.spend(actor, "discount")
 	Persistent.record_action(actor, false)
-	var action := {"card": card, "shields_offline": shields_offline, "grants": []}
+	var action := {"card": card, "landed": card_landed, "shields_offline": shields_offline, "grants": []}
 	actor.shields -= int(card.effects.get("shield_sacrifice", 0))
 	_apply_effects(
 		card.effects,
@@ -59,6 +61,13 @@ static func play(
 		attack_advantage,
 		action
 	)
+	if enemy.has(Traps.KEY):
+		var reaction := Traps.after_card(enemy, damage_report, action)
+		if reaction > 0:
+			var backlash_report := {"target": 0}
+			_opposing_hit(actor, reaction, 0.0, backlash_report)
+			damage_report.trap_value = int(backlash_report.get("direct_damage", 0))
+			damage_report.actor += backlash_report.target
 	if not action.grants.is_empty():
 		damage_report.persistent_events = []
 		for spec in action.grants:
@@ -99,7 +108,7 @@ static func _apply_effects(
 	for key in PRODUCTION:
 		actor[key] = maxi(0, actor[key])
 		var adjustment: Dictionary = effects.get("enemy_production", {})
-		_change_enemy_production(enemy, key, int(adjustment.get(key, 0)), action)
+		_change_enemy_production(enemy, key, int(adjustment.get(key, 0)), action, damage_report)
 	for key in RESOURCES + ["shields"]:
 		actor[key] = maxi(0, actor[key])
 	# Exchanges use both reserves from the same snapshot, after payment; never the cost family.
@@ -132,6 +141,7 @@ static func _apply_effects(
 		actor.shields = enemy.shields
 		enemy.shields = previous
 	var backlash: int = 0
+	var field_before: int = enemy.shields
 	var collapse: Dictionary = effects.get("shield_collapse", {})
 	if not collapse.is_empty():
 		if enemy.shields >= int(collapse.get("threshold", 10)):
@@ -153,20 +163,34 @@ static func _apply_effects(
 		action.attacked = true
 		damage += Persistent.spend(actor, "attack_bonus")
 		if pierce < 1.0: pierce = minf(1.0, pierce + Persistent.spend(actor, "penetration") / 100.0)
-	var blocked := _opposing_hit(enemy, damage, pierce, damage_report)
+	if damage > 0 and Traps.kind(enemy) == "screen" and not action.shields_offline:
+		var restored := _shield_restoration(Traps.consume(enemy, damage_report), enemy, action)
+		enemy.shields += restored
+		damage_report.trap_value = restored
+	var blocked := _opposing_hit(enemy, damage, pierce, damage_report, action)
+	action.absorbed = int(action.get("absorbed", 0)) + blocked
+	if field_before > 0 and enemy.shields == 0: action.broke_shields = true
 	if blocked > 0 and enemy.shields == 0:
 		actor.energy += int(effects.get("energy_on_shield_break", 0))
 	actor.materials += mini(blocked, int(effects.get("materials_from_shields", 0)))
+	if effects.has("steal") and Traps.kind(enemy) == "agent":
+		var stolen := mini(int(actor.crew), Traps.consume(enemy, damage_report))
+		damage_report.trap_value = stolen
+		actor.crew -= stolen
+		enemy.crew += stolen
+		action.block_theft = true
 	for key in RESOURCES:
 		var drain: Dictionary = effects.get("drain", {})
 		var steal: Dictionary = effects.get("steal", {})
-		enemy[key] = maxi(0, enemy[key] - int(drain.get(key, 0)))
-		var taken: int = mini(enemy[key], int(steal.get(key, 0)))
+		var loss := mini(int(enemy[key]), int(drain.get(key, 0)))
+		loss -= _countermeasure(enemy, loss, action, damage_report)
+		enemy[key] -= loss
+		var taken: int = 0 if action.get("block_theft", false) else mini(enemy[key], int(steal.get(key, 0)))
 		enemy[key] -= taken
 		actor[key] += taken
 	if effects.get("sabotage", false):
 		for key in PRODUCTION:
-			_change_enemy_production(enemy, key, -int(effects.sabotage), action)
+			_change_enemy_production(enemy, key, -int(effects.sabotage), action, damage_report)
 	if effects.get("random_sabotage", 0) > 0:
 		# Simulation defaults to no lucky hit. AI may enumerate all three hypothetical targets.
 		var target: int = simulation_production_target
@@ -175,7 +199,7 @@ static func _apply_effects(
 			target = source.randi_range(0, PRODUCTION.size() - 1)
 		if target >= 0 and target < PRODUCTION.size():
 			var key: String = PRODUCTION[target]
-			_change_enemy_production(enemy, key, -int(effects.random_sabotage), action)
+			_change_enemy_production(enemy, key, -int(effects.random_sabotage), action, damage_report)
 	# Self damage is direct hull loss for either acting ship; shields cannot absorb it.
 	if not damage_report.has("actor_before"):
 		damage_report.actor_before = actor.hull
@@ -206,7 +230,21 @@ static func _apply_effects(
 		)
 
 
-static func _change_enemy_production(enemy: Dictionary, key: String, amount: int, action: Dictionary) -> void:
+static func _countermeasure(holder: Dictionary, loss: int, action: Dictionary, report: Dictionary) -> int:
+	if loss <= 0: return 0
+	if Traps.kind(holder) == "counter":
+		action.trap_guard = Traps.consume(holder, report)
+		report.trap_value = 0
+	var prevented := mini(loss, int(action.get("trap_guard", 0)))
+	if prevented > 0:
+		report.trap_value += prevented
+		action.trap_guard -= prevented
+	return prevented
+
+
+static func _change_enemy_production(enemy: Dictionary, key: String, amount: int, action: Dictionary, report: Dictionary) -> void:
+	if amount < 0:
+		amount += _countermeasure(enemy, mini(-amount, int(enemy[key])), action, report)
 	if amount < 0 and int(enemy[key]) > 0:
 		if not action.has("production_guard"): action.production_guard = Persistent.spend(enemy, "production_guard")
 		var prevented := mini(int(action.production_guard), mini(-amount, int(enemy[key])))
@@ -222,7 +260,7 @@ static func _shield_restoration(amount: int, ship: Dictionary, action: Dictionar
 
 
 # Shield-first damage is shared by ordinary cards and already-deployed weapons.
-static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report: Dictionary) -> int:
+static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report: Dictionary, action: Dictionary = {}) -> int:
 	var direct := floori(damage * pierce)
 	var blocked := mini(int(enemy.shields), damage - direct)
 	enemy.shields -= blocked
@@ -230,6 +268,17 @@ static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report:
 	var prevented := 0
 	if hull_loss > 0 and int(enemy.hull) > 0:
 		prevented = mini(mini(hull_loss, int(enemy.hull)), Persistent.spend(enemy, "hull_guard"))
+	if not action.is_empty() and hull_loss > prevented and enemy.hull > 0:
+		if Traps.kind(enemy) == "plating":
+			action.plating = Traps.consume(enemy, report)
+			report.trap_value = 0
+		var shielded := mini(hull_loss - prevented, int(action.get("plating", 0)))
+		if shielded > 0:
+			if hull_loss - prevented >= enemy.hull and hull_loss - prevented - shielded < enemy.hull:
+				report.lethal_prevented = true
+			report.trap_value += mini(shielded, maxi(0, int(enemy.hull) - maxi(0, hull_loss - prevented - shielded)))
+			action.plating -= shielded
+			prevented += shielded
 	var actual := mini(int(enemy.hull), hull_loss - prevented)
 	Persistent.record_hit(enemy, damage, maxi(0, blocked), actual, prevented)
 	report["direct_damage"] = int(report.get("direct_damage", 0)) + maxi(0, blocked) + actual

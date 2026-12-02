@@ -117,7 +117,10 @@ func present(hold: Node) -> void:
 	source.z_index = 190
 	source.set_preview_selected(true)
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
-	if not preferences.preview_hint_seen():
+	var unknown: bool = context.get("enemy", {}).get("unknown_trap", false)
+	hint.text = "An unknown enemy trap may change this forecast." if unknown else "HIGHLIGHTED SYSTEMS SHOW WHAT THIS CARD MAY AFFECT."
+	hint.modulate.a = 1.0
+	if unknown or not preferences.preview_hint_seen():
 		hint.position = Vector2(160, 76)
 		hint.size = Vector2(maxf(200, get_viewport_rect().size.x - 320), 48)
 		hint.show()
@@ -236,7 +239,7 @@ func _input(event: InputEvent) -> void:
 		for card in cards:
 			if card.get_global_rect().has_point(event.position): discarded = card
 		dismiss(true)
-		if is_instance_valid(discarded) and not discarded.get_node("DiscardButton").disabled:
+		if is_instance_valid(discarded) and not discarded.armed and not discarded.get_node("DiscardButton").disabled:
 			discarded.discard_requested.emit()
 		consume_release = true
 		get_viewport().set_input_as_handled()
