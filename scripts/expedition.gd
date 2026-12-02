@@ -639,12 +639,12 @@ func _construction_panel() -> Control:
 	if not is_instance_valid(effects) or not is_instance_valid(effects.construction): return null
 	return effects.construction.popup
 
-func _map_input_allowed(block_construction: bool = true, during_capture: bool = false) -> bool:
+func _map_input_allowed(block_construction: bool = true, during_capture: bool = false, during_inspection: bool = false) -> bool:
 	if block_construction:
 		var construction: Control = _construction_panel()
 		if is_instance_valid(construction) and construction.visible: return false
 	return (
-		phase != Phase.EXITED and not _wait_hold_active and (during_capture or _capture_hold < 0) and not _application_suspended and not warzone_victory_banner.active and not strategic_overview.active and not transitioning and not screen.focus_transition and not screen.confirmation.shade.visible and not resource_bar.overlay.shade.visible
+		phase != Phase.EXITED and not _wait_hold_active and (during_capture or _capture_hold < 0) and not _application_suspended and not warzone_victory_banner.active and not strategic_overview.active and not transitioning and (during_inspection or not screen.focus_transition) and not screen.confirmation.shade.visible and not resource_bar.overlay.shade.visible
 		and (not is_instance_valid(decoy_confirmation) or not decoy_confirmation.shade.visible)
 		and not current_deck_viewer.shade.visible
 		and not card_management.shade.visible
@@ -712,7 +712,9 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.hold_threshold_msec = roundi(state.rules.defense_tuning.inspection_hold_seconds * 1000.0)
 		star_map.double_tap_msec = roundi(state.rules.defense_tuning.double_tap_seconds * 1000.0)
 		star_map.touch_confirmation_required = state.is_defense() or state.is_warzone()
-		star_map.input_allowed = _map_input_allowed
+		# Read-only inspections can dismiss during their entrance fade. The map
+		# still blocks travel while the inspection is open.
+		star_map.input_allowed = func(): return _map_input_allowed(true, false, inspecting)
 		star_map.turret_options = _turret_options if state.is_defense() else Callable()
 		star_map.turret_requested = _deploy_turret if state.is_defense() else Callable()
 		star_map.inspection_area = func(): return screen.sidebar.get_global_rect()

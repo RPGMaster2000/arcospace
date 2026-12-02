@@ -150,8 +150,9 @@ func check_inspection_input() -> void:
 		if attempt == 0:
 			host.return_button.pressed.emit()
 		else:
-			host.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-		check(not host.inspecting and Time.get_ticks_usec() - start < 250000,
+			root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			await process_frame
+		check(not host.inspecting and not host.settings_button.menu.shade.visible and Time.get_ticks_usec() - start < 250000,
 			"Back promptly dismisses inspection")
 		await process_frame
 	var start := Time.get_ticks_usec()

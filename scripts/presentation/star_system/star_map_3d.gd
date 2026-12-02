@@ -891,10 +891,11 @@ func _point_owned_by_ui(at: Vector2) -> bool:
 	return (input_allowed.is_valid() and not input_allowed.call()) or point_is_reserved(at) \
 		or (ui_gesture_region.is_valid() and ui_gesture_region.call(at))
 
-
-
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _ui_owns_gesture(event): return
+	if not is_visible_in_tree(): return
+	# Finish an existing UI gesture first. A new press outside an inspection
+	# belongs to the inspection, so it can also consume the matching release.
+	if (not _ui_touches.is_empty() or _ui_mouse_down) and _ui_owns_gesture(event): return
 	var pointer := -2
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		pointer = event.index
@@ -910,14 +911,16 @@ func _input(event: InputEvent) -> void:
 		if pointer != -2:
 			get_viewport().set_input_as_handled()
 			return
-	if inspection_active:
+	if inspection_active and (not input_allowed.is_valid() or input_allowed.call()):
 		if pointer != -2 and not event is InputEventScreenDrag and event.pressed \
+			and not point_is_reserved(event.position) \
 			and (not inspection_area.is_valid() or not inspection_area.call().has_point(event.position)):
 			_dismiss_pointer = pointer
 			consume_gesture()
 			get_viewport().set_input_as_handled()
 			inspection_dismissed.emit()
 		return
+	if _ui_owns_gesture(event): return
 	if gesture == Gesture.CONSUMED:
 		if (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed:
 			gesture = Gesture.IDLE

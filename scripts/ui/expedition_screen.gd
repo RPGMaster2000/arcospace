@@ -590,8 +590,9 @@ func _cancel_focus_motion() -> void:
 	if is_instance_valid(focus_backing): focus_backing.modulate.a = 1
 	if is_instance_valid(overview_hud): overview_hud.modulate.a = 1
 
-func _input(_event: InputEvent) -> void:
-	if focus_transition: get_viewport().set_input_as_handled()
+func _input(event: InputEvent) -> void:
+	if focus_transition and not event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
