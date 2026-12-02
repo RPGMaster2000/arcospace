@@ -59,8 +59,19 @@ func run() -> void:
 	var overlay = preload("res://scripts/ui/info_overlay.gd").new()
 	root.add_child(overlay)
 	overlay.show_text("Short status")
+	var detail := Button.new()
+	detail.text = "Threats and Conditions"
+	overlay.extra.add_child(detail)
+	overlay.extra.show()
 	for frame in 6: await process_frame
 	var compact: float = overlay.panel.size.y
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	root.push_input(tab, true)
+	check(root.gui_get_focus_owner() == detail, "Tab reaches the visible detail action")
+	root.push_input(tab, true)
+	check(root.gui_get_focus_owner() == overlay.close, "Tab stays inside the compact modal")
 	overlay.show_text("Long status\n".repeat(45))
 	for frame in 6: await process_frame
 	check(compact < overlay.panel.size.y, "Short content uses a smaller window")

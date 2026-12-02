@@ -1539,8 +1539,8 @@ func _present_card_management() -> void:
 		card_management.decline_button.hide()
 		if state.pending_choice == "replace":
 			card_management.heading.text = "Replace Card — Deck full: %d/%d cards" % [state.player_pool().size(),state.deck_limit()]
-			card_management.instruction.text = "Keep both Tier 1 rewards. Select an owned card to replace."
-			card_management.context.text = "Mandatory replacement · both rewards are kept"
+			card_management.instruction.text = "Choose an owned card to replace. Both rewards are included."
+			card_management.context.hide()
 
 
 func _management_current(revision: int) -> bool:
@@ -2146,6 +2146,8 @@ func _inspect_marker(index: int) -> void:
 	elif state.encounter_at(index).kind == "battle": show_battle_preview(index)
 	else: show_poi(index)
 	return_button.visible = state.is_warzone()
+	if not return_button.visible:
+		view.add_child(_label("Click or tap outside to close.", 15))
 	for option in screen.sidebar.find_children("*", "BaseButton", true, false):
 		option.disabled = true
 

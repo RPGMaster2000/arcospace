@@ -66,14 +66,19 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 	_state = state
 	_allows_activation = allows_activation
 	revision = state.service_revision
-	if compact:
-		var balance := Label.new()
-		balance.text = "%s Salvage available: %d" % [Presentation.icon("salvage",ThemeDB.fallback_font),state.salvage]
-		balance.add_theme_font_override("font",Presentation.UI_FONT)
-		balance.add_theme_font_size_override("font_size",18)
-		balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(balance)
-		move_child(balance,0)
+	var time := Text.activity_time(state)
+	var terms := PackedStringArray()
+	if compact: terms.append("%d Salvage available" % state.salvage)
+	if not time.is_empty(): terms.append("Each purchase takes " + time)
+	if not terms.is_empty():
+		var readout := Label.new()
+		readout.text = " · ".join(terms)
+		readout.add_theme_font_override("font", Presentation.UI_FONT)
+		readout.add_theme_font_size_override("font_size", 18)
+		readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(readout)
+		move_child(readout, 0)
 	note.text = ""
 	for slot in range(state.service.poi.approaches.size()):
 		var approach: Resource = state.service.poi.approaches[slot]
@@ -93,7 +98,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		else:
 			details = (
 				"%d Salvage · %s"
-				% [state.service_cost(slot), Text.compact_outcome(state, approach.success)]
+				% [state.service_cost(slot), state.describe_outcome(approach.success)]
 			)
 		var reason: String = state.service_locked_reason(slot)
 		if not reason.is_empty():

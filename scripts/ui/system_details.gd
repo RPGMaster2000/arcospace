@@ -128,6 +128,13 @@ static func warzone_text(state: Resource) -> String:
 		rows.append("Capture %s and secure its supply route." % operation.objective_name(operation.final_command))
 	if operation.is_lattice():
 		rows.append("War Effort %d / %d" % [operation.effort, operation.tuning.effort_goal])
+		var held := 0
+		var supplied := 0
+		for index in operation.objectives.size():
+			if operation.objectives[index].owner == "allied":
+				held += 1
+				if operation.is_supplied(index): supplied += 1
+		rows.append("Territory · %d held · %d supplied" % [held, supplied])
 	rows.append("Fleets · %d allied / %d hostile · %d engagements" % [
 		operation.fleet_count("allied"), operation.fleet_count("hostile"), operation.engagement_count()])
 	if not operation.complete and not operation.events.is_empty():

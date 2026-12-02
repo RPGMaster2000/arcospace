@@ -1,8 +1,9 @@
 extends RefCounted
 ## Contextual links use stable keys so the same reference serves menus and battle help.
+const ProgressionActions = preload("res://scripts/combat/progression_actions.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const ESSENTIALS = ["start", "map", "battle", "resources", "defenses", "victory", "system", "rewards"]
-const ADVANCED = ["cards", "preview", "emp", "failure", "allocation", "effects", "modifiers", "icons"]
+const ADVANCED = ["cards", "preview", "emp", "failure", "allocation", "overdrive", "effects", "modifiers", "icons"]
 
 
 static func sections(font: Font) -> Dictionary:
@@ -20,6 +21,8 @@ static func sections(font: Font) -> Dictionary:
 		"emp": ["EMP Pulse", "Charges at the start of your turns. Activate it on your turn when ready and online. Hull damage can disable it temporarily. FTL is used for travel between star systems."],
 		"failure": ["Systems Failure", "When two or more production systems reach zero, you have three of your own turns to restore enough production before you lose."],
 		"allocation": ["Power Allocation", "Favor Attack, Defense or Systems in future draws. Balanced keeps draw weighting even. Cards in your hand stay the same."],
+		"overdrive": ["Resource Overdrive", "Spend %d of Materials, Energy or Crew to gain %d Shields or deal %d damage. Overdrive uses your action. Shield Boost is unavailable while Shields are offline." % [
+			ProgressionActions.OVERDRIVE[0].cost, ProgressionActions.OVERDRIVE[0].shields, ProgressionActions.OVERDRIVE[1].damage]],
 		"effects": ["Card effect terms", "Drain removes supplies. Steal transfers them to you. Sabotage lowers production. Swap exchanges the named supplies. If introduces a condition."],
 		"modifiers": ["Battlefield conditions", "Check active conditions before committing to a fight. Tap the condition in battle for its effects and duration."],
 	}

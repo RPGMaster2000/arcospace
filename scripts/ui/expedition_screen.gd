@@ -269,6 +269,8 @@ func _apply_geometry() -> void:
 			tile.minimum_height = maxf(100, available_height / 2)
 	if compact_focus:
 		_fit_focus()
+		var content_height := sidebar.get_minimum_size().y + view.get_combined_minimum_size().y
+		sidebar.custom_minimum_size.y = minf(body.size.y, content_height)
 		focus_backing.position = sidebar.global_position-global_position-Vector2(10,8)
 		focus_backing.size = sidebar.size+Vector2(20,16)
 	_sync_map_rect()
@@ -524,6 +526,8 @@ func _set_compact_focus(enabled: bool) -> void:
 	if compact_focus == enabled: return
 	_cancel_focus_motion()
 	compact_focus = enabled
+	sidebar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if enabled else Control.SIZE_FILL
+	if not enabled: sidebar.custom_minimum_size.y = 0.0
 	focus_backing.visible = enabled
 	header.compact = enabled
 	header._fit()
@@ -647,7 +651,7 @@ func present_system_grid(state: Resource, icon: Callable, travel: Callable) -> v
 
 	if not state.service.is_empty():
 		add_action(
-			"Trading Outpost · Service station · No pressure · Free to return",
+			"Trading Outpost · Repairs, supplies and cards",
 			travel.bind(state.SERVICE_INDEX)
 		)
 
@@ -707,7 +711,7 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 				"index": state.SERVICE_INDEX,
 				"name": "Trading Outpost",
 				"model_kind": "trading_outpost",
-				"text": icon.call("trading_outpost") + " Trading Outpost\n" + ("Protected allied service" if warzone else "Free return · No pressure"),
+				"text": icon.call("trading_outpost") + " Trading Outpost\n" + ("Protected allied service" if warzone else "Repairs, supplies and cards"),
 				"tooltip": "Protected allied service" if warzone else "Independent service station",
 				"protected_service": warzone,
 				"world_position": state.Defense.wire(state.warzone.outpost_position(state.layout_expansion)) if warzone else [],

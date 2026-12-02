@@ -33,9 +33,17 @@ When reporting a problem, include the build identifier from Settings, your devic
 
 The opening Starfront status leads with the Homeworld objective and live arrival estimates. The main Reference screen now links directly to individual topics. PoI action cards group the actual reward, chance where applicable, price, time and lock reason. Actual card effects, chances and transaction rules remain authoritative in their existing systems.
 
+### Copy examples
+
+| Before | Playtest |
+| --- | --- |
+| “Starting a new expedition will permanently abandon your current run.” | “Replace your saved expedition? You will lose its progress.” |
+| “Keep both rewards. Select either card to inspect it; confirmation awards both.” | “Both cards are included. A full deck requires replacements.” |
+| “Updated expedition: FTL Access replaces charging; a safe access route is available. Travel interception cooldown is preserved conservatively.” | “Your saved expedition was updated. Find the FTL access objective on the map.” |
+
 ## Visual review
 
-The screenshots use the same seeded opening system and Godot 4.7.2's GL Compatibility renderer. Compact landscape is a viewport simulation. A physical Android pass should verify cutout handling, tap targets, readability and performance.
+The status comparisons use the same opening system (seed 777) and Godot 4.7.2's GL Compatibility renderer. The original renders were captured from `359638e` prior to the starter-card and window-fade updates. The playtest renders include both merged updates. Compact landscape is a viewport simulation. A physical Android pass should verify cutout handling, tap targets, readability and performance.
 
 | View | Before | After |
 | --- | --- | --- |
@@ -43,3 +51,5 @@ The screenshots use the same seeded opening system and Godot 4.7.2's GL Compatib
 | Opening system status, 1680 × 720 | [Report](images/playtest/before-status-wide.webp) | [Objectives and threats](images/playtest/after-status-wide.webp) |
 | Game Reference, 960 × 540 | [Full text](images/playtest/before-reference-compact.webp) | [Topic index](images/playtest/after-reference-compact.webp) |
 | Title settings, 1280 × 720 | [Previous settings](images/playtest/before-settings.webp) | [Playtest settings](images/playtest/after-settings.webp) |
+
+Additional playtest views show the [compact PoI inspection](images/playtest/after-poi-compact.webp) and [Warzone status after the Homeworld transition](images/playtest/after-warzone-wide.webp).

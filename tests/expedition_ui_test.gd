@@ -52,7 +52,7 @@ func run() -> void:
 		check(host.view_kind == "system" and not host.state.encounters[0].completed, "Return does not consume encounter")
 	host.state.service = {"kind":"service", "poi":host.rules.trading_outpost, "title":"Trading Outpost", "completed":false}
 	host.show_poi(host.state.SERVICE_INDEX)
-	check(host.approach_note.text.contains("No pressure"), "Service identified separately")
+	check(host.outpost_screen.buttons.size() == host.state.service.poi.approaches.size(), "Outpost presents its repeatable services separately from PoI actions")
 	var outpost = host.outpost_screen
 	outpost.select_service(2)
 	var modal = host.card_management

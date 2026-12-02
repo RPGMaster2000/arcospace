@@ -39,15 +39,16 @@ static func highlight_outcome(value: String) -> String:
 	return result + value.substr(offset)
 
 
-static func approach_text(state: Resource, approach: Resource, _contextual: bool = false, index: int = -1) -> String:
+static func approach_text(state: Resource, approach: Resource, contextual: bool = false, index: int = -1) -> String:
 	var lines := PackedStringArray()
 	var terms := PackedStringArray()
 	var reason: String = state.locked_reason(approach)
 	var has_requirement: bool = not approach.requirement.is_empty()
 	if has_requirement and reason.is_empty():
 		terms.append("Requires %s %d" % [state.LABELS[approach.requirement], approach.minimum_production])
-	if approach.salvage_cost > 0:
-		terms.append("%d Salvage" % approach.salvage_cost)
+	if approach.salvage_cost > 0 and not reason.begins_with("Requires %d Salvage" % approach.salvage_cost):
+		terms.append("Cost %d Salvage" % approach.salvage_cost)
+		if contextual: terms.append("Available: %d" % state.salvage)
 	if approach.has_meta("strategic_reward"):
 		var reward: String = approach.get_meta("strategic_description")
 		if approach.salvage_cost > 0:
@@ -60,20 +61,27 @@ static func approach_text(state: Resource, approach: Resource, _contextual: bool
 		var reward: String = state.describe_outcome(approach.success, success_salvage)
 		if approach.success_chance < 1:
 			var loss: String = state.describe_outcome(approach.failure, failure_salvage)
-			lines.append("%s%% success · %s" % [String.num(approach.success_chance * 100, 2),
+			lines.append("%s%% success · %s" % [String.num(approach.success_chance * 100, 2).trim_suffix(".0"),
 				reward if not reward.is_empty() else "No reward"])
-			lines.append("%s%% failure · %s" % [String.num((1.0 - approach.success_chance) * 100, 2),
+			lines.append("%s%% failure · %s" % [String.num((1.0 - approach.success_chance) * 100, 2).trim_suffix(".0"),
 				loss if not loss.is_empty() else "No additional effect"])
 		else:
 			lines.append(reward if not reward.is_empty() else "No reward")
-		if (state.is_defense() and not state.defense.complete) or (state.is_warzone() and not state.warzone.complete):
-			var duration: float = state.rules.defense_tuning.poi_seconds
-			if duration > 0.0: terms.append("%s strategic seconds" % String.num(duration, 2))
+		var time := activity_time(state)
+		if not time.is_empty(): terms.append(time)
 	if not terms.is_empty():
 		lines.append(" · ".join(terms))
 	if not reason.is_empty():
 		lines.append("LOCKED — " + reason)
 	return "\n".join(lines)
+
+
+static func activity_time(state: Resource) -> String:
+	if (state.is_defense() and not state.defense.complete) or (state.is_warzone() and not state.warzone.complete):
+		var duration: float = state.rules.defense_tuning.poi_seconds
+		if duration > 0.0:
+			return "%s strategic seconds" % String.num(duration, 2).trim_suffix(".0")
+	return ""
 
 
 # Reuse the existing HUD symbols; keep every signed amount and mechanical qualifier.

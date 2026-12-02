@@ -569,7 +569,7 @@ func _present_lattice_status(state: Resource, operation: RefCounted) -> void:
 		else:
 			warzone_mission.text = "FINAL · Secure %s + supply" % command_name
 	else:
-		warzone_mission.text = "Capture supplied territory · %d Effort left" % maxi(0, goal - operation.effort)
+		warzone_mission.text = "Capture supplied territory · %d Effort remaining" % maxi(0, goal - operation.effort)
 	if not operation.complete and operation.player_alert > 0:
 		var alert: String = "HUNTED" if operation.player_hunter >= 0 else ("HIGH" if operation.player_alert >= operation.tuning.alert_to_hunt else "RISING")
 		warzone_mission.text += "\nENEMY ALERT · " + alert

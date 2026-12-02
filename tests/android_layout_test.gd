@@ -79,10 +79,13 @@ func run() -> void:
 			for slot in range(poi.approaches.size()):
 				var approach: Resource = poi.approaches[slot]
 				var button = host.approach_buttons[slot]
-				check(button.details.get_parsed_text().contains(host.compact_outcome(approach.success)), "Exact success values")
-				check(button.details.text.contains(String.num(approach.success_chance * 100, 2).trim_suffix(".0") + "%"), "Exact probability")
+				check(button.details.get_parsed_text().contains(host.state.describe_outcome(approach.success)), "Exact success values")
 				if approach.success_chance < 1:
-					check(button.details.get_parsed_text().contains(host.compact_outcome(approach.failure)), "Exact failure values")
+					check(button.details.get_parsed_text().contains(String.num(approach.success_chance * 100, 2).trim_suffix(".0") + "% success"), "Exact success chance")
+					check(button.details.get_parsed_text().contains(String.num((1 - approach.success_chance) * 100, 2).trim_suffix(".0") + "% failure"), "Exact failure chance")
+					check(button.details.get_parsed_text().contains(host.state.describe_outcome(approach.failure)), "Exact failure values and duration")
+				else:
+					check(not button.details.get_parsed_text().contains("% failure"), "Guaranteed action shows no failure branch")
 				check(button.disabled == (not host.state.locked_reason(approach).is_empty()), "Actual selected-ship requirements")
 				host._cancel_approach()
 				button.pressed.emit()
@@ -119,13 +122,13 @@ func run() -> void:
 			await settle()
 			verify_geometry()
 		await screenshot("poi-%dx%d" % [window_size.x,window_size.y])
-	# Seven approaches exercise overflow with fixed controls and native scroll input.
+	# A deliberately long list exercises fixed controls and native scroll input.
 	root.size = Vector2i(1280,720)
 	var many = Rules.pois[0].duplicate(true)
-	for n in range(3): many.approaches.append(many.approaches[0])
+	for n in range(12): many.approaches.append(many.approaches[0])
 	poi_at_zero(many)
 	await settle()
-	check(host.more_hint.visible and host.grid.get_child_count() == 7, "Overflow hint and extra approach rows")
+	check(host.more_hint.visible and host.grid.get_child_count() == many.approaches.size(), "Overflow hint and extra approach rows")
 	var position: Vector2 = host.scroll.get_global_rect().get_center()
 	mouse(position,true,MOUSE_BUTTON_WHEEL_DOWN)
 	mouse(position,false,MOUSE_BUTTON_WHEEL_DOWN)
