@@ -128,6 +128,7 @@ static func encode(state: Resource) -> Dictionary:
 	if state.is_defense() or state.is_warzone(): data.faction_id = state.faction_id
 	if state.is_warzone(): data.warzone = state.warzone.snapshot()
 	if not state.warzone_outcome.is_empty(): data.warzone_outcome = state.warzone_outcome.duplicate(true)
+	if state.playtest_milestone_acknowledged: data.playtest_milestone_acknowledged = true
 	if state.ship() in [State.Deck.GANYMEDE, State.Deck.THUNDERBOLT] and deck.revised_starting_decks:
 		data.revised_starting_decks = true
 	if deck.specialized_starting_decks: data.specialized_starting_decks = true
@@ -412,6 +413,11 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	state.seed_used = int(data.seed)
 	for key in COUNTERS:
 		if key != "upgrades_remaining": state.set(key, int(data[key]))
+	var milestone: Variant = data.get("playtest_milestone_acknowledged", false)
+	if not milestone is bool: return null
+	if milestone and (state.system_number < State.CampaignSupport.WARZONE_SYSTEM or state.warzone_outcome.is_empty()):
+		return null
+	state.playtest_milestone_acknowledged = milestone
 	state.system_name = data.system_name
 	state.last_outcome = data.last_outcome
 	state.production_upgrades = data.production_upgrades.duplicate()

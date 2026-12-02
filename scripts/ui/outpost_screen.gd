@@ -16,6 +16,8 @@ var footer: HBoxContainer
 var note: Label
 var preview: VBoxContainer
 var selector: HSlider
+var max_repair: Button
+var _repair_values := Vector3i(-1, -1, -1)
 var confirm_button: Button
 var selected_slot: int = -1
 var revision: int = -1
@@ -50,11 +52,20 @@ func _ready() -> void:
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(note)
 	selector = HSlider.new()
-	selector.custom_minimum_size = Vector2(180, 60)
+	selector.custom_minimum_size = Vector2(140, 52)
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	selector.step = 1
 	selector.value_changed.connect(update_quantity)
 	footer.add_child(selector)
 	selector.hide()
+	max_repair = Button.new()
+	max_repair.text = "Max Repair"
+	max_repair.custom_minimum_size.y = 48
+	Presentation.action(max_repair)
+	max_repair.pressed.connect(_select_max_repair)
+	footer.add_child(max_repair)
+	max_repair.hide()
+	set_process(false)
 	confirm_button = confirmation.initiate
 	confirm_button.text = "Confirm"
 	confirm_button.disabled = true
@@ -137,14 +148,15 @@ func select_service(slot: int) -> void:
 	preview.visible = repairing
 	note.visible = not repairing
 	selector.visible = repairing
+	max_repair.visible = repairing
+	set_process(repairing)
 	for index in range(buttons.size()):
 		buttons[index].selected = index == slot
 		buttons[index].refresh_style()
 	confirm_button.disabled = revision != _state.service_revision
 	if repairing:
-		selector.max_value = _state.station_repair_limit()
 		selector.set_value_no_signal(0)
-		update_quantity(0)
+		_refresh_repair_limit()
 	else:
 		note.text = (
 			"Cost %d Salvage · Balance after purchase: %d"
@@ -153,6 +165,31 @@ func select_service(slot: int) -> void:
 	confirmation.present(
 		_state.station_hull_title() if repairing else _state.service.poi.approaches[slot].title
 	)
+
+
+func _process(_delta: float) -> void:
+	if _state == null or not confirmation.shade.visible:
+		set_process(false)
+		return
+	if _repair_values != Vector3i(_state.hull, _state.salvage, _state.service_revision):
+		_refresh_repair_limit()
+
+
+func _refresh_repair_limit() -> void:
+	_repair_values = Vector3i(_state.hull, _state.salvage, _state.service_revision)
+	selector.set_block_signals(true)
+	selector.max_value = _state.station_repair_limit()
+	selector.set_block_signals(false)
+	max_repair.disabled = selector.max_value < 1 or _state.station_plating_mode() or revision != _state.service_revision
+	update_quantity(selector.value)
+
+
+func _select_max_repair() -> void:
+	if _state == null or not confirmation.shade.visible or not _state.service_is_repair(selected_slot):
+		return
+	_refresh_repair_limit()
+	if max_repair.disabled: return
+	selector.value = selector.max_value
 
 
 func update_quantity(_value: float) -> void:
@@ -188,6 +225,8 @@ func cancel_selection() -> void:
 	selection_changed.emit(-1)
 	confirm_button.disabled = true
 	selector.hide()
+	max_repair.hide()
+	set_process(false)
 	selector.set_value_no_signal(0)
 	for button in buttons:
 		button.selected = false

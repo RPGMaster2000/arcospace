@@ -104,6 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/android
+          sed -i "s/^config\/playtest_revision=.*/config\/playtest_revision=\"${GITHUB_SHA:0:8}\"/" project.godot
           # Only the Android preset has version/code; Web remains untouched.
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
           APK="build/android/arcospace-debug.apk"

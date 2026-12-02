@@ -39,6 +39,7 @@ func preview_has_ship(viewport: SubViewport) -> bool:
 
 
 func run() -> void:
+	var native := "--verify-default-playtest" in OS.get_cmdline_user_args()
 	root.size = Vector2i(1280, 720)
 	for index in range(Ships.PLAYERS.size()):
 		var store = preload("res://scripts/persistence/expedition_save.gd").new()
@@ -49,10 +50,10 @@ func run() -> void:
 		root.add_child(menu)
 		current_scene = menu
 		await settle()
-		if "--playtest" in OS.get_cmdline_user_args():
+		if native or "--playtest" in OS.get_cmdline_user_args():
 			check(not Build.developer_tools() and not menu.settings_button.menu.main_menu_button.visible,
 				"Playtest entry hides Developer Testing")
-			check(menu.settings_button.menu.build_label.text == "Build " + Build.version(),
+			check(menu.settings_button.menu.build_label.text == "Build " + Build.identification(),
 				"Build identifier survives export")
 		menu._select(index)
 		await settle()
@@ -101,5 +102,25 @@ func run() -> void:
 				check(model.get_node("Body/Hull").mesh != null, "Battle player mesh exists")
 		expedition.queue_free()
 		await settle()
+		if native and index == 0:
+			var resume = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+			resume.save_store = store
+			root.add_child(resume)
+			current_scene = resume
+			await settle()
+			resume.showcase.skip_cinematics = true
+			resume.continue_fade_duration = 0.001
+			resume.map_reveal_duration = 0.001
+			resume.showcase._stop_tween()
+			resume.showcase._finish_intro()
+			resume.showcase.phase = resume.showcase.Phase.SHIP_SELECTION
+			resume._selection_ready()
+			check(resume.start_button.text == "CONTINUE EXPEDITION", "Native export detects the saved expedition")
+			resume.start_button.pressed.emit()
+			await settle()
+			var resumed = current_scene
+			check(resumed != resume and resumed.state.player_ship == index, "Native export continues the saved ship")
+			resumed.queue_free()
+			await settle()
 	print("Startup flow: %d checks, %d failures; packed=%s" % [checks, failures, ProjectSettings.globalize_path("res://").ends_with(".pck")])
 	quit(1 if failures else 0)

@@ -7,6 +7,20 @@ const Sector = preload("res://scripts/expedition/warzone_sector.gd")
 const Factions = preload("res://scripts/expedition/faction_catalog.gd")
 const Discoveries = preload("res://scripts/expedition/warzone_discoveries.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
+const SECTOR_NAMES := [
+	"Sector Kappa-7", "The Meridian Expanse", "Grid Epsilon-12", "The Outer Reach",
+	"The Helix Corridor", "Sector Vesper-9", "The Ashen Frontier", "The Obsidian Divide",
+	"Grid Sigma-4", "The Acheron Expanse", "The Parallax Rift", "The Silent Reach",
+	"The Perseus Corridor", "The Null Expanse", "Sector Lambda-18", "The Broken Meridian",
+	"Grid Delta-22", "The Cinder Passage", "The Carina Expanse", "Sector Antares-6",
+	"Grid Tau-19", "The Shattered Crossing", "The Caligo Reach", "The Umbra Corridor",
+	"Sector Nadir-3", "The Sable Divide", "Grid Xi-14", "The Long Eclipse",
+	"The Pale Frontier", "The Ravel Passage", "Sector Vega-11", "The Tantalus Grid",
+	"The Red Veil", "Grid Iota-5", "The Iron Corridor", "The Drift Frontier",
+	"Sector Cygnus-8", "The Aster Divide", "Grid Omicron-16", "The Nocturne Expanse",
+	"The Veiled Crossing", "Sector Pavo-13", "The Lumen Reach", "Grid Zeta-26",
+	"The Sundered March", "The Argent Passage", "Sector Corvus-2", "The Hollow Meridian",
+]
 const OBJECTIVE_MODELS := [
 	preload("res://encounters/sensor_relay.tres"),
 	preload("res://encounters/trading_outpost.tres"),
@@ -19,9 +33,14 @@ static func protected_outpost(rules: Resource) -> Dictionary:
 	return {"kind": "service", "poi": outpost, "title": outpost.title, "completed": false}
 
 
+static func sector_name(seed: int, system_number: int) -> String:
+	# A fixed step avoids adjacent sector repeats without drawing gameplay RNG.
+	return SECTOR_NAMES[posmod(("%d:warzone-name" % seed).hash() + 13 * system_number, SECTOR_NAMES.size())]
+
+
 static func generate(state: Resource, support: Dictionary) -> void:
 	state.system_number += 1
-	state.system_name = ("Vela Sector %d" if state.rules.warzone_lattice_enabled else "Vela %d") % state.system_number
+	state.system_name = sector_name(state.seed_used, state.system_number)
 	state.system_profile = "hostile"
 	state.system_variation = {}
 	if state.rules.warzone_lattice_enabled:

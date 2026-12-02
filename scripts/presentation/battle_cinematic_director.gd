@@ -96,32 +96,33 @@ func configure(
 	blocker.add_child(skip_button)
 	skip_button.pressed.connect(skip)
 	_intro_caption = PanelContainer.new()
-	_intro_caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_intro_caption.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_intro_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_intro_caption.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_intro_caption.offset_left = 24
-	_intro_caption.offset_right = 24
-	_intro_caption.offset_top = -24
-	_intro_caption.offset_bottom = -24
 	var plate := StyleBoxFlat.new()
 	plate.bg_color = Color(.025, .05, .085, .86)
 	plate.border_color = Color(.43, .68, .84, .66)
-	plate.border_width_left = 2
-	plate.content_margin_left = 15
+	plate.border_width_bottom = 2
+	plate.content_margin_left = 18
 	plate.content_margin_right = 18
 	plate.content_margin_top = 8
 	plate.content_margin_bottom = 8
 	_intro_caption.add_theme_stylebox_override("panel", plate)
 	blocker.add_child(_intro_caption)
+	blocker.resized.connect(_fit_intro_caption)
 	var caption_lines := VBoxContainer.new()
 	caption_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caption_lines.add_theme_constant_override("separation", 0)
 	_intro_caption.add_child(caption_lines)
 	_intro_name = Label.new()
+	_intro_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_intro_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_intro_name.add_theme_font_override("font", IntroFont)
 	_intro_name.add_theme_font_size_override("font_size", 25)
 	caption_lines.add_child(_intro_name)
 	_intro_class = Label.new()
+	_intro_class.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_intro_class.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_intro_class.add_theme_font_override("font", IntroFont)
 	_intro_class.add_theme_font_size_override("font_size", 17)
 	_intro_class.add_theme_color_override("font_color", Color(.70, .84, .93))
@@ -253,12 +254,29 @@ func _move(
 	await settled
 
 
+func _fit_intro_caption() -> void:
+	var layout = preload("res://scripts/ui/battle_layout.gd")
+	var parent: Control = _intro_caption.get_parent()
+	_position_intro_caption(layout.safe_bounds(parent.size, layout.safe_insets(parent)))
+
+
+func _position_intro_caption(safe: Rect2) -> void:
+	var parent: Control = _intro_caption.get_parent()
+	var width := minf(620.0, safe.size.x - 32.0)
+	var bottom := safe.end.y - parent.size.y - 24.0
+	_intro_caption.offset_left = -width * 0.5
+	_intro_caption.offset_right = width * 0.5
+	_intro_caption.offset_top = bottom
+	_intro_caption.offset_bottom = bottom
+
+
 func introduction(enemy_name: String = "", enemy_class: String = "") -> void:
 	if not allowed():
 		return
 	var token := _begin("introduction", true)
 	_intro_name.text = enemy_name
 	_intro_class.text = enemy_class
+	_fit_intro_caption()
 	_intro_caption.modulate.a = 0.0
 	_intro_caption.visible = not enemy_name.is_empty()
 	_stage("establishing")

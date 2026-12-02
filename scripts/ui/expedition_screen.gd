@@ -735,6 +735,9 @@ func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resour
 	view.add_child(briefing)
 	briefing.configure(enemy,state.difficulty_level(),state.preview_modifier(index) if index >= 0 else int(encounter.get("modifier", 0)),state.pending_description(),pursuit,encounter.get("mandatory_boss",false),state.Pressure.description(state.pressure))
 
+	if state.is_defense() and state.system_number == 1 and state.battles_won == 0 and state.developer_test.is_empty():
+		briefing.add_first_battle_help()
+
 	if state.is_defense():
 		var details := SystemDetails.contact_details(state, state.defense.unit_for(index))
 		if not details.is_empty(): view.add_child(_label(details, 15))

@@ -11,6 +11,7 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 @export var menu_width: float = 300.0
 ## TUNE: Open toward the viewscreen so the resource column stays readable.
 @export var popup_indent: float = 124.0
+var _lethal_hit: CheckButton
 var menu: CanvasLayer
 var popup: ColorRect
 var panel: PanelContainer
@@ -59,19 +60,23 @@ func _ready() -> void:
 	panel.add_child(column)
 	settings_option = _entry(column, "Settings", menu.present)
 	info_option = _entry(column, "GAME REFERENCE", information.show_legend)
-	if developer_one_hit_kill_available and BuildProfile.developer_tools():
+	if developer_one_hit_kill_available:
 		var lethal_hit := CheckButton.new()
+		_lethal_hit = lethal_hit
+		lethal_hit.visible = BuildProfile.developer_tools()
 		lethal_hit.name = "DeveloperOneHitKill"
 		lethal_hit.text = "DEV: One-Hit Kill"
 		lethal_hit.custom_minimum_size = Vector2(menu_width, 56)
 		lethal_hit.add_theme_font_size_override("font_size", 21)
 		lethal_hit.set_pressed_no_signal(developer_one_hit_kill_enabled)
-		lethal_hit.toggled.connect(func(enabled: bool): developer_one_hit_kill_changed.emit(enabled))
+		lethal_hit.toggled.connect(func(enabled: bool):
+			if BuildProfile.developer_tools(): developer_one_hit_kill_changed.emit(enabled))
 		Style.action(lethal_hit)
 		column.add_child(lethal_hit)
 	close_button = _entry(column, "Close", _request_dismiss, false)
 	pressed.connect(
 		func():
+			if is_instance_valid(_lethal_hit): _lethal_hit.visible = BuildProfile.developer_tools()
 			panel.position = global_position + Vector2(popup_indent, size.y + 8)
 			panel.size.x = menu_width
 			Motion.open_window(popup)

@@ -239,6 +239,17 @@ func _apply_layout() -> void:
 	_effects.add_theme_font_size_override("bold_font_size", 16 if _pursuit else 18)
 
 
+func add_first_battle_help() -> void:
+	var help := Button.new()
+	help.name = "CombatBasics"
+	help.text = "Combat Basics"
+	help.custom_minimum_size.y = 48
+	help.set_meta("inspection_action", true)
+	Presentation.action(help)
+	help.pressed.connect(func(): _overlay.show_reference("battle"))
+	add_child(help)
+
+
 func _show_modifier_rules() -> void:
 	if _modifier == 0: return
 	_overlay.show_text("[b]%s[/b]\n\n%s" % [Modifiers.NAMES[_modifier], Modifiers.description(_modifier)])

@@ -219,6 +219,10 @@ func combat_checks() -> void:
 		and board.player_hull == 30 and board.enemy_hand.cards == original_hand, "Charge replaces enemy card play")
 	board.player_materials = 35
 	board.refresh_display()
+	check(not board.overdrive_button.visible and not board.activate_overdrive(0, "materials")
+		and board.player_materials == 35, "Hidden Overdrive cannot be invoked in an ordinary battle")
+	preload("res://scripts/build_profile.gd").set_overdrive(true)
+	board.refresh_display()
 	board.hud.player_panel.handle.pressed.emit()
 	var menu: PopupMenu = board.overdrive_button.get_popup()
 	check(board.overdrive_button.is_visible_in_tree() and not menu.is_item_disabled(0),
