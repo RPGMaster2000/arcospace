@@ -52,4 +52,4 @@ The status comparisons use the same opening system (seed 777) and Godot 4.7.2's 
 | Game Reference, 960 × 540 | [Full text](images/playtest/before-reference-compact.webp) | [Topic index](images/playtest/after-reference-compact.webp) |
 | Title settings, 1280 × 720 | [Previous settings](images/playtest/before-settings.webp) | [Playtest settings](images/playtest/after-settings.webp) |
 
-Additional playtest views show the [compact PoI inspection](images/playtest/after-poi-compact.webp) and [Warzone status after the Homeworld transition](images/playtest/after-warzone-wide.webp).
+Additional playtest views show the [compact PoI inspection](images/playtest/after-poi-compact.webp) the [same PoI on software Mobile Vulkan](images/playtest/mobile-poi-compact.webp), and [Warzone status after the Homeworld transition](images/playtest/after-warzone-wide.webp).

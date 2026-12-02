@@ -132,6 +132,7 @@ func _build() -> void:
 	profile.add_child(_profile)
 	_conditions = Button.new()
 	_conditions.name = "ModifierDetails"
+	_conditions.set_meta("inspection_action", true)
 	_conditions.custom_minimum_size.y = 44
 	_conditions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_conditions.add_theme_font_override("font", Presentation.UI_FONT)
@@ -140,6 +141,8 @@ func _build() -> void:
 	_conditions.pressed.connect(_show_modifier_rules)
 	add_child(_conditions)
 	_abilities = Button.new()
+	_abilities.name = "EnemyAbilities"
+	_abilities.set_meta("inspection_action", true)
 	_abilities.text = "Enemy abilities"
 	_abilities.custom_minimum_size.y = 48
 	Presentation.action(_abilities)

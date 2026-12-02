@@ -2149,7 +2149,7 @@ func _inspect_marker(index: int) -> void:
 	if not return_button.visible:
 		view.add_child(_label("Click or tap outside to close.", 15))
 	for option in screen.sidebar.find_children("*", "BaseButton", true, false):
-		option.disabled = true
+		if not option.get_meta("inspection_action", false): option.disabled = true
 
 
 func _plot_convoy_rendezvous() -> void:
