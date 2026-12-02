@@ -62,7 +62,7 @@ static func play(
 	if not action.grants.is_empty():
 		damage_report.persistent_events = []
 		for spec in action.grants:
-			damage_report.persistent_events.append(Persistent.apply(spec, card, actor, enemy))
+			damage_report.persistent_events.append(Persistent.apply(spec, card.identity_key(), card.card_name, actor, enemy))
 	return true
 
 

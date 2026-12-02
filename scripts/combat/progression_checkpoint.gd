@@ -94,9 +94,10 @@ static func _normalized_ship(saved: Dictionary) -> Dictionary:
 	for effect in ship.get(Persistent.ACTIVE, {}).values():
 		for key in ["amount", "uses", "turn_ends", "turns"]:
 			if effect.has(key): effect[key] = int(effect[key])
-	if ship.has(Persistent.HISTORY):
+	var history: Dictionary = ship.get(Persistent.HISTORY, {})
+	if not history.is_empty():
 		for period in ["incoming", "previous_incoming"]:
-			var hits: Dictionary = ship[Persistent.HISTORY][period]
+			var hits: Dictionary = history[period]
 			for key in hits: hits[key] = int(hits[key])
 	return ship
 

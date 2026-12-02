@@ -17,7 +17,7 @@ const MAX_FUTURE_TURNS := 3
 const MAX_MAGNITUDE := 12
 
 
-static func apply(spec: Dictionary, card: Resource, actor: Dictionary, target: Dictionary) -> String:
+static func apply(spec: Dictionary, source: String, label: String, actor: Dictionary, target: Dictionary) -> String:
 	var kind: String = spec.kind
 	var hostile := kind in ["repair_block", "shield_suppression", "production_jam"]
 	var holder: Dictionary = target if hostile else actor
@@ -26,8 +26,8 @@ static func apply(spec: Dictionary, card: Resource, actor: Dictionary, target: D
 		effect_id += ":" + spec.stat
 	var effect: Dictionary = spec.duplicate()
 	effect.id = effect_id
-	effect.source = card.identity_key()
-	effect.name = card.card_name
+	effect.source = source
+	effect.name = label
 	effect.source_is_holder = not hostile
 	effect.uses = int(spec.get("uses", 1))
 	effect.turn_ends = 0 if kind in CYCLES else (int(spec.get("turns", 1)) + 1 if kind in NEXT_ACTION else 1)

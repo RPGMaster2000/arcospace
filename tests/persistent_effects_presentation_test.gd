@@ -82,6 +82,8 @@ func run() -> void:
 	check(Checkpoint.valid(historical), "Old prototype checkpoint remains valid")
 	var saved_state: Dictionary = board.ship_snapshot("player")
 	board._player_state.active_effects.clear()
+	saved.ships.player.combat_history = {}
+	check(Checkpoint.valid(saved), "Explicit empty optional history remains valid")
 	Checkpoint.restore(board, saved)
 	check(board.ship_snapshot("player") == saved_state, "Prototype checkpoint restores the exact active effect and charges")
 
