@@ -4,6 +4,7 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 # Read-only encounter facts. Build controls once; resize and content updates preserve identity.
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Modifiers = preload("res://scripts/combat_modifier.gd")
+const EnemyCardFlavor = preload("res://scripts/ui/enemy_card_flavor.gd")
 const Text = preload("res://scripts/ui/expedition_text.gd")
 const COMPACT_HEIGHT := 600.0
 
@@ -28,6 +29,8 @@ var _profile_caption: Label
 var _role: Label
 var _profile: Label
 var _conditions: Button
+var _abilities: Button
+var _ability_text: PackedStringArray
 var _mechanical_summary: Label
 var _effects: RichTextLabel
 var _boss_notice: Label
@@ -136,6 +139,12 @@ func _build() -> void:
 	Presentation.action(_conditions)
 	_conditions.pressed.connect(_show_modifier_rules)
 	add_child(_conditions)
+	_abilities = Button.new()
+	_abilities.text = "Enemy abilities"
+	_abilities.custom_minimum_size.y = 48
+	Presentation.action(_abilities)
+	_abilities.pressed.connect(func(): _overlay.show_text("[b]Enemy abilities[/b]\n\n" + "\n\n".join(_ability_text)))
+	add_child(_abilities)
 	_mechanical_summary = _label("", 18, 18)
 	add_child(_mechanical_summary)
 	_overlay = preload("res://scripts/ui/info_overlay.gd").new()
@@ -160,18 +169,28 @@ func _build() -> void:
 
 func _refresh_content() -> void:
 	_name_label.text = _enemy.ship_name + (" · Lv %d" % _level if _pursuit else "")
-	_contact.text = ("⚠ SUBLIGHT INTERCEPTION" if _pursuit else "⚠ HOSTILE · DANGER") + (" · " + _enemy.subtitle if _pursuit else " · %s · Lv %d" % [_enemy.subtitle, _level])
+	_contact.text = _enemy.subtitle if _pursuit else "%s · Lv %d" % [_enemy.subtitle, _level]
 	_pressure_notice.text = _pressure_text
 	_pressure_notice.visible = not _pressure_text.is_empty()
 	for key in _defenses:
 		var value: int = _enemy.get(key)
-		_defenses[key][0].text = ("Hull" if key == "hull_capacity" else "Shields") + "  %d / %d" % [value, value]
+		_defenses[key][0].text = "Hull  %d / %d" % [value, value] if key == "hull_capacity" else "Shields  %d" % value
 		_defenses[key][1].max_value = maxi(1, value)
 		_defenses[key][1].value = value
+		_defenses[key][1].visible = key == "hull_capacity"
 	for pair in [["materials", "synthesizer"], ["energy", "reactor"], ["crew", "quarters"]]:
-		_reserves[pair[0]].text = "%s +%d/t · %d" % [Presentation.icon(pair[0], Presentation.UI_FONT), _enemy.get(pair[1]), _enemy.get(pair[0])]
+		_reserves[pair[0]].text = "%s %d · +%d/turn" % [Presentation.icon(pair[0], Presentation.UI_FONT), _enemy.get(pair[0]), _enemy.get(pair[1])]
 	_role.text = _enemy.role
-	_profile.text = _enemy.summary if not _enemy.summary.is_empty() else "No additional verified profile."
+	_profile.text = _enemy.summary
+	_profile.visible = not _profile.text.is_empty()
+	_ability_text = []
+	var signature: Resource = _enemy.signature_card
+	for card in _enemy.starting_cards:
+		if card == signature or card.resource_path.begins_with("res://cards/enemy/"):
+			_ability_text.append("[b]%s[/b]\n%s" % [EnemyCardFlavor.title(card, _enemy), card.description])
+	if signature != null and not _enemy.starting_cards.has(signature):
+		_ability_text.insert(0, "[b]%s[/b]\n%s" % [EnemyCardFlavor.title(signature, _enemy), signature.description])
+	_abilities.visible = not _ability_text.is_empty()
 	var tint: Color = Modifiers.storm_color(_modifier) if _modifier in Modifiers.STORMS else [Color("90abba"), Color("d9a45a"), Color.WHITE, Color("ffab67"), Color("bca3ed"), Color("74d8db")][mini(_modifier, 5)]
 	_conditions.add_theme_color_override("font_color", tint.lightened(0.2))
 	for state in ["normal", "hover", "pressed", "disabled"]:
@@ -180,7 +199,8 @@ func _refresh_content() -> void:
 		_conditions.add_theme_stylebox_override(state, style)
 	_mechanical_summary.text = modifier_summary(_modifier)
 	_mechanical_summary.add_theme_color_override("font_color", tint.lightened(0.3))
-	_effects.text = "Entry: " + Text.highlight_outcome(Text.effect_indicators(_pending))
+	_effects.visible = not _pending.is_empty() and _pending != "None"
+	_effects.text = "Starting effects · " + Text.highlight_outcome(_pending) if _effects.visible else ""
 	_boss_notice.visible = _boss
 
 

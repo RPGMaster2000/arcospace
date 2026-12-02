@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const BuildProfile = preload("res://scripts/build_profile.gd")
+
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
@@ -28,7 +30,11 @@ var main_menu_button: Button
 var quit_button: Button
 # Future settings belong here; the body already scrolls on compact displays.
 var extra_settings: VBoxContainer
+var build_label: Label
 var _margin: MarginContainer
+var _column: VBoxContainer
+var _settings_rows: GridContainer
+var _audio_controls: VBoxContainer
 var _previous_focus: Control
 var _was_paused: bool = false
 var _owns_pause: bool = false
@@ -50,11 +56,11 @@ func _ready() -> void:
 	shade.add_child(panel)
 	_margin = MarginContainer.new()
 	panel.add_child(_margin)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	_margin.add_child(column)
+	_column = VBoxContainer.new()
+	_column.add_theme_constant_override("separation", 14)
+	_margin.add_child(_column)
 	var header := HBoxContainer.new()
-	column.add_child(header)
+	_column.add_child(header)
 	var title := Label.new()
 	title.text = "Settings"
 	title.add_theme_font_size_override("font_size", 28)
@@ -68,25 +74,29 @@ func _ready() -> void:
 	scroll.follow_focus = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 14)
-	scroll.add_child(body)
-	var audio := Label.new()
-	audio.text = "Audio"
-	audio.add_theme_font_size_override("font_size", 22)
-	body.add_child(audio)
+	_column.add_child(scroll)
+	_settings_rows = GridContainer.new()
+	_settings_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_rows.add_theme_constant_override("h_separation", Holo.DEFAULT.section_gap)
+	_settings_rows.add_theme_constant_override("v_separation", Holo.DEFAULT.section_gap)
+	scroll.add_child(_settings_rows)
+	_audio_controls = VBoxContainer.new()
+	_audio_controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_audio_controls.add_theme_constant_override("separation", Holo.DEFAULT.related_gap)
+	_settings_rows.add_child(_audio_controls)
+	_section(_audio_controls, "Audio")
 	music_toggle = CheckButton.new()
 	music_toggle.text = "Music"
 	music_toggle.custom_minimum_size.y = 52
 	music_toggle.add_theme_font_size_override("font_size", 22)
-	body.add_child(music_toggle)
+	_audio_controls.add_child(music_toggle)
 	extra_settings = VBoxContainer.new()
-	extra_settings.add_theme_constant_override("separation", 14)
-	body.add_child(extra_settings)
+	extra_settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	extra_settings.add_theme_constant_override("separation", Holo.DEFAULT.related_gap)
+	_settings_rows.add_child(extra_settings)
 	music_volume = _volume_slider("Music Volume", _music.volume, _music.set_volume)
-	sfx_volume = _volume_slider("Sound Effects Volume (0 = mute)", _sfx.volume, _sfx.set_volume)
+	sfx_volume = _volume_slider("Sound Effects Volume", _sfx.volume, _sfx.set_volume)
+	_section(extra_settings, "Graphics & Presentation")
 	cinematics_toggle = CheckButton.new()
 	cinematics_toggle.text = "Skip Cinematics"
 	cinematics_toggle.custom_minimum_size.y = 52
@@ -105,7 +115,7 @@ func _ready() -> void:
 			notice.confirmed.connect(notice.queue_free)
 			notice.popup_centered(Vector2i(460, 160)))
 	battle_vfx_toggle = CheckButton.new()
-	battle_vfx_toggle.text = "Battle VFX"
+	battle_vfx_toggle.text = "Battle effects"
 	battle_vfx_toggle.custom_minimum_size.y = 52
 	battle_vfx_toggle.add_theme_font_size_override("font_size", 22)
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
@@ -120,7 +130,7 @@ func _ready() -> void:
 			notice.confirmed.connect(notice.queue_free)
 			notice.popup_centered(Vector2i(460, 160)))
 	strategic_time_toggle = CheckButton.new()
-	strategic_time_toggle.text = "Strategic Time Overview"
+	strategic_time_toggle.text = "Show timed map actions"
 	strategic_time_toggle.custom_minimum_size.y = 52
 	strategic_time_toggle.add_theme_font_size_override("font_size", 22)
 	strategic_time_toggle.tooltip_text = "Watch timed map actions unfold in real time"
@@ -151,19 +161,27 @@ func _ready() -> void:
 		if Preferences.set_ui_motion(profile) != OK: ui_motion.select(Preferences.ui_motion()))
 	extra_settings.add_child(ui_motion)
 	var lens_toggle := CheckButton.new()
-	lens_toggle.text = "Star-map lens effects (experimental)"
+	lens_toggle.text = "Experimental lens effects"
 	lens_toggle.custom_minimum_size.y = 52
 	lens_toggle.add_theme_font_size_override("font_size", 22)
 	lens_toggle.disabled = not SunLensEffects.supported()
 	lens_toggle.set_pressed_no_signal(SunLensEffects.requested and not lens_toggle.disabled)
 	lens_toggle.tooltip_text = "Session only; disable to compare performance." if not lens_toggle.disabled else "Unavailable with this renderer; the sun remains visible."
 	lens_toggle.toggled.connect(func(value: bool): SunLensEffects.requested = value)
-	extra_settings.add_child(lens_toggle)
+	if BuildProfile.developer_tools():
+		extra_settings.add_child(lens_toggle)
+	else:
+		lens_toggle.free()
+	build_label = Label.new()
+	build_label.text = "Build " + BuildProfile.version()
+	build_label.add_theme_color_override("font_color", Color("9ab9cd"))
+	_column.add_child(build_label)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
-	column.add_child(actions)
+	_column.add_child(actions)
 	main_menu_button = _button("Main Menu")
 	main_menu_button.disabled = is_main_menu
+	main_menu_button.visible = not is_main_menu
 	main_menu_button.tooltip_text = "Already in the main menu" if is_main_menu else "Return to ship selection"
 	actions.add_child(main_menu_button)
 	main_menu_button.pressed.connect(_request_main_menu)
@@ -181,11 +199,18 @@ func _ready() -> void:
 	shade.hide()
 
 
+func _section(parent: Control, caption: String) -> void:
+	var heading := Label.new()
+	heading.text = caption
+	heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
+	parent.add_child(heading)
+
+
 func _volume_slider(caption: String, value: float, change: Callable) -> HSlider:
 	var label := Label.new()
 	label.text = caption
 	label.add_theme_font_size_override("font_size", 20)
-	extra_settings.add_child(label)
+	_audio_controls.add_child(label)
 	var slider := HSlider.new()
 	slider.min_value = 0.0
 	slider.max_value = 1.0
@@ -194,7 +219,7 @@ func _volume_slider(caption: String, value: float, change: Callable) -> HSlider:
 	slider.custom_minimum_size = Vector2(220, 40)
 	slider.tooltip_text = caption
 	slider.value_changed.connect(change)
-	extra_settings.add_child(slider)
+	_audio_controls.add_child(slider)
 	return slider
 
 
@@ -209,11 +234,25 @@ func _button(caption: String) -> Button:
 
 
 func _fit() -> void:
-	# TUNE: 860 x 600 is the roomy desktop panel; 24-pixel outer margins fit small screens.
-	panel.size = Vector2(minf(860, shade.size.x - 48), minf(600, shade.size.y - 48))
-	panel.position = (shade.size - panel.size) * 0.5
+	var layout = preload("res://scripts/ui/battle_layout.gd")
+	var safe: Rect2 = layout.safe_bounds(shade.size, layout.safe_insets(shade)).grow(-24)
+	var padding := roundi(Holo.DEFAULT.padding.y) if shade.size.y < 480 else Holo.DEFAULT.section_gap
+	var frame_size := panel.get_theme_stylebox("panel").get_minimum_size()
+	var required_width := _audio_controls.get_combined_minimum_size().x + extra_settings.get_combined_minimum_size().x
+	required_width += Holo.DEFAULT.section_gap + frame_size.x + 2 * padding + 18
+	panel.size.x = minf(720, safe.size.x)
+	_settings_rows.columns = 2 if panel.size.x >= required_width else 1
 	for edge in ["left", "right", "top", "bottom"]:
-		_margin.add_theme_constant_override("margin_" + edge, roundi(Holo.DEFAULT.padding.y) if shade.size.y < 480 else Holo.DEFAULT.section_gap)
+		_margin.add_theme_constant_override("margin_" + edge, padding)
+	var rows_height := _audio_controls.get_combined_minimum_size().y
+	var extra_height := extra_settings.get_combined_minimum_size().y
+	if _settings_rows.columns == 2:
+		rows_height = maxf(rows_height, extra_height)
+	else:
+		rows_height += extra_height + Holo.DEFAULT.section_gap
+	var chrome_height := _column.get_combined_minimum_size().y + 2 * padding + frame_size.y
+	panel.size.y = minf(safe.size.y, chrome_height + rows_height + 12)
+	panel.position = safe.get_center() - panel.size * 0.5
 
 
 func present() -> void:
@@ -272,6 +311,8 @@ func configure_save_quit(action: Callable, in_battle: bool = false) -> void:
 
 
 func configure_developer_testing(action: Callable) -> void:
+	if not BuildProfile.developer_tools(): return
+	main_menu_button.show()
 	main_menu_button.disabled = false
 	main_menu_button.text = "Developer Testing"
 	main_menu_button.tooltip_text = "Set up an unsaved expedition test"
@@ -332,8 +373,8 @@ func _input(event: InputEvent) -> void:
 		_request_dismiss()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
-		var controls: Array[Control] = [close_button, music_toggle]
-		for control in extra_settings.find_children("*", "Control", true, false):
+		var controls: Array[Control] = [close_button]
+		for control in _settings_rows.find_children("*", "Control", true, false):
 			if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL:
 				if not control is BaseButton or not control.disabled:
 					controls.append(control)

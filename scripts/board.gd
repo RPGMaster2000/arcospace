@@ -1233,41 +1233,20 @@ func _display_snapshot() -> Dictionary:
 
 func _battle_system_overview() -> String:
 	if expedition == null:
-		return "Standalone battle"
-	if expedition.is_warzone():
-		var operation = expedition.warzone
-		var progress: String = "War Effort %d / %d" % [operation.effort, operation.tuning.effort_goal] if operation.is_lattice() 			else "Objectives %d / %d" % [operation.controlled(), expedition.Warzone.REQUIRED_OBJECTIVES]
-		var lines := PackedStringArray(["Warzone · " + progress,
-			"Hostile fleets %d" % expedition.warzone.fleet_count("hostile")])
-		var packages: Dictionary = battle_environment.get("preparations", {})
-		for side in ["player", "enemy"]:
-			var preparation := preload("res://scripts/combat/combat_preparation.gd").summary(packages.get(side, {}))
-			if not preparation.is_empty():
-				lines.append("%s preparation · %s" % [side.capitalize(), preparation])
-		var allied: Dictionary = battle_environment.get("friendly_support", {})
-		if allied.get("source") == "allied_fleet":
-			var next_round: int = turn_number + posmod(1 - turn_number, allied.interval)
-			if next_round <= maxi(1, last_turret_round): next_round += allied.interval
-			lines.append("Allied strength %d · %d damage on round %d" % [allied.strength, allied.damage, next_round])
-			lines.append("Direct combat rewards ×0.5")
-		return "\n".join(lines)
-	var lines := PackedStringArray([expedition.system_name])
-	if expedition.is_defense() and expedition.defense != null:
-		var defense = expedition.defense
-		var contacts := 0
-		for unit in defense.units:
-			if defense.available(unit):
-				contacts += 1
-		lines.append("Pressure %d / %d · Hostile ships %d" % [int(defense.pressure), int(defense.tuning.pressure_maximum), contacts])
-	else:
-		var remaining := 0
-		for encounter in expedition.encounters:
-			if encounter.kind == "battle" and not encounter.completed:
-				remaining += 1
-		lines.append("Pressure %d · Hostile encounters %d" % [expedition.pressure, remaining])
+		return ""
+	var lines := PackedStringArray()
+	var packages: Dictionary = battle_environment.get("preparations", {})
+	for side in ["player", "enemy"]:
+		var preparation := preload("res://scripts/combat/combat_preparation.gd").summary(packages.get(side, {}))
+		if not preparation.is_empty():
+			lines.append("%s preparation · %s" % [side.capitalize(), preparation])
 	var support: Dictionary = battle_environment.get("friendly_support", {})
-	if not support.is_empty():
-		lines.append("Turret support · %d damage every %d rounds" % [support.damage, support.interval])
+	if support.get("source") == "allied_fleet":
+		var next_round: int = turn_number + posmod(1 - turn_number, support.interval)
+		if next_round <= maxi(1, last_turret_round): next_round += support.interval
+		lines.append("Allied fleet · %d damage on round %d · ½ direct combat rewards" % [support.damage, next_round])
+	elif not support.is_empty():
+		lines.append("Kinetic Turret · %d damage every %d rounds" % [support.damage, support.interval])
 	return "\n".join(lines).strip_edges()
 
 

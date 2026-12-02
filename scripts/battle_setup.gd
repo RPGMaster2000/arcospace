@@ -1,5 +1,7 @@
 extends Control
 
+const BuildProfile = preload("res://scripts/build_profile.gd")
+
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
@@ -47,7 +49,8 @@ func _ready() -> void:
 	settings_button = preload("res://scripts/ui/settings_button.gd").new()
 	settings_button.is_main_menu = true
 	add_child(settings_button)
-	settings_button.menu.configure_developer_testing(_open_developer_testing)
+	if BuildProfile.developer_tools():
+		settings_button.menu.configure_developer_testing(_open_developer_testing)
 	settings_button.menu.cinematics_changed.connect(func(enabled: bool):
 		showcase.skip_cinematics = enabled
 		if enabled and showcase.phase in [showcase.Phase.INTRO_BACKGROUND, showcase.Phase.INTRO_LOGO]: showcase.advance())
@@ -76,8 +79,8 @@ func _ready() -> void:
 	next_ship.pressed.connect(_navigate.bind(1))
 	saved_run = save_store.load_run()
 	overwrite_confirmation = ConfirmationDialog.new()
-	overwrite_confirmation.dialog_text = "Starting a new expedition will permanently abandon your current run."
-	overwrite_confirmation.ok_button_text = "Begin Expedition"
+	overwrite_confirmation.dialog_text = "Replace your saved expedition? You will lose its progress."
+	overwrite_confirmation.ok_button_text = "Replace Expedition"
 	add_child(overwrite_confirmation)
 	overwrite_confirmation.confirmed.connect(_start)
 	save_notice = AcceptDialog.new()
@@ -183,8 +186,8 @@ func _select(index: int) -> void:
 		column.get_node("Signature/PortraitHost").add_child(signature_portrait)
 		signature_portrait.pressed.connect(func(): signature_inspector.present(signature, null, true))
 		_layout()
-	column.get_node("Identity/Stats").text = "[b]❤️ Hull %d   🛡️ Shields %d[/b]\n[color=#ef9da8]🛠️ Materials [b]%d[/b] · Synthesizer [b]%d[/b][/color]\n[color=#8fc5ff]⚡ Energy [b]%d[/b] · Reactor [b]%d[/b][/color]\n[color=#98ddb0]👥 Crew [b]%d[/b] · Quarters [b]%d[/b][/color]\n[b]EMP[/b] %dt · %+.0f%% resistance" % [data.hull_capacity, data.shields, data.materials, data.synthesizer, data.energy, data.reactor, data.crew, data.quarters, data.ftl_turns, data.ftl_resistance * 100]
-	deck_button.tooltip_text = data.ship_name + " · Starting card pool"
+	column.get_node("Identity/Stats").text = "[b]❤️ Hull %d   🛡️ Shields %d[/b]\n[color=#ef9da8]🛠️ Materials [b]%d[/b] · Synthesizer [b]%d[/b][/color]\n[color=#8fc5ff]⚡ Energy [b]%d[/b] · Reactor [b]%d[/b][/color]\n[color=#98ddb0]👥 Crew [b]%d[/b] · Quarters [b]%d[/b][/color]\n[b]EMP Pulse[/b] %d turns · %+.0f%% resistance" % [data.hull_capacity, data.shields, data.materials, data.synthesizer, data.energy, data.reactor, data.crew, data.quarters, data.ftl_turns, data.ftl_resistance * 100]
+	deck_button.tooltip_text = data.ship_name + " · Starting deck"
 	previous_ship.disabled = selected_ship == 0
 	next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
 	showcase.select_ship(selected_ship)
@@ -261,7 +264,7 @@ func _start() -> void:
 
 
 func _open_developer_testing() -> void:
-	if is_instance_valid(developer_menu):
+	if not BuildProfile.developer_tools() or is_instance_valid(developer_menu):
 		return
 	developer_menu = preload("res://scripts/ui/developer_test_menu.gd").new()
 	developer_menu.ship_name = Ships.PLAYERS[selected_ship].ship_name
@@ -270,6 +273,7 @@ func _open_developer_testing() -> void:
 
 
 func _launch_developer_test(configuration: Dictionary) -> void:
+	if not BuildProfile.developer_tools(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
 	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, configuration)
 	_fade_to_game({"state": candidate, "battle": {}}, continue_fade_duration)

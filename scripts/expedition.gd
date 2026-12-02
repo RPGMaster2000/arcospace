@@ -970,7 +970,6 @@ func show_battle_preview(index: int) -> void:
 	if state.is_defense(): return_button.hide()
 	var encounter: Dictionary = state.encounters[index]
 	var enemy: Resource = state.enemy_profile(encounter)
-	if inspecting: view.add_child(_label("INSPECTION · Tap outside to close", 15))
 	if _uses_3d_map() and not inspecting: star_map.tactical_focus(index)
 	_add_tactical_briefing(encounter, enemy, false, index)
 	if state.is_warzone():
@@ -1534,7 +1533,7 @@ func _present_card_management() -> void:
 		state.replacement_pool() if state.pending_choice == "replace" else state.upgrade_candidates())
 	var result_context: String = ""
 	if state.last_poi_success >= 0:
-		result_context = "Mission Successful" if state.last_poi_success == 1 else "Mission Compromised"
+		result_context = "Action succeeded" if state.last_poi_success == 1 else "Action failed"
 	card_management.present(state.pending_choice, cards, state.upgrades_remaining, state.pending_card, state.deck_limit(), result_context)
 	if state.card_batch_active():
 		card_management.decline_button.hide()
@@ -1807,7 +1806,6 @@ func _show_hull_info() -> void:
 	overlay.show_text(resource_bar.entries.hull.get_meta("description"))
 	if view_kind != "system" or not state.field_repairs_open:
 		return
-	overlay.desired_height = 480
 	overlay.extra.show()
 	field_repairs.present(state, resource_bar.heading("hull", "Hull"))
 	overlay._fit()
@@ -2382,15 +2380,4 @@ func _show_system_details() -> void:
 	if state.is_defense():
 		screen.present_system_details(state)
 	elif state.is_warzone():
-		var operation = state.warzone
-		var lines := PackedStringArray(["[b]Warzone reports[/b]", ""])
-		if operation.is_lattice() and operation.economy != null:
-			lines.append("Faction Salvage · Allied %d / Hostile %d" %
-				[operation.economy.wallets.allied, operation.economy.wallets.hostile])
-			lines.append("Personal Salvage · %d" % state.salvage)
-			lines.append("")
-		for index in operation.objectives.size():
-			lines.append("%s · %s" % [operation.objective_name(index), operation.objective_brief(index)])
-		lines.append("")
-		lines.append_array(PackedStringArray(operation.events))
-		screen.system_details_overlay.show_text("\n".join(lines))
+		screen.system_details_overlay.show_text(preload("res://scripts/ui/system_details.gd").warzone_text(state))

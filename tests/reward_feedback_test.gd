@@ -153,7 +153,7 @@ func run() -> void:
 		check(host.state.rng.state == state_after_roll and host.state.salvage == salvage_before + (7 if good else 2), "No duplicate roll/reward during flash")
 		while host.presenting_outcome: await process_frame
 		check(host.outcome_flash.tween.get_total_elapsed_time() + 0.001 >= host.visual_settings.poi_reveal_duration, "Flash respects configured duration")
-		check(host.view_kind == "outcome" and host.card_management.instruction.text.begins_with("Mission Successful" if good else "Mission Compromised"), "Matching mission reward header")
+		check(host.view_kind == "outcome" and host.card_management.instruction.text.begins_with("Action succeeded" if good else "Action failed"), "Matching mission reward header")
 		check(not host.card_gallery.filters.visible, "PoI reward toolbar hidden")
 		await settle()
 		await screenshot("success" if good else "compromised")

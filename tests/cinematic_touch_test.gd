@@ -36,7 +36,7 @@ func run() -> void:
 	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Second screen tap opens selection through viewport GUI")
 	check(root.get_node("Music").current_track == "shipselect", "Arrival at fleet starts ship-selection music")
 	var overlay = menu.info_overlay
-	overlay.show_legend()
+	overlay.show_text("Long reference topic\n".repeat(60))
 	await process_frame
 	await process_frame
 	var scroll: ScrollContainer = overlay.body.get_parent()

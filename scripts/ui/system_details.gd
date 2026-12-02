@@ -1,67 +1,47 @@
 extends RefCounted
-## Read-only presentation from authoritative encounter/Defense ledgers. No retained state.
-const Variation = preload("res://scripts/expedition/system_variation.gd")
-const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
-const Factions = preload("res://scripts/expedition/faction_catalog.gd")
+## Mission status and contact information drawn from the current encounter ledgers.
 const EnvironmentData = preload("res://scripts/expedition/battle_environment.gd")
+const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
 
 
-static func active_enemies(state: Resource) -> Array:
-	var result: Array = []
-	var faction: Resource = Factions.find(state.rules, state.faction_id)
+static func active_enemies(state: Resource) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
 	for unit in state.defense.units:
 		if not state.defense.available(unit) or state.encounters[unit.encounter].completed:
 			continue
 		var profile: Resource = state.enemy_profile(state.encounters[unit.encounter])
-		var deployment: Dictionary = state.defense.deployment(unit)
-		result.append(
-			{
-				"index": unit.encounter,
-				"name": profile.ship_name,
-				"faction": faction.display_name if faction != null else "Unassigned",
-				"class": Warfare.ROLES[deployment.role][0] if not deployment.is_empty() else ("Mothership" if unit.mothership else profile.strategic_class),
-				"role_details": contact_details(state, unit, profile),
-				"status":
-				(
-					"Advancing"
-					if unit.mothership and state.defense.mothership_advancing
-					else "Deployed"
-				),
-				"speed": state.defense._speed(unit),
-				"relative_speed":
-				state.defense._speed(unit) / maxf(0.001, state.defense.tuning.enemy_speed),
-				"arrival_damage": state.defense.arrival_damage(unit),
-				"mothership": unit.mothership
-			}
-		)
+		result.append({"name": profile.ship_name, "unit": unit})
 	return result
 
 
-static func contact_details(state: Resource, unit: Dictionary, profile: Resource) -> String:
-	if unit.is_empty(): return ""
-	var deployment: Dictionary = state.defense.deployment(unit)
-	if deployment.is_empty(): return ""
-	var label: Array = Warfare.ROLES[deployment.role]
-	var rank: String = ["Standard", "Elite", "Boss"][profile.enemy_rank]
+static func _arrival(state: Resource, unit: Dictionary) -> String:
 	var speed: float = state.defense._speed(unit)
-	var target: Vector3 = state.defense.target_for(unit)
 	var kind: String = state.defense.target_kind(unit)
-	var objective := "Tactical Decoy" if kind == "decoy" else "Homeworld"
-	var motion := "Holding position" if speed == 0.0 else "%.2f u/s · %s in %.1fs" % [
-		speed, objective, unit.position.distance_to(target) / speed]
+	if kind == "holding": return "Holding near Homeworld · Mandatory threat"
+	if speed <= 0.0: return "Holding position"
 	if kind == "convoy":
-		motion = "Pursuing evacuation · intercept in %.1fs" % state.defense.convoy.pursuit_time(unit.position, speed)
-	elif kind == "holding":
-		motion = "Holding near Homeworld · Mandatory threat"
-	return "%s · %s · %s\n%s" % [label[0], rank, motion, label[4]]
+		var eta: float = state.defense.convoy.pursuit_time(unit.position, speed)
+		return "Evacuation convoy in %.1fs" % eta if is_finite(eta) else "Pursuing evacuation convoy"
+	var eta: float = unit.position.distance_to(state.defense.target_for(unit)) / speed
+	if kind == "decoy": return "Tactical Decoy in %.1fs" % eta
+	var damage := "expedition lost on arrival" if unit.mothership else "%d damage on arrival" % state.defense.arrival_damage(unit)
+	return "Homeworld in %.1fs · %s" % [eta, damage]
+
+
+static func contact_details(state: Resource, unit: Dictionary) -> String:
+	if unit.is_empty() or not state.defense.available(unit): return ""
+	var deployment: Dictionary = state.defense.deployment(unit)
+	if deployment.is_empty(): return _arrival(state, unit)
+	var role: Array = Warfare.ROLES[deployment.role]
+	return "%s · %s\n%s" % [role[0], _arrival(state, unit), role[4]]
 
 
 static func evacuation_details(state: Resource) -> PackedStringArray:
 	var convoy: RefCounted = state.defense.convoy
 	if convoy == null: return []
 	if convoy.traveling():
-		return ["Integrity %d / %d · Extraction in %.1fs" % [convoy.integrity, convoy.maximum_integrity, convoy.remaining_seconds()],
-			"%.2f u/s · %d assigned pursuers" % [convoy.speed, convoy.pursuers.size()],
+		return ["Integrity %d / %d · Extraction in %.1fs · %d pursuers" % [
+				convoy.integrity, convoy.maximum_integrity, convoy.remaining_seconds(), convoy.pursuers.size()],
 			"Evacuation +%d Salvage" % convoy.reward,
 			"If destroyed, +%.0f Pressure and a mandatory elite attacker" % convoy.pressure_penalty]
 	if convoy.activity == "extracted":
@@ -70,143 +50,114 @@ static func evacuation_details(state: Resource) -> PackedStringArray:
 	var status := "Punitive elite neutralized"
 	match elite.status:
 		"reserve":
-			status = "Punitive elite due in %.1fs" % convoy.punitive_remaining if convoy.punitive_remaining > 0.0 else "Punitive elite waiting for an open approach"
+			status = "Punitive elite due in %.1fs" % convoy.punitive_remaining if convoy.punitive_remaining > 0.0 else "Punitive elite waiting to deploy"
 		"active":
 			status = "Punitive elite holding near Homeworld" if elite.get("holding", false) else "Punitive elite attacking Homeworld"
 	return ["Convoy destroyed · +%.0f Pressure" % convoy.pressure_penalty, status]
 
 
-static func text(state: Resource) -> String:
-	var faction: Resource = Factions.find(state.rules, state.faction_id)
-	var enemies := active_enemies(state)
-	var rows: Array[String] = [
-		"[b]SYSTEM DETAILS — STARFRONT %d[/b]" % state.system_number,
-		"Faction: %s" % [faction.display_name if faction != null else "Unassigned (legacy system)"],
-		"",
-		"[b]ACTIVE ENEMY FORCES · %d[/b]" % enemies.size()
-	]
-	var geography: Dictionary = state.system_variation
-	if geography.get("version") == 2:
-		rows.insert(2, "%s · %s · %s" % [Variation.system_title(geography),
-			Variation.SIZE_CLASSES[int(geography.size_class)], Variation.HOME_REGIONS[int(geography.home_region)]])
-		rows.insert(3, "%s%s · %s intensity" % [Variation.STARS[int(geography.star)][0],
-			"" if geography.companion.is_empty() else " + companion", ["Low", "Moderate", "High"][int(geography.intensity)]])
-	if geography.has("weather"):
-		var storms: int = state.environmental_instances.filter(func(item): return item.type == EnvironmentData.SPACE_STORM).size()
-		var rifts: int = EnvironmentData.Rifts.active_all(state.environmental_instances).size()
-		rows.insert(4, "%d storm fronts · %d live temporal rifts" % [storms, rifts])
+static func defense_objective(state: Resource) -> String:
+	if state.can_jump(): return "System secured. Use FTL to continue."
+	if state.defense.mothership_destroyed(): return "Clear the remaining threats to unlock FTL."
+	if state.defense.revealed: return "Neutralize the mothership and protect the Homeworld."
+	return "Protect the Homeworld. Intercept attackers and watch for the mothership."
 
-	if not state.defense.military.is_empty():
-		var formation: String = state.defense.military.formation
-		var position := (5 if geography.has("weather") else 4) if geography.get("version") == 2 else 2
-		rows.insert(position, Warfare.describe(formation))
-		rows.insert(position + 1, Warfare.brief(formation))
-	if enemies.is_empty():
-		rows.append("No deployed enemy vessels.")
-	for enemy in enemies:
-		rows.append("[b]%s[/b] · %s · %s" % [enemy.name, enemy["class"], enemy.status])
-		var movement := (
-			"Stationary"
-			if enemy.speed == 0
-			else "%.0f%% standard speed" % (enemy.relative_speed * 100)
-		)
-		var arrival := (
-			"Expedition-ending arrival"
-			if enemy.mothership
-			else "%d homeworld damage" % enemy.arrival_damage
-		)
-		rows.append("%s · %s · %s" % [enemy.faction, movement, arrival])
-		if not enemy.role_details.is_empty(): rows.append(enemy.role_details)
+
+static func text(state: Resource) -> String:
+	var rows := PackedStringArray([
+		"[b]STARFRONT %d · SYSTEM STATUS[/b]" % state.system_number,
+		defense_objective(state),
+		"Homeworld %d / %d · Pressure %.0f%%" % [state.defense.integrity, state.defense.tuning.base_integrity,
+			100 * state.defense.pressure / maxf(1, state.defense.tuning.pressure_maximum)]
+	])
+	var enemies := active_enemies(state)
+	var missiles: int = state.defense.missiles.active.size()
+	if state.system_number == 1 and not state.defense.revealed:
+		rows.append("Travel and timed actions advance the map. Planning pauses it.")
+	if not enemies.is_empty() or missiles > 0:
+		rows.append_array(["", "[b]Incoming threats[/b]"])
+		if missiles > 0: rows.append("Missiles in flight: %d" % missiles)
+		for enemy in enemies:
+			rows.append("%s · %s" % [enemy.name, _arrival(state, enemy.unit)])
 	var secondary := evacuation_details(state)
 	if not secondary.is_empty():
-		rows.append_array(["", "[b]CIVILIAN EVACUATION[/b]"])
-		for line in secondary: rows.append(line)
+		rows.append_array(["", "[b]Civilian evacuation[/b]"])
+		rows.append_array(secondary)
+	_append_expedition_effects(rows, state)
+	return "\n".join(rows)
 
-	rows.append_array(["", "[b]BATTLE MODIFIERS — TEMPORARY[/b]"])
-	var temporary: Array[String] = []
-	for bonuses in [state.pending_bonuses, state.pending_penalties]:
-		var description: String = state.describe_modifiers(bonuses)
-		if not description.is_empty():
-			temporary.append("Next battle: " + description)
-	var effects: String = state.poi_effects.summary()
-	for category in state.PRODUCTION:
-		effects = effects.replace(category + " production", state.LABELS[category] + " production")
-	if not effects.is_empty():
-		temporary.append(effects)
-	if (
-		not state.poi_effects.mothership.is_empty()
-		or state.poi_effects.pause > 0
-		or state.poi_effects.reduction > 0
-		or state.poi_effects.extraction_source >= 0
-	):
-		temporary.append("Research, Pressure and extraction effects expire on system departure.")
-	for enemy in enemies:
-		# Location preview only. Never assign or replace the frozen battle-entry snapshot.
-		var environment: Dictionary = state.battle_environment(enemy.index)
-		var modifier: int = EnvironmentData.modifier_id(environment)
-		if not environment.get("friendly_support", {}).is_empty():
-			var support: Dictionary = environment.friendly_support
-			temporary.append(
-				(
-					"%s: Kinetic Turret support — %d damage every %d rounds"
-					% [enemy.name, support.damage, support.interval]
-				)
-			)
-		if modifier != 0:
-			temporary.append(
-				(
-					"%s: %s — at current location; fixed on battle entry"
-					% [enemy.name, EnvironmentData.name_for(environment)]
-				)
-			)
-	rows.append("\n".join(temporary) if not temporary.is_empty() else "None")
-	rows.append_array(["", "[b]PERSISTENT — ACQUIRED UPGRADES[/b]"])
-	var upgrades: Array[String] = []
+
+static func tactical_text(state: Resource) -> String:
+	var rows := PackedStringArray(["[b]Threats and conditions[/b]"])
+	if not state.defense.military.is_empty():
+		var formation: String = state.defense.military.formation
+		rows.append(Warfare.describe(formation))
+		rows.append(Warfare.brief(formation))
+	var storms: int = state.environmental_instances.filter(func(item): return item.type == EnvironmentData.SPACE_STORM).size()
+	var rifts: int = EnvironmentData.Rifts.active_all(state.environmental_instances).size()
+	if storms > 0 or rifts > 0:
+		rows.append("Active storm fronts %d · Temporal rifts %d" % [storms, rifts])
+	for enemy in active_enemies(state):
+		rows.append("")
+		var index: int = enemy.unit.encounter
+		var environment: Dictionary = state.battle_environment(index)
+		rows.append("[b]%s[/b] · %s" % [enemy.name, _arrival(state, enemy.unit)])
+		if EnvironmentData.modifier_id(environment) != 0:
+			rows.append("Current battlefield · " + EnvironmentData.name_for(environment))
+		var support: Dictionary = environment.get("friendly_support", {})
+		if not support.is_empty():
+			rows.append("Kinetic Turret · %d damage every %d rounds" % [support.damage, support.interval])
+	if rows.size() == 1:
+		rows.append("No active contacts or hazards.")
+	return "\n".join(rows)
+
+
+static func warzone_text(state: Resource) -> String:
+	var operation = state.warzone
+	var rows := PackedStringArray(["[b]WARZONE · SYSTEM STATUS[/b]"])
+	if state.can_jump():
+		rows.append("Sector secured. Use FTL to continue.")
+	elif not operation.is_lattice():
+		rows.append("Capture and hold two objectives.")
+	elif operation.final_command < 0:
+		rows.append("Support allied fleets. Capture supplied territory to build War Effort.")
+	elif operation._command_ready():
+		rows.append("Hold %s · %d / %ds" % [operation.objective_name(operation.final_command),
+			operation.consolidation, operation.tuning.consolidation_seconds])
+	else:
+		rows.append("Capture %s and secure its supply route." % operation.objective_name(operation.final_command))
+	if operation.is_lattice():
+		rows.append("War Effort %d / %d" % [operation.effort, operation.tuning.effort_goal])
+	rows.append("Fleets · %d allied / %d hostile · %d engagements" % [
+		operation.fleet_count("allied"), operation.fleet_count("hostile"), operation.engagement_count()])
+	if not operation.complete and not operation.events.is_empty():
+		rows.append(str(operation.events.back()))
+	_append_expedition_effects(rows, state)
+	return "\n".join(rows)
+
+
+static func _append_expedition_effects(rows: PackedStringArray, state: Resource) -> void:
+	var temporary := PackedStringArray()
+	var next_battle: String = state.describe_modifiers(state.pending_bonuses)
+	var penalties: String = state.describe_modifiers(state.pending_penalties)
+	if not penalties.is_empty():
+		next_battle = penalties if next_battle.is_empty() else next_battle + " · " + penalties
+	if not next_battle.is_empty():
+		temporary.append("Next battle: " + next_battle)
+	if state.is_defense():
+		var effects: String = state.poi_effects.summary()
+		for category in state.PRODUCTION:
+			effects = effects.replace(category + " production", state.LABELS[category] + " production")
+		if not effects.is_empty(): temporary.append(effects)
+	if not temporary.is_empty():
+		rows.append_array(["", "[b]Temporary effects[/b]"])
+		rows.append_array(temporary)
+	var upgrades := PackedStringArray()
 	for category in state.PRODUCTION:
 		var amount: int = state.production_upgrades.get(category, 0)
-		if amount > 0:
-			upgrades.append("%s +%d" % [state.LABELS[category], amount])
-	var card_upgrades: Dictionary = state.upgraded_cards
+		if amount > 0: upgrades.append("%s +%d" % [state.LABELS[category], amount])
 	for card in state.player_pool():
-		var level: int = card_upgrades.get(card.identity_key(), 0)
-		if level > 0:
-			upgrades.append("%s · upgrade %d" % [card.card_name, level])
-	rows.append(
-		(
-			"\n".join(upgrades)
-			if not upgrades.is_empty()
-			else "None (ship baseline production excluded)"
-		)
-	)
-	var boss := (
-		"Neutralized — system liberated"
-		if state.defense.complete
-		else ("Destroyed — clear remaining forces" if state.defense.mothership_destroyed() else (
-			"Advancing"
-			if state.defense.mothership_advancing
-			else ("Revealed" if state.defense.revealed else "Unrevealed")
-		))
-	)
-	rows.append_array(
-		[
-			"",
-			"[b]DEFENSE[/b]",
-			(
-				"Homeworld: %d/%d · Turrets deployed: %d"
-				% [
-					state.defense.integrity,
-					state.defense.tuning.base_integrity,
-					state.defense.turrets.size()
-				]
-			),
-			(
-				"Pressure: %.0f%% · Mothership: %s"
-				% [
-					100 * state.defense.pressure / maxf(1, state.defense.tuning.pressure_maximum),
-					boss
-				]
-			),
-			"Missiles in flight: %d" % state.defense.missiles.active.size()
-		]
-	)
-	return "\n".join(rows)
+		var level: int = state.upgraded_cards.get(card.identity_key(), 0)
+		if level > 0: upgrades.append("%s · Upgrade %d" % [card.card_name, level])
+	if not upgrades.is_empty():
+		rows.append_array(["", "[b]Expedition upgrades[/b]", " · ".join(upgrades)])

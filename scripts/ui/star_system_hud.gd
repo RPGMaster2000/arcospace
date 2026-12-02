@@ -502,7 +502,16 @@ func set_defense_status(state: Resource) -> void:
 	warzone_mode = false
 	var ratio := clampf(state.defense.pressure / maxf(1.0,state.defense.tuning.pressure_maximum),0,1)
 	metagame.text = "PRESSURE %d / %d" % [int(state.defense.pressure),int(state.defense.tuning.pressure_maximum)]
-	if state.defense.mothership_advancing: metagame.text += "\nMOTHERSHIP ADVANCING"
+	if state.can_jump():
+		metagame.text += "\nFTL available"
+	elif state.defense.mothership_destroyed():
+		metagame.text += "\nClear remaining threats"
+	elif state.defense.mothership_advancing:
+		metagame.text += "\nIntercept the mothership"
+	elif state.defense.revealed:
+		metagame.text += "\nNeutralize the mothership"
+	else:
+		metagame.text += "\nProtect the Homeworld"
 	pressure_bar.value = ratio*100
 	pressure_fill.set_tint(Holo.DEFAULT.friendly if ratio < 0.5 else (Holo.DEFAULT.warning if ratio < 0.8 else Holo.DEFAULT.hostile))
 	pressure_bar.tooltip_text = "Pressure %.1f / %.1f" % [state.defense.pressure,state.defense.tuning.pressure_maximum]
@@ -560,7 +569,7 @@ func _present_lattice_status(state: Resource, operation: RefCounted) -> void:
 		else:
 			warzone_mission.text = "FINAL · Secure %s + supply" % command_name
 	else:
-		warzone_mission.text = "Capture territory · %d Effort remaining" % maxi(0, goal - operation.effort)
+		warzone_mission.text = "Capture supplied territory · %d Effort left" % maxi(0, goal - operation.effort)
 	if not operation.complete and operation.player_alert > 0:
 		var alert: String = "HUNTED" if operation.player_hunter >= 0 else ("HIGH" if operation.player_alert >= operation.tuning.alert_to_hunt else "RISING")
 		warzone_mission.text += "\nENEMY ALERT · " + alert

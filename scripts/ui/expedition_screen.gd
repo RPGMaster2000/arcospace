@@ -5,6 +5,7 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 # State inputs are borrowed for display; callbacks emit intent without mutating gameplay.
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Tile = preload("res://scripts/ui/encounter_tile.gd")
+const SystemDetails = preload("res://scripts/ui/system_details.gd")
 const Text = preload("res://scripts/ui/expedition_text.gd")
 const Effects = preload("res://scripts/visual/visual_effects.gd")
 var kind: String = ""
@@ -27,6 +28,9 @@ signal jump_requested
 const EdgeHUD = preload("res://scripts/ui/star_system_hud.gd")
 var overview_hud: Control
 var system_details_overlay: CanvasLayer
+var _system_tactics: Button
+var _details_state: Resource
+var _showing_tactics := false
 var focus_layout_size := Vector2(-1,-1)
 var _focus_safe_insets := Vector4(-1,-1,-1,-1)
 var _layout_queued := false
@@ -68,6 +72,14 @@ func _ready() -> void:
 	_build_ui()
 	system_details_overlay = preload("res://scripts/ui/info_overlay.gd").new()
 	add_child(system_details_overlay)
+	_system_tactics = Button.new()
+	_system_tactics.custom_minimum_size.y = 48
+	Presentation.action(_system_tactics)
+	system_details_overlay.extra.add_child(_system_tactics)
+	_system_tactics.pressed.connect(func():
+		if _details_state != null:
+			_showing_tactics = not _showing_tactics
+			_show_defense_details())
 	for key in ["normal_font_size","bold_font_size"]: system_details_overlay.body.add_theme_font_size_override(key,18)
 	resized.connect(_request_layout)
 	body.item_rect_changed.connect(_request_layout)
@@ -409,7 +421,7 @@ func cancel_approach() -> void:
 func present_result(state: Resource, visual_settings: Resource, split_map: bool) -> void:
 	if state.last_poi_success >= 0:
 		mission_header = _label(
-			"Mission Successful" if state.last_poi_success == 1 else "Mission Compromised", 32
+			"Action succeeded" if state.last_poi_success == 1 else "Action failed", 32
 		)
 		mission_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mission_header.add_theme_color_override(
@@ -720,7 +732,7 @@ func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resour
 	briefing.configure(enemy,state.difficulty_level(),state.preview_modifier(index) if index >= 0 else int(encounter.get("modifier", 0)),state.pending_description(),pursuit,encounter.get("mandatory_boss",false),state.Pressure.description(state.pressure))
 
 	if state.is_defense():
-		var details := preload("res://scripts/ui/system_details.gd").contact_details(state, state.defense.unit_for(index), enemy)
+		var details := SystemDetails.contact_details(state, state.defense.unit_for(index))
 		if not details.is_empty(): view.add_child(_label(details, 15))
 		if index >= 0 and state.battle_environment(index).has("temporal_anomaly"):
 			view.add_child(_label("Temporal Rift · Tier 2 draw chance ×2", 15))
@@ -733,9 +745,8 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		icon: Callable, select_approach: Callable) -> void:
 	var poi: Resource = state.encounter_at(index).poi
 	approach_note.text = ""
-	confirm_button.text = "Initiate"
+	confirm_button.text = "Confirm Action"
 	header.configure(poi)
-	if inspecting: view.add_child(_label("INSPECTION · Tap outside to close", 15))
 	if state.objective_locked(index):
 		var prerequisite: int = state.encounters[index].objective_prerequisite
 		add_tile(view, "Activate " + state.encounters[prerequisite].title + " first", "", Presentation.COLORS.special, Callable(), true)
@@ -744,20 +755,17 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	if not risk.is_empty(): view.add_child(_label(risk, 16))
 	if map_3d:
 		view.add_child(_label(state.poi_description(index), 18))
-	var detour: int = state.encounter_at(index).get("warzone_detour", -1)
-	if detour >= 0:
-		var discovery = state.WarzoneOperation.Discoveries
-		view.add_child(_label("%s detour · %d Salvage base" % [discovery.DETOURS[detour], discovery.DETOUR_SALVAGE[detour]], 16))
 	var options = add_grid(1 if map_3d else 2)
 	var approaches: Array = state.poi_approaches(index)
 	for slot in range(approaches.size()):
 		var approach: Resource = approaches[slot]
 		var key: String = Presentation.approach_key(poi, slot, approach)
 		var requirement = state.approach_requirement(approach)
+		var details := Text.approach_text(state, approach, map_3d, index)
 		var button = add_tile(
 			options,
 			icon.call(key) + "  " + approach.title,
-			Text.approach_text(state, approach, map_3d, index),
+			details,
 			Presentation.COLORS[Presentation.classification(state.encounter_at(index))],
 			select_approach.bind(slot),
 			requirement.is_locked()
@@ -766,7 +774,7 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 			button.heading.text = approach.title
 			button.collapse_requirement(Text.requirement_text(requirement, state.LABELS))
 		else:
-			button.set_rich_details(Text.highlight_outcome(Text.approach_text(state, approach, map_3d, index)))
+			button.set_rich_details(Text.highlight_outcome(details))
 		approach_buttons.append(button)
 	if state.can_survey(index):
 		var survey = add_tile(
@@ -813,7 +821,7 @@ func present_rewards(state: Resource, visual_settings: Resource, map_3d: bool,
 		_:
 			if state.hull <= 0:
 				view.add_child(
-					_label("The damage destroyed your ship. This expedition is over.", 22)
+					_label("Your ship was destroyed. Expedition ended.", 22)
 				)
 			add_action("Continue", continue_requested)
 
@@ -821,7 +829,9 @@ func present_rewards(state: Resource, visual_settings: Resource, map_3d: bool,
 func set_defense_status(state: Resource) -> void:
 	overview_hud.set_defense_status(state)
 	if system_details_overlay.shade.visible:
-		system_details_overlay.body.text = preload("res://scripts/ui/system_details.gd").text(state)
+		var text := SystemDetails.tactical_text(state) if _showing_tactics else SystemDetails.text(state)
+		if system_details_overlay.body.text != text:
+			system_details_overlay.body.text = text
 
 
 func set_warzone_status(state: Resource) -> void:
@@ -832,9 +842,16 @@ func set_warzone_status(state: Resource) -> void:
 	jump_button.modulate = Color("a3f3e5") if state.can_jump() else Color.WHITE
 
 func present_system_details(state: Resource) -> void:
-	system_details_overlay.show_text(preload("res://scripts/ui/system_details.gd").text(state))
-	system_details_overlay.desired_height = 560
-	system_details_overlay.body.get_parent().scroll_vertical = 0
+	_details_state = state
+	_showing_tactics = false
+	_show_defense_details()
+
+
+func _show_defense_details() -> void:
+	var text := SystemDetails.tactical_text(_details_state) if _showing_tactics else SystemDetails.text(_details_state)
+	system_details_overlay.show_text(text)
+	_system_tactics.text = "Back to Status" if _showing_tactics else "Threats and Conditions"
+	system_details_overlay.extra.show()
 	system_details_overlay._fit()
 
 
