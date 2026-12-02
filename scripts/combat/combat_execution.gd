@@ -1,6 +1,8 @@
 extends RefCounted
 # Shared rule sequence for live presentation and headless diagnostics.
 # Callers own hands, RNG policy and impact cues; existing modules own effect formulas.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
+const Modifier = preload("res://scripts/combat_modifier.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const Effects = preload("res://scripts/cards/card_effects.gd")
 
@@ -9,10 +11,11 @@ class Resolution extends RefCounted:
 	var hull_damage: Dictionary = {"actor": 0, "target": 0}
 	var extra_action: bool = false
 	var direct_damage: int = 0
+	var paid: int = 0
 
 
-static func can_play(card: Resource, discard: bool, actor: Dictionary) -> bool:
-	return card != null and (discard or Effects.can_pay(card, actor))
+static func can_play(card: Resource, discard: bool, actor: Dictionary, context: Dictionary = {}) -> bool:
+	return card != null and (discard or Modifier.can_play_in_context(card, actor, context))
 
 
 # Resolve into caller-owned snapshots. Live combat may stage Hull loss before committing them.
@@ -21,10 +24,12 @@ static func resolve(
 	modifier: Node = null, generator: RandomNumberGenerator = null, attack_advantage: String = "",
 	developer_lethal_hit: bool = false
 ) -> Resolution:
-	if not can_play(card, discard, actor):
+	if not can_play(card, discard, actor, modifier.forecast_context() if modifier != null else {}):
 		return null
 	var result = Resolution.new()
+	result.paid = 0 if discard else Persistent.cost(card, actor)
 	if discard:
+		Persistent.record_action(actor, true)
 		actor[card.family] += floori(card.cost / 3.0)
 	elif modifier != null:
 		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage)
@@ -42,12 +47,18 @@ static func resolve(
 	return result
 
 
-static func begin_turn(actor: Dictionary) -> void:
-	Rules.income(actor)
+static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offline: bool = false) -> Dictionary:
+	var report := {"actor": 0, "target": 0, "income": {}}
+	if target.get("hull", 1) <= 0 or actor.hull <= 0: return report
+	report.income = Rules.income(actor)
+	if not target.is_empty(): Effects.scheduled(actor, target, shields_offline, report)
+	return report
 
 
 # Sync before decrementing: recovery and own-turn activation exemption precede expiry.
-static func end_turn(states: Dictionary, clock: RefCounted, side: String, duration: int) -> PackedStringArray:
+static func end_turn(states: Dictionary, clock: RefCounted, side: String, duration: int, observations: Variant = null) -> PackedStringArray:
+	var expired := Persistent.turn_end(states[side], states["enemy" if side == "player" else "player"])
+	if observations != null: observations.append_array(expired)
 	var notices: PackedStringArray = clock.sync(states, side, duration)
 	clock.end_turn(side)
 	return notices

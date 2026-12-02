@@ -2,6 +2,7 @@ extends RefCounted
 
 # RESPONSIBILITY: Pay for and apply a card to two state dictionaries.
 # DOES NOT: Draw cards, grant turn income, choose AI moves or update the UI.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const RESOURCES = preload("res://scripts/combat/ship_combat_state.gd").RESOURCES
 const PRODUCTION = preload("res://scripts/combat/ship_combat_state.gd").PRODUCTION
 
@@ -13,7 +14,7 @@ static var combat_rng: RandomNumberGenerator = _new_rng()
 
 
 static func can_pay(card: Resource, actor: Dictionary) -> bool:
-	if card == null or actor.get(card.family, 0) < card.cost:
+	if card == null or actor.get(card.family, 0) < Persistent.cost(card, actor):
 		return false
 	var effects: Dictionary = card.effects
 	return (int(actor.shields) >= int(effects.get("shield_sacrifice", 0))
@@ -32,13 +33,18 @@ static func play(
 	damage_report: Dictionary = {},
 	simulation_production_target: int = -1,
 	forecast_draws: RefCounted = null,
-	attack_advantage: String = ""
+	attack_advantage: String = "",
+	shields_offline: bool = false
 ) -> bool:
 	damage_report.clear()
 	damage_report.merge({"actor": 0, "target": 0})
 	if not can_pay(card, actor):
 		return false
-	actor[card.family] -= card.cost
+	var paid := Persistent.cost(card, actor)
+	actor[card.family] -= paid
+	if paid < card.cost: Persistent.spend(actor, "discount")
+	Persistent.record_action(actor, false)
+	var action := {"card": card, "shields_offline": shields_offline, "grants": []}
 	actor.shields -= int(card.effects.get("shield_sacrifice", 0))
 	_apply_effects(
 		card.effects,
@@ -50,8 +56,13 @@ static func play(
 		damage_report,
 		simulation_production_target,
 		forecast_draws,
-		attack_advantage
+		attack_advantage,
+		action
 	)
+	if not action.grants.is_empty():
+		damage_report.persistent_events = []
+		for spec in action.grants:
+			damage_report.persistent_events.append(Persistent.apply(spec, card, actor, enemy))
 	return true
 
 
@@ -66,10 +77,18 @@ static func _apply_effects(
 	damage_report: Dictionary,
 	simulation_production_target: int,
 	forecast_draws: RefCounted = null,
-	attack_advantage: String = ""
+	attack_advantage: String = "",
+	action: Dictionary = {}
 ) -> void:
 	for key in ["hull", "shields"] + RESOURCES + PRODUCTION:
-		actor[key] += int(effects.get(key, 0))
+		var amount: int = int(effects.get(key, 0))
+		if key == "hull" and amount > 0:
+			if not action.has("repair_blocked"):
+				action.repair_blocked = Persistent.spend(actor, "repair_block") > 0
+			if action.repair_blocked: amount = 0
+		elif key == "shields" and amount > 0 and not action.get("shields_offline", false):
+			amount = _shield_restoration(amount, actor, action)
+		actor[key] += amount
 	# TUNE in each .tres: production_other.type maps production to its matching resource.
 	var upgrade: Dictionary = effects.get("production_other", {})
 	var production: String = upgrade.get("type", "")
@@ -80,7 +99,7 @@ static func _apply_effects(
 	for key in PRODUCTION:
 		actor[key] = maxi(0, actor[key])
 		var adjustment: Dictionary = effects.get("enemy_production", {})
-		enemy[key] = maxi(0, enemy[key] + int(adjustment.get(key, 0)))
+		_change_enemy_production(enemy, key, int(adjustment.get(key, 0)), action)
 	for key in RESOURCES + ["shields"]:
 		actor[key] = maxi(0, actor[key])
 	# Exchanges use both reserves from the same snapshot, after payment; never the cost family.
@@ -126,23 +145,18 @@ static func _apply_effects(
 		enemy.shields = 0
 	# Shield breaking happens before regular damage (Breach Charge).
 	enemy.shields = maxi(0, enemy.shields - int(effects.get("break_shields", 0)))
-	# Pierce bypasses Shields; the remaining damage is absorbed before Hull loss is reported.
-	# Board uses this report to disrupt escape charging only for permanent Hull damage.
 	var damage: int = int(effects.get("damage", 0))
+	if effects.has("retaliation"): damage += Persistent.retaliation(actor, int(effects.retaliation))
 	if attack_advantage == "damage": damage = floori(damage * 1.5 + 0.5)
-	var direct: int = int(floor(damage * (1.0 if attack_advantage == "penetration" else float(effects.get("pierce", 0.0)))))
-	var blocked: int = mini(enemy.shields, damage - direct)
-	enemy.shields -= blocked
+	var pierce: float = 1.0 if attack_advantage == "penetration" else float(effects.get("pierce", 0.0))
+	if damage > 0 and not action.get("attacked", false):
+		action.attacked = true
+		damage += Persistent.spend(actor, "attack_bonus")
+		if pierce < 1.0: pierce = minf(1.0, pierce + Persistent.spend(actor, "penetration") / 100.0)
+	var blocked := _opposing_hit(enemy, damage, pierce, damage_report)
 	if blocked > 0 and enemy.shields == 0:
 		actor.energy += int(effects.get("energy_on_shield_break", 0))
 	actor.materials += mini(blocked, int(effects.get("materials_from_shields", 0)))
-	# Record ordinary opposing damage at the actual resolution site.
-	# Includes shield absorption, selected conditional branches and modified/upgraded effects.
-	damage_report["direct_damage"] = int(damage_report.get("direct_damage", 0)) + maxi(0, blocked) + mini(enemy.hull, maxi(0, damage - blocked))
-	if not damage_report.has("target_before"):
-		damage_report.target_before = enemy.hull
-	damage_report.target += mini(enemy.hull, maxi(0, damage - blocked))
-	enemy.hull = maxi(0, enemy.hull - damage + blocked)
 	for key in RESOURCES:
 		var drain: Dictionary = effects.get("drain", {})
 		var steal: Dictionary = effects.get("steal", {})
@@ -152,7 +166,7 @@ static func _apply_effects(
 		actor[key] += taken
 	if effects.get("sabotage", false):
 		for key in PRODUCTION:
-			enemy[key] = maxi(0, enemy[key] - int(effects.sabotage))
+			_change_enemy_production(enemy, key, -int(effects.sabotage), action)
 	if effects.get("random_sabotage", 0) > 0:
 		# Simulation defaults to no lucky hit. AI may enumerate all three hypothetical targets.
 		var target: int = simulation_production_target
@@ -161,7 +175,7 @@ static func _apply_effects(
 			target = source.randi_range(0, PRODUCTION.size() - 1)
 		if target >= 0 and target < PRODUCTION.size():
 			var key: String = PRODUCTION[target]
-			enemy[key] = maxi(0, enemy[key] - int(effects.random_sabotage))
+			_change_enemy_production(enemy, key, -int(effects.random_sabotage), action)
 	# Self damage is direct hull loss for either acting ship; shields cannot absorb it.
 	if not damage_report.has("actor_before"):
 		damage_report.actor_before = actor.hull
@@ -171,6 +185,7 @@ static func _apply_effects(
 	var hull_loss: int = regular_self - self_blocked + maxi(0, int(effects.get("self_damage", 0))) + int(effects.get("hull_sacrifice", 0))
 	damage_report.actor += mini(actor.hull, hull_loss)
 	actor.hull = maxi(0, actor.hull - hull_loss)
+	if effects.has("persistent") and action.has("grants"): action.grants.append(effects.persistent)
 	var condition: Dictionary = effects.get("conditional", {})
 	if not condition.is_empty():
 		var branch: Dictionary = condition.get(
@@ -186,8 +201,60 @@ static func _apply_effects(
 			damage_report,
 			simulation_production_target,
 			forecast_draws,
-			attack_advantage
+			attack_advantage,
+			action
 		)
+
+
+static func _change_enemy_production(enemy: Dictionary, key: String, amount: int, action: Dictionary) -> void:
+	if amount < 0 and int(enemy[key]) > 0:
+		if not action.has("production_guard"): action.production_guard = Persistent.spend(enemy, "production_guard")
+		var prevented := mini(int(action.production_guard), mini(-amount, int(enemy[key])))
+		action.production_guard -= prevented
+		amount += prevented
+	enemy[key] = maxi(0, int(enemy[key]) + amount)
+
+
+static func _shield_restoration(amount: int, ship: Dictionary, action: Dictionary) -> int:
+	if action.get("restored_shields", false): return amount
+	action.restored_shields = true
+	return maxi(0, amount + Persistent.spend(ship, "shield_bonus") - Persistent.spend(ship, "shield_suppression"))
+
+
+# Shield-first damage is shared by ordinary cards and already-deployed weapons.
+static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report: Dictionary) -> int:
+	var direct := floori(damage * pierce)
+	var blocked := mini(int(enemy.shields), damage - direct)
+	enemy.shields -= blocked
+	var hull_loss := maxi(0, damage - blocked)
+	var prevented := 0
+	if hull_loss > 0 and int(enemy.hull) > 0:
+		prevented = mini(mini(hull_loss, int(enemy.hull)), Persistent.spend(enemy, "hull_guard"))
+	var actual := mini(int(enemy.hull), hull_loss - prevented)
+	Persistent.record_hit(enemy, damage, maxi(0, blocked), actual, prevented)
+	report["direct_damage"] = int(report.get("direct_damage", 0)) + maxi(0, blocked) + actual
+	if not report.has("target_before"): report.target_before = enemy.hull
+	report.target += actual
+	enemy.hull = maxi(0, int(enemy.hull) - hull_loss + prevented)
+	return blocked
+
+
+static func scheduled(actor: Dictionary, target: Dictionary, shields_offline: bool, report: Dictionary) -> void:
+	for id in ["scheduled_gain", "scheduled_shields", "scheduled_damage"]:
+		var effect := Persistent.get_effect(actor, id)
+		if effect.is_empty(): continue
+		var amount := Persistent.spend(actor, id)
+		match id:
+			"scheduled_gain":
+				actor[effect.stat] += amount
+			"scheduled_shields":
+				if not shields_offline: actor.shields += _shield_restoration(amount, actor, {})
+			"scheduled_damage":
+				# Solar flare hides stored Shields from damage until the field returns.
+				var stored: int = target.shields
+				if shields_offline: target.shields = 0
+				_opposing_hit(target, amount, 0.0, report)
+				if shields_offline: target.shields = stored
 
 
 #endregion

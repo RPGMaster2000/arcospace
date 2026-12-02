@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Contingency Screen"
+family = "materials"
+cost = 5
+allocation_category = "defense"
+mechanical_tags = PackedStringArray("fortification", "tactics")
+description = "Gain 3 Shields. Next enemy turn, prevent up to 4 Hull damage from the first hit."
+effects = {"shields":3,"persistent":{"kind":"hull_guard","amount":4}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"shields":3,"persistent":{"kind":"hull_guard","amount":5}},{"shields":3,"persistent":{"kind":"hull_guard","amount":6}}])

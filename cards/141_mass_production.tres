@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Mass Production"
+family = "crew"
+cost = 5
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("automation", "logistics")
+description = "Synthesizer +2 for your next 2 production cycles."
+effects = {"persistent":{"kind":"production_boost","amount":2,"stat":"synthesizer","uses":2}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"production_boost","amount":2,"stat":"synthesizer","uses":3}},{"persistent":{"kind":"production_boost","amount":3,"stat":"synthesizer","uses":3}}])

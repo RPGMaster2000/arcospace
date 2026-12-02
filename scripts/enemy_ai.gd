@@ -4,6 +4,7 @@ extends Node
 # DOES NOT: Spend resources, apply real effects or advance turns.
 # EXTEND: Score simulated copies here; never sample live combat RNG or mutate a hand.
 # Review card_effect_contract.gd coverage without treating a missing heuristic as a strategy defect.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
 const Forecast = preload("res://scripts/combat/combat_forecast.gd")
 const Effects = preload("res://scripts/cards/card_effects.gd")
@@ -27,7 +28,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 		var card: Resource = cards[slot]
 		if card != null:
 			held.append(slot)
-			if Effects.can_pay(card, actor) and not (context.get("kind", 0) == 3 and context.get("active", false) and card.effects.has("shield_sacrifice")):
+			if Modifier.can_play_in_context(card, actor, context):
 				affordable.append(slot)
 	if held.is_empty():
 		return {}
@@ -74,7 +75,9 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 	if Rules.systems_failure_triggered(actor):
 		return FailureTactics.choose(affordable, held, cards, actor, enemy, _tactical_pick, _pick)
 	var production_pressure: bool = not Rules.offline_systems(enemy).is_empty()
+	var persistent_choices: bool = actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE)
 	for slot in affordable:
+		persistent_choices = persistent_choices or cards[slot].effects.has("persistent") or cards[slot].effects.has("retaliation")
 		var categories: Array[String] = (
 			preload("res://scripts/cards/card_preferences.gd").categories(cards[slot])
 		)
@@ -84,8 +87,8 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 			or cards[slot].effects.has("random_sabotage")
 			or cards[slot].effects.has("sabotage")
 		)
-	if not tactical_weights.is_empty() or production_pressure:
-		return {"slot": _tactical_pick(affordable, cards, actor, enemy), "discard": false}
+	if not tactical_weights.is_empty() or production_pressure or persistent_choices:
+		return {"slot": _tactical_pick(affordable, cards, actor, enemy, context), "discard": false}
 	var attacks: Array[int] = []
 	var repairs: Array[int] = []
 	var upgrades: Array[int] = []
@@ -116,7 +119,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 
 
 # Uses only public combat state and conservative effect simulation, never the player's hand.
-func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: Dictionary) -> int:
+func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: Dictionary, context: Dictionary = {}) -> int:
 	var best: int = slots[0]
 	var best_score: float = -INF
 	for slot in slots:
@@ -128,15 +131,77 @@ func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: D
 		for target_index in targets:
 			var next_actor: Dictionary = actor.duplicate(true)
 			var next_enemy: Dictionary = enemy.duplicate(true)
-			Effects.play(cards[slot], next_actor, next_enemy, null, true, {}, target_index)
-			score += (
-				_position_score(cards[slot], actor, enemy, next_actor, next_enemy) / targets.size()
-			)
+			var card: Resource = cards[slot]
+			Effects.play(card, next_actor, next_enemy, null, true, {}, target_index, null, "",
+				context.get("kind", 0) == 3 and context.get("active", false))
+			var future := 0.0
+			if card.effects.has("persistent"):
+				var next_effects := _additional_effect_value(actor, next_actor, next_enemy, cards, slot)
+				var inflicted := _additional_effect_value(enemy, next_enemy, next_actor, [], -1)
+				if context.get("kind", 0) == 4 and Modifier.is_combat(card.effects):
+					inflicted *= 1.0 - float(context.get("miss_rate", 30)) / 100.0
+				future = next_effects + inflicted
+			score += (_position_score(card, actor, enemy, next_actor, next_enemy) + future) / targets.size()
 		score += rng.randf_range(-tactical_variation, tactical_variation) * maxf(1.0, absf(score))
 		if score > best_score:
 			best_score = score
 			best = slot
 	return best
+
+
+func _additional_effect_value(before: Dictionary, after: Dictionary, opponent: Dictionary, cards: Array, used_slot: int) -> float:
+	var added := 0.0
+	for id in after.get(Persistent.ACTIVE, {}):
+		var next := Persistent.get_effect(after, id)
+		var previous := Persistent.get_effect(before, id)
+		if previous == next: continue
+		added += maxf(0.0, _effect_value(next, after, opponent, cards, used_slot)
+			- _effect_value(previous, after, opponent, cards, used_slot))
+	return added
+
+
+func _effect_value(effect: Dictionary, holder: Dictionary, opponent: Dictionary, cards: Array, used_slot: int) -> float:
+	if effect.is_empty(): return 0.0
+	var amount: float = effect.amount
+	var uses: int = effect.uses
+	var kind: String = effect.kind
+	if kind in Persistent.NEXT_ACTION:
+		var qualifying := 0
+		for slot in cards.size():
+			var held: Resource = cards[slot]
+			if slot == used_slot or held == null: continue
+			var useful: bool = (Persistent.eligible_discount(held, effect) if kind == "discount"
+				else _has_operation(held.effects, "shields" if kind == "shield_bonus" else "damage"))
+			var income: String = Rules.PRODUCTION[Rules.RESOURCES.find(held.family)]
+			if useful and held.cost <= int(holder[held.family]) + int(holder[income]) + (amount if kind == "discount" else 0):
+				qualifying += 1
+		var availability := minf(1.0, 0.04 + qualifying * 0.52)
+		var magnitude := amount
+		if kind == "penetration": magnitude = amount * 0.10 if opponent.shields > 0 else 0.0
+		var weight: float = {
+			"attack_bonus": tactical_weights.get("damage", 1.0),
+			"penetration": tactical_weights.get("damage", 1.0),
+			"shield_bonus": tactical_weights.get("shields", 0.4),
+			"discount": tactical_weights.get("resources", 0.3)
+		}[kind]
+		return magnitude * weight * availability * mini(uses, maxi(1, qualifying)) * (0.75 + 0.125 * int(effect.turn_ends))
+	match kind:
+		"hull_guard": return amount * (0.8 if holder.shields < 5 else 0.35)
+		"production_guard": return amount * (1.3 if Rules.offline_systems(holder).size() == 1 else 0.75)
+		"repair_block": return minf(6.0, maxi(0, holder.hull_capacity - holder.hull) * 0.30)
+		"shield_suppression": return amount * (0.60 if holder.shields < 5 else 0.30)
+		"production_jam": return minf(holder[effect.stat], amount) * uses * 0.7
+		"production_boost", "scheduled_gain": return amount * uses * float(tactical_weights.get("resources", 0.3)) * 0.8
+		"scheduled_shields": return amount * uses * float(tactical_weights.get("shields", 0.4)) * 0.75
+		"scheduled_damage": return amount * uses * (0.8 if opponent.shields < 5 else 0.55) * float(tactical_weights.get("damage", 1.0))
+	return 0.0
+
+
+static func _has_operation(effects: Dictionary, key: String) -> bool:
+	if int(effects.get(key, 0)) > 0: return true
+	var conditional: Dictionary = effects.get("conditional", {})
+	return not conditional.is_empty() and (_has_operation(conditional.get("then", {}), key)
+		or _has_operation(conditional.get("else", {}), key))
 
 
 func _position_score(

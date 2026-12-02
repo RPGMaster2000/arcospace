@@ -314,3 +314,87 @@ consumer matrix now also apply to the matching family of either new storm. No FO
 card assets, upgrades, base wording or validation rules change. The Step 4 forecast and
 AI relevance check both use the authoritative storm-family context. Legacy four-field
 Ion contexts remain accepted. See [storm implementation and tests](storm_family.md).
+
+## Phase 2A persistent effects
+
+`persistent` accepts a single specification per effect dictionary, including in
+a selected conditional branch. Define `kind` and `amount`, and supply `stat`
+for production or resource schedules. A discount may restrict either `family`
+or the primary Power Allocation `category`. Authored charge and cycle limits
+are 1–4. Ordinary magnitudes are 1–12, penetration is 1–60 percentage points,
+and a Hull repair block is one restoration. `retaliation` is a separate
+immediate damage addition with a positive cap of 1–12.
+
+`CombatExecution` and `CardEffects` still resolve live actions, simulations
+and forecast replays on detached ship snapshots. `ShipCombatState` owns the
+active ledger and bounded history. A record stores its mechanical slot, source
+card ID and label, whether the source is the holder or its opponent, magnitude,
+remaining charges or turn ends, qualifiers and whether it has fired. The ship
+whose ledger contains the record is the affected ship. Construction of a new
+battle and completion of an existing battle clear both ledgers. Expedition
+saves still restart unfinished battles from the existing checkpoint.
+
+### Action and turn order
+
+1. A battle turn begins after existing round effects and pre-income checks.
+   Each installed production system grants its current income adjusted by
+   scheduled boosts and jams, with a minimum of zero. Temporary income
+   changes leave installed ratings and Systems Failure thresholds intact.
+2. Scheduled resource grants, Shield restoration, then deployed weapons
+   resolve in that order. Each spends one activation. A lethal tick uses the
+   normal battle outcome before either combatant can select another action.
+   A completely skipped turn expires turn-end statuses but does not run income
+   or scheduled activations.
+3. Before a card play, compute the payable cost and check reserves and any
+   Shield or Hull sacrifice. Pay once and consume a matching discount only if
+   it reduced the price. Printed positive *Play Again* cards still cost at least
+   one. Discards grant the existing floor of printed price divided by three
+   and consume no play-only charges.
+4. Resolve existing operations, followed by any reached conditional branches.
+   Attack modifiers affect the first positive damage operation once per card.
+   A fully piercing hit leaves bonus penetration available. Add penetration
+   as percentage points up to 100%, after the card's own piercing value. Add
+   the flat damage bonus after the card's ordinary damage modifiers.
+   Apply Hull mitigation only after Shield absorption, once on the first Hull
+   hit. The production guard uses one budget across all reductions from the
+   first qualifying card. Shield boosts and suppression add together on the
+   first restoration and clamp at zero. A Hull block applies to all restoration
+   operations from the first qualifying card. Sacrifice and self-damage pay
+   their full values.
+5. Apply new statuses after the action, so a card cannot benefit from its own
+   grant. Buffs for a future action are available immediately, including
+   during *Play Again*, and expire at the end of the holder's next own turn.
+   Defensive guards expire at the end of the next opponent turn. Recovery
+   restrictions expire at the end of the affected opponent's next turn.
+   *Play Again* continues the current turn. It never advances income,
+   countdowns, or recent-turn history.
+
+One status occupies a mechanical slot. Production modifiers use one slot per
+operation and production system. A stronger reapplication replaces the
+previous one. An equal application with at least as many remaining activations
+refreshes it, except that an equally strong discount with different
+qualifiers leaves the existing one in place. Weaker copies leave the current
+state alone. Separate effects can coexist and resolve in action order.
+
+Matching storms scale the original immediate card values. Persistent
+magnitudes, duration, charges, costs and the retaliation cap stay fixed. A
+Nebula miss prevents a hostile application from that card. Already deployed
+weapons do not roll for Nebula again. Solar flares suppress Shield recovery,
+including scheduled recovery, and temporarily exclude stored Shields from
+scheduled damage absorption. Third-party events, the enemy's telegraphed beam
+and EMP use their established paths. No guard absorbs those effects. A scheduled
+Hull hit uses the normal Hull damage report, including charge disruption where
+applicable.
+
+History records the opponent's card and scheduled attacks for the current
+and previous opposing turns. It distinguishes raw damage, Shield absorption,
+actual Hull damage and prevention. Retaliation uses only that previous actual
+Hull loss. Asteroids, self-damage, sacrifices and independent support fire do
+not add to it. Recording is enabled when a battle's card pool uses this history.
+
+Printed costs remain on the card definition. The hand shows the payable value
+with a down arrow when a discount applies, and inspection shows both. Tactical
+target highlights use the shared forecast when an active effect changes the
+action. Both drawers show public active effects. Future hidden traps can hook
+into the same before-payment, effect-resolution and turn boundaries. Armed
+slots, information visibility and trap reveal logic belong to the trap phase.

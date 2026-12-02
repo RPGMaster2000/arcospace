@@ -1,6 +1,7 @@
 extends SceneTree
 # Deterministic balance diagnostic, not a full match: no modifiers or EMP Pulse.
 # Baseline reproduces the previous full pools, round-six unlock and unweighted enemy AI.
+const PersistentEffects = preload("res://scripts/combat/persistent_effects.gd")
 const Cards = preload("res://scripts/cards/card_library.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Config = preload("res://encounters/expedition_rules.tres")
@@ -68,6 +69,8 @@ func simulate(player: Resource, enemy: Resource, mode: String, seed_value: int, 
 			for index in upgrades:
 				replacements[Cards.CARDS[index].identity_key()] = Cards.CARDS[index].with_upgrade(upgrades[index])
 			hands[0].apply_upgrades(replacements)
+	if PersistentEffects.uses_history(hands[0].card_pool) or PersistentEffects.uses_history(hands[1].card_pool):
+		for combatant in states: combatant.combat_history = PersistentEffects.history()
 	if updated: hands[0].deal_player_opening()
 	else: hands[0].deal(6)
 	hands[1].deal(6)
@@ -79,7 +82,12 @@ func simulate(player: Resource, enemy: Resource, mode: String, seed_value: int, 
 		var side: int = 0 if cursor.side == "player" else 1
 		rounds = round_number
 		for hand in hands: hand.current_round = round_number
-		Execution.begin_turn(states[side])
+		Execution.begin_turn(states[side], states[1-side])
+		var scheduled_outcome := Execution.outcome({"player":states[0], "enemy":states[1]}, failure)
+		if not scheduled_outcome.is_empty():
+			totals["wins" if scheduled_outcome.begins_with("win") else "losses"] += 1
+			finished = true
+			break
 		# Safety bound only for this diagnostic; production turn logic is unchanged.
 		for action in range(30):
 			for index in range(2): states[index].systems_failure_remaining = failure.remaining[names[index]]

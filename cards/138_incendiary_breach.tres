@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Incendiary Breach"
+family = "energy"
+cost = 7
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("sabotage", "penetration")
+description = "Deal 4 damage with 50% Shield penetration. Block the first enemy Hull repair next turn."
+effects = {"damage":4,"pierce":0.5,"persistent":{"kind":"repair_block","amount":1}}
+play_again = false
+upgrade_effects = Array[Dictionary]([{"damage":5,"pierce":0.5,"persistent":{"kind":"repair_block","amount":1}},{"damage":6,"pierce":0.5,"persistent":{"kind":"repair_block","amount":1}}])

@@ -172,4 +172,39 @@ const STARTER_LEGACY = {
 	"res://cards/133_targeted_infiltration.tres": preload("res://cards/19_system_disruption.tres"),
 }
 
-const CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS + STARTER_CARDS
+# Phase 2A cards are registered for upgrades and saved identities. Existing reward
+# and enemy draw pools remain unchanged. Preserve exact prior slot identities.
+const PERSISTENT_STARTER_LEGACY = {
+	"res://cards/134_emergency_orders.tres": preload("res://cards/16_missile_team.tres"),
+	"res://cards/135_contingency_screen.tres": preload("res://cards/42_overloaded_warhead.tres"),
+	"res://cards/136_target_lock.tres": preload("res://cards/16_missile_team.tres"),
+	"res://cards/137_flanking_orders.tres": preload("res://cards/26_shield_exchange.tres"),
+	"res://cards/138_incendiary_breach.tres": preload("res://cards/23_cargo_raid.tres"),
+	"res://cards/139_armored_systems.tres": preload("res://cards/44_desperate_conversion.tres"),
+	"res://cards/140_revenge_shot.tres": preload("res://cards/12_laser_burst.tres"),
+	"res://cards/141_mass_production.tres": preload("res://cards/40_supply_diversion.tres"),
+	"res://cards/142_automated_turret.tres": preload("res://cards/42_overloaded_warhead.tres"),
+	"res://cards/143_field_recalibration.tres": preload("res://cards/05_structural_reinforcement.tres"),
+	"res://cards/144_capacitor_routing.tres": preload("res://cards/40_supply_diversion.tres"),
+	"res://cards/145_reactor_blackout.tres": preload("res://cards/23_cargo_raid.tres"),
+	"res://cards/146_field_scrambler.tres": preload("res://cards/17_shield_breachers.tres"),
+}
+
+const PERSISTENT_STARTER_CARDS = [
+	preload("res://cards/134_emergency_orders.tres"),
+	preload("res://cards/135_contingency_screen.tres"),
+	preload("res://cards/136_target_lock.tres"),
+	preload("res://cards/137_flanking_orders.tres"),
+	preload("res://cards/138_incendiary_breach.tres"),
+	preload("res://cards/139_armored_systems.tres"),
+	preload("res://cards/140_revenge_shot.tres"),
+	preload("res://cards/141_mass_production.tres"),
+	preload("res://cards/142_automated_turret.tres"),
+	preload("res://cards/143_field_recalibration.tres"),
+	preload("res://cards/144_capacitor_routing.tres"),
+	preload("res://cards/145_reactor_blackout.tres"),
+	preload("res://cards/146_field_scrambler.tres"),
+]
+
+const REWARD_CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS + STARTER_CARDS
+const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS

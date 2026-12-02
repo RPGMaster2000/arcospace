@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Flanking Orders"
+family = "energy"
+cost = 4
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("assault", "penetration")
+description = "Give your next eligible attack +25% Shield penetration through your next turn. Play again."
+effects = {"persistent":{"kind":"penetration","amount":25}}
+play_again = true
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"penetration","amount":35}},{"persistent":{"kind":"penetration","amount":45}}])

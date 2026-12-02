@@ -1,6 +1,7 @@
 extends RefCounted
 # Development-only schema checks. Never resolve, normalize, mutate, own cards or sample RNG.
 # Consumer decisions and exact execution order: docs/card_effect_contract.md.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Data = preload("res://scripts/cards/card_data.gd")
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
 const RESOURCES = Ship.RESOURCES
@@ -12,6 +13,7 @@ const TARGETS = ["self", "enemy"]
 const CATEGORIES = ["offense", "defense", "systems"]
 # Value forms, not runtime dispatch. Every key needs a reviewed consumer decision and parity case.
 const FORMS = {
+	"persistent": "persistent", "retaliation": "retaliation",
 	"shield_sacrifice": "number",
 	"hull_sacrifice": "number",
 	"energy_on_shield_break": "number",
@@ -30,6 +32,8 @@ const FORMS = {
 # Review ledger: execution, descriptions, targets, modifiers, AI, upgrade inspection.
 # Not a second registry: no cards or handlers are registered here. Details are in the coverage table.
 const COVERAGE = {
+	"persistent": "turn-and-action/special/forecast/fixed/simulation/special",
+	"retaliation": "previous-turn/special/forecast/fixed/simulation/special",
 	"shield_sacrifice": "atomic-cost/special/signed/fixed/simulation/special",
 	"hull_sacrifice": "atomic-cost/special/signed/fixed/simulation/special",
 	"energy_on_shield_break": "on-shield-hit/special/conditional/storm/simulation/special",
@@ -105,6 +109,7 @@ static func effects(value: Variant, path: String = "effects", ancestors: Array =
 		var form: String = FORMS[key]
 		match form:
 			"number", "fraction": number(item, at, errors, form == "fraction")
+			"retaliation": bounded_int(item, 1, Persistent.MAX_MAGNITUDE, at, errors)
 			"number_or_bool":
 				if not item is bool: number(item, at, errors)
 			"bool":
@@ -115,6 +120,7 @@ static func effects(value: Variant, path: String = "effects", ancestors: Array =
 					issue(errors, at, "Dictionary", item)
 					continue
 				match form:
+					"persistent": persistent_spec(item, at, errors)
 					"resources", "production":
 						fields(item, RESOURCES if form == "resources" else PRODUCTION, [], at, errors)
 						for stat in item: number(item[stat], at + "." + str(stat), errors)
@@ -148,6 +154,32 @@ static func effects(value: Variant, path: String = "effects", ancestors: Array =
 						for branch in ["then", "else"]:
 							if item.has(branch): errors.append_array(effects(item[branch], at + "." + branch, chain))
 	return errors
+
+static func bounded_int(value: Variant, low: int, high: int, path: String, errors: Array[String]) -> void:
+	if not value is int or value < low or value > high:
+		issue(errors, path, "integer %d–%d" % [low, high], value)
+
+
+static func persistent_spec(spec: Dictionary, path: String, errors: Array[String]) -> void:
+	var kind: Variant = spec.get("kind")
+	member(kind, Persistent.KINDS, path + ".kind", errors)
+	var allowed := ["kind", "amount"]
+	var required := allowed.duplicate()
+	if kind in ["production_boost", "production_jam", "scheduled_gain"]:
+		allowed.append("stat")
+		required.append("stat")
+		member(spec.get("stat"), RESOURCES if kind == "scheduled_gain" else PRODUCTION, path + ".stat", errors)
+	if kind == "discount":
+		allowed.append_array(["family", "category"])
+		if spec.has("family"): member(spec.family, RESOURCES, path + ".family", errors)
+		if spec.has("category"): member(spec.category, CATEGORIES, path + ".category", errors)
+		if spec.has("family") and spec.has("category"): issue(errors, path, "one discount qualifier", spec)
+	if kind in Persistent.CYCLES + Persistent.NEXT_ACTION:
+		allowed.append("uses")
+		bounded_int(spec.get("uses", 1), 1, Persistent.MAX_USES, path + ".uses", errors)
+	fields(spec, allowed, required, path, errors)
+	var cap: int = 60 if kind == "penetration" else (1 if kind == "repair_block" else Persistent.MAX_MAGNITUDE)
+	bounded_int(spec.get("amount"), 1, cap, path + ".amount", errors)
 
 static func card(definition: Resource) -> Array[String]:
 	var errors: Array[String] = []

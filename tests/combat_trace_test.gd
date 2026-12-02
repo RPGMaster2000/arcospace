@@ -104,6 +104,7 @@ func run() -> void:
 		var library = preload("res://scripts/cards/card_library.gd")
 		for slot in player.starting_cards.size():
 			var card: Resource = player.starting_cards[slot]
+			card = library.PERSISTENT_STARTER_LEGACY.get(card.identity_key(), card)
 			player.starting_cards[slot] = library.STARTER_LEGACY.get(card.identity_key(), card)
 		if player.ship_name == "Ganymede":
 			var slot: int = player.starting_cards.find(preload("res://cards/47_siege_charges.tres"))

@@ -2,6 +2,8 @@ extends RefCounted
 # RESPONSIBILITY: Describe possible HUD categories, never resolve a live action or sample RNG.
 # EXTEND: Review the target decision and sample in card_effect_contract.gd/tests.
 const Effects = preload("res://scripts/cards/card_effects.gd")
+const Forecast = preload("res://scripts/combat/combat_forecast.gd")
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
 const ATTRIBUTES = preload("res://scripts/combat/ship_combat_state.gd").ATTRIBUTES
 
@@ -9,18 +11,35 @@ static func analyze(card: Resource, context: Dictionary) -> Dictionary:
 	var result: Dictionary = {}
 	var actor: Dictionary = context.player.duplicate(true)
 	var enemy: Dictionary = context.enemy.duplicate(true)
-	actor[card.family] -= card.cost
+	var cost := Persistent.cost(card, actor)
+	if actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE) or card.effects.has("retaliation"):
+		var forecast := Forecast.predict(card, actor, enemy, {
+			"kind": 3 if context.get("shields_disabled", false) else (4 if context.get("nebula_miss_rate", 0) > 0 else 0),
+			"active": context.get("shields_disabled", false), "miss_rate": context.get("nebula_miss_rate", 0)})
+		if forecast.affordable:
+			for outcome in forecast.outcomes:
+				for stat in ATTRIBUTES:
+					var paid: int = cost if stat == card.family else 0
+					mark(result, "player", stat, int(outcome.actor[stat]) - int(actor[stat]) + paid, forecast.uncertain)
+					mark(result, "enemy", stat, int(outcome.target[stat]) - int(enemy[stat]), forecast.uncertain)
+			mark_cost(result, card.family, cost)
+			return result
+	actor[card.family] -= cost
 	var flare: bool = context.get("shields_disabled", false)
 	if flare:
 		actor.shields = 0
 		enemy.shields = 0
 	var uncertain: bool = context.get("nebula_miss_rate", 0) > 0 and Modifier.is_combat(card.effects)
 	visit(card.effects, card.family, actor, enemy, result, uncertain, flare, true)
-	if card.cost > 0:
-		var key: String = "player_" + card.family
-		if not result.has(key): result[key] = []
-		result[key].append("cost")
+	mark_cost(result, card.family, cost)
 	return result
+
+
+static func mark_cost(result: Dictionary, family: String, cost: int) -> void:
+	if cost <= 0: return
+	var key := "player_" + family
+	if not result.has(key): result[key] = []
+	result[key].append("cost")
 
 static func mark(result: Dictionary, side: String, key: String, amount: float, uncertain: bool) -> void:
 	if amount == 0: return

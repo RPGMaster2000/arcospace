@@ -13,10 +13,12 @@ var crew: int = 16
 var synthesizer: int = 2
 var reactor: int = 2
 var quarters: int = 2
+var active_effects: Dictionary[String, Dictionary] = {}
+var combat_history: Dictionary = {}
 
 
 func snapshot() -> Dictionary:
-	return {
+	var result := {
 		"hull": hull,
 		"hull_capacity": hull_capacity,
 		"shields": shields,
@@ -27,9 +29,12 @@ func snapshot() -> Dictionary:
 		"reactor": reactor,
 		"quarters": quarters,
 	}
+	if not active_effects.is_empty(): result.active_effects = active_effects.duplicate(true)
+	if not combat_history.is_empty(): result.combat_history = combat_history.duplicate(true)
+	return result
 
 
-# Only combat attributes cross this boundary; diagnostic metadata is never stored.
+# Only combat attributes, effect records and bounded history cross this boundary.
 func apply_snapshot(values: Dictionary) -> void:
 	hull = int(values["hull"])
 	hull_capacity = int(values["hull_capacity"])
@@ -40,6 +45,8 @@ func apply_snapshot(values: Dictionary) -> void:
 	synthesizer = int(values["synthesizer"])
 	reactor = int(values["reactor"])
 	quarters = int(values["quarters"])
+	active_effects.assign(values.get("active_effects", {}).duplicate(true))
+	combat_history = values.get("combat_history", {}).duplicate(true)
 
 
 func copy() -> RefCounted:
@@ -49,6 +56,8 @@ func copy() -> RefCounted:
 
 
 func configure_profile(profile: Resource) -> void:
+	active_effects.clear()
+	combat_history.clear()
 	hull = profile.hull_capacity
 	hull_capacity = profile.hull_capacity
 	shields = profile.shields
