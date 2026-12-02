@@ -1,5 +1,13 @@
 # External playtest builds
 
+## Browser playtest
+
+Share the dedicated browser build at https://rpgmaster2000.github.io/arcospace/playtest/ after its first successful deployment. The existing https://rpgmaster2000.github.io/arcospace/ address continues to follow main.
+
+The web workflow exports both channels in isolated jobs and publishes one Pages artifact, with the frozen build in the playtest subdirectory. The playtest source is pinned to commit `0eb485a8b4996f626333c4042a3c26de164bac3f` (Phase 2A, playtest.2). This source also has a successful Android APK workflow (run 46896340906). Rebuilding the development site does not advance the playtest source. Settings identifies the source revision of each export.
+
+To release a new browser playtest deliberately, update the playtest matrix source SHA (and its Godot version if needed) in `.github/workflows/web.yml` through a reviewed pull request. Build both exports, verify the browser entry points, and distribute the APK from the same source revision. Pull-request runs build and package but do not deploy. A push to main deploys both channels together. The playtest URL is public, not a private or access-controlled testing site. Browser progress is local to the browser; it is not synchronized with an installed APK.
+
 ## Build and distribute
 
 Use Godot 4.7.2 and its matching export templates. The current build is `0.1.0-playtest.2`. Settings shows the version, platform and source revision when one is stamped. Update `application/config/version` in `project.godot` and the Android preset's `version/name` together for each distributed build. Set `application/config/playtest_revision` to a short source commit for local builds. CI stamps it automatically and uses the Android workflow run number for the APK version code.
