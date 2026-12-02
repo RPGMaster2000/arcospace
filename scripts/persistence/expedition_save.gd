@@ -637,7 +637,7 @@ func load_run() -> Dictionary:
 		if FileAccess.file_exists(candidate):
 			var envelope: Variant = _json(FileAccess.get_file_as_string(candidate))
 			if envelope is Dictionary and _integer(envelope.get("schema"), 0) and int(envelope.schema) not in [1, 2, VERSION]:
-				error = "This expedition save uses an unsupported version. Its files have been preserved."
+				error = "This build cannot open the saved expedition. Your save was kept."
 				return {}
 		var payload: Dictionary = _read(candidate)
 		# Published data wins over an unpublished replacement. A complete, newer
@@ -646,7 +646,7 @@ func load_run() -> Dictionary:
 			best = payload
 			source = candidate
 	if best.is_empty():
-		if found: error = "The expedition save is corrupt, incomplete or uses an unsupported version. You can start a new expedition."
+		if found: error = "Could not read the saved expedition. You can start a new one."
 		return {}
 	revision = int(best.revision)
 	if source != path:
@@ -656,14 +656,14 @@ func load_run() -> Dictionary:
 		if DirAccess.rename_absolute(path + ".tmp", path) != OK:
 			error = "Could not restore the recovered expedition save. Your files have been preserved."
 			return {}
-		warning = "Recovered the last complete expedition checkpoint."
+		warning = "Recovered your last saved expedition."
 	if best.ended:
 		_remove_files()
 		return {}
 	if not best.expedition.has("metagame_version"):
-		warning += (" " if not warning.is_empty() else "") + "Updated expedition: FTL Access replaces charging; a safe access route is available. Travel interception cooldown is preserved conservatively."
+		warning += (" " if not warning.is_empty() else "") + "Your saved expedition was updated. Find the FTL access objective on the map."
 	if best.expedition.get("metagame_version", 1) == 1:
-		warning += (" " if not warning.is_empty() else "") + "Legacy expedition retained in exploration mode."
+		warning += (" " if not warning.is_empty() else "") + "This expedition continues in Exploration."
 	var battle: Dictionary = best.battle.duplicate(true)
 	if battle.has("environment"):
 		battle.environment = EnvironmentData.snapshot(battle.environment)
@@ -677,10 +677,10 @@ func save_run(state: Resource, battle: Dictionary = {}) -> bool:
 
 func save_data(data: Dictionary, battle: Dictionary = {}) -> bool:
 	if decode(data) == null:
-		error = "The expedition could not be validated. Progress has not been overwritten."
+		error = "Could not save this expedition. Your previous save was kept."
 		return false
 	if not _valid_environment_marker(battle, data):
-		error = "The battle environment could not be validated. Progress has not been overwritten."
+		error = "Could not save this battle. Your previous save was kept."
 		return false
 	return _write({"expedition": data, "battle": battle, "ended": false})
 
@@ -695,7 +695,7 @@ func _write(payload: Dictionary) -> bool:
 	var text: String = JSON.stringify({"schema": VERSION, "payload": body, "sha256": body.sha256_text()}, "\t")
 	var file = FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if file == null:
-		error = "Unable to write expedition progress (error %d). Your current session is still active." % FileAccess.get_open_error()
+		error = "Could not save your progress. You can keep playing and try again."
 		return false
 	file.store_string(text)
 	file.flush()

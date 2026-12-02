@@ -263,7 +263,7 @@ func presentation_checks() -> void:
 	state.defense.tuning.pressure_maximum = 1.0
 	state._commit_activity_time(1.0)
 	host._refresh_defense_hud()
-	check(host.screen.overview_hud.metagame.text.contains("MOTHERSHIP ADVANCING") and map.objects[2].visible,
+	check(host.screen.overview_hud.metagame.text.contains("Intercept the mothership") and map.objects[2].visible,
 		"Escalation warning and moving mothership are visible")
 	await capture("advancing")
 	host.free()

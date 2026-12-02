@@ -1,5 +1,6 @@
 extends SceneTree
 # Exercise the shipped entry scene and its real Start transition, including packed exports.
+const Build = preload("res://scripts/build_profile.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 var failures: int = 0
 var checks: int = 0
@@ -48,6 +49,11 @@ func run() -> void:
 		root.add_child(menu)
 		current_scene = menu
 		await settle()
+		if "--playtest" in OS.get_cmdline_user_args():
+			check(not Build.developer_tools() and not menu.settings_button.menu.main_menu_button.visible,
+				"Playtest entry hides Developer Testing")
+			check(menu.settings_button.menu.build_label.text == "Build " + Build.version(),
+				"Build identifier survives export")
 		menu._select(index)
 		await settle()
 		menu.showcase.skip_cinematics = true

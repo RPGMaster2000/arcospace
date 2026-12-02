@@ -115,7 +115,7 @@ func compatibility() -> void:
 		var state := launch(5, 214, formation, "axiom_collective")
 		check(state.defense.military.get("formation") == formation and state.faction_id == "axiom_collective",
 			"Developer override uses authoritative generation")
-		check(Details.text(state).contains(Warfare.describe(formation)), "System details displays the generated scenario")
+		check(Details.tactical_text(state).contains(Warfare.describe(formation)), "Optional tactical details display the generated scenario")
 	var state := launch(4, 94)
 	var prior: String = state.defense.military.formation
 	state.defense.complete = true

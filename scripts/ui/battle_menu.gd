@@ -1,4 +1,6 @@
 extends Button
+
+const BuildProfile = preload("res://scripts/build_profile.gd")
 # RESPONSIBILITY: Battle utility navigation. Settings retains audio, pause and exit ownership.
 signal main_menu_requested
 signal developer_one_hit_kill_changed(enabled: bool)
@@ -57,7 +59,7 @@ func _ready() -> void:
 	panel.add_child(column)
 	settings_option = _entry(column, "Settings", menu.present)
 	info_option = _entry(column, "GAME REFERENCE", information.show_legend)
-	if developer_one_hit_kill_available:
+	if developer_one_hit_kill_available and BuildProfile.developer_tools():
 		var lethal_hit := CheckButton.new()
 		lethal_hit.name = "DeveloperOneHitKill"
 		lethal_hit.text = "DEV: One-Hit Kill"

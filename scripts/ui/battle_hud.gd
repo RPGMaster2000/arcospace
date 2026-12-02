@@ -131,16 +131,15 @@ func _init(board_view: Control) -> void:
 	player_panel.handle.pressed.connect(_toggle_panel.bind(player_panel, enemy_panel))
 	enemy_panel.handle.pressed.connect(_toggle_panel.bind(enemy_panel, player_panel))
 	header = Header.new(board_view, _toggle_panel.bind(player_panel, enemy_panel))
-	_player_profile = player_panel.add_section("SHIP PROFILE")
+	_player_profile = player_panel.add_section("SIGNATURE CARD")
 	var player_ship: Resource = board_view.player_ship_data
 	if player_ship != null:
-		_player_profile.text = player_ship.summary
 		if player_ship.signature_card != null:
 			var signature: Resource = player_ship.signature_card
-			_player_profile.text = "%s · %s\n%s" % [signature.card_name, signature.description, player_ship.summary]
+			_player_profile.text = "%s · %s" % [signature.card_name, signature.description]
 	_player_profile.get_parent().visible = not _player_profile.text.is_empty()
 	_boons = player_panel.add_section("ACTIVE BOONS")
-	_system = player_panel.add_section("STAR SYSTEM")
+	_system = player_panel.add_section("BATTLE SUPPORT")
 	_modifier = player_panel.add_section("BATTLE MODIFIER")
 	_identity = enemy_panel.add_section("COMBAT PROFILE")
 	_abilities = enemy_panel.add_section("SPECIAL ABILITIES")
@@ -254,9 +253,11 @@ func fit_side_panels(view: Control) -> void:
 
 func describe_enemy(profile: Resource) -> void:
 	if profile == null:
-		_identity.text = "Unknown vessel"
+		_identity.text = ""
+		_identity.get_parent().hide()
 		return
-	_identity.text = "\n".join(PackedStringArray([profile.ship_name, profile.subtitle, profile.summary])).strip_edges()
+	_identity.text = profile.summary
+	_identity.get_parent().visible = not _identity.text.is_empty()
 	var traits := PackedStringArray()
 	if profile.signature_card != null:
 		var card: Resource = profile.signature_card
@@ -272,10 +273,13 @@ func refresh_panels(data: Dictionary) -> void:
 	var immediate: bool = data.presentation_locked or not data.winner.is_empty()
 	set_panels_locked(immediate or data.resolving_card or data.effects_busy, immediate)
 	var boons: PackedStringArray = data.active_boons
-	_boons.text = "No active boons" if boons.is_empty() else "\n".join(boons)
-	_modifier.text = data.modifier
+	_boons.text = "\n".join(boons)
+	_boons.get_parent().visible = not boons.is_empty()
+	_modifier.text = data.enemy_modifier
+	_modifier.get_parent().visible = not _modifier.text.is_empty()
 	_modifier.get_parent().get_child(0).modulate = data.modifier_tint
 	_system.text = data.system_overview
+	_system.get_parent().visible = not _system.text.is_empty()
 	_beam.text = data.enemy_beam
 	_beam.get_parent().visible = not _beam.text.is_empty()
 	_enemy_modifier.text = data.enemy_modifier

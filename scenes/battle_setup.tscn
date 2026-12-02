@@ -153,12 +153,12 @@ theme_override_constants/separation = 14
 [node name="ViewDeck" type="Button" parent="Selection/Actions"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "VIEW DECK"
+text = "STARTING DECK"
 
 [node name="Begin" type="Button" parent="Selection/Actions"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "BEGIN EXPEDITION"
+text = "NEW EXPEDITION"
 
 [node name="Start" type="Button" parent="Selection/Actions"]
 layout_mode = 2

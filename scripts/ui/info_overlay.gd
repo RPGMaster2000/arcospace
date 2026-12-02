@@ -12,7 +12,9 @@ var body: RichTextLabel
 var extra: VBoxContainer
 var close: Button
 var previous_focus: Control
-var desired_height: float = 320
+var _column: VBoxContainer
+var _safe: Rect2
+const Layout = preload("res://scripts/ui/battle_layout.gd")
 
 
 func _ready() -> void:
@@ -24,19 +26,19 @@ func _ready() -> void:
 	panel = PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", Holo.frame("dialog"))
 	shade.add_child(panel)
-	var column = VBoxContainer.new()
-	panel.add_child(column)
+	_column = VBoxContainer.new()
+	panel.add_child(_column)
 	close = Button.new()
 	close.text = "Close"
 	close.custom_minimum_size.y = 48
 	Presentation.action(close)
 	close.pressed.connect(_request_dismiss)
-	column.add_child(close)
+	_column.add_child(close)
 	var scroll = preload("res://scripts/ui/encounter_scroll.gd").new()
 	scroll.explicit_touch_drag = true
 	scroll.kinetic_touch_drag = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(scroll)
+	_column.add_child(scroll)
 	body = RichTextLabel.new()
 	body.mouse_filter = Control.MOUSE_FILTER_PASS
 	body.meta_clicked.connect(func(section): show_reference(str(section)))
@@ -54,27 +56,37 @@ func _ready() -> void:
 	body.add_theme_font_size_override("normal_font_size", 22)
 	body.add_theme_font_size_override("bold_font_size", 22)
 	scroll.add_child(body)
+	body.resized.connect(_fit_height.call_deferred)
 	extra = VBoxContainer.new()
-	column.add_child(extra)
+	_column.add_child(extra)
 	extra.hide()
+	extra.minimum_size_changed.connect(_fit_height.call_deferred)
 	shade.resized.connect(_fit)
 	_fit()
 	shade.hide()
 
 
 func _fit() -> void:
-	var height: float = minf(desired_height, shade.size.y - 48)
-	panel.position = Vector2(maxf(24, (shade.size.x - 760) / 2), (shade.size.y - height) / 2)
-	panel.size = Vector2(minf(760, shade.size.x - 48), height)
+	_safe = Layout.safe_bounds(shade.size, Layout.safe_insets(shade)).grow(-24)
+	panel.size.x = minf(760, _safe.size.x)
+	_fit_height.call_deferred()
+
+
+func _fit_height() -> void:
+	if not shade.visible: return
+	var padding := panel.get_theme_stylebox("panel").get_minimum_size().y
+	var content_height := _column.get_combined_minimum_size().y + body.get_content_height() + padding + 8
+	panel.size.y = clampf(content_height, minf(120, _safe.size.y), _safe.size.y)
+	panel.position = _safe.get_center() - panel.size * 0.5
 
 
 func show_text(value: String) -> void:
 	extra.hide()
-	desired_height = 320
 	var opening := not shade.visible
 	if opening:
 		previous_focus = get_viewport().gui_get_focus_owner()
 	body.text = value
+	body.get_parent().scroll_vertical = 0
 	if opening or HoloMotion.window_closing(shade):
 		HoloMotion.open_window(shade)
 		Holo.audio(Holo.DEFAULT.panel_sound, self)
@@ -88,9 +100,6 @@ func show_legend() -> void:
 
 func show_reference(section: String = "") -> void:
 	show_text(preload("res://scripts/ui/game_reference.gd").text(body.get_theme_default_font(), section))
-	body.get_parent().scroll_vertical = 0
-	desired_height = 560
-	_fit()
 
 
 func _request_dismiss() -> void:
@@ -110,6 +119,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if shade.visible and event is InputEventKey and event.keycode == KEY_TAB:
+		if event.pressed:
+			var controls: Array[Control] = [close]
+			for control in extra.find_children("*", "Control", true, false):
+				if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL:
+					if not control is BaseButton or not control.disabled:
+						controls.append(control)
+			var active := controls.find(get_viewport().gui_get_focus_owner())
+			controls[posmod(active + (-1 if event.shift_pressed else 1), controls.size())].grab_focus()
 		get_viewport().set_input_as_handled()
 	if shade.visible and event.is_action_pressed("ui_cancel"):
 		_request_dismiss()

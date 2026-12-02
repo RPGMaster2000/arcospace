@@ -65,7 +65,7 @@ func run() -> void:
 		var before := Save.encode(host.state)
 		await activate(hud.details_button,dimensions.x == 960)
 		var overlay = host.screen.system_details_overlay
-		check(overlay.shade.visible and overlay.body.text.contains("SYSTEM DETAILS"),"Mouse/touch globe opens the unchanged panel")
+		check(overlay.shade.visible and overlay.body.text.contains("SYSTEM STATUS"),"Mouse/touch globe opens objective-first status")
 		if dimensions.x == 960: await capture("open-960-540")
 		await activate(overlay.close,dimensions.x == 960)
 		await WindowWait.until_closed(overlay.shade)

@@ -166,36 +166,39 @@ func present(
 	match mode:
 		"card":
 			heading.text = "Acquire Card"
-			instruction.text = "Choose one card to add to your deck."
+			instruction.text = "Choose one card."
 			context.text = "%d offered" % cards.size()
 			confirm_button.text = "Acquire Card"
 		"purchase":
 			heading.text = "Trading Outpost · Buy a Card"
-			instruction.text = "Select a card to preview it. Salvage is spent on confirmation."
-			context.text = "%s · Balance %d Salvage" % [result_context, purchase_balance]
+			instruction.text = ""
+			context.text = "%d Salvage available" % purchase_balance
+			if not result_context.is_empty(): context.text = result_context + " · " + context.text
 			confirm_button.text = "Confirm Purchase"
 		"card_batch":
 			heading.text = "Two Tier 1 Cards"
-			instruction.text = "Keep both rewards. Select either card to inspect it; confirmation awards both."
-			context.text = "Both cards are yours · replace owned cards if the deck is full"
+			instruction.text = ""
+			context.text = "Both cards are included. A full deck requires replacements."
 			confirm_button.text = "Keep Both Cards"
 		"upgrade":
 			heading.text = "Upgrade Card — %d upgrades remaining" % remaining
-			instruction.text = "Choose different cards. All available upgrades must be spent."
-			context.text = "%d remaining" % remaining
+			instruction.text = "Choose a different card for each upgrade." if remaining > 1 else ""
+			context.text = ""
 			confirm_button.text = "Apply Upgrade"
 		"trim":
 			heading.text = "Reduce Deck · %d / %d" % [cards.size(), capacity]
-			instruction.text = "Choose one card to remove from this legacy deck."
-			context.text = "Card acquisition resumes when the deck reaches the limit."
+			instruction.text = "Choose a card to remove."
+			context.text = "Remove cards to reach the deck limit."
 			confirm_button.text = "Remove Selected Card"
 		"replace":
 			heading.text = "Replace Card — Deck full: %d/%d cards" % [cards.size(), capacity]
-			instruction.text = "Select an owned card to remove in exchange for the reward."
-			context.text = "Keep or replace"
+			instruction.text = "Choose an owned card to replace."
+			context.text = ""
 			confirm_button.text = "Replace Selected Card"
 	if mode != "purchase" and not result_context.is_empty():
-		instruction.text = result_context + " · " + instruction.text
+		instruction.text = result_context if instruction.text.is_empty() else result_context + " · " + instruction.text
+	instruction.visible = not instruction.text.is_empty()
+	context.visible = not context.text.is_empty()
 	var offers := mode in ["card", "card_batch", "purchase"]
 	view_deck_button.visible = offers
 	view_deck_button.disabled = false

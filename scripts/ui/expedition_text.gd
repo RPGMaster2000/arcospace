@@ -40,81 +40,48 @@ static func highlight_outcome(value: String) -> String:
 
 
 static func approach_text(state: Resource, approach: Resource, contextual: bool = false, index: int = -1) -> String:
-	var lines: Array[String] = []
-	if approach.has_meta("strategic_reward"):
-		lines.append(approach.get_meta("strategic_description"))
-		lines.append("Cost: %d strategic seconds" % int(approach.get_meta("strategic_seconds")))
-		var reason: String = state.locked_reason(approach)
-		if not approach.requirement.is_empty() and not reason.begins_with("Requires " + state.LABELS[approach.requirement]):
-			lines.append("Requires %s ≥%d" % [state.LABELS[approach.requirement],approach.minimum_production])
-		if not reason.is_empty(): lines.append(reason)
-		return "\n".join(lines)
-	if not approach.requirement.is_empty():
-		lines.append(
-			(
-				"%s ≥%d (ship: %d)"
-				% [
-					state.LABELS[approach.requirement],
-					approach.minimum_production,
-					state.production(approach.requirement)
-				]
-			)
-		)
-	if approach.salvage_cost > 0:
-		lines.append("Cost: %d Salvage" % approach.salvage_cost + (" · Available: %d" % state.salvage if contextual else ""))
-	var success_salvage: int = state.warzone_discovery_payout(index, approach, true)
-	var failure_salvage: int = state.warzone_discovery_payout(index, approach, false)
-	if success_salvage >= 0:
-		var hazard: bool = state.encounter_at(index).poi.hazardous
-		var risky: bool = state.WarzoneOperation.Discoveries.risky(approach)
-		if hazard or risky:
-			var bonuses := PackedStringArray()
-			if risky: bonuses.append("+6 risk")
-			if hazard: bonuses.append("+4 hazard")
-			lines.append("Success bonus · " + " · ".join(bonuses))
-	lines.append(
-		(
-			"%s%% — %s"
-			% [
-				String.num(approach.success_chance * 100, 2).trim_suffix(".0"),
-				compact_text(state.describe_outcome(approach.success, success_salvage))
-			]
-		)
-	)
-	if approach.success_chance < 1:
-		lines.append(
-			(
-				"%s%% — %s"
-				% [
-					String.num((1.0 - approach.success_chance) * 100, 2).trim_suffix(".0"),
-					compact_text(state.describe_outcome(approach.failure, failure_salvage))
-				]
-			)
-		)
-	if contextual:
-		var keys: Dictionary = {}
-		var show_hull := false
-		for outcome in [approach.success,approach.failure]:
-			if outcome == null: continue
-			show_hull = show_hull or outcome.hull != 0
-			for key in outcome.next_battle:
-				if key in state.RESOURCES or key == "shields": keys[key] = true
-		var balances: Array[String] = []
-		if show_hull: lines.append("Current Hull: %d/%d" % [state.hull,state.ship().hull_capacity])
-		for key in keys: balances.append("%s %d" % [state.LABELS[key],state.starting_value(state.ship(),key)])
-		if not balances.is_empty(): lines.append("Next-battle start: " + " · ".join(balances))
+	var lines := PackedStringArray()
+	var terms := PackedStringArray()
 	var reason: String = state.locked_reason(approach)
+	var has_requirement: bool = not approach.requirement.is_empty()
+	if has_requirement and reason.is_empty():
+		terms.append("Requires %s %d" % [state.LABELS[approach.requirement], approach.minimum_production])
+	if approach.salvage_cost > 0 and not reason.begins_with("Requires %d Salvage" % approach.salvage_cost):
+		terms.append("Cost %d Salvage" % approach.salvage_cost)
+		if contextual: terms.append("Available: %d" % state.salvage)
+	if approach.has_meta("strategic_reward"):
+		var reward: String = approach.get_meta("strategic_description")
+		if approach.salvage_cost > 0:
+			reward = reward.trim_prefix("Spend %d Salvage · " % approach.salvage_cost)
+		lines.append(reward)
+		terms.append("%d strategic seconds" % int(approach.get_meta("strategic_seconds")))
+	else:
+		var success_salvage: int = state.warzone_discovery_payout(index, approach, true)
+		var failure_salvage: int = state.warzone_discovery_payout(index, approach, false)
+		var reward: String = state.describe_outcome(approach.success, success_salvage)
+		if approach.success_chance < 1:
+			var loss: String = state.describe_outcome(approach.failure, failure_salvage)
+			lines.append("%s%% success · %s" % [String.num(approach.success_chance * 100, 2).trim_suffix(".0"),
+				reward if not reward.is_empty() else "No reward"])
+			lines.append("%s%% failure · %s" % [String.num((1.0 - approach.success_chance) * 100, 2).trim_suffix(".0"),
+				loss if not loss.is_empty() else "No additional effect"])
+		else:
+			lines.append(reward if not reward.is_empty() else "No reward")
+		var time := activity_time(state)
+		if not time.is_empty(): terms.append(time)
+	if not terms.is_empty():
+		lines.append(" · ".join(terms))
 	if not reason.is_empty():
-		lines.append(
-			(
-				"LOCKED"
-				if reason.begins_with(
-					"Requires " + state.LABELS.get(approach.requirement, "missing")
-				)
-				else "LOCKED — " + reason
-			)
-		)
+		lines.append("LOCKED — " + reason)
 	return "\n".join(lines)
+
+
+static func activity_time(state: Resource) -> String:
+	if (state.is_defense() and not state.defense.complete) or (state.is_warzone() and not state.warzone.complete):
+		var duration: float = state.rules.defense_tuning.poi_seconds
+		if duration > 0.0:
+			return "%s strategic seconds" % String.num(duration, 2).trim_suffix(".0")
+	return ""
 
 
 # Reuse the existing HUD symbols; keep every signed amount and mechanical qualifier.

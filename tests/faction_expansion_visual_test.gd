@@ -169,7 +169,7 @@ func run() -> void:
 		)
 		check(
 			(
-				overlay.body.text.contains("ACTIVE ENEMY FORCES")
+				overlay.body.text.contains("Incoming threats")
 				and not overlay.body.text.contains("AXIOM Command Nexus")
 			),
 			"Hidden mothership identity stays private"

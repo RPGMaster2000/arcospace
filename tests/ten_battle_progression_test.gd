@@ -223,9 +223,9 @@ func combat_checks() -> void:
 	var menu: PopupMenu = board.overdrive_button.get_popup()
 	check(board.overdrive_button.is_visible_in_tree() and not menu.is_item_disabled(0),
 		"Opening the player drawer exposes the available Overdrive")
-	check(board.hud._system.text.contains("Pressure") and board.hud._system.text.contains("Hostile ships")
+	check(not board.hud._system.get_parent().visible
 		and board.hud._beam.text.contains("25 damage next enemy turn"),
-		"Player drawer shows defense context and enemy drawer tracks the charged beam")
+		"Player drawer hides empty support and enemy drawer still tracks the charged beam")
 	menu.id_pressed.emit(menu.get_item_id(0))
 	check(board.player_materials == 5 and not board.hud.player_panel.open,
 		"Overdrive menu pays for the existing ability and closes the drawer")

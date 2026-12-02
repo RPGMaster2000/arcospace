@@ -58,7 +58,7 @@ func run() -> void:
 		check(header_rects() == rectangles and host.title.text == title, "PoI preserves title, Legend and resource bar positions")
 		check(not host.footer.is_visible_in_tree() and not host.confirmation.shade.visible, "No permanent confirmation footer")
 		check(host.scroll.get_v_scroll_bar().max_value <= host.scroll.get_v_scroll_bar().page + 1, "Ordinary PoI fits without scrolling")
-		check(not host.approach_buttons[1].details.get_parsed_text().to_lower().contains("next battle"), "Compact outcome text")
+		check(host.approach_buttons[1].details.get_parsed_text().to_lower().contains("next battle"), "Temporary changes show their duration")
 		check(host.approach_buttons[1].details.text.contains("[b]75%[/b]") and host.approach_buttons[1].details.text.contains("color=f49b97"), "Readable bold chance and colored penalty")
 		await screenshot("choices-%d" % resolution.x)
 		var salvage: int = host.state.salvage
@@ -71,13 +71,13 @@ func run() -> void:
 		await settle()
 		check(is_equal_approx(host.confirmation.shade.modulate.a, 1), "Fade completes")
 		check(root.get_visible_rect().grow(-23).encloses(host.confirmation.panel.get_global_rect()), "Floating confirmation stays within safe edges")
-		check(host.confirm_button.text == "Initiate" and host.confirmation.cancel_button.text == "Cancel", "Clear confirmation controls")
+		check(host.confirm_button.text == "Confirm Action" and host.confirmation.cancel_button.text == "Cancel", "Clear confirmation controls")
 		check(host.confirm_button.size.y >= 48 and host.confirmation.cancel_button.size.y >= 48, "Touch targets")
 		var tab = InputEventKey.new()
 		tab.keycode = KEY_TAB
 		tab.pressed = true
 		root.push_input(tab, true)
-		check(root.gui_get_focus_owner() == host.confirm_button, "Tab reaches Initiate")
+		check(root.gui_get_focus_owner() == host.confirm_button, "Tab reaches confirmation")
 		root.push_input(tab, true)
 		check(root.gui_get_focus_owner() == host.confirmation.cancel_button, "Tab stays within modal")
 		await screenshot("open-%d" % resolution.x)

@@ -89,6 +89,7 @@ func run() -> void:
 	await create_timer(1.0).timeout
 	check(not host.inspecting and host.phase == host.Phase.OVERVIEW, "Tapping outside dismisses inspection")
 	var hostile: int = 0 if map.markers[0].visible else 1
+	host.state.encounters[hostile].enemy_data = preload("res://ships/enemy/siege_monitor.tres")
 	at = map.markers[hostile].get_global_rect().get_center()
 	pos = map.ship.position
 	camera = map.camera.position
@@ -101,6 +102,22 @@ func run() -> void:
 	mouse(at, false)
 	await create_timer(0.7).timeout
 	check(host.state.defense.contact < 0 and not is_instance_valid(host.battle), "Hold release cannot start combat")
+	var abilities: Button = host.view.find_child("EnemyAbilities", true, false)
+	check(is_instance_valid(abilities) and abilities.is_visible_in_tree() and not abilities.disabled,
+		"Enemy abilities remain inspectable before committing to travel")
+	if is_instance_valid(abilities) and abilities.is_visible_in_tree():
+		var inspect_before: Dictionary = host.state.defense.snapshot()
+		var target := abilities.get_global_rect().get_center()
+		mouse(target, true)
+		await process_frame
+		mouse(target, false)
+		await process_frame
+		var overlay = abilities.get_parent()._overlay
+		check(overlay.shade.visible and overlay.body.text.contains("Enemy abilities") and host.inspecting,
+			"The read-only ability button opens the overlay without leaving inspection")
+		check(host.state.defense.snapshot() == inspect_before, "Reading abilities does not advance the defense")
+		overlay.dismiss()
+
 	host.queue_free()
 	await process_frame
 	print("Starfront v1.1 inspection: %d failures" % failures)

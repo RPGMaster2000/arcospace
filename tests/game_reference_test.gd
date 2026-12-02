@@ -11,13 +11,14 @@ func run() -> void:
 	var guide = preload("res://scripts/ui/game_reference.gd")
 	var chapters: Dictionary = guide.sections(ThemeDB.fallback_font)
 	var beginner: String = guide.text(ThemeDB.fallback_font)
-	check(beginner.find("1. Choose your ship") < beginner.find("2. Explore the star system"), "Beginner reference follows expedition order")
-	check(beginner.find("2. Explore the star system") < beginner.find("3. Take turns playing cards"), "Map comes before battle explanation")
-	check(beginner.find("3. Take turns playing cards") < beginner.find("7. Improve your ship and move on"), "Core loop finishes with rewards and travel")
-	check(beginner.contains("Synthesizer") and beginner.contains("Reactor") and beginner.contains("Quarters"), "Reference explains all three production systems")
-	check(beginner.contains("Shields") and beginner.contains("Hull") and beginner.contains("Salvage"), "Reference explains protection and persistent currency")
-	check(beginner.contains("[url=emp]") and beginner.contains("[url=preview]"), "Existing contextual help sections remain reachable")
-	check(chapters.has("modifiers") and chapters.has("icons"), "Battlefield help and icon legend retained")
+	check(beginner.find("[url=start]") < beginner.find("[url=map]"), "Beginner reference follows expedition order")
+	check(beginner.find("[url=map]") < beginner.find("[url=battle]"), "Map comes before combat")
+	check(beginner.find("[url=system]") < beginner.find("[url=rewards]"), "Core loop includes system objectives and deck progression")
+	check(["Synthesizer", "Reactor", "Quarters"].all(func(name): return chapters.resources[1].contains(name)), "Resource topic explains all three production systems")
+	check(chapters.defenses[1].contains("Shields") and chapters.defenses[1].contains("Hull")
+		and chapters.rewards[1].contains("Salvage"), "Topics explain protection and persistent currency")
+	for key in chapters:
+		check(beginner.contains("[url=%s]" % key), "Every topic remains reachable from the index")
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:
 		root.size = dimensions
 		var board = load("res://scenes/board_3d.tscn").instantiate()
@@ -38,9 +39,11 @@ func run() -> void:
 		for key in preload("res://scripts/ui/game_reference.gd").sections(ThemeDB.fallback_font):
 			reference.show_reference(key)
 			await create_timer(0.05).timeout
-			check(reference.body.text.contains("GAME REFERENCE") and reference.body.text.contains("Icon Legend"), "Every section retains complete reference and legend")
+			check(reference.body.text.contains(chapters[key][0]) and reference.body.text.contains("[url=index]"), "Contextual topic has its heading and a way back")
 		check(root.get_visible_rect().encloses(reference.panel.get_global_rect()), "Reference panel fits landscape viewport")
+		reference.show_reference("icons")
 		var scroll = reference.body.get_parent()
+		reference.show_text(reference.body.text + "\nTall content".repeat(40))
 		await create_timer(0.1).timeout
 		check(scroll.get_v_scroll_bar().max_value > scroll.get_v_scroll_bar().page, "Long reference scrolls")
 		scroll.scroll_vertical = 100

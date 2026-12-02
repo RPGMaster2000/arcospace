@@ -1,8 +1,10 @@
 extends Resource
+
 # RESPONSIBILITY: Own expedition state, generation, rewards and battle handoff.
 # DOES NOT: Create UI nodes, animate travel or resolve individual combat actions.
 # EXTEND: Deck owns card transactions; this facade coordinates encounters and persistence.
 class_name ExpeditionState
+const BuildProfile = preload("res://scripts/build_profile.gd")
 signal deck_changed
 signal progress_committed
 signal defense_advanced(events: Dictionary)
@@ -500,7 +502,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0, tes
 	decoys = 0
 	rules = configuration
 	developer_test = DeveloperLaunch.configuration(test_launch.get("mode", ""),
-		test_launch.get("stage", 0), test_launch.get("rank", -1), test_launch.get("formation", ""), test_launch.get("faction", ""), test_launch)
+		test_launch.get("stage", 0), test_launch.get("rank", -1), test_launch.get("formation", ""), test_launch.get("faction", ""), test_launch) if BuildProfile.developer_tools() else {}
 	game_mode = developer_test.get("mode", rules.game_mode)
 	warzone_campaign_enabled = rules.warzone_campaign_enabled
 	player_ship = clampi(ship_index, 0, Ships.PLAYERS.size() - 1)
@@ -1325,7 +1327,7 @@ func resolve_approach(index: int, approach_index: int, forced_roll: float = -1.0
 		return false
 	last_poi_success = 1 if success else 0
 	# The roll and seed are printed for reproducing balance reports.
-	if rules.log_rolls:
+	if rules.log_rolls and BuildProfile.developer_tools():
 		print(
 			(
 				"Expedition seed=%d system=%d encounter=%d approach=%d roll=%.4f success=%s"

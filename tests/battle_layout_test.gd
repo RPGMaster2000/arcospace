@@ -200,8 +200,8 @@ func run() -> void:
 		check(player_panel.open and not enemy_panel.open, "Resource tile opens the player drawer")
 		check(player_panel.drawer.visible and not player_panel.drawer.get_rect().intersects(emp_rect),
 			"The open drawer leaves the charge strip visible and accessible")
-		check(board.hud._boons.text == "No active boons", "Empty boons have an explicit state")
-		check(board.hud._system.text == "Standalone battle", "Standalone battle has no system pressure")
+		check(not board.hud._boons.get_parent().visible, "Empty boons do not occupy drawer space")
+		check(not board.hud._system.get_parent().visible, "Standalone battle hides the empty battle support section")
 		for kind in range(board.modifier.NAMES.size()):
 			board.modifier.configure(kind)
 			board.modifier.next_round = 7
@@ -212,7 +212,8 @@ func run() -> void:
 			var before: Dictionary = board._both_states()
 			board.refresh_display()
 			var text: String = board.hud._modifier.text
-			check(text.contains(board.modifier.description(kind)), "Player drawer has canonical modifier rules")
+			check(not board.hud._modifier.get_parent().visible if kind == 0 else text.contains(board.modifier.description(kind)),
+				"Drawer hides an empty environment and retains canonical rules for active modifiers")
 			check((kind == 0 and board.hud._enemy_modifier.text.is_empty()) or
 				(kind != 0 and board.hud._enemy_modifier.text == text), "Enemy drawer shows applicable shared effects")
 			if kind in [1, 2, 3, 6, 7]:
