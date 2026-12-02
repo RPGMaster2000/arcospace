@@ -1231,6 +1231,7 @@ func _display_snapshot() -> Dictionary:
 		"effects_busy": battle_effects.busy,
 		"shields_disabled": modifier.shields_disabled(),
 		"nebula_miss_rate": modifier.miss_rate if modifier.kind == 4 else 0,
+		"attack_advantage": battle_environment.get("mothership_advantage", ""),
 		"rewards_text": victory_description(),
 		"strategic_summary": strategic_summary,
 		"salvage_earned": result_salvage_gained,

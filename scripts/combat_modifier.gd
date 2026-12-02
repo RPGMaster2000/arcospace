@@ -223,6 +223,7 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 	if not can_play_in_context(card, actor, context):
 		return false
 	var modified: Resource = card.duplicate(true)
+	modified.set_meta("card_identity", card.identity_key())
 	if missed:
 		modified.effects = ({"self_damage":card.effects.self_damage} if card.effects.has("self_damage") else {})
 	elif storm_applies(card,context):

@@ -1,5 +1,5 @@
 extends RefCounted
-# Development-only schema checks. Never resolve, normalize, mutate, own cards or sample RNG.
+# Authoring and checkpoint schema checks. Does not resolve effects or sample RNG.
 # Consumer decisions and exact execution order: docs/card_effect_contract.md.
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Data = preload("res://scripts/cards/card_data.gd")
@@ -177,6 +177,9 @@ static func persistent_spec(spec: Dictionary, path: String, errors: Array[String
 	if kind in Persistent.CYCLES + Persistent.NEXT_ACTION:
 		allowed.append("uses")
 		bounded_int(spec.get("uses", 1), 1, Persistent.MAX_USES, path + ".uses", errors)
+	if kind in Persistent.NEXT_ACTION:
+		allowed.append("turns")
+		bounded_int(spec.get("turns", 1), 0, Persistent.MAX_FUTURE_TURNS, path + ".turns", errors)
 	fields(spec, allowed, required, path, errors)
 	var cap: int = 60 if kind == "penetration" else (1 if kind == "repair_block" else Persistent.MAX_MAGNITUDE)
 	bounded_int(spec.get("amount"), 1, cap, path + ".amount", errors)

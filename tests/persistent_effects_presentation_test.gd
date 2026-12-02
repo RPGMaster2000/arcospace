@@ -1,4 +1,5 @@
 extends SceneTree
+const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const Board = preload("res://scenes/board_3d.tscn")
 const Routing = preload("res://cards/144_capacitor_routing.tres")
 const Shot = preload("res://cards/12_laser_burst.tres")
@@ -46,6 +47,7 @@ func run() -> void:
 	root.add_child(board)
 	board.enemy_timer.stop()
 	await settle(board)
+	board.hand.card_pool.append(Scrambler)
 	board.hand.cards[0] = Routing
 	board.hand.cards[1] = Shot
 	board.hand.cards[2] = Scrambler
@@ -70,6 +72,19 @@ func run() -> void:
 		"Established tactics drawer shows the active effect with condition and allegiance")
 	await capture("persistent-effects-cost-1280")
 	board.hud.player_panel.set_open(false, true)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(Checkpoint.capture(board)))
+	check(Checkpoint.valid(saved), "Existing prototype checkpoint validates active effects")
+	var malformed := saved.duplicate(true)
+	malformed.ships.player.active_effects.discount.uses = 100
+	check(not Checkpoint.valid(malformed), "Checkpoint rejects unbounded charges")
+	var historical := saved.duplicate(true)
+	historical.ships.player.erase(Persistent.ACTIVE)
+	check(Checkpoint.valid(historical), "Old prototype checkpoint remains valid")
+	var saved_state: Dictionary = board.ship_snapshot("player")
+	board._player_state.active_effects.clear()
+	Checkpoint.restore(board, saved)
+	check(board.ship_snapshot("player") == saved_state, "Prototype checkpoint restores the exact active effect and charges")
+
 
 	board.player_energy = Scrambler.cost + Shot.cost
 	check(await board._act("player", 2, false), "Play the hostile restriction through the real action path")

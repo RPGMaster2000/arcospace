@@ -12,10 +12,11 @@ static func analyze(card: Resource, context: Dictionary) -> Dictionary:
 	var actor: Dictionary = context.player.duplicate(true)
 	var enemy: Dictionary = context.enemy.duplicate(true)
 	var cost := Persistent.cost(card, actor)
-	if actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE) or card.effects.has("retaliation"):
+	if actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE) or Persistent.includes(card.effects, "retaliation"):
 		var forecast := Forecast.predict(card, actor, enemy, {
 			"kind": 3 if context.get("shields_disabled", false) else (4 if context.get("nebula_miss_rate", 0) > 0 else 0),
-			"active": context.get("shields_disabled", false), "miss_rate": context.get("nebula_miss_rate", 0)})
+			"active": context.get("shields_disabled", false), "miss_rate": context.get("nebula_miss_rate", 0),
+			"attack_advantage": context.get("attack_advantage", "")})
 		if forecast.affordable:
 			for outcome in forecast.outcomes:
 				for stat in ATTRIBUTES:

@@ -66,6 +66,9 @@ func test_charges() -> void:
 	var forecast := Forecast.predict(multi, player, enemy)
 	var repeat := Forecast.predict(multi, player, enemy)
 	check(forecast == repeat and enemy.hull == 30 and Persistent.get_effect(player, "attack_bonus").uses == 2, "Forecast copies state and consumes no real charges")
+	var advantage := Forecast.predict(multi, player, enemy, {"attack_advantage":"penetration"})
+	check(advantage.outcomes[0].damage.target == 15 and advantage.outcomes[0].target.shields == 10,
+		"Forecast respects full penetration from an entry advantage")
 	var resolved = Execution.resolve(multi, false, player, enemy)
 	check(resolved.extra_action and resolved.hull_damage.target == 6 and enemy.shields == 1, "First hit gets +4 and +25 percentage points; nested hits remain ordinary")
 	check(enemy == forecast.outcomes[0].target and player == forecast.outcomes[0].actor, "Forecast and live action resolve the same state")
@@ -78,6 +81,13 @@ func test_charges() -> void:
 	Execution.resolve(flank, false, player, enemy)
 	Execution.resolve(card({"damage":1,"pierce":1.0}), false, player, enemy)
 	check(not Persistent.get_effect(player, "penetration").is_empty(), "Full penetration does not waste the temporary modifier")
+
+	Execution.resolve(grant("attack_bonus", 4, {"turns":2}), false, player, enemy)
+	Execution.end_turn(ships, clock, "player", 2)
+	Execution.end_turn(ships, clock, "player", 2)
+	check(Persistent.get_effect(player, "attack_bonus").turn_ends == 1, "Authored setup can last two additional own turns")
+	Execution.end_turn(ships, clock, "player", 2)
+	check(Persistent.get_effect(player, "attack_bonus").is_empty(), "Longer setup still expires on its precise own-turn boundary")
 
 
 func test_discounts() -> void:
@@ -140,7 +150,9 @@ func test_defense() -> void:
 	Execution.resolve(card({"hull":5}), false, enemy, player)
 	check(enemy.hull == 26, "Next Hull repair is available again")
 	Execution.resolve(grant("repair_block", 1), false, player, enemy)
+	enemy.combat_history = Persistent.history()
 	Execution.resolve(card({}), true, enemy, player)
+	check(enemy.combat_history.last_discard, "Bounded history records the last action separately from incoming damage")
 	Execution.end_turn(ships, clock, "enemy", 2)
 	check(Persistent.get_effect(enemy, "repair_block").is_empty(), "Discard finishes the affected turn even with an unused debuff")
 
@@ -193,6 +205,11 @@ func test_copies_weather_ai_and_saves() -> void:
 	var storm := Forecast.predict(prep, player, enemy, modifier.forecast_context())
 	check(Persistent.get_effect(storm.outcomes[0].actor, "scheduled_damage").uses == 3
 		and Persistent.get_effect(storm.outcomes[0].actor, "scheduled_damage").amount == 3, "Storm does not amplify persistent fields")
+	var deployed := preload("res://cards/142_automated_turret.tres")
+	modifier.play(deployed, player, enemy, 0)
+	check(Persistent.get_effect(player, "scheduled_damage").source == deployed.identity_key(),
+		"Environmental play preserves the authored source identity")
+	Persistent.remove_effect(player, "scheduled_damage")
 	modifier.kind = 4
 	modifier.miss_rate = 100
 	var debuff := grant("repair_block", 1)
@@ -217,6 +234,13 @@ func test_copies_weather_ai_and_saves() -> void:
 	Execution.resolve(lock,false,player,enemy)
 	check(ai.choose(choices,player,enemy).slot == 1, "AI avoids refreshing a sufficient effect")
 	check(player.active_effects.attack_bonus.uses == 1, "AI cannot consume a live charge")
+	var protected_ship: Dictionary = Ship.new().snapshot()
+	var defense := grant("production_guard", 3)
+	check(ai.choose([defense, filler], protected_ship, enemy).slot == 0, "AI values an inexpensive guard if it does not forego a stronger action")
+	defense.cost = 4
+	check(ai.choose([defense, filler], protected_ship, enemy).slot == 1, "AI avoids paying for production protection when healthy")
+	protected_ship.reactor = 0
+	check(ai.choose([defense, filler], protected_ship, enemy).slot == 0, "AI prioritizes protection near Systems Failure")
 	ai.free()
 	for index in range(6):
 		var state := State.new()

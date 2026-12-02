@@ -38,7 +38,7 @@ Allocation categories intact.
 | Ship | Removed from starter pool | Card and cost | Base → Upgrade I → Upgrade II |
 |---|---|---|---|
 | Endeavour | Missile Team | Emergency Orders · 4 Crew | Next Offense card costs 3 → 4 → 5 less. Play Again. |
-| Endeavour | Overloaded Warhead | Contingency Screen · 5 Materials | Gain 3 Shields. Prevent up to 4 → 5 → 6 Hull damage from the first Hull hit next enemy turn. |
+| Endeavour | Structural Reinforcement | Contingency Screen · 5 Materials | Gain 3 Shields. Prevent up to 4 → 5 → 6 Hull damage from the first Hull hit next enemy turn. |
 | Thunderbolt | Missile Team | Target Lock · 4 Crew | Next damaging card gains 4 → 5 → 6 damage. Play Again. |
 | Thunderbolt | Shield Exchange | Flanking Orders · 4 Energy | Next eligible damaging card gains 25 → 35 → 45 percentage points of Shield penetration. Play Again. |
 | Thunderbolt | Cargo Raid | Incendiary Breach · 7 Energy | Deal 4 → 5 → 6 damage with 50% Shield penetration. Block the first enemy Hull repair next turn. |
@@ -74,7 +74,7 @@ different favorable situations.
 
 AI compares the marginal value of new effects over the public active ledgers.
 It checks its own remaining hand and near-term production for qualifiers.
-Cooldowns, remaining activations, existing protections, prior damage and
+Durations, remaining activations, existing protections, prior damage and
 offline systems influence the ordinary tactical score. An enemy restriction
 can be valued using public information about the enemy, such as missing Hull
 or currently installed Reactor. Existing modifier forecasts still determine
@@ -85,3 +85,84 @@ choices. [Effect timing and authoring contract](../card_effect_contract.md#phase
 
 - [Callisto's Energy discount and active-effect drawer at 1280 × 720](../images/persistent-effects/persistent-effects-cost-1280.webp)
 - [Field Scrambler debuff in compact landscape at 686 × 384](../images/persistent-effects/persistent-effects-debuff-compact.webp)
+
+### Paired balance audit
+
+Godot 4.7.2 ran 2,160 battles, 180 per ship per deck version. Phase 1 and
+Phase 2A used the same seed, ship-specific heuristic policy, and set of
+opponents in each pair. The opponents were Marauder, Marauder Vanguard and
+Sentinel Dreadnought. The six combat settings were neutral, Ion Storm, Solar
+Flare, Nebula, Metal Storm and Psionic Storm. The audit exercised starting
+decks with ordinary draw rules and a 100-round limit. It scored Hull and
+Systems Failure outcomes. EMP escape, acquired cards, progression and human
+play are outside this sample. Its win rates describe these AI policies and
+opponents.
+
+```sh
+godot --headless --path . --script res://tests/persistent_balance_audit.gd -- /tmp/phase-2a.jsonl 10
+```
+
+All pairs below show Phase 1 → Phase 2A. Spending includes discounts.
+Installed production is the sum of Synthesizer, Reactor and Quarters at
+battle end. Temporary income is resolved separately.
+
+| Ship | Win rate | Mean rounds | Plays / discards per match | Spent per match | Final installed production |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Endeavour | 54.4% → 51.7% | 26.6 → 25.5 | 30.5 / 1.05 → 30.7 / 0.77 | 185.6 → 180.1 | 6.9 → 6.4 |
+| Thunderbolt | 35.6% → 35.6% | 14.9 → 15.1 | 16.5 / 0.21 → 18.5 / 0.32 | 105.3 → 114.0 | 7.9 → 8.2 |
+| Titania | 39.4% → 41.7% | 31.4 → 35.4 | 33.9 / 0.07 → 38.0 / 0.50 | 217.1 → 235.6 | 10.1 → 9.7 |
+| Ganymede | 41.1% → 39.4% | 23.3 → 22.6 | 27.5 / 0.21 → 25.8 / 0.12 | 162.2 → 150.6 | 8.1 → 7.7 |
+| Callisto | 28.3% → 23.3% | 33.9 → 29.3 | 38.0 / 0.68 → 34.8 / 0.51 | 223.7 → 200.9 | 9.6 → 9.7 |
+| Orion | 39.4% → 37.2% | 17.3 → 16.5 | 18.9 / 0.34 → 18.3 / 0.31 | 121.4 → 116.0 | 7.3 → 7.2 |
+
+Hull wins moved from 395 to 380 and Systems Failure wins from 34 to 32.
+Hull losses moved from 560 to 582, Systems Failure losses from 36 to 38,
+and round-limit cases from 55 to 48. Reserve accumulation can fund later
+plays under the existing Hull and Systems Failure victory rules. Win rates
+by rank were 85.6% → 80.0% against the regular enemy, 25.6% → 28.1%
+against the elite, and 8.1% → 6.4% against the boss. Neutral battles were
+40.0% → 39.4%, with gains in Ion Storm and Nebula and the largest
+declines in Metal and Psionic storms.
+
+| Ship | Status applications | Replaced / declined | Expired wholly unused | Unused at battle end | Longest action chain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Endeavour | 438 | 1 / 0 | 228 | 3 | 5 → 6 |
+| Thunderbolt | 453 | 7 / 0 | 215 | 22 | 4 → 5 |
+| Titania | 222 | 0 / 0 | 217 | 1 | 4 → 4 |
+| Ganymede | 325 | 0 / 0 | 0 | 5 | 5 → 4 |
+| Callisto | 535 | 24 / 0 | 189 | 9 | 4 → 7 |
+| Orion | 266 | 0 / 0 | 120 | 2 | 4 → 5 |
+
+Each of the 13 new cards was played at least 107 times. Automated Turret
+was played 172 times and resolved 1,474 points of damage across Hull and
+Shields. Mass Production was played 153 times. Titania's policy played
+Revenge Shot 306 times and Armored Systems 222 times. Callisto played
+Field Recalibration 269 times and Capacitor Routing 266 times. It had the
+largest win-rate drop, while the other common indicators point to shorter
+battles and lower total spending. Test Callisto's timing and Energy budget
+with human players before adjusting the ship. The longest chain was seven
+consecutive plays, including its finishing action. Every match stayed within
+the 100-action safety bound.
+
+Two targeted adjustments came from the initial runs. Endeavour originally
+lost Overloaded Warhead as well as Missile Team. Replacing Structural
+Reinforcement with Contingency Screen kept a finishing attack in the pool.
+With the same 180 scenario and seed pairs, the first Phase 2A build won 42.8% with 20
+round-limit cases. The revised pool won 51.7% with eight. Titania's first
+policy spent 242 actions on Armored Systems and 232 protections expired
+unused. Reducing the AI's guard value when all installations are online
+cut these plays to 222 and expirations to 217. Against these opponents,
+production protection remains a niche play. Focused combat cases verify its
+value against actual sabotage and show that subsequent hits and repairs can
+resolve after a charge is spent.
+
+### Phase 2B follow-up
+
+Use the secondary tags to target utility without changing Power Allocation.
+Compare Callisto against additional shield-heavy and shield-disabling
+opponents and Titania against production-focused enemies. Track failed
+qualifying actions by source when comparing marginal buff values, then use
+human playtests to judge whether players can plan around an expiring effect.
+Add more varied disruption within the existing action and turn boundaries.
+Those boundaries leave room for future before-action and after-action
+reactions once trap visibility and occupied hand slots are designed.

@@ -321,7 +321,8 @@ Ion contexts remain accepted. See [storm implementation and tests](storm_family.
 a selected conditional branch. Define `kind` and `amount`, and supply `stat`
 for production or resource schedules. A discount may restrict either `family`
 or the primary Power Allocation `category`. Authored charge and cycle limits
-are 1–4. Ordinary magnitudes are 1–12, penetration is 1–60 percentage points,
+are 1–4. Future-action effects accept 0–3 additional own turns through
+`turns` (default 1). Ordinary magnitudes are 1–12, penetration is 1–60 percentage points,
 and a Hull repair block is one restoration. `retaliation` is a separate
 immediate damage addition with a positive cap of 1–12.
 
@@ -331,8 +332,10 @@ active ledger and bounded history. A record stores its mechanical slot, source
 card ID and label, whether the source is the holder or its opponent, magnitude,
 remaining charges or turn ends, qualifiers and whether it has fired. The ship
 whose ledger contains the record is the affected ship. Construction of a new
-battle and completion of an existing battle clear both ledgers. Expedition
-saves still restart unfinished battles from the existing checkpoint.
+battle and completion of an existing battle clear both ledgers. Standard expedition
+saves still restart unfinished battles from the existing entry checkpoint.
+The prototype action path retains its existing settled-turn checkpoint and
+validates the bounded effect and history records it already snapshots.
 
 ### Action and turn order
 

@@ -45,7 +45,7 @@ static func predict(card: Resource, actor: Dictionary, target: Dictionary, conte
 		var a: Dictionary = actor.duplicate(true)
 		var b: Dictionary = target.duplicate(true)
 		var report: Dictionary = {}
-		Modifier.resolve_effects(card,a,b,context,null,report,draws,request.miss)
+		Modifier.resolve_effects(card, a, b, context, null, report, draws, request.miss, context.get("attack_advantage", ""))
 		result.replays += 1
 		if draws.fork_size > 1 and result.replays + queue.size() + draws.fork_size <= MAX_REPLAYS:
 			for choice in range(draws.fork_size):

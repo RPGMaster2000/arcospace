@@ -13,6 +13,7 @@ const NEXT_ACTION = ["attack_bonus", "penetration", "shield_bonus", "discount"]
 const OPPONENT_TURN = ["hull_guard", "production_guard"]
 const CYCLES = ["production_boost", "production_jam", "scheduled_damage", "scheduled_gain", "scheduled_shields"]
 const MAX_USES := 4
+const MAX_FUTURE_TURNS := 3
 const MAX_MAGNITUDE := 12
 
 
@@ -29,7 +30,7 @@ static func apply(spec: Dictionary, card: Resource, actor: Dictionary, target: D
 	effect.name = card.card_name
 	effect.source_is_holder = not hostile
 	effect.uses = int(spec.get("uses", 1))
-	effect.turn_ends = 0 if kind in CYCLES else (2 if kind in NEXT_ACTION else 1)
+	effect.turn_ends = 0 if kind in CYCLES else (int(spec.get("turns", 1)) + 1 if kind in NEXT_ACTION else 1)
 	effect.used = false
 	var active: Dictionary = holder.get(ACTIVE, {})
 	var current: Dictionary = active.get(effect_id, {})
@@ -37,7 +38,7 @@ static func apply(spec: Dictionary, card: Resource, actor: Dictionary, target: D
 	if not current.is_empty():
 		if effect.amount < current.amount: return "declined"
 		if effect.amount == current.amount:
-			if effect.uses < current.uses: return "declined"
+			if effect.uses < current.uses or effect.turn_ends < current.turn_ends: return "declined"
 			if _qualification(effect) != _qualification(current) and effect.uses == current.uses: return "declined"
 			effect.used = current.used
 	active[effect_id] = effect
@@ -105,7 +106,14 @@ static func income_delta(ship: Dictionary, stat: String) -> int:
 
 
 static func uses_history(cards: Array) -> bool:
-	return cards.any(func(card): return card != null and card.effects.has("retaliation"))
+	return cards.any(func(card): return card != null and includes(card.effects, "retaliation"))
+
+
+static func includes(effects: Dictionary, key: String) -> bool:
+	if effects.has(key): return true
+	var conditional: Dictionary = effects.get("conditional", {})
+	return not conditional.is_empty() and (includes(conditional.get("then", {}), key)
+		or includes(conditional.get("else", {}), key))
 
 
 static func history() -> Dictionary:
@@ -133,8 +141,8 @@ static func describe(spec: Dictionary) -> String:
 	var next: String = "Next %d" % uses if uses > 1 else "Next"
 	match spec.get("kind", ""):
 		"attack_bonus": return "%s damaging %s: +%d damage" % [next, "cards" if uses > 1 else "card", amount]
-		"penetration": return "Next damaging card: +%d%% Shield penetration" % amount
-		"shield_bonus": return "Next Shield restoration: +%d Shields" % amount
+		"penetration": return "%s eligible damaging %s: +%d%% Shield penetration" % [next, "cards" if uses > 1 else "card", amount]
+		"shield_bonus": return "%s Shield %s: +%d Shields each" % [next, "restorations" if uses > 1 else "restoration", amount] if uses > 1 else "Next Shield restoration: +%d Shields" % amount
 		"discount":
 			var qualifier := str(spec.get("family", spec.get("category", ""))).capitalize()
 			if not qualifier.is_empty(): qualifier += " "
@@ -154,7 +162,12 @@ static func describe(spec: Dictionary) -> String:
 
 static func describe_card(spec: Dictionary) -> String:
 	var line := describe(spec)
-	if spec.get("kind", "") in NEXT_ACTION: line += " (through next own turn)"
+	if spec.get("kind", "") in NEXT_ACTION:
+		var turns: int = spec.get("turns", 1)
+		match turns:
+			0: line += " (through this turn)"
+			1: line += " (through next own turn)"
+			_: line += " (through your next %d turns)" % turns
 	return line
 
 
@@ -172,6 +185,10 @@ static func readout(ship: Dictionary, side: String, current_actor: String) -> Pa
 		elif effect.kind == "shield_suppression":
 			details = "First Shield restoration reduced by up to %d · %s" % [effect.amount, expiry]
 		elif effect.kind in NEXT_ACTION:
+			var turns_left: int = effect.turn_ends
+			if side == current_actor: turns_left -= 1
+			if turns_left > 1:
+				expiry = "Through your next %d turns" % turns_left if player else "Through the enemy’s next %d turns" % turns_left
 			details += " · " + expiry
 		elif effect.kind in OPPONENT_TURN:
 			var end := "Ends this turn" if side != current_actor else (

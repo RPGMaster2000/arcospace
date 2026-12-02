@@ -176,7 +176,7 @@ const STARTER_LEGACY = {
 # and enemy draw pools remain unchanged. Preserve exact prior slot identities.
 const PERSISTENT_STARTER_LEGACY = {
 	"res://cards/134_emergency_orders.tres": preload("res://cards/16_missile_team.tres"),
-	"res://cards/135_contingency_screen.tres": preload("res://cards/42_overloaded_warhead.tres"),
+	"res://cards/135_contingency_screen.tres": preload("res://cards/05_structural_reinforcement.tres"),
 	"res://cards/136_target_lock.tres": preload("res://cards/16_missile_team.tres"),
 	"res://cards/137_flanking_orders.tres": preload("res://cards/26_shield_exchange.tres"),
 	"res://cards/138_incendiary_breach.tres": preload("res://cards/23_cargo_raid.tres"),

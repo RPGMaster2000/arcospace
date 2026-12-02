@@ -1,6 +1,8 @@
 extends RefCounted
 ## Optional battle marker for settled player turns after a prototype action.
 ## The expedition entry checkpoint still owns bonuses, rewards and environment.
+const Contract = preload("res://scripts/cards/card_effect_contract.gd")
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
 const Cards = preload("res://scripts/cards/card_library.gd")
 const SPECIAL = preload("res://cards/enemy/iron_counterbattery.tres")
@@ -9,6 +11,8 @@ const COUNTERS = ["turn_number", "last_turret_round", "player_hull_damage_taken"
 const DRIVE = ["charge", "disabled_turns"]
 const WEATHER = ["next_round", "ends_round", "miss_rate", "ion_factor"]
 const SIDES = ["player", "enemy"]
+const EFFECT_FIELDS = ["id", "kind", "source", "name", "source_is_holder", "amount", "uses",
+	"turn_ends", "turns", "used", "stat", "family", "category"]
 
 
 static func _values(source: Object, keys: Array) -> Dictionary:
@@ -54,7 +58,7 @@ static func restore(board: Node, data: Dictionary) -> void:
 	board.ftl.rng.state = int(data.rng[2])
 	board.progression_actions.rng.state = int(data.rng[3])
 	for side in SIDES:
-		board.apply_ship_snapshot(side, data.ships[side])
+		board.apply_ship_snapshot(side, _normalized_ship(data.ships[side]))
 		board.systems_failure.remaining[side] = int(data.failure[side])
 		board.systems_failure.skip_activation_end[side] = data.failure_skip[side]
 		var hand: Node = board.hand if side == "player" else board.enemy_hand
@@ -84,6 +88,64 @@ static func _seed(value: Variant) -> bool:
 	return value is String and value.is_valid_int()
 
 
+# JSON stores all numbers as floats. Restore the exact integral combat record.
+static func _normalized_ship(saved: Dictionary) -> Dictionary:
+	var ship := saved.duplicate(true)
+	for effect in ship.get(Persistent.ACTIVE, {}).values():
+		for key in ["amount", "uses", "turn_ends", "turns"]:
+			if effect.has(key): effect[key] = int(effect[key])
+	if ship.has(Persistent.HISTORY):
+		for period in ["incoming", "previous_incoming"]:
+			var hits: Dictionary = ship[Persistent.HISTORY][period]
+			for key in hits: hits[key] = int(hits[key])
+	return ship
+
+
+static func _valid_effects(ship: Dictionary, identities: Dictionary) -> bool:
+	var ledger: Variant = ship.get(Persistent.ACTIVE, {})
+	if not ledger is Dictionary or ledger.size() > Persistent.KINDS.size() + 4: return false
+	for id in ledger:
+		var effect: Variant = ledger[id]
+		if not effect is Dictionary or not id is String: return false
+		if effect.keys().any(func(key): return key not in EFFECT_FIELDS): return false
+		if effect.get("id") != id or not identities.has(effect.get("source")): return false
+		if not effect.get("name") is String or effect.name.is_empty() or effect.name.length() > 100: return false
+		if not effect.get("used") is bool or not effect.get("source_is_holder") is bool: return false
+		if not _number(effect.get("uses"), 1, Persistent.MAX_USES) or not _number(effect.get("turn_ends"), 0, Persistent.MAX_FUTURE_TURNS + 1): return false
+		if not _number(effect.get("amount"), 1, 60): return false
+		var kind: Variant = effect.get("kind")
+		if kind not in Persistent.KINDS: return false
+		var system_slot: bool = kind in ["production_boost", "production_jam"]
+		var expected: String = kind + (":" + str(effect.get("stat", "")) if system_slot else "")
+		if id != expected: return false
+		var hostile: bool = kind in ["repair_block", "shield_suppression", "production_jam"]
+		if effect.source_is_holder == hostile: return false
+		var spec := {"kind":kind,"amount":int(effect.amount)}
+		for field in ["stat", "family", "category"]:
+			if effect.has(field): spec[field] = effect[field]
+		if kind in Persistent.CYCLES or kind in Persistent.NEXT_ACTION:
+			spec.uses = int(effect.uses)
+		elif effect.uses != 1:
+			return false
+		if effect.has("turns"):
+			if not _number(effect.turns, 0, Persistent.MAX_FUTURE_TURNS): return false
+			spec.turns = int(effect.turns)
+		var max_ends: int = 0 if kind in Persistent.CYCLES else (
+			int(spec.get("turns", 1)) + 1 if kind in Persistent.NEXT_ACTION else 1)
+		if effect.turn_ends > max_ends or (max_ends > 0 and effect.turn_ends == 0): return false
+		if not Contract.effects({"persistent": spec}).is_empty(): return false
+	var history: Variant = ship.get(Persistent.HISTORY, {})
+	if not history is Dictionary: return false
+	if history.is_empty(): return true
+	if history.size() != 3 or not history.get("last_discard") is bool: return false
+	for key in ["incoming", "previous_incoming"]:
+		var hits: Variant = history.get(key)
+		if not hits is Dictionary: return false
+		for stat in hits:
+			if stat not in ["raw", "shields", "hull", "prevented"] or not _number(hits[stat], 0): return false
+	return true
+
+
 static func valid(data: Variant) -> bool:
 	if not data is Dictionary or not _numbers(data.get("counters"), COUNTERS): return false
 	if data.counters.turn_number < 1 or data.counters.beam > 3: return false
@@ -97,7 +159,7 @@ static func valid(data: Variant) -> bool:
 	var identities := {}
 	for card in Cards.CARDS + [SPECIAL]: identities[card.identity_key()] = true
 	for side in SIDES:
-		if not _numbers(data.ships.get(side), STATS): return false
+		if not _numbers(data.ships.get(side), STATS) or not _valid_effects(data.ships[side], identities): return false
 		if data.ships[side].hull <= 0 or data.ships[side].hull_capacity < 1: return false
 		if not _number(data.failure.get(side), -1) or not data.failure_skip.get(side) is bool: return false
 		var hand: Variant = data.hands.get(side)

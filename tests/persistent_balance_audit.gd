@@ -11,13 +11,14 @@ const WEIGHTS = [
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.is_empty() or args.size() > 2:
-		push_error("Provide output JSONL path and optional seed count")
+	if args.is_empty() or args.size() > 3:
+		push_error("Provide output JSONL path, optional seed count and optional ship index")
 		quit(2)
 		return
 	var count := int(args[1]) if args.size() > 1 else 12
+	var selected := int(args[2]) if args.size() > 2 else -1
 	var file := FileAccess.open(args[0], FileAccess.WRITE)
-	if file == null or count < 1:
+	if file == null or count < 1 or selected < -1 or selected >= Ships.PLAYERS.size():
 		quit(2)
 		return
 	var enemies: Array = []
@@ -31,6 +32,7 @@ func run() -> void:
 	var match_count := 0
 	var effect_ids := Cards.PERSISTENT_STARTER_CARDS.map(func(card): return card.identity_key())
 	for index in Ships.PLAYERS.size():
+		if selected >= 0 and index != selected: continue
 		var ship: Resource = Ships.PLAYERS[index]
 		var legacy: Resource = ship.duplicate()
 		var old_pool: Array[Resource] = []

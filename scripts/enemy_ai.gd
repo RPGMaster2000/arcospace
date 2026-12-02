@@ -34,7 +34,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 		return {}
 	if affordable.is_empty():
 		return {"slot": FailureTactics.discard(held, cards, actor, enemy, _pick), "discard": true}
-	# Only the two early gates consume modifier forecasts. Scoring/recovery/discards stay unchanged.
+	# Modifier forecasts inform the early survival and victory gates.
 	var forecasts: Dictionary = {}
 	var kind: int = context.get("kind",0)
 	for slot in affordable:
@@ -77,7 +77,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 	var production_pressure: bool = not Rules.offline_systems(enemy).is_empty()
 	var persistent_choices: bool = actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE)
 	for slot in affordable:
-		persistent_choices = persistent_choices or cards[slot].effects.has("persistent") or cards[slot].effects.has("retaliation")
+		persistent_choices = persistent_choices or Persistent.includes(cards[slot].effects, "persistent") or Persistent.includes(cards[slot].effects, "retaliation")
 		var categories: Array[String] = (
 			preload("res://scripts/cards/card_preferences.gd").categories(cards[slot])
 		)
@@ -135,7 +135,7 @@ func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: D
 			Effects.play(card, next_actor, next_enemy, null, true, {}, target_index, null, "",
 				context.get("kind", 0) == 3 and context.get("active", false))
 			var future := 0.0
-			if card.effects.has("persistent"):
+			if Persistent.includes(card.effects, "persistent"):
 				var next_effects := _additional_effect_value(actor, next_actor, next_enemy, cards, slot)
 				var inflicted := _additional_effect_value(enemy, next_enemy, next_actor, [], -1)
 				if context.get("kind", 0) == 4 and Modifier.is_combat(card.effects):
@@ -187,7 +187,9 @@ func _effect_value(effect: Dictionary, holder: Dictionary, opponent: Dictionary,
 		return magnitude * weight * availability * mini(uses, maxi(1, qualifying)) * (0.75 + 0.125 * int(effect.turn_ends))
 	match kind:
 		"hull_guard": return amount * (0.8 if holder.shields < 5 else 0.35)
-		"production_guard": return amount * (1.3 if Rules.offline_systems(holder).size() == 1 else 0.75)
+		"production_guard":
+			# Public vulnerability justifies a guard without assuming hidden sabotage.
+			return amount * (1.3 if Rules.offline_systems(holder).size() == 1 else 0.18)
 		"repair_block": return minf(6.0, maxi(0, holder.hull_capacity - holder.hull) * 0.30)
 		"shield_suppression": return amount * (0.60 if holder.shields < 5 else 0.30)
 		"production_jam": return minf(holder[effect.stat], amount) * uses * 0.7
