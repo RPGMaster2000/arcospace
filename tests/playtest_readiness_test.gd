@@ -91,10 +91,32 @@ func verify_playtest_profile() -> void:
 	var settings: CanvasLayer = title.settings_button.menu
 	settings.present()
 	check(not settings.main_menu_button.visible, "Playtest title has no developer launch or disabled menu button")
-	check(settings.extra_settings.get_children().all(func(control): return not control is CheckButton or not control.text.to_lower().contains("experimental")), "Settings hide experimental controls")
-	check(settings.build_label.text == "Build " + Build.version(), "Visible build ID matches the release identifier")
+	check(settings.extra_settings.get_children().all(func(control): return not control is CheckButton or not control.visible or not control.text.to_lower().contains("experimental")), "Settings hide experimental controls")
+	check(settings.build_label.text == "Build " + Build.identification(), "Visible build ID matches the release identifier")
 	title._open_developer_testing()
 	check(not is_instance_valid(title.developer_menu), "Direct launch opener is also gated")
+	settings._developer_button.pressed.emit()
+	check(settings._pin.is_visible_in_tree() and settings._pin.entry.secret and settings._pin.entry.max_length == 4,
+		"Developer access offers masked four-digit entry")
+	settings._pin.entry.text = "1234" if Build.DEVELOPER_PIN != "1234" else "5432"
+	settings._pin.submit()
+	check(not Build.developer_tools() and settings._pin.feedback.text.contains("Incorrect"), "A wrong PIN is retryable")
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	await process_frame
+	check(settings.shade.visible and not settings._pin.visible, "Android Back closes only the PIN entry")
+	settings._developer_button.pressed.emit()
+	settings._pin.entry.text = Build.DEVELOPER_PIN
+	settings._pin.submit()
+	check(Build.developer_tools() and settings.main_menu_button.is_visible_in_tree(),
+		"Correct PIN, including any leading zero, reveals developer controls")
+	check(not Build.overdrive_enabled(), "Unlock does not enable Overdrive")
+	settings._overdrive_toggle.set_pressed(true)
+	check(Build.overdrive_enabled(), "Overdrive is a separate opt-in")
+	settings._developer_button.pressed.emit()
+	check(not Build.developer_tools() and not Build.overdrive_enabled() and not settings.main_menu_button.visible,
+		"Relock immediately removes developer controls and resets Overdrive")
+
 	settings.dismiss()
 	title.free()
 
@@ -106,5 +128,5 @@ func verify_playtest_profile() -> void:
 	var battle_menu = preload("res://scripts/ui/battle_menu.gd").new()
 	battle_menu.developer_one_hit_kill_available = true
 	root.add_child(battle_menu)
-	check(battle_menu.panel.find_child("DeveloperOneHitKill", true, false) == null, "Playtest battle never exposes One-Hit Kill")
+	check(not battle_menu.panel.find_child("DeveloperOneHitKill", true, false).visible, "Playtest battle never exposes One-Hit Kill")
 	battle_menu.free()

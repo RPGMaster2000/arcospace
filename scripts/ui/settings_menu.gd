@@ -9,6 +9,7 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 # DOES NOT: Reset an expedition; the owning screen handles main_menu_requested.
 signal cinematics_changed(enabled: bool)
 signal main_menu_requested
+signal developer_settings_changed
 const SunLensEffects = preload("res://scripts/presentation/star_system/sun_lens_effects.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
@@ -31,6 +32,16 @@ var quit_button: Button
 # Future settings belong here; the body already scrolls on compact displays.
 var extra_settings: VBoxContainer
 var build_label: Label
+var _settings_scroll: ScrollContainer
+var _developer_button: Button
+var _lens_toggle: CheckButton
+var _overdrive_toggle: CheckButton
+var _pin: VBoxContainer
+var _actions: HBoxContainer
+var _header: HBoxContainer
+var _feedback: Button
+var _launch_test: Callable
+var _feedback_details: Callable
 var _margin: MarginContainer
 var _column: VBoxContainer
 var _settings_rows: GridContainer
@@ -59,27 +70,27 @@ func _ready() -> void:
 	_column = VBoxContainer.new()
 	_column.add_theme_constant_override("separation", 14)
 	_margin.add_child(_column)
-	var header := HBoxContainer.new()
-	_column.add_child(header)
+	_header = HBoxContainer.new()
+	_column.add_child(_header)
 	var title := Label.new()
 	title.text = "Settings"
 	title.add_theme_font_size_override("font_size", 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
+	_header.add_child(title)
 	close_button = _button("Close")
 	close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	header.add_child(close_button)
+	_header.add_child(close_button)
 	close_button.pressed.connect(_request_dismiss)
-	var scroll := ScrollContainer.new()
-	scroll.follow_focus = true
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_column.add_child(scroll)
+	_settings_scroll = ScrollContainer.new()
+	_settings_scroll.follow_focus = true
+	_settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_column.add_child(_settings_scroll)
 	_settings_rows = GridContainer.new()
 	_settings_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_settings_rows.add_theme_constant_override("h_separation", Holo.DEFAULT.section_gap)
 	_settings_rows.add_theme_constant_override("v_separation", Holo.DEFAULT.section_gap)
-	scroll.add_child(_settings_rows)
+	_settings_scroll.add_child(_settings_rows)
 	_audio_controls = VBoxContainer.new()
 	_audio_controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_audio_controls.add_theme_constant_override("separation", Holo.DEFAULT.related_gap)
@@ -160,41 +171,62 @@ func _ready() -> void:
 	ui_motion.item_selected.connect(func(profile: int):
 		if Preferences.set_ui_motion(profile) != OK: ui_motion.select(Preferences.ui_motion()))
 	extra_settings.add_child(ui_motion)
-	var lens_toggle := CheckButton.new()
-	lens_toggle.text = "Experimental lens effects"
-	lens_toggle.custom_minimum_size.y = 52
-	lens_toggle.add_theme_font_size_override("font_size", 22)
-	lens_toggle.disabled = not SunLensEffects.supported()
-	lens_toggle.set_pressed_no_signal(SunLensEffects.requested and not lens_toggle.disabled)
-	lens_toggle.tooltip_text = "Session only; disable to compare performance." if not lens_toggle.disabled else "Unavailable with this renderer; the sun remains visible."
-	lens_toggle.toggled.connect(func(value: bool): SunLensEffects.requested = value)
-	if BuildProfile.developer_tools():
-		extra_settings.add_child(lens_toggle)
-	else:
-		lens_toggle.free()
+	_lens_toggle = CheckButton.new()
+	_lens_toggle.text = "Experimental lens effects"
+	_lens_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	_lens_toggle.add_theme_font_size_override("font_size", 22)
+	_lens_toggle.disabled = not SunLensEffects.supported()
+	_lens_toggle.toggled.connect(func(value: bool): SunLensEffects.requested = value)
+	extra_settings.add_child(_lens_toggle)
+	_overdrive_toggle = CheckButton.new()
+	_overdrive_toggle.text = "Resource Overdrive"
+	_overdrive_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	_overdrive_toggle.toggled.connect(func(value: bool):
+		BuildProfile.set_overdrive(value)
+		developer_settings_changed.emit())
+	extra_settings.add_child(_overdrive_toggle)
+	_developer_button = _button("Developer Access")
+	_developer_button.pressed.connect(_toggle_developer_access)
+	extra_settings.add_child(_developer_button)
+	_pin = preload("res://scripts/ui/developer_pin.gd").new()
+	_column.add_child(_pin)
+	_pin.hide()
+	_pin.cancelled.connect(_close_pin)
+	_pin.unlocked.connect(func():
+		_close_pin()
+		developer_settings_changed.emit())
 	build_label = Label.new()
-	build_label.text = "Build " + BuildProfile.version()
+	build_label.text = "Build " + BuildProfile.identification()
 	build_label.add_theme_color_override("font_color", Color("9ab9cd"))
+	build_label.tooltip_text = "Include this build, your device and the steps to reproduce when reporting feedback."
 	_column.add_child(build_label)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	_column.add_child(actions)
+	_feedback = _button("Copy Feedback Details")
+	_feedback.hide()
+	_feedback.pressed.connect(func():
+		if not _feedback_details.is_valid(): return
+		DisplayServer.clipboard_set("Build " + BuildProfile.identification() + "\n" + str(_feedback_details.call()))
+		_feedback.text = "Details Copied")
+	_column.add_child(_feedback)
+	_actions = HBoxContainer.new()
+	_actions.add_theme_constant_override("separation", 12)
+	_column.add_child(_actions)
 	main_menu_button = _button("Main Menu")
 	main_menu_button.disabled = is_main_menu
 	main_menu_button.visible = not is_main_menu
 	main_menu_button.tooltip_text = "Already in the main menu" if is_main_menu else "Return to ship selection"
-	actions.add_child(main_menu_button)
+	_actions.add_child(main_menu_button)
 	main_menu_button.pressed.connect(_request_main_menu)
 	quit_button = _button("Quit Game")
 	quit_button.disabled = OS.has_feature("web")
 	if quit_button.disabled:
 		quit_button.tooltip_text = "Close the browser tab to quit."
-	actions.add_child(quit_button)
+	_actions.add_child(quit_button)
 	quit_button.pressed.connect(_request_quit)
 	music_toggle.toggled.connect(_music.set_enabled)
 	_music.enabled_changed.connect(_sync_music)
 	_sync_music(_music.enabled)
 	shade.resized.connect(_fit)
+	_refresh_developer_controls()
 	_fit()
 	shade.hide()
 
@@ -251,6 +283,7 @@ func _fit() -> void:
 	else:
 		rows_height += extra_height + Holo.DEFAULT.section_gap
 	var chrome_height := _column.get_combined_minimum_size().y + 2 * padding + frame_size.y
+	if _pin.visible: rows_height = 0.0
 	panel.size.y = minf(safe.size.y, chrome_height + rows_height + 12)
 	panel.position = safe.get_center() - panel.size * 0.5
 
@@ -265,6 +298,8 @@ func present() -> void:
 	_was_paused = get_tree().paused
 	_owns_pause = true
 	get_tree().paused = true
+	_refresh_developer_controls()
+	_feedback.text = "Copy Feedback Details"
 	_sync_music(_music.enabled)
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
@@ -277,10 +312,14 @@ func present() -> void:
 
 
 func _request_dismiss() -> void:
+	if _pin.visible:
+		_close_pin()
+		return
 	HoloMotion.close_window(shade, dismiss)
 
 
 func dismiss() -> void:
+	if _pin.visible: _close_pin()
 	HoloMotion.reset_window(shade)
 	shade.hide()
 	_restore_pause()
@@ -311,15 +350,57 @@ func configure_save_quit(action: Callable, in_battle: bool = false) -> void:
 
 
 func configure_developer_testing(action: Callable) -> void:
-	if not BuildProfile.developer_tools(): return
-	main_menu_button.show()
-	main_menu_button.disabled = false
+	_launch_test = action
 	main_menu_button.text = "Developer Testing"
 	main_menu_button.tooltip_text = "Set up an unsaved expedition test"
-	main_menu_button.pressed.disconnect(_request_main_menu)
-	main_menu_button.pressed.connect(func():
-		dismiss()
-		action.call())
+	_refresh_developer_controls()
+
+
+func configure_feedback(details: Callable) -> void:
+	_feedback_details = details
+	_feedback.visible = details.is_valid()
+
+
+func _refresh_developer_controls() -> void:
+	var enabled := BuildProfile.developer_tools()
+	_lens_toggle.visible = enabled
+	_lens_toggle.set_pressed_no_signal(SunLensEffects.requested and not _lens_toggle.disabled)
+	_overdrive_toggle.visible = enabled
+	_overdrive_toggle.set_pressed_no_signal(BuildProfile.overdrive_enabled())
+	_developer_button.text = "Lock Developer Settings" if enabled else "Developer Access"
+	if _launch_test.is_valid():
+		main_menu_button.visible = enabled
+		main_menu_button.disabled = not enabled
+
+
+func _toggle_developer_access() -> void:
+	if BuildProfile.developer_tools():
+		BuildProfile.lock()
+		SunLensEffects.requested = false
+		_refresh_developer_controls()
+		developer_settings_changed.emit()
+		_fit()
+		return
+	_header.hide()
+	_settings_scroll.hide()
+	_actions.hide()
+	build_label.hide()
+	_feedback.hide()
+	_pin.begin()
+	_fit()
+
+
+func _close_pin() -> void:
+	_pin.hide()
+	_pin.entry.clear()
+	_header.show()
+	_settings_scroll.show()
+	_actions.show()
+	build_label.show()
+	_feedback.visible = _feedback_details.is_valid()
+	_refresh_developer_controls()
+	_fit()
+	_developer_button.grab_focus()
 
 
 func configure_test_exit(action: Callable) -> void:
@@ -329,6 +410,11 @@ func configure_test_exit(action: Callable) -> void:
 
 
 func _request_main_menu() -> void:
+	if _launch_test.is_valid():
+		if BuildProfile.developer_tools() and not _pin.visible:
+			dismiss()
+			_launch_test.call()
+		return
 	if save_quit_action.is_valid():
 		if battle_restart_notice:
 			var notice := ConfirmationDialog.new()
@@ -373,15 +459,19 @@ func _input(event: InputEvent) -> void:
 		_request_dismiss()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
-		var controls: Array[Control] = [close_button]
-		for control in _settings_rows.find_children("*", "Control", true, false):
+		var controls: Array[Control] = []
+		if close_button.is_visible_in_tree(): controls.append(close_button)
+		var focus_group: Control = _pin if _pin.visible else _settings_rows
+		for control in focus_group.find_children("*", "Control", true, false):
 			if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL:
 				if not control is BaseButton or not control.disabled:
 					controls.append(control)
-		if not main_menu_button.disabled:
+		if _feedback.is_visible_in_tree(): controls.append(_feedback)
+		if main_menu_button.is_visible_in_tree() and not main_menu_button.disabled:
 			controls.append(main_menu_button)
-		if not quit_button.disabled:
+		if quit_button.is_visible_in_tree() and not quit_button.disabled:
 			controls.append(quit_button)
+		if controls.is_empty(): return
 		var current: int = controls.find(get_viewport().gui_get_focus_owner())
 		controls[posmod(current + (-1 if event.shift_pressed else 1), controls.size())].grab_focus()
 		get_viewport().set_input_as_handled()

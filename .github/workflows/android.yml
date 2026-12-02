@@ -35,6 +35,7 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: '13114758'
+          packages: platform-tools
 
       - name: Install isolated Android SDK
         run: |
@@ -104,16 +105,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/android
+          sed -i "s/^config\/playtest_revision=.*/config\/playtest_revision=\"${GITHUB_SHA:0:8}\"/" project.godot
           # Only the Android preset has version/code; Web remains untouched.
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
           APK="build/android/arcospace-debug.apk"
           godot --headless --path . --export-debug Android "$APK"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner" verify --verbose --print-certs "$APK" | tee build/android/signature.txt
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt" dump badging "$APK" | tee build/android/package.txt
-          grep -q "package: name='com.example.arcospace'" build/android/package.txt
+          # Inspect the binary manifest directly. Legacy aapt badging can reject
+          # newer template feature attributes even after a valid APK export.
           "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt" dump xmltree "$APK" AndroidManifest.xml > build/android/manifest.txt
-          grep -Eq 'android:screenOrientation.*0x0$' build/android/manifest.txt
+          grep -E 'A: (package=|android:version(Name|Code)|android:screenOrientation)' build/android/manifest.txt | tee build/android/package.txt
+          grep -Eq 'A: package="com[.]example[.]arcospace"' build/android/manifest.txt
+          grep -Eiq 'android:screenOrientation.*0x0*(0|6|8|b)[[:space:]]*$' build/android/manifest.txt
           sha256sum "$APK" > build/android/SHA256SUMS.txt
           echo "APK exported and signature verified from commit $GITHUB_SHA. Physical-device gameplay has not been tested by CI." >> "$GITHUB_STEP_SUMMARY"
 

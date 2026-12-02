@@ -23,6 +23,7 @@ var persistence_enabled: bool:
 	set(value): persistence.enabled = value
 var resume_data: Dictionary = {}
 var strategic_overview: StrategicOverview
+var playtest_milestone: CanvasLayer
 var warzone_victory_banner: WarzoneVictoryBanner
 var _warzone_victory_seen := 0
 var _strategic_shutdown := false
@@ -187,6 +188,10 @@ func _ready() -> void:
 			phase = homeworld_previous_phase
 			state.navigation.rebase_movement(state.navigation.position))
 	_build_ui()
+	playtest_milestone = preload("res://scripts/ui/playtest_milestone.gd").new()
+	add_child(playtest_milestone)
+	playtest_milestone.acknowledged.connect(_acknowledge_milestone)
+	playtest_milestone.save_quit_requested.connect(_save_and_quit)
 	strategic_overview = StrategicOverview.new()
 	add_child(strategic_overview)
 	add_child(capture_hud)
@@ -245,6 +250,7 @@ func _ready() -> void:
 		var marker: Dictionary = resume_data.get("battle", {})
 		if marker.is_empty():
 			show_system()
+			_offer_playtest_milestone.call_deferred()
 		else:
 			start_battle(int(marker.index), int(marker.seed), marker.get("environment", {}), marker.get("combat", {}))
 
@@ -473,6 +479,10 @@ func _show_save_error() -> void:
 
 
 func _configure_settings_exit(menu: CanvasLayer, in_battle: bool = false) -> void:
+	menu.configure_feedback(func():
+		if state == null: return ""
+		return "%s · System %d · %s\nExpedition seed %d" % [state.ship().ship_name, state.system_number,
+			state.system_name, state.seed_used])
 	if not developer_test.is_empty():
 		menu.configure_test_exit(_save_and_quit)
 	elif persistence_enabled:
@@ -535,52 +545,20 @@ func _notification(what: int) -> void:
 		_strategic_shutdown = true
 		_finish_strategic_action()
 		_strategic_shutdown = false
-	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(strategic_overview) and strategic_overview.active:
-		return
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _wait_hold_active:
-		_end_hold_wait()
-		return
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _capture_hold >= 0:
-		_stop_capture_hold("Hold cancelled")
-		return
 	if what in [NOTIFICATION_PAUSED, NOTIFICATION_UNPAUSED] and _wait_hold_active:
 		_end_hold_wait(false, false)
 	if what in [NOTIFICATION_PAUSED, NOTIFICATION_UNPAUSED] and _capture_hold >= 0:
 		_capture_clock_usec = Time.get_ticks_usec()
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_instance_valid(warzone_victory_banner) and warzone_victory_banner.active:
-		warzone_victory_banner.finish()
-		return
 	if what in [NOTIFICATION_PAUSED, NOTIFICATION_UNPAUSED] and is_instance_valid(strategic_overview):
 		strategic_overview.rebase_clock()
 	if what in [NOTIFICATION_PAUSED, NOTIFICATION_UNPAUSED, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_RESUMED]:
 		_navigation_clock = Time.get_ticks_msec()
 		if state != null: state.navigation.rebase_movement()
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and inspecting:
-		_dismiss_inspection()
-		return
 	if (not persistence_enabled and developer_test.is_empty()) or state == null: return
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		var cinematic_board = battle
-		if is_instance_valid(cinematic_board) and cinematic_board.has_method("_presentation_locked") and cinematic_board._presentation_locked():
-			cinematic_board.cinematic_director.skip()
-			return
-	if phase == Phase.INTRO and what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_PAUSED]:
+	if phase == Phase.INTRO and what == NOTIFICATION_APPLICATION_PAUSED:
 		_cancel_presentation()
 		phase = Phase.OVERVIEW
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if screen.system_details_overlay.shade.visible:
-			screen.system_details_overlay.dismiss()
-			return
-		if not decoy_camera.is_empty() or decoy_confirmation.shade.visible:
-			_cancel_decoy()
-			return
-		var construction: Control = _construction_panel()
-		if is_instance_valid(construction) and construction.visible:
-			construction.hide()
-			return
-		var menu = battle.settings_button.menu if is_instance_valid(battle) else settings_button.menu
-		menu.present()
-	elif what == NOTIFICATION_APPLICATION_PAUSED:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
 		if persistence_enabled and not _save_progress(): _show_save_error()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if not persistence_enabled or _save_progress():
@@ -600,7 +578,7 @@ func _exit_tree() -> void:
 
 
 func _set_system_name(value: String) -> void:
-	var headline: String = state.system_name if state.is_defense() and not state.defense.military.is_empty() else value
+	var headline: String = state.system_name if state.is_warzone() or (state.is_defense() and not state.defense.military.is_empty()) else value
 	screen.set_system_name(headline if developer_test.is_empty() else "Test · " + headline)
 
 
@@ -661,17 +639,19 @@ func _construction_panel() -> Control:
 	if not is_instance_valid(effects) or not is_instance_valid(effects.construction): return null
 	return effects.construction.popup
 
-func _map_input_allowed(block_construction: bool = true, during_capture: bool = false) -> bool:
+func _map_input_allowed(block_construction: bool = true, during_capture: bool = false, during_inspection: bool = false) -> bool:
 	if block_construction:
 		var construction: Control = _construction_panel()
 		if is_instance_valid(construction) and construction.visible: return false
 	return (
-		phase != Phase.EXITED and not _wait_hold_active and (during_capture or _capture_hold < 0) and not _application_suspended and not warzone_victory_banner.active and not strategic_overview.active and not transitioning and not screen.focus_transition and not screen.confirmation.shade.visible and not resource_bar.overlay.shade.visible
+		phase != Phase.EXITED and not _wait_hold_active and (during_capture or _capture_hold < 0) and not _application_suspended and not warzone_victory_banner.active and not strategic_overview.active and not transitioning and (during_inspection or not screen.focus_transition) and not screen.confirmation.shade.visible and not resource_bar.overlay.shade.visible
 		and (not is_instance_valid(decoy_confirmation) or not decoy_confirmation.shade.visible)
 		and not current_deck_viewer.shade.visible
 		and not card_management.shade.visible
 		and not settings_button.menu.shade.visible
 		and not screen.system_details_overlay.shade.visible
+		and not playtest_milestone.shade.visible
+		and (not is_instance_valid(outpost_screen) or not outpost_screen.confirmation.shade.visible)
 	)
 
 
@@ -714,6 +694,7 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.player_profile = state.ship()
 		star_map.defense_view = state.defense_map_view() if state.is_defense() else {}
 		star_map.warzone_view = state.warzone
+		star_map.warzone_sector_name = state.system_name if state.is_warzone() else ""
 		if state.is_warzone() and state.warzone.is_lattice():
 			var lattice: Button = screen.overview_hud.lattice_button
 			if new_system: lattice.set_pressed_no_signal(true)
@@ -731,10 +712,14 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.hold_threshold_msec = roundi(state.rules.defense_tuning.inspection_hold_seconds * 1000.0)
 		star_map.double_tap_msec = roundi(state.rules.defense_tuning.double_tap_seconds * 1000.0)
 		star_map.touch_confirmation_required = state.is_defense() or state.is_warzone()
-		star_map.input_allowed = _map_input_allowed
+		# Read-only inspections can dismiss during their entrance fade. The map
+		# still blocks travel while the inspection is open.
+		star_map.input_allowed = func(): return _map_input_allowed(true, false, inspecting)
 		star_map.turret_options = _turret_options if state.is_defense() else Callable()
 		star_map.turret_requested = _deploy_turret if state.is_defense() else Callable()
 		star_map.inspection_area = func(): return screen.sidebar.get_global_rect()
+		star_map.ui_gesture_region = func(point: Vector2):
+			return screen.compact_focus and screen.sidebar.get_global_rect().has_point(point)
 	else:
 		star_map = preload("res://scripts/ui/star_map.gd").new()
 		star_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -835,10 +820,31 @@ func visit(index: int) -> void:
 		show_poi(index)
 
 
+func _offer_playtest_milestone() -> bool:
+	if not developer_test.is_empty() or not state.is_warzone() or not state.can_jump() \
+		or state.system_number != State.CampaignSupport.WARZONE_SYSTEM or state.playtest_milestone_acknowledged:
+		return false
+	playtest_milestone.present(persistence_enabled)
+	return true
+
+
+func _acknowledge_milestone() -> void:
+	if not playtest_milestone.shade.visible or state.playtest_milestone_acknowledged or not state.can_jump():
+		return
+	state.playtest_milestone_acknowledged = true
+	if persistence_enabled and not _save_progress():
+		state.playtest_milestone_acknowledged = false
+		_show_save_error()
+		return
+	playtest_milestone.dismiss()
+	_jump()
+
+
 func _jump() -> void:
 	if not decoy_camera.is_empty(): return
 	if transitioning or presenting_outcome or warzone_victory_banner.active or not state.can_jump():
 		return
+	if _offer_playtest_milestone(): return
 	if not _uses_3d_map() or not is_instance_valid(star_map):
 		if state.generate_system():
 			show_system()
@@ -865,7 +871,7 @@ func _introduce_system(reveal_white: bool = false) -> void:
 	var owner: Resource = state
 	var hud: Control = screen.overview_hud
 	var geography := State.SystemVariation.system_title(state.system_variation) if state.system_variation.get("version") == 2 else ""
-	hud.prepare_introduction(star_map.visual_data.name, state.system_number, geography)
+	hud.prepare_introduction(state.system_name if state.is_warzone() else star_map.visual_data.name, state.system_number, geography)
 	star_map.begin_introduction()
 	if reveal_white: transition.fade(0.0,star_system_settings.white_fade_duration)
 	if not await hud.introduce(star_system_settings.introduction_duration): return
@@ -2335,12 +2341,28 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _capture_hold >= 0 and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
+	if not event.is_action_pressed("ui_cancel") or phase == Phase.EXITED or state == null:
+		return
+	get_viewport().set_input_as_handled()
+	if strategic_overview.active or transitioning: return
+	if _wait_hold_active:
+		_end_hold_wait()
+	elif _capture_hold >= 0:
 		_stop_capture_hold("Hold cancelled")
-	elif inspecting and event.is_action_pressed("ui_cancel"):
-		get_viewport().set_input_as_handled()
+	elif warzone_victory_banner.active:
+		warzone_victory_banner.finish()
+	elif inspecting:
 		_dismiss_inspection()
+	elif not decoy_camera.is_empty() or decoy_confirmation.shade.visible:
+		_cancel_decoy()
+	elif is_instance_valid(_construction_panel()) and _construction_panel().visible:
+		_construction_panel().hide()
+	elif phase == Phase.DESTINATION and state.pending_choice.is_empty():
+		show_system()
+	elif is_instance_valid(battle):
+		battle.settings_button.pressed.emit()
+	elif phase in [Phase.OVERVIEW, Phase.TRAVELING]:
+		settings_button.menu.present()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

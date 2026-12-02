@@ -97,6 +97,7 @@ var interception_pending := false
 var traveling := false
 var travel_duration := 1.4
 var defense_view: Dictionary = {}
+var warzone_sector_name := ""
 var warzone_view: RefCounted
 var warzone_presentation: Node3D
 var lattice_overlay_enabled := false
@@ -228,6 +229,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	else:
 		visual_data = VisualSystem.generate(cosmetic_seed, system_number, [] if expanded_defense else entries,
 			settings, system_profile, layout_expansion, orbit_clearance, solar_clearance)
+	if not warzone_sector_name.is_empty(): visual_data.name = warzone_sector_name
 	if not defense_view.is_empty():
 		var planet_sizes := {}
 		for entry in entries.filter(VisualSystem.is_planetary):
@@ -284,7 +286,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.modulate = Color(0.65,0.78,0.9,0.8)
 		label.name = "OverviewName"
-		label.visible = p.encounter == -1
+		label.hide()
 		planet.add_child(label)
 	for index in visual_data.poi_orbits:
 		var orbit: MeshInstance3D = Planets.orbit(visual_data.poi_orbits[index], settings)
@@ -382,6 +384,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		button.set_state(entry.completed,false,false)
 		preload("res://scripts/audio/sfx.gd").bind_ui(button)
 		button.pressed.connect(travel.bind(index))
+		button.hide()
 		add_child(button)
 		markers[index] = button
 		var ring := preload("res://scripts/presentation/star_system/selectable_ring.gd").new()
@@ -825,6 +828,7 @@ func depart() -> void:
 
 func _zoom_enabled() -> bool:
 	return (
+		_ui_touches.is_empty() and not _ui_mouse_down and
 		is_visible_in_tree() and interactive and not focused and not inspection_active
 		and camera.viewing == &"overview" and not (camera.motion and camera.motion.is_running())
 		and (not input_allowed.is_valid() or input_allowed.call())
@@ -845,9 +849,53 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 var _dismiss_pointer := -2
+var ui_gesture_region: Callable
+var _ui_touches: Dictionary = {}
+var _ui_mouse_down := false
 
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_ui_touches.clear()
+		_ui_mouse_down = false
+		_dismiss_pointer = -2
+		_cancel_map_pointer()
+
+
+func _cancel_map_pointer() -> void:
+	_end_pinch()
+	orbit_pointer = -2
+	orbit_velocity = Vector2.ZERO
+
+
+func _ui_owns_gesture(event: InputEvent) -> bool:
+	var owned := not _ui_touches.is_empty() or _ui_mouse_down
+	if event is InputEventScreenTouch:
+		if event.pressed and (owned or _point_owned_by_ui(event.position)):
+			_ui_touches[event.index] = true
+			_cancel_map_pointer()
+			return true
+		if not event.pressed and _ui_touches.erase(event.index): return true
+	elif event is InputEventMouseButton and event.device != -1 and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and (owned or _point_owned_by_ui(event.position)):
+			_ui_mouse_down = true
+			_cancel_map_pointer()
+			return true
+		if not event.pressed and _ui_mouse_down:
+			_ui_mouse_down = false
+			return true
+	return owned
+
+
+func _point_owned_by_ui(at: Vector2) -> bool:
+	return (input_allowed.is_valid() and not input_allowed.call()) or point_is_reserved(at) \
+		or (ui_gesture_region.is_valid() and ui_gesture_region.call(at))
 
 func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree(): return
+	# Finish an existing UI gesture first. A new press outside an inspection
+	# belongs to the inspection, so it can also consume the matching release.
+	if (not _ui_touches.is_empty() or _ui_mouse_down) and _ui_owns_gesture(event): return
 	var pointer := -2
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		pointer = event.index
@@ -863,14 +911,16 @@ func _input(event: InputEvent) -> void:
 		if pointer != -2:
 			get_viewport().set_input_as_handled()
 			return
-	if inspection_active:
+	if inspection_active and (not input_allowed.is_valid() or input_allowed.call()):
 		if pointer != -2 and not event is InputEventScreenDrag and event.pressed \
+			and not point_is_reserved(event.position) \
 			and (not inspection_area.is_valid() or not inspection_area.call().has_point(event.position)):
 			_dismiss_pointer = pointer
 			consume_gesture()
 			get_viewport().set_input_as_handled()
 			inspection_dismissed.emit()
 		return
+	if _ui_owns_gesture(event): return
 	if gesture == Gesture.CONSUMED:
 		if (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed:
 			gesture = Gesture.IDLE
@@ -1201,9 +1251,16 @@ func fit_overview() -> void:
 		points.append(convoy_route_visual.extraction)
 	camera.fit_system(points, settings, sector)
 
+func _hide_overview_labels() -> void:
+	for marker in markers.values(): marker.hide()
+	for planet in planet_nodes.values(): planet.get_node("OverviewName").hide()
+	if is_instance_valid(convoy_route_visual): convoy_route_visual.extraction_label.hide()
+
+
 func begin_introduction() -> void:
 	cancel_presentation()
 	introducing = true
+	_hide_overview_labels()
 	interactive = false
 	camera.introduce(settings)
 
@@ -1272,6 +1329,7 @@ func _restore_tactical() -> void:
 	if is_instance_valid(feedback): feedback.set_travel(false)
 
 func _focus_input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == -1: return
 	# Persistent edge HUD and Back remain exclusively GUI-owned.
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
 		for rect in hud_regions:
@@ -1414,6 +1472,7 @@ func _add_warzone_ally(index: int, id: int) -> void:
 	marker.hit_allowed = func(point): return not point_is_reserved(point)
 	marker.nearest_hit = func(point): return nearest_marker(point) == index
 	marker.pressed.connect(travel.bind(index))
+	marker.hide()
 	add_child(marker)
 	markers[index] = marker
 	var ring := preload("res://scripts/presentation/star_system/selectable_ring.gd").new()
@@ -1513,6 +1572,7 @@ func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String
 	marker.hit_allowed = func(at): return not point_is_reserved(at)
 	marker.nearest_hit = func(at): return nearest_marker(at) == index
 	marker.pressed.connect(travel.bind(index))
+	marker.hide()
 	add_child(marker)
 	markers[index] = marker
 	var ring := preload("res://scripts/presentation/star_system/selectable_ring.gd").new()
@@ -1567,6 +1627,7 @@ func _sync_missiles(records: Array, home: Vector3) -> void:
 			marker.hit_allowed = func(at): return not point_is_reserved(at)
 			marker.nearest_hit = func(at): return nearest_marker(at) == id
 			marker.pressed.connect(travel.bind(id))
+			marker.hide()
 			add_child(marker)
 			markers[id] = marker
 			var ring := preload("res://scripts/presentation/star_system/selectable_ring.gd").new()

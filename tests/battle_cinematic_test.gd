@@ -134,8 +134,14 @@ func introduction_checks() -> void:
 		await wait_until(func(): return director.stage == "confrontation", "Third shot frames the enemy")
 		check(is_equal_approx(director._intro_caption.modulate.a, 1.0), "Enemy title holds between the flyby and confrontation")
 		var caption: Rect2 = director._intro_caption.get_global_rect()
-		check(root.get_visible_rect().encloses(caption) and caption.position.y > root.size.y * .65,
-			"Enemy title fits at the lower left")
+		check(root.get_visible_rect().encloses(caption) and caption.position.y > root.get_visible_rect().size.y * .65
+			and absf(caption.get_center().x - root.get_visible_rect().get_center().x) < 1.0,
+			"Enemy title fits at lower center")
+		var safe := preload("res://scripts/ui/battle_layout.gd").safe_bounds(root.get_visible_rect().size, Vector4(95, 4, 17, 26))
+		director._position_intro_caption(safe)
+		check(safe.encloses(director._intro_caption.get_global_rect()),
+			"Enemy title respects symmetric horizontal margins for asymmetric cutouts")
+		director._fit_intro_caption()
 		await shot_capture(board, profile.resource_path.get_file().get_basename() + "-enemy-caption")
 		var forward: Vector3 = director.enemy.global_basis.x.normalized()
 		var close: Vector3 = director.camera.global_position - director._center(director.enemy)

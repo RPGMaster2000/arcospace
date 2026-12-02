@@ -36,7 +36,8 @@ func run() -> void:
 	store.clear_run()
 	var host = new_host(store)
 	check(not store.load_run().is_empty(), "Fresh expedition autosaves")
-	host._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
 	check(not quit_on_go_back and host.settings_button.menu.shade.visible, "Android Back opens Resume/Save and Quit rather than exiting")
 	host.settings_button.menu.dismiss()
 	host.state.salvage = 99

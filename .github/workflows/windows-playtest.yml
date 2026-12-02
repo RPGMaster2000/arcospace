@@ -1,0 +1,80 @@
+name: Windows playtest export
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-playtest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export-and-start:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    env:
+      GODOT_VERSION: 4.7.2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Godot and templates
+        shell: pwsh
+        run: |
+          $base = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable"
+          $editorZip = "$env:RUNNER_TEMP\godot.zip"
+          $templatesZip = "$env:RUNNER_TEMP\templates.zip"
+          curl.exe --fail --location --retry 3 "$base/Godot_v$env:GODOT_VERSION-stable_win64.exe.zip" --output $editorZip
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $editorZip).Hash -ne "731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953") { throw "Editor download or checksum failed" }
+          curl.exe --fail --location --retry 3 "$base/Godot_v$env:GODOT_VERSION-stable_export_templates.tpz" --output $templatesZip
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $templatesZip).Hash -ne "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011") { throw "Template download or checksum failed" }
+          Expand-Archive $editorZip "$env:RUNNER_TEMP\editor"
+          Expand-Archive $templatesZip "$env:RUNNER_TEMP\export"
+          $templates = "$env:APPDATA\Godot\export_templates\$env:GODOT_VERSION.stable"
+          New-Item -ItemType Directory -Force $templates | Out-Null
+          Copy-Item "$env:RUNNER_TEMP\export\templates\windows_*x86_64.exe" $templates
+          $godot = (Get-ChildItem "$env:RUNNER_TEMP\editor" -Recurse -Filter "*_console.exe" | Select-Object -First 1).FullName
+          "GODOT=$godot" >> $env:GITHUB_ENV
+      - name: Export a clean Windows build
+        shell: pwsh
+        run: |
+          $revision = $env:GITHUB_SHA.Substring(0, 8)
+          $config = Get-Content project.godot -Raw
+          $config -replace '(?m)^config/playtest_revision=.*$', "config/playtest_revision=`"$revision`"" | Set-Content project.godot -NoNewline
+          New-Item -ItemType Directory -Force build/windows | Out-Null
+          & $env:GODOT --headless --path . --editor --import --quit
+          if ($LASTEXITCODE -ne 0) { throw "Project import failed" }
+          & $env:GODOT --headless --path . --export-release "Windows Desktop" build/windows/Arcospace.exe
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path build/windows/Arcospace.pck)) { throw "Windows export failed" }
+      - name: Launch and exit the installed release
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path build/windows/Arcospace.exe).Path
+          $directory = Split-Path $exe -Parent
+          $log = "$env:RUNNER_TEMP\windows-release.log"
+          $launch = Start-Process $exe -WorkingDirectory $directory -ArgumentList "--headless", "--audio-driver", "Dummy", "--log-file", "`"$log`"", "--quit-after", "60" -PassThru
+          if (!$launch.WaitForExit(60000)) {
+            Stop-Process -Id $launch.Id -Force
+            throw "Ordinary startup timed out"
+          }
+          $result = Get-Content $log -Raw
+          Write-Host $result
+          if ($launch.ExitCode -ne 0 -or $result -notmatch 'Godot Engine' -or $result -match '(?m)^SCRIPT ERROR|^ERROR:') {
+            throw "Ordinary startup failed"
+          }
+      - name: Verify the packed game flow on Windows
+        shell: pwsh
+        run: |
+          # Official release templates restrict script and pack overrides. Use the
+          # same release PCK with the pinned editor executable for scripted input.
+          $pack = (Resolve-Path build/windows/Arcospace.pck).Path
+          $result = & $env:GODOT --main-pack $pack --headless --audio-driver Dummy --script res://tests/startup_flow_test.gd -- --playtest --verify-continue 2>&1 | Out-String
+          Write-Host $result
+          if ($LASTEXITCODE -ne 0 -or $result -notmatch 'Startup flow: \d+ checks, 0 failures' -or $result -match '(?m)^SCRIPT ERROR|^ERROR:') {
+            throw "Packaged game flow failed"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arcospace-windows-${{ github.sha }}
+          path: build/windows/

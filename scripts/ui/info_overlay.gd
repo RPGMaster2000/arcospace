@@ -90,7 +90,7 @@ func show_text(value: String) -> void:
 	if opening or HoloMotion.window_closing(shade):
 		HoloMotion.open_window(shade)
 		Holo.audio(Holo.DEFAULT.panel_sound, self)
-	close.grab_focus()
+	if close.is_visible_in_tree(): close.grab_focus()
 	_fit()
 
 
@@ -120,11 +120,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if shade.visible and event is InputEventKey and event.keycode == KEY_TAB:
 		if event.pressed:
-			var controls: Array[Control] = [close]
+			var controls: Array[Control] = []
+			if close.is_visible_in_tree(): controls.append(close)
 			for control in extra.find_children("*", "Control", true, false):
 				if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL:
 					if not control is BaseButton or not control.disabled:
 						controls.append(control)
+			if controls.is_empty(): return
 			var active := controls.find(get_viewport().gui_get_focus_owner())
 			controls[posmod(active + (-1 if event.shift_pressed else 1), controls.size())].grab_focus()
 		get_viewport().set_input_as_handled()

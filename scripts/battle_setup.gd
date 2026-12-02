@@ -49,8 +49,7 @@ func _ready() -> void:
 	settings_button = preload("res://scripts/ui/settings_button.gd").new()
 	settings_button.is_main_menu = true
 	add_child(settings_button)
-	if BuildProfile.developer_tools():
-		settings_button.menu.configure_developer_testing(_open_developer_testing)
+	settings_button.menu.configure_developer_testing(_open_developer_testing)
 	settings_button.menu.cinematics_changed.connect(func(enabled: bool):
 		showcase.skip_cinematics = enabled
 		if enabled and showcase.phase in [showcase.Phase.INTRO_BACKGROUND, showcase.Phase.INTRO_LOGO]: showcase.advance())
@@ -214,6 +213,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		return
 	if get_tree().paused or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
 	if event is InputEventKey and event.echo: return
 	if event is InputEventJoypadMotion and not Input.is_action_just_pressed("ui_left") and not Input.is_action_just_pressed("ui_right"): return

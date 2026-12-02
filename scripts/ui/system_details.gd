@@ -114,7 +114,7 @@ static func tactical_text(state: Resource) -> String:
 
 static func warzone_text(state: Resource) -> String:
 	var operation = state.warzone
-	var rows := PackedStringArray(["[b]WARZONE · SYSTEM STATUS[/b]"])
+	var rows := PackedStringArray(["[b]%s[/b]" % state.system_name, "Warzone · System %d" % state.system_number])
 	if state.can_jump():
 		rows.append("Sector secured. Use FTL to continue.")
 	elif not operation.is_lattice():

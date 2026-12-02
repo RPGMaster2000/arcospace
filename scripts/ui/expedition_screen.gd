@@ -590,8 +590,9 @@ func _cancel_focus_motion() -> void:
 	if is_instance_valid(focus_backing): focus_backing.modulate.a = 1
 	if is_instance_valid(overview_hud): overview_hud.modulate.a = 1
 
-func _input(_event: InputEvent) -> void:
-	if focus_transition: get_viewport().set_input_as_handled()
+func _input(event: InputEvent) -> void:
+	if focus_transition and not event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
@@ -734,6 +735,9 @@ func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resour
 	var briefing = preload("res://scripts/ui/tactical_briefing.gd").new()
 	view.add_child(briefing)
 	briefing.configure(enemy,state.difficulty_level(),state.preview_modifier(index) if index >= 0 else int(encounter.get("modifier", 0)),state.pending_description(),pursuit,encounter.get("mandatory_boss",false),state.Pressure.description(state.pressure))
+
+	if state.is_defense() and state.system_number == 1 and state.battles_won == 0 and state.developer_test.is_empty():
+		briefing.add_first_battle_help()
 
 	if state.is_defense():
 		var details := SystemDetails.contact_details(state, state.defense.unit_for(index))

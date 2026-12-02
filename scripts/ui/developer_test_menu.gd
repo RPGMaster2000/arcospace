@@ -246,14 +246,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		_request_close()
 
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _open:
-		for selector in [mode, stage, difficulty, formation, faction, environment, system_size, home_region, binary, evacuation]:
-			if selector.get_popup().visible:
-				selector.get_popup().hide()
-				return
-		_request_close()
-
-
 func _exit_tree() -> void:
 	_restore_input()

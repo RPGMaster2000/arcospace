@@ -1,5 +1,7 @@
 extends Control
 
+const BuildProfile = preload("res://scripts/build_profile.gd")
+
 # Combat renderers share the frozen entry configuration; no independent phenomenon roll.
 var battle_environment: Dictionary:
 	get: return battle_setup.environment if battle_setup != null else {}
@@ -716,7 +718,7 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 	var actor: Dictionary = ship_snapshot(side)
 	var target: Dictionary = ship_snapshot(other)
 	var developer_lethal_hit: bool = side == "player" and developer_one_hit_kill \
-		and expedition != null and not expedition.developer_test.is_empty()
+		and BuildProfile.developer_tools() and expedition != null and not expedition.developer_test.is_empty()
 	var advantage: String = battle_environment.get("mothership_advantage", "") if side == "player" else ""
 	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit)
 	if resolution == null:
@@ -815,6 +817,7 @@ func _setup_progression_actions() -> void:
 	overdrive_button.custom_minimum_size.y = 48
 	ResultPresentation.action(overdrive_button)
 	hud.add_overdrive(overdrive_button)
+	settings_button.menu.developer_settings_changed.connect(_update_overdrive)
 	var menu := overdrive_button.get_popup()
 	for action in ProgressionActions.OVERDRIVE.size():
 		var option: Dictionary = ProgressionActions.OVERDRIVE[action]
@@ -853,13 +856,13 @@ func _update_overdrive() -> void:
 			and int(get("player_" + choice.payment)) >= option.cost)
 		menu.set_item_disabled(index, not enabled)
 		available = available or enabled
-	overdrive_button.visible = winner.is_empty() and not _presentation_locked()
+	overdrive_button.visible = BuildProfile.overdrive_enabled() and winner.is_empty() and not _presentation_locked()
 	overdrive_button.disabled = not available
 	overdrive_button.tooltip_text = "Once per player turn · 30 Materials, Energy or Crew"
 
 
 func _overdrive_available() -> bool:
-	return (expedition != null and current_actor == "player" and winner.is_empty()
+	return (BuildProfile.overdrive_enabled() and expedition != null and current_actor == "player" and winner.is_empty()
 		and not progression_actions.overdrive_used and not resolving_card and not _presentation_locked()
 		and not battle_effects.busy and damage_timeline.pending.is_empty())
 
