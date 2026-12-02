@@ -3,29 +3,45 @@ name: Build and deploy Arcospace Web
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/web.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: github-pages
+  group: github-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
+    name: Build Web (${{ matrix.channel }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: development
+            source: ${{ github.sha }}
+            godot: '4.7.2'
+          # Change only for a deliberate new external playtest release.
+          - channel: playtest
+            source: 0eb485a8b4996f626333c4042a3c26de164bac3f
+            godot: '4.7.2'
     steps:
       - name: Check out project
         uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
 
-      - name: Install Godot 4.7.2 and matching export templates
+      - name: Install pinned Godot and matching export templates
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="4.7.2"
+          VERSION="${{ matrix.godot }}"
           BASE="https://github.com/godotengine/godot-builds/releases/download/${VERSION}-stable"
           curl -fL --retry 3 "$BASE/Godot_v${VERSION}-stable_linux.x86_64.zip" -o godot.zip
           unzip -q godot.zip
@@ -35,6 +51,14 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates/${VERSION}.stable"
           unzip -q templates.tpz -d extracted_templates
           cp -a extracted_templates/templates/. "$HOME/.local/share/godot/export_templates/${VERSION}.stable/"
+
+      - name: Stamp source revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          REVISION="$(git rev-parse --short HEAD)"
+          sed -i "s/^config\/playtest_revision=.*/config\/playtest_revision=\"$REVISION\"/" project.godot
+          echo "Building ${{ matrix.channel }} at $(git rev-parse HEAD)"
 
       - name: Import Godot resources
         run: ./godot --headless --path . --editor --import --quit
@@ -47,17 +71,51 @@ jobs:
           test -s build/web/index.pck
           test -s build/web/index.wasm
 
+      - name: Upload channel build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.channel }}
+          path: build/web
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Download development build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-development
+          path: site
+      - name: Download pinned playtest build
+        uses: actions/download-artifact@v4
+        with:
+          name: web-playtest
+          path: site/playtest
+      - name: Validate both entry points
+        run: |
+          for dir in site site/playtest; do
+            test -s "$dir/index.html"
+            test -s "$dir/index.pck"
+            test -s "$dir/index.wasm"
+          done
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: build/web
+          path: site
 
   deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: package
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
