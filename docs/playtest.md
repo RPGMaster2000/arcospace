@@ -9,6 +9,8 @@ Use Godot 4.7.2 and its matching export templates. The current build is `0.1.0-p
 | Windows x64 | Export **Windows Desktop** with `godot --headless --path . --export-release "Windows Desktop" build/windows/Arcospace.exe`. | Use the **Windows playtest export** artifact or archive the local output folder. keep the executable and PCK together. |
 | Android | Set the JDK and Android SDK paths in Godot. Export **Android** as a signed APK. The **Build Android debug APK** workflow can build and verify a signed APK from the chosen branch. | Share the APK with testers. Use a consistent signing key for updates to an existing installation. |
 
+The Windows workflow starts and exits the actual release executable headlessly. It then uses the pinned Windows Godot editor to run scripted New Expedition and Continue checks against the release PCK. The Android workflow checks the signed APK and reads its binary manifest for the package and landscape orientation. Install and exercise the APK on a physical device before distribution.
+
 Create the output directory before exporting. Keep Custom Features empty on both distribution presets. The stock Windows and Android presets produce the playtest interface, including when Android uses debug signing.
 
 ### Internal developer access
