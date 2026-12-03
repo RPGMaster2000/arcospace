@@ -154,13 +154,15 @@ func run() -> void:
 				not text.clip_text and text.max_lines_visible == -1,
 				id + " important effects never hidden by clipping/ellipsis"
 			)
-			for hand_width in [1280.0, 960.0, 686.0]:
+			var fitting := {}
+			for hand_width in [2560.0, 1920.0, 1280.0, 960.0, 686.0]:
 				var hand_scale := minf(1.0, (hand_width - 82.0) / (198 * 6))
 				view.discard_target_height = 44.0 / hand_scale
 				view.refresh_card()
 				# Label shaping is the production renderer's actual measured text.
 				var needed: float = text.get_minimum_size().y
 				var available: float = footer.position.y - 7 - text.position.y
+				fitting[str(int(hand_width))] = {"compact": view.compact_effect_copy, "needed": needed, "available": available}
 				check(
 					needed <= available + 0.1,
 					(
@@ -181,6 +183,7 @@ func run() -> void:
 					"text": text.text,
 					"lines": text.get_line_count(),
 					"height": text.get_minimum_size().y,
+					"fit": fitting,
 					"font": text.get_theme_font_size("font_size"),
 					"art_size": str(view.get_node("ArtPlaceholder").size),
 					"effect_width": text.size.x

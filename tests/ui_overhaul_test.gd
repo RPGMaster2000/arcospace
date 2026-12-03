@@ -86,7 +86,7 @@ func run() -> void:
 	await settle()
 	check(host.card_management.selected_card == card and host.card_management.compared.size() == 2 and host.card_management.compared[0].card_data == card and host.card_management.compared[1].card_data.effects == card.with_upgrade(1).effects, "Inline next upgrade uses actual effects")
 	check(Text.comparison(Cards.CARDS[3].with_upgrade(1), Cards.CARDS[3]).begins_with("+1 Synthesizer\n[color="), "Unchanged production neutral, added resources green")
-	check(Text.comparison(Cards.CARDS[41].with_upgrade(1), Cards.CARDS[41]).contains("[color=91e6ad]Take 3 direct Hull dmg"), "Reduced self damage highlighted as improvement")
+	check(Text.comparison(Cards.CARDS[41].with_upgrade(1), Cards.CARDS[41]).contains("[color=91e6ad]Take 3 direct Hull damage"), "Reduced self damage highlighted as improvement")
 	await screenshot("comparison")
 	host._preview_card(host.card_gallery.cards[0])
 	check(host.state.upgraded_cards.is_empty(), "Selection does not upgrade")

@@ -26,7 +26,11 @@ static func comparison(card: Resource, base: Resource) -> String:
 
 static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 	var lines: PackedStringArray = []
-	for key in values:
+	var order := values.keys()
+	if order.has("conditional"):
+		order.erase("conditional")
+		order.append("conditional")
+	for key in order:
 		var value = values[key]
 		var before = previous.get(key)
 		match key:
@@ -49,7 +53,8 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 				var predicate: Dictionary = value.duplicate(true)
 				predicate["then"] = {}
 				predicate.erase("else")
-				lines.append(Data.describe_effects({"conditional": predicate}).trim_suffix(": "))
+				var start := "If " if lines.is_empty() else "Then if "
+				lines.append(start + Data.condition_phrase(predicate))
 				lines.append(compare_effects(value.get("then", {}), old.get("then", {})))
 				if not value.get("else", {}).is_empty():
 					lines.append("Otherwise:")
@@ -90,7 +95,7 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 					lines.append(
 						segment(
 							(
-								("Steal ≤%d %s" if key == "steal" else "Enemy −%d %s")
+								("Steal up to %d %s" if key == "steal" else "Drain %d enemy %s")
 								% [value[resource], str(resource).capitalize()]
 							),
 							value[resource],
@@ -102,7 +107,7 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 				lines.append("Clear enemy Shields")
 				lines.append(
 					segment(
-						"At ≥%d Shields" % value.threshold, value.threshold, old.get("threshold")
+						"If enemy started with at least %d Shields" % value.threshold, value.threshold, old.get("threshold")
 					)
 				)
 				lines.append(
@@ -115,7 +120,7 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 						)
 						+ " · "
 						+ segment(
-							"%d self dmg (Shld first)" % value.self_damage,
+							"Take %d damage (Shields first)" % value.self_damage,
 							value.self_damage,
 							old.get("self_damage"),
 							true

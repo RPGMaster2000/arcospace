@@ -1832,9 +1832,21 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 	setup.player_state.configure_profile(ship())
 	setup.player_state.hull = hull
 	for key in PRODUCTION:
-		setup.player_state.set(key, maxi(0, production(key) + (poi_effects.bonus(key) if is_defense() else 0)))
+		var outpost: int = poi_effects.bonus(key) if is_defense() else 0
+		setup.player_state.set(key, maxi(0, production(key) + outpost))
+		if outpost != 0:
+			if not setup.start_adjustments.has("Outpost support"): setup.start_adjustments["Outpost support"] = {}
+			setup.start_adjustments["Outpost support"][key] = outpost
+		if production_upgrades.get(key, 0) != 0:
+			if not setup.start_adjustments.has("Production upgrades"): setup.start_adjustments["Production upgrades"] = {}
+			setup.start_adjustments["Production upgrades"][key] = production_upgrades[key]
 	for key in RESOURCES + ["shields"]:
-		setup.player_state.set(key, starting_value(ship(), key))
+		var starting := starting_value(ship(), key)
+		setup.player_state.set(key, starting)
+		var adjustment: int = starting - int(ship().get(key))
+		if adjustment != 0:
+			if not setup.start_adjustments.has("Battle-start adjustments"): setup.start_adjustments["Battle-start adjustments"] = {}
+			setup.start_adjustments["Battle-start adjustments"][key] = adjustment
 	if setup.enemy_profile != null:
 		setup.enemy_state = ShipState.new()
 		setup.enemy_state.configure_profile(setup.enemy_profile)

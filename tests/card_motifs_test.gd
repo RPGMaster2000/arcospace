@@ -102,10 +102,10 @@ func run() -> void:
 				),
 				"Original procedural backing remains"
 			)
-			check(
-				view.get_node("DescriptionLabel").text == Face.card_text(card),
-				"Printed effect text is unchanged"
-			)
+			var description: Label = view.get_node("DescriptionLabel")
+			var fit := Face.fit(card, description, description.offset_bottom - description.offset_top)
+			check(description.text == fit.text and not description.text.is_empty(),
+				"Motif preserves the fitted effect text")
 			check(
 				(
 					var_to_str(

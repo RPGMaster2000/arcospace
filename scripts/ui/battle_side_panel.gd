@@ -2,6 +2,7 @@ extends Control
 
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
+const Motifs = preload("res://scripts/ui/card_motifs.gd")
 ## A clipped, non-modal drawer attached to a resource column.
 
 signal closing
@@ -16,6 +17,7 @@ var drawer: Control
 var surface: Panel
 var content: VBoxContainer
 var scroll: ScrollContainer
+var heading: Label
 var open := false
 var _left: bool
 var _motion: Tween
@@ -66,6 +68,8 @@ func _init(left: bool) -> void:
 	add_child(drawer)
 	surface = Panel.new()
 	var frame := Holo.frame("panel", Holo.DEFAULT.friendly if left else Holo.DEFAULT.hostile)
+	frame.bg_color = Color("101b2af5")
+	frame.depth_color = Color("101722")
 	frame.shadow_color = Color(frame.border_color, 0.20)
 	frame.shadow_size = 5
 	surface.add_theme_stylebox_override("panel", frame)
@@ -95,7 +99,7 @@ func _init(left: bool) -> void:
 	layout.offset_right = -12
 	layout.offset_top = 10
 	layout.offset_bottom = -10
-	var heading := _label("PLAYER TACTICS" if left else "ENEMY TACTICS", 15, CYAN)
+	heading = _label("", 17, CYAN)
 	layout.add_child(heading)
 	var rule := ColorRect.new()
 	rule.color = Color("286681")
@@ -176,14 +180,60 @@ func set_open(value: bool, immediate: bool = false) -> void:
 		_motion.chain().tween_callback(drawer.hide)
 
 
-func add_section(section: String) -> Label:
+func add_effect_section(section: String) -> VBoxContainer:
 	var group := VBoxContainer.new()
-	group.add_theme_constant_override("separation", 2)
+	group.add_theme_constant_override("separation", 6)
 	content.add_child(group)
-	group.add_child(_label(section, 14, CYAN))
-	var body := _label("", 16, Color("d9eaf3"))
-	group.add_child(body)
-	return body
+	group.add_child(_label(section, 13, CYAN))
+	return group
+
+
+func show_effects(group: VBoxContainer, effects: Array) -> void:
+	if group.get_meta("effects", []) == effects:
+		group.visible = not effects.is_empty()
+		return
+	group.set_meta("effects", effects)
+	for index in range(group.get_child_count() - 1, 0, -1):
+		var old := group.get_child(index)
+		group.remove_child(old)
+		old.queue_free()
+	group.visible = not effects.is_empty()
+	for effect in effects:
+		var line := HBoxContainer.new()
+		line.mouse_filter = MOUSE_FILTER_PASS
+		line.add_theme_constant_override("separation", 8)
+		line.tooltip_text = "%s\n%s\n%s" % [effect.title, effect.summary, effect.details if not effect.details.is_empty() else effect.status]
+		if effect.has("tooltip"): line.tooltip_text += "\n" + effect.tooltip
+		group.add_child(line)
+		var badge := Panel.new()
+		badge.mouse_filter = MOUSE_FILTER_IGNORE
+		badge.custom_minimum_size = Vector2(26, 26)
+		badge.size_flags_vertical = SIZE_SHRINK_BEGIN
+		badge.add_theme_stylebox_override("panel", _frame(Color(effect.ink, 0.1), Color(effect.ink, 0.65)))
+		line.add_child(badge)
+		var icon := TextureRect.new()
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		icon.texture = Motifs.texture_for_kind(effect.icon)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.modulate = effect.ink
+		badge.add_child(icon)
+		icon.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 3)
+		var wording := VBoxContainer.new()
+		wording.mouse_filter = MOUSE_FILTER_IGNORE
+		wording.size_flags_horizontal = SIZE_EXPAND_FILL
+		wording.add_theme_constant_override("separation", 0)
+		line.add_child(wording)
+		wording.add_child(_label(effect.title, 17, Holo.DEFAULT.text))
+		wording.add_child(_label(effect.summary, 16, Holo.DEFAULT.muted.lightened(0.2)))
+		if not effect.details.is_empty():
+			wording.add_child(_label(effect.details, 14, Holo.DEFAULT.muted))
+		if not effect.status.is_empty():
+			var status := _label(effect.status, 13, effect.ink.lightened(0.28))
+			status.custom_minimum_size.x = minf(status.get_theme_font("font").get_string_size(effect.status,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 2, 78)
+			status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			line.add_child(status)
 
 
 func _update_handle() -> void:

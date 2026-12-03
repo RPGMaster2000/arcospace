@@ -93,6 +93,8 @@ var result_recorded: bool = false
 var result_salvage_gained: int = 0
 # Leaving an unfinished battle preserves its entry checkpoint, including during VFX cleanup.
 var checkpoint_exit: bool = false
+var _trap_refill: Dictionary = {}
+var _trap_shield_preview: Dictionary = {}
 # Presentation-only latch: reward recording can precede the visible result.
 var result_music_started: bool = false
 var earned_tactical: bool = false
@@ -655,6 +657,7 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 	if not _can_play_card(card, discard, side) or not Tactics.legal(card, slot, discard, _hand_action(side, selected)):
 		return false
 	resolving_card = true
+	_trap_refill.clear()
 	if side == "player":
 		interface_motion.complete_slot(slot)
 		hud.header.clear_extra_action()
@@ -689,6 +692,9 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 		return false
 	await _wait_action_presentation()
 	if checkpoint_exit or is_queued_for_deletion(): return false
+	if not _trap_refill.is_empty() and winner.is_empty():
+		_refill_trap(_trap_refill.side, _trap_refill.slot)
+	_trap_refill.clear()
 	battle_effects.end_card_presentation()
 	resolving_card = false
 	if _check_winner():
@@ -759,8 +765,8 @@ func _finish_turn(side: String) -> void:
 	await _begin_turn(next.side)
 
 
-# Resolve only at weapon contact. No gameplay calculations or stat commits
-# occur while the card is charging or while the beam travels.
+# Ordinary shots resolve at contact. A potential trap determines the same
+# exchange early so a confirmed reaction can interrupt before impact.
 static func _may_fire_beam(effects: Dictionary) -> bool:
 	if int(effects.get("damage", 0)) > 0: return true
 	var conditional: Dictionary = effects.get("conditional", {})
@@ -770,6 +776,41 @@ static func _may_fire_beam(effects: Dictionary) -> bool:
 
 
 func _resolve_after_activation(side: String, slot: int, discard: bool, card: Resource, selected := -1) -> void:
+	var other := "enemy" if side == "player" else "player"
+	var exchange: Dictionary = {}
+	var reacting := Execution.Traps.occupied(ship_snapshot(other)) >= 0
+	if reacting:
+		exchange = _determine_card_resolution(side, slot, discard, card, selected, true)
+		if exchange.is_empty(): return
+		var report: Dictionary = exchange.resolution.hull_damage
+		if report.has("trap"):
+			var defending_hand = hand if other == "player" else enemy_hand
+			var trap_slot: int = report.trap.slot
+			var revealed: Resource = defending_hand.cards[trap_slot]
+			if revealed != null:
+				var source: Control = hud.cards[trap_slot].trap_back if other == "player" else hud.header.enemy_trap
+				var name_override := "" if other == "player" else BattleHUD.EnemyCardFlavor.title(revealed, enemy_ship_data)
+				if is_instance_valid(source):
+					await hud.present_trap(self, revealed, source, _battle_bounds(), other, name_override)
+				if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
+			if report.has("trap_shields_before_hit") and report.trap_value > 0:
+				var before_restore: int = report.trap_shields_before_hit - report.trap_value
+				if exchange.before[other].shields != before_restore:
+					# Shield removal on the triggering card happens before the trap restores Shields.
+					exchange.before[other].shields = before_restore
+					_trap_shield_preview = {"side": other, "value": before_restore}
+					refresh_display()
+					await get_tree().create_timer(0.16, false).timeout
+					if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
+				var preview: Dictionary = exchange.before.duplicate(true)
+				preview[other].shields = report.trap_shields_before_hit
+				_trap_shield_preview = {"side": other, "value": preview[other].shields}
+				battle_effects.play_changes(exchange.before, preview)
+				hud.accent_trap(other, "screen")
+				exchange.before = preview
+				refresh_display()
+				await get_tree().create_timer(0.38, false).timeout
+				if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 	var shot: bool = (
 		not discard and battle_effects.enabled
 		and battle_effects.Preferences.battle_vfx()
@@ -781,26 +822,58 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		await battle_effects.fire_before_impact(side, minimum_travel)
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		_beam_reached_target()
-	_resolve_card(side, slot, discard, card, false, shot, selected)
+	_trap_shield_preview.clear()
+	if reacting:
+		_commit_card_resolution(side, slot, discard, card, exchange, false, shot, true)
+		if exchange.resolution.hull_damage.has("trap"):
+			await get_tree().create_timer(0.42, false).timeout
+	else:
+		_resolve_card(side, slot, discard, card, false, shot, selected)
 
 
 # Determine once, stage shield-break Hull loss, replace the slot, then present deltas.
 # CombatModifier.play delegates cost/effects to CardEffects; discard uses its own refund path.
 func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_visible: bool = false, beam_fired: bool = false, selected := -1) -> bool:
+	var exchange := _determine_card_resolution(side, slot, discard, card, selected)
+	return not exchange.is_empty() and _commit_card_resolution(side, slot, discard, card, exchange, card_visible, beam_fired)
+
+
+func _determine_card_resolution(side: String, slot: int, discard: bool, card: Resource, selected: int, defer_hand_result := false) -> Dictionary:
 	damage_timeline.finish_now()
 	if not winner.is_empty():
-		return false
+		return {}
 	var before: Dictionary = _both_states()
-	var active_hand = hand if side == "player" else enemy_hand
 	var other: String = "enemy" if side == "player" else "player"
 	var actor: Dictionary = ship_snapshot(side)
 	var target: Dictionary = ship_snapshot(other)
 	var developer_lethal_hit: bool = side == "player" and developer_one_hit_kill \
 		and BuildProfile.developer_tools() and expedition != null and not expedition.developer_test.is_empty()
 	var advantage: String = battle_environment.get("mothership_advantage", "") if side == "player" else ""
-	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit, slot, turn_number, _hand_action(side, selected))
-	if resolution == null:
-		return false
+	var action := _hand_action(side, selected)
+	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit,
+		slot, turn_number, action, defer_hand_result)
+	return {} if resolution == null else {"before": before, "actor": actor, "target": target, "resolution": resolution,
+		"deferred_hand": action if defer_hand_result else {}}
+
+
+func _refill_trap(side: String, slot: int) -> void:
+	var defending_hand = hand if side == "player" else enemy_hand
+	defending_hand.replace_card(slot)
+	if side == "player": _present_replacement(slot, false)
+
+
+func _commit_card_resolution(
+	side: String, slot: int, discard: bool, card: Resource, exchange: Dictionary,
+	card_visible: bool, beam_fired: bool, staged_trap := false
+) -> bool:
+	var before: Dictionary = exchange.before
+	var actor: Dictionary = exchange.actor
+	var target: Dictionary = exchange.target
+	var resolution = exchange.resolution
+	var other := "enemy" if side == "player" else "player"
+	var active_hand = hand if side == "player" else enemy_hand
+	if not exchange.deferred_hand.is_empty():
+		Execution.presented_hand_result(resolution, card, slot, actor, target, exchange.deferred_hand)
 	$ModifierDisplay.announce(resolution.announcement, modifier.storm_color(modifier.kind) if modifier.kind in [6,7] else Color.WHITE)
 	if not discard and modifier.affects_card(card):
 		$ModifierDisplay.impact(modifier.kind)
@@ -837,16 +910,19 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 		_notify_tactic(side, resolution.tactic)
 	if report.has("trap"):
 		var triggered: Dictionary = report.trap
-		var defending_hand = enemy_hand if other == "enemy" else hand
 		var defending_slot := int(triggered.slot)
-		var revealed: Resource = defending_hand.cards[defending_slot]
-		$LastActionLabel.text += "  ·  %s · %s" % [triggered.name, Execution.Traps.describe(triggered)]
-		$ModifierDisplay.announce("TRAP · " + str(triggered.name))
-		if revealed != null: hud.reveal_trap(revealed, other)
+		var reaction := Execution.Traps.reaction_text(triggered, int(report.trap_value))
+		$LastActionLabel.text += " · " + reaction
+		$ModifierDisplay.announce(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35))
+		if triggered.kind != "screen": hud.accent_trap(other, triggered.kind)
 		# Evaluate the determined exchange, even when visual Hull loss is staged.
 		if not terminal_exchange:
-			defending_hand.replace_card(defending_slot)
-			if other == "player": _present_replacement(defending_slot)
+			if staged_trap:
+				_trap_refill = {"side": other, "slot": defending_slot}
+				var defending_hand = hand if other == "player" else enemy_hand
+				defending_hand.cards[defending_slot] = null
+			else:
+				_refill_trap(other, defending_slot)
 	battle_effects.play_changes(
 		before,
 		_both_states(),
@@ -867,6 +943,8 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
 		battle_effects.play_direct_damage(side)
+	if report.get("trap", {}).get("kind", "") in ["salvo", "pursuit", "reflect"] and report.trap_value > 0:
+		if battle_effects.Preferences.battle_vfx(): battle_effects.play_direct_damage(other)
 	if not pending.is_empty():
 		_arm_pending_damage(pending, report, side)
 	_check_winner()
@@ -1319,29 +1397,24 @@ func _display_snapshot() -> Dictionary:
 	if scanned != null:
 		intel = "%s · %d %s · %s" % [scanned.card_name, scanned.payable_cost(), scanned.family.capitalize(), scanned.description]
 		if enemy_hand.locked_slot == enemy_hand.revealed_slot: intel += " · Jammed"
-	var modifier_name: String = modifier.NAMES[modifier.kind].capitalize()
-	var modifier_status: String = BattleHUD.modifier_status(modifier, turn_number)
-	var modifier_details: String = modifier_name + "\n"
-	if not modifier_status.is_empty():
-		modifier_details += modifier_status + "\n"
-	modifier_details += modifier.description(modifier.kind)
-	if battle_environment.has("temporal_anomaly"):
-		modifier_details += "\nTemporal Rift · Tier 2 draw chance ×2 for both ships."
+	var public_ships := _both_states()
+	if not _trap_shield_preview.is_empty():
+		public_ships[_trap_shield_preview.side].shields = _trap_shield_preview.value
 	return {
-		"player": ship_snapshot("player"),
-		"enemy": Execution.Traps.public_ship(ship_snapshot("enemy")),
+		"player": public_ships.player,
+		"enemy": Execution.Traps.public_ship(public_ships.enemy),
 		"enemy_intel": intel,
+		"scan_duration": "%d enemy %s" % [enemy_hand.reveal_turns, "turn" if enemy_hand.reveal_turns == 1 else "turns"],
+		"player_scanned": hand.revealed_card().card_name if hand.revealed_card() != null else "",
+		"player_scan_duration": "%d %s" % [hand.reveal_turns, "turn" if hand.reveal_turns == 1 else "turns"],
+		"enemy_jammed": enemy_hand.locked_slot >= 0,
+		"player_jammed": hand.locked_slot >= 0,
 		"player_name": player_ship_data.ship_name if player_ship_data != null else "Player Ship",
 		"player_subtitle": (player_ship_data.signature_card.card_name if player_ship_data.signature_card != null
 			else player_ship_data.subtitle) if player_ship_data != null else "",
 		"enemy_name": enemy_ship_data.ship_name if enemy_ship_data != null else "Enemy Ship",
 		"enemy_subtitle": enemy_ship_data.subtitle if enemy_ship_data != null else "Unknown Vessel",
-		"active_boons": PackedStringArray(),
-		"modifier": modifier_details,
-		"modifier_tint": modifier.storm_color(modifier.kind) if modifier.kind in [6, 7] else Color.WHITE,
-		"system_overview": _battle_system_overview(),
-		"enemy_beam": _enemy_beam_overview(),
-		"enemy_modifier": "" if modifier.kind == 0 else modifier_details,
+		"combat_other": _other_combat_effects(),
 		"presentation_locked": _presentation_locked(),
 		"emp":
 		{
@@ -1384,35 +1457,82 @@ func _display_snapshot() -> Dictionary:
 	}
 
 
-func _battle_system_overview() -> String:
-	if expedition == null:
-		return ""
-	var lines := PackedStringArray()
+func _other_combat_effects() -> Dictionary:
+	var rows := BattleHUD.EffectRows
+	var skin := BattleHUD.Holo.DEFAULT
+	var player: Array = []
+	var enemy: Array = []
+	if modifier.kind != 0:
+		var title: String = modifier.NAMES[modifier.kind].capitalize()
+		var status := BattleHUD.modifier_status(modifier, turn_number)
+		var tint: Color = modifier.storm_color(modifier.kind) if modifier.kind in [2, 6, 7] else skin.reward
+		var weather := rows.row(title, status if not status.is_empty() else modifier.description(modifier.kind),
+			"", "energy", tint)
+		weather.tooltip = modifier.description(modifier.kind)
+		player.append(weather)
+		enemy.append(weather)
+	if battle_environment.has("temporal_anomaly"):
+		var rift := rows.row("Temporal Rift", "Tier 2 draw chance ×2", "Active", "energy", skin.reward)
+		player.append(rift)
+		enemy.append(rift)
+	if pending_resource_bonus > 0:
+		player.append(rows.row("Tactical victory", "Starting resources +%d each" % pending_resource_bonus, "Applied", "resource_store", skin.reward))
+	if pending_shield_bonus > 0:
+		player.append(rows.row("Strategic victory", "Starting Shields +%d" % pending_shield_bonus, "Applied", "shield", skin.friendly))
+	if battle_setup != null:
+		for title in battle_setup.start_adjustments:
+			for key in battle_setup.start_adjustments[title]:
+				var value: int = battle_setup.start_adjustments[title][key]
+				var icon := "shield" if key == "shields" else ("production" if key in MatchRules.PRODUCTION else "resource_store")
+				player.append(rows.row(title, "Starting %s %+d" % [str(key).capitalize(), value], "Applied",
+					icon, skin.friendly if value > 0 else skin.hostile))
+		if battle_setup.emp_requirement_bonus > 0:
+			player.append(rows.row("Mothership defenses", "EMP requires +%d charge" % battle_setup.emp_requirement_bonus, "Active", "energy", skin.hostile))
+		if battle_setup.emp_charge != 0:
+			player.append(rows.row("EMP preparation", "Starting charge %+d" % battle_setup.emp_charge, "Applied", "energy", skin.reward))
 	var packages: Dictionary = battle_environment.get("preparations", {})
+	var preparation = preload("res://scripts/combat/combat_preparation.gd")
 	for side in ["player", "enemy"]:
-		var preparation := preload("res://scripts/combat/combat_preparation.gd").summary(packages.get(side, {}))
-		if not preparation.is_empty():
-			lines.append("%s preparation · %s" % [side.capitalize(), preparation])
+		var own: Dictionary = packages.get(side, {}).duplicate()
+		own.erase("disrupt")
+		var target: Array = player if side == "player" else enemy
+		if not own.is_empty():
+			target.append(rows.row("Combat preparation", "Starting %s" % preparation.summary(own), "Applied", "resource_store", skin.friendly))
+		var opposing: String = "enemy" if side == "player" else "player"
+		var disrupted: String = packages.get(opposing, {}).get("disrupt", "")
+		if not disrupted.is_empty():
+			target.append(rows.row("Supply disruption", "Up to −%d starting %s" % [preparation.DISRUPTION, disrupted.capitalize()],
+				"Applied", "sabotage", skin.hostile))
 	var support: Dictionary = battle_environment.get("friendly_support", {})
 	if support.get("source") == "allied_fleet":
 		var next_round: int = turn_number + posmod(1 - turn_number, support.interval)
 		if next_round <= maxi(1, last_turret_round): next_round += support.interval
-		lines.append("Allied fleet · %d damage on round %d · ½ direct combat rewards" % [support.damage, next_round])
+		player.append(rows.row("Allied fleet", "%d damage to the enemy" % support.damage, "Round %d" % next_round, "attack", skin.friendly))
 	elif not support.is_empty():
-		lines.append("Kinetic Turret · %d damage every %d rounds" % [support.damage, support.interval])
-	return "\n".join(lines).strip_edges()
-
-
-func _enemy_beam_overview() -> String:
+		player.append(rows.row("Kinetic Turret", "%d damage every %d rounds" % [support.damage, support.interval], "Active", "attack", skin.friendly))
+	var advantage: String = battle_environment.get("mothership_advantage", "")
+	if not advantage.is_empty():
+		player.append(rows.row("Mothership advantage", "Attacks bypass Shields" if advantage == "penetration" else "Attack damage ×1.5",
+			"Active", "pierce" if advantage == "penetration" else "attack", skin.friendly))
 	match progression_actions.beam:
 		ProgressionActions.Beam.CHARGING:
-			return "%d damage next enemy turn. Hull damage can disrupt the charge." % ProgressionActions.BEAM_DAMAGE
+			enemy.append(rows.row("Charged beam", "%d damage. Hull hits can disrupt it." % ProgressionActions.BEAM_DAMAGE,
+				"Next enemy turn", "attack", skin.hostile))
 		ProgressionActions.Beam.DISRUPTED:
-			return "Charge disrupted. The enemy will skip its next turn."
-		ProgressionActions.Beam.SPENT:
-			return "The enemy has used its charge attempt."
-	return ("Can charge a %d-damage beam. Hull damage can disrupt the charge." % ProgressionActions.BEAM_DAMAGE
-		if _enemy_can_charge_beam() else "")
+			enemy.append(rows.row("Disrupted beam", "Enemy skips its next turn", "Next enemy turn", "sabotage", skin.hostile))
+	if ftl.disabled_turns > 0:
+		player.append(rows.row("EMP offline", "EMP cannot be used", "%d turns" % ftl.disabled_turns, "energy", skin.hostile))
+	if player_ship_data != null and not is_zero_approx(player_ship_data.ftl_resistance):
+		var reduction := roundi(player_ship_data.ftl_resistance * 100.0)
+		player.append(rows.row("EMP resilience", "Hull-hit EMP disruption chance %+d%%" % -reduction,
+			"Active", "energy", skin.friendly if reduction > 0 else skin.hostile))
+	for side in ["player", "enemy"]:
+		var remaining: int = systems_failure.remaining[side]
+		if remaining < 0: continue
+		var rows_for_side: Array = player if side == "player" else enemy
+		rows_for_side.append(rows.row("Systems Failure", "Restore production before combat systems fail",
+			"%d %s" % [remaining, "turn" if remaining == 1 else "turns"], "sabotage", skin.hostile))
+	return {"player": player, "enemy": enemy}
 
 
 # Control nodes use editor-visible anchors; these decorative lines are Node2Ds.

@@ -37,7 +37,7 @@ func _initialize() -> void:
 	check(
 		(
 			Face.card_text(card)
-			== "Gain 3 Energy. Then:\nIf Energy≤5\nDeal 8 damage.\nElse: 2 damage."
+			== "Gain 3 Energy.\nThen if your Energy is at most 5\nDeal 8 damage.\nOtherwise, deal 2 damage."
 		),
 		"Base gain precedes threshold; branches never factored"
 	)
@@ -55,7 +55,7 @@ func _initialize() -> void:
 	}
 	check(
 		(
-			Face.card_text(card)
+			Face.card_text(card, true)
 			== "If enemy Reactor>yours\nGain 4 Shields.\nEnergy prod. +1.\nElse: +11 Materials."
 		),
 		"Compact else retains positive gain, production, relative target and full resource name"
@@ -74,7 +74,7 @@ func _initialize() -> void:
 	}
 	check(
 		(
-			Face.card_text(card)
+			Face.card_text(card, true)
 			== "If enemy Hull<50% max\nDeal 19 to Hull.\nElse: 11 to Hull."
 		),
 		"Compact damage else retains Hull bypass and both exact values"
@@ -93,7 +93,7 @@ func _initialize() -> void:
 	var text := Face.card_text(card)
 	check(
 		(
-			text.contains("If started ≥10")
+			text.contains("If they had 10 or more")
 			and text.contains("50% risk: take 10 damage")
 			and text.contains("Shields first")
 		),
@@ -131,7 +131,7 @@ func _initialize() -> void:
 	# Explicitly cover the compact sabotage branch and special-effect extra action.
 	var infiltration: Resource = preload("res://cards/133_targeted_infiltration.tres").with_upgrade(2)
 	check(
-		Face.card_text(infiltration) == "If enemy Reactor>yours\nFoe Reactor-1; hit 4\nElse: 7 damage.\nSteal ≤6 Energy.",
+		Face.card_text(infiltration, true) == "If enemy Reactor>yours\nFoe Reactor-1; hit 4\nElse: 7 damage.\nSteal ≤6 Energy.",
 		"Both sabotage branches retain every effect in four compact rows"
 	)
 	var relay: Resource = preload("res://cards/128_shield_relay.tres")

@@ -43,8 +43,9 @@ func _init(board: Control, open_player: Callable) -> void:
 	enemy_trap = preload("res://scripts/ui/battle_deck_visual.gd").new()
 	enemy_trap.name = "UnknownTrap"
 	enemy_trap.stack = false
+	enemy_trap.trap = true
 	enemy_trap.assembly = 1.0
-	enemy_trap.scale = Vector2.ONE * 0.38
+	enemy_trap.scale = Vector2.ONE * 0.57
 	enemy_trap.hide()
 	enemy.add_child(enemy_trap)
 	player_info = Button.new()
@@ -131,7 +132,7 @@ func fit(width: float, left: float, right: float, top: float) -> void:
 		subtitle.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 		subtitle.position = Vector2(0, 33)
 		subtitle.size = Vector2(side_width, 16)
-	enemy_trap.position = Vector2(-30, 8)
+	enemy_trap.position = Vector2(-38, 48)
 	player_info.position = Vector2(-pad, 0)
 	player_info.size = Vector2(side_width + 2 * pad, height)
 	turn.position = Vector2(center - turn_width * 0.5, top + 24)

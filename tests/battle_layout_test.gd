@@ -136,6 +136,9 @@ func run() -> void:
 		check(not player_panel.drawer.visible and not enemy_panel.drawer.visible, "Drawers start closed")
 		for panel in [player_panel, enemy_panel]:
 			check(panel.drawer.get_global_rect().end.y < hand.position.y, "Drawer clears the card hand")
+		check(not player_panel.drawer.get_rect().intersects(player_group)
+			and not enemy_panel.drawer.get_rect().intersects(board.enemy_hull_label.get_rect().merge(right_shield)),
+			"Drawers leave both defense readouts visible")
 		var poses: Array = []
 		for path in board.card_slots:
 			var card: Control = board.get_node(path)
@@ -200,8 +203,9 @@ func run() -> void:
 		check(player_panel.open and not enemy_panel.open, "Resource tile opens the player drawer")
 		check(player_panel.drawer.visible and not player_panel.drawer.get_rect().intersects(emp_rect),
 			"The open drawer leaves the charge strip visible and accessible")
-		check(not board.hud._boons.get_parent().visible, "Empty boons do not occupy drawer space")
-		check(not board.hud._system.get_parent().visible, "Standalone battle hides the empty battle support section")
+		check(not board.hud.card_effects.player.visible, "Empty card effect section does not occupy drawer space")
+		check(board._other_combat_effects().player.all(func(effect): return effect.title != "Allied fleet"),
+			"Standalone battle does not show expedition support")
 		for kind in range(board.modifier.NAMES.size()):
 			board.modifier.configure(kind)
 			board.modifier.next_round = 7
@@ -211,21 +215,23 @@ func run() -> void:
 			var rng_state: int = board.modifier.rng.state
 			var before: Dictionary = board._both_states()
 			board.refresh_display()
-			var text: String = board.hud._modifier.text
-			check(not board.hud._modifier.get_parent().visible if kind == 0 else text.contains(board.modifier.description(kind)),
+			var rows: Dictionary = board._other_combat_effects()
+			var text: String = rows.player[0].summary if kind != 0 else ""
+			check(rows.player.all(func(effect): return not effect.has("tooltip")) if kind == 0
+				else rows.player[0].tooltip == board.modifier.description(kind),
 				"Drawer hides an empty environment and retains canonical rules for active modifiers")
-			check((kind == 0 and board.hud._enemy_modifier.text.is_empty()) or
-				(kind != 0 and board.hud._enemy_modifier.text == text), "Enemy drawer shows applicable shared effects")
+			check(rows.enemy.is_empty() if kind == 0 else rows.enemy[0] == rows.player[0],
+				"Enemy drawer shows applicable shared effects")
 			if kind in [1, 2, 3, 6, 7]:
 				check(text.contains("3 rounds"), "Inactive countdown reads actual state")
 				board.turn_number = 5
 				board.refresh_display()
-				check(board.hud._modifier.text.contains("2 rounds"), "Countdown advances with round")
+				check(board._other_combat_effects().player[0].summary.contains("2 rounds"), "Countdown advances with round")
 			if kind in [2, 3, 6, 7]:
 				board.modifier.active = true
 				board.turn_number = 6
 				board.refresh_display()
-				text = board.hud._modifier.text
+				text = board._other_combat_effects().player[0].summary
 				check(text.contains("2 rounds left"), "Active duration reads actual state")
 				check(text.contains("Shields disabled" if kind == 3 else "effects doubled"), "Active effect is explicit")
 			if kind == 4:
@@ -249,8 +255,9 @@ func run() -> void:
 		await capture("%d-player-tactics" % dimensions.x)
 		await activate(board.get_node("EnemyResource2"), touch)
 		check(enemy_panel.open and not player_panel.drawer.visible, "Enemy resource tap switches drawers")
-		check(board.hud._identity.text.contains(board.enemy_ship_data.summary), "Enemy drawer explains the vessel's tactics")
-		check(board.hud._abilities.text.contains("Counter Volley"), "Enemy drawer describes its special card")
+		check(enemy_panel.heading.text == board.enemy_ship_data.ship_name, "Enemy drawer identifies the ship")
+		check(not str(board._other_combat_effects().enemy).contains("Counter Volley"),
+			"An unplayed card is not an active enemy effect")
 		await create_timer(0.25).timeout
 		await capture("%d-enemy-tactics" % dimensions.x)
 		await activate(enemy_panel.handle, touch)

@@ -81,7 +81,8 @@ func animate_action(
 		if cancelling:
 			return
 		$Scanner.hide()
-		resolve.call()
+		await resolve.call()
+		if cancelling: return
 	else:
 		if side == "enemy":
 			start = Vector2(size.x * ENEMY_LANE, maxf(155.0, size.y * 0.29))

@@ -4,11 +4,11 @@
 
 [resource]
 script = ExtResource("1")
-card_name = "Capacitor Routing"
+card_name = "Capacitor Search"
 family = "energy"
 cost = 2
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("tactics")
-description = "Spend 5 Shields; Seek an Energy replacement; +3 Energy"
+description = "Spend 5 Shields. Gain 3 Energy. Replace this card with an Energy draw."
 effects = {"hand_tactic":{"kind":"seek","filter":"energy"},"shield_sacrifice":5,"energy":3}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"energy"},"shield_sacrifice":5,"energy":5},{"hand_tactic":{"kind":"seek","filter":"energy"},"shield_sacrifice":5,"energy":7}])
