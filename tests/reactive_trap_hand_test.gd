@@ -6,6 +6,7 @@ const Prefs = preload("res://scripts/ui/menu_preferences.gd")
 const Shot = preload("res://cards/12_laser_burst.tres")
 const Breach = preload("res://cards/28_breach_charge.tres")
 const Traps = preload("res://scripts/combat/traps.gd")
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -60,6 +61,9 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 	check(not board.hud.player_panel.open and board.hud.enemy_panel.handle.disabled, "Drawers lock during the interruption")
 	check(hand.cards[defending_slot] == armed and hand.rng.state == random
 		and board.ship_snapshot(defender) == previous, "Reaction preserves the original state and refill stream until reveal")
+	await create_timer(0.18).timeout
+	await capture(label + "-shockwave")
+	if Prefs.ui_motion() == 0: check(overlay.progress == 0.0, "Reduced motion keeps the announcement without moving rings")
 	if label == "player-1280":
 		var menu := board.settings_button as Button
 		for pressed in [true, false]:
@@ -75,11 +79,11 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 		await create_timer(0.18).timeout
 		check(paused and overlay.progress == stopped and hand.rng.state == random, "Settings pauses the trap before commit")
 		root.get_node("BackInput").notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-		await create_timer(0.2).timeout
-		check(not paused and overlay.stage == "shockwave", "Android Back closes Settings and resumes the same reaction")
-	await create_timer(0.18).timeout
-	await capture(label + "-shockwave")
-	if Prefs.ui_motion() == 0: check(overlay.progress == 0.0, "Reduced motion keeps the announcement without moving rings")
+		await WindowWait.until_closed(navigation.menu.shade)
+		check(not paused and not navigation.menu.shade.visible
+			and board.get_node_or_null("TrapPresentation") == overlay and board.resolving_card
+			and hand.cards[defending_slot] == armed and hand.rng.state == random,
+			"Android Back closes Settings and resumes the same reaction")
 	overlay = await wait_for_stage(board, "revealed")
 	if overlay == null: return
 	var face: Control = overlay.find_child("Card", true, false)
