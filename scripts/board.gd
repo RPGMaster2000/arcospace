@@ -1154,6 +1154,7 @@ func _update_major_overdrive() -> void:
 	if major_overdrive.charging >= 0: label = "Charging"
 	elif major_overdrive.cooldown > 0: label = "Recharging %d" % major_overdrive.cooldown
 	overdrive_button.text = "Overdrive · " + label
+	overdrive_button.add_theme_font_size_override("font_size", 15 if size.x < 850.0 else 20)
 	overdrive_button.tooltip_text = "%s · %s\nCosts %d %s and ends this turn. Releases next turn." % [
 		ResourceOverdrive.Boons.PRODUCTION[link], major_overdrive.status(), cost, link.capitalize()]
 	battle_effects.set_overdrive_charge(link if major_overdrive.charging >= 0 and winner.is_empty() else "")
@@ -1674,6 +1675,8 @@ func _fit_board_lines() -> void:
 func _fit_combat_controls() -> void:
 	hud.fit_combat_controls(_battle_bounds())
 	_fit_allocation_button()
+	if not major_overdrive.linked_resource.is_empty():
+		_update_overdrive()
 
 
 func _fit_allocation_button() -> void:
