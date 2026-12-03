@@ -184,6 +184,8 @@ static func _apply_effects(
 			damage += Skills.take(actor, "opening_volley")
 		damage += Persistent.spend(actor, "attack_bonus")
 		if pierce < 1.0: pierce = minf(1.0, pierce + Persistent.spend(actor, "penetration") / 100.0)
+	if damage > 0 and (pierce > 0.0 or enemy.shields == 0) and enemy.hull > 0 and action.get("landed", false):
+		damage += Skills.take(actor, "predatory_instinct")
 	if damage > 0 and Traps.kind(enemy) == "screen" and not action.shields_offline:
 		var restored := _shield_restoration(Traps.consume(enemy, damage_report), enemy, action)
 		enemy.shields += restored
@@ -307,7 +309,7 @@ static func resolve_trap_reaction(actor: Dictionary, holder: Dictionary, report:
 		report.trap_strip = shields_before - int(actor.shields)
 	if compound and kind == "reflect":
 		damage = clampi(int(action.get("absorbed", 0)) * 2, damage, int(spec.amount))
-	damage += extra
+	damage += extra + Skills.take(holder, "counterfire")
 	var backlash := {"target": 0}
 	var absorbed := _opposing_hit(actor, damage, 0.5 if compound and kind == "salvo" else 0.0, backlash,
 		{"shields_offline": action.get("shields_offline", false), "allow_traps": false})

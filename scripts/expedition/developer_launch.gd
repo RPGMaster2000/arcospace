@@ -11,6 +11,9 @@ const PROGRESSION_PRESETS := ["Unspent points", "First discipline milestone", "S
 	"Cross-discipline build", "Late expedition build", "Fully developed grid"]
 const PROGRESSION_NODE_COUNTS := [0, 5, 19, 12, 42, 128]
 const DISCIPLINES = preload("res://scripts/expedition/skill_progression.gd").SHIP_DISCIPLINES
+const Doctrines = preload("res://scripts/expedition/faction_doctrines.gd")
+const Boons = preload("res://scripts/expedition/major_boons.gd")
+const OVERDRIVE_STATES := ["Ready", "Charging Attack", "Charging Shields", "Recharging"]
 
 
 static func configuration(mode: String, stage: int, rank: int, formation: String = "", faction: String = "", geography: Dictionary = {}) -> Dictionary:
@@ -33,6 +36,19 @@ static func configuration(mode: String, stage: int, rank: int, formation: String
 	var seed_text := str(geography.get("seed", "")).strip_edges()
 	if seed_text.is_valid_int() and int(seed_text) != 0:
 		result.seed = seed_text
+	var doctrine: String = geography.get("doctrine", "")
+	if Doctrines.DEFINITIONS.has(doctrine):
+		result.doctrine = doctrine
+		for owner in Doctrines.FACTIONS:
+			if doctrine in Doctrines.FACTIONS[owner]:
+				result.doctrine_faction = owner
+				if mode == "defense": result.faction = owner
+	var link: String = geography.get("overdrive_link", "")
+	if Boons.PRODUCTION.has(link):
+		result.overdrive_link = link
+		result.overdrive_state = clampi(int(geography.get("overdrive_state", 0)), 0, OVERDRIVE_STATES.size() - 1)
+	var modifier: int = int(geography.get("battle_modifier", -1))
+	if modifier in [0, 3, 5]: result.battle_modifier = modifier
 	var progression: Variant = geography.get("progression", {})
 	if progression is Dictionary and not progression.is_empty():
 		result.progression = {}
@@ -47,8 +63,14 @@ static func configuration(mode: String, stage: int, rank: int, formation: String
 
 static func enemy(state: Resource, original: Resource, slot: int, faction: Resource = null) -> Resource:
 	var rank: int = state.developer_enemy_rank()
-	if rank < 0 or original.enemy_rank == rank:
+	var forced_faction: String = state.developer_test.get("doctrine_faction", "") if state.system_number == state.developer_test.get("stage") else ""
+	if rank < 0 and forced_faction.is_empty():
 		return original
+	if (rank < 0 or original.enemy_rank == rank) and (forced_faction.is_empty() or Doctrines.faction_for(original, "") == forced_faction):
+		return original
+	if not forced_faction.is_empty():
+		faction = Factions.find(state.rules, forced_faction)
+	if rank < 0: rank = original.enemy_rank
 	var pool: Array = []
 	if faction != null:
 		match rank:

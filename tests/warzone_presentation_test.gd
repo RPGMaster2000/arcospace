@@ -55,6 +55,9 @@ func run() -> void:
 	host.star_system_settings.introduction_duration = 0.15
 	root.add_child(host)
 	host.state.defense.complete = true
+	host.state._award_system_completion()
+	if not host.state.boons.pending.is_empty():
+		check(host.state.assign_boon_resource(host.state.boons.pending.front(), "energy"), "Assign the System 1 boon before Warzone departure")
 	await host._jump()
 	check(host.state.is_warzone() and host.state.system_number == 2 and not host.transitioning,
 		"The live Homeworld FTL transition lands in an interactive Warzone")

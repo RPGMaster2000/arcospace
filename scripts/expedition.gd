@@ -255,7 +255,7 @@ func _ready() -> void:
 			show_system()
 			_offer_playtest_milestone.call_deferred()
 		else:
-			start_battle(int(marker.index), int(marker.seed), marker.get("environment", {}), marker.get("combat", {}))
+			start_battle(int(marker.index), int(marker.seed), marker.get("environment", {}), marker.get("combat", {}), true)
 
 	if play_system_intro and not resume_data.is_empty() and view_kind == "system" and _uses_3d_map(): _introduce_system()
 
@@ -619,6 +619,9 @@ func _set_system_name(value: String) -> void:
 func show_system(preserve_transition: bool = false) -> void:
 	if phase == Phase.EXITED or presenting_outcome or (transitioning and not preserve_transition):
 		return
+	if not state.run_ended and state.hull > 0 and state.pending_choice.is_empty() and not state.boons.pending.is_empty():
+		_show_major_boon()
+		return
 	if state.hull > 0 and state.chasedown_unresolved():
 		if state.active_battle < 0:
 			if state.encounters[state.chasedown_index].response < 0:
@@ -664,6 +667,35 @@ func show_system(preserve_transition: bool = false) -> void:
 	var destination: int = state.travel_destination
 	if destination != -1:
 		_resume_navigation.call_deferred(destination, _presentation_revision, state)
+
+
+func _show_major_boon() -> void:
+	_clear("major_boon")
+	var id: String = state.boons.pending.front()
+	var definition: Dictionary = State.MajorBoons.DEFINITIONS[id]
+	view.add_child(_label("MAJOR BOON ACQUIRED", 20))
+	view.add_child(_label(definition.name, 32))
+	view.add_child(_label("Link one production system for the rest of this expedition. Its production continues normally."))
+	view.add_child(_label("Pay %d linked resources to charge. Discharge on your next turn, then recharge for %d turns." % [definition.cost, definition.cooldown]))
+	view.add_child(_label("Devastating Attack  ·  %d damage        Shield Surge  ·  +%d Shields" % [definition.damage, definition.shields]))
+	var choices := _grid(3)
+	var selection := {"family": ""}
+	var confirm := _button("Confirm Permanent Link", func():
+		if state.assign_boon_resource(id, selection.family): show_system(), true, 44)
+	var group := ButtonGroup.new()
+	for i in State.RESOURCES.size():
+		var family: String = State.RESOURCES[i]
+		var production: String = State.PRODUCTION[i]
+		var skill_bonus: int = state.skill_bonuses().get(production, 0)
+		var details := "%s · +%d/turn" % [family.capitalize(), state.production(production)]
+		if skill_bonus > 0: details += "\nIncludes +%d from skills" % skill_bonus
+		var tile := _tile(choices, State.MajorBoons.PRODUCTION[family], details, Presentation.Holo.DEFAULT.get(family), func():
+			selection.family = family
+			confirm.disabled = false
+			confirm.text = "Permanently Link " + State.MajorBoons.PRODUCTION[family])
+		tile.toggle_mode = true
+		tile.button_group = group
+	Presentation.HoloMotion.reveal(view)
 
 
 # Adapt generated encounters to presentation entries; arrival uses visit, exactly like grid selection.
@@ -878,6 +910,10 @@ func _acknowledge_milestone() -> void:
 func _jump() -> void:
 	if not decoy_camera.is_empty(): return
 	if transitioning or presenting_outcome or warzone_victory_banner.active or not state.can_jump():
+		return
+	state._award_system_completion()
+	if not state.boons.pending.is_empty():
+		_show_major_boon()
 		return
 	if _offer_playtest_milestone(): return
 	if not _uses_3d_map() or not is_instance_valid(star_map):
@@ -1761,6 +1797,9 @@ func _decline_card() -> void:
 func _enter_battle(index: int) -> void:
 	if transitioning or presenting_outcome or not state.can_engage(index):
 		return
+	if not state.boons.pending.is_empty():
+		_show_major_boon()
+		return
 	if not _uses_3d_map() or not is_instance_valid(star_map):
 		start_battle(index)
 		return
@@ -1777,10 +1816,13 @@ func _enter_battle(index: int) -> void:
 	await _reveal_presentation(revision, entering_state, Phase.BATTLE if is_instance_valid(battle) else Phase.DESTINATION)
 
 
-func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}) -> void:
+func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false) -> void:
 	if is_instance_valid(battle) or presenting_outcome or phase in [Phase.FTL, Phase.EXITED]:
 		return
 	if not state.can_engage(index) or state.encounters[index].kind != "battle":
+		return
+	if not restoring and not state.boons.pending.is_empty():
+		_show_major_boon()
 		return
 	var checkpoint: Dictionary = persistence.checkpoint_battle(state, index, battle_seed, environment, combat)
 	battle_seed = checkpoint.seed
@@ -1789,7 +1831,7 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 		if view_kind.is_empty():
 			_clear("save_error")
 			view.add_child(_label("The battle could not be resumed until its checkpoint can be saved."))
-			_button("Retry Battle", start_battle.bind(index, battle_seed, checkpoint.environment, combat))
+			_button("Retry Battle", start_battle.bind(index, battle_seed, checkpoint.environment, combat, restoring))
 		return
 	_stop_capture_hold("Capture interrupted · Battle started", false)
 	state.field_repairs_open = false
@@ -1801,6 +1843,8 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 	battle_session.create(BOARD, state, index, battle_seed,
 		_battle_finished, _restart_from_battle, _exit_from_battle, checkpoint.environment)
 	battle.resume_combat = combat
+	battle.battle_progress_committed.connect(func():
+		if not _save_progress(): _show_save_error())
 	if not state.developer_test.is_empty():
 		battle.developer_one_hit_kill = _developer_one_hit_kill
 		battle.developer_one_hit_kill_changed.connect(func(enabled: bool): _developer_one_hit_kill = enabled)

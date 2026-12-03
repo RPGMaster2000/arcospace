@@ -90,6 +90,9 @@ func run() -> void:
 	check(not host.star_map.markers[-2].disabled and host.state.encounters.size() == 9, "Service remains independent and revisitable")
 	host.star_map.travel(1)
 	host.state.ftl_access = true
+	host.state._award_system_completion()
+	if not host.state.boons.pending.is_empty():
+		check(host.state.assign_boon_resource(host.state.boons.pending.front(), "energy"), "Assign the System 1 boon before map travel")
 	host._jump()
 	await create_timer(.08).timeout
 	check(not host.state.ftl_access and host.map_destination == -1 and host.view_kind == "system", "Transition cancels old travel, discards carryover and resets map")

@@ -107,6 +107,39 @@ static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offli
 	return report
 
 
+static func resolve_overdrive(defensive: bool, power: int, actor: Dictionary, target: Dictionary,
+		shields_offline: bool) -> Dictionary:
+	var report := {"actor": 0, "target": 0, "defensive": defensive, "shields_gained": 0}
+	if defensive:
+		if not shields_offline:
+			report.shields_gained = Effects._shield_restoration(power, actor, {})
+			actor.shields += report.shields_gained
+		return report
+	var stored: Dictionary = {"actor": actor.shields, "target": target.shields}
+	var action := {"landed": false, "shields_offline": shields_offline}
+	if shields_offline:
+		actor.shields = 0
+		target.shields = 0
+	elif Traps.kind(target) == "screen":
+		var added := Effects._shield_restoration(Traps.consume(target, report), target, action)
+		target.shields += added
+		report.trap_value = added
+		report.trap_shields_before_hit = target.shields
+	action.absorbed = Effects._opposing_hit(target, power, 0.0, report, action)
+	if action.absorbed > 0:
+		Skills.gain(target, "capacitor_absorption", "energy")
+	action.broke_shields = not shields_offline and stored.target > 0 and target.shields == 0
+	if action.broke_shields:
+		Skills.gain(actor, "shield_breach", "energy")
+	var retaliation := Traps.after_card(target, report, action) if not report.has("trap") else 0
+	Effects.resolve_trap_reaction(actor, target, report, retaliation, action)
+	if shields_offline:
+		actor.shields = stored.actor
+		target.shields = stored.target
+	report.absorbed = action.absorbed
+	return report
+
+
 # Sync before decrementing: recovery and own-turn activation exemption precede expiry.
 static func end_turn(states: Dictionary, clock: RefCounted, side: String, duration: int, observations: Variant = null) -> PackedStringArray:
 	var expired := Persistent.turn_end(states[side], states["enemy" if side == "player" else "player"])

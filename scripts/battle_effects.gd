@@ -8,6 +8,9 @@ const ImportedVFX = preload("res://scripts/effects/imported_combat_vfx.gd")
 const BEAM_SECONDS: float = 0.45
 var imported_nodes: Array[Node] = []
 var active_beam: Node3D
+var overdrive_ring: MeshInstance3D
+var overdrive_phase := 0.0
+var overdrive_family := ""
 # Buffer presentation while the card covers the ships. Gameplay callbacks run normally.
 var card_covers_ships: bool = false
 var card_presentation_elapsed: float = 0.0
@@ -21,6 +24,10 @@ func defer_card_presentation() -> void:
 
 func _process(delta: float) -> void:
 	if card_covers_ships: card_presentation_elapsed += delta
+	if is_instance_valid(overdrive_ring) and Preferences.ui_motion() > 0:
+		overdrive_phase += delta
+		var pulse := 1.0 + 0.13 * sin(overdrive_phase * 7.0)
+		overdrive_ring.scale = Vector3.ONE * pulse
 
 func reveal_card_presentation() -> void:
 	if not card_covers_ships: return
@@ -115,12 +122,50 @@ func _ready() -> void:
 
 
 func _battle_vfx_changed(value: bool) -> void:
+	_sync_overdrive_ring()
 	if value: return
 	for node in imported_nodes.duplicate():
 		if is_instance_valid(node):
 			node.hide()
 			_remove(node)
 	# Keep registered jobs alive: toggling presentation must not change turn timing.
+
+
+static func overdrive_ink(family: String) -> Color:
+	return {"materials": Color("ffc479"), "energy": Color("6dcaff"), "crew": Color("84f4ab")}.get(family, Color.WHITE)
+
+
+func set_overdrive_charge(family: String) -> void:
+	if family == overdrive_family: return
+	overdrive_family = family
+	_sync_overdrive_ring()
+
+
+func _sync_overdrive_ring() -> void:
+	if is_instance_valid(overdrive_ring):
+		overdrive_ring.hide()
+		overdrive_ring.queue_free()
+		overdrive_ring = null
+	if overdrive_family.is_empty() or not enabled or not Preferences.battle_vfx() or not is_inside_tree():
+		return
+	var ship := get_parent().get_node_or_null(player_ship_path)
+	if not ship is Node3D: return
+	var ring := TorusMesh.new()
+	ring.inner_radius = 1.48
+	ring.outer_radius = 1.55
+	ring.rings = 32
+	ring.ring_segments = 8
+	var ink := overdrive_ink(overdrive_family)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = ink * 1.3
+	overdrive_ring = MeshInstance3D.new()
+	overdrive_ring.name = "OverdriveChargeRing"
+	overdrive_ring.mesh = ring
+	overdrive_ring.material_override = material
+	overdrive_ring.rotation_degrees = Vector3(12, 0, -18)
+	ship.add_child(overdrive_ring)
+	overdrive_phase = 0.0
 
 
 func play_direct_damage(side: String) -> void:

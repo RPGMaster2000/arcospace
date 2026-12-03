@@ -31,6 +31,10 @@ var progression_button: Button
 var progression_preset: OptionButton
 var progression_discipline: OptionButton
 var progression_grants: Dictionary = {}
+var doctrine: OptionButton
+var overdrive_link: OptionButton
+var overdrive_state: OptionButton
+var battle_modifier: OptionButton
 var launch_button: Button
 var back_button: Button
 var _previous_focus: Control
@@ -120,6 +124,16 @@ func _ready() -> void:
 	progression_preset = _selector(progression_rows, "Skill Build", Launch.PROGRESSION_PRESETS, progression.get("preset", 0))
 	progression_discipline = _selector(progression_rows, "Next Discipline", ["Automatic"] + Launch.DISCIPLINES.map(func(id): return id.capitalize()),
 		Launch.DISCIPLINES.find(progression.get("discipline", "")) + 1)
+	var doctrine_ids: Array = Launch.Doctrines.DEFINITIONS.keys()
+	doctrine = _selector(geography_rows, "Enemy Doctrine", ["Seeded"] + doctrine_ids.map(func(id): return Launch.Doctrines.DEFINITIONS[id].name),
+		doctrine_ids.find(last_configuration.get("doctrine", "")) + 1)
+	battle_modifier = _selector(geography_rows, "Battle Environment", ["Authored", "Clear", "Solar Flare", "Temporal Rift"],
+		[-1, 0, 3, 5].find(last_configuration.get("battle_modifier", -1)))
+	var families: Array = Launch.Boons.PRODUCTION.keys()
+	overdrive_link = _selector(progression_rows, "Resource Overdrive", ["Expedition rules"] + Launch.Boons.PRODUCTION.values(),
+		families.find(last_configuration.get("overdrive_link", "")) + 1)
+	overdrive_state = _selector(progression_rows, "Overdrive State", Launch.OVERDRIVE_STATES,
+		last_configuration.get("overdrive_state", 0))
 	for pair in [["skill_points", "Unspent SP"], ["upgrades", "Card Upgrades"], ["salvage", "Extra Salvage"]]:
 		var row := HBoxContainer.new()
 		progression_rows.add_child(row)
@@ -238,6 +252,11 @@ func _launch_selected() -> void:
 		expedition_seed.grab_focus()
 		return
 	var overrides := {"seed":seed_text, "binary":binary.selected - 1}
+	if doctrine.selected > 0: overrides.doctrine = Launch.Doctrines.DEFINITIONS.keys()[doctrine.selected - 1]
+	if overdrive_link.selected > 0:
+		overrides.overdrive_link = Launch.Boons.PRODUCTION.keys()[overdrive_link.selected - 1]
+		overrides.overdrive_state = overdrive_state.selected
+	overrides.battle_modifier = [-1, 0, 3, 5][battle_modifier.selected]
 	overrides.progression = {"preset": progression_preset.selected}
 	if progression_discipline.selected > 0:
 		overrides.progression.discipline = Launch.DISCIPLINES[progression_discipline.selected - 1]

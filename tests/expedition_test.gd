@@ -269,6 +269,9 @@ func run_tests() -> void:
 	check(host.state.encounters[5].completed, "Completed list row remains unavailable")
 	var old_system: int = host.state.system_number
 	host.state.ftl_access = true
+	host.state._award_system_completion()
+	if not host.state.boons.pending.is_empty():
+		check(host.state.assign_boon_resource(host.state.boons.pending.front(), "materials"), "Assign the new boon before jumping")
 	host._jump()
 	check(host.state.system_number == old_system + 1 and host.state.hull == 20 and host.state.salvage == 13, "Objective-authorized jump preserves expedition state")
 	for index in range(host.state.encounters.size() - 1, -1, -1):

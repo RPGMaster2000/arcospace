@@ -233,6 +233,8 @@ func set_panels_locked(locked: bool, immediate: bool = false) -> void:
 func fit_side_panels(view: Control) -> void:
 	for side in ["Player", "Enemy"]:
 		var panel: Control = player_panel if side == "Player" else enemy_panel
+		panel.expanded_compact = not view.major_overdrive.linked_resource.is_empty() if side == "Player" \
+			else not view.ship_snapshot("enemy").get("skill_passives", {}).is_empty()
 		panel.fit(
 			view.get_node(side + "Resource1").get_rect(),
 			view.get_node(side + "Resource3").get_rect(),
@@ -254,6 +256,8 @@ func refresh_panels(data: Dictionary) -> void:
 		var skills: Array = EffectRows.skills(data.player) if side == "player" and data.winner.is_empty() else []
 		if side == "player":
 			panel.show_effects(skill_effects, skills)
+		elif data.winner.is_empty():
+			other = other + EffectRows.doctrines(data.enemy)
 		panel.show_effects(card_effects[side], active)
 		panel.show_effects(other_effects[side], other)
 		_empty_effects[side].visible = active.is_empty() and other.is_empty() and skills.is_empty()

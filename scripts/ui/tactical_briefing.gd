@@ -16,6 +16,7 @@ var _pending := ""
 var _pursuit := false
 var _boss := false
 var _pressure_text := ""
+var _doctrine: Dictionary = {}
 var _pressure_notice: Label
 var _fonts: Array = []
 var _section_styles: Array[Holo.Frame] = []
@@ -77,7 +78,7 @@ static func modifier_summary(kind: int) -> String:
 	return "No environmental modifier."
 
 
-func configure(enemy: Resource, level: int, modifier: int, pending: String, pursuit: bool, boss: bool, pressure_text: String = "") -> void:
+func configure(enemy: Resource, level: int, modifier: int, pending: String, pursuit: bool, boss: bool, pressure_text: String = "", doctrine: Dictionary = {}) -> void:
 	_enemy = enemy
 	_level = level
 	_modifier = modifier
@@ -85,6 +86,7 @@ func configure(enemy: Resource, level: int, modifier: int, pending: String, purs
 	_pursuit = pursuit
 	_boss = boss
 	_pressure_text = pressure_text
+	_doctrine = doctrine
 	if _name_label == null:
 		_build()
 	_refresh_content()
@@ -183,8 +185,8 @@ func _refresh_content() -> void:
 		_defenses[key][1].visible = key == "hull_capacity"
 	for pair in [["materials", "synthesizer"], ["energy", "reactor"], ["crew", "quarters"]]:
 		_reserves[pair[0]].text = "%s %d · +%d/turn" % [Presentation.icon(pair[0], Presentation.UI_FONT), _enemy.get(pair[0]), _enemy.get(pair[1])]
-	_role.text = _enemy.role
-	_profile.text = _enemy.summary
+	_role.text = _enemy.role if _doctrine.is_empty() else "%s · %s" % [_enemy.role, _doctrine.name]
+	_profile.text = _enemy.summary if _doctrine.is_empty() else _doctrine.description
 	_profile.visible = not _profile.text.is_empty()
 	_ability_text = []
 	var signature: Resource = _enemy.signature_card
@@ -248,6 +250,20 @@ func add_first_battle_help() -> void:
 	Presentation.action(help)
 	help.pressed.connect(func(): _overlay.show_reference("battle"))
 	add_child(help)
+
+
+func add_developer_deck(cards: Array[Resource]) -> void:
+	var button := Button.new()
+	button.text = "Inspect Developed Deck"
+	button.custom_minimum_size.y = 44
+	button.set_meta("inspection_action", true)
+	Presentation.action(button)
+	var lines := PackedStringArray()
+	for card in cards:
+		var level: String = ["Base", "Upgrade I", "Upgrade II"][card.upgrade_level]
+		lines.append("%s · %s · Tier %d" % [card.card_name, level, card.tier])
+	button.pressed.connect(func(): _overlay.show_text("[b]Committed enemy deck[/b]\n\n" + "\n".join(lines)))
+	add_child(button)
 
 
 func _show_modifier_rules() -> void:
