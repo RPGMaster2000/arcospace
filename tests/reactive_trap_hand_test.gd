@@ -4,6 +4,7 @@ const Cards = preload("res://scripts/cards/card_library.gd").TRAP_CARDS
 const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const Prefs = preload("res://scripts/ui/menu_preferences.gd")
 const Shot = preload("res://cards/12_laser_burst.tres")
+const Breach = preload("res://cards/28_breach_charge.tres")
 const Traps = preload("res://scripts/combat/traps.gd")
 var failures := 0
 
@@ -41,6 +42,7 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 	var hand: Node = board.hand if player_defending else board.enemy_hand
 	var source: Control = board.hud.cards[defending_slot].trap_back if player_defending else board.hud.header.enemy_trap
 	var armed: Resource = hand.cards[defending_slot]
+	var trigger: Resource = (board.hand if actor == "player" else board.enemy_hand).cards[slot]
 	var random: int = hand.rng.state
 	var previous: Dictionary = board.ship_snapshot(defender)
 	board._act(actor, slot, false)
@@ -81,7 +83,12 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 	await capture(label + "-revealed")
 	if armed.effects.trap.kind == "screen":
 		while is_instance_valid(overlay) and overlay.visible: await process_frame
-		check(board._display_snapshot()[defender].shields > previous.shields
+		var before_restore: int = previous.shields - int(trigger.effects.get("break_shields", 0))
+		if trigger == Breach:
+			check(board._display_snapshot()[defender].shields == before_restore,
+				"Shield removal is visible before a hybrid attack's restoration")
+			await create_timer(0.2).timeout
+		check(board._display_snapshot()[defender].shields == before_restore + armed.effects.trap.amount
 			and board.ship_snapshot(defender).shields == previous.shields,
 			"Shield restoration is visible before damage and has not mutated the committed state")
 		await capture(label + "-shield-restored")
@@ -163,8 +170,9 @@ func run() -> void:
 		if resolution.x == 686: Prefs.set_ui_motion(0)
 		# Exercise the real moving attack card in the desktop reveal.
 		board.get_node("CardMotion").settings.enabled = resolution.x == 1280
-		board.hand.cards[0] = Shot
+		board.hand.cards[0] = Breach if resolution.x == 686 else Shot
 		board.player_energy = Shot.cost
+		board.player_materials = Breach.cost
 		board.enemy_shields = 10
 		board.refresh_display()
 		await observe_reaction(board, "player", 0, 3, "enemy-" + str(resolution.x))

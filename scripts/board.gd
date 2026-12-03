@@ -794,6 +794,14 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 					await hud.present_trap(self, revealed, source, _battle_bounds(), other, name_override)
 				if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 			if report.has("trap_shields_before_hit") and report.trap_value > 0:
+				var before_restore: int = report.trap_shields_before_hit - report.trap_value
+				if exchange.before[other].shields != before_restore:
+					# Shield removal on the triggering card happens before the trap restores Shields.
+					exchange.before[other].shields = before_restore
+					_trap_shield_preview = {"side": other, "value": before_restore}
+					refresh_display()
+					await get_tree().create_timer(0.16, false).timeout
+					if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 				var preview: Dictionary = exchange.before.duplicate(true)
 				preview[other].shields = report.trap_shields_before_hit
 				_trap_shield_preview = {"side": other, "value": preview[other].shields}
