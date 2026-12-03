@@ -11,6 +11,7 @@ const Gallery = preload("res://scripts/ui/card_gallery.gd")
 const Inspector = preload("res://scripts/ui/card_inspector.gd")
 const Library = preload("res://scripts/cards/card_library.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
+const Graph = preload("res://scripts/expedition/skill_graph.gd")
 var shade: ColorRect
 var gallery: VBoxContainer
 var inspector: CanvasLayer
@@ -20,6 +21,15 @@ var previous_focus: Control
 var composition: VBoxContainer
 var margin: MarginContainer
 var frame: PanelContainer
+var expedition: Resource
+var collection_filter: OptionButton
+var selection: Label
+var equip_button: Button
+var upgrade_button: Button
+var inspect_button: Button
+var swap_list: OptionButton
+var management: VBoxContainer
+var current_card: Resource
 
 
 func _ready() -> void:
@@ -55,6 +65,30 @@ func _ready() -> void:
 	header.add_child(return_button)
 	composition = Composition.new()
 	column.add_child(composition)
+	management = VBoxContainer.new()
+	management.add_theme_constant_override("separation", 4)
+	column.add_child(management)
+	var filters := HBoxContainer.new()
+	management.add_child(filters)
+	collection_filter = OptionButton.new()
+	for caption in ["Owned Cards", "Skill Cards", "Merchant Pool"]:
+		collection_filter.add_item(caption)
+	filters.add_child(collection_filter)
+	collection_filter.item_selected.connect(func(_index): _show_collection())
+	selection = Label.new()
+	selection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	selection.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	filters.add_child(selection)
+	var actions := HFlowContainer.new()
+	management.add_child(actions)
+	inspect_button = _management_button("Inspect", actions, _inspect)
+	equip_button = _management_button("Equip", actions, _equip)
+	swap_list = OptionButton.new()
+	swap_list.custom_minimum_size.x = 130
+	swap_list.fit_to_longest_item = false
+	actions.add_child(swap_list)
+	upgrade_button = _management_button("Upgrade", actions, _upgrade)
+	management.hide()
 	gallery = Gallery.new()
 	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(gallery)
@@ -62,7 +96,7 @@ func _ready() -> void:
 	add_child(inspector)
 	inspector.opened.connect(func(): gallery.set_interaction_enabled(false))
 	inspector.closed.connect(func(): gallery.set_interaction_enabled(true))
-	gallery.card_selected.connect(func(card): inspector.present(card, null, true))
+	gallery.card_selected.connect(_select)
 	shade.hide()
 
 
@@ -74,6 +108,8 @@ func show_ship(ship: Resource) -> void:
 
 
 func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: bool = false) -> void:
+	expedition = null
+	management.hide()
 	if not shade.visible:
 		previous_focus = get_viewport().gui_get_focus_owner()
 	inspector.dismiss()
@@ -81,10 +117,122 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 	inspector.layer = layer + 10
 	title.text = caption
 	composition.display(values, capacity)
+	gallery.ownership.clear()
 	gallery.set_cards(values)
 	HoloMotion.open_window(shade)
 	_reveal_cards.call_deferred()
 	return_button.grab_focus()
+
+
+func show_expedition(state: Resource, over_offer := false) -> void:
+	show_cards(state.owned_cards(), state.ship().ship_name + " · Tactical Archive", state.deck_limit(), over_offer)
+	expedition = state
+	management.show()
+	collection_filter.select(0)
+	_show_collection()
+
+
+func _management_button(value: String, parent: Control, handler: Callable) -> Button:
+	var button := Button.new()
+	button.text = value
+	button.custom_minimum_size.y = 36
+	Style.action(button)
+	button.pressed.connect(handler)
+	parent.add_child(button)
+	return button
+
+
+func _show_collection(retain: String = "") -> void:
+	var values: Array = []
+	match collection_filter.selected:
+		0:
+			values = expedition.owned_cards()
+		1:
+			for node in Graph.nodes().values():
+				if node.effect == "card":
+					values.append(expedition.upgraded_cards.get(node.card, Graph.cards()[node.card]))
+		2:
+			for id in Graph.Catalog.MERCHANT:
+				values.append(expedition.upgraded_cards.get(id, Graph.cards()[id]))
+	composition.display(expedition.player_pool(), expedition.deck_limit())
+	gallery.ownership.clear()
+	for card in values:
+		var id: String = card.identity_key()
+		var status: String = "Merchant pool" if id in Graph.Catalog.MERCHANT else "Skill unlock"
+		if expedition.owns_card(id):
+			status = "Equipped" if expedition.card_equipped(id) else "Unequipped"
+		gallery.ownership[id] = status
+	gallery.set_cards(values)
+	current_card = null
+	for card in values:
+		if card.identity_key() == retain:
+			current_card = card
+			break
+	gallery.select_identity(retain)
+	_refresh_management()
+
+
+func _select(card: Resource) -> void:
+	if expedition == null:
+		inspector.present(card, null, true)
+		return
+	current_card = card
+	gallery.select_identity(card.identity_key())
+	_refresh_management()
+
+
+func _refresh_management() -> void:
+	var balance: String = "Card upgrades available: %d" % expedition.skills.upgrades
+	selection.text = balance
+	inspect_button.disabled = current_card == null
+	swap_list.hide()
+	equip_button.hide()
+	upgrade_button.hide()
+	if current_card == null:
+		return
+	var id: String = current_card.identity_key()
+	if not expedition.owns_card(id):
+		var acquisition: String = "Merchant pool" if id in Graph.Catalog.MERCHANT else "Locked by a skill node"
+		selection.text += " · " + acquisition
+		return
+	var equipped: bool = expedition.card_equipped(id)
+	selection.text += " · " + ("Owned and equipped" if equipped else "Owned · unequipped")
+	equip_button.show()
+	equip_button.text = "Unequip" if equipped else "Equip"
+	var at_minimum: bool = expedition.player_pool().size() <= expedition._deck.minimum_equipped(expedition.ship())
+	equip_button.disabled = not expedition.can_manage_progression() or (equipped and (current_card.signature_ship >= 0 or at_minimum))
+	equip_button.tooltip_text = "Equipped deck must retain %d cards" % expedition._deck.minimum_equipped(expedition.ship()) if equipped and at_minimum else ""
+	if not equipped and expedition.player_pool().size() >= expedition.deck_limit():
+		swap_list.clear()
+		for card in expedition.player_pool():
+			if card.signature_ship < 0:
+				swap_list.add_item(card.card_name)
+				swap_list.set_item_metadata(swap_list.item_count - 1, card.identity_key())
+		swap_list.show()
+		swap_list.select(0)
+		equip_button.text = "Swap Into Deck"
+	upgrade_button.show()
+	var maximum: int = mini(current_card.max_upgrades, current_card.upgrade_effects.size())
+	upgrade_button.text = "Fully upgraded" if current_card.upgrade_level >= maximum else "Upgrade to " + ["I", "II"][current_card.upgrade_level]
+	upgrade_button.disabled = current_card.upgrade_level >= maximum or expedition.skills.upgrades <= 0 or not expedition.can_manage_progression()
+
+
+func _inspect() -> void:
+	if current_card != null:
+		inspector.present(current_card, null, true)
+
+
+func _equip() -> void:
+	var id: String = current_card.identity_key()
+	var replacement: String = swap_list.get_selected_metadata() if swap_list.visible and swap_list.selected >= 0 else ""
+	if expedition.set_card_equipped(id, not expedition.card_equipped(id), replacement):
+		_show_collection(id)
+
+
+func _upgrade() -> void:
+	var id: String = current_card.identity_key()
+	if expedition.spend_card_upgrade(id):
+		_show_collection(id)
 
 
 func _reveal_cards() -> void:

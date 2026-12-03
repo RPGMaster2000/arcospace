@@ -3,6 +3,9 @@ extends RefCounted
 const Ledger = preload("res://scripts/combat/persistent_effects.gd")
 const Traps = preload("res://scripts/combat/traps.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const SkillGraph = preload("res://scripts/expedition/skill_graph.gd")
+const Skills = preload("res://scripts/combat/skill_passives.gd")
+const SkillIcons = preload("res://scripts/ui/skill_icons.gd")
 const PURPLE := Color("cb88ff")
 const ICONS := {
 	"attack_bonus": "attack", "penetration": "pierce", "shield_bonus": "shield",
@@ -35,6 +38,20 @@ static func cards(data: Dictionary, side: String) -> Array:
 	if data.get(side + "_jammed", false):
 		result.append(row("Jammed card", "Can be discarded. Cannot be played.", _turn_end(side, data.current_actor),
 			"sabotage", Holo.DEFAULT.hostile))
+	return result
+
+
+static func skills(ship: Dictionary) -> Array:
+	var result: Array = []
+	var passives: Dictionary = ship.get(Skills.EFFECTS, {})
+	if passives.is_empty():
+		return result
+	for node in SkillGraph.nodes().values():
+		var id: String = node.get("passive", "")
+		if not passives.has(id):
+			continue
+		var status := "Active" if id == "reactive_payload" else ("Ready" if Skills.available(ship, id) > 0 else "Used")
+		result.append(row(node.name, node.description, status, SkillIcons.key_for(node.icon), Holo.DEFAULT.friendly))
 	return result
 
 

@@ -238,7 +238,12 @@ var service_revision: int = 0
 var station_rng := RandomNumberGenerator.new()
 
 const Deck = preload("res://scripts/expedition/expedition_deck.gd")
+const SkillProgress = preload("res://scripts/expedition/skill_progression.gd")
+const SkillGraph = preload("res://scripts/expedition/skill_graph.gd")
+const Arsenal = preload("res://scripts/expedition/arsenal.gd")
 var _deck := Deck.new()
+var skills := SkillProgress.new()
+var arsenal := Arsenal.new()
 # Compatibility/codec facade, never parallel state. Collection containers are copies;
 # CardData definitions remain shared read-only values as in the existing battle contract.
 # Normal callers mutate through choose/replace/upgrade; setters support restored fixtures.
@@ -490,7 +495,8 @@ func encounter_at(index: int) -> Dictionary:
 	return service if index == SERVICE_INDEX else encounters[index]
 
 
-func start(ship_index: int, configuration: Resource, seed_override: int = 0, test_launch: Dictionary = {}) -> void:
+func start(ship_index: int, configuration: Resource, seed_override: int = 0,
+	test_launch: Dictionary = {}, progression_version := SkillProgress.LEGACY) -> void:
 	faction_id = ""
 	system_variation = {}
 	previous_defense_environment = ""
@@ -507,7 +513,10 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0, tes
 	game_mode = developer_test.get("mode", rules.game_mode)
 	warzone_campaign_enabled = rules.warzone_campaign_enabled
 	player_ship = clampi(ship_index, 0, Ships.PLAYERS.size() - 1)
-	hull = ship().hull_capacity
+	skills = SkillProgress.new()
+	arsenal = Arsenal.new()
+	skills.begin(starting_discipline(), progression_version)
+	hull = hull_capacity()
 	salvage = 0
 	battles_won = 0
 	playtest_milestone_acknowledged = false
@@ -546,20 +555,131 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0, tes
 		system_number = int(developer_test.stage) - 1
 		salvage = 4 * system_number
 		battles_won = 2 * system_number
-		for point in range(floori(system_number / 2.0)):
-			var key: String = PRODUCTION[point % PRODUCTION.size()]
-			production_upgrades[key] = production_upgrades.get(key, 0) + 1
+		if uses_skill_grid():
+			_apply_developer_progression(developer_test.get("progression", {}))
+		else:
+			for point in range(floori(system_number / 2.0)):
+				var key: String = PRODUCTION[point % PRODUCTION.size()]
+				production_upgrades[key] = production_upgrades.get(key, 0) + 1
 		_generate_system(true)
 	else:
 		generate_system()
+
+
+func _apply_developer_progression(settings: Dictionary) -> void:
+	if not BuildProfile.developer_tools():
+		return
+	var preset: int = settings.get("preset", 0)
+	var nodes := SkillGraph.nodes()
+	var count: int = DeveloperLaunch.PROGRESSION_NODE_COUNTS[preset]
+	var secondary: String = settings.get("discipline", "")
+	if secondary.is_empty() or secondary == starting_discipline():
+		for id in SkillProgress.SHIP_DISCIPLINES:
+			if id != starting_discipline():
+				secondary = id
+				break
+	var next_region := starting_discipline()
+	var available: Array[String] = [secondary]
+	for id in SkillProgress.SHIP_DISCIPLINES:
+		if id not in [secondary, starting_discipline()]:
+			available.append(id)
+	grant_skill_points(count + int(settings.get("skill_points", 0)))
+	for i in count:
+		if preset >= 3 and skills.pending_disciplines > 0 and not available.is_empty():
+			var discipline: String = available.pop_front()
+			unlock_discipline(discipline)
+			next_region = discipline
+		var accessible: Array = nodes.values().filter(func(node): return skills.accessible(node, nodes))
+		if accessible.is_empty():
+			break
+		var preferred: Array = accessible.filter(func(node): return node.region == next_region)
+		var node: Dictionary = accessible[0] if preferred.is_empty() else preferred[0]
+		purchase_skill(node.id, "reactor" if node.effect == "production_choice" else "")
+	skills.upgrades += int(settings.get("upgrades", 0))
+	salvage += int(settings.get("salvage", 0))
 
 
 func ship() -> Resource:
 	return Ships.PLAYERS[player_ship]
 
 
+func uses_skill_grid() -> bool:
+	return skills.version == SkillProgress.GRID
+
+
+func starting_discipline() -> String:
+	return ship().resource_path.get_file().get_basename()
+
+
+func skill_bonuses() -> Dictionary:
+	return SkillGraph.stat_bonuses(skills.purchased, skills.choices) if uses_skill_grid() else {}
+
+
+func hull_capacity() -> int:
+	return int(ship().hull_capacity) + int(skill_bonuses().get("hull_capacity", 0))
+
+
+func can_manage_progression() -> bool:
+	return uses_skill_grid() and active_battle < 0 and not run_ended and hull > 0 and pending_choice.is_empty()
+
+
+func grant_skill_points(amount: int) -> int:
+	if not uses_skill_grid():
+		return 0
+	return skills.award(amount, skills.exhausted(SkillGraph.nodes()))
+
+
+func purchase_skill(id: String, choice := "") -> bool:
+	if not can_manage_progression():
+		return false
+	var nodes := SkillGraph.nodes()
+	var node: Dictionary = nodes.get(id, {})
+	if not skills.purchase(node, nodes, choice):
+		return false
+	if node.effect == "card":
+		_deck.grant(SkillGraph.cards()[node.card], ship(), rules)
+		deck_changed.emit()
+	if node.get("stat") == "hull_capacity":
+		# Preserve missing Hull when expanding capacity, including any plating.
+		hull += int(node.amount)
+	progress_committed.emit()
+	return true
+
+
+func unlock_discipline(id: String) -> bool:
+	if not can_manage_progression() or not skills.unlock(id, SkillGraph.nodes()):
+		return false
+	progress_committed.emit()
+	return true
+
+
+func owned_cards() -> Array[Resource]:
+	return _deck.owned_pool(ship())
+
+
+func card_equipped(id: String) -> bool:
+	return player_pool().any(func(card): return card.identity_key() == id)
+
+
+func set_card_equipped(id: String, equipped: bool, replace := "") -> bool:
+	if not can_manage_progression() or not _deck.set_equipped(id, equipped, ship(), rules, replace):
+		return false
+	deck_changed.emit()
+	progress_committed.emit()
+	return true
+
+
+func spend_card_upgrade(id: String) -> bool:
+	if not can_manage_progression() or skills.upgrades <= 0 or not _deck.apply_entitlement(id, ship()):
+		return false
+	skills.upgrades -= 1
+	deck_changed.emit()
+	progress_committed.emit()
+	return true
+
+
 func production(key: String) -> int:
-	return int(ship().get(key)) + int(production_upgrades.get(key, 0))
+	return int(ship().get(key)) + int(production_upgrades.get(key, 0)) + int(skill_bonuses().get(key, 0))
 
 
 #endregion
@@ -582,6 +702,7 @@ func can_jump() -> bool:
 		and active_battle < 0
 		and not chasedown_unresolved()
 		and pending_choice.is_empty()
+		and arsenal.random_offers.is_empty()
 		and system_objective_complete()
 	)
 
@@ -668,6 +789,7 @@ func _generate_system(initial_test_launch: bool) -> bool:
 		return false
 	var post_warzone := false
 	if not initial_test_launch:
+		_award_system_completion()
 		# Snapshot outgoing Homeworld before the generator replaces DefenseState.
 		_remember_homeworld()
 		post_warzone = is_warzone()
@@ -779,8 +901,18 @@ func _generate_system(initial_test_launch: bool) -> bool:
 	if is_warzone(): navigation.checkpoint_position(Defense.wire(warzone.start_position(layout_expansion)))
 	# A new system ends the leg but preserves the exploration risk cooldown.
 	chasedown_roll_policy.reset_leg()
+	if uses_skill_grid():
+		arsenal.generate(seed_used, system_number, owned_cards())
 	progress_committed.emit()
 	return true
+
+
+func _award_system_completion() -> void:
+	if not uses_skill_grid() or run_ended or system_number < 1 or skills.completed_system >= system_number:
+		return
+	if system_objective_complete():
+		skills.completed_system = system_number
+		grant_skill_points(rules.system_completion_sp)
 
 
 func _grant_campaign_support(package: Dictionary) -> void:
@@ -830,7 +962,7 @@ func _at_warzone_discovery(index: int) -> bool:
 func warzone_station_services(index: int) -> Array[Dictionary]:
 	if not is_warzone() or not warzone.is_lattice() or warzone_objective(index).is_empty(): return []
 	return warzone.Stations.quotes(warzone, index - Warzone.HOSTILE_GROUPS, "allied", salvage,
-		warzone.player_preparation, maxi(0, ship().hull_capacity - hull))
+		warzone.player_preparation, maxi(0, hull_capacity() - hull))
 
 
 func warzone_operate(index: int, id: String, present: Callable = Callable()) -> bool:
@@ -892,6 +1024,7 @@ func _sync_warzone() -> void:
 		warzone_outcome = warzone.outcome()
 		salvage += warzone_outcome.salvage
 		ftl_access = true
+		_award_system_completion()
 		progress_committed.emit()
 	if lost:
 		cancel_travel()
@@ -914,13 +1047,17 @@ func developer_enemy_rank() -> int:
 
 func enemy_profile(encounter: Dictionary) -> Resource:
 	var base: Resource = encounter.get("enemy_data", Ships.ENEMIES[int(encounter.get("enemy", 0))])
+	var stage: int = encounter.get("system_number", system_number)
 	if is_defense() and encounter.has("defense_deployment"):
-		return Defense.Warfare.battle_profile(base, encounter.defense_deployment)
-	if is_warzone() and encounter.has("warzone_rank") and base.enemy_rank != int(encounter.warzone_rank):
-		base = base.duplicate(false)
-		base.enemy_rank = int(encounter.warzone_rank)
-	var scaled: Resource = rules.progression.scaled_enemy(base, int(encounter.get("system_number", system_number)), is_defense())
-	return scaled if is_defense() or is_warzone() else Pressure.scaled_enemy(scaled, pressure)
+		base = Defense.Warfare.battle_profile(base, encounter.defense_deployment)
+	else:
+		if is_warzone() and encounter.has("warzone_rank") and base.enemy_rank != int(encounter.warzone_rank):
+			base = base.duplicate(false)
+			base.enemy_rank = int(encounter.warzone_rank)
+		base = rules.progression.scaled_enemy(base, stage, is_defense())
+		if not is_defense() and not is_warzone():
+			base = Pressure.scaled_enemy(base, pressure)
+	return rules.progression.developed_enemy(base, stage) if uses_skill_grid() else base
 
 
 func profile_name() -> String:
@@ -1265,6 +1402,8 @@ func poi_approaches(index: int) -> Array:
 	var result: Array = []
 	for row in DefensePois.definitions(poi.resource_path.get_file().get_basename()):
 		row.approach.set_meta("source_encounter",index)
+		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):
+			row.approach.set_meta("strategic_description", "+%d Skill Point on success" % rules.ordinary_discovery_sp)
 		result.append(row.approach)
 	return result
 
@@ -1287,8 +1426,8 @@ func approach_requirement(approach: Resource) -> RefCounted:
 			return Requirement.new(Requirement.Kind.PRODUCTION, approach.requirement, approach.minimum_production, available)
 	if salvage < approach.salvage_cost:
 		return Requirement.new(Requirement.Kind.SALVAGE, "salvage", approach.salvage_cost, salvage)
-	if approach.success.hull > 0 and hull >= ship().hull_capacity:
-		return Requirement.new(Requirement.Kind.FULL_HULL, "hull", ship().hull_capacity, hull)
+	if approach.success.hull > 0 and hull >= hull_capacity():
+		return Requirement.new(Requirement.Kind.FULL_HULL, "hull", hull_capacity(), hull)
 	return Requirement.new()
 
 
@@ -1341,6 +1480,7 @@ func resolve_approach(index: int, approach_index: int, forced_roll: float = -1.0
 	if approach.salvage_cost > 0:
 		last_outcome += "\nSpent %d Salvage." % approach.salvage_cost
 	_apply_outcome(outcome, payout, index, approach_index)
+	_award_system_completion()
 	_spend_activity_time(rules.defense_tuning.poi_seconds, progress_committed.emit, present)
 	return true
 
@@ -1353,16 +1493,22 @@ func _apply_outcome(outcome: Resource, discovery_salvage: int = -1, index: int =
 	# cannot add plating; damaging PoIs reduce the combined total (agreed single-value rule).
 	if outcome.hull < 0:
 		hull = maxi(0, hull + outcome.hull)
-	elif outcome.hull > 0 and hull < ship().hull_capacity:
-		hull = mini(ship().hull_capacity, hull + outcome.hull)
+	elif outcome.hull > 0 and hull < hull_capacity():
+		hull = mini(hull_capacity(), hull + outcome.hull)
 	add_modifiers(outcome.next_battle)
 	if outcome.card_reward:
+		if uses_skill_grid():
+			if last_poi_success == 1:
+				grant_skill_points(discovery_skill_points(outcome))
+			return
 		var reward_rng := RandomNumberGenerator.new()
 		reward_rng.seed = hash([seed_used, system_number, index, approach, last_poi_success, "poi_cards"])
 		var rare: bool = last_poi_success == 1 and outcome.rare_card_reward
 		last_outcome += _deck.start_card_reward(ship(), rules, reward_rng, outcome.minimum_card_tier, rare)
 	elif outcome.upgrade_card:
-		if upgrade_candidates().is_empty():
+		if uses_skill_grid():
+			skills.upgrades += 1
+		elif upgrade_candidates().is_empty():
 			salvage += rules.unavailable_upgrade_salvage
 			last_outcome += (
 				"\nAll cards fully upgraded: +%d Salvage instead."
@@ -1421,7 +1567,9 @@ func describe_outcome(outcome: Resource, discovery_salvage: int = -1) -> String:
 		parts.append("%+d permanent Hull" % outcome.hull)
 	for key in outcome.next_battle:
 		parts.append("%+d %s next battle" % [outcome.next_battle[key], LABELS.get(key, key)])
-	if outcome.card_reward:
+	if outcome.card_reward and uses_skill_grid():
+		parts.append("+%d Skill Points on success" % discovery_skill_points(outcome))
+	elif outcome.card_reward:
 		var label := "Choose 1 of up to 5 cards"
 		if outcome.rare_card_reward or outcome.minimum_card_tier == 3:
 			label += " · Tier 3 option if unowned"
@@ -1429,12 +1577,17 @@ func describe_outcome(outcome: Resource, discovery_salvage: int = -1) -> String:
 			label += " · Tier 2"
 		parts.append(label)
 	if outcome.upgrade_card:
-		parts.append("Upgrade one player card")
+		parts.append("+1 Card Upgrade Available" if uses_skill_grid() else "Upgrade one player card")
 	if outcome.resource_choice > 0:
 		parts.append("+%d starting resource of choice next battle" % outcome.resource_choice)
 	if outcome.production_choice > 0:
 		parts.append("+%d production of choice for expedition" % outcome.production_choice)
 	return " · ".join(parts)
+
+
+func discovery_skill_points(outcome: Resource) -> int:
+	var exceptional: bool = outcome.rare_card_reward or outcome.minimum_card_tier == 3
+	return rules.exceptional_discovery_sp if exceptional else rules.ordinary_discovery_sp
 
 
 func pending_description() -> String:
@@ -1461,7 +1614,7 @@ func pending_description() -> String:
 func field_repair_limit() -> int:
 	if not field_repairs_open or active_battle >= 0 or not pending_choice.is_empty() or hull <= 0:
 		return 0
-	return Repairs.max_quantity(hull, ship().hull_capacity, salvage * Repairs.FIELD_HULL_PER_SALVAGE, 1)
+	return Repairs.max_quantity(hull, hull_capacity(), salvage * Repairs.FIELD_HULL_PER_SALVAGE, 1)
 
 
 # A confirmation is consumed once. A second purchase requires a fresh revision/selection.
@@ -1476,11 +1629,11 @@ func field_repair(amount: int, revision: int) -> bool:
 
 
 func station_plating_mode() -> bool:
-	return hull >= ship().hull_capacity
+	return hull >= hull_capacity()
 
 
 func station_hull_ceiling() -> int:
-	return ship().hull_capacity + (Repairs.STATION_PLATING_LIMIT if station_plating_mode() else 0)
+	return hull_capacity() + (Repairs.STATION_PLATING_LIMIT if station_plating_mode() else 0)
 
 
 func station_hull_unit_cost() -> int:
@@ -1561,6 +1714,8 @@ func service_locked_reason(slot: int) -> String:
 	if slot < 0 or slot >= service.poi.approaches.size():
 		return "Unknown service"
 	var approach: Resource = service.poi.approaches[slot]
+	if uses_skill_grid() and (approach.success.card_reward or approach.success.production_choice > 0):
+		return "Service unavailable"
 	var cost: int = service_cost(slot)
 	if approach.success.card_reward:
 		var offers := service_card_offers(slot)
@@ -1614,6 +1769,90 @@ func purchase_service(slot: int, revision: int, repair_amount: int = 0, card_ind
 		_apply_outcome(outcome)
 	_spend_activity_time(rules.defense_tuning.poi_seconds, progress_committed.emit, present)
 	return true
+
+
+func merchant_price(id: String) -> int:
+	if id not in SkillGraph.Catalog.MERCHANT:
+		return -1
+	var card: Resource = SkillGraph.cards()[id]
+	return maxi(0, rules.merchant_base_price + card.cost + (rules.merchant_tier_two_premium if card.tier == 2 else 0))
+
+
+func owns_card(id: String) -> bool:
+	return owned_cards().any(func(card): return card.identity_key() == id)
+
+
+func station_progression_price(service_id: String) -> int:
+	match service_id:
+		"research":
+			return -1 if arsenal.research_bought or skills.exhausted(SkillGraph.nodes()) else maxi(0, rules.research_price)
+		"upgrade":
+			return maxi(0, rules.card_upgrade_base_price + rules.card_upgrade_price_increment * arsenal.upgrades_bought)
+		"shield":
+			var step: int = arsenal.shields / Arsenal.SHIELD_STEP
+			return -1 if step >= Arsenal.SHIELD_LIMIT / Arsenal.SHIELD_STEP or step >= rules.shield_prices.size() else maxi(0, rules.shield_prices[step])
+		"random":
+			return -1 if arsenal.random_bought or Arsenal.eligible(owned_cards()).size() < Arsenal.RANDOM_SIZE else maxi(0, rules.random_arsenal_price)
+	return -1
+
+
+func purchase_progression_service(service_id: String, revision: int) -> bool:
+	if not uses_skill_grid() or revision != service_revision or not can_visit(SERVICE_INDEX):
+		return false
+	var cost := station_progression_price(service_id)
+	if cost < 0 or salvage < cost:
+		return false
+	match service_id:
+		"research":
+			arsenal.research_bought = true
+			grant_skill_points(1)
+			last_outcome = "+1 Skill Point"
+		"upgrade":
+			arsenal.upgrades_bought += 1
+			skills.upgrades += 1
+			last_outcome = "+1 Card Upgrade Available"
+		"shield":
+			arsenal.shields += Arsenal.SHIELD_STEP
+			last_outcome = "+%d purchased Shields for your next battle" % arsenal.shields
+		"random":
+			arsenal.random_bought = true
+			arsenal.random_offers = Arsenal.sample(seed_used, system_number, "random-arsenal", owned_cards(), Arsenal.RANDOM_SIZE)
+			last_outcome = "Random Arsenal offer committed"
+	salvage -= cost
+	service_revision += 1
+	progress_committed.emit()
+	return true
+
+
+func purchase_merchant_card(id: String, revision: int) -> bool:
+	if not uses_skill_grid() or revision != service_revision or not can_visit(SERVICE_INDEX):
+		return false
+	var cost := merchant_price(id)
+	if cost < 0 or cost > salvage or id not in arsenal.inventory or not arsenal.random_offers.is_empty():
+		return false
+	if not _deck.grant(SkillGraph.cards()[id], ship(), rules):
+		return false
+	arsenal.sold.append(id)
+	salvage -= cost
+	_commit_arsenal_card(id)
+	return true
+
+
+func choose_arsenal_card(id: String, revision: int) -> bool:
+	if not uses_skill_grid() or revision != service_revision or not can_visit(SERVICE_INDEX) or id not in arsenal.random_offers:
+		return false
+	if not _deck.grant(SkillGraph.cards()[id], ship(), rules):
+		return false
+	arsenal.random_offers.clear()
+	_commit_arsenal_card(id)
+	return true
+
+
+func _commit_arsenal_card(id: String) -> void:
+	service_revision += 1
+	last_outcome = "Acquired %s." % SkillGraph.cards()[id].card_name
+	deck_changed.emit()
+	progress_committed.emit()
 
 
 #endregion
@@ -1830,7 +2069,13 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 	setup.modifier = EnvironmentData.modifier_id(setup.environment)
 	setup.player_state = ShipState.new()
 	setup.player_state.configure_profile(ship())
+	if uses_skill_grid():
+		setup.player_state.skill_passives = preload("res://scripts/combat/skill_passives.gd").configured(skills.purchased, SkillGraph.nodes())
+	setup.player_state.hull_capacity = hull_capacity()
 	setup.player_state.hull = hull
+	var permanent := skill_bonuses()
+	if not permanent.is_empty():
+		setup.start_adjustments["Skill disciplines"] = permanent
 	for key in PRODUCTION:
 		var outpost: int = poi_effects.bonus(key) if is_defense() else 0
 		setup.player_state.set(key, maxi(0, production(key) + outpost))
@@ -1842,11 +2087,15 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 			setup.start_adjustments["Production upgrades"][key] = production_upgrades[key]
 	for key in RESOURCES + ["shields"]:
 		var starting := starting_value(ship(), key)
-		setup.player_state.set(key, starting)
+		setup.player_state.set(key, starting + int(permanent.get(key, 0)))
 		var adjustment: int = starting - int(ship().get(key))
 		if adjustment != 0:
 			if not setup.start_adjustments.has("Battle-start adjustments"): setup.start_adjustments["Battle-start adjustments"] = {}
 			setup.start_adjustments["Battle-start adjustments"][key] = adjustment
+	if arsenal.shields > 0:
+		setup.player_state.shields += arsenal.shields
+		setup.start_adjustments["Purchased preparation"] = {"shields": arsenal.shields}
+		arsenal.shields = 0
 	if setup.enemy_profile != null:
 		setup.enemy_state = ShipState.new()
 		setup.enemy_state.configure_profile(setup.enemy_profile)
@@ -1986,7 +2235,7 @@ func record_battle(result: BattleResult) -> bool:
 		for amount in result.salvage_rewards.values():
 			result.salvage += amount
 		poi_effects.completed_battle()
-	hull = clampi(result.player_hull, 0, ship().hull_capacity)
+	hull = clampi(result.player_hull, 0, hull_capacity())
 	salvage = result.salvage
 	battles_won = result.battles_won
 	if result.winner != "player":
@@ -2030,7 +2279,21 @@ func record_battle(result: BattleResult) -> bool:
 		if result.earned_strategic:
 			add_modifiers({"shields": result.strategic_shields})
 		var count: int = battle_upgrade_count(result)
-		if count > 0:
+		if uses_skill_grid():
+			result.skill_overflow = skills.exhausted(SkillGraph.nodes())
+			result.skill_points = grant_skill_points(count)
+			if count > 0:
+				last_outcome = ("Combat victory. +%d Card Upgrades · Grid complete." if result.skill_overflow
+					else "Combat victory. +%d Skill Points.") % count
+			if not result.escaped_by_ftl:
+				for id in skills.purchased:
+					var node: Dictionary = SkillGraph.nodes()[id]
+					if node.effect == "victory_salvage":
+						salvage += int(node.amount)
+						result.salvage_rewards["engineering"] = int(result.salvage_rewards.get("engineering", 0)) + int(node.amount)
+					elif node.effect == "victory_repair":
+						hull = mini(hull_capacity(), hull + int(node.amount))
+		elif count > 0:
 			last_outcome = "Combat victory. Choose your reward."
 			var rank: int = enemy_profile(encounters[active_battle]).enemy_rank
 			if not encounters[active_battle].get("chasedown", false):
@@ -2052,6 +2315,7 @@ func record_battle(result: BattleResult) -> bool:
 	if extra > 0:
 		result.salvage_rewards["operation" if is_warzone() else "extraction"] = extra
 	result.salvage = salvage
+	_award_system_completion()
 	progress_committed.emit()
 	return true
 

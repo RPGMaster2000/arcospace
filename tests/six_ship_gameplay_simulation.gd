@@ -327,6 +327,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 				_refill(hands, side, used_slot, round_number, stats if side == 0 else enemy_stats)
 				if sought and hands[side].last_seek_matched:
 					tactics.counts.matched = int(tactics.counts.get("matched", 0)) + 1
+					Execution.Skills.after_tactic(states[side], "seek_success")
 				used_slot = -1
 			if side == 0 and use_emp and drive.can_warp():
 				result = "emp_escape"
@@ -364,6 +365,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			_refill(hands, side, used_slot, cursor.round, stats if side == 0 else enemy_stats)
 			if sought and hands[side].last_seek_matched:
 				tactics.counts.matched = int(tactics.counts.get("matched", 0)) + 1
+				Execution.Skills.after_tactic(states[side], "seek_success")
 	if result.is_empty():
 		result = "round_limit"
 	assert(modern or not (player.ship_name == "Titania" and result == "emp_escape"))
@@ -390,6 +392,9 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		record.remaining_hull = states[0].hull
 		record.remaining_shields = states[0].shields
 		record.production = Rules.PRODUCTION.map(func(key): return states[0][key])
+	if audit.has("skill_study"):
+		record.skill_activations = states[0].get(Execution.Skills.USED, {}).keys()
+		record.starting_stats = audit.battle_setup.player_state.snapshot()
 	if detailed:
 		record.flows = flows
 		record.enemy_resource = enemy.get_meta("audit_resource", enemy.resource_path)

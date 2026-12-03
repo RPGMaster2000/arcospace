@@ -28,6 +28,7 @@ var card_slots: Array[NodePath] = []
 var tactical: Control
 var card_effects: Dictionary = {}
 var other_effects: Dictionary = {}
+var skill_effects: VBoxContainer
 var _empty_effects: Dictionary = {}
 var player_panel: Control
 var enemy_panel: Control
@@ -132,6 +133,8 @@ func _init(board_view: Control) -> void:
 	for side in ["player", "enemy"]:
 		var panel: Control = player_panel if side == "player" else enemy_panel
 		card_effects[side] = panel.add_effect_section("ACTIVE CARD EFFECTS")
+		if side == "player":
+			skill_effects = panel.add_effect_section("SKILL EFFECTS")
 		other_effects[side] = panel.add_effect_section("OTHER COMBAT EFFECTS")
 		var empty := SidePanel._label("No active effects", 14, Holo.DEFAULT.muted)
 		_empty_effects[side] = empty
@@ -248,9 +251,12 @@ func refresh_panels(data: Dictionary) -> void:
 		panel.heading.text = data[side + "_name"]
 		var active := [] if not data.winner.is_empty() else EffectRows.cards(data, side)
 		var other: Array = [] if not data.winner.is_empty() else data.combat_other[side]
+		var skills: Array = EffectRows.skills(data.player) if side == "player" and data.winner.is_empty() else []
+		if side == "player":
+			panel.show_effects(skill_effects, skills)
 		panel.show_effects(card_effects[side], active)
 		panel.show_effects(other_effects[side], other)
-		_empty_effects[side].visible = active.is_empty() and other.is_empty()
+		_empty_effects[side].visible = active.is_empty() and other.is_empty() and skills.is_empty()
 
 
 static func modifier_status(modifier: Node, round_number: int) -> String:

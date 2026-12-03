@@ -87,6 +87,8 @@ var encounter_number: int = 1
 var next_modifier: int = -1
 var salvage: int = 0
 var salvage_rewards: Dictionary = {}
+var earned_skill_points := 0
+var skill_overflow := false
 var strategic_summary := ""
 var battles_won: int = 0
 var result_recorded: bool = false
@@ -366,7 +368,7 @@ func _ready() -> void:
 	if not resume_combat.is_empty():
 		ProgressionCheckpoint.restore(self, resume_combat)
 		settled_combat = resume_combat.duplicate(true)
-		overdrive_triggered = true
+		overdrive_triggered = progression_actions.overdrive_used
 		if progression_actions.beam == ProgressionActions.Beam.CHARGING:
 			_show_beam_notice("BEAM CHARGING · 25 damage next enemy turn")
 		elif progression_actions.beam == ProgressionActions.Beam.DISRUPTED:
@@ -704,6 +706,7 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 		var extra_hand = hand if side == "player" else enemy_hand
 		for pending_slot in pending_card_draws[side]:
 			extra_hand.replace_card(pending_slot)
+			_receive_seek_reward(side, extra_hand)
 			if side == "player": _present_replacement(pending_slot)
 		pending_card_draws[side].clear()
 		refresh_display()
@@ -760,9 +763,17 @@ func _finish_turn(side: String) -> void:
 	outgoing_hand.current_round = turn_number
 	for pending_slot in pending_card_draws[side]:
 		outgoing_hand.replace_card(pending_slot)
+		_receive_seek_reward(side, outgoing_hand)
 		if side == "player": _present_replacement(pending_slot)
 	pending_card_draws[side].clear()
 	await _begin_turn(next.side)
+
+
+func _receive_seek_reward(side: String, active_hand: Node) -> void:
+	if side == "player" and active_hand.last_seek_matched:
+		var values := ship_snapshot(side)
+		Execution.Skills.after_tactic(values, "seek_success")
+		apply_ship_snapshot(side, values)
 
 
 # Ordinary shots resolve at contact. A potential trap determines the same
@@ -1106,7 +1117,7 @@ func _complete_overdrive_turn() -> void:
 func _checkpoint_prototype_turn() -> void:
 	if (expedition != null and current_actor == "player" and winner.is_empty()
 		and player_hull > 0 and enemy_hull > 0
-		and (overdrive_triggered or progression_actions.beam != ProgressionActions.Beam.READY)):
+		and (expedition.uses_skill_grid() or overdrive_triggered or progression_actions.beam != ProgressionActions.Beam.READY)):
 		settled_combat = ProgressionCheckpoint.capture(self)
 
 
@@ -1484,8 +1495,9 @@ func _other_combat_effects() -> Dictionary:
 		for title in battle_setup.start_adjustments:
 			for key in battle_setup.start_adjustments[title]:
 				var value: int = battle_setup.start_adjustments[title][key]
-				var icon := "shield" if key == "shields" else ("production" if key in MatchRules.PRODUCTION else "resource_store")
-				player.append(rows.row(title, "Starting %s %+d" % [str(key).capitalize(), value], "Applied",
+				var icon := "hull" if key == "hull_capacity" else ("shield" if key == "shields" else ("production" if key in MatchRules.PRODUCTION else "resource_store"))
+				var label := "Maximum Hull" if key == "hull_capacity" else "Starting " + str(key).capitalize()
+				player.append(rows.row(title, "%s %+d" % [label, value], "Applied",
 					icon, skin.friendly if value > 0 else skin.hostile))
 		if battle_setup.emp_requirement_bonus > 0:
 			player.append(rows.row("Mothership defenses", "EMP requires +%d charge" % battle_setup.emp_requirement_bonus, "Active", "energy", skin.hostile))
@@ -1643,8 +1655,13 @@ func victory_description() -> String:
 			if salvage_rewards.has("operation"):
 				lines.append("Warzone secured · +%d Salvage" % salvage_rewards.operation)
 		var upgrades: int = expedition.battle_upgrade_count(result)
-		if upgrades > 0 and not lines.is_empty():
+		if expedition.uses_skill_grid() and earned_skill_points > 0:
+			var reward_name := "Card Upgrade" if skill_overflow else "Skill Point"
+			lines.append("+%d %s%s" % [earned_skill_points, reward_name, "" if earned_skill_points == 1 else "s"])
+		elif not expedition.uses_skill_grid() and upgrades > 0 and not lines.is_empty():
 			lines[0] += " · Upgrade %d cards" % upgrades
+		if salvage_rewards.has("engineering"):
+			lines.append("Engineering · +%d Salvage" % salvage_rewards.engineering)
 		var elite_bonus: int = expedition.elite_resource_reward(result)
 		if elite_bonus > 0:
 			bonuses.append("Elite: " + _resource_reward_text(elite_bonus))
@@ -1697,6 +1714,8 @@ func _record_result() -> void:
 		if expedition.record_battle(result):
 			salvage = result.salvage
 			salvage_rewards = result.salvage_rewards
+			earned_skill_points = result.skill_points
+			skill_overflow = result.skill_overflow
 			strategic_summary = result.strategic_summary
 	result_salvage_gained = maxi(0,salvage-salvage_before)
 	if winner == "player" and player_hull > 0 and expedition == null and next_modifier < 0:

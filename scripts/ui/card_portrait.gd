@@ -15,6 +15,8 @@ var hold_input: Node
 var inspection_enabled: bool = true
 var selected := false
 var price := -1
+var unavailable_offer := false
+var collection_status := ""
 var purchase_balance := 0
 var price_label: Label
 
@@ -46,13 +48,18 @@ func _ready() -> void:
 		hold_input = preload("res://scripts/ui/card_hold.gd").new()
 		add_child(hold_input)
 		hold_input.bind_card(self, rendering, rendering.presentation_settings)
-	if price >= 0:
+	if price >= 0 or unavailable_offer or not collection_status.is_empty():
 		price_label = Label.new()
 		price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		price_label.add_theme_font_size_override("font_size", 15)
 		price_label.add_theme_color_override("font_color", Holo.DEFAULT.reward if price <= purchase_balance else Holo.DEFAULT.warning)
-		price_label.text = "%d Salvage%s" % [price, " · Short" if price > purchase_balance else ""]
+		if unavailable_offer:
+			price_label.text = "Owned"
+		elif price >= 0:
+			price_label.text = "%d Salvage%s" % [price, " · Short" if price > purchase_balance else ""]
+		else:
+			price_label.text = collection_status
 		add_child(price_label)
 	set_card_scale(card_scale)
 	tooltip_text = (

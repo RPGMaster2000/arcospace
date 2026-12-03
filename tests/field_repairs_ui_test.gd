@@ -102,7 +102,7 @@ func run() -> void:
 		host.repair_selector.value = 1
 		host._confirm_approach()
 		await settle()
-		check(host.approach_buttons.size() == 4 and host.approach_buttons[0].heading.text == "Install Ablative Plating" and host.approach_buttons[0].position == position, "Same service location transitions to plating")
+		check(host.approach_buttons.size() == 2 and host.approach_buttons[0].heading.text == "Install Ablative Plating" and host.approach_buttons[0].position == position, "Same service location transitions to plating")
 		host._select_approach(0)
 		host.repair_selector.value = 4
 		check(host.approach_note.text.contains("Cost 8") and host.approach_note.text.contains("plating"), "Station plating preview shows 2:1 cost")

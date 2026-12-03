@@ -16,6 +16,8 @@ var quarters: int = 2
 var active_effects: Dictionary[String, Dictionary] = {}
 var armed_trap: Dictionary = {}
 var combat_history: Dictionary = {}
+var skill_passives: Dictionary = {}
+var used_skill_passives: Dictionary = {}
 
 
 func snapshot() -> Dictionary:
@@ -33,6 +35,8 @@ func snapshot() -> Dictionary:
 	if not active_effects.is_empty(): result.active_effects = active_effects.duplicate(true)
 	if not combat_history.is_empty(): result.combat_history = combat_history.duplicate(true)
 	if not armed_trap.is_empty(): result.armed_trap = armed_trap.duplicate(true)
+	if not skill_passives.is_empty(): result.skill_passives = skill_passives.duplicate()
+	if not used_skill_passives.is_empty(): result.used_skill_passives = used_skill_passives.duplicate()
 	return result
 
 
@@ -50,6 +54,8 @@ func apply_snapshot(values: Dictionary) -> void:
 	armed_trap = values.get("armed_trap", {}).duplicate(true)
 	active_effects.assign(values.get("active_effects", {}).duplicate(true))
 	combat_history = values.get("combat_history", {}).duplicate(true)
+	skill_passives = values.get("skill_passives", {}).duplicate()
+	used_skill_passives = values.get("used_skill_passives", {}).duplicate()
 
 
 func copy() -> RefCounted:
@@ -62,6 +68,8 @@ func configure_profile(profile: Resource) -> void:
 	armed_trap.clear()
 	active_effects.clear()
 	combat_history.clear()
+	skill_passives.clear()
+	used_skill_passives.clear()
 	hull = profile.hull_capacity
 	hull_capacity = profile.hull_capacity
 	shields = profile.shields

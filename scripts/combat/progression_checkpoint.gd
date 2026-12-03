@@ -108,6 +108,9 @@ static func _seed(value: Variant) -> bool:
 # JSON stores all numbers as floats. Restore the exact integral combat record.
 static func _normalized_ship(saved: Dictionary) -> Dictionary:
 	var ship := saved.duplicate(true)
+	var passive_amounts: Dictionary = ship.get("skill_passives", {})
+	for id in passive_amounts:
+		passive_amounts[id] = int(passive_amounts[id])
 	for effect in ship.get(Persistent.ACTIVE, {}).values():
 		for key in ["amount", "uses", "turn_ends", "turns"]:
 			if effect.has(key): effect[key] = int(effect[key])
@@ -190,6 +193,7 @@ static func valid(data: Variant) -> bool:
 	for card in Cards.CARDS + [SPECIAL]: identities[card.identity_key()] = true
 	for side in SIDES:
 		if not _numbers(data.ships.get(side), STATS) or not _valid_effects(data.ships[side], identities): return false
+		if not preload("res://scripts/combat/skill_passives.gd").valid_state(data.ships[side]): return false
 		if data.ships[side].hull <= 0 or data.ships[side].hull_capacity < 1: return false
 		if not _number(data.failure.get(side), -1) or not data.failure_skip.get(side) is bool: return false
 		var hand: Variant = data.hands.get(side)

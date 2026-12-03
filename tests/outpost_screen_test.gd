@@ -36,6 +36,7 @@ func run() -> void:
 	host.rules.debug_seed = 789
 	host.rules.log_rolls = false
 	root.add_child(host)
+	host.start_expedition(host.State.SkillProgress.LEGACY)
 	host.state.service = {"kind":"service", "poi":host.rules.trading_outpost, "title":"Trading Outpost", "completed":false}
 	host.state.salvage = 100
 	host.state.hull = host.state.ship().hull_capacity - 5

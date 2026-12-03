@@ -65,6 +65,7 @@ func run() -> void:
 	host = load("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	root.add_child(host)
+	host.start_expedition(host.State.SkillProgress.LEGACY)
 	current_scene = host
 	var modal = host.card_management
 	modal.save_quit_button.show()

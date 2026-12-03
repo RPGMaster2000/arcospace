@@ -38,7 +38,7 @@ static func reward_requirement(state: Resource, approach: Resource) -> RefCounte
 		reason = "System secured; Pressure effects are no longer needed"
 	if int(reward.get("hull", 0)) < 0 and state.hull <= -int(reward.hull):
 		reason = "Requires more than %d Hull" % -int(reward.hull)
-	if reward.has("cards"):
+	if reward.has("cards") and not state.uses_skill_grid():
 		if _tier_one_count(state) < 2:
 			reason = "Fewer than two eligible unowned Tier 1 cards remain"
 		if state.deck_limit() < 2:
@@ -118,12 +118,15 @@ static func _apply_inventory(
 	state: Resource, index: int, reward: Dictionary, generator: RandomNumberGenerator
 ) -> void:
 	if reward.has("cards"):
-		state.start_card_batch(generator)
+		if state.uses_skill_grid():
+			state.grant_skill_points(state.rules.ordinary_discovery_sp)
+		else:
+			state.start_card_batch(generator)
 	if reward.has("next_battle"):
 		state.add_modifiers(reward.next_battle)
 	if reward.has("hull"):
 		state.hull += int(reward.hull)
-		if reward.hull > 0: state.hull = mini(state.ship().hull_capacity, state.hull)
+		if reward.hull > 0: state.hull = mini(state.hull_capacity(), state.hull)
 	if reward.has("turret"):
 		state._install_poi_turret(index)
 	if reward.has("decoy"):

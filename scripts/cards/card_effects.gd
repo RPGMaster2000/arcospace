@@ -4,6 +4,7 @@ extends RefCounted
 # DOES NOT: Draw cards, grant turn income, choose AI moves or update the UI.
 const Traps = preload("res://scripts/combat/traps.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
+const Skills = preload("res://scripts/combat/skill_passives.gd")
 const RESOURCES = preload("res://scripts/combat/ship_combat_state.gd").RESOURCES
 const PRODUCTION = preload("res://scripts/combat/ship_combat_state.gd").PRODUCTION
 
@@ -47,7 +48,10 @@ static func play(
 	Persistent.consume_price(card, actor)
 	Persistent.record_action(actor, false)
 	var action := {"card": card, "landed": card_landed, "shields_offline": shields_offline, "grants": []}
-	actor.shields -= int(card.effects.get("shield_sacrifice", 0))
+	var sacrifice: int = card.effects.get("shield_sacrifice", 0)
+	actor.shields -= sacrifice
+	if sacrifice > 0:
+		Skills.gain(actor, "discharge_recovery", "crew")
 	_apply_effects(
 		card.effects,
 		card.family,
@@ -63,6 +67,13 @@ static func play(
 	)
 	var legacy_hit := Traps.after_card(enemy, damage_report, action) if enemy.has(Traps.KEY) else 0
 	resolve_trap_reaction(actor, enemy, damage_report, legacy_hit, action)
+	if card_landed and card.allocation_category == "systems":
+		Skills.gain(actor, "industrial_reserve", "materials")
+	if action.get("reduced_production", false) and enemy.hull > 0:
+		var shock := Skills.take(actor, "system_shock")
+		if shock > 0:
+			_opposing_hit(enemy, shock, 0.0, damage_report,
+				{"shields_offline": shields_offline, "allow_traps": false})
 	if card.effects.has("hand_tactic"):
 		damage_report.hand_tactic = card.effects.hand_tactic
 	if not action.grants.is_empty():
@@ -86,12 +97,19 @@ static func _apply_effects(
 	attack_advantage: String = "",
 	action: Dictionary = {}
 ) -> void:
+	var starting_production: Array = PRODUCTION.map(func(key): return actor[key])
 	for key in ["hull", "shields"] + RESOURCES + PRODUCTION:
 		var amount: int = int(effects.get(key, 0))
 		if key == "hull" and amount > 0:
 			if not action.has("repair_blocked"):
 				action.repair_blocked = Persistent.spend(actor, "repair_block") > 0
-			if action.repair_blocked: amount = 0
+			if action.repair_blocked:
+				amount = 0
+			elif int(actor.hull) < int(actor.get("hull_capacity", actor.hull)):
+				var bonus := Skills.repair(actor, "repair_efficiency", amount)
+				# Consume on a qualifying repair even if the card already fills the Hull.
+				Skills.take(actor, "repair_efficiency")
+				amount += bonus
 		elif key == "shields" and amount > 0 and not action.get("shields_offline", false):
 			amount = _shield_restoration(amount, actor, action)
 		actor[key] += amount
@@ -106,6 +124,10 @@ static func _apply_effects(
 		actor[key] = maxi(0, actor[key])
 		var adjustment: Dictionary = effects.get("enemy_production", {})
 		_change_enemy_production(enemy, key, int(adjustment.get(key, 0)), action, damage_report)
+	for slot in PRODUCTION.size():
+		if int(actor[PRODUCTION[slot]]) > int(starting_production[slot]):
+			Skills.gain(actor, "production_dividend", "materials")
+			break
 	for key in RESOURCES + ["shields"]:
 		actor[key] = maxi(0, actor[key])
 	# Exchanges use both reserves from the same snapshot, after payment; never the cost family.
@@ -158,6 +180,8 @@ static func _apply_effects(
 	var pierce: float = 1.0 if attack_advantage == "penetration" else float(effects.get("pierce", 0.0))
 	if damage > 0 and not action.get("attacked", false):
 		action.attacked = true
+		if action.get("landed", false) and int(enemy.hull) > 0:
+			damage += Skills.take(actor, "opening_volley")
 		damage += Persistent.spend(actor, "attack_bonus")
 		if pierce < 1.0: pierce = minf(1.0, pierce + Persistent.spend(actor, "penetration") / 100.0)
 	if damage > 0 and Traps.kind(enemy) == "screen" and not action.shields_offline:
@@ -166,8 +190,12 @@ static func _apply_effects(
 		damage_report.trap_value = restored
 		damage_report.trap_shields_before_hit = enemy.shields
 	var blocked := _opposing_hit(enemy, damage, pierce, damage_report, action)
+	if blocked > 0:
+		Skills.gain(enemy, "capacitor_absorption", "energy")
 	action.absorbed = int(action.get("absorbed", 0)) + blocked
-	if field_before > 0 and enemy.shields == 0: action.broke_shields = true
+	if field_before > 0 and enemy.shields == 0:
+		action.broke_shields = true
+		Skills.gain(actor, "shield_breach", "energy")
 	if blocked > 0 and enemy.shields == 0:
 		actor.energy += int(effects.get("energy_on_shield_break", 0))
 	actor.materials += mini(blocked, int(effects.get("materials_from_shields", 0)))
@@ -187,6 +215,8 @@ static func _apply_effects(
 		var taken: int = 0 if action.get("block_theft", false) else mini(enemy[key], int(steal.get(key, 0)))
 		enemy[key] -= taken
 		actor[key] += taken
+		if taken > 0:
+			Skills.gain(actor, "boarding_supplies", "crew")
 	if effects.get("sabotage", false):
 		for key in PRODUCTION:
 			_change_enemy_production(enemy, key, -int(effects.sabotage), action, damage_report)
@@ -207,7 +237,10 @@ static func _apply_effects(
 	actor.shields -= self_blocked
 	var hull_loss: int = regular_self - self_blocked + maxi(0, int(effects.get("self_damage", 0))) + int(effects.get("hull_sacrifice", 0))
 	damage_report.actor += mini(actor.hull, hull_loss)
+	var before_hull: int = actor.hull
 	actor.hull = maxi(0, actor.hull - hull_loss)
+	if hull_loss > 0:
+		Skills.after_hull_loss(actor, before_hull, action.get("shields_offline", false))
 	if effects.has("persistent") and action.has("grants"): action.grants.append(effects.persistent)
 	var condition: Dictionary = effects.get("conditional", {})
 	if not condition.is_empty():
@@ -249,7 +282,10 @@ static func _change_enemy_production(enemy: Dictionary, key: String, amount: int
 		var prevented := mini(int(action.production_guard), mini(-amount, int(enemy[key])))
 		action.production_guard -= prevented
 		amount += prevented
-	enemy[key] = maxi(0, int(enemy[key]) + amount)
+	var before: int = enemy[key]
+	enemy[key] = maxi(0, before + amount)
+	if enemy[key] < before:
+		action.reduced_production = true
 
 
 ## One counterattack at the end of the triggering exchange. An empty damage
@@ -258,9 +294,11 @@ static func resolve_trap_reaction(actor: Dictionary, holder: Dictionary, report:
 	legacy_hit := 0, action: Dictionary = {}) -> void:
 	var spec: Dictionary = report.get("trap", {})
 	if spec.is_empty(): return
+	Skills.trap_triggered(holder, action.get("shields_offline", false))
 	var compound := spec.has("strike")
 	var damage: int = spec.get("strike", legacy_hit)
 	if damage <= 0: return
+	var extra := Skills.available(holder, "reactive_payload")
 	var kind: String = spec.kind
 	var shields_before: int = actor.shields
 	var hull_before: int = actor.hull
@@ -269,8 +307,14 @@ static func resolve_trap_reaction(actor: Dictionary, holder: Dictionary, report:
 		report.trap_strip = shields_before - int(actor.shields)
 	if compound and kind == "reflect":
 		damage = clampi(int(action.get("absorbed", 0)) * 2, damage, int(spec.amount))
+	damage += extra
 	var backlash := {"target": 0}
-	_opposing_hit(actor, damage, 0.5 if compound and kind == "salvo" else 0.0, backlash)
+	var absorbed := _opposing_hit(actor, damage, 0.5 if compound and kind == "salvo" else 0.0, backlash,
+		{"shields_offline": action.get("shields_offline", false), "allow_traps": false})
+	if absorbed > 0:
+		Skills.gain(actor, "capacitor_absorption", "energy")
+	if shields_before > 0 and actor.shields == 0:
+		Skills.gain(holder, "shield_breach", "energy")
 	report.actor += backlash.target
 	if not report.has("actor_before"): report.actor_before = hull_before
 	report.trap_hull = backlash.target
@@ -303,7 +347,8 @@ static func resolve_trap_reaction(actor: Dictionary, holder: Dictionary, report:
 static func _shield_restoration(amount: int, ship: Dictionary, action: Dictionary) -> int:
 	if action.get("restored_shields", false): return amount
 	action.restored_shields = true
-	return maxi(0, amount + Persistent.spend(ship, "shield_bonus") - Persistent.spend(ship, "shield_suppression"))
+	var restored := maxi(0, amount + Persistent.spend(ship, "shield_bonus") - Persistent.spend(ship, "shield_suppression"))
+	return restored + Skills.take(ship, "shield_amplification") if restored > 0 else restored
 
 
 # Shield-first damage is shared by ordinary cards and already-deployed weapons.
@@ -315,7 +360,7 @@ static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report:
 	var prevented := 0
 	if hull_loss > 0 and int(enemy.hull) > 0:
 		prevented = mini(mini(hull_loss, int(enemy.hull)), Persistent.spend(enemy, "hull_guard"))
-	if not action.is_empty() and hull_loss > prevented and enemy.hull > 0:
+	if not action.is_empty() and action.get("allow_traps", true) and hull_loss > prevented and enemy.hull > 0:
 		if Traps.kind(enemy) == "plating":
 			action.plating = Traps.consume(enemy, report)
 			report.trap_value = 0
@@ -326,12 +371,17 @@ static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report:
 			report.trap_value += mini(shielded, maxi(0, int(enemy.hull) - maxi(0, hull_loss - prevented - shielded)))
 			action.plating -= shielded
 			prevented += shielded
-	var actual := mini(int(enemy.hull), hull_loss - prevented)
+	var before: int = enemy.hull
+	if hull_loss > prevented and before > 0:
+		prevented += mini(hull_loss - prevented, Skills.take(enemy, "impact_dampening"))
+	var actual := mini(before, hull_loss - prevented)
 	Persistent.record_hit(enemy, damage, maxi(0, blocked), actual, prevented)
 	report["direct_damage"] = int(report.get("direct_damage", 0)) + maxi(0, blocked) + actual
 	if not report.has("target_before"): report.target_before = enemy.hull
 	report.target += actual
-	enemy.hull = maxi(0, int(enemy.hull) - hull_loss + prevented)
+	enemy.hull = maxi(0, before - hull_loss + prevented)
+	if actual > 0:
+		Skills.after_hull_loss(enemy, before, action.get("shields_offline", false))
 	return blocked
 
 
@@ -349,7 +399,11 @@ static func scheduled(actor: Dictionary, target: Dictionary, shields_offline: bo
 				# Solar flare hides stored Shields from damage until the field returns.
 				var stored: int = target.shields
 				if shields_offline: target.shields = 0
-				_opposing_hit(target, amount, 0.0, report)
+				var absorbed := _opposing_hit(target, amount, 0.0, report, {"shields_offline": shields_offline, "allow_traps": false})
+				if absorbed > 0:
+					Skills.gain(target, "capacitor_absorption", "energy")
+				if not shields_offline and stored > 0 and target.shields == 0:
+					Skills.gain(actor, "shield_breach", "energy")
 				if shields_offline: target.shields = stored
 
 

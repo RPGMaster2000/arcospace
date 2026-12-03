@@ -11,6 +11,9 @@ extends Resource
 @export_range(0.0, 0.25, 0.005) var elite_probability_increase: float = 0.025
 @export_range(0.0, 1.0, 0.01) var maximum_elite_probability: float = 0.35
 @export_range(1, 100, 1) var boss_interval: int = 6
+## Grid expeditions face more deliberate tactical choices in later systems.
+@export_range(2, 100, 1) var advanced_tactics_system: int = 4
+@export_range(0.0, 1.0, 0.01) var advanced_tactics_maximum_variation: float = 0.16
 ## Defense adjustments by enemy rank: standard, elite, boss.
 @export var defense_starting_shields: PackedInt32Array = [-2, 1, 1]
 @export var defense_hull_growth_adjustment: PackedInt32Array = [-1, 1, 1]
@@ -25,6 +28,14 @@ func difficulty_level(system: int) -> int:
 
 func is_boss_system(system: int) -> bool:
 	return system > 0 and system % maxi(1, boss_interval) == 0
+
+
+func developed_enemy(profile: Resource, system: int) -> Resource:
+	if system < advanced_tactics_system or profile.tactical_variation <= advanced_tactics_maximum_variation:
+		return profile
+	var prepared := profile.duplicate(false)
+	prepared.tactical_variation = advanced_tactics_maximum_variation
+	return prepared
 
 
 func mandatory_boss_profile() -> Resource:
