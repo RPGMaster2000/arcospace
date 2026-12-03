@@ -52,6 +52,23 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 	check(not board.hud.player_panel.open and board.hud.enemy_panel.handle.disabled, "Drawers lock during the interruption")
 	check(hand.cards[defending_slot] == armed and hand.rng.state == random
 		and board.ship_snapshot(defender) == previous, "Reaction preserves the original state and refill stream until reveal")
+	if label == "player-1280":
+		var menu := board.settings_button as Button
+		for pressed in [true, false]:
+			var touch := InputEventScreenTouch.new()
+			touch.position = menu.get_global_rect().get_center()
+			touch.pressed = pressed
+			root.push_input(touch, true)
+			await process_frame
+		var navigation = board.settings_button
+		check(navigation.popup.visible, "Battle Menu stays reachable by touch during the trap sequence")
+		navigation.settings_option.pressed.emit()
+		var stopped: float = overlay.progress
+		await create_timer(0.18).timeout
+		check(paused and overlay.progress == stopped and hand.rng.state == random, "Settings pauses the trap before commit")
+		root.get_node("BackInput").notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+		await create_timer(0.2).timeout
+		check(not paused and overlay.stage == "shockwave", "Android Back closes Settings and resumes the same reaction")
 	await create_timer(0.18).timeout
 	await capture(label + "-shockwave")
 	if Prefs.ui_motion() == 0: check(overlay.progress == 0.0, "Reduced motion keeps the announcement without moving rings")

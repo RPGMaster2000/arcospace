@@ -43,6 +43,8 @@ func run() -> void:
 	Preferences.set_ui_motion(0)
 	root.size = Vector2i(1280, 720)
 	var board := Board.instantiate()
+	# This suite renders the HUD. Combat VFX and destruction have dedicated suites.
+	board.get_node("BattleEffects").enabled = false
 	board.setup_settings = {"player_ship": 4, "enemy_ship": 0}
 	board.pending_resource_bonus = 5
 	board.pending_shield_bonus = 8
@@ -124,9 +126,6 @@ func run() -> void:
 	board.player_materials = Turret.cost
 	board.enemy_shields = 0
 	board.enemy_hull = 2
-	# The terminal assertion covers the scheduled effect and committed result.
-	# Ship destruction rendering is already exercised by its dedicated renderer suites.
-	board.battle_effects.enabled = false
 	board._resolve_card("player", 3, false, Turret)
 	check(board.winner.is_empty() and board.enemy_hull == 2, "Deployment deals no immediate damage")
 	await board._begin_turn("player")

@@ -432,6 +432,7 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 func present_trap(board: Control, card: Resource, source: Control, bounds: Rect2, side: String, display_title: String) -> void:
 	var overlay := TrapPresentation.new()
 	board.add_child(overlay)
+	board.move_child(overlay, board.settings_button.get_index())
 	await overlay.reveal(card, source, bounds, side, nodes["battle_effects"].Preferences.battle_vfx(), display_title)
 	overlay.queue_free()
 

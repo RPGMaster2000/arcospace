@@ -4,6 +4,7 @@ extends RefCounted
 ## No branch factoring: conditions are evaluated AFTER base effects in combat.
 ## Full inspection continues to use CardData.describe_effects and upgrade data.
 const Data = preload("res://scripts/cards/card_data.gd")
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const RESOURCES = ["materials", "energy", "crew"]
 const PRODUCTION = {"synthesizer": "Materials", "reactor": "Energy", "quarters": "Crew"}
 
@@ -243,19 +244,19 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 					result.append(("Next attack +%d damage.\nThrough next own turn." if compact
 						else "Next attack deals %d more damage until the end of your next turn.") % spec.amount)
 				else:
-					result.append(Data.describe_effects({"persistent": spec}))
+					result.append(Persistent.describe_card(spec, compact))
 			"penetration":
 				if int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
 					result.append(("Next eligible attack:\n+%d%% Shield pierce.\nThrough next own turn." if compact
 						else "Next eligible attack bypasses %d%% more Shields until the end of your next turn.") % spec.amount)
 				else:
-					result.append(Data.describe_effects({"persistent": spec}))
+					result.append(Persistent.describe_card(spec, compact))
 			"repair_block":
 				result.append("Next enemy turn:\nBlock 1 Hull repair.")
 			"production_guard":
 				result.append("Next enemy turn:\nFirst sabotage:\nPrevent ≤%d lost\nproduction." % spec.amount)
 			_:
-				result.append(Data.describe_effects({"persistent": spec}))
+				result.append(Persistent.describe_card(spec, compact))
 	var hand_tactic: Dictionary = effects.get("hand_tactic", {})
 	if hand_tactic.get("kind") == "seek":
 		handled.append("hand_tactic")

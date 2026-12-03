@@ -169,13 +169,13 @@ static func describe(spec: Dictionary) -> String:
 	return ""
 
 
-static func describe_card(spec: Dictionary) -> String:
+static func describe_card(spec: Dictionary, compact := false) -> String:
 	var line := describe(spec)
 	if spec.get("kind", "") in NEXT_ACTION:
 		var turns: int = spec.get("turns", 1)
 		match turns:
 			0: line += " (through this turn)"
-			1: line += " (through next own turn)"
+			1: line += " (through next own turn)" if compact else " until the end of your next turn"
 			_: line += " (through your next %d turns)" % turns
 	return line
 

@@ -34,7 +34,7 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 	caption.size.x = bounds.size.x
 
 	stage = "shockwave"
-	var shock := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	var shock := create_tween()
 	if moving:
 		shock.tween_property(self, "progress", 1.0, 0.96).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
@@ -84,7 +84,7 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 		back.hide()
 		face.show()
 	stage = "revealed"
-	var hold := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	var hold := create_tween()
 	hold.tween_interval(1.35)
 	await hold.finished
 	hide()
