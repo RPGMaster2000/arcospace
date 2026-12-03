@@ -70,20 +70,23 @@ func run() -> void:
 		var info_scroll: ScrollContainer = menu.get_node("Selection/Information/Margin/Scroll")
 		check(info_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER, "Ship selection does not scroll")
 		check(info_scroll.scroll_vertical == 0, "Ship selection remains positioned at top")
-		var card_column: Control = menu.get_node("Selection/Information/Margin/Scroll/Column/Signature")
-		check(left.get_global_rect().end.x <= right.get_global_rect().position.x, "Stats and description do not overlap")
-		check(right.get_global_rect().end.x <= card_column.get_global_rect().position.x, "Description and signature card do not overlap")
-		check(menu.signature_portrait != null and menu.signature_portrait.card_data == preload("res://scripts/ships/ship_library.gd").PLAYERS[menu.selected_ship].signature_card, "Correct exclusive card at each size")
-		check(menu.signature_portrait.size.y <= card_column.size.y + 1.0, "Card fits its column vertically")
+		var stats: Control = menu.get_node("Selection/Information/Margin/Scroll/Column/Stats")
+		check(left.get_global_rect().end.x <= right.get_global_rect().position.x, "Identity and description do not overlap")
+		check(right.get_global_rect().end.x <= stats.get_global_rect().position.x, "Description and statistics do not overlap")
+		var profile: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[menu.selected_ship]
+		for key in menu.STAT_ORDER:
+			check(menu.ship_stats[key].bar.value == profile.get(key), "Stat reflects the selected ship")
+		check(stats.get_global_rect().end.y <= info.get_global_rect().end.y + 1.0, "All stat bars fit vertically")
 	menu._select(1)
 	await process_frame
 	check(menu.get_node("Selection/Information/Margin/Scroll").scroll_vertical == 0, "Changing ships preserves top alignment")
-	check(menu.signature_portrait.card_data == preload("res://scripts/ships/ship_library.gd").PLAYERS[1].signature_card, "Changing ships updates signature card")
-	menu.signature_portrait.pressed.emit()
+	var ship: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[1]
+	check(menu.ship_stats.hull_capacity.bar.value == ship.hull_capacity, "Changing ships updates the stat bars")
+	menu.deck_button.pressed.emit()
 	await process_frame
-	check(menu.signature_inspector.shade.visible and menu.signature_inspector.read_only, "Exclusive card opens read-only Inspector")
-	menu.signature_inspector.dismiss()
-	check(not menu.signature_inspector.shade.visible, "Exclusive card Inspector closes without selection")
+	check(menu.deck_viewer.shade.visible and ship.signature_card in menu.deck_viewer.gallery.cards, "Starting Deck retains the ship signature")
+	menu.deck_viewer.dismiss()
+	check(not menu.deck_viewer.shade.visible, "Starting Deck closes without changing the selection")
 	check(menu.showcase.rotation_degrees_per_second == 14.0 and menu.showcase.title_font_size == 152, "Double spin and logo defaults")
 	check(menu.showcase.get_node("PlanetSunlight").light_cull_mask == menu.showcase.get_node("Planet").layers, "Planet lighting isolated from ships")
 	menu.queue_free()

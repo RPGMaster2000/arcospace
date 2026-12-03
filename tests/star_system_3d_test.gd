@@ -102,7 +102,7 @@ func run() -> void:
 	host.star_map.travel_duration = 0.04
 	host.star_map.travel(-2)
 	await create_timer(0.15).timeout
-	check(host.selected_encounter == -2 and host.grid.columns == 1 and host.approach_buttons.size() == 4, "Outpost retains services in scrollable right pane")
+	check(host.selected_encounter == -2 and host.grid.columns == 1 and host.grid.get_child_count() == 3, "Outpost retains ship services in scrollable right pane")
 	host.queue_free()
 	await process_frame
 	print("Star system 3D: %d failures" % failures)

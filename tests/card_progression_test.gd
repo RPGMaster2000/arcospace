@@ -23,9 +23,6 @@ func run() -> void:
 	check(Cards.CARDS.size() == 172, "Expanded library has 172 identities")
 	for card in Cards.CARDS:
 		var original: Dictionary = card.effects.duplicate(true)
-		if card in Cards.PROTOTYPES:
-			check(card.max_upgrades == 0 and card.with_upgrade(2).upgrade_level == 0, "Prototype uses authored base effects: " + card.card_name)
-			continue
 		check(card.upgrade_effects.size() == 2 and card.upgrade_level == 0, "Two upgrade definitions: " + card.card_name)
 		for level in [1, 2]:
 			var upgraded: Resource = card.with_upgrade(level)

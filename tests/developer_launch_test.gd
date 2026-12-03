@@ -79,6 +79,16 @@ func verify_generation() -> void:
 		var enemy := late.enemy_profile(pursuit)
 		check(enemy.enemy_rank == 2 and enemy.hull_capacity > pursuit.enemy_data.hull_capacity,
 			"Dynamic enemies use the overridden tier and the selected stage scaling")
+	var progressed := State.new()
+	var options := Launch.configuration("warzone", 7, 1, "", "",
+		{"seed": "17891", "progression": {"preset": 3, "discipline": "orion", "skill_points": 2,
+			"upgrades": 3, "salvage": 20}})
+	progressed.start(0, Rules, 0, options, State.SkillProgress.GRID)
+	check(progressed.system_number == 7 and progressed.arsenal.inventory.size() == 7, "Late grid launches generate seeded stock")
+	check(progressed.skills.purchased.size() == 12 and progressed.skills.unspent == 2 and progressed.skills.upgrades == 15,
+		"The progression preset uses legal purchases and preserves bonus grants")
+	check("orion" in progressed.skills.disciplines and progressed.salvage == 44 + progressed.warzone_support_package().salvage,
+		"Selective discipline and additional Salvage apply alongside faction support")
 
 
 func click(control: Control, touch: bool = false) -> void:
@@ -263,11 +273,8 @@ func verify_live_lethal_hit() -> void:
 		"Enemy attacks ignore the developer toggle")
 	board._resolve_card("player", 0, false, card)
 	check(board.winner == "player" and board.result_recorded and state.warzone.player_victories == 1
-		and state.encounters[0].completed and state.pending_choice == "battle_reward",
+		and state.encounters[0].completed and state.pending_choice.is_empty() and state.skills.unspent > 0,
 		"A shielded enemy is defeated through normal Warzone victory and rewards")
-	if state.choose_battle_reward(true):
-		state.choose_card(0)
-		if state.pending_choice == "replace": state.decline_card()
 	host._battle_finished(board)
 	state.navigation.checkpoint_position(State.Defense.wire(state.warzone_fleet(1).position))
 	host.start_battle(1, 1235)

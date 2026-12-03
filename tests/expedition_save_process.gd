@@ -33,13 +33,10 @@ func run() -> void:
 			var scene = host()
 			print("Fresh-process initial seed: ", scene.state.seed_used)
 			scene.state.salvage = 200
-			scene.state.hull = scene.state.ship().hull_capacity - 5
-			scene.state.pending_choice = "card"
-			# This persistence fixture acquires and upgrades the same reward.
-			# Prototype rewards with max_upgrades == 0 are covered separately.
-			scene.state.card_offers = scene.state.available_reward_cards().filter(
-				func(card): return card.max_upgrades > 0
-			).slice(0, 3)
+			scene.state.hull = scene.state.hull_capacity() - 5
+			scene.state.grant_skill_points(5)
+			for id in ["hull_capacity", "shields", "impact_dampening"]:
+				assert(scene.state.purchase_skill("titania/" + id))
 			scene.state.progress_committed.emit()
 			var file = FileAccess.open(EXPECTED, FileAccess.WRITE)
 			file.store_string(JSON.stringify(Save.encode(scene.state))); file.close()
@@ -49,13 +46,12 @@ func run() -> void:
 			assert(not data.is_empty())
 			assert(JSON.stringify(Save.encode(data.state)) == FileAccess.get_file_as_string(EXPECTED))
 			var scene = host(data)
-			assert(scene.state.pending_choice == "card")
-			assert(scene.state.choose_card(0))
+			assert(scene.state.skills.unspent == 2 and scene.state.skills.upgrades == 3)
+			assert(scene.state.purchase_skill("titania/reactive_foundry"))
 			var card: Resource = scene.state.acquired_cards[0]
-			scene.state.pending_choice = "upgrade"
-			scene.state.upgrades_remaining = 1
-			assert(scene.state.choose_upgrade(card.identity_key()))
+			assert(scene.state.spend_card_upgrade(card.identity_key()))
 			scene.state.add_modifiers({"energy": 3, "shields": -2})
+			scene.state.arsenal.shields = 5
 			var battle_index: int = -1
 			for index in scene.state.encounters.size():
 				if scene.state.encounters[index].kind == "battle": battle_index = index; break
@@ -72,6 +68,11 @@ func run() -> void:
 				quit(1)
 				return
 			scene.battle.enemy_timer.stop()
+			var values: Dictionary = scene.battle.ship_snapshot("player")
+			assert(scene.battle.Execution.Skills.take(values, "impact_dampening") == 2)
+			scene.battle.apply_ship_snapshot("player", values)
+			scene.battle._checkpoint_prototype_turn()
+			assert(not scene.battle.settled_combat.is_empty() and scene._save_progress())
 			var file = FileAccess.open(EXPECTED, FileAccess.WRITE)
 			file.store_string(JSON.stringify(opening(scene.battle))); file.flush(); file.close()
 			scene.battle.player_hull = 1
@@ -85,6 +86,8 @@ func run() -> void:
 			scene.battle.enemy_timer.stop()
 			assert(JSON.stringify(opening(scene.battle)) == FileAccess.get_file_as_string(EXPECTED))
 			assert(scene.state.salvage == 200 and scene.state.battles_won == 0)
+			assert(scene.state.arsenal.shields == 0)
+			assert(scene.battle.ship_snapshot("player").used_skill_passives.has("impact_dampening"))
 			var battle_index: int = scene.state.active_battle
 			scene.battle.enemy_hull = 0
 			scene.battle._check_winner()

@@ -127,12 +127,12 @@ func run() -> void:
 	board.refresh_display()
 	board._continue_encounter()
 	var earned: int = node.state.salvage
-	var remaining: int = node.state.upgrades_remaining
+	var remaining: int = node.state.skills.unspent
 	board.expedition_continue.emit()
-	check(node.battle == null and node.state.salvage == earned and node.state.upgrades_remaining == remaining, "Duplicate completion cannot repeat result or reward")
-	check(node.view_kind == "outcome" and remaining > 0, "Battle return retains mandatory upgrades")
+	check(node.battle == null and node.state.salvage == earned and node.state.skills.unspent == remaining, "Duplicate completion cannot repeat result or reward")
+	check(remaining > 0 and node.state.skills.upgrades == 0 and node.state.pending_choice.is_empty(), "Battle return banks SP without an immediate upgrade")
 	node.show_system()
-	check(node.view_kind == "outcome", "Pending upgrades cannot be bypassed")
+	check(node.view_kind == "system" and node.state.skills.unspent == remaining, "Returning to the map preserves banked SP")
 	node.queue_free()
 	await process_frame
 	for options in [[false, true], [false, false]]:

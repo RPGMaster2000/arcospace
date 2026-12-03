@@ -33,6 +33,7 @@ func fresh() -> Node:
 	host.rules.game_mode = "defense"
 	host.rules.debug_seed = 717
 	root.add_child(host)
+	host.start_expedition(host.State.SkillProgress.LEGACY)
 	host.state.defense.contact = 0
 	host.start_battle(0, 707)
 	var board: Node = host.battle

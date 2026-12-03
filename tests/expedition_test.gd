@@ -257,11 +257,7 @@ func run_tests() -> void:
 	battle._check_winner()
 	battle.refresh_display()
 	battle._continue_encounter()
-	if host.state.pending_choice == "battle_reward":
-		host.state.choose_battle_reward(false)
-	check(host.state.pending_choice == "upgrade", "Victory offers card upgrades before returning")
-	while host.state.pending_choice == "upgrade":
-		host.state.choose_upgrade(host.state.upgrade_candidates()[0].identity_key())
+	check(host.state.skills.unspent == 2 and host.state.pending_choice.is_empty(), "Standard victory banks two SP before returning")
 	host.show_system()
 	await process_frame
 	check(host.view_kind == "system" and host.state.hull == 20 and host.state.salvage == 10, "Victory Continue returns to list")

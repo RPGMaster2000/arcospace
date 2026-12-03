@@ -36,6 +36,7 @@ func run() -> void:
 	host.rules = host.rules.duplicate(true)
 	host.rules.debug_seed = 456
 	root.add_child(host)
+	host.start_expedition(host.State.SkillProgress.LEGACY)
 	current_scene = host
 	host._remove_battle()
 	host.state.active_battle = -1

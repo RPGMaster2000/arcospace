@@ -104,8 +104,7 @@ func run() -> void:
 				battle.refresh_display()
 			battle._continue_encounter()
 			if not escape:
-				check(host.view_kind == "outcome" and host.state.upgrades_remaining == 1, "Interception victory offers one upgrade")
-				host._upgrade(host.state.upgrade_candidates()[0].identity_key())
+				check(host.state.skills.unspent == 1 and host.state.skills.upgrades == 0 and host.state.pending_choice.is_empty(), "Interception victory grants one SP with no reward modal")
 				host.show_system()
 			for attempt in range(120):
 				if host.view_kind == "system": break
@@ -150,6 +149,7 @@ func run() -> void:
 	await process_frame
 	# Normal multi-upgrade UI filters chosen identities and allows finishing early.
 	make_host()
+	host.start_expedition(host.State.SkillProgress.LEGACY)
 	host.state.start_upgrade_event(3)
 	host.show_outcome()
 	var card = host.state.upgrade_candidates()[0]

@@ -44,7 +44,7 @@ func run_tests() -> void:
 	for ship_index in range(preload("res://scripts/ships/ship_library.gd").PLAYERS.size()):
 		host.selected_ship = ship_index
 		for window_size in [Vector2i(1280,720),Vector2i(1560,720),Vector2i(960,540),Vector2i(1280,480),Vector2i(686,384)]:
-			host.start_expedition()
+			host.start_expedition(host.State.SkillProgress.LEGACY)
 			# Station geometry is independent of procedural station probability.
 			host.state.service = {"kind":"service", "poi":host.rules.trading_outpost, "title":"Trading Outpost", "completed":false}
 			root.size = window_size
