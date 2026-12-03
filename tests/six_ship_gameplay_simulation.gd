@@ -257,6 +257,11 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 					_count_card(trap_counts[1-side], reacted, "realized", int(resolution.hull_damage.trap_value))
 					_count_card(trap_counts[1-side], reacted, "rounds_to_trigger", round_number - int(fired.round))
 					_count_card(trap_counts[1-side], reacted, "lethal_prevented", int(resolution.hull_damage.get("lethal_prevented", false)))
+					var hit: Dictionary = resolution.hull_damage
+					for metric in ["trap_damage", "trap_hull", "trap_shields", "trap_lethal"]:
+						_count_card(trap_counts[1-side], reacted, metric, int(hit.get(metric, 0)))
+					_count_card(trap_counts[1-side], reacted, "production_lost", int(hit.has("trap_production")))
+					_count_card(trap_counts[1-side], reacted, "prevented", int(hit.trap_value) if fired.kind in ["counter", "plating"] else 0)
 			if track_effects and side == 0:
 				activity.spent += resolution.paid
 				if move.discard:

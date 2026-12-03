@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Pursuit Fire"
 family = "energy"
-cost = 5
+cost = 7
 allocation_category = "offense"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · After enemy Defense: deal 8 damage."
-effects = {"trap":{"kind":"pursuit","amount":8}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"pursuit","amount":10}},{"trap":{"kind":"pursuit","amount":12}}])
+description = "Trap. After an enemy Defense play, remove 5 Shields and deal 9 damage."
+effects = {"trap":{"kind":"pursuit","amount":5,"strike":9}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"pursuit","amount":6,"strike":11}},{"trap":{"kind":"pursuit","amount":6,"strike":13}}])

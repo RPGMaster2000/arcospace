@@ -37,6 +37,7 @@ func triggered_cards() -> void:
 			var b := Ship.new().snapshot()
 			var card := arm(index, b, a, level)
 			var n: int = card.effects.trap.amount
+			var strike: int = card.effects.trap.strike
 			var before := b.duplicate(true)
 			var play := action({"damage": 12})
 			var discard := false
@@ -47,17 +48,24 @@ func triggered_cards() -> void:
 				11: play = action({"sabotage": 2})
 			var result := Exec.resolve(play, discard, a, b)
 			check(not b.has("armed_trap") and result.hull_damage.get("trap", {}).get("level") == level, "Exact reveal " + card.card_name)
+			check(result.hull_damage.trap_damage > 0, "Every trap delivers offensive damage")
 			match index:
 				0: check(b.shields == 10 + n - 12 and b.hull == before.hull, "Screen before hit")
 				1: check(b.energy == before.energy + n, "Lowest resource after enemy discard")
-				2: check(a.shields == maxi(0, 10 - n) and a.hull == 30 - maxi(0, n - 10), "Actual hit retaliation")
-				3: check(a.shields == maxi(0, 12 - n) and a.hull == 30 - maxi(0, n - 12), "Pursuit after Shield restoration")
+				2:
+					var absorbed := mini(10, strike - floori(strike * 0.5))
+					check(a.shields == 10 - absorbed and a.hull == 30 - (strike - absorbed), "Half-piercing retaliation")
+				3: check(a.shields == maxi(0, 12 - n - strike)
+					and result.hull_damage.trap_shields == mini(n + strike, 12), "Pursuit strips before damage")
 				4: check(b.hull == before.hull and b.shields == 0, "Guard after Shield absorption")
-				5: check(b.crew == before.crew + n, "Broken field pays Crew")
-				6, 7: check(b.materials == before.materials + n, "Industrial recovery")
-				8: check(b.energy == before.energy + mini(10, n), "Actual absorbed energy")
-				9: check(a.shields == 10 - mini(10, n), "Actual reflected hit")
-				10: check(b.crew == before.crew + n and b.materials == before.materials and a.crew == 16 - n, "Theft blocked and reversed once")
+				5: check(b.crew == before.crew and b.shields == n, "Broken field restores Shields after damage")
+				6, 7:
+					check(b.materials == before.materials + n, "Industrial recovery")
+					if index == 6: check(result.hull_damage.trap_production == "synthesizer", "Salvage sabotages Synthesizer")
+				8: check(b.energy == before.energy + n, "Absorption grants fixed Energy")
+				9: check(result.hull_damage.trap_damage == n, "Large reflection hits its cap")
+				10: check(b.crew == before.crew and b.materials == before.materials and a.crew == 16
+					and result.hull_damage.trap_production == "quarters", "Theft blocked and Quarters reduced once")
 				11: check(b.synthesizer + b.reactor + b.quarters == mini(6, n), "Per-card production prevention budget")
 			var again := Exec.resolve(play, discard, a, b)
 			check(not again.hull_damage.has("trap"), "Reaction consumed exactly once")
@@ -110,13 +118,15 @@ func run_edges() -> void:
 	var guard_owner := Ship.new().snapshot()
 	arm(11, guard_owner, a)
 	Exec.resolve(action({"drain":{"materials":2,"energy":4}}),false,a,guard_owner)
-	check(guard_owner.materials == 12 and guard_owner.energy == 13, "Counterintelligence shares one budget across drained reserves")
+	check(guard_owner.materials == 10 and guard_owner.energy == 14, "Counterintelligence shares one budget across drained reserves")
 	var ai := AI.new()
 	ai.rng.seed = 123
 	var choice := ai.choose([hit, Pool[0]],a,b)
 	ai.rng.seed = 123
 	check(ai.choose([hit,Pool[0]],a,other) == choice, "AI decision independent of secret identity")
 	check(not ai.choose([Pool[0]], a, b).discard, "AI arms viable trap")
+	var flare_choice := ai.choose([Pool[0], hit], a, b, {"kind":3, "active":true})
+	check(flare_choice.slot == 1 and not flare_choice.discard, "AI plays a viable attack during a flare")
 	ai.free()
 
 
@@ -136,7 +146,7 @@ func weather_and_costs() -> void:
 	b.erase("armed_trap")
 	Exec.Persistent.apply({"kind":"discount","amount":3,"category":"defense"}, "test","Orders",b,a)
 	var paid := Exec.resolve(Pool[4],false,b,a,weather,null,"",false,4,8)
-	check(paid.paid == 2 and b.armed_trap.round == 8 and Exec.Persistent.get_effect(b,"discount").is_empty(), "Discount spent only on the arming action")
+	check(paid.paid == Pool[4].cost - 3 and b.armed_trap.round == 8 and Exec.Persistent.get_effect(b,"discount").is_empty(), "Discount spent only on the arming action")
 	weather.configure(6,42)
 	weather.active = true
 	check(not weather.affects_card(Pool[4]) and weather.preview(Pool[4]) == Pool[4], "No family storm multiplier on reactions")
@@ -154,5 +164,24 @@ func _initialize() -> void:
 	weather_and_costs()
 	triggered_cards()
 	run_edges()
+	var attacker := Ship.new().snapshot()
+	var holder := Ship.new().snapshot()
+	arm(9, holder, attacker)
+	var low := Exec.resolve(action({"damage":1}), false, attacker, holder)
+	check(low.hull_damage.trap_damage == Pool[9].effects.trap.strike, "One blocked damage still produces meaningful reflection")
+	attacker = Ship.new().snapshot()
+	holder = Ship.new().snapshot()
+	arm(6, holder, attacker)
+	attacker.synthesizer = 0
+	var supply := Exec.resolve(action({"materials":3}, "systems"), false, attacker, holder)
+	check(supply.hull_damage.trap_damage > 0 and attacker.synthesizer == 0 and not holder.has("armed_trap"),
+		"Supply triggers damage even with no Synthesizer left to sabotage")
+	attacker = Ship.new().snapshot()
+	holder = Ship.new().snapshot()
+	arm(11, attacker, holder)
+	arm(10, holder, attacker)
+	var theft := Exec.resolve(action({"steal":{"crew":5}}), false, attacker, holder)
+	check(attacker.has("armed_trap") and theft.hull_damage.trap_production == "quarters" and attacker.quarters == 1,
+		"A trap's production reduction never dispatches the opponent's counter-trap")
 	print("Reactive combat: %d failures" % failures)
 	quit(1 if failures else 0)

@@ -30,7 +30,13 @@ func wait_for_stage(board: Node, stage: String) -> Control:
 	var deadline := Time.get_ticks_msec() + 7000
 	while Time.get_ticks_msec() < deadline:
 		var overlay = board.get_node_or_null("TrapPresentation")
-		if overlay != null and overlay.stage == stage: return overlay
+		if overlay != null:
+			var tray: Control = overlay.get_node_or_null("RevealCard")
+			var played: Control = board.get_node("CardMotion").action_card
+			if tray != null and is_instance_valid(played) and played.visible:
+				check(not tray.get_global_rect().intersects(played.get_global_rect()),
+					"Trap travel and flip stay clear of the opposing card")
+			if overlay.stage == stage: return overlay
 		await process_frame
 	check(false, "Trap presentation reaches " + stage)
 	return null
@@ -79,6 +85,11 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 	var face: Control = overlay.find_child("Card", true, false)
 	check(face != null and face.card_data.identity_key() == armed.identity_key() and face.is_visible_in_tree(),
 		"Only the confirmed card appears face up")
+	var played: Control = board.get_node("CardMotion").action_card
+	check(is_instance_valid(played) and played.visible
+		and not face.get_global_rect().intersects(played.get_global_rect())
+		and board._battle_bounds().encloses(face.get_global_rect()),
+		"Both real cards are visible in separate reading areas")
 	check(hand.rng.state == random and board.ship_snapshot(defender) == previous, "Reveal still precedes resolution")
 	await capture(label + "-revealed")
 	if armed.effects.trap.kind == "screen":
@@ -101,7 +112,7 @@ func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Prefs.set_ui_motion(0)
-	for resolution in [Vector2i(1280,720), Vector2i(686,384)]:
+	for resolution in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(686,384)]:
 		Prefs.set_ui_motion(1)
 		root.size = resolution
 		var board := Scene.instantiate()
@@ -146,7 +157,17 @@ func run() -> void:
 		bad.ships.player.armed_trap.slot = 3
 		check(not Checkpoint.valid(bad), "Reject trap assigned to wrong saved hand card")
 		Checkpoint.restore(board,saved)
-		check(board.hand.cards[1].upgrade_level == 1 and board.ship_snapshot("player").armed_trap.amount == 10, "Restore exact armed upgrade")
+		check(board.hand.cards[1].upgrade_level == 1 and board.ship_snapshot("player").armed_trap.strike == plating.effects.trap.strike,
+			"Restore exact armed upgrade")
+		var legacy := saved.duplicate(true)
+		legacy.ships.player.armed_trap.erase("strike")
+		legacy.ships.player.armed_trap.amount = 10
+		check(Checkpoint.valid(legacy), "Previously valid settled traps still load")
+		Checkpoint.restore(board, legacy)
+		var restored: Dictionary = board.ship_snapshot("player")
+		check(restored.armed_trap.slot == 1 and restored.armed_trap.strike == plating.effects.trap.strike
+			and restored.armed_trap.amount == plating.effects.trap.amount and restored.materials == saved.ships.player.materials,
+			"Legacy armed slot receives current effects without another charge")
 		await board._finish_turn("player")
 		board.enemy_timer.stop()
 		board.enemy_hand.cards[0] = Shot
@@ -154,6 +175,7 @@ func run() -> void:
 		board.player_hull = 12
 		board.enemy_energy = Shot.cost
 		board.refresh_display()
+		board.get_node("CardMotion").settings.enabled = true
 		await observe_reaction(board, "enemy", 0, 1, "player-" + str(resolution.x))
 		check(board.player_hull == 12 and not board.ship_snapshot("player").has("armed_trap") and board.hand.rng.state != rng_before, "Trigger before damage and refill")
 		board.enemy_hand.cards[3] = Cards[0]
@@ -168,8 +190,6 @@ func run() -> void:
 		await board._finish_turn("enemy")
 		await capture("enemy-armed-" + str(resolution.x))
 		if resolution.x == 686: Prefs.set_ui_motion(0)
-		# Exercise the real moving attack card in the desktop reveal.
-		board.get_node("CardMotion").settings.enabled = resolution.x == 1280
 		board.hand.cards[0] = Breach if resolution.x == 686 else Shot
 		board.player_energy = Shot.cost
 		board.player_materials = Breach.cost

@@ -8,6 +8,8 @@ A triggered exchange retains the armed slot while the rings expand from its disp
 
 The resolver determines damage and reaction values once. The board uses detached stats for the reveal and the pre-hit Shield restoration, commits the exchange at impact, then waits for the effects before refilling the trap slot and advancing the turn. Retaliation uses the reacting ship's existing beam effect. Prevention of Hull damage, theft and production loss highlights the affected readout. A simultaneous lethal exchange remains a draw and skips the refill. Leaving the battle frees the presentation with its scene. Existing restart and settled checkpoint behavior still applies.
 
+Played cards and trap reveals use separate presentation lanes sized for the enlarged trap face. The shockwave starts at the armed slot, and the card back enters its own lane before flipping. The played card stays readable through the reveal. When the available width only fits one lane, the trap and played card take turns in it.
+
 ## Card wording
 
 The face tries natural wording first, followed by compact wording with full terms where they fit and the shortest version where they are needed. It measures the bundled font with the same width, wrapping and line spacing as the card label. A 198 × 294 card keeps its 170 px, 16 px description area and the existing landscape touch footer.

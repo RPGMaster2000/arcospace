@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Contingency Reserve"
 family = "energy"
-cost = 3
+cost = 5
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Enemy discards: +8 lowest reserve."
-effects = {"trap":{"kind":"reserve","amount":8}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reserve","amount":10}},{"trap":{"kind":"reserve","amount":12}}])
+description = "Trap. After an enemy discard or Supply play, deal 9 damage and gain 4 of your lowest resource."
+effects = {"trap":{"kind":"reserve","amount":4,"strike":9}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reserve","amount":5,"strike":11}},{"trap":{"kind":"reserve","amount":5,"strike":13}}])

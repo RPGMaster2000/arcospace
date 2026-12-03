@@ -430,10 +430,13 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 
 ## Only the confirmed reaction is allowed to supply a face.
 func present_trap(board: Control, card: Resource, source: Control, bounds: Rect2, side: String, display_title: String) -> void:
+	board.get_node("ModifierDisplay").clear_reaction()
+	var staggered: Control = board.get_node("CardMotion").prepare_trap_reveal(bounds)
 	var overlay := TrapPresentation.new()
 	board.add_child(overlay)
 	board.move_child(overlay, board.settings_button.get_index())
 	await overlay.reveal(card, source, bounds, side, nodes["battle_effects"].Preferences.battle_vfx(), display_title)
+	if is_instance_valid(staggered): staggered.show()
 	overlay.queue_free()
 
 

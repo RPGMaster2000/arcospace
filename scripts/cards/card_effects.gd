@@ -61,13 +61,8 @@ static func play(
 		attack_advantage,
 		action
 	)
-	if enemy.has(Traps.KEY):
-		var reaction := Traps.after_card(enemy, damage_report, action)
-		if reaction > 0:
-			var backlash_report := {"target": 0}
-			_opposing_hit(actor, reaction, 0.0, backlash_report)
-			damage_report.trap_value = int(backlash_report.get("direct_damage", 0))
-			damage_report.actor += backlash_report.target
+	var legacy_hit := Traps.after_card(enemy, damage_report, action) if enemy.has(Traps.KEY) else 0
+	resolve_trap_reaction(actor, enemy, damage_report, legacy_hit, action)
 	if card.effects.has("hand_tactic"):
 		damage_report.hand_tactic = card.effects.hand_tactic
 	if not action.grants.is_empty():
@@ -177,7 +172,8 @@ static func _apply_effects(
 		actor.energy += int(effects.get("energy_on_shield_break", 0))
 	actor.materials += mini(blocked, int(effects.get("materials_from_shields", 0)))
 	if effects.has("steal") and Traps.kind(enemy) == "agent":
-		var stolen := mini(int(actor.crew), Traps.consume(enemy, damage_report))
+		var budget := Traps.consume(enemy, damage_report)
+		var stolen := 0 if damage_report.trap.has("strike") else mini(int(actor.crew), budget)
 		damage_report.trap_value = stolen
 		actor.crew -= stolen
 		enemy.crew += stolen
@@ -245,8 +241,8 @@ static func _countermeasure(holder: Dictionary, loss: int, action: Dictionary, r
 	return prevented
 
 
-static func _change_enemy_production(enemy: Dictionary, key: String, amount: int, action: Dictionary, report: Dictionary) -> void:
-	if amount < 0:
+static func _change_enemy_production(enemy: Dictionary, key: String, amount: int, action: Dictionary, report: Dictionary, allow_trap := true) -> void:
+	if amount < 0 and allow_trap:
 		amount += _countermeasure(enemy, mini(-amount, int(enemy[key])), action, report)
 	if amount < 0 and int(enemy[key]) > 0:
 		if not action.has("production_guard"): action.production_guard = Persistent.spend(enemy, "production_guard")
@@ -254,6 +250,54 @@ static func _change_enemy_production(enemy: Dictionary, key: String, amount: int
 		action.production_guard -= prevented
 		amount += prevented
 	enemy[key] = maxi(0, int(enemy[key]) + amount)
+
+
+## One counterattack at the end of the triggering exchange. An empty damage
+## action keeps ordinary Hull guards while preventing recursive trap triggers.
+static func resolve_trap_reaction(actor: Dictionary, holder: Dictionary, report: Dictionary,
+	legacy_hit := 0, action: Dictionary = {}) -> void:
+	var spec: Dictionary = report.get("trap", {})
+	if spec.is_empty(): return
+	var compound := spec.has("strike")
+	var damage: int = spec.get("strike", legacy_hit)
+	if damage <= 0: return
+	var kind: String = spec.kind
+	var shields_before: int = actor.shields
+	var hull_before: int = actor.hull
+	if compound and kind == "pursuit":
+		actor.shields = maxi(0, actor.shields - int(spec.amount))
+		report.trap_strip = shields_before - int(actor.shields)
+	if compound and kind == "reflect":
+		damage = clampi(int(action.get("absorbed", 0)) * 2, damage, int(spec.amount))
+	var backlash := {"target": 0}
+	_opposing_hit(actor, damage, 0.5 if compound and kind == "salvo" else 0.0, backlash)
+	report.actor += backlash.target
+	if not report.has("actor_before"): report.actor_before = hull_before
+	report.trap_hull = backlash.target
+	report.trap_shields = shields_before - int(actor.shields)
+	report.trap_damage = int(backlash.get("direct_damage", 0))
+	report.trap_lethal = hull_before > 0 and actor.hull <= 0
+	if not compound:
+		report.trap_value = report.trap_damage
+		return
+	var production: String = Traps.DISRUPTION.get(kind, "")
+	if not production.is_empty():
+		var previous: int = actor[production]
+		_change_enemy_production(actor, production, -1, {}, report, false)
+		if previous != actor[production]: report.trap_production = production
+	match kind:
+		"emergency":
+			var restored := 0 if action.get("shields_offline", false) else _shield_restoration(spec.amount, holder, {})
+			holder.shields += restored
+			report.trap_value = restored
+			report.trap_benefit = "Restored %d Shields" % restored
+		"screen": report.trap_benefit = "Restored %d Shields" % report.trap_value
+		"plating": report.trap_benefit = "Prevented %d Hull damage" % report.trap_value
+		"counter": report.trap_benefit = "Protected %d reserves or production" % report.trap_value
+		"agent": report.trap_benefit = "Blocked theft"
+		"reserve": report.trap_benefit = "Gained %d of lowest resource" % report.trap_value
+		"salvage", "reclaim": report.trap_benefit = "Gained %d Materials" % report.trap_value
+		"absorb": report.trap_benefit = "Gained %d Energy" % report.trap_value
 
 
 static func _shield_restoration(amount: int, ship: Dictionary, action: Dictionary) -> int:

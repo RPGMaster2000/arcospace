@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Counterintelligence"
 family = "materials"
-cost = 4
+cost = 6
 allocation_category = "defense"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Block enemy drain or production loss (≤3 total)."
-effects = {"trap":{"kind":"counter","amount":3}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"counter","amount":5}},{"trap":{"kind":"counter","amount":7}}])
+description = "Trap. Prevent up to 4 enemy drain or production loss. Deal 8 damage and reduce enemy Reactor by 1."
+effects = {"trap":{"kind":"counter","amount":4,"strike":8}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"counter","amount":5,"strike":10}},{"trap":{"kind":"counter","amount":6,"strike":12}}])

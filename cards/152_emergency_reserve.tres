@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Emergency Reserve"
 family = "crew"
-cost = 4
+cost = 6
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Enemy breaks Shields: +9 Crew."
-effects = {"trap":{"kind":"emergency","amount":9}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"emergency","amount":11}},{"trap":{"kind":"emergency","amount":13}}])
+description = "Trap. When the enemy breaks your Shields, return 9 damage and restore 4 Shields."
+effects = {"trap":{"kind":"emergency","amount":4,"strike":9}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"emergency","amount":5,"strike":11}},{"trap":{"kind":"emergency","amount":5,"strike":13}}])

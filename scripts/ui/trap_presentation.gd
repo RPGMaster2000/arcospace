@@ -4,6 +4,7 @@ const Back = preload("res://scripts/ui/battle_deck_visual.gd")
 const Card = preload("res://scenes/card.tscn")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
+const Lanes = preload("res://scripts/ui/combat_card_lanes.gd")
 const UNIT := Vector2(198, 250)
 
 var origin := Vector2.ZERO
@@ -41,9 +42,13 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 		shock.tween_interval(0.3)
 	await shock.finished
 
-	var factor := clampf((bounds.size.y - 115) / UNIT.y, 0.74, 1.25)
-	var center := bounds.get_center() + Vector2(0, 22)
+	var factor := minf(clampf((bounds.size.y - 115) / UNIT.y, 0.74, Lanes.REVEAL_SCALE),
+		minf(bounds.size.x / UNIT.x, bounds.size.y / Lanes.CARD.y))
+	var center_y := minf(bounds.get_center().y + 22, bounds.end.y - (Lanes.CARD.y - UNIT.y * 0.5) * factor)
+	var center := Vector2(Lanes.center_x(bounds, side), center_y)
 	var tray := Control.new()
+	tray.name = "RevealCard"
+	tray.z_index = 25
 	tray.mouse_filter = MOUSE_FILTER_IGNORE
 	tray.size = UNIT
 	tray.pivot_offset = UNIT * 0.5
@@ -68,8 +73,11 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 	face.hide()
 	stage = "flip"
 	if moving:
-		tray.position = origin - tray.pivot_offset
 		tray.scale = source.get_global_rect().size / UNIT
+		tray.scale.x = minf(tray.scale.x, bounds.size.x / UNIT.x)
+		var start := origin
+		start.x = Lanes.entry_x(bounds, side, origin.x, UNIT.x * tray.scale.x * 0.5)
+		tray.position = start - tray.pivot_offset
 		var approach := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		approach.tween_property(tray, "position", center - tray.pivot_offset, 0.22)
 		approach.tween_property(tray, "scale", Vector2.ONE * factor, 0.22)

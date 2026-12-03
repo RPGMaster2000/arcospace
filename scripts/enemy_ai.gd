@@ -34,6 +34,11 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 			held.append(slot)
 			if slot != context.get("locked_slot", -1) and Modifier.can_play_in_context(card, actor, context) \
 				and (not card.effects.has("hand_tactic") or context.get("hand_options", {}).has(slot)):
+				var trap: Dictionary = card.effects.get("trap", {})
+				if trap.has("strike"):
+					var offline: bool = context.get("kind") == 3 and context.get("active", false)
+					var estimate := Traps.value(trap, actor, enemy, offline)
+					if estimate < 1.0 + 0.30 * Persistent.cost(card, actor): continue
 				affordable.append(slot)
 	if locked_slot >= 0 and affordable.is_empty() and (held.is_empty() or
 		Traps.value(actor[Traps.KEY], actor, enemy, context.get("kind") == 3 and context.get("active", false)) < 3.0):

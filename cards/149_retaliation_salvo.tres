@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Retaliation Salvo"
 family = "materials"
-cost = 7
+cost = 9
 allocation_category = "offense"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · After enemy hits you: deal 7 damage."
-effects = {"trap":{"kind":"salvo","amount":7}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"salvo","amount":9}},{"trap":{"kind":"salvo","amount":11}}])
+description = "Trap. After an enemy hit, return 13 damage. Half bypasses Shields."
+effects = {"trap":{"kind":"salvo","amount":13,"strike":13}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"salvo","amount":15,"strike":15}},{"trap":{"kind":"salvo","amount":17,"strike":17}}])

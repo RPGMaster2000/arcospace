@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Shield Reflection"
 family = "energy"
-cost = 5
+cost = 7
 allocation_category = "offense"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Shield hit: return blocked damage (max 7)."
-effects = {"trap":{"kind":"reflect","amount":7}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reflect","amount":9}},{"trap":{"kind":"reflect","amount":11}}])
+description = "Trap. When your Shields absorb a hit, return double the blocked damage, with a minimum of 8 and maximum of 14."
+effects = {"trap":{"kind":"reflect","amount":14,"strike":8}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reflect","amount":16,"strike":9}},{"trap":{"kind":"reflect","amount":18,"strike":10}}])

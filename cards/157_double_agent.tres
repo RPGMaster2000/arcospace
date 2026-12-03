@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Double Agent"
 family = "crew"
-cost = 4
+cost = 6
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Block enemy theft. Steal up to 5 Crew."
-effects = {"trap":{"kind":"agent","amount":5}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"agent","amount":7}},{"trap":{"kind":"agent","amount":9}}])
+description = "Trap. Block enemy theft. Deal 7 damage and reduce enemy Quarters by 1."
+effects = {"trap":{"kind":"agent","amount":5,"strike":7}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"agent","amount":7,"strike":9}},{"trap":{"kind":"agent","amount":9,"strike":11}}])
