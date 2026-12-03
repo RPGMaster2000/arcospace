@@ -42,7 +42,13 @@ func run() -> void:
 	for base in Cards.CARDS:
 		var number: int = base.resource_path.get_file().get_slice("_", 0).to_int()
 		if not rows.has(number):
-			if base in Cards.SYNERGY_CARDS + Cards.STARTER_CARDS + Cards.PERSISTENT_STARTER_CARDS + Cards.TRAP_CARDS:
+			if base in Cards.TACTICAL_CARDS:
+				var prior: Resource = Cards.TACTICAL_STARTER_LEGACY[base.identity_key()]
+				var inherited := Motifs.texture_for(prior)
+				for level in range(3):
+					check(inherited != null and Motifs.texture_for(base.with_upgrade(level)) == inherited,
+						"Tactical card retains its assigned motif through upgrades")
+			elif base in Cards.SYNERGY_CARDS + Cards.STARTER_CARDS + Cards.PERSISTENT_STARTER_CARDS + Cards.TRAP_CARDS:
 				for level in range(3):
 					check(Motifs.texture_for(base.with_upgrade(level)) != null, "Synergy artwork survives upgrades")
 			else:

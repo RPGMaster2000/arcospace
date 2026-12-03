@@ -1282,6 +1282,11 @@ func _card_preview(card: Resource, side: String) -> Resource:
 			if preview == card: preview = card.duplicate()
 			preview.set_meta("inspection_base", card.get_meta("inspection_base", card))
 			preview.set_meta("payable_cost", cost)
+	var active_hand = hand if side == "player" else enemy_hand
+	if card != null and card.effects.has("hand_tactic") and card.play_again and active_hand.tactical_extra_used:
+		if preview == card: preview = card.duplicate()
+		preview.set_meta("inspection_base", card.get_meta("inspection_base", card))
+		preview.set_meta("tactical_extra_spent", true)
 	return preview
 
 

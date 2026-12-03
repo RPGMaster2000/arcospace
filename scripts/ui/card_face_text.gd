@@ -247,5 +247,6 @@ static func card_text(card: Resource) -> String:
 	if text.size() >= 5 or card.effects.get("steal", {}).size() > 1:
 		text = rows(card.effects, card.family, true)
 	if card.play_again:
-		text.append("Play again.")
+		var spent: bool = card.get_meta("tactical_extra_spent", false)
+		text.append("Extra action used." if spent else "Play again.")
 	return "\n".join(text)

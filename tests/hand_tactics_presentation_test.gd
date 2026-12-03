@@ -105,6 +105,8 @@ func run() -> void:
 			await click(choice.get_global_rect().get_center(), mobile)
 			await settle()
 			check(not panel.shade.visible and board.current_actor == "player" and board.player_crew == initial - planning.cost, "Confirm pays once and honors Play Again")
+			var scan_view: Control = board.get_node(board.card_slots[2])
+			check(scan_view.get_node("DescriptionLabel").text.contains("Extra action used"), "Second tactical command shows its spent extra action")
 			check(board.hand.cards[1] != Shot and board.hand.cards[5] == Cards.TRAP_CARDS[4], "Manual replacement preserves trap")
 
 		board.enemy_hand.cards.assign([Shot, null, null, null, null, null])
