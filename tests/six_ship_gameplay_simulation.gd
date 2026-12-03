@@ -107,6 +107,9 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		use_emp = audit.emp
 	if Persistent.uses_history(hands[0].card_pool) or Persistent.uses_history(hands[1].card_pool):
 		for combatant in states: combatant.combat_history = Persistent.history()
+	for side in range(2):
+		var combatant: Dictionary = states[side]
+		hands[side].occupied_trap_slot = func(): return Execution.Traps.occupied(combatant)
 	hands[0].deal_player_opening()
 	hands[1].deal(6)
 	var stats: Dictionary = audit.get("cards", {})
@@ -117,6 +120,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	if detailed:
 		for card in hands[1].cards: _count_card(enemy_stats, card, "drawn")
 	var trap_counts := [{}, {}]
+	var tactics := {"played": {}, "discarded": {}, "counts": {}, "spent": 0,
+		"longest_chain": 0, "paid_tax": 0, "jammed_discard": 0, "additional_draw_playable": 0}
 	var flows := [{}, {}]
 	if detailed:
 		for flow in flows:
@@ -203,7 +208,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 				states[index].systems_failure_remaining = clock.remaining[names[index]]
 			if side == 0:
 				hands[0].select_allocation("systems" if Rules.systems_failure_triggered(states[0]) else audit.get("allocation", "balanced"))
-			var move: Dictionary = brains[side].choose(hands[side].cards, states[side], states[1-side], modifier.forecast_context() if modern else {})
+			var context: Dictionary = modifier.forecast_context() if modern else {}
+			if audit.has("tactical_study"):
+				context = Execution.Tactics.ai_options(hands[side], hands[1-side], states[side], states[1-side], context)
+			var move: Dictionary = brains[side].choose(hands[side].cards, states[side], states[1-side], context)
 			if move.is_empty():
 				completed_turn = true
 				break
@@ -216,7 +224,24 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			var target_shields: int = states[1-side].shields
 			var target_hull: int = states[1-side].hull
 			var armed_round: int = states[side].get("armed_trap", {}).get("round", round_number)
-			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier, null, "", false, move.slot, round_number)
+			var hand_action := {"hand": hands[side], "opposing": hands[1-side], "selected": move.get("selected", -1)}
+			var jammed: bool = hands[side].locked_slot == move.slot
+			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier, null, "", false, move.slot, round_number, hand_action)
+			if audit.has("tactical_study"):
+				if side == 0:
+					tactics.longest_chain = maxi(tactics.longest_chain, action_index + 1)
+					if card in Cards.TACTICAL_CARDS:
+						_count_card(tactics.discarded if move.discard else tactics.played, card, "count")
+						tactics.spent += resolution.paid
+				tactics.paid_tax += resolution.tax_paid
+				tactics.jammed_discard += int(jammed and move.discard)
+				var command: String = resolution.tactic.get("kind", "")
+				if not command.is_empty():
+					tactics.counts[command] = int(tactics.counts.get(command, 0)) + 1
+				if resolution.tactic.get("targeted", false):
+					tactics.counts.targeted = int(tactics.counts.get("targeted", 0)) + 1
+				if command == "replace":
+					tactics.additional_draw_playable += int(Execution.can_play(resolution.tactic.after, false, states[side], context))
 			assert(resolution != null)
 			if audit.has("trap_study"):
 				if resolution.armed:
@@ -293,7 +318,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			if resolution.hull_damage.has("trap"):
 				_refill(hands, 1-side, int(resolution.hull_damage.trap.slot), round_number, stats if side == 1 and modern else enemy_stats)
 			if modern and resolution.extra_action:
+				var sought: bool = not hands[side].next_draw_filter.is_empty()
 				_refill(hands, side, used_slot, round_number, stats if side == 0 else enemy_stats)
+				if sought and hands[side].last_seek_matched:
+					tactics.counts.matched = int(tactics.counts.get("matched", 0)) + 1
 				used_slot = -1
 			if side == 0 and use_emp and drive.can_warp():
 				result = "emp_escape"
@@ -325,11 +353,17 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		if not result.is_empty():
 			break
 		cursor = Execution.next_turn(names[side], round_number)
-		if modern and used_slot >= 0: _refill(hands, side, used_slot, cursor.round, stats if side == 0 else enemy_stats)
+		hands[side].end_tactical_turn()
+		if modern and used_slot >= 0:
+			var sought: bool = not hands[side].next_draw_filter.is_empty()
+			_refill(hands, side, used_slot, cursor.round, stats if side == 0 else enemy_stats)
+			if sought and hands[side].last_seek_matched:
+				tactics.counts.matched = int(tactics.counts.get("matched", 0)) + 1
 	if result.is_empty():
 		result = "round_limit"
 	assert(modern or not (player.ship_name == "Titania" and result == "emp_escape"))
 	var record := {"player": player.ship_name, "enemy": enemy.ship_name, "rank": enemy.enemy_rank, "modifier": Modifier.NAMES[kind], "seed": seed_value, "outcome": result, "rounds": rounds, "actions": actions, "emp_disruptions": disruptions, "failure_activations": activations}
+	if audit.has("tactical_study"): record.tactics = tactics
 	if modern:
 		record.merge({"hull_lost": maxi(0, player.hull_capacity - states[0].hull), "gross_hull_damage": gross_damage,
 			"resource_sum": [int(resource_sum.x), int(resource_sum.y), int(resource_sum.z)],

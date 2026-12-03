@@ -113,6 +113,9 @@ var setup_settings: Dictionary = {}
 @onready var modifier = $CombatModifier
 var extra_action_requested: bool = false
 # Card replacement is delayed until its owner begins the next turn.
+const Tactics = preload("res://scripts/combat/hand_tactics.gd")
+const InfoOverlay = preload("res://scripts/ui/info_overlay.gd")
+var tactic_picker: CanvasLayer
 var pending_card_draws: Dictionary = {"player": [], "enemy": []}
 const InterfaceMotion = preload("res://scripts/ui/battle_interface_motion.gd")
 var interface_motion: InterfaceMotion
@@ -397,7 +400,8 @@ func _settle_hud_boot() -> void:
 
 
 func _presentation_locked() -> bool:
-	return is_instance_valid(interface_motion) and interface_motion.booting
+	return (is_instance_valid(interface_motion) and interface_motion.booting
+		or is_instance_valid(tactic_picker) and tactic_picker.shade.visible)
 
 func _card_resolution_presented(_side: String, _damage: int, _discard: bool) -> void:
 	pass
@@ -445,7 +449,52 @@ func _on_card_pressed(slot: int) -> void:
 		var view = get_node(card_slots[slot])
 		view.hold_input.overlay().present(view, view, view.presentation_settings)
 		return
-	_act("player", slot, false)
+	var card: Resource = hand.cards[slot]
+	if card != null and card.effects.get("hand_tactic", {}).get("kind", "") == "replace":
+		_pick_tactical_target(slot, card)
+	else:
+		_act("player", slot, false)
+
+
+func _pick_tactical_target(slot: int, card: Resource) -> void:
+	if _presentation_locked() or resolving_card or current_actor != "player" or not winner.is_empty():
+		return
+	if not _can_play_card(card, false, "player"): return
+	var spec: Dictionary = card.effects.hand_tactic
+	var targets := Tactics.candidates(hand, slot, spec.get("filter", ""))
+	if targets.is_empty(): return
+	hud.close_panels()
+	hud.tactical.dismiss(true)
+	if not is_instance_valid(tactic_picker):
+		tactic_picker = InfoOverlay.new()
+		tactic_picker.name = "TacticalTargetPicker"
+		add_child(tactic_picker)
+		tactic_picker.close.text = "Cancel"
+	for child in tactic_picker.extra.get_children():
+		tactic_picker.extra.remove_child(child)
+		child.queue_free()
+	tactic_picker.show_text("[b]%s[/b] · %s\nSelect one other card. Replacing it grants no discard refund." % [card.card_name, Tactics.describe(spec)])
+	var grid := GridContainer.new()
+	grid.columns = 2
+	tactic_picker.extra.add_child(grid)
+	for target_slot in targets:
+		var candidate: Resource = hand.cards[target_slot]
+		var choice := Button.new()
+		choice.text = "%d · %s" % [target_slot + 1, candidate.card_name]
+		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		choice.custom_minimum_size = Vector2(48, 48)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ResultPresentation.action(choice)
+		choice.pressed.connect(_confirm_tactical_target.bind(slot, card, target_slot, candidate))
+		grid.add_child(choice)
+	tactic_picker.extra.show()
+
+
+func _confirm_tactical_target(slot: int, card: Resource, selected: int, candidate: Resource) -> void:
+	if not is_instance_valid(tactic_picker) or not tactic_picker.shade.visible: return
+	tactic_picker.dismiss()
+	if hand.cards[slot] == card and hand.cards[selected] == candidate:
+		_act("player", slot, false, selected)
 
 
 func _discard_card(slot: int) -> void:
@@ -585,7 +634,7 @@ func _can_play_card(card: Resource, discard: bool, side: String) -> bool:
 	return Execution.can_play(card, discard, ship_snapshot(side), modifier.forecast_context())
 
 
-func _act(side: String, slot: int, discard: bool) -> bool:
+func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 	if (
 		resolving_card
 		or _presentation_locked()
@@ -603,7 +652,7 @@ func _act(side: String, slot: int, discard: bool) -> bool:
 	var card: Resource = active_hand.cards[slot]
 	if card == null:
 		return false
-	if not _can_play_card(card, discard, side):
+	if not _can_play_card(card, discard, side) or not Tactics.legal(card, slot, discard, _hand_action(side, selected)):
 		return false
 	resolving_card = true
 	if side == "player":
@@ -626,7 +675,7 @@ func _act(side: String, slot: int, discard: bool) -> bool:
 	else:
 		await motion.animate_action(
 			_card_preview(card, side) if not discard else modifier.preview(card), source, side, discard,
-			_resolve_after_activation.bind(side, slot, discard, card)
+			_resolve_after_activation.bind(side, slot, discard, card, selected)
 		)
 	if storm_card:
 		await $ModifierDisplay.hold_result()
@@ -695,6 +744,8 @@ func _finish_turn(side: String) -> void:
 		refresh_display()
 		return
 	var next: Dictionary = Execution.next_turn(side, turn_number)
+	var completed_hand = hand if side == "player" else enemy_hand
+	completed_hand.end_tactical_turn()
 	turn_number = next.round
 	# At the turn transition, refill the outgoing actor\'s emptied slots.
 	# Player visuals must disappear before the visible hand refills.
@@ -718,7 +769,7 @@ static func _may_fire_beam(effects: Dictionary) -> bool:
 	return false
 
 
-func _resolve_after_activation(side: String, slot: int, discard: bool, card: Resource) -> void:
+func _resolve_after_activation(side: String, slot: int, discard: bool, card: Resource, selected := -1) -> void:
 	var shot: bool = (
 		not discard and battle_effects.enabled
 		and battle_effects.Preferences.battle_vfx()
@@ -730,12 +781,12 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		await battle_effects.fire_before_impact(side, minimum_travel)
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		_beam_reached_target()
-	_resolve_card(side, slot, discard, card, false, shot)
+	_resolve_card(side, slot, discard, card, false, shot, selected)
 
 
 # Determine once, stage shield-break Hull loss, replace the slot, then present deltas.
 # CombatModifier.play delegates cost/effects to CardEffects; discard uses its own refund path.
-func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_visible: bool = false, beam_fired: bool = false) -> bool:
+func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_visible: bool = false, beam_fired: bool = false, selected := -1) -> bool:
 	damage_timeline.finish_now()
 	if not winner.is_empty():
 		return false
@@ -747,7 +798,7 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 	var developer_lethal_hit: bool = side == "player" and developer_one_hit_kill \
 		and BuildProfile.developer_tools() and expedition != null and not expedition.developer_test.is_empty()
 	var advantage: String = battle_environment.get("mothership_advantage", "") if side == "player" else ""
-	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit, slot, turn_number)
+	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit, slot, turn_number, _hand_action(side, selected))
 	if resolution == null:
 		return false
 	$ModifierDisplay.announce(resolution.announcement, modifier.storm_color(modifier.kind) if modifier.kind in [6,7] else Color.WHITE)
@@ -782,6 +833,8 @@ func _resolve_card(side: String, slot: int, discard: bool, card: Resource, card_
 		)
 	elif extra_action_requested:
 		$LastActionLabel.text += " — play again"
+	if not resolution.tactic.is_empty():
+		_notify_tactic(side, resolution.tactic)
 	if report.has("trap"):
 		var triggered: Dictionary = report.trap
 		var defending_hand = enemy_hand if other == "enemy" else hand
@@ -838,14 +891,35 @@ func _on_enemy_timeout() -> void:
 		await _finish_turn("enemy")
 		return
 	var move: Dictionary = enemy_ai.choose(
-		enemy_hand.cards, _ai_state("enemy"), _ai_state("player"), modifier.forecast_context()
+		enemy_hand.cards, _ai_state("enemy"), _ai_state("player"),
+		Tactics.ai_options(enemy_hand, hand, _ai_state("enemy"), _ai_state("player"), modifier.forecast_context())
 	)
 	if move.is_empty():
 		# A deliberately undersized custom pool may leave the AI with no cards.
 		$LastActionLabel.text = "Enemy has no cards — passes"
 		_finish_turn("enemy")
 		return
-	_act("enemy", move.slot, move.discard)
+	_act("enemy", move.slot, move.discard, move.get("selected", -1))
+
+
+func _hand_action(side: String, selected := -1) -> Dictionary:
+	return {"hand": hand if side == "player" else enemy_hand,
+		"opposing": enemy_hand if side == "player" else hand, "selected": selected}
+
+
+func _notify_tactic(side: String, result: Dictionary) -> void:
+	match result.kind:
+		"replace":
+			if side == "player": _present_replacement(int(result.slot), false)
+			$ModifierDisplay.announce("HAND CARD REPLACED")
+		"scan":
+			var revealed: Resource = enemy_hand.revealed_card() if side == "player" else null
+			$ModifierDisplay.announce("SCAN · " + revealed.card_name if revealed != null else "ENEMY SCANNED YOUR HAND")
+		"empty": $ModifierDisplay.announce("NO ELIGIBLE REPLACEMENT")
+		"jam": $ModifierDisplay.announce("ENEMY CARD JAMMED" if side == "player" else "YOUR CARD IS JAMMED")
+		"scramble":
+			if side == "enemy": _present_replacement(int(result.slot), false)
+			$ModifierDisplay.announce("SCANNED CARD REPLACED")
 
 
 func _enemy_can_charge_beam() -> bool:
@@ -1193,30 +1267,44 @@ func refresh_display() -> void:
 		get_node("/root/Music").play_result(winner == "player", enemy_ship_data.enemy_rank if enemy_ship_data != null else 0)
 
 
-func _present_replacement(slot: int) -> void:
+func _present_replacement(slot: int, fade_played := true) -> void:
 	var motion = $CardMotion
 	if winner.is_empty() and motion.settings.enabled and interface_motion.replacement(slot, _shown_card(hand.cards[slot])):
-		motion.fade_played_player()
+		if fade_played: motion.fade_played_player()
 
 
 func _card_preview(card: Resource, side: String) -> Resource:
 	var preview: Resource = modifier.preview(card)
 	var ship = _player_state if side == "player" else _enemy_state
-	if card != null and ship.active_effects.has("discount"):
+	if card != null and (ship.active_effects.has("discount") or ship.active_effects.has("tax")):
 		var cost := Persistent.cost(card, ship.snapshot())
 		if cost != card.cost:
 			if preview == card: preview = card.duplicate()
 			preview.set_meta("inspection_base", card.get_meta("inspection_base", card))
 			preview.set_meta("payable_cost", cost)
+	var active_hand = hand if side == "player" else enemy_hand
+	if card != null and card.effects.has("hand_tactic") and card.play_again and active_hand.tactical_extra_used:
+		if preview == card: preview = card.duplicate()
+		preview.set_meta("inspection_base", card.get_meta("inspection_base", card))
+		preview.set_meta("tactical_extra_spent", true)
 	return preview
 
 
-func _shown_card(card: Resource) -> Dictionary:
+func _shown_card(card: Resource, slot := -1) -> Dictionary:
+	var affordable := _can_play_card(card, false, "player")
+	if affordable and slot >= 0:
+		var selected := -1
+		var spec: Dictionary = card.effects.get("hand_tactic", {})
+		if spec.get("kind") == "replace":
+			var targets := Tactics.candidates(hand, slot, spec.get("filter", ""))
+			if not targets.is_empty(): selected = targets[0]
+		affordable = Tactics.legal(card, slot, false, _hand_action("player", selected))
 	return {
 		"preview": _card_preview(card, "player"),
 		"identity": card,
 		"present": card != null,
-		"affordable": _can_play_card(card, false, "player"),
+		"affordable": affordable,
+		"jammed": slot >= 0 and slot == hand.locked_slot,
 		"ion_glow": modifier.affects_card(card),
 		"storm_color": modifier.storm_color(modifier.kind, true)
 	}
@@ -1224,8 +1312,13 @@ func _shown_card(card: Resource) -> Dictionary:
 
 func _display_snapshot() -> Dictionary:
 	var shown_cards: Array[Dictionary] = []
-	for card in hand.cards:
-		shown_cards.append(_shown_card(card))
+	for slot in hand.cards.size():
+		shown_cards.append(_shown_card(hand.cards[slot], slot))
+	var scanned: Resource = _card_preview(enemy_hand.revealed_card(), "enemy")
+	var intel := ""
+	if scanned != null:
+		intel = "%s · %d %s · %s" % [scanned.card_name, scanned.payable_cost(), scanned.family.capitalize(), scanned.description]
+		if enemy_hand.locked_slot == enemy_hand.revealed_slot: intel += " · Jammed"
 	var modifier_name: String = modifier.NAMES[modifier.kind].capitalize()
 	var modifier_status: String = BattleHUD.modifier_status(modifier, turn_number)
 	var modifier_details: String = modifier_name + "\n"
@@ -1237,6 +1330,7 @@ func _display_snapshot() -> Dictionary:
 	return {
 		"player": ship_snapshot("player"),
 		"enemy": Execution.Traps.public_ship(ship_snapshot("enemy")),
+		"enemy_intel": intel,
 		"player_name": player_ship_data.ship_name if player_ship_data != null else "Player Ship",
 		"player_subtitle": (player_ship_data.signature_card.card_name if player_ship_data.signature_card != null
 			else player_ship_data.subtitle) if player_ship_data != null else "",
@@ -1466,6 +1560,7 @@ func _record_result() -> void:
 	earned_strategic = strategic_victory()
 	result_hull = player_hull
 	result_recorded = true
+	for active_hand in [hand, enemy_hand]: active_hand.reset_tactics()
 	for ship in [_player_state, _enemy_state]:
 		ship.armed_trap.clear()
 		ship.active_effects.clear()

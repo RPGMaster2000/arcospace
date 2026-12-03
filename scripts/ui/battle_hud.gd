@@ -284,6 +284,9 @@ func refresh_panels(data: Dictionary) -> void:
 		var readout := "\n\n".join(Persistent.readout(data[side], side, data.current_actor))
 		if side == "enemy" and data.enemy.get("unknown_trap", false):
 			readout += ("\n\n" if not readout.is_empty() else "") + "Enemy trap armed. Its effect is hidden until triggered."
+		var intel: String = data.get("enemy_intel", "") if side == "enemy" else ""
+		if not intel.is_empty():
+			readout += ("\n\n" if not readout.is_empty() else "") + "Scanned card · " + intel
 		if body.text != readout: body.text = readout
 		body.get_parent().visible = not readout.is_empty()
 	_modifier.text = data.enemy_modifier
@@ -464,6 +467,10 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 		)
 		var occupied: bool = int(data.player.get("armed_trap", {}).get("slot", -1)) == slot
 		button.set_armed(occupied)
+		if shown.get("jammed", false):
+			button.get_node("DiscardButton").text = "Jammed · Discard"
+		elif button.get_node("DiscardButton").text == "Jammed · Discard":
+			button.refresh_card()
 		if occupied: button.disabled = data.presentation_locked or data.resolving_card or not data.winner.is_empty()
 		button.set_discardable(shown.present and player_can_act)
 

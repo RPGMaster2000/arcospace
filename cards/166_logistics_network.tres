@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Logistics Network"
+family = "crew"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("tactics")
+description = "Replace a chosen card with Materials; +3 Materials"
+effects = {"hand_tactic":{"kind":"replace","filter":"materials"},"materials":3}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"replace","filter":"materials"},"materials":5},{"hand_tactic":{"kind":"replace","filter":"materials"},"materials":7}])

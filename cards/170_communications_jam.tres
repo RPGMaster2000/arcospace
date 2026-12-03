@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Communications Jam"
+family = "crew"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("disruption")
+description = "Jam one enemy card; +3 Shields"
+effects = {"hand_tactic":{"kind":"jam"},"shields":3}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"jam"},"shields":5},{"hand_tactic":{"kind":"jam"},"shields":7}])

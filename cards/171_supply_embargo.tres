@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Supply Embargo"
+family = "materials"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("disruption")
+description = "Enemy’s next play costs +2 (next turn)"
+effects = {"persistent":{"kind":"tax","amount":2}}
+upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"tax","amount":3}},{"persistent":{"kind":"tax","amount":4}}])

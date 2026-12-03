@@ -118,9 +118,10 @@ func present(hold: Node) -> void:
 	source.set_preview_selected(true)
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
 	var unknown: bool = context.get("enemy", {}).get("unknown_trap", false)
-	hint.text = "An unknown enemy trap may change this forecast." if unknown else "HIGHLIGHTED SYSTEMS SHOW WHAT THIS CARD MAY AFFECT."
+	var hand_command: bool = source.card_data.effects.has("hand_tactic")
+	hint.text = "Hand results depend on eligible draws or scanned cards." if hand_command else ("An unknown enemy trap may change this forecast." if unknown else "HIGHLIGHTED SYSTEMS SHOW WHAT THIS CARD MAY AFFECT.")
 	hint.modulate.a = 1.0
-	if unknown or not preferences.preview_hint_seen():
+	if unknown or hand_command or not preferences.preview_hint_seen():
 		hint.position = Vector2(160, 76)
 		hint.size = Vector2(maxf(200, get_viewport_rect().size.x - 320), 48)
 		hint.show()

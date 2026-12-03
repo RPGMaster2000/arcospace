@@ -122,6 +122,7 @@ func consumer_cases() -> void:
 	# Each supported key has an executable fixture and a meaningful target expectation.
 	# Companion keys belong in the SAME dictionary (e.g. pierce modifies damage).
 	var samples: Dictionary = {
+		"hand_tactic":[{"hand_tactic":{"kind":"seek","filter":"offense"}}, ""],
 		"trap":[{"trap":{"kind":"plating","amount":8}}, ""],
 		"persistent":[{"persistent":{"kind":"scheduled_damage","amount":3,"uses":2}}, ""],
 		"retaliation":[{"retaliation":3}, "enemy_hull"],

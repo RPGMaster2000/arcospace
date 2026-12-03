@@ -1,6 +1,7 @@
 extends RefCounted
 # Shared rule sequence for live presentation and headless diagnostics.
 # Callers own hands, RNG policy and impact cues; existing modules own effect formulas.
+const Tactics = preload("res://scripts/combat/hand_tactics.gd")
 const Traps = preload("res://scripts/combat/traps.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
@@ -15,6 +16,8 @@ class Resolution extends RefCounted:
 	var armed := false
 	var disarmed := false
 	var paid: int = 0
+	var tax_paid := 0
+	var tactic: Dictionary = {}
 
 
 static func can_play(card: Resource, discard: bool, actor: Dictionary, context: Dictionary = {}) -> bool:
@@ -25,22 +28,27 @@ static func can_play(card: Resource, discard: bool, actor: Dictionary, context: 
 static func resolve(
 	card: Resource, discard: bool, actor: Dictionary, target: Dictionary,
 	modifier: Node = null, generator: RandomNumberGenerator = null, attack_advantage: String = "",
-	developer_lethal_hit: bool = false, slot: int = -1, round_number: int = 1
+	developer_lethal_hit: bool = false, slot: int = -1, round_number: int = 1,
+	hand_action: Dictionary = {}
 ) -> Resolution:
 	if not can_play(card, discard, actor, modifier.forecast_context() if modifier != null else {}):
 		return null
+	if not Tactics.legal(card, slot, discard, hand_action): return null
 	var result = Resolution.new()
 	result.paid = 0 if discard else Persistent.cost(card, actor)
+	if not discard: result.tax_paid = int(Persistent.get_effect(actor, "tax").get("amount", 0))
 	if actor.has(Traps.KEY) and slot == Traps.occupied(actor):
 		if not discard or actor[Traps.KEY].card != card.identity_key(): return null
 		actor.erase(Traps.KEY)
 		Persistent.record_action(actor, false)
+		if not hand_action.is_empty(): hand_action.hand.forget_slot(slot)
 		result.disarmed = true
 		return result
 	if card.effects.has("trap") and not discard:
 		if slot < 0 or slot >= 6: return null
 		actor[card.family] -= result.paid
-		if result.paid < card.cost: Persistent.spend(actor, "discount")
+		Persistent.consume_price(card, actor)
+		if not hand_action.is_empty(): hand_action.hand.forget_slot(slot)
 		Persistent.record_action(actor, false)
 		Traps.arm(card, actor, slot, round_number)
 		result.armed = true
@@ -62,6 +70,15 @@ static func resolve(
 		target.hull = 0
 		target.shields = 0
 	result.extra_action = not discard and card.play_again
+	if not hand_action.is_empty():
+		var hand: Node = hand_action.hand
+		hand.forget_slot(slot)
+		var spec: Dictionary = result.hull_damage.get("hand_tactic", {})
+		if not spec.is_empty() and actor.hull > 0 and target.hull > 0:
+			Tactics.apply(spec, hand_action, result.tactic)
+		if card.effects.has("hand_tactic") and result.extra_action:
+			result.extra_action = not hand.tactical_extra_used
+			hand.tactical_extra_used = true
 	return result
 
 

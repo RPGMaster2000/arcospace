@@ -35,7 +35,9 @@ func run() -> void:
 		if selected >= 0 and index != selected: continue
 		var ship: Resource = Ships.PLAYERS[index].duplicate()
 		var phase_two_pool: Array[Resource] = []
-		phase_two_pool.assign(ship.starting_cards.map(func(item): return Cards.TRAP_STARTER_LEGACY.get(item.identity_key(), item)))
+		phase_two_pool.assign(ship.starting_cards.map(func(item):
+			var prior: Resource = Cards.TACTICAL_STARTER_LEGACY.get(item.identity_key(), item)
+			return Cards.TRAP_STARTER_LEGACY.get(prior.identity_key(), prior)))
 		ship.starting_cards = phase_two_pool
 		var legacy: Resource = ship.duplicate()
 		var old_pool: Array[Resource] = []
