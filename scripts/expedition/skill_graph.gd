@@ -27,28 +27,24 @@ static func nodes() -> Dictionary:
 		var start: String = region + "/start"
 		_nodes[start] = {"id": start, "region": region, "name": definition.name,
 			"description": "Free starting position", "effect": "start", "icon": "start",
-			"kind": "start", "position": Vector2(0, -238), "links": []}
-		var ids: Array[String] = []
+			"kind": "start", "position": Catalog.POSITIONS.get(start, Vector2(0, -238)), "links": []}
 		for index in definition.nodes.size():
 			var source: Array = definition.nodes[index]
 			var id: String = region + "/" + source[0]
 			assert(not _nodes.has(id), "Duplicate skill ID " + id)
-			_nodes[id] = _definition(region, id, source, _position(region, index))
-			ids.append(id)
-		if region == "universal":
-			for index in [0, 7]: _connect(start, ids[index])
-			for edge in Catalog.UNIVERSAL_EDGES: _connect(ids[edge[0]], ids[edge[1]])
-		else:
-			_connect(start, ids[0])
-			for index in range(1, 4): _connect(ids[0], ids[index])
-			for index in range(4, ids.size()): _connect(ids[index - 3], ids[index])
-			for edge in definition.cross_links: _connect(ids[edge[0] + 1], ids[edge[1] + 1])
+			_nodes[id] = _definition(region, id, source, Catalog.POSITIONS.get(id, _position(region, index)))
+			_nodes[id].requires = Catalog.REQUIREMENTS.get(id, [])
+	for region in Catalog.LINKS:
+		for edge in Catalog.LINKS[region]:
+			_connect(region + "/" + edge[0], region + "/" + edge[1])
 	return _nodes
 
 
 static func _connect(a: String, b: String) -> void:
-	_nodes[a].links.append(b)
-	_nodes[b].links.append(a)
+	if _nodes.has(a):
+		_nodes[a].links.append(b)
+	if _nodes.has(b):
+		_nodes[b].links.append(a)
 
 
 static func _position(region: String, index: int) -> Vector2:
@@ -118,6 +114,9 @@ static func validate() -> PackedStringArray:
 		classified[id] = true
 	for id in graph:
 		var node: Dictionary = graph[id]
+		for requirement in node.get("requires", []):
+			if not graph.has(requirement) or graph[requirement].region != node.region or requirement == id:
+				errors.append("Invalid prerequisite: %s to %s" % [id, requirement])
 		for link in node.links:
 			if not graph.has(link) or graph[link].region != node.region or id not in graph[link].links or id == link:
 				errors.append("Invalid connection: %s to %s" % [id, link])

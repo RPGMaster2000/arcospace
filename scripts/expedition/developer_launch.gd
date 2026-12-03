@@ -7,6 +7,10 @@ const Ships = preload("res://scripts/ships/ship_library.gd")
 const MODES = ["warzone", "defense", "exploration"]
 const MODE_LABELS = ["Warzone", "Starfront Defense", "Exploration"]
 const MAX_STAGE = 10
+const PROGRESSION_PRESETS := ["Unspent points", "First discipline milestone", "Starting discipline",
+	"Cross-discipline build", "Late expedition build", "Fully developed grid"]
+const PROGRESSION_NODE_COUNTS := [0, 5, 19, 12, 42, 128]
+const DISCIPLINES = preload("res://scripts/expedition/skill_progression.gd").SHIP_DISCIPLINES
 
 
 static func configuration(mode: String, stage: int, rank: int, formation: String = "", faction: String = "", geography: Dictionary = {}) -> Dictionary:
@@ -29,6 +33,15 @@ static func configuration(mode: String, stage: int, rank: int, formation: String
 	var seed_text := str(geography.get("seed", "")).strip_edges()
 	if seed_text.is_valid_int() and int(seed_text) != 0:
 		result.seed = seed_text
+	var progression: Variant = geography.get("progression", {})
+	if progression is Dictionary and not progression.is_empty():
+		result.progression = {}
+		for key in ["skill_points", "upgrades", "salvage"]:
+			var value := str(progression.get(key, "0"))
+			result.progression[key] = clampi(int(value), 0, 999) if value.is_valid_int() else 0
+		result.progression.preset = clampi(int(progression.get("preset", 0)), 0, PROGRESSION_PRESETS.size() - 1)
+		if progression.get("discipline") in DISCIPLINES:
+			result.progression.discipline = progression.discipline
 	return result
 
 

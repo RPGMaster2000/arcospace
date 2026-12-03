@@ -121,6 +121,11 @@ static func encode(state: Resource) -> Dictionary:
 		"pending_card": deck.pending_card,
 		"encounters": [], "service": _entry(state.service) if not state.service.is_empty() else {}, "rng": {}}
 	for key in COUNTERS: data[key] = state.get(key)
+	if state.uses_skill_grid():
+		data.progression_version = State.SkillProgress.GRID
+		data.skill_progression = state.skills.snapshot()
+		data.unequipped = state._deck.unequipped.keys()
+		data.arsenal = state.arsenal.snapshot()
 	if not state.homeworld_outcome.is_empty():
 		data.homeworld_outcome = state.homeworld_outcome.duplicate(true)
 	if state.is_warzone() or not state.warzone_campaign_enabled:
@@ -283,6 +288,15 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 		for field in ["seed", "state"]:
 			if not generator.get(field) is String or not generator[field].is_valid_int(): return null
 	var state = State.new()
+	var progression_version: Variant = data.get("progression_version", State.SkillProgress.LEGACY)
+	if not _integer(progression_version, State.SkillProgress.LEGACY, State.SkillProgress.GRID):
+		return null
+	state.player_ship = Ships.PLAYERS.find(players[data.ship_id])
+	if int(progression_version) == State.SkillProgress.GRID:
+		state.skills.begin(state.starting_discipline(), State.SkillProgress.GRID)
+		if not state.skills.restore(data.get("skill_progression"), state.starting_discipline(),
+				State.SkillGraph.nodes(), int(data.system_number)):
+			return null
 	if not data.get("faction_id", "") is String or data.get("faction_id", "").length() > 128: return null
 	state.faction_id = data.get("faction_id", "")
 	if not data.get("navigation") is Dictionary or not state.navigation.restore(data.navigation): return null
@@ -337,7 +351,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 		if (state.defense.contact >= 0 or state.defense.missiles.pending >= 0) and state.navigation.leg_active: return null
 	if data.has("homeworld_outcome"):
 		var outcome: Variant = data.homeworld_outcome
-		if mode == "exploration" or not _valid_homeworld_outcome(outcome, cards, players[data.ship_id].hull_capacity):
+		if mode == "exploration" or not _valid_homeworld_outcome(outcome, cards, state.hull_capacity()):
 			return null
 		if data.system_number == 1 and (mode != "defense" or not state.defense.complete or outcome.integrity != state.defense.integrity
 				or outcome.maximum_integrity != state.defense.tuning.base_integrity):
@@ -415,7 +429,6 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	state.system_profile = data.system_profile
 	state.ftl_access = data.ftl_access
 	state.rules = configuration
-	state.player_ship = Ships.PLAYERS.find(players[data.ship_id])
 	state.seed_used = int(data.seed)
 	for key in COUNTERS:
 		if key != "upgrades_remaining": state.set(key, int(data[key]))
@@ -485,6 +498,28 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	state.restore_deck(data, cards)
 	var owned: Dictionary = {}
 	for card in state.player_pool(): owned[card.identity_key()] = true
+	if int(progression_version) == State.SkillProgress.GRID:
+		if not data.get("unequipped") is Array or not data.removed.is_empty() or batch.active:
+			return null
+		if (data.pending_choice not in ["", "resource", "production"] or not data.offers.is_empty()
+			or not data.pending_card.is_empty() or data.upgrades_remaining != 0):
+			return null
+		if not state.arsenal.restore(data.get("arsenal"), owned):
+			return null
+		for id in data.unequipped:
+			if not owned.has(id) or cards[id].signature_ship >= 0 or state._deck.unequipped.has(id):
+				return null
+			state._deck.unequipped[id] = true
+		for id in state.skills.purchased:
+			var node: Dictionary = State.SkillGraph.nodes()[id]
+			if node.effect == "card" and not owned.has(node.card):
+				return null
+		if state.player_pool().size() not in range(state._deck.minimum_equipped(state.ship()), state.deck_limit() + 1):
+			return null
+		if state.hull > state.hull_capacity() + State.Repairs.STATION_PLATING_LIMIT:
+			return null
+	elif data.has("skill_progression") or data.has("unequipped") or data.has("arsenal"):
+		return null
 	if batch.active:
 		if state.deck_limit() < 2: return null
 		for id in batch.protected:

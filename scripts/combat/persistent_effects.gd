@@ -81,12 +81,16 @@ static func cost(card: Resource, actor: Dictionary) -> int:
 	var taxed: int = card.cost + int(get_effect(actor, "tax").get("amount", 0))
 	# Preserve a positive minimum on Play Again to protect resource conversion chains.
 	var minimum := int(card.play_again and card.cost > 0)
-	return maxi(minimum, taxed - int(discount.amount)) if eligible_discount(card, discount) else taxed
+	var reduced := maxi(minimum, taxed - int(discount.amount)) if eligible_discount(card, discount) else taxed
+	if card.effects.has("trap"):
+		reduced = maxi(0, reduced - preload("res://scripts/combat/skill_passives.gd").available(actor, "rapid_deployment"))
+	return reduced
 
 
 static func consume_price(card: Resource, actor: Dictionary) -> void:
 	var taxed: int = card.cost + int(get_effect(actor, "tax").get("amount", 0))
-	if cost(card, actor) < taxed: spend(actor, "discount")
+	if eligible_discount(card, get_effect(actor, "discount")) and taxed > int(card.play_again and card.cost > 0):
+		spend(actor, "discount")
 	spend(actor, "tax")
 
 

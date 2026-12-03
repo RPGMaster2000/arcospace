@@ -7,6 +7,7 @@ const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Modifier = preload("res://scripts/combat_modifier.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const Effects = preload("res://scripts/cards/card_effects.gd")
+const Skills = preload("res://scripts/combat/skill_passives.gd")
 
 class Resolution extends RefCounted:
 	var announcement: String = ""
@@ -48,6 +49,7 @@ static func resolve(
 		if slot < 0 or slot >= 6: return null
 		actor[card.family] -= result.paid
 		Persistent.consume_price(card, actor)
+		Skills.take(actor, "rapid_deployment")
 		if not hand_action.is_empty(): hand_action.hand.forget_slot(slot)
 		Persistent.record_action(actor, false)
 		Traps.arm(card, actor, slot, round_number)
@@ -56,8 +58,10 @@ static func resolve(
 	if discard:
 		Persistent.record_action(actor, true)
 		actor[card.family] += floori(card.cost / 3.0)
+		Skills.ordinary_discard(actor)
 		Traps.after_discard(target, result.hull_damage)
-		Effects.resolve_trap_reaction(actor, target, result.hull_damage)
+		Effects.resolve_trap_reaction(actor, target, result.hull_damage, 0,
+			{"shields_offline": modifier != null and modifier.shields_disabled()})
 	elif modifier != null:
 		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage)
 		result.hull_damage = modifier.last_hull_damage.duplicate(true)
@@ -87,9 +91,12 @@ static func presented_hand_result(
 		var spec: Dictionary = result.hull_damage.get("hand_tactic", {})
 		if not spec.is_empty() and actor.hull > 0 and target.hull > 0:
 			Tactics.apply(spec, hand_action, result.tactic)
+			Skills.after_tactic(actor, result.tactic.get("kind", ""))
 		if card.effects.has("hand_tactic") and result.extra_action:
 			result.extra_action = not hand.tactical_extra_used
 			hand.tactical_extra_used = true
+	if result.extra_action and actor.hull > 0 and target.hull > 0:
+		Skills.gain(actor, "coordinated_action", "crew")
 
 
 static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offline: bool = false) -> Dictionary:

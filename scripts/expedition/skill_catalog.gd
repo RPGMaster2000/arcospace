@@ -5,7 +5,7 @@ extends RefCounted
 const REGIONS := {
 	"thunderbolt": {"name": "Weapons Engineering", "ship": "Thunderbolt", "color": "#ff755e",
 		"identity": "Aggression, Shield destruction and retaliation", "phase": 0,
-		"cross_links": [[4, 5], [8, 9], [10, 11], [14, 15]], "nodes": [
+		"nodes": [
 			["energy", "stat", "energy", 2, ""],
 			["tactical_assessment", "card", "res://cards/61_tactical_assessment.tres"],
 			["crew", "stat", "crew", 2, ""],
@@ -28,7 +28,7 @@ const REGIONS := {
 		]},
 	"titania": {"name": "Structural Engineering", "ship": "Titania", "color": "#f5b96e",
 		"identity": "Attrition, repairs and defensive retaliation", "phase": 1,
-		"cross_links": [[2, 3], [5, 6], [7, 8], [13, 14]], "nodes": [
+		"nodes": [
 			["hull_capacity", "stat", "hull_capacity", 3, ""],
 			["shields", "stat", "shields", 2, ""],
 			["reactive_foundry", "card", "res://cards/90_reactive_foundry.tres"],
@@ -51,7 +51,7 @@ const REGIONS := {
 		]},
 	"ganymede": {"name": "Industrial Engineering", "ship": "Ganymede", "color": "#e3d268",
 		"identity": "Production, resource reserves and automation", "phase": 2,
-		"cross_links": [[2, 3], [4, 5], [11, 12], [13, 14]], "nodes": [
+		"nodes": [
 			["materials", "stat", "materials", 2, ""],
 			["reinforced_foundations", "card", "res://cards/51_reinforced_foundations.tres"],
 			["crew", "stat", "crew", 2, ""],
@@ -74,7 +74,7 @@ const REGIONS := {
 		]},
 	"callisto": {"name": "Energy Systems", "ship": "Callisto", "color": "#6ebdff",
 		"identity": "Shield economy, Energy generation and conversion", "phase": 3,
-		"cross_links": [[4, 5], [5, 6], [8, 9], [10, 11]], "nodes": [
+		"nodes": [
 			["shields", "stat", "shields", 3, ""],
 			["energy", "stat", "energy", 2, ""],
 			["shield_dividend", "card", "res://cards/96_shield_dividend.tres"],
@@ -97,7 +97,7 @@ const REGIONS := {
 		]},
 	"orion": {"name": "Electronic Warfare", "ship": "Orion", "color": "#64dec1",
 		"identity": "Intelligence, boarding and production sabotage", "phase": 4,
-		"cross_links": [[2, 3], [4, 5], [8, 9], [14, 15]], "nodes": [
+		"nodes": [
 			["crew", "stat", "crew", 2, ""],
 			["boarding_specialists", "card", "res://cards/63_boarding_specialists.tres"],
 			["energy", "stat", "energy", 2, ""],
@@ -120,7 +120,7 @@ const REGIONS := {
 		]},
 	"endeavour": {"name": "Fleet Command", "ship": "Endeavour", "color": "#bb9aff",
 		"identity": "Adaptability, hand tactics and mixed resources", "phase": 5,
-		"cross_links": [[1, 2], [5, 6], [7, 8], [11, 12]], "nodes": [
+		"nodes": [
 			["materials", "stat", "materials", 2, ""],
 			["supply_chain_relay", "card", "res://cards/94_supply_chain_relay.tres"],
 			["energy", "stat", "energy", 2, ""],
@@ -193,9 +193,80 @@ const MERCHANT := [
 	"res://cards/89_industrial_conversion.tres",
 ]
 
-# Index 0 is U01. The outer ring enters into two crossing inner paths which lead to U13 and U14.
-const UNIVERSAL_EDGES := [
-	[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 0],
-	[0, 8], [2, 9], [4, 10], [6, 11], [8, 9], [9, 10], [10, 11], [11, 8],
-	[8, 12], [10, 12], [9, 13], [11, 13], [12, 13],
-]
+# Stable endpoint IDs within each discipline. Every connection is bidirectional.
+const LINKS := {
+	"thunderbolt": [
+		["start", "energy"], ["energy", "tactical_assessment"], ["energy", "crew"],
+		["energy", "shields"], ["tactical_assessment", "coordinated_assault"], ["crew", "reactive_payload"],
+		["shields", "hull_capacity"], ["coordinated_assault", "execution_beam"], ["reactive_payload", "rapid_deployment"],
+		["hull_capacity", "materials"], ["execution_beam", "ion_interdictor"], ["rapid_deployment", "shield_boarding"],
+		["materials", "reactor"], ["ion_interdictor", "opening_volley"], ["shield_boarding", "sabotage_commandos"],
+		["reactor", "shield_breach"], ["opening_volley", "overload_sequence"], ["sabotage_commandos", "siege_lance"],
+		["shield_breach", "combat_screens"], ["reactive_payload", "hull_capacity"], ["materials", "ion_interdictor"],
+		["shield_boarding", "reactor"], ["shield_breach", "overload_sequence"],
+	],
+	"titania": [
+		["start", "hull_capacity"], ["hull_capacity", "shields"], ["hull_capacity", "reactive_foundry"],
+		["hull_capacity", "materials"], ["shields", "impact_dampening"], ["reactive_foundry", "crew"],
+		["materials", "energy"], ["impact_dampening", "recovery_specialists"], ["crew", "repair_efficiency"],
+		["energy", "hull_capacity_2"], ["recovery_specialists", "heavy_armor"], ["repair_efficiency", "emergency_fabrication"],
+		["hull_capacity_2", "reactive_recovery"], ["heavy_armor", "last_stand"], ["emergency_fabrication", "bastion_foundry"],
+		["reactive_recovery", "shields_2"], ["last_stand", "fortress_protocol"], ["bastion_foundry", "last_stand_command"],
+		["shields_2", "engineering_bay"], ["materials", "impact_dampening"], ["energy", "recovery_specialists"],
+		["repair_efficiency", "hull_capacity_2"], ["bastion_foundry", "shields_2"],
+	],
+	"ganymede": [
+		["start", "materials"], ["materials", "reinforced_foundations"], ["materials", "crew"],
+		["materials", "hull_capacity"], ["reinforced_foundations", "energy"], ["crew", "industrial_sabotage"],
+		["hull_capacity", "industrial_reserve"], ["energy", "automated_assembly_line"], ["industrial_sabotage", "production_dividend"],
+		["industrial_reserve", "shields"], ["automated_assembly_line", "kinetic_reclamation"], ["production_dividend", "materials_2"],
+		["shields", "advanced_fabricator"], ["kinetic_reclamation", "battlefield_recovery"], ["materials_2", "salvage_specialist"],
+		["advanced_fabricator", "expanded_workforce"], ["battlefield_recovery", "industrial_supremacy"], ["salvage_specialist", "siege_assembly"],
+		["expanded_workforce", "salvage_blitz"], ["hull_capacity", "energy"], ["industrial_sabotage", "industrial_reserve"],
+		["advanced_fabricator", "battlefield_recovery"], ["salvage_specialist", "expanded_workforce"],
+	],
+	"callisto": [
+		["start", "shields"], ["shields", "energy"], ["shields", "shield_dividend"],
+		["shields", "crew"], ["energy", "energy_equalizer"], ["shield_dividend", "shield_amplification"],
+		["crew", "materials"], ["energy_equalizer", "capacitor_transfer"], ["shield_amplification", "hull_capacity"],
+		["materials", "capacitor_absorption"], ["capacitor_transfer", "auxiliary_power_link"], ["hull_capacity", "reactor_cascade"],
+		["capacitor_absorption", "high_output_reactor"], ["auxiliary_power_link", "discharge_recovery"], ["reactor_cascade", "shields_2"],
+		["high_output_reactor", "reactive_capacitors"], ["discharge_recovery", "aegis_protocol"], ["shields_2", "shield_generator"],
+		["reactive_capacitors", "reactor_gambit"], ["shield_amplification", "materials"], ["materials", "capacitor_transfer"],
+		["capacitor_absorption", "auxiliary_power_link"], ["reactor_cascade", "high_output_reactor"],
+	],
+	"orion": [
+		["start", "crew"], ["crew", "boarding_specialists"], ["crew", "energy"],
+		["crew", "materials"], ["boarding_specialists", "precision_boarding"], ["energy", "boarding_supplies"],
+		["materials", "hull_capacity"], ["precision_boarding", "personnel_exchange"], ["boarding_supplies", "deep_cover"],
+		["hull_capacity", "signal_analysis"], ["personnel_exchange", "phase_inverter"], ["deep_cover", "system_shock"],
+		["signal_analysis", "infiltration_teams"], ["phase_inverter", "sabotage_operation"], ["system_shock", "counterintelligence_cell"],
+		["infiltration_teams", "shields"], ["sabotage_operation", "total_infiltration"], ["counterintelligence_cell", "interference_protocol"],
+		["shields", "auxiliary_reactor"], ["materials", "precision_boarding"], ["boarding_supplies", "hull_capacity"],
+		["signal_analysis", "phase_inverter"], ["shields", "total_infiltration"],
+	],
+	"endeavour": [
+		["start", "materials"], ["materials", "supply_chain_relay"], ["materials", "energy"],
+		["materials", "crew"], ["supply_chain_relay", "reserve_equalizer"], ["energy", "adaptive_supplies"],
+		["crew", "shields"], ["reserve_equalizer", "reactor_synchronization"], ["adaptive_supplies", "logistics_officers"],
+		["shields", "coordinated_action"], ["reactor_synchronization", "scientific_breakthrough"], ["logistics_officers", "reserve_recovery"],
+		["coordinated_action", "power_management"], ["scientific_breakthrough", "resource_seizure"], ["reserve_recovery", "tactical_intelligence"],
+		["power_management", "hull_capacity"], ["resource_seizure", "tri_vector_reactor"], ["tactical_intelligence", "fleet_quartermaster"],
+		["hull_capacity", "fleet_fabricator"], ["energy", "crew"], ["shields", "reactor_synchronization"],
+		["logistics_officers", "coordinated_action"], ["power_management", "resource_seizure"],
+	],
+	"universal": [
+		["start", "U01"], ["start", "U08"], ["U01", "U02"],
+		["U02", "U03"], ["U03", "U04"], ["U04", "U05"],
+		["U05", "U06"], ["U06", "U07"], ["U07", "U08"],
+		["U08", "U01"], ["U01", "U09"], ["U03", "U10"],
+		["U05", "U11"], ["U07", "U12"], ["U09", "U10"],
+		["U10", "U11"], ["U11", "U12"], ["U12", "U09"],
+		["U09", "U13"], ["U11", "U13"], ["U10", "U14"],
+		["U12", "U14"], ["U13", "U14"],
+	],
+}
+
+# Keys are complete node IDs. Position overrides only affect rendering.
+const REQUIREMENTS := {}
+const POSITIONS := {}

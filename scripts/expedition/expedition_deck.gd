@@ -20,6 +20,7 @@ var tactical_starting_decks := true
 var persistent_starting_decks := true
 var upgraded_cards: Dictionary = {}
 var removed_starting_cards: Dictionary = {}
+var unequipped: Dictionary = {}
 var pending_card: Resource
 var upgrades_remaining: int = 0
 var upgraded_this_event: Dictionary = {}
@@ -43,6 +44,7 @@ func reset() -> void:
 	acquired_cards.clear()
 	upgraded_cards.clear()
 	removed_starting_cards.clear()
+	unequipped.clear()
 	pending_card = null
 	upgrades_remaining = 0
 	upgraded_this_event.clear()
@@ -78,6 +80,10 @@ func _ids(cards: Array[Resource]) -> Array[String]:
 
 
 func player_pool(profile: Resource) -> Array[Resource]:
+	return owned_pool(profile).filter(func(card): return not unequipped.has(card.identity_key()))
+
+
+func owned_pool(profile: Resource) -> Array[Resource]:
 	var result: Array[Resource] = []
 	var starting: Array = (
 		profile.starting_cards if not profile.starting_cards.is_empty() else Cards.BASE_CARDS + Cards.PROTOTYPES
@@ -108,6 +114,47 @@ func player_pool(profile: Resource) -> Array[Resource]:
 		seen[key] = true
 		result.append(upgraded_cards.get(key, card))
 	return result
+
+
+func grant(card: Resource, profile: Resource, rules: Resource) -> bool:
+	var key: String = card.identity_key()
+	if owned_pool(profile).any(func(owned): return owned.identity_key() == key):
+		return false
+	var equip := player_pool(profile).size() < deck_limit(profile, rules)
+	acquired_cards.append(card)
+	if not equip:
+		unequipped[key] = true
+	return true
+
+
+func set_equipped(key: String, equip: bool, profile: Resource, rules: Resource, replace := "") -> bool:
+	var owned := {}
+	for card in owned_pool(profile):
+		owned[card.identity_key()] = card
+	if not owned.has(key) or equip != unequipped.has(key):
+		return false
+	if not equip:
+		if not replace.is_empty() or owned[key].signature_ship >= 0 or player_pool(profile).size() <= minimum_equipped(profile):
+			return false
+		unequipped[key] = true
+		return true
+	if replace.is_empty():
+		if player_pool(profile).size() >= deck_limit(profile, rules):
+			return false
+	elif not owned.has(replace) or unequipped.has(replace) or owned[replace].signature_ship >= 0:
+		return false
+	else:
+		unequipped[replace] = true
+	unequipped.erase(key)
+	return true
+
+
+func apply_entitlement(key: String, profile: Resource) -> bool:
+	for card in owned_pool(profile):
+		if card.identity_key() == key and card.upgrade_level < mini(2, mini(card.max_upgrades, card.upgrade_effects.size())):
+			upgraded_cards[key] = card.with_upgrade(card.upgrade_level + 1)
+			return true
+	return false
 
 
 func acquired_draw_weights(rules: Resource) -> Dictionary:
@@ -183,6 +230,11 @@ static func enemy_pool(profile: Resource, system: int, built_in: bool, prefer_af
 func deck_limit(profile: Resource, rules: Resource) -> int:
 	# Never invalidate the existing starting pool if a custom configuration is too small.
 	return maxi(profile.starting_cards.size(), maxi(1, rules.max_deck_identities))
+
+
+func minimum_equipped(profile: Resource) -> int:
+	# Individual unequips must retain the starting deck's draw depth.
+	return maxi(6, profile.starting_cards.size())
 
 
 func upgrade_candidates(profile: Resource) -> Array[Resource]:

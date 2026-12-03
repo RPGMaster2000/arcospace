@@ -64,6 +64,17 @@ class_name ExpeditionRules
 @export_group("Expedition progression")
 ## TUNE: Carryover, system difficulty and recurring mandatory Boss configuration.
 @export var progression: Resource = preload("res://resources/expedition_progression.tres")
+@export_range(0, 10, 1) var system_completion_sp: int = 2
+@export_range(0, 10, 1) var ordinary_discovery_sp: int = 1
+@export_range(0, 10, 1) var exceptional_discovery_sp: int = 2
+@export_group("Progression station services")
+@export var merchant_base_price: int = 5
+@export var merchant_tier_two_premium: int = 3
+@export var random_arsenal_price: int = 12
+@export var research_price: int = 20
+@export var card_upgrade_base_price: int = 6
+@export var card_upgrade_price_increment: int = 4
+@export var shield_prices: PackedInt32Array = [12, 18, 24]
 
 @export_group("Sublight Chasedown")
 ## TUNE: Chance per valid PoI-to-PoI movement; 0 disables interceptions, 1 always intercepts.
