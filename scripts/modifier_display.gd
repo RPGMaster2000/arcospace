@@ -4,6 +4,7 @@ extends Control
 @export var hold_seconds: float = 1.2
 const Modifier = preload("res://scripts/combat_modifier.gd")
 var flash_tween: Tween
+var showing_reaction := false
 
 
 func _ready() -> void:
@@ -16,12 +17,37 @@ func announce(message: String, tint: Color = Color.WHITE) -> void:
 		return
 	if flash_tween:
 		flash_tween.kill()
+	showing_reaction = false
+	$Flash.offset_left = -610.0
+	$Flash.offset_right = 610.0
+	$Flash.offset_top = -135.0
+	$Flash.offset_bottom = -70.0
+	$Flash.autowrap_mode = TextServer.AUTOWRAP_OFF
+	$Flash.add_theme_font_size_override("font_size", 30)
 	$Flash.text = message
 	$Flash.modulate = Color(tint,0.0)
 	flash_tween = create_tween()
 	flash_tween.tween_property($Flash, "modulate:a", 1.0, 0.12)
 	flash_tween.tween_interval(hold_seconds)
 	flash_tween.tween_property($Flash, "modulate:a", 0.0, 0.35)
+
+
+func announce_reaction(message: String, tint: Color, bounds: Rect2) -> void:
+	announce(message, tint)
+	showing_reaction = true
+	$Flash.offset_left = bounds.position.x + 12.0 - size.x * 0.5
+	$Flash.offset_right = bounds.end.x - 12.0 - size.x * 0.5
+	$Flash.offset_top = bounds.position.y + 69.0 - size.y * 0.5
+	$Flash.offset_bottom = $Flash.offset_top + 62.0
+	$Flash.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	$Flash.add_theme_font_size_override("font_size", 22)
+
+
+func clear_reaction() -> void:
+	if not showing_reaction: return
+	flash_tween.kill()
+	$Flash.modulate.a = 0.0
+	showing_reaction = false
 
 
 ## TUNE: Disable cinematic pauses/flashes for instant presentation or automated checks.

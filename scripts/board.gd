@@ -911,9 +911,9 @@ func _commit_card_resolution(
 	if report.has("trap"):
 		var triggered: Dictionary = report.trap
 		var defending_slot := int(triggered.slot)
-		var reaction := Execution.Traps.reaction_text(triggered, int(report.trap_value))
-		$LastActionLabel.text += " · " + reaction
-		$ModifierDisplay.announce(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35))
+		var reaction := Execution.Traps.reaction_text(triggered, report)
+		$LastActionLabel.text += " · " + reaction.replace("\n", " · ")
+		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
 		if triggered.kind != "screen": hud.accent_trap(other, triggered.kind)
 		# Evaluate the determined exchange, even when visual Hull loss is staged.
 		if not terminal_exchange:
@@ -930,7 +930,8 @@ func _commit_card_resolution(
 		card.family,
 		resolution.paid,
 		(
-			not discard
+			int(report.get("trap_damage", 0)) > 0
+			or not discard
 			and (
 				card.effects.get("damage", 0) > 0
 				or card.effects.get("break_shields", 0) > 0
@@ -943,7 +944,7 @@ func _commit_card_resolution(
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
 		battle_effects.play_direct_damage(side)
-	if report.get("trap", {}).get("kind", "") in ["salvo", "pursuit", "reflect"] and report.trap_value > 0:
+	if report.get("trap_damage", 0) > 0:
 		if battle_effects.Preferences.battle_vfx(): battle_effects.play_direct_damage(other)
 	if not pending.is_empty():
 		_arm_pending_damage(pending, report, side)

@@ -113,6 +113,16 @@ static func _normalized_ship(saved: Dictionary) -> Dictionary:
 			if effect.has(key): effect[key] = int(effect[key])
 	if ship.has("armed_trap"):
 		for field in ["slot", "round", "amount", "level"]: ship.armed_trap[field] = int(ship.armed_trap[field])
+		var trap: Dictionary = ship.armed_trap
+		if trap.has("strike"):
+			trap.strike = int(trap.strike)
+		else:
+			# Historical settled battles retain the occupied slot and paid cost.
+			# Upgrade the validated armed record to the current card at that level.
+			for base in Cards.TRAP_CARDS:
+				if base.identity_key() == trap.card:
+					trap.merge(base.with_upgrade(trap.level).effects.trap, true)
+					break
 	var history: Dictionary = ship.get(Persistent.HISTORY, {})
 	if not history.is_empty():
 		for period in ["incoming", "previous_incoming"]:
@@ -198,14 +208,18 @@ static func valid(data: Variant) -> bool:
 
 
 static func _valid_trap(value: Variant, hand: Dictionary, round_number: int) -> bool:
-	if not value is Dictionary or value.size() != 7: return false
+	if not value is Dictionary or value.size() != (8 if value.has("strike") else 7): return false
 	if not _number(value.get("slot"), 0, 5) or not _number(value.get("round"), 1, round_number): return false
 	if not _number(value.get("level"), 0, 2) or not _number(value.get("amount"), 1, 60): return false
 	if int(value.slot) in hand.pending or value.get("card") != hand.cards[int(value.slot)]: return false
 	for base in Cards.TRAP_CARDS:
 		if base.identity_key() != value.card: continue
 		var card: Resource = base.with_upgrade(int(value.level))
-		return value.get("kind") == card.effects.trap.kind and value.amount == card.effects.trap.amount and value.get("name") == card.card_name
+		var spec: Dictionary = card.effects.trap
+		if value.get("kind") != spec.kind or value.get("name") != card.card_name: return false
+		if not value.has("strike"):
+			return value.amount == preload("res://scripts/combat/traps.gd").PREVIOUS_AMOUNTS[spec.kind] + 2 * int(value.level)
+		return value.amount == spec.amount and _number(value.strike, 1, 60) and value.strike == spec.strike
 	return false
 
 

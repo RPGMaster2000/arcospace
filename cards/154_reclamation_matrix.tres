@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Reclamation Matrix"
 family = "materials"
-cost = 5
+cost = 7
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Enemy hits Hull: +10 Materials."
-effects = {"trap":{"kind":"reclaim","amount":10}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reclaim","amount":12}},{"trap":{"kind":"reclaim","amount":14}}])
+description = "Trap. When the enemy hits your Hull, return 9 damage and gain 5 Materials."
+effects = {"trap":{"kind":"reclaim","amount":5,"strike":9}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"reclaim","amount":6,"strike":11}},{"trap":{"kind":"reclaim","amount":6,"strike":13}}])

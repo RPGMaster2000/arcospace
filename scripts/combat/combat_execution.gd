@@ -57,6 +57,7 @@ static func resolve(
 		Persistent.record_action(actor, true)
 		actor[card.family] += floori(card.cost / 3.0)
 		Traps.after_discard(target, result.hull_damage)
+		Effects.resolve_trap_reaction(actor, target, result.hull_damage)
 	elif modifier != null:
 		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage)
 		result.hull_damage = modifier.last_hull_damage.duplicate(true)

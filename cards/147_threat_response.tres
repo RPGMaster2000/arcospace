@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Threat Response"
 family = "materials"
-cost = 5
+cost = 6
 allocation_category = "defense"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Before enemy damage: +6 Shields."
-effects = {"trap":{"kind":"screen","amount":6}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"screen","amount":8}},{"trap":{"kind":"screen","amount":10}}])
+description = "Trap. Before enemy damage, gain 5 Shields. Return 7 damage after the hit."
+effects = {"trap":{"kind":"screen","amount":5,"strike":7}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"screen","amount":5,"strike":9}},{"trap":{"kind":"screen","amount":6,"strike":11}}])

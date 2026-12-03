@@ -2,9 +2,8 @@ extends Control
 
 const Flavor = preload("res://scripts/ui/enemy_card_flavor.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
-const ENEMY_LANE := 0.51
-const ENEMY_EXIT_WIDTH := 0.65
-const ENEMY_HANDOFF_FADE := 0.12
+const Lanes = preload("res://scripts/ui/combat_card_lanes.gd")
+const HANDOFF_FADE := 0.12
 
 # RESPONSIBILITY: Present a card, invoke resolution at its cue, then finish motion.
 # DOES NOT: Pay costs, apply abilities, draw cards or switch turns.
@@ -19,6 +18,7 @@ var source_view: Control
 var original_modulate: Color = Color.WHITE
 var lingering_cards: Array[Control] = []
 var lingering_tweens: Dictionary = {}
+var action_card: Control
 
 
 # Invoke the supplied resolution callback once at the visual cue; Board owns the callback and turn lock.
@@ -29,10 +29,19 @@ func animate_action(
 		Sound.play(&"card_discard" if discard else &"card_play", self)
 		await resolve.call()
 		return
-	if side == "player" and not discard:
-		_fade_lingering(&"enemy_linger")
+	var bounds: Rect2 = get_parent()._battle_bounds()
+	# A flight can start in either half of the hand. Clear outgoing cues before
+	# a player flight, a discard, or a handoff through a single shared lane.
+	if side == "player" or discard or not Lanes.fits_pair(bounds):
+		clear_lingering_cards()
+	else:
+		for previous in lingering_cards.duplicate():
+			if not previous.has_meta(&"enemy_linger"): continue
+			lingering_tweens[previous].kill()
+			previous.hide()
+			_finish_lingering_card(weakref(previous))
 	source_view = source
-	var card_size := Vector2(198, 294)
+	var card_size := Lanes.CARD
 	var start: Vector2 = $EnemyOrigin.position - card_size * 0.5
 	if source != null:
 		original_modulate = source.modulate
@@ -42,10 +51,14 @@ func animate_action(
 		source.modulate.a = 0.0
 	var clipper := Control.new()
 	clipper.name = "PlayedCard"
+	# Readable faces sit above transient modifier announcements. The discard
+	# scanner retains its established order over the dissolving card.
+	if not discard: clipper.z_index = 12
 	clipper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clipper.position = start
 	clipper.size = card_size
 	add_child(clipper)
+	action_card = clipper
 	var visual = card_scene.instantiate()
 	if side == "enemy":
 		visual.display_title = Flavor.title(card, get_parent().get("enemy_ship_data"))
@@ -85,7 +98,7 @@ func animate_action(
 		if cancelling: return
 	else:
 		if side == "enemy":
-			start = Vector2(size.x * ENEMY_LANE, maxf(155.0, size.y * 0.29))
+			start = Vector2(Lanes.center_x(bounds, side) - card_size.x * 0.72 * 0.5, maxf(155.0, size.y * 0.29))
 			clipper.position = start
 			clipper.scale = Vector2.ONE * 0.72
 			clipper.modulate.a = 0.0
@@ -95,7 +108,7 @@ func animate_action(
 		var lift := extent.y * 0.20 if side == "player" else card_size.y * 0.04
 		var destination := start - Vector2(0, lift)
 		if side == "player":
-			destination.x = (size.x - extent.x) * 0.5
+			destination.x = Lanes.center_x(bounds, side) - extent.x * 0.5
 			clipper.set_meta(&"player_linger", true)
 		else:
 			clipper.set_meta(&"enemy_linger", true)
@@ -125,6 +138,7 @@ func animate_action(
 		# Purely visual hold: the gameplay resolution and turn flow never await it.
 		await resolve.call()
 		if cancelling: return
+		action_card = null
 		lingering_cards.append(clipper)
 		var linger_seconds: float = 1.8 if side == "enemy" else 0.48
 		var exit_tween := create_tween()
@@ -132,7 +146,7 @@ func animate_action(
 		# A parallel tween starts all tracks together; hold must be a prior step.
 		exit_tween.tween_interval(linger_seconds)
 		exit_tween.tween_property(clipper, "modulate:a", 0.0, 0.28)
-		exit_tween.parallel().tween_property(clipper, "position", clipper.position + (Vector2(-card_size.x * ENEMY_EXIT_WIDTH, 0) if side == "enemy" else Vector2(0, -extent.y * 0.65)), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		exit_tween.parallel().tween_property(clipper, "position", clipper.position - Vector2(0, extent.y * 0.65), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		exit_tween.tween_callback(_finish_lingering_card.bind(weakref(clipper)))
 		if present.is_valid(): present.call()
 		# Preserve the existing refill tween completion boundary. Tests and
@@ -145,6 +159,7 @@ func animate_action(
 		source_view = null
 		return
 	clipper.hide()
+	action_card = null
 	clipper.queue_free()
 	if present.is_valid(): present.call()
 	if is_instance_valid(source_view):
@@ -171,6 +186,14 @@ func fade_played_player() -> void:
 	_fade_lingering(&"player_linger")
 
 
+func prepare_trap_reveal(bounds: Rect2) -> Control:
+	clear_lingering_cards(false)
+	if is_instance_valid(action_card) and action_card.visible and not Lanes.fits_pair(bounds):
+		action_card.hide()
+		return action_card
+	return null
+
+
 func _fade_lingering(tag: StringName) -> void:
 	for card in lingering_cards:
 		if not card.has_meta(tag): continue
@@ -178,7 +201,7 @@ func _fade_lingering(tag: StringName) -> void:
 		lingering_tweens[card].kill()
 		var fade := create_tween()
 		lingering_tweens[card] = fade
-		fade.tween_property(card, "modulate:a", 0.0, minf(ENEMY_HANDOFF_FADE, settings.travel_seconds * 0.4))
+		fade.tween_property(card, "modulate:a", 0.0, minf(HANDOFF_FADE, settings.travel_seconds * 0.4))
 		fade.tween_callback(_finish_lingering_card.bind(weakref(card)))
 
 
@@ -191,7 +214,7 @@ func _finish_lingering_card(card_ref: WeakRef) -> void:
 	card.queue_free()
 
 
-func clear_lingering_cards() -> void:
+func clear_lingering_cards(restore_source := true) -> void:
 	# Called immediately before a replacement is drawn; never awaited.
 	for card in lingering_cards:
 		if lingering_tweens.has(card):
@@ -202,7 +225,7 @@ func clear_lingering_cards() -> void:
 			card.queue_free()
 	lingering_cards.clear()
 	lingering_tweens.clear()
-	if is_instance_valid(source_view):
+	if restore_source and is_instance_valid(source_view):
 		source_view.modulate = original_modulate
 
 

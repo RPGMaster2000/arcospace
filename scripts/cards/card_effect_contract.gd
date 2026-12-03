@@ -127,9 +127,13 @@ static func effects(value: Variant, path: String = "effects", ancestors: Array =
 				match form:
 					"trap":
 						if not ancestors.is_empty(): issue(errors, at, "top-level arming action", item)
-						fields(item, ["kind", "amount"], ["kind", "amount"], at, errors)
+						fields(item, ["kind", "amount", "strike"], ["kind", "amount"], at, errors)
 						member(item.get("kind"), preload("res://scripts/combat/traps.gd").COPY.keys(), at + ".kind", errors)
 						bounded_int(item.get("amount"), 1, 60, at + ".amount", errors)
+						if item.has("strike"):
+							var maximum := 60
+							if item.get("kind") == "reflect" and item.get("amount") is int: maximum = item.amount
+							bounded_int(item.strike, 1, maximum, at + ".strike", errors)
 					"hand_tactic":
 						if not ancestors.is_empty(): issue(errors, at, "top-level hand command", item)
 						fields(item, ["kind", "filter"], ["kind"], at, errors)

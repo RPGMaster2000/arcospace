@@ -49,7 +49,11 @@ func run() -> void:
 	board._on_enemy_timeout()
 	var enemy_cue: Control = motion.get_child(motion.get_child_count() - 1) as Control
 	# Earlier visual-only cards may still exist; the newest child is the current cue.
-	check(enemy_cue.position.x > motion.size.x * 0.49 and enemy_cue.position.x < motion.size.x * 0.54 and enemy_cue.position.y >= 150.0, "Enemy card activates in open space below title and left of resources")
+	check(enemy_cue.get_global_rect().get_center().x > motion.size.x * 0.5
+		and enemy_cue.position.y >= 150.0, "Enemy card activates in the right presentation lane")
+	var staggered: Control = motion.prepare_trap_reveal(Rect2(0, 0, 500, 380))
+	check(staggered == enemy_cue and not enemy_cue.visible, "A single-lane reveal temporarily hides the played card")
+	staggered.show()
 	check(board.resolving_card and board.player_shields == 10, "Enemy effect must wait for its animation")
 	await board.action_finished
 	check(board.current_actor == "player" and board.player_shields == 4, "Enemy animation must resolve then return control")
@@ -131,24 +135,17 @@ func center_path_checks() -> void:
 			var source: Control = board.get_node(board.card_slots[slot])
 			var cues := [0]
 			var enemy_visual: Control
-			var enemy_tail: Tween
 			if slot == 0:
 				motion.animate_action(Library.CARDS[11], null, "enemy", false, func(): pass)
 				enemy_visual = motion.get_child(motion.get_child_count() - 1)
 				motion.active_tween.custom_step(1.0)
-				enemy_tail = motion.lingering_tweens[enemy_visual]
 			motion.animate_action(Library.CARDS[11], source, "player", false, func(): cues[0] += 1)
 			var visual: Control = motion.get_child(motion.get_child_count() - 1)
 			check(visual.global_position.is_equal_approx(source.global_position) and visual.scale == source.scale,
 				"Activation starts at the real hand slot and scale")
 			if slot == 0:
-				var handoff: Tween = motion.lingering_tweens[enemy_visual]
-				check(not enemy_tail.is_valid() and handoff != enemy_tail, "Player play interrupts the decorative enemy tail")
-				handoff.custom_step(motion.settings.travel_seconds * 0.2)
-				check(enemy_visual.modulate.a > 0.0 and enemy_visual.modulate.a < 1.0,
-					"The enemy card fades as the player starts moving")
-				handoff.custom_step(1.0)
-				check(not motion.lingering_cards.has(enemy_visual), "Enemy card is cleared before centered resolution")
+				check(not enemy_visual.visible and not motion.lingering_cards.has(enemy_visual),
+					"Enemy cue clears before the player flies across the hand")
 			var tween: Tween = motion.active_tween
 			tween.pause()
 			var step: float = motion.settings.travel_seconds / 60.0
@@ -162,6 +159,14 @@ func center_path_checks() -> void:
 			check(is_equal_approx(visual.get_global_rect().get_center().x, board.size.x * 0.5)
 				and is_equal_approx(visual.position.y, source.position.y - source.size.y * source.scale.y * 0.20)
 				and cues[0] == 1, "The card resolves once at the exact center with its 20 percent lift")
+			if slot == 0:
+				motion.active_tween.custom_step(1.0)
+				motion.animate_action(Library.CARDS[11], null, "enemy", false, func(): pass)
+				var opposing: Control = motion.action_card
+				check(visual.visible and opposing.visible
+					and not visual.get_global_rect().intersects(opposing.get_global_rect()),
+					"An ordinary enemy reply stays clear of the lingering player cue")
+				motion.active_tween.custom_step(1.0)
 			var lift_y := visual.position.y
 			var departure: Tween = motion.lingering_tweens[visual]
 			departure.pause()
@@ -173,7 +178,7 @@ func center_path_checks() -> void:
 				check_clear(visual, tiles)
 				check(is_equal_approx(visual.get_global_rect().get_center().x, board.size.x * 0.5),
 					"The exit remains centered throughout the fade")
-			motion.active_tween.custom_step(1.0)
+			if motion.active_tween.is_valid(): motion.active_tween.custom_step(1.0)
 			motion.clear_lingering_cards()
 			await process_frame
 		board.free()

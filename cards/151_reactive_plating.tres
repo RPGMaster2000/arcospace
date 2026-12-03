@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Reactive Plating"
 family = "materials"
-cost = 5
+cost = 7
 allocation_category = "defense"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Before Hull hit: prevent up to 8 damage."
-effects = {"trap":{"kind":"plating","amount":8}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"plating","amount":10}},{"trap":{"kind":"plating","amount":12}}])
+description = "Trap. Prevent up to 8 incoming Hull damage. Return 8 damage."
+effects = {"trap":{"kind":"plating","amount":8,"strike":8}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"plating","amount":9,"strike":10}},{"trap":{"kind":"plating","amount":10,"strike":12}}])

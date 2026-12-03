@@ -128,6 +128,8 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 		metadata.text += "\n" + " · ".join(tags)
 	if current_card.effects.has("trap"):
 		metadata.text += "\nArming ends your turn and holds this slot until triggered. Disarming costs a turn and gives no refund."
+		if current_card.effects.trap.kind in ["reserve", "salvage"]:
+			metadata.text += "\nSupply means an ordinary Systems card that grants resources or production. Hand commands have their own rules."
 	var tactic: Dictionary = current_card.effects.get("hand_tactic", {})
 	match tactic.get("kind", ""):
 		"seek": metadata.text += "\nYour played slot refills from the requested group. If unavailable, draw normally."

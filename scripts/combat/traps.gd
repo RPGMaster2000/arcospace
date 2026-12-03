@@ -3,6 +3,25 @@ extends RefCounted
 ## before any effect is applied. Only card resolution calls these hooks.
 const KEY = "armed_trap"
 const FAMILIES = ["materials", "energy", "crew"]
+const DISRUPTION := {"salvage": "synthesizer", "agent": "quarters", "counter": "reactor"}
+const PREVIOUS_AMOUNTS := {
+	"screen": 6, "reserve": 8, "salvo": 7, "pursuit": 8, "plating": 8, "emergency": 9,
+	"salvage": 10, "reclaim": 10, "absorb": 8, "reflect": 7, "agent": 5, "counter": 3
+}
+const COMPOUND_COPY := {
+	"screen": "Before enemy hit: gain {amount} Shields.\nReturn {strike} damage.",
+	"reserve": "Enemy discard or Supply:\nDeal {strike} damage.\nGain {amount} of lowest resource.",
+	"salvo": "Enemy hits you:\nDeal {strike} damage.\nHalf bypasses Shields.",
+	"pursuit": "Enemy plays Defense:\nRemove {amount} Shields.\nDeal {strike} damage.",
+	"plating": "Before Hull hit: block up to {amount} Hull damage.\nReturn {strike} damage.",
+	"emergency": "Enemy breaks Shields:\nDeal {strike} damage.\nRestore {amount} Shields.",
+	"salvage": "Enemy discard or Supply:\nDeal {strike} damage.\nSynthesizer −1.\nGain {amount} Materials.",
+	"reclaim": "Enemy hits your Hull:\nDeal {strike} damage.\nGain {amount} Materials.",
+	"absorb": "Shields absorb a hit:\nDeal {strike} damage.\nGain {amount} Energy.",
+	"reflect": "Shields absorb a hit:\nReturn double the blocked damage ({strike}–{amount}).",
+	"agent": "Block enemy theft.\nDeal {strike} damage.\nEnemy Quarters −1.",
+	"counter": "Block up to {amount} enemy drain or sabotage.\nDeal {strike} damage.\nEnemy Reactor −1."
+}
 const COPY = {
 	"screen": "Before enemy damage: +%d Shields.",
 	"reserve": "Enemy discards: gain %d of your lowest resource.",
@@ -20,10 +39,22 @@ const COPY = {
 
 
 static func describe(spec: Dictionary) -> String:
+	if spec.has("strike"):
+		return str(COMPOUND_COPY[spec.kind]).replace("{amount}", str(int(spec.amount))).replace("{strike}", str(int(spec.strike)))
 	return COPY[spec.kind] % int(spec.amount)
 
 
-static func reaction_text(spec: Dictionary, amount: int) -> String:
+static func reaction_text(spec: Dictionary, report: Dictionary) -> String:
+	var amount: int = report.trap_value
+	if spec.has("strike"):
+		var details := PackedStringArray()
+		if report.trap_hull > 0: details.append("%d Hull damage" % report.trap_hull)
+		var stripped: int = report.get("trap_strip", 0)
+		if stripped > 0: details.append("Stripped %d Shields" % stripped)
+		if report.trap_shields > stripped: details.append("%d Shield damage" % (report.trap_shields - stripped))
+		if report.has("trap_production"): details.append(report.trap_production.capitalize() + " −1")
+		if report.has("trap_benefit"): details.append(report.trap_benefit)
+		return spec.name + "\n" + " · ".join(details)
 	var outcome: String = {
 		"screen": "Restored %d Shields",
 		"plating": "Prevented %d Hull damage",
@@ -87,19 +118,26 @@ static func after_discard(holder: Dictionary, report: Dictionary) -> void:
 ## The card resolver applies the returned hit with its normal shield/guard rules.
 static func after_card(holder: Dictionary, report: Dictionary, context: Dictionary) -> int:
 	var blocked: int = context.get("absorbed", 0)
+	var compound: bool = holder.get(KEY, {}).has("strike")
 	match kind(holder):
+		"reserve", "salvage":
+			if compound and context.landed and is_supply(context.card):
+				after_discard(holder, report)
 		"salvo":
 			if report.get("direct_damage", 0) > 0: return consume(holder, report)
 		"pursuit":
 			if context.landed and context.card.allocation_category == "defense":
 				return consume(holder, report)
 		"emergency":
-			if context.get("broke_shields", false): holder.crew += consume(holder, report)
+			if context.get("broke_shields", false):
+				var gain := consume(holder, report)
+				if not compound: holder.crew += gain
 		"reclaim":
 			if report.target > 0: holder.materials += consume(holder, report)
 		"absorb":
 			if blocked > 0:
-				var gained := mini(blocked, consume(holder, report))
+				var gain := consume(holder, report)
+				var gained := gain if compound else mini(blocked, gain)
 				holder.energy += gained
 				report.trap_value = gained
 		"reflect":
@@ -107,9 +145,32 @@ static func after_card(holder: Dictionary, report: Dictionary, context: Dictiona
 	return 0
 
 
+static func is_supply(card: Resource) -> bool:
+	if card.allocation_category != "systems" or card.effects.has("hand_tactic"): return false
+	for key in FAMILIES + ["reactor", "quarters", "synthesizer"]:
+		if int(card.effects.get(key, 0)) > 0: return true
+	return card.effects.has("production_other")
+
+
 ## Heuristic expected return. Inputs are own readiness and public enemy reserves.
 static func value(spec: Dictionary, actor: Dictionary, opponent: Dictionary, offline: bool) -> float:
 	var amount: float = spec.amount
+	if spec.has("strike"):
+		var reliability: float = {
+			"screen": 0.72, "reserve": 0.47, "salvo": 0.78, "pursuit": 0.54, "plating": 0.48,
+			"emergency": 0.49, "salvage": 0.47, "reclaim": 0.55, "absorb": 0.66,
+			"reflect": 0.68, "agent": 0.3, "counter": 0.37
+		}[spec.kind]
+		if spec.kind in ["screen", "reflect", "absorb", "emergency"] and offline: return 0.0
+		if spec.kind in ["reflect", "absorb", "emergency"] and actor.shields == 0: reliability *= 0.38
+		if spec.kind in ["plating", "reclaim"] and (actor.shields < 5 or offline): reliability += 0.2
+		if spec.kind in ["reserve", "salvage"] and opponent.get("combat_history", {}).get("last_discard", false):
+			reliability += 0.12
+		var strike: int = spec.strike
+		var pressure := 1.65 if strike >= opponent.hull + opponent.shields else 0.0
+		var secondary := amount * 0.28 if spec.kind != "salvo" else 0.0
+		var disruption := 1.6 if opponent.get(DISRUPTION.get(spec.kind, ""), 0) > 0 else 0.0
+		return reliability * (strike + secondary + pressure + disruption)
 	match spec.kind:
 		"screen": return 0.0 if offline else amount * (1.25 if actor.hull < 16 else 0.75)
 		"plating": return amount * (1.2 if actor.shields < 6 or offline else 0.46)

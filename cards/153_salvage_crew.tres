@@ -6,9 +6,9 @@
 script = ExtResource("1")
 card_name = "Salvage Crew"
 family = "crew"
-cost = 3
+cost = 5
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("trap")
-description = "Trap · Enemy discards: +10 Materials."
-effects = {"trap":{"kind":"salvage","amount":10}}
-upgrade_effects = Array[Dictionary]([{"trap":{"kind":"salvage","amount":12}},{"trap":{"kind":"salvage","amount":14}}])
+description = "Trap. After an enemy discard or Supply play, deal 6 damage, reduce their Synthesizer by 1, and gain 4 Materials."
+effects = {"trap":{"kind":"salvage","amount":4,"strike":6}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"salvage","amount":5,"strike":8}},{"trap":{"kind":"salvage","amount":5,"strike":10}}])
