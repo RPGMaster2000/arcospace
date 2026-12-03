@@ -4,6 +4,7 @@ extends VBoxContainer
 signal card_purchase_requested(slot: int, revision: int)
 signal purchase_requested(slot: int, amount: int, revision: int, card_index: int)
 signal selection_changed(slot: int)
+signal progression_service_requested(id: String, revision: int)
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Text = preload("res://scripts/ui/expedition_text.gd")
 const Tile = preload("res://scripts/ui/encounter_tile.gd")
@@ -79,8 +80,9 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 	revision = state.service_revision
 	var time := Text.activity_time(state)
 	var terms := PackedStringArray()
-	if compact: terms.append("%d Salvage available" % state.salvage)
-	if not time.is_empty(): terms.append("Each purchase takes " + time)
+	if compact or state.uses_skill_grid(): terms.append("%d Salvage available" % state.salvage)
+	if not time.is_empty():
+		terms.append(("Ship repair and supplies take " if state.uses_skill_grid() else "Each purchase takes ") + time)
 	if not terms.is_empty():
 		var readout := Label.new()
 		readout.text = " · ".join(terms)
@@ -91,8 +93,13 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		add_child(readout)
 		move_child(readout, 0)
 	note.text = ""
+	if state.uses_skill_grid():
+		_section("Ship Services")
+		move_child(get_child(get_child_count() - 1), options.get_index())
 	for slot in range(state.service.poi.approaches.size()):
 		var approach: Resource = state.service.poi.approaches[slot]
+		if state.uses_skill_grid() and (approach.success.card_reward or approach.success.production_choice > 0):
+			continue
 		var details: String
 		if approach.success.hull > 0:
 			details = (
@@ -101,8 +108,8 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 					state.station_hull_unit_cost(),
 					"plating" if state.station_plating_mode() else "Hull",
 					state.hull,
-					state.ship().hull_capacity,
-					maxi(0, state.hull - state.ship().hull_capacity),
+					state.hull_capacity(),
+					maxi(0, state.hull - state.hull_capacity()),
 					Repairs.STATION_PLATING_LIMIT
 				]
 			)
@@ -131,6 +138,60 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		)
 		options.add_child(button)
 		buttons.append(button)
+	if state.uses_skill_grid():
+		_add_progression_services()
+
+
+func _add_progression_services() -> void:
+	options.columns = 1 if compact else 3
+	_progression_tile("shield", "Shield Preparation", "+5 Shields next battle · Purchased bonus +%d / +15" % _state.arsenal.shields, options)
+	_section("Research & Engineering")
+	var research := _service_grid()
+	_progression_tile("research", "Research", "+1 Skill Point · Once per system", research)
+	_progression_tile("upgrade", "Card Upgrade", "+1 entitlement · Available: %d" % _state.skills.upgrades, research)
+	_section("Arsenal")
+	var shops := _service_grid()
+	_progression_tile("random", "Random Arsenal", "Choose one of three cards · Once per system", shops)
+	var available := 0
+	for id in _state.arsenal.inventory:
+		available += int(not _state.owns_card(id))
+	_progression_tile("merchant", "Visible Card Merchant", "%d of %d offers available" % [available, _state.arsenal.inventory.size()], shops)
+
+
+func _service_grid() -> GridContainer:
+	var group := GridContainer.new()
+	group.columns = 1 if compact else 2
+	group.add_theme_constant_override("h_separation", 10)
+	group.add_theme_constant_override("v_separation", 10)
+	add_child(group)
+	return group
+
+
+func _section(caption: String) -> void:
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_font_override("font", Presentation.UI_FONT)
+	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", Presentation.COLORS.special)
+	add_child(label)
+
+
+func _progression_tile(id: String, caption: String, details: String, parent: Control) -> void:
+	var pending: bool = not _state.arsenal.random_offers.is_empty()
+	var cost: int = _state.station_progression_price(id)
+	var tile := Tile.new()
+	if id == "random" and pending:
+		details = "Offer committed · Choose your card"
+	elif id != "merchant":
+		details += " · %d Salvage" % cost if cost >= 0 else " · Unavailable"
+	tile.configure(caption, details, Presentation.COLORS.special)
+	tile.disabled = pending if id == "merchant" else (not pending or id != "random") and (cost < 0 or cost > _state.salvage)
+	tile.refresh_style()
+	if compact: tile.set_compact(true)
+	tile.pressed.connect(func():
+		if _state != null and _allows_activation.call():
+			progression_service_requested.emit(id, revision))
+	parent.add_child(tile)
 
 
 func select_service(slot: int) -> void:
@@ -202,13 +263,13 @@ func update_quantity(_value: float) -> void:
 			amount,
 			"plating" if _state.station_plating_mode() else "Hull",
 			_state.hull + amount,
-			_state.ship().hull_capacity,
+			_state.hull_capacity(),
 			_state.service_cost(selected_slot, amount)
 		]
 	)
 	preview.show_repair(
 		_state.hull,
-		_state.ship().hull_capacity,
+		_state.hull_capacity(),
 		_state.salvage,
 		amount,
 		_state.station_hull_unit_cost(),

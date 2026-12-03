@@ -12,6 +12,8 @@ var cards: Array[Resource] = []
 var visible_cards: Array[Resource] = []
 var category: String = "All"
 var offer_layout := false
+var compact_offers := false
+var ownership: Dictionary = {}
 var prices: Dictionary = {}
 var balance := 0
 var empty: Label
@@ -174,8 +176,10 @@ func rebuild() -> void:
 		var portrait = Portrait.new()
 		portrait.card_data = card
 		portrait.inspection_enabled = inspection_enabled
+		portrait.collection_status = ownership.get(card.identity_key(), "")
 		if prices.has(card.identity_key()):
 			portrait.price = prices[card.identity_key()]
+			portrait.unavailable_offer = portrait.price < 0
 			portrait.purchase_balance = balance
 		grid.add_child(portrait)
 		portrait.pressed.connect(
@@ -203,9 +207,10 @@ func _fit() -> void:
 	grid.columns = columns
 	var ratio := minf(1.08 if offer_layout else 1.0, (width - gap * (columns - 1)) / (198.0 * columns))
 	if offer_layout:
-		ratio = minf(ratio, maxf(0.70, (scroll.size.y - (39 if not prices.is_empty() else 12)) / 294.0))
+		var minimum := 0.56 if compact_offers else 0.70
+		ratio = minf(ratio, maxf(minimum, (scroll.size.y - (39 if not prices.is_empty() else 12)) / 294.0))
 	for portrait in grid.get_children():
-		portrait.set_card_scale(clampf(ratio, 0.65, 1.08))
+		portrait.set_card_scale(clampf(ratio, 0.56 if compact_offers else 0.65, 1.08))
 
 
 func reveal_visible() -> void:

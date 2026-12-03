@@ -51,6 +51,7 @@ var ui: MarginContainer
 var title: Label
 var heading_row: HBoxContainer
 var deck_button: Button
+var skill_button: Button
 var legend: Button
 var settings_button: Button
 var resource_bar: HFlowContainer
@@ -119,6 +120,12 @@ func _build_ui() -> void:
 	Presentation.action(deck_button)
 	deck_button.pressed.connect(deck_requested.emit)
 	heading_row.add_child(deck_button)
+	skill_button = Button.new()
+	skill_button.text = "Skills"
+	skill_button.custom_minimum_size = Vector2(70, 44)
+	Presentation.action(skill_button)
+	heading_row.add_child(skill_button)
+	skill_button.hide()
 	legend = Button.new()
 	legend.text = "Reference"
 	legend.tooltip_text = "Game Reference"
@@ -197,7 +204,7 @@ func _build_ui() -> void:
 	overview_hud = EdgeHUD.new()
 	add_child(overview_hud)
 	var utility_actions: Array[Button] = [deck_button, legend, settings_button]
-	overview_hud.bind_controls(resource_bar, jump_button, utility_actions)
+	overview_hud.bind_controls(resource_bar, jump_button, utility_actions, skill_button)
 	overview_hud.geometry_changed.connect(_request_layout)
 	focus_backing = Panel.new()
 	focus_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -380,7 +387,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	resource_bar.exploration(state)
 	if overview_hud.active: overview_hud.refresh()
 	overview_hud.system_number = state.system_number
-	overview_hud.hull_bar.max_value = state.ship().hull_capacity
+	overview_hud.hull_bar.max_value = state.hull_capacity()
 	overview_hud.hull_bar.value = state.hull
 	if state.is_defense():
 		set_defense_status(state)
@@ -389,7 +396,9 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	else:
 		overview_hud.set_metagame(state.profile_name(), state.pressure, state.ftl_status())
 	jump_button.text = ("FTL READY" if state.can_jump() else "FTL LOCKED") if state.is_defense() or state.is_warzone() else state.ftl_status().replace("FTL OBJECTIVE AVAILABLE", "FTL OBJECTIVE\nAVAILABLE")
-	if state.mandatory_boss_pending():
+	if not state.arsenal.random_offers.is_empty():
+		jump_button.tooltip_text = "Finish your Random Arsenal selection at the Trading Outpost."
+	elif state.mandatory_boss_pending():
 		jump_button.tooltip_text = "Defeat the mandatory Boss or escape by EMP Pulse before leaving this system."
 	else:
 		jump_button.tooltip_text = "Jump to the next system. FTL Access resets on arrival." if state.can_jump() else "Complete an FTL objective to acquire access."

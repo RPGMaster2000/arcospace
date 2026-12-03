@@ -12,8 +12,12 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
-const CardPortrait = preload("res://scripts/ui/card_portrait.gd")
-const CardInspector = preload("res://scripts/ui/card_inspector.gd")
+const SkillGraph = preload("res://scripts/expedition/skill_graph.gd")
+const SkillProgress = preload("res://scripts/expedition/skill_progression.gd")
+const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
+const SkillIcons = preload("res://scripts/ui/skill_icons.gd")
+const STAT_ORDER := ["hull_capacity", "shields", "materials", "synthesizer", "energy", "reactor", "crew", "quarters"]
+const STAT_TITLES := ["Hull", "Shields", "Materials", "Synthesizer", "Energy", "Reactor", "Crew", "Quarters"]
 @export_group("Gameplay transition")
 @export_range(0.05, 3) var white_fade_duration: float = 0.35
 @export_range(0.05, 3) var map_reveal_duration: float = 1.0
@@ -26,8 +30,7 @@ var initial_settings: Dictionary = {}
 var selected_ship: int = 0
 var overwrite_confirmation: ConfirmationDialog
 var save_notice: AcceptDialog
-var signature_inspector: CanvasLayer
-var signature_portrait
+var ship_stats: Dictionary = {}
 var deck_viewer: CanvasLayer
 var info_overlay: CanvasLayer
 var settings_button: Button
@@ -56,18 +59,10 @@ func _ready() -> void:
 	info_overlay = preload("res://scripts/ui/info_overlay.gd").new()
 	add_child(info_overlay)
 	$Legend.pressed.connect(info_overlay.show_legend)
-	signature_inspector = CardInspector.new()
-	add_child(signature_inspector)
 	deck_viewer = preload("res://scripts/ui/deck_viewer.gd").new()
 	add_child(deck_viewer)
 	deck_button.pressed.connect(func(): deck_viewer.show_ship(Ships.PLAYERS[selected_ship]))
-	var stats: RichTextLabel = $Selection/Information/Margin/Scroll/Column/Identity/Stats
-	stats.add_theme_font_override("normal_font", Presentation.UI_FONT)
-	var bold := FontVariation.new()
-	bold.base_font = ThemeDB.fallback_font
-	bold.variation_embolden = 0.7
-	bold.fallbacks = [Presentation.EMOJI_FONT]
-	stats.add_theme_font_override("bold_font", bold)
+	_build_ship_stats()
 	showcase.populate(Ships.PLAYERS)
 	showcase.phase_changed.connect(_update_chrome)
 	showcase.selection_ready.connect(_selection_ready)
@@ -130,19 +125,16 @@ func _layout() -> void:
 	columns.add_theme_constant_override("separation", 8 if compact else 16)
 	var identity: Control = columns.get_node("Identity")
 	var summary: Control = columns.get_node("Description")
-	var signature: Control = columns.get_node("Signature")
-	identity.size_flags_stretch_ratio = 1.35
-	summary.size_flags_stretch_ratio = 1.30
-	signature.size_flags_stretch_ratio = 0.85
+	var stats: Control = columns.get_node("Stats")
+	identity.size_flags_stretch_ratio = 1.07
+	summary.size_flags_stretch_ratio = 1.22
+	stats.size_flags_stretch_ratio = 2.08
 	identity.get_node("Name").add_theme_font_size_override("font_size", (19 if size.x < 800 else 23) if compact else 34)
-	for label in [$Selection/Information/Margin/Scroll/Column/Identity/Role, $Selection/Information/Margin/Scroll/Column/Description]:
+	for label in [identity.get_node("Role"), identity.get_node("Discipline"), summary]:
 		label.add_theme_font_size_override("font_size", (12 if size.x < 800 else 15) if compact else 21)
-	$Selection/Information/Margin/Scroll/Column/Signature/SignatureHeading.add_theme_font_size_override("font_size", 12 if compact else 16)
-	var available_height: float = size.y * (1.0 - $Selection/Information.anchor_top) - 90.0 - 16.0 - (22.0 if compact else 26.0)
-	if is_instance_valid(signature_portrait):
-		signature_portrait.set_card_scale(clampf(available_height / 294.0, 0.20, 0.70))
-	var stats: RichTextLabel = $Selection/Information/Margin/Scroll/Column/Identity/Stats
-	for font in ["normal_font_size", "bold_font_size"]: stats.add_theme_font_size_override(font, (12 if size.x < 800 else 14) if compact else 18)
+	for stat in ship_stats.values():
+		stat.label.add_theme_font_size_override("font_size", 12 if compact else 17)
+		stat.bar.custom_minimum_size.y = 5 if compact else 8
 	for button in [deck_button, begin_button, start_button]: button.add_theme_font_size_override("font_size", (14 if size.x < 800 else 16) if compact else 21)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	settings_button.offset_left = -62
@@ -172,25 +164,54 @@ func _select(index: int) -> void:
 	var column: HBoxContainer = $Selection/Information/Margin/Scroll/Column
 	column.get_node("Identity/Name").text = data.ship_name.to_upper()
 	column.get_node("Identity/Role").text = data.subtitle + " · " + data.role
-	var signature: Resource = data.signature_card
-	column.get_node("Description").text = data.summary
-	if is_instance_valid(signature_portrait):
-		signature_portrait.queue_free()
-		signature_portrait = null
-	if signature != null:
-		signature_portrait = CardPortrait.new()
-		signature_portrait.name = "ExclusiveCard"
-		signature_portrait.card_data = signature
-		signature_portrait.inspection_enabled = false
-		column.get_node("Signature/PortraitHost").add_child(signature_portrait)
-		signature_portrait.pressed.connect(func(): signature_inspector.present(signature, null, true))
-		_layout()
-	column.get_node("Identity/Stats").text = "[b]❤️ Hull %d   🛡️ Shields %d[/b]\n[color=#ef9da8]🛠️ Materials [b]%d[/b] · Synthesizer [b]%d[/b][/color]\n[color=#8fc5ff]⚡ Energy [b]%d[/b] · Reactor [b]%d[/b][/color]\n[color=#98ddb0]👥 Crew [b]%d[/b] · Quarters [b]%d[/b][/color]\n[b]EMP Pulse[/b] %d turns · %+.0f%% resistance" % [data.hull_capacity, data.shields, data.materials, data.synthesizer, data.energy, data.reactor, data.crew, data.quarters, data.ftl_turns, data.ftl_resistance * 100]
+	var discipline: Dictionary = SkillGraph.Catalog.REGIONS[data.resource_path.get_file().get_basename()]
+	column.get_node("Identity/Discipline").text = "Starts in " + discipline.name
+	column.get_node("Identity/Discipline").modulate = Color(discipline.color)
+	column.get_node("Description").text = "%s\nEMP Pulse: %d turns · %+.0f%% resistance.\nUnlock other disciplines as you explore." % [
+		data.summary, data.ftl_turns, data.ftl_resistance * 100]
+	for stat in STAT_ORDER:
+		var row: Dictionary = ship_stats[stat]
+		row.bar.value = data.get(stat)
+		row.label.text = "%s %d" % [row.title, row.bar.value]
 	deck_button.tooltip_text = data.ship_name + " · Starting deck"
 	previous_ship.disabled = selected_ship == 0
 	next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
 	showcase.select_ship(selected_ship)
 	if deck_viewer.shade.visible: deck_viewer.show_ship(data)
+
+
+func _build_ship_stats() -> void:
+	var stats: GridContainer = $Selection/Information/Margin/Scroll/Column/Stats
+	for index in STAT_ORDER.size():
+		var key: String = STAT_ORDER[index]
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 2)
+		stats.add_child(cell)
+		var title: String = STAT_TITLES[index]
+		var line := HBoxContainer.new()
+		cell.add_child(line)
+		var symbol := TextureRect.new()
+		symbol.texture = SkillIcons.texture(key)
+		symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		symbol.custom_minimum_size = Vector2(15, 13)
+		symbol.modulate = Holo.family("hull" if key == "hull_capacity" else key)
+		symbol.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		line.add_child(symbol)
+		var label := Label.new()
+		label.add_theme_font_override("font", Presentation.UI_FONT)
+		line.add_child(label)
+		var bar := ProgressBar.new()
+		bar.accessibility_name = title
+		bar.show_percentage = false
+		var maximum := 1
+		for ship in Ships.PLAYERS:
+			maximum = maxi(maximum, int(ship.get(key)))
+		bar.max_value = maximum
+		cell.add_child(bar)
+		Meter.attach(bar, Holo.family("hull" if key == "hull_capacity" else key))
+		ship_stats[key] = {"title": title, "label": label, "bar": bar}
 
 
 func _navigate(direction: int) -> void:
@@ -203,7 +224,7 @@ func _navigate(direction: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
-	if get_tree().paused or deck_viewer.shade.visible or signature_inspector.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
+	if get_tree().paused or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
 	if event is InputEventKey and event.echo: return
 	if event is InputEventJoypadMotion and not Input.is_action_just_pressed("ui_left") and not Input.is_action_just_pressed("ui_right"): return
 	if event.is_action_pressed("ui_left"): _navigate(-1)
@@ -254,7 +275,7 @@ func _request_new() -> void:
 func _start() -> void:
 	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
-	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"))
+	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, {}, SkillProgress.GRID)
 	if not save_store.save_run(candidate):
 		save_notice.dialog_text = save_store.error
 		save_notice.popup_centered(Vector2i(520, 180))
@@ -277,7 +298,7 @@ func _open_developer_testing() -> void:
 func _launch_developer_test(configuration: Dictionary) -> void:
 	if not BuildProfile.developer_tools(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
-	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, configuration)
+	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, configuration, SkillProgress.GRID)
 	_fade_to_game({"state": candidate, "battle": {}}, continue_fade_duration)
 
 

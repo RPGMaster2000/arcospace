@@ -246,8 +246,8 @@ func select_card(card: Resource) -> void:
 	confirm_button.disabled = false
 	if mode == "purchase" and purchase_prices.has(card.identity_key()):
 		var price: int = purchase_prices[card.identity_key()]
-		confirm_button.disabled = purchase_balance < price
-		context.text = ("%d Salvage · Balance after purchase: %d" % [price, purchase_balance - price]
+		confirm_button.disabled = price < 0 or purchase_balance < price
+		context.text = "Owned · Unavailable" if price < 0 else ("%d Salvage · Balance after purchase: %d" % [price, purchase_balance - price]
 			if not confirm_button.disabled else "%d Salvage · You have %d" % [price, purchase_balance])
 	_refresh_details()
 
@@ -411,7 +411,26 @@ func _stop_motion() -> void:
 
 func _fit() -> void:
 	Safe.fit(margin, 20)
+	if mode == "purchase":
+		var compact := shade.size.y < 480.0
+		gallery.compact_offers = compact
+		body.vertical = not compact
+		body.add_theme_constant_override("separation", 10 if compact else 20)
+		details_panel.custom_minimum_size = Vector2(188, 0) if compact else Vector2(0, 116)
+		details_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
+		heading.add_theme_font_size_override("font_size", 21 if compact else 27)
+		for button in [view_deck_button, decline_button, confirm_button]:
+			button.add_theme_font_size_override("font_size", 15 if compact else 20)
+			button.custom_minimum_size.y = 40 if compact else (52 if button == view_deck_button else 60)
+	else:
+		gallery.compact_offers = false
+		body.add_theme_constant_override("separation", 20)
+		heading.add_theme_font_size_override("font_size", 27)
+		for button in [view_deck_button, decline_button, confirm_button]:
+			button.add_theme_font_size_override("font_size", 20)
+			button.custom_minimum_size.y = 52 if button == view_deck_button else 60
 	_fit_comparison.call_deferred()
+	gallery._fit.call_deferred()
 
 
 func _input(event: InputEvent) -> void:

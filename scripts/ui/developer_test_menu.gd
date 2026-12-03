@@ -26,6 +26,11 @@ var expedition_seed: LineEdit
 var setup_rows: VBoxContainer
 var geography_rows: VBoxContainer
 var geography_button: Button
+var progression_rows: VBoxContainer
+var progression_button: Button
+var progression_preset: OptionButton
+var progression_discipline: OptionButton
+var progression_grants: Dictionary = {}
 var launch_button: Button
 var back_button: Button
 var _previous_focus: Control
@@ -108,11 +113,34 @@ func _ready() -> void:
 	geography_rows.add_child(seed_row)
 	for selector in [environment, system_size, home_region, binary, evacuation]:
 		selector.custom_minimum_size.y = 36
+	progression_rows = VBoxContainer.new()
+	column.add_child(progression_rows)
+	progression_rows.hide()
+	var progression: Dictionary = last_configuration.get("progression", {})
+	progression_preset = _selector(progression_rows, "Skill Build", Launch.PROGRESSION_PRESETS, progression.get("preset", 0))
+	progression_discipline = _selector(progression_rows, "Next Discipline", ["Automatic"] + Launch.DISCIPLINES.map(func(id): return id.capitalize()),
+		Launch.DISCIPLINES.find(progression.get("discipline", "")) + 1)
+	for pair in [["skill_points", "Unspent SP"], ["upgrades", "Card Upgrades"], ["salvage", "Extra Salvage"]]:
+		var row := HBoxContainer.new()
+		progression_rows.add_child(row)
+		var caption := Label.new()
+		caption.text = pair[1]
+		caption.custom_minimum_size.x = 150
+		row.add_child(caption)
+		var value := SpinBox.new()
+		value.min_value = 0
+		value.max_value = 999
+		value.value = progression.get(pair[0], 0)
+		value.custom_minimum_size.y = 34
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(value)
+		progression_grants[pair[0]] = value
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 8)
 	column.add_child(actions)
 	back_button = _action(actions, "Back", _request_close)
 	geography_button = _action(actions, "Environment & Seed", _toggle_geography)
+	progression_button = _action(actions, "Progression", _toggle_progression)
 	_update_scenario_selectors()
 	launch_button = _action(actions, "Launch Test", _launch_selected, true)
 	# Keep keyboard focus inside the modal, including when wrapping past the buttons.
@@ -181,12 +209,22 @@ func _update_scenario_selectors() -> void:
 
 func _toggle_geography() -> void:
 	geography_rows.visible = not geography_rows.visible
+	progression_rows.hide()
+	progression_button.text = "Progression"
 	setup_rows.visible = not geography_rows.visible
 	if geography_rows.visible:
 		geography_button.text = "Scenario Options"
 	else:
 		_update_scenario_selectors()
 		mode.grab_focus()
+
+
+func _toggle_progression() -> void:
+	progression_rows.visible = not progression_rows.visible
+	geography_rows.hide()
+	setup_rows.visible = not progression_rows.visible
+	progression_button.text = "Scenario Options" if progression_rows.visible else "Progression"
+	_update_scenario_selectors()
 
 
 func _launch_selected() -> void:
@@ -200,6 +238,11 @@ func _launch_selected() -> void:
 		expedition_seed.grab_focus()
 		return
 	var overrides := {"seed":seed_text, "binary":binary.selected - 1}
+	overrides.progression = {"preset": progression_preset.selected}
+	if progression_discipline.selected > 0:
+		overrides.progression.discipline = Launch.DISCIPLINES[progression_discipline.selected - 1]
+	for key in progression_grants:
+		overrides.progression[key] = int(progression_grants[key].value)
 	if evacuation.selected % 2 == 1: overrides.convoy_integrity = 20
 	if evacuation.selected >= 2: overrides.convoy_force_pursuit = true
 	if environment.selected > 0: overrides.environment = Variation.ARCHETYPES[environment.selected - 1]

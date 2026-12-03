@@ -90,12 +90,12 @@ func _update_preview(_value: float) -> void:
 	)
 	preview.show_repair(
 		_state.hull,
-		_state.ship().hull_capacity,
+		_state.hull_capacity(),
 		_state.salvage,
 		amount,
 		1, false, Repairs.FIELD_HULL_PER_SALVAGE
 	)
-	if _state.hull >= _state.ship().hull_capacity:
+	if _state.hull >= _state.hull_capacity():
 		text += "\nHull full · Field repairs cannot create Ablative Plating."
 	elif limit == 0:
 		text += "\nRequires 1 Salvage to repair Hull."

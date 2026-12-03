@@ -15,6 +15,7 @@ const WarzoneIcons = preload("res://scripts/ui/warzone_indicators.gd")
 var mode: Mode = Mode.HIDDEN
 var _resource_bar: Control
 var _jump_button: Button
+var _skill_button: Button
 var _utility_actions: Array[Button] = []
 var _resource_actions: Array[Button] = []
 var _zoom_actions: Array[Button] = []
@@ -241,11 +242,14 @@ func _ready() -> void:
 
 # Screen supplies existing controls once. This component alone owns their mounting/style.
 # No State, screen owner or gameplay callback is retained here.
-func bind_controls(bar: Control, jump: Button, utilities_actions: Array[Button]) -> void:
+func bind_controls(bar: Control, jump: Button, utilities_actions: Array[Button], skill_button: Button = null) -> void:
 	assert(_resource_bar == null, "HUD controls must only be bound once")
 	_resource_bar = bar
 	_jump_button = jump
 	_utility_actions = utilities_actions
+	_skill_button = skill_button
+	if _skill_button != null:
+		_skill_button.visibility_changed.connect(_sync_strategic_controls)
 
 
 func _borrow(control: Control, parent: Node) -> void:
@@ -315,6 +319,9 @@ func _mount_controls() -> void:
 	_jump_button.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
 	for button in _utility_actions:
 		_borrow(button, utilities)
+	if _skill_button != null:
+		_borrow(_skill_button, status_actions)
+		_sync_strategic_controls()
 	refresh()
 
 
@@ -650,7 +657,7 @@ func _sync_strategic_controls() -> void:
 	for node in [pressure_bar,pressure_gap,turret_count]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
-	panels[1].visible = show_actions
+	panels[1].visible = show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible)
 	details_button.visible = show_actions
 	wait_button.visible = show_actions and warzone_mode
 	lattice_button.visible = show_actions and warzone_mode and lattice_mode

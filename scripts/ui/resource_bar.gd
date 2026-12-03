@@ -153,21 +153,21 @@ func starting_resource(state: Resource, key: String, production: String = "") ->
 func exploration(state: Resource) -> void:
 	put(
 		"hull",
-		"%d/%d" % [state.hull, state.ship().hull_capacity],
+		"%d/%d" % [state.hull, state.hull_capacity()],
 		(
 			heading("hull", "Hull")
 			+ (
 				"\n\n[b]%d / %d[/b]\nCarries between battles.\nExcess → temporary plating."
-				% [state.hull, state.ship().hull_capacity]
+				% [state.hull, state.hull_capacity()]
 			)
 		)
 	)
 	entries.hull.get_node("Values/Base").add_theme_color_override(
 		"font_color",
-		Color(0.78, 0.57, 0.28) if state.hull > state.ship().hull_capacity else Color("edf3fa")
+		Color(0.78, 0.57, 0.28) if state.hull > state.hull_capacity() else Color("edf3fa")
 	)
 	set_heartbeat(
-		field_repairs_enabled and state.hull > 0 and state.hull < state.ship().hull_capacity
+		field_repairs_enabled and state.hull > 0 and state.hull < state.hull_capacity()
 	)
 	starting_resource(state, "shields")
 	put(

@@ -53,10 +53,13 @@ const OutpostScreen = preload("res://scripts/ui/outpost_screen.gd")
 const ExpeditionScreen = preload("res://scripts/ui/expedition_screen.gd")
 const ExpeditionText = preload("res://scripts/ui/expedition_text.gd")
 const CardManagement = preload("res://scripts/ui/card_management_screen.gd")
+const SkillGrid = preload("res://scripts/ui/skill_grid_screen.gd")
 const FieldRepairControls = preload("res://scripts/ui/field_repair_controls.gd")
 var outpost_screen: OutpostScreen
 var screen: ExpeditionScreen
 var card_management: CardManagement
+var skill_grid: SkillGrid
+var _arsenal_mode := ""
 var _card_owner: Resource
 var _card_revision: int = -1
 # Presentation aliases for existing expedition callers.
@@ -266,6 +269,12 @@ func _build_ui() -> void:
 	screen.hull_pulse_intensity = hull_pulse_intensity
 	add_child(screen)
 	screen.deck_requested.connect(_show_current_deck)
+	skill_grid = SkillGrid.new()
+	add_child(skill_grid)
+	skill_grid.closed.connect(func():
+		screen.process_mode = Node.PROCESS_MODE_INHERIT
+		screen.skill_button.grab_focus())
+	screen.skill_button.pressed.connect(_show_skill_grid)
 	screen.main_menu_requested.connect(_exit)
 	screen.hull_requested.connect(_show_hull_info)
 	screen.return_requested.connect(func():
@@ -316,6 +325,7 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 	if not preserve_transition:
 		_cancel_presentation()
 	current_deck_viewer.dismiss()
+	skill_grid.dismiss()
 	field_repairs.clear()
 	if is_instance_valid(outpost_screen):
 		outpost_screen.clear()
@@ -329,6 +339,7 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 			screen.map_layer = null
 		star_map = null
 	screen.reset_view(kind, state, use_star_map or state.is_defense() or state.is_warzone(), _icon)
+	_refresh_progression_buttons()
 	if _uses_3d_map() and kind == "outcome" and not is_instance_valid(star_map) and state.navigation_origin != -1:
 		_show_star_map(false)
 	if _uses_3d_map() and is_instance_valid(star_map) and not star_map.visual_data.is_empty():
@@ -420,9 +431,9 @@ func _travel_started() -> void:
 #region System navigation
 
 
-func start_expedition() -> bool:
+func start_expedition(progression_version := State.SkillProgress.GRID) -> bool:
 	var candidate = State.new()
-	candidate.start(selected_ship, rules, 0, developer_test)
+	candidate.start(selected_ship, rules, 0, developer_test, progression_version)
 	if not persistence.save_candidate(candidate):
 		_show_save_error()
 		return false
@@ -455,12 +466,35 @@ func _bind_progress() -> void:
 
 
 func _progress_committed() -> void:
+	_refresh_progression_buttons()
 	if state.is_defense(): _refresh_defense_hud()
 	if state.is_warzone(): screen.set_warzone_status(state)
 	if is_instance_valid(battle) and battle.result_recorded:
 		battle.settings_button.menu.battle_restart_notice = false
 	if persistence_enabled and strategic_overview.activity == null and not _save_progress():
 		_show_save_error()
+
+
+func _refresh_progression_buttons() -> void:
+	var enabled: bool = state != null and state.uses_skill_grid()
+	screen.skill_button.visible = enabled
+	if not enabled:
+		screen.deck_button.text = "Deck"
+		return
+	screen.skill_button.text = "Skills %d%s" % [state.skills.unspent, " ◆" if state.skills.pending_disciplines > 0 else ""]
+	screen.skill_button.tooltip_text = "%d SP · %d discipline unlocks available" % [state.skills.unspent, state.skills.pending_disciplines]
+	screen.deck_button.text = "Deck %d" % state.skills.upgrades if state.skills.upgrades > 0 else "Deck"
+	screen.deck_button.tooltip_text = "Tactical Archive · %d card upgrades available" % state.skills.upgrades
+
+
+func _show_skill_grid() -> void:
+	if not state.can_manage_progression() or homeworld_sequence.active or phase not in [Phase.OVERVIEW, Phase.DESTINATION, Phase.REWARD]:
+		return
+	if card_management.shade.visible or current_deck_viewer.shade.visible:
+		return
+	resource_bar.overlay.dismiss()
+	screen.process_mode = Node.PROCESS_MODE_DISABLED
+	skill_grid.present(state)
 
 
 func _save_progress() -> bool:
@@ -648,6 +682,7 @@ func _map_input_allowed(block_construction: bool = true, during_capture: bool = 
 		and (not is_instance_valid(decoy_confirmation) or not decoy_confirmation.shade.visible)
 		and not current_deck_viewer.shade.visible
 		and not card_management.shade.visible
+		and not skill_grid.shade.visible
 		and not settings_button.menu.shade.visible
 		and not screen.system_details_overlay.shade.visible
 		and not playtest_milestone.shade.visible
@@ -1306,7 +1341,7 @@ func show_outpost() -> void:
 	selected_encounter = state.SERVICE_INDEX
 	_clear("poi")
 	header.configure(state.service.poi,"Trading Outpost")
-	if _uses_3d_map():
+	if _uses_3d_map() and not state.uses_skill_grid():
 		view.add_child(_label(state.service.poi.description, 18))
 	jump_button.hide()
 	outpost_screen = OutpostScreen.new()
@@ -1315,6 +1350,8 @@ func show_outpost() -> void:
 	outpost_screen.configure(state, screen.allows_activation)
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))
 	outpost_screen.purchase_requested.connect(_purchase_outpost_service.bind(outpost_screen))
+	if state.uses_skill_grid():
+		outpost_screen.progression_service_requested.connect(_progression_station_service)
 	if inspecting:
 		for button in outpost_screen.buttons: button.disabled = true
 		if outpost_screen.selector != null: outpost_screen.selector.editable = false
@@ -1322,6 +1359,42 @@ func show_outpost() -> void:
 	if _uses_3d_map():
 		outpost_screen.options.columns = 1
 	ui.set_deferred("size", size)
+
+
+func _progression_station_service(service_id: String, revision: int) -> void:
+	if inspecting or phase != Phase.DESTINATION or not state.can_visit(state.SERVICE_INDEX):
+		return
+	if service_id == "merchant":
+		_show_arsenal("merchant")
+	elif service_id == "random" and not state.arsenal.random_offers.is_empty():
+		_show_arsenal("random")
+	elif state.purchase_progression_service(service_id, revision):
+		Sound.play(&"upgrade_acquired", self)
+		if service_id == "random":
+			_show_arsenal("random")
+		else:
+			show_outpost()
+
+
+func _show_arsenal(mode: String) -> void:
+	var cards: Array[Resource] = []
+	var prices := {}
+	var ids: Array = state.arsenal.inventory if mode == "merchant" else state.arsenal.random_offers
+	for id in ids:
+		cards.append(State.SkillGraph.cards()[id])
+		prices[id] = (-1 if state.owns_card(id) else state.merchant_price(id)) if mode == "merchant" else 0
+	_arsenal_mode = mode
+	_shop_revision = state.service_revision
+	_card_owner = state
+	_card_revision = _presentation_revision
+	screen.process_mode = Node.PROCESS_MODE_DISABLED
+	card_management.present("purchase", cards, 0, null, state.deck_limit(), "", prices, state.salvage)
+	card_management.heading.text = "Visible Card Merchant" if mode == "merchant" else "Random Arsenal"
+	if mode == "random":
+		card_management.context.text = "Offer committed · Choose one card"
+		card_management.confirm_button.text = "Acquire Selected Card"
+	elif cards.is_empty():
+		card_management.context.text = "No eligible merchant cards remain."
 
 
 func _purchase_finished() -> void:
@@ -1401,6 +1474,7 @@ func _present_shop_cards(slot: int, revision: int, source: OutpostScreen) -> voi
 	if offers.is_empty():
 		return
 	_shop_slot = slot
+	_arsenal_mode = ""
 	_shop_revision = revision
 	_card_owner = state
 	_card_revision = _presentation_revision
@@ -1419,7 +1493,7 @@ func _present_shop_cards(slot: int, revision: int, source: OutpostScreen) -> voi
 func _shop_choice_current(revision: int) -> bool:
 	return (card_management.mode == "purchase" and revision == card_management.revision
 		and _presentation_current(_card_revision, _card_owner) and view_kind == "poi"
-		and is_instance_valid(outpost_screen) and _shop_slot >= 0)
+		and is_instance_valid(outpost_screen) and (_shop_slot >= 0 or not _arsenal_mode.is_empty()))
 
 
 func _purchase_outpost_service(
@@ -1561,6 +1635,13 @@ func _management_current(revision: int) -> bool:
 func _management_confirmed(mode: String, card: Resource, revision: int) -> void:
 	if mode == "purchase":
 		if _shop_choice_current(revision):
+			if not _arsenal_mode.is_empty():
+				var id: String = card.identity_key()
+				var accepted: bool = state.purchase_merchant_card(id, _shop_revision) if _arsenal_mode == "merchant" else state.choose_arsenal_card(id, _shop_revision)
+				if accepted:
+					Sound.play(&"upgrade_acquired", self)
+				show_outpost()
+				return
 			var slot := _shop_slot
 			var shop_revision := _shop_revision
 			var offers: Array[Resource] = state.service_card_offers(slot)
@@ -1632,8 +1713,11 @@ func _show_deck_from_offer() -> void:
 
 
 func _show_deck_archive(over_offer: bool) -> void:
-	current_deck_viewer.show_cards(state.player_pool(), state.ship().ship_name + " · Tactical Archive",
-		state.deck_limit(), over_offer)
+	if state.uses_skill_grid():
+		current_deck_viewer.show_expedition(state, over_offer)
+	else:
+		current_deck_viewer.show_cards(state.player_pool(), state.ship().ship_name + " · Tactical Archive",
+			state.deck_limit(), over_offer)
 
 
 func _upgrade(key: String) -> void:
