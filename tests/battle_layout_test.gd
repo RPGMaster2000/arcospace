@@ -136,6 +136,9 @@ func run() -> void:
 		check(not player_panel.drawer.visible and not enemy_panel.drawer.visible, "Drawers start closed")
 		for panel in [player_panel, enemy_panel]:
 			check(panel.drawer.get_global_rect().end.y < hand.position.y, "Drawer clears the card hand")
+		check(not player_panel.drawer.get_rect().intersects(player_group)
+			and not enemy_panel.drawer.get_rect().intersects(board.enemy_hull_label.get_rect().merge(right_shield)),
+			"Drawers leave both defense readouts visible")
 		var poses: Array = []
 		for path in board.card_slots:
 			var card: Control = board.get_node(path)

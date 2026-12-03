@@ -1455,7 +1455,7 @@ func _other_combat_effects() -> Dictionary:
 	var player: Array = []
 	var enemy: Array = []
 	if modifier.kind != 0:
-		var title: String = modifier.NAMES[modifier.kind]
+		var title: String = modifier.NAMES[modifier.kind].capitalize()
 		var status := BattleHUD.modifier_status(modifier, turn_number)
 		var tint: Color = modifier.storm_color(modifier.kind) if modifier.kind in [2, 6, 7] else skin.reward
 		var weather := rows.row(title, status if not status.is_empty() else modifier.description(modifier.kind),

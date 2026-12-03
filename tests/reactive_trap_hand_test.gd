@@ -144,11 +144,14 @@ func run() -> void:
 		await board._finish_turn("enemy")
 		await capture("enemy-armed-" + str(resolution.x))
 		if resolution.x == 686: Prefs.set_ui_motion(0)
+		# Exercise the real moving attack card in the desktop reveal.
+		board.get_node("CardMotion").settings.enabled = resolution.x == 1280
 		board.hand.cards[0] = Shot
 		board.player_energy = Shot.cost
 		board.enemy_shields = 10
 		board.refresh_display()
 		await observe_reaction(board, "player", 0, 3, "enemy-" + str(resolution.x))
+		board.get_node("CardMotion").settings.enabled = false
 		await board._finish_turn("enemy")
 		board.enemy_hand.cards[3] = Cards[0]
 		board.enemy_materials = 15

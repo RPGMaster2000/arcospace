@@ -124,6 +124,9 @@ func run() -> void:
 	board.player_materials = Turret.cost
 	board.enemy_shields = 0
 	board.enemy_hull = 2
+	# The terminal assertion covers the scheduled effect and committed result.
+	# Ship destruction rendering is already exercised by its dedicated renderer suites.
+	board.battle_effects.enabled = false
 	board._resolve_card("player", 3, false, Turret)
 	check(board.winner.is_empty() and board.enemy_hull == 2, "Deployment deals no immediate damage")
 	await board._begin_turn("player")
