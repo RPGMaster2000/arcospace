@@ -77,6 +77,7 @@ static func describe_effects(values: Dictionary) -> String:
 	for key in values:
 		var value = values[key]
 		match key:
+			"hand_tactic": parts.append(preload("res://scripts/combat/hand_tactics.gd").describe(value))
 			"trap": parts.append("Trap · " + preload("res://scripts/combat/traps.gd").describe(value))
 			"persistent": parts.append(Persistent.describe_card(value))
 			"retaliation": parts.append("+1 damage per Hull lost to enemy fire last turn (max %d)" % int(value))

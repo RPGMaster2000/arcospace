@@ -128,6 +128,15 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 		metadata.text += "\n" + " · ".join(tags)
 	if current_card.effects.has("trap"):
 		metadata.text += "\nArming ends your turn and holds this slot until triggered. Disarming costs a turn and gives no refund."
+	var tactic: Dictionary = current_card.effects.get("hand_tactic", {})
+	match tactic.get("kind", ""):
+		"seek": metadata.text += "\nYour played slot refills from the requested group. If unavailable, draw normally."
+		"replace": metadata.text += "\nChoose another slot. Protected traps stay put. No discard refund."
+		"scan": metadata.text += "\nSee the card in the enemy drawer until it leaves the slot or the enemy completes two turns."
+		"jam": metadata.text += "\nThe scanned card takes priority. Otherwise target a random eligible slot. The card can still be discarded."
+		"scramble": metadata.text += "\nThe scanned card takes priority. Otherwise target a random eligible slot. No discard refund."
+	if current_card.effects.has("hand_tactic") and current_card.play_again:
+		metadata.text += "\nOnly one tactical Play Again per turn."
 	if current_card.payable_cost() != current_card.cost:
 		metadata.text += "\nPay %d this action" % current_card.payable_cost()
 	metadata.add_theme_font_size_override("font_size", settings.information_panel_text_size)

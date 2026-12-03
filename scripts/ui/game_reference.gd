@@ -4,11 +4,12 @@ const BuildProfile = preload("res://scripts/build_profile.gd")
 const ProgressionActions = preload("res://scripts/combat/progression_actions.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const ESSENTIALS = ["start", "map", "battle", "resources", "defenses", "victory", "system", "rewards"]
-const ADVANCED = ["cards", "preview", "emp", "failure", "allocation", "overdrive", "effects", "modifiers", "icons"]
+const ADVANCED = ["cards", "hand", "preview", "emp", "failure", "allocation", "overdrive", "effects", "modifiers", "icons"]
 
 
 static func sections(font: Font) -> Dictionary:
 	var chapters := {
+		"hand": ["Tactical commands", "Seek refills the card you played from the requested group when possible. A chosen replacement swaps another card without a discard refund. Scans appear in the enemy drawer and expire when the card moves or after two enemy turns. Jam prevents play for one turn, but leaves discard available. Armed traps are never valid targets."],
 		"start": ["Choose a ship", "Compare starting supplies, production and Hull. Tap the signature card or open Starting Deck to inspect what you can draw."],
 		"map": ["Move and inspect", "Select a destination to plan travel. Travel, waiting and timed actions advance the map. Planning, inspection and card battles pause it."],
 		"battle": ["Combat basics", "[b]Start of turn[/b] · Your production supplies Materials, Energy and Crew.\n[b]Play[/b] · Pay the card’s resource cost. The enemy acts next unless the card says Play Again.\n[b]Discard[/b] · Gain the displayed resource return and end your turn. Hold a card to inspect it.\n[b]Defend[/b] · Shields absorb most damage before Hull.\n[b]Win[/b] · Break the enemy’s Hull, outlast their Systems Failure or use EMP Pulse when available."],

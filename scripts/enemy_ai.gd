@@ -32,7 +32,8 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 		if slot == locked_slot: continue
 		if card != null:
 			held.append(slot)
-			if Modifier.can_play_in_context(card, actor, context):
+			if slot != context.get("locked_slot", -1) and Modifier.can_play_in_context(card, actor, context) \
+				and (not card.effects.has("hand_tactic") or context.get("hand_options", {}).has(slot)):
 				affordable.append(slot)
 	if locked_slot >= 0 and affordable.is_empty() and (held.is_empty() or
 		Traps.value(actor[Traps.KEY], actor, enemy, context.get("kind") == 3 and context.get("active", false)) < 3.0):
@@ -60,7 +61,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 		var wins: bool = simulated.hull > 0 and Rules.wins(simulated, target)
 		if forecasts.has(slot): wins = forecasts[slot].guaranteed_win
 		if wins:
-			return {"slot": slot, "discard": false}
+			return _play_move(slot, context)
 	# Avoid fatal self damage when choosing a non-winning move.
 	var safe: Array[int] = []
 	for slot in affordable:
@@ -80,11 +81,16 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 		return {"slot": _pick(affordable), "discard": true}
 	affordable = safe
 	if Rules.systems_failure_triggered(actor):
-		return FailureTactics.choose(affordable, held, cards, actor, enemy, _tactical_pick, _pick)
+		if context.get("hand_options", {}).is_empty():
+			return FailureTactics.choose(affordable, held, cards, actor, enemy, _tactical_pick, _pick)
+		var move := FailureTactics.choose(affordable, held, cards, actor, enemy,
+			func(options, hand, own, other): return _tactical_pick(options, hand, own, other, context), _pick)
+		if not move.is_empty(): move.selected = context.get("hand_options", {}).get(move.slot, {}).get("selected", -1)
+		return move
 	var production_pressure: bool = not Rules.offline_systems(enemy).is_empty()
 	var persistent_choices: bool = actor.has(Persistent.ACTIVE) or enemy.has(Persistent.ACTIVE)
 	for slot in affordable:
-		persistent_choices = persistent_choices or cards[slot].effects.has("trap") or Persistent.includes(cards[slot].effects, "persistent") or Persistent.includes(cards[slot].effects, "retaliation")
+		persistent_choices = persistent_choices or cards[slot].effects.has("hand_tactic") or cards[slot].effects.has("trap") or Persistent.includes(cards[slot].effects, "persistent") or Persistent.includes(cards[slot].effects, "retaliation")
 		var categories: Array[String] = (
 			preload("res://scripts/cards/card_preferences.gd").categories(cards[slot])
 		)
@@ -101,7 +107,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 			var estimate := Traps.value(choice.effects.trap, actor, enemy, kind == 3 and context.get("active", false))
 			if estimate < 1.0 + 0.30 * Persistent.cost(choice, actor):
 				return {"slot": best, "discard": true}
-		return {"slot": best, "discard": false}
+		return _play_move(best, context)
 	var attacks: Array[int] = []
 	var repairs: Array[int] = []
 	var upgrades: Array[int] = []
@@ -131,6 +137,13 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 #region Scoring and tie breaks
 
 
+func _play_move(slot: int, context: Dictionary) -> Dictionary:
+	var move := {"slot": slot, "discard": false}
+	var selected: int = context.get("hand_options", {}).get(slot, {}).get("selected", -1)
+	if selected >= 0: move.selected = selected
+	return move
+
+
 # Uses only public combat state and conservative effect simulation, never the player's hand.
 func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: Dictionary, context: Dictionary = {}) -> int:
 	var best: int = slots[0]
@@ -156,7 +169,13 @@ func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: D
 				future = next_effects + inflicted
 			if card.effects.has("trap"):
 				future = Traps.value(card.effects.trap, actor, enemy, context.get("kind") == 3 and context.get("active", false)) - 1.0
-			score += (_position_score(card, actor, enemy, next_actor, next_enemy) + future) / targets.size()
+			var hand_value: float = context.get("hand_options", {}).get(slot, {}).get("value", 0.0)
+			if card.effects.get("hand_tactic", {}).get("kind", "") in ["jam", "scramble"] and context.get("kind") == 4:
+				hand_value *= 1.0 - float(context.get("miss_rate", 30)) / 100.0
+			var position: float = _position_score(card, actor, enemy, next_actor, next_enemy)
+			if card.effects.has("hand_tactic") and card.play_again and context.get("tactical_extra_used", false):
+				position -= float(tactical_weights.get("play_again", 1.0))
+			score += (position + future + hand_value) / targets.size()
 		score += rng.randf_range(-tactical_variation, tactical_variation) * maxf(1.0, absf(score))
 		if score > best_score:
 			best_score = score
@@ -205,6 +224,7 @@ func _effect_value(effect: Dictionary, holder: Dictionary, opponent: Dictionary,
 		"production_guard":
 			# Public vulnerability justifies a guard without assuming hidden sabotage.
 			return amount * (1.3 if Rules.offline_systems(holder).size() == 1 else 0.18)
+		"tax": return amount * 0.65
 		"repair_block": return minf(6.0, maxi(0, holder.hull_capacity - holder.hull) * 0.30)
 		"shield_suppression": return amount * (0.60 if holder.shields < 5 else 0.30)
 		"production_jam": return minf(holder[effect.stat], amount) * uses * 0.7

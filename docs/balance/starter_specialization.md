@@ -228,3 +228,71 @@ In the initial countermeasure study, protection limited to production sabotage f
 These are automated matchups, with fixed decks and AI controlling both sides. A heuristic that values protection poorly can lose an action even when the trap later activates. Human testing should focus on whether a face-down threat changes the next play, whether it is worth spending a turn to disarm, and how easily players can inspect and remove an armed card on a phone.
 
 [Unarmed hand](../images/traps/hand.webp) · [Armed slot on ultrawide](../images/traps/armed.webp) · [Reaction on compact landscape](../images/traps/revealed.webp)
+
+## Phase 2B — hand tactics
+
+Every starting pool retains 29 identities, its signature, both Phase 3 traps and the previous family counts. Existing expeditions retain their prior starter and reward pools. The enemy roster retains the merged Phase 3 pools.
+
+| Ship | Card | Cost | Base / I / II | Prior slot |
+|---|---|---|---|---|
+| Endeavour | Adaptive Planning | 4 Crew | Replace a chosen hand card. +2 Materials. Play again (2 / 4 / 6) | Cargo Raid |
+| Endeavour | Tactical Requisition | 4 Energy | Seek a Crew replacement. +3 Energy (3 / 5 / 7) | Plasma Strike |
+| Thunderbolt | Assault Preparation | 5 Materials | Seek an Offense replacement. Next damaging card: +3 damage (3 / 5 / 7) | Shield Disruptor |
+| Thunderbolt | Weapons Requisition | 4 Energy | Seek an Offense replacement. 5 damage (5 / 7 / 9) | Plasma Strike |
+| Titania | Damage Control Orders | 5 Materials | Seek a Repair replacement. +3 Hull (3 / 5 / 7) | Structural Reinforcement |
+| Titania | Defensive Mobilization | 5 Materials | Seek a Defense replacement. +5 Shields (5 / 7 / 9) | Crew Capture |
+| Ganymede | Industrial Requisition | 4 Materials | Seek a Systems replacement. +4 Energy (4 / 6 / 8) | Structural Reinforcement |
+| Ganymede | Logistics Network | 4 Crew | Replace a chosen card with Materials. +3 Materials (3 / 5 / 7) | Cargo Raid |
+| Callisto | Capacitor Routing | 2 Energy | Spend 5 Shields. Seek an Energy replacement. +3 Energy (3 / 5 / 7) | Plasma Strike |
+| Callisto | Shield Frequency Scan | 4 Crew | Reveal one enemy card. +5 Shields (5 / 7 / 9) | Cargo Raid |
+| Orion | Signal Intercept | 4 Energy | Reveal one enemy card. +2 Crew. Play again (2 / 4 / 6) | Plasma Strike |
+| Orion | Communications Jam | 4 Crew | Jam one enemy card. +3 Shields (3 / 5 / 7) | Energy Siphon |
+| Orion | Supply Embargo | 4 Materials | Enemy’s next play costs +2 (next turn) (2 / 3 / 4) | Shield Plating |
+| Orion | Electronic Infiltration | 4 Crew | Replace one enemy card. +3 Energy (3 / 5 / 7) | Desperate Conversion |
+
+**Endeavour.** Generalist replacements improve access to affordable choices and keep the ship’s signature plus its direct defense and attack staples.
+
+**Thunderbolt.** Weapons Requisition retains immediate damage. Assault Preparation trades simple Shield removal for a planned follow-up.
+
+**Titania.** Direct Hull repair and new defensive draws retain the defensive role while keeping the existing reactive traps.
+
+**Ganymede.** The new commands provide access to Systems and Materials while leaving permanent production upgrades in the deck.
+
+**Callisto.** Capacitor Routing spends Shields for an Energy option. Shield Frequency Scan gives new value to a defensive turn.
+
+**Orion.** Preserves Torpedo Salvo, Phase Lance and the signature. Four commands trade generic effects for information and controlled interference.
+
+[Card selection at 1280 × 720](../images/hand-tactics/desktop-selection.webp) · [Scanned and jammed card at 686 × 384](../images/hand-tactics/compact-intel.webp)
+
+### Paired combat study
+
+Run `godot --headless --path . --script res://tests/hand_tactics_audit.gd -- /tmp/tactical-study.jsonl 10`. This study replays all six ships against the Marauder, Hollow Choir and Sentinel Dreadnought in clear space, Solar Flare and Nebula. Each deck configuration runs 540 battles with the same seeds, policies and enemy decks. The baseline reproduces all 540 Phase 3 outcomes and durations.
+
+| Outcome | Phase 3 | Phase 2B |
+|---|---:|---:|
+| Hull victory | 110 | 91 |
+| Systems victory | 18 | 14 |
+| EMP escape | 262 | 287 |
+| Hull defeat | 149 | 148 |
+| Systems defeat | 1 | 0 |
+| Draw | 0 | 0 |
+| Mean rounds | 14.43 | 14.87 |
+| Maximum rounds | 37 | 37 |
+
+| Ship | Phase 3 wins including EMP / 90 | Phase 2B wins including EMP / 90 |
+|---|---:|---:|
+| Endeavour | 72 | 69 |
+| Thunderbolt | 62 | 64 |
+| Titania | 82 | 86 |
+| Ganymede | 54 | 52 |
+| Callisto | 56 | 63 |
+| Orion | 64 | 58 |
+| Total | 390 / 540 (72.2%) | 392 / 540 (72.6%) |
+
+The new cards cost 3,083 effective resource points across the sample. All 359 seeks found the requested group. Of 124 chosen replacements, 103 produced a card that met immediate payment and combat requirements. The AI played Tactical Requisition most often (102 plays) and Weapons Requisition least often (5). The longest player action chain rose from four to five actions. Trap activations fell from 478/804 (59.5%) to 452/785 (57.6%) while mean slot occupancy increased from 3.73 to 4.19 rounds.
+
+The first version required a scan for both hostile hand effects. It yielded one jam and one forced enemy replacement across 540 battles. Giving those commands a random eligible target when no scan is present raised them to 36 jams and 24 forced replacements. Three of the 60 used a live scan. The AI took 156 scans, and taxes consumed on payment represented 36 points of surcharge. No simulated victim chose to discard its jammed card. Automated value for advance knowledge remains limited to the explicit follow-up commands, so the small overlap between scans and targeted disruption deserves manual playtesting.
+
+No card selects a whole hand or exposes an armed trap. The design uses one announced scan, at most one jam on a victim, and one qualifying taxed play. It leaves out free-action searches that could repeat indefinitely and targeted removal without a scan.
+
+Combined automated success is roughly level, with more EMP escapes and fewer conventional wins. Callisto improved. Ganymede and Orion still warrant human playtesting, including whether Orion can use the revealed threat to choose between attack, defense and disruption. Test Weapons Requisition against Shields and check the opportunity cost of a long-held discard trap or Counterintelligence. The study uses unupgraded starters and AI on both sides. Desktop and compact landscape rendering and input were exercised. Physical Android testing remains outstanding.

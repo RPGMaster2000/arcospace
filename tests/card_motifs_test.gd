@@ -33,7 +33,7 @@ func run() -> void:
 		if row.size() == 4:
 			rows[int(row[0])] = row
 	check(
-		Cards.CARDS.size() == 158 and rows.size() == 80 and Motifs.ASSIGNMENTS.size() == 139,
+		Cards.CARDS.size() == 172 and rows.size() == 80 and Motifs.ASSIGNMENTS.size() == 139,
 		"Original 80 assignments, 27 synergy motifs, 31 starter motifs and one private enemy entry"
 	)
 	var view = Scene.instantiate()

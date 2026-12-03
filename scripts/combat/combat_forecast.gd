@@ -72,6 +72,10 @@ static func predict(card: Resource, actor: Dictionary, target: Dictionary, conte
 		all_dead = all_dead and dead
 	result.guaranteed_win = result.complete and all_win
 	result.guaranteed_self_destruction = result.complete and all_dead
+	if card.effects.has("hand_tactic"):
+		result.limitations.append("Hand effects depend on eligible cards or information revealed in battle.")
+		result.uncertain = true
+		result.guaranteed_win = false
 	if target.get("unknown_trap", false):
 		result.limitations.append("An unknown enemy trap may change this outcome.")
 		result.uncertain = true

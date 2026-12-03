@@ -2,6 +2,7 @@ extends RefCounted
 # Authoring and checkpoint schema checks. Does not resolve effects or sample RNG.
 # Consumer decisions and exact execution order: docs/card_effect_contract.md.
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
+const Tactics = preload("res://scripts/combat/hand_tactics.gd")
 const Data = preload("res://scripts/cards/card_data.gd")
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
 const RESOURCES = Ship.RESOURCES
@@ -14,6 +15,7 @@ const CATEGORIES = ["offense", "defense", "systems"]
 # Value forms, not runtime dispatch. Every key needs a reviewed consumer decision and parity case.
 const FORMS = {
 	"trap": "trap",
+	"hand_tactic": "hand_tactic",
 	"persistent": "persistent", "retaliation": "retaliation",
 	"shield_sacrifice": "number",
 	"hull_sacrifice": "number",
@@ -33,6 +35,7 @@ const FORMS = {
 # Review ledger: execution, descriptions, targets, modifiers, AI, upgrade inspection.
 # Not a second registry: no cards or handlers are registered here. Details are in the coverage table.
 const COVERAGE = {
+	"hand_tactic": "post-exchange/special/uncertain/bounded/expected-value/numeric-companion",
 	"trap": "occupied-slot/trigger/public/fixed/expected-value/magnitude",
 	"persistent": "turn-and-action/special/forecast/fixed/simulation/special",
 	"retaliation": "previous-turn/special/forecast/fixed/simulation/special",
@@ -127,6 +130,14 @@ static func effects(value: Variant, path: String = "effects", ancestors: Array =
 						fields(item, ["kind", "amount"], ["kind", "amount"], at, errors)
 						member(item.get("kind"), preload("res://scripts/combat/traps.gd").COPY.keys(), at + ".kind", errors)
 						bounded_int(item.get("amount"), 1, 60, at + ".amount", errors)
+					"hand_tactic":
+						if not ancestors.is_empty(): issue(errors, at, "top-level hand command", item)
+						fields(item, ["kind", "filter"], ["kind"], at, errors)
+						member(item.get("kind"), Tactics.KINDS, at + ".kind", errors)
+						var filters := Tactics.FILTERS.slice(1) if item.get("kind") == "seek" else Tactics.FILTERS
+						member(item.get("filter", ""), filters, at + ".filter", errors)
+						if item.has("filter") and item.get("kind") not in ["seek", "replace"]:
+							issue(errors, at, "filter belongs to a draw command", item)
 					"persistent": persistent_spec(item, at, errors)
 					"resources", "production":
 						fields(item, RESOURCES if form == "resources" else PRODUCTION, [], at, errors)
@@ -188,7 +199,7 @@ static func persistent_spec(spec: Dictionary, path: String, errors: Array[String
 		allowed.append("turns")
 		bounded_int(spec.get("turns", 1), 0, Persistent.MAX_FUTURE_TURNS, path + ".turns", errors)
 	fields(spec, allowed, required, path, errors)
-	var cap: int = 60 if kind == "penetration" else (1 if kind == "repair_block" else Persistent.MAX_MAGNITUDE)
+	var cap: int = 60 if kind == "penetration" else (1 if kind == "repair_block" else (5 if kind == "tax" else Persistent.MAX_MAGNITUDE))
 	bounded_int(spec.get("amount"), 1, cap, path + ".amount", errors)
 
 static func card(definition: Resource) -> Array[String]:

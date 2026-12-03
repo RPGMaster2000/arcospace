@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Damage Control Orders"
+family = "materials"
+cost = 5
+allocation_category = "defense"
+mechanical_tags = PackedStringArray("tactics")
+description = "Seek a Repair replacement; +3 Hull"
+effects = {"hand_tactic":{"kind":"seek","filter":"repair"},"hull":3}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"repair"},"hull":5},{"hand_tactic":{"kind":"seek","filter":"repair"},"hull":7}])

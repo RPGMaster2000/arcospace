@@ -42,6 +42,9 @@ static func capture(board: Node) -> Dictionary:
 			"rng": str(hand.rng.state), "last": hand.last_replaced_identity,
 			"allocation": hand.allocation_mode,
 		}
+		if hand.reveal_turns > 0 or hand.locked_slot >= 0 or hand.tactical_extra_used:
+			result.hands[side].tactics = {"revealed": hand.revealed_slot,
+				"turns": hand.reveal_turns, "locked": hand.locked_slot, "extra_used": hand.tactical_extra_used}
 	return result
 
 
@@ -72,6 +75,14 @@ static func restore(board: Node, data: Dictionary) -> void:
 				if base.identity_key() == trap.card:
 					hand.cards[int(trap.slot)] = base.with_upgrade(int(trap.level))
 					break
+		hand.reset_tactics()
+		var tactics: Dictionary = saved.get("tactics", {})
+		hand.reveal_turns = int(tactics.get("turns", 0))
+		hand.revealed_slot = int(tactics.get("revealed", -1))
+		hand.locked_slot = int(tactics.get("locked", -1))
+		hand.tactical_extra_used = tactics.get("extra_used", false)
+		if hand.revealed_slot >= 0 and not hand.targetable(hand.revealed_slot): hand.forget_slot(hand.revealed_slot)
+		if hand.locked_slot >= 0 and not hand.targetable(hand.locked_slot): hand.forget_slot(hand.locked_slot)
 		hand.current_round = board.turn_number
 		hand.last_replaced_identity = saved.last
 		hand.rng.state = int(saved.rng)
@@ -127,7 +138,7 @@ static func _valid_effects(ship: Dictionary, identities: Dictionary) -> bool:
 		var system_slot: bool = kind in ["production_boost", "production_jam"]
 		var expected: String = kind + (":" + str(effect.get("stat", "")) if system_slot else "")
 		if id != expected: return false
-		var hostile: bool = kind in ["repair_block", "shield_suppression", "production_jam"]
+		var hostile: bool = kind in Persistent.HOSTILE
 		if effect.source_is_holder == hostile: return false
 		var spec := {"kind":kind,"amount":int(effect.amount)}
 		for field in ["stat", "family", "category"]:
@@ -180,6 +191,7 @@ static func valid(data: Variant) -> bool:
 			if not _number(slot, 0, 5): return false
 		if data.ships[side].has("armed_trap"):
 			if not _valid_trap(data.ships[side].armed_trap, hand, int(data.counters.turn_number)): return false
+		if not _valid_tactics(hand, data.ships[side].get("armed_trap", {}).get("slot", -1)): return false
 		for id in hand.cards:
 			if not id is String or (id != "" and not identities.has(id)): return false
 	return true
@@ -195,3 +207,17 @@ static func _valid_trap(value: Variant, hand: Dictionary, round_number: int) -> 
 		var card: Resource = base.with_upgrade(int(value.level))
 		return value.get("kind") == card.effects.trap.kind and value.amount == card.effects.trap.amount and value.get("name") == card.card_name
 	return false
+
+
+static func _valid_tactics(hand: Dictionary, armed_slot: int) -> bool:
+	var value: Variant = hand.get("tactics", {})
+	if not value is Dictionary: return false
+	if value.is_empty(): return true
+	if value.size() != 4 or not value.get("extra_used") is bool: return false
+	if not _number(value.get("turns"), 0, 2): return false
+	for field in ["locked", "revealed"]:
+		if not _number(value.get(field), -1, 5): return false
+		var slot: int = value[field]
+		if slot >= 0 and (slot == armed_slot or slot in hand.pending or hand.cards[slot] == ""): return false
+	if (value.turns == 0) != (value.revealed == -1): return false
+	return true

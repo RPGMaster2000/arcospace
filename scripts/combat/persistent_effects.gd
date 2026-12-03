@@ -6,7 +6,8 @@ const ACTIVE = "active_effects"
 const HISTORY = "combat_history"
 const RESOURCES = ["materials", "energy", "crew"]
 const PRODUCTION = ["synthesizer", "reactor", "quarters"]
-const KINDS = ["attack_bonus", "penetration", "shield_bonus", "discount", "hull_guard",
+const HOSTILE = ["repair_block", "shield_suppression", "production_jam", "tax"]
+const KINDS = ["tax", "attack_bonus", "penetration", "shield_bonus", "discount", "hull_guard",
 	"production_guard", "repair_block", "shield_suppression", "production_boost", "production_jam",
 	"scheduled_damage", "scheduled_gain", "scheduled_shields"]
 const NEXT_ACTION = ["attack_bonus", "penetration", "shield_bonus", "discount"]
@@ -19,7 +20,7 @@ const MAX_MAGNITUDE := 12
 
 static func apply(spec: Dictionary, source: String, label: String, actor: Dictionary, target: Dictionary) -> String:
 	var kind: String = spec.kind
-	var hostile := kind in ["repair_block", "shield_suppression", "production_jam"]
+	var hostile := kind in HOSTILE
 	var holder: Dictionary = target if hostile else actor
 	var effect_id: String = kind
 	if kind in ["production_boost", "production_jam"]:
@@ -77,9 +78,16 @@ static func eligible_discount(card: Resource, effect: Dictionary) -> bool:
 
 static func cost(card: Resource, actor: Dictionary) -> int:
 	var discount := get_effect(actor, "discount")
+	var taxed: int = card.cost + int(get_effect(actor, "tax").get("amount", 0))
 	# Preserve a positive minimum on Play Again to protect resource conversion chains.
 	var minimum := int(card.play_again and card.cost > 0)
-	return maxi(minimum, card.cost - int(discount.amount)) if eligible_discount(card, discount) else card.cost
+	return maxi(minimum, taxed - int(discount.amount)) if eligible_discount(card, discount) else taxed
+
+
+static func consume_price(card: Resource, actor: Dictionary) -> void:
+	var taxed: int = card.cost + int(get_effect(actor, "tax").get("amount", 0))
+	if cost(card, actor) < taxed: spend(actor, "discount")
+	spend(actor, "tax")
 
 
 static func turn_end(actor: Dictionary, target: Dictionary) -> Array[Dictionary]:
@@ -143,6 +151,7 @@ static func describe(spec: Dictionary) -> String:
 		"attack_bonus": return "%s damaging %s: +%d damage" % [next, "cards" if uses > 1 else "card", amount]
 		"penetration": return "%s eligible damaging %s: +%d%% Shield penetration" % [next, "cards" if uses > 1 else "card", amount]
 		"shield_bonus": return "%s Shield %s: +%d Shields each" % [next, "restorations" if uses > 1 else "restoration", amount] if uses > 1 else "Next Shield restoration: +%d Shields" % amount
+		"tax": return "Enemy’s next play costs +%d (next turn)" % amount
 		"discount":
 			var qualifier := str(spec.get("family", spec.get("category", ""))).capitalize()
 			if not qualifier.is_empty(): qualifier += " "
@@ -182,6 +191,8 @@ static func readout(ship: Dictionary, side: String, current_actor: String) -> Pa
 			"Through your next turn" if player else "Through the enemy’s next turn")
 		if effect.kind == "repair_block":
 			details = "First Hull repair blocked · " + expiry
+		elif effect.kind == "tax":
+			details = "Next played card costs +%d · %s" % [effect.amount, expiry]
 		elif effect.kind == "shield_suppression":
 			details = "First Shield restoration reduced by up to %d · %s" % [effect.amount, expiry]
 		elif effect.kind in NEXT_ACTION:

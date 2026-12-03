@@ -3,6 +3,7 @@ extends Node
 # RESPONSIBILITY: Schedule one encounter modifier and resolve its card adjustments.
 # DOES NOT: Advance turns, change hands, or present animations.
 # EXTEND: Record scaling/classification decisions in card_effect_contract.gd; preserve timing/RNG.
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Effects = preload("res://scripts/cards/card_effects.gd")
 const NAMES = ["None", "Asteroid belt", "Ion storm", "Solar flare", "Nebula", "Temporal Rift", "Metal storm", "Psionic storm"]
 # One storm implementation; IDs 0..5 and the historical ion_factor field stay compatible.
@@ -163,7 +164,7 @@ func meter_value(round_number: int) -> float:
 
 static func is_combat(effects: Dictionary) -> bool:
 	if effects.has("retaliation"): return true
-	if effects.get("persistent", {}).get("kind", "") in ["repair_block", "shield_suppression", "production_jam"]:
+	if effects.get("persistent", {}).get("kind", "") in Persistent.HOSTILE or effects.get("hand_tactic", {}).get("kind", "") in ["jam", "scramble"]:
 		return true
 	for key in [
 		"damage",
@@ -191,7 +192,7 @@ static func is_combat(effects: Dictionary) -> bool:
 static func _scaled(effects: Dictionary, factor: float) -> Dictionary:
 	var result: Dictionary = effects.duplicate(true)
 	for key in result:
-		if key in ["persistent", "retaliation", "trap"]: continue
+		if key in ["persistent", "retaliation", "trap", "hand_tactic"]: continue
 		if key == "sabotage" and result[key] is bool:
 			# Legacy true means -1 to each enemy production; ion scales this amount too.
 			result[key] = int(floor((1.0 if result[key] else 0.0) * factor))
@@ -248,7 +249,8 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 func play(card: Resource, actor: Dictionary, target: Dictionary, roll: float = -1.0, attack_advantage: String = "") -> String:
 	if not Effects.can_pay(card, actor) or (shields_disabled() and card.effects.has("shield_sacrifice")):
 		return ""
-	var chance: float = rng.randf() if roll < 0.0 else roll
+	var new_command: bool = card.effects.has("hand_tactic") or card.effects.get("persistent", {}).get("kind", "") == "tax"
+	var chance: float = rng.randf() if roll < 0.0 and (not new_command or kind == 4 and is_combat(card.effects)) else roll
 	var missed: bool = kind == 4 and is_combat(card.effects) and chance < miss_rate / 100.0
 	var notice: String = ""
 	if missed:

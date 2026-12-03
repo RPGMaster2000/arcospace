@@ -44,7 +44,7 @@ static func play(
 		return false
 	var paid := Persistent.cost(card, actor)
 	actor[card.family] -= paid
-	if paid < card.cost: Persistent.spend(actor, "discount")
+	Persistent.consume_price(card, actor)
 	Persistent.record_action(actor, false)
 	var action := {"card": card, "landed": card_landed, "shields_offline": shields_offline, "grants": []}
 	actor.shields -= int(card.effects.get("shield_sacrifice", 0))
@@ -68,6 +68,8 @@ static func play(
 			_opposing_hit(actor, reaction, 0.0, backlash_report)
 			damage_report.trap_value = int(backlash_report.get("direct_damage", 0))
 			damage_report.actor += backlash_report.target
+	if card.effects.has("hand_tactic"):
+		damage_report.hand_tactic = card.effects.hand_tactic
 	if not action.grants.is_empty():
 		damage_report.persistent_events = []
 		for spec in action.grants:

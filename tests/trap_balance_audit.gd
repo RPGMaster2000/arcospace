@@ -10,6 +10,10 @@ func run() -> void:
 	for i in Ships.PLAYERS.size():
 		for enabled in [false, true]:
 			var player: Resource = Ships.PLAYERS[i].duplicate()
+			var previous: Array[Resource] = []
+			previous.assign(player.starting_cards.map(
+				func(card): return Cards.TACTICAL_STARTER_LEGACY.get(card.identity_key(), card)))
+			player.starting_cards = previous
 			if not enabled:
 				var historical: Array[Resource] = []
 				historical.assign(player.starting_cards.map(

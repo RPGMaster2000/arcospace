@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Signal Intercept"
+family = "energy"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("intelligence")
+description = "Reveal one enemy card; +2 Crew; Play again"
+effects = {"hand_tactic":{"kind":"scan"},"crew":2}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"scan"},"crew":4},{"hand_tactic":{"kind":"scan"},"crew":6}])
+play_again = true

@@ -11,6 +11,13 @@ const CardLibrary = preload("res://scripts/cards/card_library.gd")
 var signature_card: Resource
 ## Optional query into the owning ship state. The hand never stores a second trap record.
 var occupied_trap_slot: Callable
+# Information belongs to the hand being observed. Only its opponent sees the scan.
+var revealed_slot := -1
+var reveal_turns := 0
+var locked_slot := -1
+var tactical_extra_used := false
+var next_draw_filter := ""
+var last_seek_matched := false
 ## Player-only soft preference: other identities remain eligible, including small pools.
 var anti_repeat_enabled: bool = false
 var last_replaced_identity: String = ""
@@ -57,6 +64,7 @@ func select_allocation(mode: String) -> bool:
 
 func deal(size: int) -> void:
 	if occupied_trap_slot.is_valid() and int(occupied_trap_slot.call()) >= 0: return
+	reset_tactics()
 	last_replaced_identity = ""
 	cards.clear()
 	for slot in range(size):
@@ -69,6 +77,7 @@ func deal(size: int) -> void:
 
 func deal_player_opening() -> void:
 	if occupied_trap_slot.is_valid() and int(occupied_trap_slot.call()) >= 0: return
+	reset_tactics()
 	last_replaced_identity = ""
 	# Opening only: two costs from each family, without changing replacement draws.
 	# Fixed Inspector/test cards keep their slots when they satisfy quota and eligibility.
@@ -106,7 +115,7 @@ func deal_player_opening() -> void:
 
 # Filter eligibility first, roll rarity, then weight identities within that rarity; cost is not a draw filter.
 # EXTEND: New draw weights must preserve _eligible, tier fallback and player/enemy separation.
-func draw_card(excluded_slot: int = -1, required_family: String = "") -> Resource:
+func _buckets(excluded_slot: int, required_family: String, filter: String, different := false) -> Dictionary:
 	var pool: Array = card_pool if not card_pool.is_empty() else CardLibrary.BASE_CARDS
 	var buckets: Dictionary = {1: [], 2: [], 3: []}
 	for card in pool:
@@ -114,10 +123,35 @@ func draw_card(excluded_slot: int = -1, required_family: String = "") -> Resourc
 		if (
 			card != null
 			and (required_family.is_empty() or card.family == required_family)
+			and (not different or card.identity_key() != cards[excluded_slot].identity_key())
+			and _matches_filter(card, filter)
 			and _eligible(card, excluded_slot)
 			and (not card_pool.is_empty() or card.signature_ship < 0)
 		):
 			buckets[card.tier].append(card)
+	return buckets
+
+
+static func _matches_filter(card: Resource, filter: String) -> bool:
+	match filter:
+		"repair": return card.effects.get("hull", 0) > 0
+		"offense", "defense", "systems": return card.allocation_category == filter
+		"materials", "energy", "crew": return card.family == filter
+	return true
+
+
+func can_draw_filtered(slot: int, filter: String, different := false) -> bool:
+	var buckets := _buckets(slot, "", filter, different)
+	return not buckets[1].is_empty() or (tier_two_chance * drop_multiplier > 0.0 and not buckets[2].is_empty()) or (tier_three_chance > 0.0 and not buckets[3].is_empty())
+
+
+func draw_card(excluded_slot: int = -1, required_family: String = "", filter: String = "", different := false, fallback := false) -> Resource:
+	var constrained := different or not filter.is_empty()
+	var buckets := _buckets(excluded_slot, required_family, filter, different)
+	if constrained and not fallback and buckets[1].is_empty() \
+		and (tier_two_chance * drop_multiplier <= 0.0 or buckets[2].is_empty()) \
+		and (tier_three_chance <= 0.0 or buckets[3].is_empty()):
+		return null
 	var roll: float = rng.randf()
 	var tier: int = 1
 	var tier_two_rate := clampf(tier_two_chance * drop_multiplier, 0, 1.0)
@@ -127,6 +161,11 @@ func draw_card(excluded_slot: int = -1, required_family: String = "") -> Resourc
 		tier = 3
 	# A locked, empty or occupied higher tier falls back to Tier 1.
 	var eligible: Array = buckets[tier] if not buckets[tier].is_empty() else buckets[1]
+	if constrained and eligible.is_empty():
+		# Reuse the rarity roll. A search cannot upgrade a failed roll.
+		if not fallback: return null
+		buckets = _buckets(excluded_slot, required_family, "")
+		eligible = buckets[tier] if not buckets[tier].is_empty() else buckets[1]
 	if eligible.is_empty():
 		# Incomplete custom pools must not block a valid draw; bundled player pools meet 2/2/2.
 		if not required_family.is_empty():
@@ -191,7 +230,9 @@ func apply_upgrades(upgrades: Dictionary, protected_slot := -1) -> void:
 		card_pool[slot] = upgrades.get(card_pool[slot].identity_key(), card_pool[slot])
 	for slot in range(cards.size()):
 		if slot != protected_slot and cards[slot] != null:
-			cards[slot] = upgrades.get(cards[slot].identity_key(), cards[slot])
+			var upgraded: Resource = upgrades.get(cards[slot].identity_key(), cards[slot])
+			if upgraded != cards[slot]: forget_slot(slot)
+			cards[slot] = upgraded
 
 
 func replace_card(slot: int) -> void:
@@ -200,6 +241,52 @@ func replace_card(slot: int) -> void:
 		return
 	# Exclude the used card when counting copies for its replacement.
 	last_replaced_identity = cards[slot].identity_key() if cards[slot] != null else ""
-	cards[slot] = draw_card(slot)
+	forget_slot(slot)
+	var filter := next_draw_filter
+	next_draw_filter = ""
+	cards[slot] = draw_card(slot, "", filter, false, true)
+	last_seek_matched = not filter.is_empty() and cards[slot] != null and _matches_filter(cards[slot], filter)
+
+
+func force_replace(slot: int, filter: String) -> bool:
+	if not targetable(slot): return false
+	var drawn := draw_card(slot, "", filter, true)
+	if drawn == null: return false
+	last_replaced_identity = cards[slot].identity_key()
+	forget_slot(slot)
+	cards[slot] = drawn
+	return true
+
+
+func targetable(slot: int) -> bool:
+	return (slot >= 0 and slot < cards.size() and cards[slot] != null
+		and (not occupied_trap_slot.is_valid() or slot != int(occupied_trap_slot.call())))
+
+
+func revealed_card() -> Resource:
+	return cards[revealed_slot] if reveal_turns > 0 and targetable(revealed_slot) else null
+
+
+func forget_slot(slot: int) -> void:
+	if revealed_slot == slot:
+		revealed_slot = -1
+		reveal_turns = 0
+	if locked_slot == slot: locked_slot = -1
+
+
+func end_tactical_turn() -> void:
+	if reveal_turns > 0:
+		reveal_turns -= 1
+		if reveal_turns == 0: revealed_slot = -1
+	locked_slot = -1
+	tactical_extra_used = false
+
+
+func reset_tactics() -> void:
+	revealed_slot = -1
+	reveal_turns = 0
+	locked_slot = -1
+	tactical_extra_used = false
+	next_draw_filter = ""
 
 #endregion

@@ -133,6 +133,7 @@ static func encode(state: Resource) -> Dictionary:
 		data.revised_starting_decks = true
 	if deck.specialized_starting_decks: data.specialized_starting_decks = true
 	if deck.trap_starting_decks: data.trap_starting_decks = true
+	if deck.tactical_starting_decks: data.tactical_starting_decks = true
 	if deck.persistent_starting_decks: data.persistent_starting_decks = true
 	if state.is_defense() and state.defense_poi_version > 0: data.defense_poi_version = state.defense_poi_version
 	if deck.batch.active: data.card_batch = deck.batch
@@ -230,6 +231,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if not data.get("revised_starting_decks", false) is bool: return null
 	if not data.get("specialized_starting_decks", false) is bool: return null
 	if not data.get("trap_starting_decks", false) is bool: return null
+	if not data.get("tactical_starting_decks", false) is bool: return null
 	if not data.get("persistent_starting_decks", false) is bool: return null
 	if not data.get("seed") is String or not data.seed.is_valid_int(): return null
 	for key in ["system_name", "last_outcome", "pending_choice", "pending_card"]:

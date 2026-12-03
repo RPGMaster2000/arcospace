@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Tactical Requisition"
+family = "energy"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("tactics")
+description = "Seek a Crew replacement; +3 Energy"
+effects = {"hand_tactic":{"kind":"seek","filter":"crew"},"energy":3}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"crew"},"energy":5},{"hand_tactic":{"kind":"seek","filter":"crew"},"energy":7}])

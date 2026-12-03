@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Assault Preparation"
+family = "materials"
+cost = 5
+allocation_category = "offense"
+mechanical_tags = PackedStringArray("tactics")
+description = "Seek an Offense replacement; Next damaging card: +3 damage"
+effects = {"hand_tactic":{"kind":"seek","filter":"offense"},"persistent":{"kind":"attack_bonus","amount":3,"turns":1}}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"offense"},"persistent":{"kind":"attack_bonus","amount":5,"turns":1}},{"hand_tactic":{"kind":"seek","filter":"offense"},"persistent":{"kind":"attack_bonus","amount":7,"turns":1}}])

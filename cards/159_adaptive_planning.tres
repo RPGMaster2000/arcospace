@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Adaptive Planning"
+family = "crew"
+cost = 4
+allocation_category = "systems"
+mechanical_tags = PackedStringArray("tactics")
+description = "Replace a chosen hand card; +2 Materials; Play again"
+effects = {"hand_tactic":{"kind":"replace"},"materials":2}
+upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"replace"},"materials":4},{"hand_tactic":{"kind":"replace"},"materials":6}])
+play_again = true

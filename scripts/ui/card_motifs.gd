@@ -1,5 +1,6 @@
 @tool
 extends RefCounted
+const Cards = preload("res://scripts/cards/card_library.gd")
 ## Exact supplied assignments from docs/card_icon_mapping.csv; stable identities, no name lookup.
 ## PNG Resources (including missing entries) are cached once, never per frame.
 const ASSIGNMENTS = {
@@ -166,6 +167,9 @@ static func texture_for(card: Resource) -> Texture2D:
 		return null
 	var base: Resource = card.get_meta("inspection_base", card)
 	var key: String = "risk" if card.effects.has("trap") else ASSIGNMENTS.get(base.identity_key(), "")
+	if Cards.TACTICAL_CARDS.has(base):
+		key = ASSIGNMENTS.get(Cards.TACTICAL_STARTER_LEGACY[base.identity_key()].identity_key(), "")
+
 	if key.is_empty():
 		return null
 	if not initialized:

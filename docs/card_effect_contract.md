@@ -419,3 +419,23 @@ Only qualifying opposing card effects and ordinary discards dispatch these hooks
 Forecasts and AI evaluate a public snapshot of the opponent. Its only trap field is an unknown-trap flag. Forecast values describe the card alone and lose their guarantees when that flag is present. A reaction's face, name and upgrade first become public upon activation.
 
 An ordinary expedition continues to restart an unfinished battle from its entry checkpoint. The existing prototype settled-turn checkpoint validates the occupied hand identity, level, slot and exact authored effect before restoring it. Battle results, retreat and scene replacement release the battle-local record. Deck ownership and earned upgrades persist independently.
+
+## Tactical commands
+
+`hand_tactic` is a top-level command. The battle adapter supplies the acting hand and the opposing hand to CombatExecution. The same action boundary serves live battles and the paired study. The hand owns the revealed slot, a temporary jam, the next refill filter and the once-per-turn tactical Play Again marker.
+
+| Boundary | Resolution |
+|---|---|
+| Before commitment | A chosen replacement requires an eligible different slot. Cancel, stale selection and illegal play have no payment or RNG cost. The acting slot, empty slots and armed traps are ineligible. A jammed slot can be discarded or replaced. |
+| Pay | Apply one tax surcharge to printed cost, then subtract a qualifying discount. Cost bottoms out at zero, or one for a Play Again card with a positive printed cost. A successful play or arming consumes the tax and any discount that reduced the amount paid. An ordinary discard or disarm consumes neither. |
+| Exchange | Resolve immediate effects and trap reactions normally. A lethal exchange ends before hand effects. After a surviving exchange, additional replacements, scans and disruption resolve before playing again or yielding the turn. |
+| Seek and replacement | Seek filters the acting slot’s normal refill by family, allocation category or direct Hull repair. It uses the normal rarity roll and falls back to the full pool on the same roll. Forced replacements exclude the outgoing identity. They leave the original card in place if the rolled tier and Tier I fallback have no eligible card. Both preserve all ordinary eligibility and draw weighting. Forced replacement skips discard refunds, discard history and discard traps. |
+| Scan | Reveal one non-armed enemy slot in the enemy drawer. The next scan prefers another eligible slot. The revealed detail is private to the observer and expires when the card leaves, changes upgrade, arms as a trap or its owner finishes two turns. |
+| Interference | A jam or forced enemy replacement prioritizes the current scan. Without a scan, one eligible slot is chosen randomly. Blind disruption reveals no enemy card. Jam expires after the victim finishes one turn and cannot lock a second slot while active. Tax expires at the same boundary if unused. |
+| Play Again | No extra income or timer decrement. Only one hand command can grant Play Again per actor turn. Existing Play Again cards retain their own rules. |
+
+Ion Storms can scale a card’s ordinary numerical effects. They leave search filters, scan duration, tax magnitude and jam duration fixed. Nebula misses cancel hostile jam, forced replacement and tax cards under the existing hostile-effect rules. Search and scan survive Nebula interference on cards with no hostile component. Solar Flares prevent Shield-paid searches. Temporal Rifts affect seek and forced replacement through the normal Tier II draw multiplier.
+
+Forecasts resolve detached ship snapshots and flag unknown hand outcomes. AI scoring uses its own hand and a single scanned enemy card when available. It cannot inspect unrevealed enemy choices or future random draws. Ordinary expedition saves keep the battle entry checkpoint. Settled-turn checkpoints validate that saved scans and jams refer to nonempty, non-armed slots and restore them against the committed hand. Legacy checkpoints can omit the hand records.
+
+Only new expeditions use the Phase 2B starter and reward pools. Existing expeditions preserve the exact previous card order and reward eligibility. The 14 new cards are Tier I and use the existing two-upgrade definitions.

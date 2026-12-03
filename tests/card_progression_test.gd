@@ -20,7 +20,7 @@ func _initialize() -> void:
 func snapshot() -> Dictionary:
 	return {"hull":30,"shields":10,"materials":100,"energy":100,"crew":100,"synthesizer":2,"reactor":2,"quarters":2}
 func run() -> void:
-	check(Cards.CARDS.size() == 158, "Expanded library has 158 identities")
+	check(Cards.CARDS.size() == 172, "Expanded library has 172 identities")
 	for card in Cards.CARDS:
 		var original: Dictionary = card.effects.duplicate(true)
 		if card in Cards.PROTOTYPES:

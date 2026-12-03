@@ -235,8 +235,41 @@ const TRAP_STARTER_LEGACY = {
 	"res://cards/158_counterintelligence.tres": preload("res://cards/02_shield_array.tres"),
 }
 
+const TACTICAL_CARDS = [
+	preload("res://cards/159_adaptive_planning.tres"),
+	preload("res://cards/160_tactical_requisition.tres"),
+	preload("res://cards/161_assault_preparation.tres"),
+	preload("res://cards/162_weapons_requisition.tres"),
+	preload("res://cards/163_damage_control_orders.tres"),
+	preload("res://cards/164_defensive_mobilization.tres"),
+	preload("res://cards/165_industrial_requisition.tres"),
+	preload("res://cards/166_logistics_network.tres"),
+	preload("res://cards/167_capacitor_routing.tres"),
+	preload("res://cards/168_shield_frequency_scan.tres"),
+	preload("res://cards/169_signal_intercept.tres"),
+	preload("res://cards/170_communications_jam.tres"),
+	preload("res://cards/171_supply_embargo.tres"),
+	preload("res://cards/172_electronic_infiltration.tres"),
+]
+const TACTICAL_STARTER_LEGACY = {
+	"res://cards/159_adaptive_planning.tres": preload("res://cards/23_cargo_raid.tres"),
+	"res://cards/160_tactical_requisition.tres": preload("res://cards/13_plasma_strike.tres"),
+	"res://cards/161_assault_preparation.tres": preload("res://cards/06_shield_disruptor.tres"),
+	"res://cards/162_weapons_requisition.tres": preload("res://cards/13_plasma_strike.tres"),
+	"res://cards/163_damage_control_orders.tres": preload("res://cards/05_structural_reinforcement.tres"),
+	"res://cards/164_defensive_mobilization.tres": preload("res://cards/24_crew_capture.tres"),
+	"res://cards/165_industrial_requisition.tres": preload("res://cards/05_structural_reinforcement.tres"),
+	"res://cards/166_logistics_network.tres": preload("res://cards/23_cargo_raid.tres"),
+	"res://cards/167_capacitor_routing.tres": preload("res://cards/13_plasma_strike.tres"),
+	"res://cards/168_shield_frequency_scan.tres": preload("res://cards/23_cargo_raid.tres"),
+	"res://cards/169_signal_intercept.tres": preload("res://cards/13_plasma_strike.tres"),
+	"res://cards/170_communications_jam.tres": preload("res://cards/22_energy_siphon.tres"),
+	"res://cards/171_supply_embargo.tres": preload("res://cards/01_shield_plating.tres"),
+	"res://cards/172_electronic_infiltration.tres": preload("res://cards/44_desperate_conversion.tres"),
+}
+
 const REWARD_CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS + STARTER_CARDS
-const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS
+const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS + TACTICAL_CARDS
 
 
 ## Add a reaction matching the strongest public family preference. Work on
