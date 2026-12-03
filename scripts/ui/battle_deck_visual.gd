@@ -2,6 +2,8 @@ extends Control
 ## Temporary projected card backs. Shared skin replacements may supply the face artwork.
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const EXTENT := Vector2(54, 76)
+const TRAP_INK := Color("c578ff")
+const TRAP_DEPTH := Color("351354")
 
 var assembly := 0.0:
 	set(value):
@@ -13,6 +15,7 @@ var tint := Holo.DEFAULT.edge:
 		queue_redraw()
 var stack := true
 var premium := false
+var trap := false
 var _frame := Holo.frame("deck.back")
 const SLICES := [0, 1, -1, 2, -2]
 
@@ -28,7 +31,8 @@ func _init() -> void:
 func _draw() -> void:
 	if assembly <= 0.001: return
 	var center := size * 0.5
-	var light := tint.lightened(0.42)
+	var ink := TRAP_INK if trap else tint
+	var light := ink.lightened(0.42)
 	if stack:
 		var projection := Vector2(center.x, size.y + 5)
 		for i in range(2, 0, -1):
@@ -52,8 +56,16 @@ func _draw() -> void:
 	var face := smoothstep(0.47 if stack else 0.0, 1.0, assembly)
 	if face > 0.0:
 		var extent := Vector2(size.x * lerpf(0.7, 1.0, face), size.y * face)
-		_draw_back(Rect2(center - extent * 0.5, extent), Color(tint, face))
-		if Holo.DEFAULT.deck_back == null and face > 0.58:
+		_draw_back(Rect2(center - extent * 0.5, extent), Color(ink, face))
+		if trap and face > 0.58:
+			var radius := minf(size.x, size.y) * 0.2
+			for i in [1.0, 0.72]:
+				draw_arc(center, radius * i, PI * 0.21, PI * 1.8, 24, Color(light, 0.62), 1.5, true)
+			var spark := PackedVector2Array([Vector2(0, -0.75), Vector2(-0.45, 0.1), Vector2(-0.02, 0.1),
+				Vector2(-0.15, 0.75), Vector2(0.48, -0.2), Vector2(0.06, -0.2), Vector2(0, -0.75)])
+			for index in spark.size(): spark[index] = center + spark[index] * radius
+			draw_polyline(spark, light, 1.6, true)
+		elif Holo.DEFAULT.deck_back == null and face > 0.58:
 			var wide := 14.0 * face
 			var peak := Vector2(0, -19.0 * face)
 			var points := PackedVector2Array([center + peak, center + Vector2(wide, 10),
@@ -66,8 +78,8 @@ func _draw() -> void:
 
 func _draw_back(rect: Rect2, ink: Color) -> void:
 	_frame.border_color = ink
-	_frame.bg_color = Color(Holo.DEFAULT.surface_depth, ink.a * 0.93)
+	_frame.bg_color = Color(TRAP_DEPTH, ink.a) if trap else Color(Holo.DEFAULT.surface_depth, ink.a * 0.93)
 	_frame.depth_color = Color(Holo.DEFAULT.surface, ink.a)
 	_frame.draw(get_canvas_item(), rect)
-	if Holo.DEFAULT.deck_back != null:
+	if not trap and Holo.DEFAULT.deck_back != null:
 		draw_texture_rect(Holo.DEFAULT.deck_back, rect.grow(-3), false, Color(1, 1, 1, ink.a))

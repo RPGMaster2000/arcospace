@@ -169,6 +169,7 @@ static func _apply_effects(
 		var restored := _shield_restoration(Traps.consume(enemy, damage_report), enemy, action)
 		enemy.shields += restored
 		damage_report.trap_value = restored
+		damage_report.trap_shields_before_hit = enemy.shields
 	var blocked := _opposing_hit(enemy, damage, pierce, damage_report, action)
 	action.absorbed = int(action.get("absorbed", 0)) + blocked
 	if field_before > 0 and enemy.shields == 0: action.broke_shields = true

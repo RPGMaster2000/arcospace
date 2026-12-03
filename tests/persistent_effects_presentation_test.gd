@@ -44,6 +44,8 @@ func run() -> void:
 	root.size = Vector2i(1280, 720)
 	var board := Board.instantiate()
 	board.setup_settings = {"player_ship": 4, "enemy_ship": 0}
+	board.pending_resource_bonus = 5
+	board.pending_shield_bonus = 8
 	root.add_child(board)
 	board.enemy_timer.stop()
 	await settle(board)
@@ -67,9 +69,14 @@ func run() -> void:
 	for frame in range(4): board.refresh_display()
 	check(real == board.ship_snapshot("player"), "HUD refresh cannot spend a discount")
 	board.hud.player_panel.set_open(true, true)
-	var status: Label = board.hud._ongoing.player
-	check(status.is_visible_in_tree() and status.text.contains("Capacitor Routing") and status.text.contains("Buff"),
+	var status: VBoxContainer = board.hud.card_effects.player
+	var effect: Dictionary = status.get_meta("effects")[0]
+	check(status.is_visible_in_tree() and effect.title == "Capacitor Routing" and effect.status == "1 use"
+		and effect.details.to_lower().contains("your next turn"),
 		"Established tactics drawer shows the active effect with condition and allegiance")
+	var applied: Array = board.hud.other_effects.player.get_meta("effects")
+	check(applied.size() == 2 and applied.all(func(item): return item.status == "Applied"),
+		"Starting resources and Shields remain visible as applied bonuses")
 	await capture("persistent-effects-cost-1280")
 	board.hud.player_panel.set_open(false, true)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(Checkpoint.capture(board)))
@@ -82,10 +89,14 @@ func run() -> void:
 	check(Checkpoint.valid(historical), "Old prototype checkpoint remains valid")
 	var saved_state: Dictionary = board.ship_snapshot("player")
 	board._player_state.active_effects.clear()
+	board.refresh_display()
+	check(not board.hud.card_effects.player.visible, "An empty ledger hides the card effects section")
 	saved.ships.player.combat_history = {}
 	check(Checkpoint.valid(saved), "Explicit empty optional history remains valid")
 	Checkpoint.restore(board, saved)
+	board.refresh_display()
 	check(board.ship_snapshot("player") == saved_state, "Prototype checkpoint restores the exact active effect and charges")
+	check(board.hud.card_effects.player.get_meta("effects")[0].status == "1 use", "Restored effect redraws with the saved charge")
 
 
 	board.player_energy = Scrambler.cost + Shot.cost
@@ -95,8 +106,10 @@ func run() -> void:
 	root.size = Vector2i(686, 384)
 	await settle(board)
 	board.hud.enemy_panel.set_open(true, true)
-	var enemy: Label = board.hud._ongoing.enemy
-	check(enemy.is_visible_in_tree() and enemy.text.contains("Field Scrambler") and enemy.text.contains("Debuff"), "Hostile restriction identifies target and effect")
+	var enemy: VBoxContainer = board.hud.card_effects.enemy
+	effect = enemy.get_meta("effects")[0]
+	check(enemy.is_visible_in_tree() and effect.title == "Field Scrambler" and effect.summary.contains("4 fewer Shields"),
+		"Hostile restriction identifies target and effect")
 	check(root.get_visible_rect().encloses(board.hud.enemy_panel.drawer.get_global_rect()), "Drawer fits compact landscape")
 	await capture("persistent-effects-debuff-compact")
 	board.hud.enemy_panel.set_open(false, true)
@@ -105,6 +118,8 @@ func run() -> void:
 	board._resolve_card("player", 1, false, Shot)
 	await settle(board)
 	check(Persistent.get_effect(board.ship_snapshot("player"), "discount").is_empty(), "A committed attack spends the same discount shown by UI")
+	check(not board.hud.card_effects.player.get_meta("effects").any(func(item): return item.title == "Capacitor Routing"),
+		"Consumed discount leaves the drawer immediately")
 	board.hand.cards[3] = Turret
 	board.player_materials = Turret.cost
 	board.enemy_shields = 0

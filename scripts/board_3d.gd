@@ -55,14 +55,18 @@ func refresh_display() -> void:
 		mini(enemy_hull, enemy_hull_capacity)
 	)
 	$BattleView/Viewport/Battlefield/PlayerShip.set_shield_strength(
-		0 if modifier.shields_disabled() or (destruction_started and player_hull <= 0) else player_shields
+		0 if modifier.shields_disabled() or (destruction_started and player_hull <= 0) else _visible_shields("player")
 	)
 	$BattleView/Viewport/Battlefield/EnemyShip.set_shield_strength(
 		0 if modifier.shields_disabled() or (destruction_started and enemy_hull <= 0) or (
 			is_instance_valid(cinematic_director) and is_instance_valid(cinematic_director.emp_effect)
 			and cinematic_director.emp_effect._disabled
-		) else enemy_shields
+		) else _visible_shields("enemy")
 	)
+
+
+func _visible_shields(side: String) -> int:
+	return _trap_shield_preview.value if _trap_shield_preview.get("side") == side else get(side + "_shields")
 
 
 func _display_snapshot() -> Dictionary:

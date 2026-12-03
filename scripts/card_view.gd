@@ -15,6 +15,7 @@ signal discard_requested
 const Motifs = preload("res://scripts/ui/card_motifs.gd")
 const Summary = preload("res://scripts/ui/card_face_text.gd")
 const ThemeStyle = preload("res://scripts/ui/card_theme.gd")
+const DeckBack = preload("res://scripts/ui/battle_deck_visual.gd")
 const ART_TOP := 68.0
 const BODY_TOP := 131.0
 const INK := Color("edf4fa")
@@ -36,6 +37,7 @@ var _affordability_ink := 1.0:
 				ThemeStyle.shade_affordability(box, presentation_settings.card_base_color, family_tint, value,
 					interaction_selected or preview_selected or interaction_hovered or state in ["hover", "pressed"])
 var trap_back: Control
+var compact_effect_copy := false
 var armed := false
 var storm_active := false
 var storm_color := Color(0.15, 0.55, 1.0)
@@ -236,7 +238,9 @@ func refresh_card() -> void:
 	var payable: int = card_data.payable_cost()
 	$CostLabel.text = str(payable) + ("↓" if payable < card_data.cost else ("↑" if payable > card_data.cost else ""))
 	$CostLabel.tooltip_text = "Pay %d (printed %d)" % [payable, card_data.cost] if payable != card_data.cost else ""
-	$DescriptionLabel.text = Summary.card_text(card_data)
+	var copy := Summary.fit(card_data, $DescriptionLabel, $DescriptionLabel.offset_bottom - $DescriptionLabel.offset_top)
+	$DescriptionLabel.text = copy.text
+	compact_effect_copy = copy.compact
 	var artwork: Variant = (
 		card_data.get_meta("card_art") if card_data.has_meta("card_art") else null
 	)
@@ -372,7 +376,8 @@ func apply_card_theme() -> void:
 			affordable,
 			storm_active,
 			storm_color,
-			card_data.tier if card_data != null else 1
+			card_data.tier if card_data != null else 1,
+			card_data != null and card_data.effects.has("trap")
 		]
 	)
 	if stamp == theme_stamp:
@@ -391,6 +396,9 @@ func apply_card_theme() -> void:
 		)
 		ThemeStyle.shade_affordability(box, presentation_settings.card_base_color, family_tint, _affordability_ink,
 			selected or interaction_hovered or state in ["hover", "pressed"])
+		if card_data != null and card_data.effects.has("trap"):
+			box.lower_edge = DeckBack.TRAP_INK
+			box.lower_surface = DeckBack.TRAP_DEPTH
 		add_theme_stylebox_override(state, box)
 	# Keep native keyboard focus visible without a second, unrelated blue border.
 	var focus := Holo.frame("focus", family_tint)
@@ -402,12 +410,13 @@ func apply_card_theme() -> void:
 
 func set_armed(active: bool) -> void:
 	if active and trap_back == null:
-		trap_back = preload("res://scripts/ui/battle_deck_visual.gd").new()
+		trap_back = DeckBack.new()
 		trap_back.name = "ArmedTrap"
 		trap_back.stack = false
+		trap_back.trap = true
 		trap_back.assembly = 1.0
 		var backing := ColorRect.new()
-		backing.color = Holo.DEFAULT.surface_depth
+		backing.color = DeckBack.TRAP_DEPTH
 		backing.color.a = 1.0
 		backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		trap_back.add_child(backing)
@@ -416,6 +425,7 @@ func set_armed(active: bool) -> void:
 		add_child(trap_back)
 		var caption := Label.new()
 		caption.text = "ARMED TRAP"
+		caption.add_theme_color_override("font_color", DeckBack.TRAP_INK.lightened(0.55))
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		trap_back.add_child(caption)
@@ -429,6 +439,8 @@ func set_armed(active: bool) -> void:
 		trap_back.pivot_offset = trap_back.size * 0.5
 		$DiscardButton.text = "Disarm Trap"
 		$DiscardButton.tooltip_text = "End turn. Draw a replacement. No refund."
+		$DiscardButton.add_theme_color_override("font_color", DeckBack.TRAP_INK)
+		$DiscardButton.add_theme_color_override("font_disabled_color", DeckBack.TRAP_INK.darkened(0.22))
 	if armed == active: return
 	armed = active
 	trap_back.visible = active
@@ -468,6 +480,6 @@ func _draw() -> void:
 	draw_line(
 		Vector2(12, 294 - footer_visual_height),
 		Vector2(186, 294 - footer_visual_height),
-		Color(family_tint, 0.25),
+		Color(DeckBack.TRAP_INK if card_data != null and card_data.effects.has("trap") else family_tint, 0.25),
 		1.0
 	)

@@ -65,10 +65,10 @@ func run() -> void:
 	ready.custom_step(1.0)
 	check(panel.sweep == 1.0 and panel.fill == 1.0 and not panel.has_meta("holo_charge"),
 		"Ready state settles without a looping pulse")
-	check(board._display_snapshot().enemy_modifier.is_empty(), "Neutral battles have no enemy environment section")
+	check(board._display_snapshot().combat_other.enemy.is_empty(), "Neutral battles have no enemy environment section")
 	board.modifier.configure(1, 17)
 	board.refresh_display()
-	check(board.hud._modifier.text.begins_with("Asteroid Belt"), "The player panel holds the legacy modifier")
+	check(board._other_combat_effects().player[0].title == "Asteroid Belt", "The player panel holds the legacy modifier")
 	board.modifier.configure(0, 17)
 	board.refresh_display()
 	check(board.get_node("ModifierDisplay").get_index() < board.get_node("FTLPanel").get_index() and board.get_node("ModifierDisplay").get_index() < board.get_node("MatchResult").get_index(), "Modifier sits behind EMP and victory controls")

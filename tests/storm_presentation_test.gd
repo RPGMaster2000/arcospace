@@ -56,11 +56,11 @@ func run() -> void:
 
 				board.turn_number = 2
 				board.refresh_display()
-				var details: Label = board.hud._modifier
-				check(details.text.contains(Mod.storm_family(kind).capitalize()),"HUD affected family")
-				check(details.text.contains("doubled"),"HUD multiplier")
-				check(details.get_parent().get_child(0).modulate == Mod.storm_color(kind),"Amber/violet HUD identity")
-				check(details.text.contains("×2") and details.text.to_lower().contains("costs stay unchanged"),"Tactical panel rules explain shared mechanics")
+				var details: Dictionary = board._other_combat_effects().player[0]
+				check(details.summary.contains(Mod.storm_family(kind).capitalize()),"HUD affected family")
+				check(details.summary.contains("doubled"),"HUD multiplier")
+				check(details.ink == Mod.storm_color(kind),"Amber/violet HUD identity")
+				check(details.tooltip.contains("×2") and details.tooltip.to_lower().contains("costs stay unchanged"),"Tactical panel rules explain shared mechanics")
 				var snapshot: Dictionary = board._display_snapshot()
 				for index in range(snapshot.cards.size()):
 					var original: Resource = board.hand.cards[index]

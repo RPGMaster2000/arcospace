@@ -9,6 +9,7 @@ const Text = preload("res://scripts/ui/card_effect_text.gd")
 const AI = preload("res://scripts/enemy_ai.gd")
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
 const FIXTURE = "res://tests/card_effect_baseline.json"
+const FROZEN_COPY = "res://tests/card_effect_baseline_copy.json"
 
 # The frozen fixture predates VFX provenance. Preserve every existing report field;
 # combat_beam_test separately checks the new presentation-only metadata.
@@ -19,9 +20,14 @@ func baseline_report(report: Dictionary) -> Dictionary:
 
 func _initialize() -> void:
 	var hashes: Array = []
+	var historical_copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FROZEN_COPY))
 	for base in Cards.CARDS.slice(0, 74):
 		for level in range(base.max_upgrades + 1):
 			var card: Resource = base if level == 0 else base.with_upgrade(level)
+			# Preserve the original mixed hash. Current copy is asserted by the rendered
+			# layout and wording tests; all gameplay fields still hash their live values.
+			var copy: Array = historical_copy.get("%s/%d" % [card.identity_key(), level],
+				[card.describe_effects(card.effects), Text.comparison(card, base)])
 			for seed_value in [7, 43]:
 				for mode in range(5):
 					var actor: Dictionary = Ship.new().snapshot()
@@ -58,7 +64,7 @@ func _initialize() -> void:
 						# Keep the frozen effect fixture independent of the updated HUD copy.
 						assert(notice == "ION STORM · ENERGY AMPLIFIED ×2")
 						notice = "ION STORM · BLUE CARD " + ("×½" if mode == 1 else "×2")
-					var record: Array = [actor,enemy,baseline_report(modifier.last_hull_damage),modifier.rng.state,notice,simulated,simulated_enemy,preview,choice,ai.rng.state,card.describe_effects(card.effects),Text.comparison(card,base),card.play_again,direct_actor,direct_enemy,baseline_report(resolved.hull_damage),resolved.extra_action,generator.state]
+					var record: Array = [actor,enemy,baseline_report(modifier.last_hull_damage),modifier.rng.state,notice,simulated,simulated_enemy,preview,choice,ai.rng.state,copy[0],copy[1],card.play_again,direct_actor,direct_enemy,baseline_report(resolved.hull_damage),resolved.extra_action,generator.state]
 					hashes.append(JSON.stringify(record).sha256_text())
 					modifier.free()
 					ai.free()

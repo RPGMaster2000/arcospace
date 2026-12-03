@@ -74,7 +74,16 @@ func with_upgrade(level: int) -> Resource:
 ## Descriptions derive from the same effect data used by combat, including nested effects.
 static func describe_effects(values: Dictionary) -> String:
 	var parts: PackedStringArray = []
-	for key in values:
+	var order := values.keys()
+	# Describe the conditional after the base effects, as the resolver evaluates it.
+	for last in ["conditional", "hand_tactic"]:
+		if order.has(last):
+			order.erase(last)
+			order.append(last)
+	if order.has("shield_sacrifice"):
+		order.erase("shield_sacrifice")
+		order.push_front("shield_sacrifice")
+	for key in order:
 		var value = values[key]
 		match key:
 			"hand_tactic": parts.append(preload("res://scripts/combat/hand_tactics.gd").describe(value))
@@ -86,39 +95,19 @@ static func describe_effects(values: Dictionary) -> String:
 			"energy_on_shield_break": parts.append("If hit clears Shields: +%d Energy" % int(value))
 			"materials_from_shields": parts.append("Gain Materials per Shield damage (max %d)" % int(value))
 			"conditional":
-				var subject: String = "Own" if value.get("target", "self") == "self" else "Enemy"
-				var symbols: Dictionary = {
-					"below": "<", "at_most": "≤", "equal": "=", "at_least": "≥", "above": ">"
-				}
-				var threshold: String = str(value.get("threshold", 0))
-				if value.has("compare_attribute"):
-					threshold = (
-						("own " if value.get("compare_target", "self") == "self" else "enemy ")
-						+ str(value.compare_attribute).capitalize()
-					)
-				elif value.has("fraction_of"):
-					threshold = "%d%% max" % roundi(float(value.threshold) * 100)
-				var text: String = (
-					"If %s %s %s%s: %s"
-					% [
-						subject,
-						str(value.get("attribute", "hull")).capitalize(),
-						symbols.get(value.get("comparison", "at_most"), "?"),
-						threshold,
-						describe_effects(value.get("then", {}))
-					]
-				)
+				var text := "%sIf %s: %s" % ["Then, " if not parts.is_empty() else "",
+					condition_phrase(value), describe_effects(value.get("then", {}))]
 				if not value.get("else", {}).is_empty():
-					text += "; else " + describe_effects(value["else"])
+					text += "; Otherwise, " + describe_effects(value["else"])
 				parts.append(text)
 			"swap_resource":
-				parts.append("Swap %s reserves" % str(value).capitalize())
+				parts.append("Swap %s reserves with the enemy" % str(value).capitalize())
 			"enemy_production":
 				for attribute in value:
 					parts.append(
 						(
-							"Enemy %s %+d (min 0)"
-							% [str(attribute).capitalize(), int(value[attribute])]
+							"%s enemy %s by %d (minimum 0)"
+							% ["Raise" if value[attribute] > 0 else "Reduce", str(attribute).capitalize(), absi(value[attribute])]
 						)
 					)
 			"damage":
@@ -129,13 +118,13 @@ static func describe_effects(values: Dictionary) -> String:
 				if float(value) != 1.0:
 					parts.append("%d%% bypasses Shields" % roundi(float(value) * 100))
 			"break_shields":
-				parts.append("Enemy -%d Shields" % value)
+				parts.append("Remove %d enemy Shields" % value)
 			"swap_shields":
 				parts.append("Swap Shields with enemy")
 			"random_sabotage":
 				parts.append("Reduce one random enemy production system by %d" % int(value))
 			"sabotage":
-				parts.append("Enemy all prod -%d (min 0)" % int(value))
+				parts.append("Reduce all enemy production by %d (minimum 0)" % int(value))
 			"steal", "drain":
 				if (
 					key == "drain"
@@ -143,12 +132,12 @@ static func describe_effects(values: Dictionary) -> String:
 					and value.get("materials") == value.get("energy")
 					and value.get("energy") == value.get("crew")
 				):
-					parts.append("Enemy -%d all resources" % value.materials)
+					parts.append("Drain %d of each enemy resource" % value.materials)
 					continue
 				for resource in value:
 					parts.append(
 						(
-							("Steal ≤%d %s" if key == "steal" else "Enemy -%d %s")
+							("Steal up to %d %s" if key == "steal" else "Drain %d enemy %s")
 							% [value[resource], resource.capitalize()]
 						)
 					)
@@ -172,19 +161,33 @@ static func describe_effects(values: Dictionary) -> String:
 			"shield_collapse":
 				parts.append(
 					(
-						"Clear enemy Shld; ≥%d: %d%% risk %d Shield-first self dmg"
+						"Clear enemy Shields. If they had at least %d Shields, %d%% chance you take %d damage (Shields first)"
 						% [value.threshold, roundi(float(value.chance) * 100), value.self_damage]
 					)
 				)
 			"shield_collapse_below":
 				parts.append("Remove enemy Shields if below %d" % value)
 			"self_damage":
-				parts.append("Take %d direct Hull dmg" % value)
+				parts.append("Take %d direct Hull damage" % value)
 			"self_damage_regular":
-				parts.append("Take %d regular dmg" % value)
+				parts.append("Take %d damage (Shields first)" % value)
 			_:
 				parts.append("%+d %s" % [int(value), str(key).capitalize()])
 	return "; ".join(parts)
+
+
+static func condition_phrase(rule: Dictionary) -> String:
+	var subject := ("enemy " if rule.get("target", "self") == "enemy" else "your ") + str(rule.get("attribute", "hull")).capitalize()
+	var threshold := str(rule.get("threshold", 0))
+	if rule.has("fraction_of"):
+		threshold = "half capacity" if is_equal_approx(float(rule.threshold), 0.5) else (
+			"%s%% of capacity" % String.num(float(rule.threshold) * 100.0, 2))
+	elif rule.has("compare_attribute"):
+		threshold = ("enemy " if rule.get("compare_target", "self") == "enemy" else "your ") + str(rule.compare_attribute).capitalize()
+	var comparison: String = {
+		"below": "below", "at_most": "at most", "equal": "equal to", "at_least": "at least", "above": "above"
+	}[rule.get("comparison", "at_most")]
+	return "%s is %s %s" % [subject, comparison, threshold]
 
 
 func payable_cost() -> int:

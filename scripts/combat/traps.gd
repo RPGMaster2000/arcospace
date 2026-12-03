@@ -5,22 +5,40 @@ const KEY = "armed_trap"
 const FAMILIES = ["materials", "energy", "crew"]
 const COPY = {
 	"screen": "Before enemy damage: +%d Shields.",
-	"reserve": "Enemy discards: +%d lowest reserve.",
+	"reserve": "Enemy discards: gain %d of your lowest resource.",
 	"salvo": "After enemy hits you: deal %d damage.",
 	"pursuit": "After enemy Defense: deal %d damage.",
 	"plating": "Before Hull hit: prevent up to %d damage.",
 	"emergency": "Enemy breaks Shields: +%d Crew.",
 	"salvage": "Enemy discards: +%d Materials.",
 	"reclaim": "Enemy hits Hull: +%d Materials.",
-	"absorb": "Shield hit: gain Energy per point blocked (max %d).",
-	"reflect": "Shield hit: return blocked damage (max %d).",
+	"absorb": "Gain Energy per damage absorbed by Shields (max %d).",
+	"reflect": "Return damage absorbed by Shields (max %d).",
 	"agent": "Block enemy theft. Steal up to %d Crew.",
-	"counter": "Block enemy drain or production loss (≤%d total).",
+	"counter": "Block up to %d total enemy drain or production loss.",
 }
 
 
 static func describe(spec: Dictionary) -> String:
 	return COPY[spec.kind] % int(spec.amount)
+
+
+static func reaction_text(spec: Dictionary, amount: int) -> String:
+	var outcome: String = {
+		"screen": "Restored %d Shields",
+		"plating": "Prevented %d Hull damage",
+		"agent": "Blocked theft and stole %d Crew",
+		"counter": "Protected %d resources or production",
+		"reflect": "Reflected %d damage",
+		"salvo": "Returned %d damage",
+		"pursuit": "Returned %d damage",
+		"reserve": "Gained %d of the lowest resource",
+		"salvage": "Gained %d Materials",
+		"reclaim": "Gained %d Materials",
+		"absorb": "Gained %d Energy",
+		"emergency": "Gained %d Crew"
+	}[spec.kind]
+	return "%s · %s" % [spec.name, outcome % amount]
 
 
 static func occupied(ship: Dictionary) -> int:

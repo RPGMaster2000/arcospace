@@ -196,6 +196,11 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 				settings.information_panel_text_size
 			)
 		)
+	if current_card.effects.get("hand_tactic", {}).get("kind") == "seek":
+		details.add_child(_label(
+			"Seek filters the replacement for this card. Normal eligibility and rarity rules still apply. If the filter cannot be used, draw normally.",
+			settings.information_panel_text_size
+		))
 	visual = load("res://scenes/card.tscn").instantiate()
 	visual.inspection_enabled = false
 	visual.presentation_settings = original.presentation_settings

@@ -8,6 +8,8 @@ extends StyleBox
 		bg_color = value
 		emit_changed()
 @export var depth_color := Color("071220ee")
+@export_storage var lower_edge := Color.TRANSPARENT
+@export_storage var lower_surface := Color.TRANSPARENT
 @export var border_color := Color("62cbe9"):
 	set(value):
 		border_color = value
@@ -38,6 +40,7 @@ func _draw(canvas: RID, rect: Rect2) -> void:
 	var path := outline(area, clipped)
 	if draw_center and bg_color.a > 0.0 and background_texture == null:
 		var dim := Color(bg_color.lerp(depth_color, 0.54), bg_color.a)
+		if lower_surface.a > 0.0: dim = Color(lower_surface, bg_color.a)
 		var colors := PackedColorArray()
 		for point in path:
 			colors.append(bg_color.lerp(dim, (point.y - area.position.y) / maxf(1, area.size.y)))
@@ -45,14 +48,20 @@ func _draw(canvas: RID, rect: Rect2) -> void:
 	path.append(path[0])
 	if shadow_size > 0 and shadow_color.a > 0.0:
 		RenderingServer.canvas_item_add_polyline(canvas, path, PackedColorArray([shadow_color]), shadow_size + 1, true)
-	RenderingServer.canvas_item_add_polyline(canvas, path, PackedColorArray([border_color]), border_width_top, true)
+	var edges := PackedColorArray([border_color])
+	if lower_edge.a > 0.0:
+		edges.clear()
+		for point in path:
+			edges.append(border_color.lerp(Color(lower_edge, border_color.a), (point.y - area.position.y) / area.size.y))
+	RenderingServer.canvas_item_add_polyline(canvas, path, edges, border_width_top, true)
 	if details > 0 and clipped >= 2.0:
 		var lit := border_color.lightened(0.28)
 		var reach := minf(area.size.x * 0.32, 36.0)
 		var upper := PackedVector2Array([path[7], path[0], path[0] + Vector2(reach, 0)])
 		var lower := PackedVector2Array([path[3], path[4], path[4] - Vector2(reach * 0.85, 0)])
 		RenderingServer.canvas_item_add_polyline(canvas, upper, PackedColorArray([lit]), border_width_top + 0.7, true)
-		RenderingServer.canvas_item_add_polyline(canvas, lower, PackedColorArray([lit]), border_width_top + 0.7, true)
+		var bottom_ink := lit if lower_edge.a == 0.0 else Color(lower_edge.lightened(0.28), border_color.a)
+		RenderingServer.canvas_item_add_polyline(canvas, lower, PackedColorArray([bottom_ink]), border_width_top + 0.7, true)
 	if details > 1 and area.size.x > 72.0 and area.size.y > 48.0:
 		var trace := Color(border_color, border_color.a * 0.34) if ornament_tint == Color.TRANSPARENT else Color(ornament_tint, 0.82)
 		var start := area.position + Vector2(clipped + 3.0, 5.0)

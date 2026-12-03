@@ -1,0 +1,530 @@
+{
+	"res://cards/03_hull_patch.tres/0": [
+		"If Own Hull ≤20: +5 Hull; +5 Shields; else +5 Hull",
+		"If Own Hull ≤20\n+5 Hull\n+5 Shields\nOtherwise:\n+5 Hull"
+	],
+	"res://cards/03_hull_patch.tres/1": [
+		"If Own Hull ≤20: +7 Hull; +6 Shields; else +7 Hull",
+		"If Own Hull ≤20\n[color=91e6ad]+7 Hull[/color]\n[color=91e6ad]+6 Shields[/color]\nOtherwise:\n[color=91e6ad]+7 Hull[/color]"
+	],
+	"res://cards/03_hull_patch.tres/2": [
+		"If Own Hull ≤20: +9 Hull; +7 Shields; else +9 Hull",
+		"If Own Hull ≤20\n[color=91e6ad]+9 Hull[/color]\n[color=91e6ad]+7 Shields[/color]\nOtherwise:\n[color=91e6ad]+9 Hull[/color]"
+	],
+	"res://cards/06_shield_disruptor.tres/0": [
+		"Enemy -6 Shields",
+		"Enemy -6 Shields"
+	],
+	"res://cards/06_shield_disruptor.tres/1": [
+		"Enemy -9 Shields; 2 damage",
+		"[color=91e6ad]Enemy -9 Shields[/color]\n[color=91e6ad]2 damage[/color]"
+	],
+	"res://cards/06_shield_disruptor.tres/2": [
+		"Enemy -12 Shields; 4 damage",
+		"[color=91e6ad]Enemy -12 Shields[/color]\n[color=91e6ad]4 damage[/color]"
+	],
+	"res://cards/08_energy_cell.tres/0": [
+		"+3 Materials; +3 Crew; If Own Energy ≤5: +3 Energy",
+		"+3 Materials\n+3 Crew\nIf Own Energy ≤5\n+3 Energy"
+	],
+	"res://cards/08_energy_cell.tres/1": [
+		"+4 Materials; +3 Crew; If Own Energy ≤5: +4 Energy",
+		"[color=91e6ad]+4 Materials[/color]\n+3 Crew\nIf Own Energy ≤5\n[color=91e6ad]+4 Energy[/color]"
+	],
+	"res://cards/08_energy_cell.tres/2": [
+		"+4 Materials; +4 Crew; If Own Energy ≤5: +5 Energy",
+		"[color=91e6ad]+4 Materials[/color]\n[color=91e6ad]+4 Crew[/color]\nIf Own Energy ≤5\n[color=91e6ad]+5 Energy[/color]"
+	],
+	"res://cards/12_laser_burst.tres/0": [
+		"6 damage; If Enemy Shields =0: 3 damage",
+		"6 damage\nIf Enemy Shields =0\n3 damage"
+	],
+	"res://cards/12_laser_burst.tres/1": [
+		"8 damage; If Enemy Shields =0: 4 damage",
+		"[color=91e6ad]8 damage[/color]\nIf Enemy Shields =0\n[color=91e6ad]4 damage[/color]"
+	],
+	"res://cards/12_laser_burst.tres/2": [
+		"10 damage; If Enemy Shields =0: 5 damage",
+		"[color=91e6ad]10 damage[/color]\nIf Enemy Shields =0\n[color=91e6ad]5 damage[/color]"
+	],
+	"res://cards/13_plasma_strike.tres/1": [
+		"14 damage; Enemy -2 Shields",
+		"[color=91e6ad]14 damage[/color]\n[color=91e6ad]Enemy -2 Shields[/color]"
+	],
+	"res://cards/13_plasma_strike.tres/2": [
+		"18 damage; Enemy -4 Shields",
+		"[color=91e6ad]18 damage[/color]\n[color=91e6ad]Enemy -4 Shields[/color]"
+	],
+	"res://cards/15_boarding_party.tres/1": [
+		"6 damage; Steal ≤2 Materials",
+		"[color=91e6ad]6 damage[/color]\n[color=91e6ad]Steal ≤2 Materials[/color]"
+	],
+	"res://cards/15_boarding_party.tres/2": [
+		"8 damage; Steal ≤3 Materials",
+		"[color=91e6ad]8 damage[/color]\n[color=91e6ad]Steal ≤3 Materials[/color]"
+	],
+	"res://cards/16_missile_team.tres/0": [
+		"If Enemy Shields ≥10: Enemy -4 Shields; 6 damage; else 6 damage",
+		"If Enemy Shields ≥10\nEnemy -4 Shields\n6 damage\nOtherwise:\n6 damage"
+	],
+	"res://cards/16_missile_team.tres/1": [
+		"If Enemy Shields ≥10: Enemy -5 Shields; 8 damage; else 8 damage",
+		"If Enemy Shields ≥10\n[color=91e6ad]Enemy -5 Shields[/color]\n[color=91e6ad]8 damage[/color]\nOtherwise:\n[color=91e6ad]8 damage[/color]"
+	],
+	"res://cards/16_missile_team.tres/2": [
+		"If Enemy Shields ≥10: Enemy -6 Shields; 10 damage; else 10 damage",
+		"If Enemy Shields ≥10\n[color=91e6ad]Enemy -6 Shields[/color]\n[color=91e6ad]10 damage[/color]\nOtherwise:\n[color=91e6ad]10 damage[/color]"
+	],
+	"res://cards/17_shield_breachers.tres/0": [
+		"Enemy -8 Shields; If Enemy Shields =0: +4 Materials",
+		"Enemy -8 Shields\nIf Enemy Shields =0\n+4 Materials"
+	],
+	"res://cards/17_shield_breachers.tres/1": [
+		"Enemy -11 Shields; If Enemy Shields =0: +5 Materials",
+		"[color=91e6ad]Enemy -11 Shields[/color]\nIf Enemy Shields =0\n[color=91e6ad]+5 Materials[/color]"
+	],
+	"res://cards/17_shield_breachers.tres/2": [
+		"Enemy -14 Shields; If Enemy Shields =0: +6 Materials",
+		"[color=91e6ad]Enemy -14 Shields[/color]\nIf Enemy Shields =0\n[color=91e6ad]+6 Materials[/color]"
+	],
+	"res://cards/19_system_disruption.tres/1": [
+		"Reduce one random enemy production system by 1; Enemy -3 Energy",
+		"Reduce one random enemy production system by 1\n[color=91e6ad]Enemy −3 Energy[/color]"
+	],
+	"res://cards/19_system_disruption.tres/2": [
+		"Reduce one random enemy production system by 1; Enemy -6 Energy; 3 damage",
+		"Reduce one random enemy production system by 1\n[color=91e6ad]Enemy −6 Energy[/color]\n[color=91e6ad]3 damage[/color]"
+	],
+	"res://cards/20_torpedo_salvo.tres/0": [
+		"If Enemy Hull ≤15: 16 damage; else 12 damage",
+		"If Enemy Hull ≤15\n16 damage\nOtherwise:\n12 damage"
+	],
+	"res://cards/20_torpedo_salvo.tres/1": [
+		"If Enemy Hull ≤15: 20 damage; else 15 damage",
+		"If Enemy Hull ≤15\n[color=91e6ad]20 damage[/color]\nOtherwise:\n[color=91e6ad]15 damage[/color]"
+	],
+	"res://cards/20_torpedo_salvo.tres/2": [
+		"If Enemy Hull ≤15: 24 damage; else 18 damage",
+		"If Enemy Hull ≤15\n[color=91e6ad]24 damage[/color]\nOtherwise:\n[color=91e6ad]18 damage[/color]"
+	],
+	"res://cards/22_energy_siphon.tres/0": [
+		"Steal ≤5 Energy",
+		"Steal ≤5 Energy"
+	],
+	"res://cards/22_energy_siphon.tres/1": [
+		"Steal ≤7 Energy; +3 Shields",
+		"[color=91e6ad]Steal ≤7 Energy[/color]\n[color=91e6ad]+3 Shields[/color]"
+	],
+	"res://cards/22_energy_siphon.tres/2": [
+		"Steal ≤9 Energy; +6 Shields",
+		"[color=91e6ad]Steal ≤9 Energy[/color]\n[color=91e6ad]+6 Shields[/color]"
+	],
+	"res://cards/23_cargo_raid.tres/0": [
+		"4 damage; Steal ≤4 Materials",
+		"4 damage\nSteal ≤4 Materials"
+	],
+	"res://cards/23_cargo_raid.tres/1": [
+		"6 damage; Steal ≤6 Materials",
+		"[color=91e6ad]6 damage[/color]\n[color=91e6ad]Steal ≤6 Materials[/color]"
+	],
+	"res://cards/23_cargo_raid.tres/2": [
+		"9 damage; Steal ≤8 Materials",
+		"[color=91e6ad]9 damage[/color]\n[color=91e6ad]Steal ≤8 Materials[/color]"
+	],
+	"res://cards/24_crew_capture.tres/0": [
+		"Steal ≤4 Crew",
+		"Steal ≤4 Crew"
+	],
+	"res://cards/24_crew_capture.tres/1": [
+		"Steal ≤6 Crew; +2 Hull",
+		"[color=91e6ad]Steal ≤6 Crew[/color]\n[color=91e6ad]+2 Hull[/color]"
+	],
+	"res://cards/24_crew_capture.tres/2": [
+		"Steal ≤8 Crew; +4 Hull",
+		"[color=91e6ad]Steal ≤8 Crew[/color]\n[color=91e6ad]+4 Hull[/color]"
+	],
+	"res://cards/25_emp_pulse.tres/0": [
+		"Enemy -7 all resources",
+		"Enemy −7 Materials\nEnemy −7 Energy\nEnemy −7 Crew"
+	],
+	"res://cards/25_emp_pulse.tres/1": [
+		"Enemy -9 all resources; +3 Shields",
+		"[color=91e6ad]Enemy −9 Materials[/color]\n[color=91e6ad]Enemy −9 Energy[/color]\n[color=91e6ad]Enemy −9 Crew[/color]\n[color=91e6ad]+3 Shields[/color]"
+	],
+	"res://cards/25_emp_pulse.tres/2": [
+		"Enemy -11 all resources; +6 Shields",
+		"[color=91e6ad]Enemy −11 Materials[/color]\n[color=91e6ad]Enemy −11 Energy[/color]\n[color=91e6ad]Enemy −11 Crew[/color]\n[color=91e6ad]+6 Shields[/color]"
+	],
+	"res://cards/27_missile_barrage.tres/2": [
+		"26 damage; Enemy -4 Shields",
+		"[color=91e6ad]26 damage[/color]\n[color=91e6ad]Enemy -4 Shields[/color]"
+	],
+	"res://cards/28_breach_charge.tres/0": [
+		"Enemy -8 Shields; 4 damage",
+		"Enemy -8 Shields\n4 damage"
+	],
+	"res://cards/28_breach_charge.tres/1": [
+		"Enemy -11 Shields; 6 damage",
+		"[color=91e6ad]Enemy -11 Shields[/color]\n[color=91e6ad]6 damage[/color]"
+	],
+	"res://cards/28_breach_charge.tres/2": [
+		"Enemy -14 Shields; 9 damage",
+		"[color=91e6ad]Enemy -14 Shields[/color]\n[color=91e6ad]9 damage[/color]"
+	],
+	"res://cards/29_polaron_burst.tres/0": [
+		"Enemy -8 Shields; Enemy -4 Energy",
+		"Enemy -8 Shields\nEnemy −4 Energy"
+	],
+	"res://cards/29_polaron_burst.tres/1": [
+		"Enemy -11 Shields; Enemy -6 Energy",
+		"[color=91e6ad]Enemy -11 Shields[/color]\n[color=91e6ad]Enemy −6 Energy[/color]"
+	],
+	"res://cards/29_polaron_burst.tres/2": [
+		"Enemy -14 Shields; Enemy -8 Energy; 3 damage",
+		"[color=91e6ad]Enemy -14 Shields[/color]\n[color=91e6ad]Enemy −8 Energy[/color]\n[color=91e6ad]3 damage[/color]"
+	],
+	"res://cards/30_siege_driver.tres/1": [
+		"29 damage; Enemy -3 Shields",
+		"[color=91e6ad]29 damage[/color]\n[color=91e6ad]Enemy -3 Shields[/color]"
+	],
+	"res://cards/30_siege_driver.tres/2": [
+		"34 damage; Enemy -6 Shields",
+		"[color=91e6ad]34 damage[/color]\n[color=91e6ad]Enemy -6 Shields[/color]"
+	],
+	"res://cards/34_sabotage_commandos.tres/0": [
+		"18 damage; Enemy all prod -2 (min 0)",
+		"18 damage\nEnemy all prod -2 (min 0)"
+	],
+	"res://cards/34_sabotage_commandos.tres/1": [
+		"22 damage; Enemy all prod -2 (min 0); Enemy -3 Energy",
+		"[color=91e6ad]22 damage[/color]\nEnemy all prod -2 (min 0)\n[color=91e6ad]Enemy −3 Energy[/color]"
+	],
+	"res://cards/34_sabotage_commandos.tres/2": [
+		"26 damage; Enemy all prod -2 (min 0); Enemy -6 Energy",
+		"[color=91e6ad]26 damage[/color]\nEnemy all prod -2 (min 0)\n[color=91e6ad]Enemy −6 Energy[/color]"
+	],
+	"res://cards/41_shield_collapse.tres/0": [
+		"Clear enemy Shld; ≥10: 50% risk 10 Shield-first self dmg",
+		"Clear enemy Shields\nAt ≥10 Shields\n50% risk · 10 self dmg (Shld first)"
+	],
+	"res://cards/41_shield_collapse.tres/1": [
+		"Clear enemy Shld; ≥10: 35% risk 7 Shield-first self dmg",
+		"Clear enemy Shields\nAt ≥10 Shields\n[color=91e6ad]35% risk[/color] · [color=91e6ad]7 self dmg (Shld first)[/color]"
+	],
+	"res://cards/41_shield_collapse.tres/2": [
+		"Clear enemy Shld; ≥10: 20% risk 4 Shield-first self dmg",
+		"Clear enemy Shields\nAt ≥10 Shields\n[color=91e6ad]20% risk[/color] · [color=91e6ad]4 self dmg (Shld first)[/color]"
+	],
+	"res://cards/42_overloaded_warhead.tres/0": [
+		"10 damage; Take 4 direct Hull dmg",
+		"10 damage\nTake 4 direct Hull dmg"
+	],
+	"res://cards/42_overloaded_warhead.tres/1": [
+		"13 damage; Take 3 direct Hull dmg",
+		"[color=91e6ad]13 damage[/color]\n[color=91e6ad]Take 3 direct Hull dmg[/color]"
+	],
+	"res://cards/42_overloaded_warhead.tres/2": [
+		"16 damage; Take 2 direct Hull dmg",
+		"[color=91e6ad]16 damage[/color]\n[color=91e6ad]Take 2 direct Hull dmg[/color]"
+	],
+	"res://cards/44_desperate_conversion.tres/0": [
+		"Take 8 regular dmg; +20 random other resource",
+		"Take 8 regular dmg\n+20 random other resource"
+	],
+	"res://cards/44_desperate_conversion.tres/1": [
+		"Take 6 regular dmg; +23 random other resource",
+		"[color=91e6ad]Take 6 regular dmg[/color]\n[color=91e6ad]+23 random other resource[/color]"
+	],
+	"res://cards/44_desperate_conversion.tres/2": [
+		"Take 4 regular dmg; +26 random other resource",
+		"[color=91e6ad]Take 4 regular dmg[/color]\n[color=91e6ad]+26 random other resource[/color]"
+	],
+	"res://cards/45_emergency_bulkheads.tres/0": [
+		"+9 Shields; If Own Hull ≤20: +5 Shields",
+		"+9 Shields\nIf Own Hull ≤20\n+5 Shields"
+	],
+	"res://cards/45_emergency_bulkheads.tres/1": [
+		"+11 Shields; If Own Hull ≤20: +6 Shields",
+		"[color=91e6ad]+11 Shields[/color]\nIf Own Hull ≤20\n[color=91e6ad]+6 Shields[/color]"
+	],
+	"res://cards/45_emergency_bulkheads.tres/2": [
+		"+13 Shields; If Own Hull ≤20: +7 Shields",
+		"[color=91e6ad]+13 Shields[/color]\nIf Own Hull ≤20\n[color=91e6ad]+7 Shields[/color]"
+	],
+	"res://cards/47_siege_charges.tres/0": [
+		"9 Hull damage; If Enemy Shields ≤5: 7 Hull damage",
+		"9 Hull damage\nIf Enemy Shields ≤5\n7 Hull damage"
+	],
+	"res://cards/47_siege_charges.tres/1": [
+		"11 Hull damage; If Enemy Shields ≤5: 8 Hull damage",
+		"[color=91e6ad]11 Hull damage[/color]\nIf Enemy Shields ≤5\n[color=91e6ad]8 Hull damage[/color]"
+	],
+	"res://cards/47_siege_charges.tres/2": [
+		"13 Hull damage; If Enemy Shields ≤5: 9 Hull damage",
+		"[color=91e6ad]13 Hull damage[/color]\nIf Enemy Shields ≤5\n[color=91e6ad]9 Hull damage[/color]"
+	],
+	"res://cards/48_industrial_sabotage.tres/0": [
+		"Enemy Synthesizer -1 (min 0); If Enemy Materials ≥15: +6 Energy",
+		"Enemy Synthesizer -1 (min 0)\nIf Enemy Materials ≥15\n+6 Energy"
+	],
+	"res://cards/48_industrial_sabotage.tres/1": [
+		"Enemy Synthesizer -1 (min 0); If Enemy Materials ≥15: +8 Energy",
+		"Enemy Synthesizer -1 (min 0)\nIf Enemy Materials ≥15\n[color=91e6ad]+8 Energy[/color]"
+	],
+	"res://cards/48_industrial_sabotage.tres/2": [
+		"Enemy Synthesizer -1 (min 0); If Enemy Materials ≥15: +10 Energy",
+		"Enemy Synthesizer -1 (min 0)\nIf Enemy Materials ≥15\n[color=91e6ad]+10 Energy[/color]"
+	],
+	"res://cards/50_demolition_crew.tres/0": [
+		"Enemy -8 Shields; If Enemy Shields =0: Enemy -5 Crew",
+		"Enemy -8 Shields\nIf Enemy Shields =0\nEnemy −5 Crew"
+	],
+	"res://cards/50_demolition_crew.tres/1": [
+		"Enemy -10 Shields; If Enemy Shields =0: Enemy -6 Crew",
+		"[color=91e6ad]Enemy -10 Shields[/color]\nIf Enemy Shields =0\n[color=91e6ad]Enemy −6 Crew[/color]"
+	],
+	"res://cards/50_demolition_crew.tres/2": [
+		"Enemy -12 Shields; If Enemy Shields =0: Enemy -7 Crew",
+		"[color=91e6ad]Enemy -12 Shields[/color]\nIf Enemy Shields =0\n[color=91e6ad]Enemy −7 Crew[/color]"
+	],
+	"res://cards/52_resource_seizure.tres/0": [
+		"Swap Energy reserves; +4 Crew; 4 Hull damage",
+		"Swap Energy reserves\n+4 Crew\n4 Hull damage"
+	],
+	"res://cards/52_resource_seizure.tres/1": [
+		"Swap Energy reserves; +5 Crew; 5 Hull damage",
+		"Swap Energy reserves\n[color=91e6ad]+5 Crew[/color]\n[color=91e6ad]5 Hull damage[/color]"
+	],
+	"res://cards/52_resource_seizure.tres/2": [
+		"Swap Energy reserves; +6 Crew; 6 Hull damage",
+		"Swap Energy reserves\n[color=91e6ad]+6 Crew[/color]\n[color=91e6ad]6 Hull damage[/color]"
+	],
+	"res://cards/53_capacitor_overload.tres/0": [
+		"Enemy -8 Shields; If Enemy Energy ≥10: Enemy -7 Shields",
+		"Enemy -8 Shields\nIf Enemy Energy ≥10\nEnemy -7 Shields"
+	],
+	"res://cards/53_capacitor_overload.tres/1": [
+		"Enemy -10 Shields; If Enemy Energy ≥10: Enemy -8 Shields",
+		"[color=91e6ad]Enemy -10 Shields[/color]\nIf Enemy Energy ≥10\n[color=91e6ad]Enemy -8 Shields[/color]"
+	],
+	"res://cards/53_capacitor_overload.tres/2": [
+		"Enemy -12 Shields; If Enemy Energy ≥10: Enemy -9 Shields",
+		"[color=91e6ad]Enemy -12 Shields[/color]\nIf Enemy Energy ≥10\n[color=91e6ad]Enemy -9 Shields[/color]"
+	],
+	"res://cards/55_reactor_synchronization.tres/0": [
+		"If Enemy Reactor >own Reactor: +1 Reactor; else +7 Materials",
+		"If Enemy Reactor >own Reactor\n+1 Reactor\nOtherwise:\n+7 Materials"
+	],
+	"res://cards/55_reactor_synchronization.tres/1": [
+		"If Enemy Reactor >own Reactor: +1 Reactor; +2 Shields; else +9 Materials",
+		"If Enemy Reactor >own Reactor\n+1 Reactor\n[color=91e6ad]+2 Shields[/color]\nOtherwise:\n[color=91e6ad]+9 Materials[/color]"
+	],
+	"res://cards/55_reactor_synchronization.tres/2": [
+		"If Enemy Reactor >own Reactor: +1 Reactor; +4 Shields; else +11 Materials",
+		"If Enemy Reactor >own Reactor\n+1 Reactor\n[color=91e6ad]+4 Shields[/color]\nOtherwise:\n[color=91e6ad]+11 Materials[/color]"
+	],
+	"res://cards/56_phase_inverter.tres/0": [
+		"Enemy Reactor -1 (min 0); +5 Crew; Enemy -5 Shields",
+		"Enemy Reactor -1 (min 0)\n+5 Crew\nEnemy -5 Shields"
+	],
+	"res://cards/56_phase_inverter.tres/1": [
+		"Enemy Reactor -1 (min 0); +6 Crew; Enemy -7 Shields",
+		"Enemy Reactor -1 (min 0)\n[color=91e6ad]+6 Crew[/color]\n[color=91e6ad]Enemy -7 Shields[/color]"
+	],
+	"res://cards/56_phase_inverter.tres/2": [
+		"Enemy Reactor -1 (min 0); +7 Crew; Enemy -9 Shields",
+		"Enemy Reactor -1 (min 0)\n[color=91e6ad]+7 Crew[/color]\n[color=91e6ad]Enemy -9 Shields[/color]"
+	],
+	"res://cards/57_emergency_discharge.tres/0": [
+		"Enemy -12 Shields; +4 Shields; +3 Materials",
+		"Enemy -12 Shields\n+4 Shields\n+3 Materials"
+	],
+	"res://cards/57_emergency_discharge.tres/1": [
+		"Enemy -15 Shields; +5 Shields; +3 Materials",
+		"[color=91e6ad]Enemy -15 Shields[/color]\n[color=91e6ad]+5 Shields[/color]\n+3 Materials"
+	],
+	"res://cards/57_emergency_discharge.tres/2": [
+		"Enemy -18 Shields; +6 Shields; +4 Materials",
+		"[color=91e6ad]Enemy -18 Shields[/color]\n[color=91e6ad]+6 Shields[/color]\n[color=91e6ad]+4 Materials[/color]"
+	],
+	"res://cards/58_energy_equalizer.tres/0": [
+		"Swap Materials reserves; +4 Shields",
+		"Swap Materials reserves\n+4 Shields"
+	],
+	"res://cards/58_energy_equalizer.tres/1": [
+		"Swap Materials reserves; +6 Shields",
+		"Swap Materials reserves\n[color=91e6ad]+6 Shields[/color]"
+	],
+	"res://cards/58_energy_equalizer.tres/2": [
+		"Swap Materials reserves; +8 Shields",
+		"Swap Materials reserves\n[color=91e6ad]+8 Shields[/color]"
+	],
+	"res://cards/59_feedback_loop.tres/0": [
+		"If Enemy Shields ≥12: Enemy -14 Shields; else +5 Materials; +4 Shields",
+		"If Enemy Shields ≥12\nEnemy -14 Shields\nOtherwise:\n+5 Materials\n+4 Shields"
+	],
+	"res://cards/59_feedback_loop.tres/1": [
+		"If Enemy Shields ≥12: Enemy -17 Shields; else +6 Materials; +5 Shields",
+		"If Enemy Shields ≥12\n[color=91e6ad]Enemy -17 Shields[/color]\nOtherwise:\n[color=91e6ad]+6 Materials[/color]\n[color=91e6ad]+5 Shields[/color]"
+	],
+	"res://cards/59_feedback_loop.tres/2": [
+		"If Enemy Shields ≥12: Enemy -20 Shields; else +7 Materials; +6 Shields",
+		"If Enemy Shields ≥12\n[color=91e6ad]Enemy -20 Shields[/color]\nOtherwise:\n[color=91e6ad]+7 Materials[/color]\n[color=91e6ad]+6 Shields[/color]"
+	],
+	"res://cards/61_tactical_assessment.tres/0": [
+		"If Enemy Hull <50% max: 13 Hull damage; else 7 Hull damage",
+		"If Enemy Hull <50% max\n13 Hull damage\nOtherwise:\n7 Hull damage"
+	],
+	"res://cards/61_tactical_assessment.tres/1": [
+		"If Enemy Hull <50% max: 16 Hull damage; else 9 Hull damage",
+		"If Enemy Hull <50% max\n[color=91e6ad]16 Hull damage[/color]\nOtherwise:\n[color=91e6ad]9 Hull damage[/color]"
+	],
+	"res://cards/61_tactical_assessment.tres/2": [
+		"If Enemy Hull <50% max: 19 Hull damage; else 11 Hull damage",
+		"If Enemy Hull <50% max\n[color=91e6ad]19 Hull damage[/color]\nOtherwise:\n[color=91e6ad]11 Hull damage[/color]"
+	],
+	"res://cards/62_emergency_medical_team.tres/0": [
+		"If Own Hull <50% max: +12 Hull; else +6 Hull",
+		"If Own Hull <50% max\n+12 Hull\nOtherwise:\n+6 Hull"
+	],
+	"res://cards/62_emergency_medical_team.tres/1": [
+		"If Own Hull <50% max: +15 Hull; else +8 Hull",
+		"If Own Hull <50% max\n[color=91e6ad]+15 Hull[/color]\nOtherwise:\n[color=91e6ad]+8 Hull[/color]"
+	],
+	"res://cards/62_emergency_medical_team.tres/2": [
+		"If Own Hull <50% max: +18 Hull; else +10 Hull",
+		"If Own Hull <50% max\n[color=91e6ad]+18 Hull[/color]\nOtherwise:\n[color=91e6ad]+10 Hull[/color]"
+	],
+	"res://cards/63_boarding_specialists.tres/0": [
+		"Swap Materials reserves; 5 Hull damage",
+		"Swap Materials reserves\n5 Hull damage"
+	],
+	"res://cards/63_boarding_specialists.tres/1": [
+		"Swap Materials reserves; 7 Hull damage",
+		"Swap Materials reserves\n[color=91e6ad]7 Hull damage[/color]"
+	],
+	"res://cards/63_boarding_specialists.tres/2": [
+		"Swap Materials reserves; 9 Hull damage",
+		"Swap Materials reserves\n[color=91e6ad]9 Hull damage[/color]"
+	],
+	"res://cards/64_personnel_exchange.tres/0": [
+		"Enemy Quarters -1 (min 0); +1 Quarters",
+		"Enemy Quarters -1 (min 0)\n+1 Quarters"
+	],
+	"res://cards/64_personnel_exchange.tres/1": [
+		"Enemy Quarters -1 (min 0); +1 Quarters; +2 Materials",
+		"Enemy Quarters -1 (min 0)\n+1 Quarters\n[color=91e6ad]+2 Materials[/color]"
+	],
+	"res://cards/64_personnel_exchange.tres/2": [
+		"Enemy Quarters -1 (min 0); +1 Quarters; +4 Materials",
+		"Enemy Quarters -1 (min 0)\n+1 Quarters\n[color=91e6ad]+4 Materials[/color]"
+	],
+	"res://cards/65_scientific_breakthrough.tres/0": [
+		"If Enemy Reactor >own Reactor: +1 Reactor; else +5 Energy",
+		"If Enemy Reactor >own Reactor\n+1 Reactor\nOtherwise:\n+5 Energy"
+	],
+	"res://cards/65_scientific_breakthrough.tres/1": [
+		"If Enemy Reactor >own Reactor: +1 Reactor; +2 Materials; else +7 Energy",
+		"If Enemy Reactor >own Reactor\n+1 Reactor\n[color=91e6ad]+2 Materials[/color]\nOtherwise:\n[color=91e6ad]+7 Energy[/color]"
+	],
+	"res://cards/65_scientific_breakthrough.tres/2": [
+		"If Enemy Reactor >own Reactor: +1 Reactor; +4 Materials; else +9 Energy",
+		"If Enemy Reactor >own Reactor\n+1 Reactor\n[color=91e6ad]+4 Materials[/color]\nOtherwise:\n[color=91e6ad]+9 Energy[/color]"
+	],
+	"res://cards/67_sabotage_operation.tres/0": [
+		"Enemy Reactor -1 (min 0); If Enemy Energy ≥15: Enemy -7 Energy; +4 Materials",
+		"Enemy Reactor -1 (min 0)\nIf Enemy Energy ≥15\nEnemy −7 Energy\n+4 Materials"
+	],
+	"res://cards/67_sabotage_operation.tres/1": [
+		"Enemy Reactor -1 (min 0); If Enemy Energy ≥15: Enemy -9 Energy; +5 Materials",
+		"Enemy Reactor -1 (min 0)\nIf Enemy Energy ≥15\n[color=91e6ad]Enemy −9 Energy[/color]\n[color=91e6ad]+5 Materials[/color]"
+	],
+	"res://cards/67_sabotage_operation.tres/2": [
+		"Enemy Reactor -1 (min 0); If Enemy Energy ≥15: Enemy -11 Energy; +6 Materials",
+		"Enemy Reactor -1 (min 0)\nIf Enemy Energy ≥15\n[color=91e6ad]Enemy −11 Energy[/color]\n[color=91e6ad]+6 Materials[/color]"
+	],
+	"res://cards/68_coordinated_assault.tres/0": [
+		"6 Hull damage; Enemy -6 Shields; +4 Energy",
+		"6 Hull damage\nEnemy -6 Shields\n+4 Energy"
+	],
+	"res://cards/68_coordinated_assault.tres/1": [
+		"8 Hull damage; Enemy -8 Shields; +5 Energy",
+		"[color=91e6ad]8 Hull damage[/color]\n[color=91e6ad]Enemy -8 Shields[/color]\n[color=91e6ad]+5 Energy[/color]"
+	],
+	"res://cards/68_coordinated_assault.tres/2": [
+		"10 Hull damage; Enemy -10 Shields; +6 Energy",
+		"[color=91e6ad]10 Hull damage[/color]\n[color=91e6ad]Enemy -10 Shields[/color]\n[color=91e6ad]+6 Energy[/color]"
+	],
+	"res://cards/69_industrial_interference.tres/0": [
+		"Enemy Synthesizer -1 (min 0)",
+		"Enemy Synthesizer -1 (min 0)"
+	],
+	"res://cards/69_industrial_interference.tres/1": [
+		"Enemy Synthesizer -1 (min 0); +3 Materials",
+		"Enemy Synthesizer -1 (min 0)\n[color=91e6ad]+3 Materials[/color]"
+	],
+	"res://cards/69_industrial_interference.tres/2": [
+		"Enemy Synthesizer -1 (min 0); +6 Materials",
+		"Enemy Synthesizer -1 (min 0)\n[color=91e6ad]+6 Materials[/color]"
+	],
+	"res://cards/70_fabrication_strike.tres/0": [
+		"Enemy Synthesizer -2 (min 0); 3 damage",
+		"Enemy Synthesizer -2 (min 0)\n3 damage"
+	],
+	"res://cards/70_fabrication_strike.tres/1": [
+		"Enemy Synthesizer -2 (min 0); 5 damage",
+		"Enemy Synthesizer -2 (min 0)\n[color=91e6ad]5 damage[/color]"
+	],
+	"res://cards/70_fabrication_strike.tres/2": [
+		"Enemy Synthesizer -2 (min 0); 7 damage; +3 Shields",
+		"Enemy Synthesizer -2 (min 0)\n[color=91e6ad]7 damage[/color]\n[color=91e6ad]+3 Shields[/color]"
+	],
+	"res://cards/71_reactor_interference.tres/0": [
+		"Enemy Reactor -1 (min 0)",
+		"Enemy Reactor -1 (min 0)"
+	],
+	"res://cards/71_reactor_interference.tres/1": [
+		"Enemy Reactor -1 (min 0); +3 Energy",
+		"Enemy Reactor -1 (min 0)\n[color=91e6ad]+3 Energy[/color]"
+	],
+	"res://cards/71_reactor_interference.tres/2": [
+		"Enemy Reactor -1 (min 0); +6 Energy",
+		"Enemy Reactor -1 (min 0)\n[color=91e6ad]+6 Energy[/color]"
+	],
+	"res://cards/72_core_destabilization.tres/0": [
+		"Enemy Reactor -2 (min 0); Enemy -4 Energy",
+		"Enemy Reactor -2 (min 0)\nEnemy −4 Energy"
+	],
+	"res://cards/72_core_destabilization.tres/1": [
+		"Enemy Reactor -2 (min 0); Enemy -6 Energy",
+		"Enemy Reactor -2 (min 0)\n[color=91e6ad]Enemy −6 Energy[/color]"
+	],
+	"res://cards/72_core_destabilization.tres/2": [
+		"Enemy Reactor -2 (min 0); Enemy -8 Energy; +3 Shields",
+		"Enemy Reactor -2 (min 0)\n[color=91e6ad]Enemy −8 Energy[/color]\n[color=91e6ad]+3 Shields[/color]"
+	],
+	"res://cards/73_personnel_disruption.tres/0": [
+		"Enemy Quarters -1 (min 0)",
+		"Enemy Quarters -1 (min 0)"
+	],
+	"res://cards/73_personnel_disruption.tres/1": [
+		"Enemy Quarters -1 (min 0); +3 Crew",
+		"Enemy Quarters -1 (min 0)\n[color=91e6ad]+3 Crew[/color]"
+	],
+	"res://cards/73_personnel_disruption.tres/2": [
+		"Enemy Quarters -1 (min 0); +6 Crew",
+		"Enemy Quarters -1 (min 0)\n[color=91e6ad]+6 Crew[/color]"
+	],
+	"res://cards/74_command_infiltration.tres/0": [
+		"Enemy Quarters -2 (min 0); Steal ≤4 Crew",
+		"Enemy Quarters -2 (min 0)\nSteal ≤4 Crew"
+	],
+	"res://cards/74_command_infiltration.tres/1": [
+		"Enemy Quarters -2 (min 0); Steal ≤6 Crew",
+		"Enemy Quarters -2 (min 0)\n[color=91e6ad]Steal ≤6 Crew[/color]"
+	],
+	"res://cards/74_command_infiltration.tres/2": [
+		"Enemy Quarters -2 (min 0); Steal ≤8 Crew; +3 Shields",
+		"Enemy Quarters -2 (min 0)\n[color=91e6ad]Steal ≤8 Crew[/color]\n[color=91e6ad]+3 Shields[/color]"
+	]
+}

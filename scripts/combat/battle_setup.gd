@@ -13,6 +13,8 @@ var enemy_state: ShipState
 var modifier: int = 0
 # Detached read-only battle-entry snapshot; never follows world movement/simulation.
 var environment: Dictionary = {}
+# Detached display provenance from the entry transaction, rebuilt on resume.
+var start_adjustments: Dictionary = {}
 var player_cards: Array[Resource] = []
 var enemy_cards: Array[Resource] = []
 var enemy_draw_rates := Vector2(-1.0, -1.0)

@@ -172,6 +172,10 @@ static func texture_for(card: Resource) -> Texture2D:
 
 	if key.is_empty():
 		return null
+	return texture_for_kind(key)
+
+
+static func texture_for_kind(key: String) -> Texture2D:
 	if not initialized:
 		for icon in ICON_KEYS:
 			var path: String = "res://assets/ui/card_effects/%s.png" % icon

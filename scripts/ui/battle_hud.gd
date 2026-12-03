@@ -3,7 +3,9 @@ extends RefCounted
 const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
 const ShieldStack = preload("res://scripts/ui/holographic/shield_stack.gd")
 
-const Persistent = preload("res://scripts/combat/persistent_effects.gd")
+const EffectRows = preload("res://scripts/ui/battle_effect_rows.gd")
+const TrapPresentation = preload("res://scripts/ui/trap_presentation.gd")
+const DeckBack = preload("res://scripts/ui/battle_deck_visual.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
@@ -24,24 +26,18 @@ var nodes: Dictionary = {}
 var cards: Array[Control] = []
 var card_slots: Array[NodePath] = []
 var tactical: Control
-var _ongoing: Dictionary = {}
+var card_effects: Dictionary = {}
+var other_effects: Dictionary = {}
+var _empty_effects: Dictionary = {}
 var player_panel: Control
 var enemy_panel: Control
-var _boons: Label
-var _modifier: Label
-var _system: Label
-var _identity: Label
-var _abilities: Label
-var _beam: Label
 const Header = preload("res://scripts/ui/battle_header.gd")
 const RESERVES := ["materials", "energy", "crew"]
 const PRODUCTION := ["synthesizer", "reactor", "quarters"]
 const PRODUCTION_TAGS := ["SYN", "REACT", "QTR"]
 var header: Header
-var _player_profile: Label
 var _shield_stacks: Dictionary = {}
 var _hull_frames: Dictionary = {}
-var _enemy_modifier: Label
 var _card_identities: Dictionary = {}
 var _failure_systems: Dictionary = {"player": [], "enemy": []}
 
@@ -133,24 +129,13 @@ func _init(board_view: Control) -> void:
 	player_panel.handle.pressed.connect(_toggle_panel.bind(player_panel, enemy_panel))
 	enemy_panel.handle.pressed.connect(_toggle_panel.bind(enemy_panel, player_panel))
 	header = Header.new(board_view, _toggle_panel.bind(player_panel, enemy_panel))
-	_player_profile = player_panel.add_section("SIGNATURE CARD")
-	var player_ship: Resource = board_view.player_ship_data
-	if player_ship != null:
-		if player_ship.signature_card != null:
-			var signature: Resource = player_ship.signature_card
-			_player_profile.text = "%s · %s" % [signature.card_name, signature.description]
-	_player_profile.get_parent().visible = not _player_profile.text.is_empty()
-	_ongoing.player = player_panel.add_section("ACTIVE EFFECTS")
-	_ongoing.enemy = enemy_panel.add_section("ACTIVE EFFECTS")
-	_boons = player_panel.add_section("ACTIVE BOONS")
-	_system = player_panel.add_section("BATTLE SUPPORT")
-	_modifier = player_panel.add_section("BATTLE MODIFIER")
-	_identity = enemy_panel.add_section("COMBAT PROFILE")
-	_abilities = enemy_panel.add_section("SPECIAL ABILITIES")
-	_beam = enemy_panel.add_section("CHARGED BEAM")
-	_enemy_modifier = enemy_panel.add_section("ENVIRONMENT")
-	_abilities.get_parent().hide()
-	describe_enemy(board_view.enemy_ship_data)
+	for side in ["player", "enemy"]:
+		var panel: Control = player_panel if side == "player" else enemy_panel
+		card_effects[side] = panel.add_effect_section("ACTIVE CARD EFFECTS")
+		other_effects[side] = panel.add_effect_section("OTHER COMBAT EFFECTS")
+		var empty := SidePanel._label("No active effects", 14, Holo.DEFAULT.muted)
+		_empty_effects[side] = empty
+		panel.content.add_child(empty)
 
 
 
@@ -248,56 +233,24 @@ func fit_side_panels(view: Control) -> void:
 		panel.fit(
 			view.get_node(side + "Resource1").get_rect(),
 			view.get_node(side + "Resource3").get_rect(),
-			cards[0].position.y,
+			minf(cards[0].position.y, nodes[side.to_lower() + "_hull_label"].position.y),
 			view.size.x,
 			nodes["FTLPanel"].get_rect() if side == "Player" else Rect2(),
 			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2()
 		)
 
 
-func describe_enemy(profile: Resource) -> void:
-	if profile == null:
-		_identity.text = ""
-		_identity.get_parent().hide()
-		return
-	_identity.text = profile.summary
-	_identity.get_parent().visible = not _identity.text.is_empty()
-	var traits := PackedStringArray()
-	if profile.signature_card != null:
-		var card: Resource = profile.signature_card
-		traits.append("%s · %s" % [EnemyCardFlavor.title(card, profile), card.description])
-	for card in profile.starting_cards:
-		if card != profile.signature_card and card.resource_path.begins_with("res://cards/enemy/"):
-			traits.append("%s · %s" % [EnemyCardFlavor.title(card, profile), card.description])
-	_abilities.text = "\n".join(traits)
-	_abilities.get_parent().visible = not traits.is_empty()
-
-
 func refresh_panels(data: Dictionary) -> void:
 	var immediate: bool = data.presentation_locked or not data.winner.is_empty()
 	set_panels_locked(immediate or data.resolving_card or data.effects_busy, immediate)
-	var boons: PackedStringArray = data.active_boons
-	_boons.text = "\n".join(boons)
-	_boons.get_parent().visible = not boons.is_empty()
-	for side in _ongoing:
-		var body: Label = _ongoing[side]
-		var readout := "\n\n".join(Persistent.readout(data[side], side, data.current_actor))
-		if side == "enemy" and data.enemy.get("unknown_trap", false):
-			readout += ("\n\n" if not readout.is_empty() else "") + "Enemy trap armed. Its effect is hidden until triggered."
-		var intel: String = data.get("enemy_intel", "") if side == "enemy" else ""
-		if not intel.is_empty():
-			readout += ("\n\n" if not readout.is_empty() else "") + "Scanned card · " + intel
-		if body.text != readout: body.text = readout
-		body.get_parent().visible = not readout.is_empty()
-	_modifier.text = data.enemy_modifier
-	_modifier.get_parent().visible = not _modifier.text.is_empty()
-	_modifier.get_parent().get_child(0).modulate = data.modifier_tint
-	_system.text = data.system_overview
-	_system.get_parent().visible = not _system.text.is_empty()
-	_beam.text = data.enemy_beam
-	_beam.get_parent().visible = not _beam.text.is_empty()
-	_enemy_modifier.text = data.enemy_modifier
-	_enemy_modifier.get_parent().visible = not _enemy_modifier.text.is_empty()
+	for side in ["player", "enemy"]:
+		var panel: Control = player_panel if side == "player" else enemy_panel
+		panel.heading.text = data[side + "_name"]
+		var active := [] if not data.winner.is_empty() else EffectRows.cards(data, side)
+		var other: Array = [] if not data.winner.is_empty() else data.combat_other[side]
+		panel.show_effects(card_effects[side], active)
+		panel.show_effects(other_effects[side], other)
+		_empty_effects[side].visible = active.is_empty() and other.is_empty()
 
 
 static func modifier_status(modifier: Node, round_number: int) -> String:
@@ -475,30 +428,27 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 		button.set_discardable(shown.present and player_can_act)
 
 
-## Public face appears only after the resolver has consumed the private record.
-func reveal_trap(card: Resource, side: String) -> void:
-	var host: Control = header.player if side == "player" else header.enemy
-	var previous := host.get_node_or_null("TrapReveal")
-	if previous != null:
-		host.remove_child(previous)
-		previous.queue_free()
-	var face = preload("res://scenes/card.tscn").instantiate()
-	face.name = "TrapReveal"
-	face.inspection_enabled = false
-	face.card_data = card
-	host.add_child(face)
-	face.get_node("DiscardButton").hide()
-	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in face.find_children("*", "Control", true, false):
-		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.z_index = 80
-	var factor := clampf(host.get_viewport_rect().size.y / 1250.0, 0.38, 0.65)
-	face.scale = Vector2.ONE * factor
-	face.position = Vector2(host.size.x if side == "player" else -198 * factor, host.size.y + 24)
-	var tween := face.create_tween()
-	tween.tween_interval(0.85)
-	tween.tween_property(face, "modulate:a", 0.0, preload("res://scripts/ui/holographic/motion.gd").duration(0.14))
-	tween.tween_callback(face.queue_free)
+## Only the confirmed reaction is allowed to supply a face.
+func present_trap(board: Control, card: Resource, source: Control, bounds: Rect2, side: String, display_title: String) -> void:
+	var overlay := TrapPresentation.new()
+	board.add_child(overlay)
+	await overlay.reveal(card, source, bounds, side, nodes["battle_effects"].Preferences.battle_vfx(), display_title)
+	overlay.queue_free()
+
+
+func accent_trap(side: String, kind: String) -> void:
+	if not nodes["battle_effects"].Preferences.battle_vfx(): return
+	var color := DeckBack.TRAP_INK
+	match kind:
+		"screen":
+			SignalAccent.sweep(nodes[side + "_shields_label"], color, 0.48)
+		"plating":
+			SignalAccent.sweep(nodes[side + "_hull_label"], color, 0.48)
+		"agent":
+			SignalAccent.sweep(nodes[side.capitalize() + "Resource3"], color, 0.48)
+		"counter":
+			for index in range(1, 4):
+				SignalAccent.sweep(nodes[side.capitalize() + "Resource%d" % index], color, 0.48)
 
 
 func shield_stack(side: String) -> Control:

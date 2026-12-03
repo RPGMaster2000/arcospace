@@ -29,7 +29,7 @@ static func resolve(
 	card: Resource, discard: bool, actor: Dictionary, target: Dictionary,
 	modifier: Node = null, generator: RandomNumberGenerator = null, attack_advantage: String = "",
 	developer_lethal_hit: bool = false, slot: int = -1, round_number: int = 1,
-	hand_action: Dictionary = {}
+	hand_action: Dictionary = {}, defer_hand_result := false
 ) -> Resolution:
 	if not can_play(card, discard, actor, modifier.forecast_context() if modifier != null else {}):
 		return null
@@ -70,6 +70,16 @@ static func resolve(
 		target.hull = 0
 		target.shields = 0
 	result.extra_action = not discard and card.play_again
+	if not defer_hand_result:
+		presented_hand_result(result, card, slot, actor, target, hand_action)
+	return result
+
+
+## Commit the card's hand-side result at the same boundary as its ship state.
+## Resolution may be previewed earlier for a confirmed trap cinematic.
+static func presented_hand_result(
+	result: Resolution, card: Resource, slot: int, actor: Dictionary, target: Dictionary, hand_action: Dictionary
+) -> void:
 	if not hand_action.is_empty():
 		var hand: Node = hand_action.hand
 		hand.forget_slot(slot)
@@ -79,7 +89,6 @@ static func resolve(
 		if card.effects.has("hand_tactic") and result.extra_action:
 			result.extra_action = not hand.tactical_extra_used
 			hand.tactical_extra_used = true
-	return result
 
 
 static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offline: bool = false) -> Dictionary:

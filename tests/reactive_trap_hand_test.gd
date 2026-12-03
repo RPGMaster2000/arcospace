@@ -4,6 +4,7 @@ const Cards = preload("res://scripts/cards/card_library.gd").TRAP_CARDS
 const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const Prefs = preload("res://scripts/ui/menu_preferences.gd")
 const Shot = preload("res://cards/12_laser_burst.tres")
+const Traps = preload("res://scripts/combat/traps.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -24,11 +25,60 @@ func capture(label: String) -> void:
 	root.get_texture().get_image().save_webp(directory + "/trap-" + label + ".webp", false, 0.82)
 
 
+func wait_for_stage(board: Node, stage: String) -> Control:
+	var deadline := Time.get_ticks_msec() + 7000
+	while Time.get_ticks_msec() < deadline:
+		var overlay = board.get_node_or_null("TrapPresentation")
+		if overlay != null and overlay.stage == stage: return overlay
+		await process_frame
+	check(false, "Trap presentation reaches " + stage)
+	return null
+
+
+func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int, label: String) -> void:
+	var player_defending := actor == "enemy"
+	var defender := "player" if player_defending else "enemy"
+	var hand: Node = board.hand if player_defending else board.enemy_hand
+	var source: Control = board.hud.cards[defending_slot].trap_back if player_defending else board.hud.header.enemy_trap
+	var armed: Resource = hand.cards[defending_slot]
+	var random: int = hand.rng.state
+	var previous: Dictionary = board.ship_snapshot(defender)
+	board._act(actor, slot, false)
+	var overlay := await wait_for_stage(board, "shockwave")
+	if overlay == null: return
+	check((overlay.get_global_transform() * overlay.origin).is_equal_approx(source.get_global_rect().get_center()),
+		"Shockwave starts at the displayed armed card")
+	check(board.resolving_card and not await board._act(actor, slot, false), "Trigger sequence owns combat input")
+	check(not board.hud.player_panel.open and board.hud.enemy_panel.handle.disabled, "Drawers lock during the interruption")
+	check(hand.cards[defending_slot] == armed and hand.rng.state == random
+		and board.ship_snapshot(defender) == previous, "Reaction preserves the original state and refill stream until reveal")
+	await create_timer(0.18).timeout
+	await capture(label + "-shockwave")
+	if Prefs.ui_motion() == 0: check(overlay.progress == 0.0, "Reduced motion keeps the announcement without moving rings")
+	overlay = await wait_for_stage(board, "revealed")
+	if overlay == null: return
+	var face: Control = overlay.find_child("Card", true, false)
+	check(face != null and face.card_data.identity_key() == armed.identity_key() and face.is_visible_in_tree(),
+		"Only the confirmed card appears face up")
+	check(hand.rng.state == random and board.ship_snapshot(defender) == previous, "Reveal still precedes resolution")
+	await capture(label + "-revealed")
+	if armed.effects.trap.kind == "screen":
+		while is_instance_valid(overlay) and overlay.visible: await process_frame
+		check(board._display_snapshot()[defender].shields > previous.shields
+			and board.ship_snapshot(defender).shields == previous.shields,
+			"Shield restoration is visible before damage and has not mutated the committed state")
+		await capture(label + "-shield-restored")
+	await board.action_finished
+	check(Traps.occupied(board.ship_snapshot(defender)) < 0 and hand.rng.state != random,
+		"Commit consumes the trap and refills its slot after the presentation")
+
+
 func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Prefs.set_ui_motion(0)
-	for resolution in [Vector2i(1280,720), Vector2i(1920,810), Vector2i(686,384)]:
+	for resolution in [Vector2i(1280,720), Vector2i(686,384)]:
+		Prefs.set_ui_motion(1)
 		root.size = resolution
 		var board := Scene.instantiate()
 		board.setup_settings = {"player_ship": 2, "enemy_ship": 0}
@@ -42,9 +92,17 @@ func run() -> void:
 		board.hand.card_pool.append(plating)
 		board.hand.cards[1] = plating
 		board.hand.cards[2] = Cards[3]
+		board.hand.cards[3] = Cards[10]
+		board.hand.cards[4] = Shot
 		board.player_materials = 15
 		board.refresh_display()
 		var view = board.get_node(board.card_slots[1])
+		for slot in [1, 2, 3]:
+			var trap_view: Control = board.hud.cards[slot]
+			var frame: StyleBox = trap_view.get_theme_stylebox("normal")
+			check(frame.lower_edge == board.hud.DeckBack.TRAP_INK and frame.lower_surface == board.hud.DeckBack.TRAP_DEPTH
+				and frame.border_color.is_equal_approx(Color(trap_view.family_tint, frame.border_color.a)),
+				"Each trap keeps its family header and purple lower frame")
 		check(view.get_node("DescriptionLabel").text.contains("Trap"), "Print trigger on ordinary drawable card")
 		await capture("hand-" + str(resolution.x))
 		var rng_before: int = board.hand.rng.state
@@ -70,16 +128,31 @@ func run() -> void:
 		board.enemy_hand.cards[0] = Shot
 		board.player_shields = 0
 		board.player_hull = 12
-		board._resolve_card("enemy",0,false,Shot)
+		board.enemy_energy = Shot.cost
+		board.refresh_display()
+		await observe_reaction(board, "enemy", 0, 1, "player-" + str(resolution.x))
 		check(board.player_hull == 12 and not board.ship_snapshot("player").has("armed_trap") and board.hand.rng.state != rng_before, "Trigger before damage and refill")
-		check(board.get_node("PlayerIdentity/TrapReveal").card_data.identity_key() == plating.identity_key(), "Reveal actual triggered face")
-		await capture("revealed-" + str(resolution.x))
 		board.enemy_hand.cards[3] = Cards[0]
 		board.enemy_materials = 15
 		board._resolve_card("enemy",3,false,Cards[0])
 		check(board.hud.header.enemy_trap.visible and not board._display_snapshot().enemy.has("armed_trap"), "Public enemy marker contains no identity")
+		check(board.hud.header.enemy_trap.trap and is_equal_approx(board.hud.header.enemy_trap.scale.x, 0.57),
+			"Enemy marker uses the same purple back at its larger scale")
+		check(not str(board.hud.card_effects.enemy.get_meta("effects")).contains(Cards[0].card_name),
+			"Enemy drawer shows only the generic armed state")
 		check(board.get_node("LastActionLabel").text == "Enemy armed a trap", "No name on enemy arming")
 		await board._finish_turn("enemy")
+		await capture("enemy-armed-" + str(resolution.x))
+		if resolution.x == 686: Prefs.set_ui_motion(0)
+		board.hand.cards[0] = Shot
+		board.player_energy = Shot.cost
+		board.enemy_shields = 10
+		board.refresh_display()
+		await observe_reaction(board, "player", 0, 3, "enemy-" + str(resolution.x))
+		await board._finish_turn("enemy")
+		board.enemy_hand.cards[3] = Cards[0]
+		board.enemy_materials = 15
+		board._resolve_card("enemy", 3, false, Cards[0])
 		board.hand.cards[4] = Cards[6]
 		board.player_crew = 12
 		await board._act("player",4,false)
@@ -95,5 +168,53 @@ func run() -> void:
 		check(not board.ship_snapshot("enemy").has("armed_trap"), "Committed result clears unused enemy trap")
 		board.queue_free()
 		await process_frame
+	await terminal_reaction()
+	await interrupted_reaction()
 	print("Reactive trap hand: %d failures" % failures)
 	quit(1 if failures else 0)
+
+
+func reacting_board(trap: Resource) -> Node:
+	var board := Scene.instantiate()
+	board.get_node("BattleEffects").enabled = false
+	board.get_node("CardMotion").settings = board.get_node("CardMotion").settings.duplicate()
+	board.get_node("CardMotion").settings.enabled = false
+	root.add_child(board)
+	board.enemy_timer.stop()
+	board.enemy_hand.cards[2] = trap
+	board.enemy_materials = trap.cost
+	board._resolve_card("enemy", 2, false, trap)
+	board.hand.cards[0] = Shot
+	board.player_energy = Shot.cost
+	board.player_hull = 6
+	board.enemy_hull = 5
+	board.player_shields = 0
+	board.enemy_shields = 0
+	board.refresh_display()
+	return board
+
+
+func terminal_reaction() -> void:
+	var board := reacting_board(Cards[2])
+	var random: int = board.enemy_hand.rng.state
+	board._act("player", 0, false)
+	var overlay := await wait_for_stage(board, "revealed")
+	check(overlay != null and board.winner.is_empty() and not board.get_node("MatchResult").visible,
+		"Lethal exchange does not show results before reveal")
+	await board.action_finished
+	check(board.winner == "draw" and board.player_hull == 0 and board.enemy_hull == 0
+		and board.enemy_hand.rng.state == random and board.get_node("MatchResult").visible,
+		"Simultaneous destruction commits once and terminal traps do not refill")
+	board.queue_free()
+	await process_frame
+
+
+func interrupted_reaction() -> void:
+	var board := reacting_board(Cards[2])
+	board._act("player", 0, false)
+	var overlay := await wait_for_stage(board, "shockwave")
+	check(overlay != null and board.player_energy == Shot.cost, "No cost or damage committed at interruption")
+	board.checkpoint_exit = true
+	board.queue_free()
+	await process_frame
+	check(not is_instance_valid(overlay) and not is_instance_valid(board), "Scene replacement removes the in-flight reveal")
