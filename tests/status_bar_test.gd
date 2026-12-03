@@ -64,7 +64,7 @@ func run() -> void:
 	var poi_index: int = -1
 	for index in range(host.state.encounters.size()):
 		if host.state.encounters[index].kind == "battle": enemy_index = index
-		else: poi_index = index
+		elif host.state.encounters[index].get("objective_role", "").is_empty(): poi_index = index
 	# Explicit legacy encounter keeps description/tap coverage after neutral generation.
 	check(host.state.encounters[enemy_index].modifier == 0, "New encounter is neutral")
 	host.state.encounters[enemy_index].modifier = 2

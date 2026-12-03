@@ -6,7 +6,8 @@ const IDS := ["reactive_payload", "rapid_deployment", "opening_volley", "shield_
 	"impact_dampening", "repair_efficiency", "reactive_recovery", "last_stand", "industrial_reserve",
 	"production_dividend", "battlefield_recovery", "shield_amplification", "capacitor_absorption",
 	"discharge_recovery", "reactive_capacitors", "boarding_supplies", "signal_analysis", "system_shock",
-	"interference_protocol", "adaptive_supplies", "coordinated_action", "reserve_recovery", "tactical_intelligence"]
+	"interference_protocol", "adaptive_supplies", "coordinated_action", "reserve_recovery", "tactical_intelligence",
+	"counterfire", "adaptive_tissue", "predatory_instinct"]
 
 
 static func configured(purchased: Dictionary, nodes: Dictionary) -> Dictionary:
@@ -42,8 +43,10 @@ static func repair(ship: Dictionary, id: String, restored: int = 0) -> int:
 
 static func after_hull_loss(ship: Dictionary, before: int, shields_offline: bool) -> void:
 	var capacity: int = ship.get("hull_capacity", 0)
-	if not shields_offline and ship.hull > 0 and before * 2 >= capacity and int(ship.hull) * 2 < capacity:
-		gain(ship, "last_stand", "shields")
+	if ship.hull > 0 and before * 2 >= capacity and int(ship.hull) * 2 < capacity:
+		if not shields_offline:
+			gain(ship, "last_stand", "shields")
+		ship.hull += mini(maxi(0, capacity - int(ship.hull)), take(ship, "adaptive_tissue"))
 
 
 static func trap_triggered(ship: Dictionary, shields_offline: bool) -> void:

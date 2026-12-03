@@ -38,6 +38,7 @@ synthesizer = 1
 reactor = 3
 quarters = 2
 card_family_weights = {"materials": 0.8, "energy": 1.6, "crew": 1}
+enemy_production_preferences = PackedStringArray("energy", "crew")
 card_effect_weights = {"damage": 1.6, "disruption": 1.5, "shields": 1.2}
 tactical_weights = {"damage": 1.5, "hull": 0.8, "shields": 0.65, "production": 3.5, "resources": 0.3, "disruption": 1, "play_again": 1.1}
 tactical_variation = 0.04

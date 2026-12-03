@@ -94,6 +94,9 @@ func run() -> void:
 	check(node.state == fresh and node.view_kind == "system" and node.state.salvage == 0, "New run invalidates old result continuation")
 	var before: int = node.state.system_number
 	node.state.ftl_access = true
+	node.state._award_system_completion()
+	if not node.state.boons.pending.is_empty():
+		check(node.state.assign_boon_resource(node.state.boons.pending.front(), "energy"), "Assign the System 1 boon before the lifecycle checks")
 	node._jump()
 	node._jump()
 	check(node.transitioning and node.state.system_number == before, "Duplicate FTL requests share one owner")

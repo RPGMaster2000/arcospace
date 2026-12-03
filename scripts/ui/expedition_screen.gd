@@ -743,7 +743,11 @@ func style_combat_entry(button: Button) -> void:
 func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resource, pursuit: bool, index: int = -1) -> void:
 	var briefing = preload("res://scripts/ui/tactical_briefing.gd").new()
 	view.add_child(briefing)
-	briefing.configure(enemy,state.difficulty_level(),state.preview_modifier(index) if index >= 0 else int(encounter.get("modifier", 0)),state.pending_description(),pursuit,encounter.get("mandatory_boss",false),state.Pressure.description(state.pressure))
+	var development: Dictionary = encounter.get("enemy_development", {})
+	var doctrine: Dictionary = state.Doctrines.DEFINITIONS.get(development.get("doctrine", ""), {})
+	briefing.configure(enemy,state.difficulty_level(),state.preview_modifier(index) if index >= 0 else int(encounter.get("modifier", 0)),state.pending_description(),pursuit,encounter.get("mandatory_boss",false),state.Pressure.description(state.pressure),doctrine)
+	if not state.developer_test.is_empty() and not development.is_empty() and state.BuildProfile.developer_tools():
+		briefing.add_developer_deck(state.EnemyDevelopment.battle_cards(development))
 
 	if state.is_defense() and state.system_number == 1 and state.battles_won == 0 and state.developer_test.is_empty():
 		briefing.add_first_battle_help()

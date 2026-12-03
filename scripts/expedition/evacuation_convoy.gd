@@ -86,6 +86,8 @@ func snapshot() -> Dictionary:
 		"punitive_remaining":punitive_remaining, "elite":punitive_entry.enemy_data.resource_path,
 		"elite_deployment":punitive_entry.get("defense_deployment", {}).duplicate(true),
 		"entry_point":[entry_point.x, entry_point.y, entry_point.z]})
+	if punitive_entry.has("enemy_development"):
+		data.elite_development = punitive_entry.enemy_development.duplicate(true)
 	return data
 
 
@@ -130,6 +132,11 @@ func restore(data: Variant, expansion: float, system: int, elite: Resource) -> b
 	punitive_remaining = float(data.punitive_remaining)
 	punitive_entry = enemy_entry(elite, system)
 	if not data.elite_deployment.is_empty(): punitive_entry.defense_deployment = data.elite_deployment.duplicate(true)
+	if data.has("elite_development"):
+		var development = preload("res://scripts/expedition/enemy_development.gd")
+		if not development.valid_record(data.elite_development, development.Doctrines.card_catalog()):
+			return false
+		punitive_entry.enemy_development = development.restored_record(data.elite_development)
 	return true
 
 

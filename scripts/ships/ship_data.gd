@@ -46,5 +46,8 @@ class_name ShipData
 @export var card_effect_weights: Dictionary = {}
 ## TUNE: Scores for damage, Hull, Shields, production, resources and disruption.
 @export var tactical_weights: Dictionary = {}
+## Optional priority order for the encounter's production budget, using combat resource families.
+@export var enemy_production_preferences: PackedStringArray = []
+@export_storage var enemy_planning: float = 0.0
 ## TUNE: Random score variation; elites use less variation for more consistent decisions.
 @export_range(0.0, 1.0, 0.01) var tactical_variation: float = 0.25

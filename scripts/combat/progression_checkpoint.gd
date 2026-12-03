@@ -34,6 +34,8 @@ static func capture(board: Node) -> Dictionary:
 			str(board.ftl.rng.state), str(board.progression_actions.rng.state)],
 	}
 	result.counters.merge(_values(board.progression_actions, ["charge_hull", "beam"]))
+	if not board.major_overdrive.linked_resource.is_empty():
+		result.major_overdrive = board.major_overdrive.snapshot()
 	for side in SIDES:
 		var hand: Node = board.hand if side == "player" else board.enemy_hand
 		result.hands[side] = {
@@ -52,6 +54,8 @@ static func restore(board: Node, data: Dictionary) -> void:
 	for key in COUNTERS.slice(0, 3): board.set(key, int(data.counters[key]))
 	for key in ["charge_hull", "beam"]: board.progression_actions.set(key, int(data.counters[key]))
 	board.progression_actions.overdrive_used = data.used
+	if data.has("major_overdrive") and data.major_overdrive.link == board.major_overdrive.linked_resource:
+		board.major_overdrive.restore(data.major_overdrive)
 	for key in DRIVE: board.ftl.set(key, int(data.drive[key]))
 	for key in WEATHER: board.modifier.set(key, float(data.weather[key]) if key == "ion_factor" else int(data.weather[key]))
 	board.ftl.disabled_turn_started = data.offline_started
@@ -181,6 +185,7 @@ static func _valid_effects(ship: Dictionary, identities: Dictionary) -> bool:
 
 static func valid(data: Variant) -> bool:
 	if not data is Dictionary or not _numbers(data.get("counters"), COUNTERS): return false
+	if data.has("major_overdrive") and not preload("res://scripts/combat/resource_overdrive.gd").valid(data.major_overdrive): return false
 	if data.counters.turn_number < 1 or data.counters.beam > 3: return false
 	if data.counters.beam in [1, 2] and data.counters.charge_hull < 1: return false
 	if not _numbers(data.get("drive"), DRIVE) or not _numbers(data.get("weather"), WEATHER): return false

@@ -93,6 +93,9 @@ func run() -> void:
 	state.travel_destination = -1
 	state.chasedown_index = -1
 	state.ftl_access = true
+	state._award_system_completion()
+	if not state.boons.pending.is_empty():
+		check(state.assign_boon_resource(state.boons.pending.front(), "energy"), "System 1 boon assigned before FTL")
 	host.show_system()
 	var old_system: int = state.system_number
 	host._jump()

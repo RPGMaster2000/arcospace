@@ -15,6 +15,7 @@ signal expedition_continue
 signal expedition_restart
 signal expedition_exit
 signal developer_one_hit_kill_changed(enabled: bool)
+signal battle_progress_committed
 const BattleResult = preload("res://scripts/combat/battle_result.gd")
 const BattleSetup = preload("res://scripts/combat/battle_setup.gd")
 const BattleEnvironment = preload("res://scripts/expedition/battle_environment.gd")
@@ -73,6 +74,8 @@ const ProgressionCheckpoint = preload("res://scripts/combat/progression_checkpoi
 var resume_combat: Dictionary = {}
 var settled_combat: Dictionary = {}
 var overdrive_triggered := false
+const ResourceOverdrive = preload("res://scripts/combat/resource_overdrive.gd")
+var major_overdrive = ResourceOverdrive.new()
 var overdrive_button: MenuButton
 var overdrive_choices: Array[Dictionary] = []
 var beam_notice: Label
@@ -305,6 +308,7 @@ func _ready() -> void:
 		enemy_hand.effect_weights = enemy_ship_data.card_effect_weights
 		enemy_ai.tactical_weights = enemy_ship_data.tactical_weights
 		enemy_ai.tactical_variation = enemy_ship_data.tactical_variation
+		enemy_ai.planning_proficiency = enemy_ship_data.enemy_planning
 		enemy_ai.hull_capacity = enemy_ship_data.hull_capacity
 	if expedition != null:
 		if battle_setup == null:
@@ -364,6 +368,8 @@ func _ready() -> void:
 	enemy_timer.timeout.connect(_on_enemy_timeout)
 	if expedition != null:
 		progression_actions.rng.seed = battle_setup.battle_seed ^ 0x42524159
+		if expedition.uses_skill_grid():
+			major_overdrive.linked_resource = expedition.boons.overdrive_link()
 		_setup_progression_actions()
 	if not resume_combat.is_empty():
 		ProgressionCheckpoint.restore(self, resume_combat)
@@ -374,6 +380,9 @@ func _ready() -> void:
 		elif progression_actions.beam == ProgressionActions.Beam.DISRUPTED:
 			_show_beam_notice("BEAM DISRUPTED · Enemy will skip its next turn")
 		refresh_display()
+		if major_overdrive.charging >= 0:
+			resolving_card = true
+			_complete_overdrive_turn.call_deferred()
 	else:
 		_begin_battle_presentation()
 
@@ -607,12 +616,22 @@ func _begin_turn(side: String) -> void:
 		await battle_effects.finished
 	if battle_effects.cancelling or is_queued_for_deletion():
 		return
+	if winner.is_empty() and side == "player" and major_overdrive.charging >= 0:
+		await _release_major_overdrive()
+		if checkpoint_exit or is_queued_for_deletion(): return
 	resolving_card = false
 	refresh_display()
 	if winner.is_empty() and side == "enemy":
 		enemy_timer.start()
 	elif winner.is_empty():
 		_checkpoint_prototype_turn()
+		if turn_number == 1 and expedition != null and not major_overdrive.linked_resource.is_empty():
+			match expedition.developer_test.get("overdrive_state", 0):
+				1: activate_overdrive(ResourceOverdrive.Mode.ATTACK, major_overdrive.linked_resource)
+				2: activate_overdrive(ResourceOverdrive.Mode.SHIELDS, major_overdrive.linked_resource)
+				3:
+					major_overdrive.cooldown = ResourceOverdrive.DATA.cooldown
+					refresh_display()
 
 
 # Round 3 opens after two completed rounds. Latch before effects to prevent re-entry.
@@ -753,6 +772,8 @@ func _finish_turn(side: String) -> void:
 		refresh_display()
 		return
 	var next: Dictionary = Execution.next_turn(side, turn_number)
+	if side == "player":
+		major_overdrive.end_player_turn()
 	var completed_hand = hand if side == "player" else enemy_hand
 	completed_hand.end_tactical_turn()
 	turn_number = next.round
@@ -1026,12 +1047,19 @@ func _setup_progression_actions() -> void:
 	hud.add_overdrive(overdrive_button)
 	settings_button.menu.developer_settings_changed.connect(_update_overdrive)
 	var menu := overdrive_button.get_popup()
-	for action in ProgressionActions.OVERDRIVE.size():
-		var option: Dictionary = ProgressionActions.OVERDRIVE[action]
-		for payment in option.payments:
-			var effect := "+%d Shields" % option.shields if option.shields > 0 else "%d damage" % option.damage
-			overdrive_choices.append({"action": action, "payment": payment})
-			menu.add_item("%s · %s · %d %s" % [option.title, effect, option.cost, payment.capitalize()])
+	if expedition.uses_skill_grid():
+		var definition: Dictionary = ResourceOverdrive.DATA
+		var payment: String = major_overdrive.linked_resource
+		overdrive_choices.assign([{"action": 0, "payment": payment}, {"action": 1, "payment": payment}])
+		menu.add_item("Shield Surge · +%d Shields" % definition.shields)
+		menu.add_item("Devastating Attack · %d damage" % definition.damage)
+	else:
+		for action in ProgressionActions.OVERDRIVE.size():
+			var option: Dictionary = ProgressionActions.OVERDRIVE[action]
+			for payment in option.payments:
+				var effect := "+%d Shields" % option.shields if option.shields > 0 else "%d damage" % option.damage
+				overdrive_choices.append({"action": action, "payment": payment})
+				menu.add_item("%s · %s · %d %s" % [option.title, effect, option.cost, payment.capitalize()])
 	menu.id_pressed.connect(func(index: int):
 		var choice: Dictionary = overdrive_choices[index]
 		activate_overdrive(choice.action, choice.payment))
@@ -1053,6 +1081,9 @@ func _show_beam_notice(value: String) -> void:
 
 func _update_overdrive() -> void:
 	if not is_instance_valid(overdrive_button): return
+	if expedition.uses_skill_grid():
+		_update_major_overdrive()
+		return
 	var locked := not _overdrive_available()
 	var menu := overdrive_button.get_popup()
 	var available := false
@@ -1069,14 +1100,20 @@ func _update_overdrive() -> void:
 
 
 func _overdrive_available() -> bool:
-	return (BuildProfile.overdrive_enabled() and expedition != null and current_actor == "player" and winner.is_empty()
-		and not progression_actions.overdrive_used and not resolving_card and not _presentation_locked()
-		and not battle_effects.busy and damage_timeline.pending.is_empty())
+	if expedition == null or current_actor != "player" or not winner.is_empty() or resolving_card \
+		or _presentation_locked() or battle_effects.busy or not damage_timeline.pending.is_empty():
+		return false
+	if expedition.uses_skill_grid():
+		return not major_overdrive.linked_resource.is_empty() and not extra_action_requested \
+			and major_overdrive.charging < 0 and major_overdrive.cooldown == 0
+	return BuildProfile.overdrive_enabled() and not progression_actions.overdrive_used
 
 
 func activate_overdrive(action: int, payment: String) -> bool:
 	if not _overdrive_available() or (action == 0 and modifier.shields_disabled()):
 		return false
+	if expedition.uses_skill_grid():
+		return _charge_major_overdrive(action, payment)
 	var before := _both_states()
 	var player: Dictionary = before.player.duplicate()
 	var enemy: Dictionary = before.enemy.duplicate()
@@ -1100,6 +1137,81 @@ func activate_overdrive(action: int, payment: String) -> bool:
 	refresh_display()
 	_complete_overdrive_turn()
 	return true
+
+
+func _update_major_overdrive() -> void:
+	var link: String = major_overdrive.linked_resource
+	overdrive_button.visible = not link.is_empty() and winner.is_empty() and not _presentation_locked()
+	if link.is_empty(): return
+	var reserve := int(get("player_" + link))
+	var cost: int = ResourceOverdrive.DATA.cost
+	var ready: bool = _overdrive_available() and reserve >= cost
+	var popup := overdrive_button.get_popup()
+	popup.set_item_disabled(0, not ready or modifier.shields_disabled())
+	popup.set_item_disabled(1, not ready)
+	overdrive_button.disabled = not ready
+	var label: String = "%d/%d %s" % [reserve, cost, link.capitalize()]
+	if major_overdrive.charging >= 0: label = "Charging"
+	elif major_overdrive.cooldown > 0: label = "Recharging %d" % major_overdrive.cooldown
+	overdrive_button.text = "Overdrive · " + label
+	overdrive_button.tooltip_text = "%s · %s\nCosts %d %s and ends this turn. Releases next turn." % [
+		ResourceOverdrive.Boons.PRODUCTION[link], major_overdrive.status(), cost, link.capitalize()]
+	battle_effects.set_overdrive_charge(link if major_overdrive.charging >= 0 and winner.is_empty() else "")
+
+
+func _charge_major_overdrive(mode: int, payment: String) -> bool:
+	var before := _both_states()
+	var player: Dictionary = before.player.duplicate(true)
+	if payment != major_overdrive.linked_resource or not major_overdrive.activate(mode, player, modifier.shields_disabled()):
+		return false
+	apply_ship_snapshot("player", player)
+	resolving_card = true
+	hud.header.clear_extra_action()
+	_checkpoint_prototype_turn()
+	battle_progress_committed.emit()
+	battle_effects.play_changes(before, _both_states(), "player", payment, ResourceOverdrive.DATA.cost)
+	$ModifierDisplay.announce("OVERDRIVE CHARGING · Releases next turn", battle_effects.overdrive_ink(payment))
+	refresh_display()
+	_complete_overdrive_turn()
+	return true
+
+
+func _release_major_overdrive() -> void:
+	resolving_card = true
+	var before := _both_states()
+	var states := before.duplicate(true)
+	var report: Dictionary = major_overdrive.release(states.player, states.enemy, modifier.shields_disabled())
+	if report.is_empty(): return
+	var ink: Color = battle_effects.overdrive_ink(major_overdrive.linked_resource)
+	var defensive: bool = report.defensive
+	var trap_slot: int = report.get("trap", {}).get("slot", -1)
+	var trap_card: Resource = enemy_hand.cards[trap_slot] if trap_slot >= 0 else null
+	if trap_card != null and is_instance_valid(hud.header.enemy_trap):
+		await hud.present_trap(self, trap_card, hud.header.enemy_trap, _battle_bounds(), "enemy",
+			BattleHUD.EnemyCardFlavor.title(trap_card, enemy_ship_data))
+		if checkpoint_exit or is_queued_for_deletion(): return
+	if not defensive and battle_effects.Preferences.ui_motion() > 0:
+		await battle_effects.fire_before_impact("player")
+		if checkpoint_exit or is_queued_for_deletion(): return
+	for side in states: apply_ship_snapshot(side, states[side])
+	_apply_hull_report(report, "player", true)
+	var terminal := _check_winner()
+	if trap_slot >= 0:
+		var reaction := Execution.Traps.reaction_text(report.trap, report)
+		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
+		hud.accent_trap("enemy", report.trap.kind)
+		if not terminal: _refill_trap("enemy", trap_slot)
+	var outcome := "%d Hull · %d Shields" % [int(report.target), int(report.get("absorbed", 0))]
+	if defensive:
+		outcome = "+%d Shields" % report.shields_gained if not modifier.shields_disabled() else "Shields offline"
+	$LastActionLabel.text = "Resource Overdrive · " + outcome
+	$ModifierDisplay.announce(("SHIELD SURGE · " if defensive else "OVERDRIVE DISCHARGED · ") + outcome, ink)
+	battle_effects.play_changes(before, _both_states(), "", "", 0, true)
+	if not terminal:
+		_checkpoint_prototype_turn()
+		battle_progress_committed.emit()
+	refresh_display()
+	if battle_effects.busy: await battle_effects.finished
 
 
 func _complete_overdrive_turn() -> void:
@@ -1474,6 +1586,11 @@ func _other_combat_effects() -> Dictionary:
 	var skin := BattleHUD.Holo.DEFAULT
 	var player: Array = []
 	var enemy: Array = []
+	if not major_overdrive.linked_resource.is_empty():
+		var link: String = major_overdrive.linked_resource
+		var detail: String = "%d %s · costs one action · releases next turn" % [ResourceOverdrive.DATA.cost, link.capitalize()]
+		if modifier.shields_disabled(): detail += " · Shield Surge disabled"
+		player.append(rows.row("Resource Overdrive", detail, major_overdrive.status(), link, battle_effects.overdrive_ink(link)))
 	if modifier.kind != 0:
 		var title: String = modifier.NAMES[modifier.kind].capitalize()
 		var status := BattleHUD.modifier_status(modifier, turn_number)

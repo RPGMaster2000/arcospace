@@ -178,7 +178,7 @@ static func configure_entry(state: Resource, entry: Dictionary, base: Resource, 
 
 static func _configure_entry(state: Resource, entry: Dictionary, base: Resource, military: Dictionary, role: String, group: int) -> void:
 	var stage: int = military.stage
-	var scaled: Resource = state.rules.progression.scaled_enemy(base, state.system_number, true)
+	var scaled: Resource = base if state.develops_enemies() else state.rules.progression.scaled_enemy(base, state.system_number, true)
 	var rank: int = 2 if role == "mothership" else base.enemy_rank
 	var stats := {}
 	for stat in STANDARD_STATS:
@@ -193,7 +193,7 @@ static func _configure_entry(state: Resource, entry: Dictionary, base: Resource,
 	var profile := _role_profile(base, role, family)
 	for stat in stats:
 		profile.set(stat, stats[stat])
-	var pool := Deck.enemy_pool(profile, state.system_number, true, true)
+	var pool := Deck.enemy_pool(profile, 1 if state.develops_enemies() else state.system_number, true, true)
 	var cards: Array[String] = []
 	for card in pool:
 		cards.append(card.identity_key())

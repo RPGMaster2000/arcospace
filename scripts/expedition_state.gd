@@ -20,6 +20,12 @@ const SystemEnvironments = preload("res://scripts/expedition/system_variety_envi
 const TemporalRift = preload("res://scripts/expedition/temporal_rift.gd")
 const SystemLayout = preload("res://scripts/expedition/system_layout.gd")
 const RouteEnvironments = preload("res://scripts/expedition/route_environments.gd")
+const EnemyDevelopment = preload("res://scripts/expedition/enemy_development.gd")
+const Doctrines = EnemyDevelopment.Doctrines
+const MajorBoons = preload("res://scripts/expedition/major_boons.gd")
+var boons = MajorBoons.new()
+var faction_doctrines: Dictionary = {}
+var enemy_development_from: int = 0
 var layout_expansion: float = 0.0
 var orbit_clearance: float = 0.0
 ## Sole owner of the optional new-system profile; absent in historical systems.
@@ -514,6 +520,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	warzone_campaign_enabled = rules.warzone_campaign_enabled
 	player_ship = clampi(ship_index, 0, Ships.PLAYERS.size() - 1)
 	skills = SkillProgress.new()
+	boons = MajorBoons.new()
 	arsenal = Arsenal.new()
 	skills.begin(starting_discipline(), progression_version)
 	hull = hull_capacity()
@@ -544,6 +551,13 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	else:
 		rng.seed = chosen_seed
 	seed_used = rng.seed
+	faction_doctrines = Doctrines.select(seed_used) if uses_skill_grid() else {}
+	enemy_development_from = 1 if uses_skill_grid() else 0
+	if uses_skill_grid() and developer_test.has("doctrine"):
+		faction_doctrines[developer_test.doctrine_faction] = developer_test.doctrine
+	if uses_skill_grid() and developer_test.has("overdrive_link"):
+		boons.award(1)
+		boons.assign_resource(MajorBoons.OVERDRIVE, developer_test.overdrive_link)
 	# Separate stream: station probability draws cannot change encounter generation or loot rolls.
 	station_rng.seed = seed_used ^ 0x53544154494F4E
 	chasedown_rng.seed = seed_used ^ 0x4348415345
@@ -903,6 +917,8 @@ func _generate_system(initial_test_launch: bool) -> bool:
 	chasedown_roll_policy.reset_leg()
 	if uses_skill_grid():
 		arsenal.generate(seed_used, system_number, owned_cards())
+	for index in encounters.size():
+		commit_enemy_development(encounters[index], index)
 	progress_committed.emit()
 	return true
 
@@ -912,7 +928,15 @@ func _award_system_completion() -> void:
 		return
 	if system_objective_complete():
 		skills.completed_system = system_number
+		boons.award(system_number)
 		grant_skill_points(rules.system_completion_sp)
+
+
+func assign_boon_resource(id: String, family: String) -> bool:
+	if not uses_skill_grid() or not boons.assign_resource(id, family):
+		return false
+	progress_committed.emit()
+	return true
 
 
 func _grant_campaign_support(package: Dictionary) -> void:
@@ -1048,6 +1072,12 @@ func developer_enemy_rank() -> int:
 func enemy_profile(encounter: Dictionary) -> Resource:
 	var base: Resource = encounter.get("enemy_data", Ships.ENEMIES[int(encounter.get("enemy", 0))])
 	var stage: int = encounter.get("system_number", system_number)
+	var development: Dictionary = encounter.get("enemy_development", {})
+	if not development.is_empty():
+		if is_defense() and encounter.has("defense_deployment"):
+			base = Defense.Warfare.battle_profile(base, encounter.defense_deployment)
+		base = EnemyDevelopment.battle_profile(base, development)
+		return Pressure.scaled_enemy(base, pressure) if not is_defense() and not is_warzone() else base
 	if is_defense() and encounter.has("defense_deployment"):
 		base = Defense.Warfare.battle_profile(base, encounter.defense_deployment)
 	else:
@@ -1058,6 +1088,28 @@ func enemy_profile(encounter: Dictionary) -> Resource:
 		if not is_defense() and not is_warzone():
 			base = Pressure.scaled_enemy(base, pressure)
 	return rules.progression.developed_enemy(base, stage) if uses_skill_grid() else base
+
+
+func develops_enemies() -> bool:
+	return enemy_development_from > 0 and system_number >= enemy_development_from
+
+
+func commit_enemy_development(encounter: Dictionary, slot: int) -> void:
+	if not develops_enemies() or encounter.get("kind") != "battle" or encounter.has("enemy_development"):
+		return
+	var source: Resource = encounter.get("enemy_data", Ships.ENEMIES[int(encounter.get("enemy", 0))])
+	var faction := Doctrines.faction_for(source, faction_id)
+	var base: Resource = source
+	if is_defense() and encounter.has("defense_deployment"):
+		base = Defense.Warfare.battle_profile(source, encounter.defense_deployment)
+	var rank: int = encounter.get("warzone_rank", base.enemy_rank)
+	if encounter.get("mandatory_boss", false):
+		rank = 2
+	var development_seed := hash("enemy-development/%d/%d/%d/%s" % [seed_used, system_number, slot, source.resource_path])
+	encounter.enemy_development = EnemyDevelopment.develop(base, system_number, rank, faction,
+		faction_doctrines.get(faction, ""), development_seed, _deck.trap_starting_decks)
+	if system_number == developer_test.get("stage") and developer_test.has("battle_modifier"):
+		encounter.modifier = developer_test.battle_modifier
 
 
 func profile_name() -> String:
@@ -1321,6 +1373,7 @@ func try_chasedown(destination: int, forced_roll: float = -1.0) -> bool:
 			"completed": false
 		}
 	)
+	commit_enemy_development(encounters.back(), chasedown_index)
 	return true
 
 
@@ -2092,6 +2145,9 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 		if adjustment != 0:
 			if not setup.start_adjustments.has("Battle-start adjustments"): setup.start_adjustments["Battle-start adjustments"] = {}
 			setup.start_adjustments["Battle-start adjustments"][key] = adjustment
+	var test_link: String = developer_test.get("overdrive_link", "")
+	if not test_link.is_empty():
+		setup.player_state.set(test_link, maxi(90, int(setup.player_state.get(test_link))))
 	if arsenal.shields > 0:
 		setup.player_state.shields += arsenal.shields
 		setup.start_adjustments["Purchased preparation"] = {"shields": arsenal.shields}
@@ -2119,12 +2175,17 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 			source_profile = encounters[index].get("enemy_data", Ships.ENEMIES[int(encounters[index].get("enemy", 0))])
 	var built_in := source_profile != null and source_profile.resource_path.begins_with("res://ships/enemy/")
 	var deployment: Dictionary = encounters[index].get("defense_deployment", {}) if index >= 0 and index < encounters.size() and is_defense() else {}
-	if not deployment.is_empty() and enemy_data == null:
+	var development: Dictionary = encounters[index].get("enemy_development", {}) if index >= 0 and index < encounters.size() else {}
+	if not development.is_empty() and enemy_data == null:
+		setup.enemy_cards = EnemyDevelopment.battle_cards(development)
+		setup.enemy_draw_rates = Vector2(development.tier_two, development.tier_three)
+		setup.enemy_state.skill_passives = development.passives.duplicate()
+	elif not deployment.is_empty() and enemy_data == null:
 		setup.enemy_cards = Defense.Warfare.card_pool(deployment, setup.enemy_profile)
 		setup.enemy_draw_rates = Vector2(deployment.tier_two, deployment.tier_three)
 	else:
 		setup.enemy_cards = Deck.enemy_pool(setup.enemy_profile, system_number, built_in)
-	if _deck.trap_starting_decks and built_in and setup.enemy_profile != null:
+	if (development.is_empty() or enemy_data != null) and _deck.trap_starting_decks and built_in and setup.enemy_profile != null:
 		setup.enemy_cards = Deck.Cards.enemy_trap_pool(setup.enemy_cards, setup.enemy_profile)
 	pending_bonuses.clear()
 	pending_penalties.clear()

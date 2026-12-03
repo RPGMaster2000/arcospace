@@ -21,6 +21,7 @@ static func generate(state: Resource) -> void:
 	var enemy := Warfare._choose_ship(elites, role, faction, rng)
 	convoy.punitive_entry = Convoy.enemy_entry(enemy, state.system_number)
 	Warfare.configure_entry(state, convoy.punitive_entry, enemy, role, 0)
+	state.commit_enemy_development(convoy.punitive_entry, -1)
 	var reserves: Array = fleet.units.filter(func(unit): return unit.reinforcement)
 	convoy.entry_point = reserves.front().route_origin if not reserves.is_empty() else fleet.unit_for(fleet.mothership_index()).route_origin
 	var path := _search(fleet, convoy, rng, options.get("convoy_force_pursuit", false))

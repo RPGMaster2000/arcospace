@@ -166,6 +166,8 @@ func run() -> void:
 			host.state.defense.missiles.pending = -1
 			host.state.defense.update_clear()
 			host.state._secure_defense()
+			if not host.state.boons.pending.is_empty():
+				check(host.state.assign_boon_resource(host.state.boons.pending.front(), "materials"), "Assign the System 1 boon before departure")
 			host.show_system()
 			check(host.state.can_jump() and host.state.defense.complete, "FTL becomes available after all remaining threats are cleared")
 			var departure_origin: Vector3 = map.ship.position

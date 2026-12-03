@@ -16,7 +16,7 @@ const COUNTERS = ["hull", "salvage", "battles_won", "pressure",
 	"pending_destination", "chasedown_index", "chasedowns_this_system", "travel_destination"]
 const ENTRY_FIELDS = ["kind", "title", "system_number", "mandatory_boss", "modifier",
 	"completed", "chasedown", "response", "resolution", "intercept_position",
-	"objective_role", "objective_prerequisite", "objective_known", "pressure_tolerance", "pressure_sensitive", "warzone_rank", "warzone_detour", "defense_deployment", "punitive"]
+	"objective_role", "objective_prerequisite", "objective_known", "pressure_tolerance", "pressure_sensitive", "warzone_rank", "warzone_detour", "defense_deployment", "punitive", "enemy_development"]
 const OBJECTIVE_POIS = [preload("res://encounters/fuel_depot.tres"),
 	preload("res://encounters/sensor_relay.tres"), preload("res://encounters/ancient_navigation_array.tres")]
 const PROFILE_IDS = ["quiet", "industrial", "hostile", "ancient"]
@@ -126,6 +126,10 @@ static func encode(state: Resource) -> Dictionary:
 		data.skill_progression = state.skills.snapshot()
 		data.unequipped = state._deck.unequipped.keys()
 		data.arsenal = state.arsenal.snapshot()
+		data.major_boons = state.boons.snapshot()
+		if state.enemy_development_from > 0:
+			data.enemy_development_from = state.enemy_development_from
+			data.faction_doctrines = state.faction_doctrines.duplicate()
 	if not state.homeworld_outcome.is_empty():
 		data.homeworld_outcome = state.homeworld_outcome.duplicate(true)
 	if state.is_warzone() or not state.warzone_campaign_enabled:
@@ -179,13 +183,16 @@ func _decode_entry(value: Variant, ships: Dictionary, pois: Dictionary) -> Dicti
 	result.erase("charge_awarded")
 	for key in ["system_number", "modifier", "response", "objective_prerequisite", "pressure_tolerance", "warzone_rank", "warzone_detour"]:
 		if result.has(key): result[key] = int(result[key])
-	if (value.has("defense_deployment") or value.has("punitive")) and value.kind != "battle": return {}
+	if (value.has("defense_deployment") or value.has("punitive") or value.has("enemy_development")) and value.kind != "battle": return {}
 	if value.kind == "battle":
 		if value.has("warzone_rank") and not _integer(value.warzone_rank, 1, 2): return {}
 		if not ships.has(value.get("enemy_id")): return {}
 		if not _integer(value.get("modifier"), 0, State.Modifiers.NAMES.size() - 1): return {}
 		result.enemy_data = ships[value.enemy_id]
 		if value.has("defense_deployment") and not Warfare.valid_deployment(value.defense_deployment, result.enemy_data): return {}
+		if value.has("enemy_development"):
+			if not State.EnemyDevelopment.valid_record(value.enemy_development, State.Doctrines.card_catalog()): return {}
+			result.enemy_development = State.EnemyDevelopment.restored_record(value.enemy_development)
 		result.enemy = maxi(0, Ships.ENEMIES.find(result.enemy_data))
 		result.erase("enemy_id")
 	else:
@@ -432,6 +439,19 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	state.seed_used = int(data.seed)
 	for key in COUNTERS:
 		if key != "upgrades_remaining": state.set(key, int(data[key]))
+	if state.uses_skill_grid():
+		if data.has("major_boons"):
+			if not state.boons.restore(data.major_boons): return null
+		else:
+			state.boons.award(maxi(state.skills.completed_system, state.system_number - 1))
+		if data.has("enemy_development_from"):
+			if not _integer(data.enemy_development_from, 1, state.system_number + 1) or not State.Doctrines.valid_selection(data.get("faction_doctrines")):
+				return null
+			state.enemy_development_from = int(data.enemy_development_from)
+			state.faction_doctrines = data.faction_doctrines.duplicate()
+		else:
+			state.enemy_development_from = state.system_number + 1
+			state.faction_doctrines = State.Doctrines.select(state.seed_used)
 	var milestone: Variant = data.get("playtest_milestone_acknowledged", false)
 	if not milestone is bool: return null
 	if milestone and (state.system_number < State.CampaignSupport.WARZONE_SYSTEM or state.warzone_outcome.is_empty()):
@@ -651,6 +671,9 @@ func _read(candidate: String) -> Dictionary:
 # Optional additive marker data; old markers use their saved encounter modifier.
 static func _valid_environment_marker(battle: Dictionary, data: Dictionary) -> bool:
 	if battle.has("combat") and not preload("res://scripts/combat/progression_checkpoint.gd").valid(battle.combat):
+		return false
+	var overdrive: Dictionary = battle.get("combat", {}).get("major_overdrive", {})
+	if not overdrive.is_empty() and overdrive.link != data.get("major_boons", {}).get("owned", {}).get(State.MajorBoons.OVERDRIVE):
 		return false
 	if not battle.has("environment"): return true
 	var snapshot: Variant = battle.environment

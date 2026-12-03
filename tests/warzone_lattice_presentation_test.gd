@@ -18,6 +18,9 @@ func run() -> void:
 	host.star_system_settings.white_fade_duration = 0.05
 	root.add_child(host)
 	host.state.defense.complete = true
+	host.state._award_system_completion()
+	if not host.state.boons.pending.is_empty():
+		host.state.assign_boon_resource(host.state.boons.pending.front(), "energy")
 	await host._jump()
 	await settle()
 	var map = host.star_map

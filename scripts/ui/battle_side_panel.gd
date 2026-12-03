@@ -10,6 +10,7 @@ signal closing
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const WIDTH := 330.0
 const HANDLE_WIDTH := 32.0
+var expanded_compact := false
 const CYAN := Color("79ddf5")
 
 var handle: Button
@@ -139,8 +140,12 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 	if _left and activation.has_area() and not row:
 		drawer_left = maxf(drawer_left, activation.end.x + gap)
 	width = minf(width, view_width - drawer_left - gap if _left else x - gap)
-	drawer.position = Vector2(drawer_left if _left else x - width - gap,
-		area.end.y + gap if row else area.position.y)
+	var drawer_top := area.end.y + gap if row else area.position.y
+	# Compact resource rails leave little room below them. The open drawer can
+	# overlay the inward edge of the rail while keeping its controls above the hand.
+	if row and expanded_compact:
+		drawer_top = minf(drawer_top, maxf(48.0, hand_top - 136.0))
+	drawer.position = Vector2(drawer_left if _left else x - width - gap, drawer_top)
 	drawer.size = Vector2(width, maxf(48, hand_top - drawer.position.y - 12))
 	surface.size = drawer.size
 	if _motion and _motion.is_running():

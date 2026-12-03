@@ -122,6 +122,9 @@ func run() -> void:
 	host.rules.debug_seed = 42
 	root.add_child(host)
 	host.state.defense.complete = true
+	host.state._award_system_completion()
+	if not host.state.boons.pending.is_empty():
+		check(host.state.assign_boon_resource(host.state.boons.pending.front(), "energy"), "System 1 boon assigned before reviewing the expanded fleet")
 	check(host.state.generate_system(), "Production overview advances to expanded fleet system")
 	host.show_system()
 	await settle()

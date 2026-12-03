@@ -45,6 +45,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	var hands: Array = [Hand.new(), Hand.new()]
 	var brains: Array = [AI.new(), AI.new()]
 	var states: Array = [state(player), state(enemy)]
+	var overdrive = preload("res://scripts/combat/resource_overdrive.gd").new()
+	overdrive.linked_resource = audit.get("overdrive_link", "")
+	var overdrive_metrics := {"opportunities": 0, "delayed": 0, "attacks": 0, "defenses": 0,
+		"released": 0, "spent": 0, "damage": 0, "shields": 0}
 	if audit.has("battle_setup"):
 		states[0] = audit.battle_setup.player_state.snapshot()
 		if audit.battle_setup.enemy_state != null:
@@ -75,6 +79,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	hands[1].effect_weights = enemy.card_effect_weights
 	brains[1].tactical_weights = enemy.tactical_weights
 	brains[1].tactical_variation = enemy.tactical_variation
+	brains[1].planning_proficiency = enemy.enemy_planning
 	if modern:
 		modifier.configure(kind, seed_value)
 		drive.rng.seed = seed_value ^ 109
@@ -88,8 +93,9 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			hands[0].card_pool.assign(audit.battle_setup.player_cards)
 			hands[0].identity_weights = audit.battle_setup.identity_weights.duplicate()
 			var rates: Vector2 = audit.battle_setup.enemy_draw_rates
-			if rates.x >= 0.0:
+			if rates.x >= 0.0 or audit.get("use_setup_enemy_deck", false):
 				hands[1].card_pool.assign(audit.battle_setup.enemy_cards)
+			if rates.x >= 0.0:
 				hands[1].tier_two_chance = rates.x if hands[1].card_pool.any(func(card): return card.tier == 2) else 0.0
 				hands[1].tier_three_chance = rates.y if hands[1].card_pool.any(func(card): return card.tier == 3) else 0.0
 		if audit.has("rarity_policy"):
@@ -175,6 +181,21 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 				if drive.take_hull_damage(loss): disruptions += 1
 			result = outcome(states, clock)
 			if not result.is_empty(): break
+		if side == 0 and overdrive.charging >= 0:
+			var released: Dictionary = overdrive.release(states[0], states[1], modifier.shields_disabled())
+			if not released.is_empty():
+				overdrive_metrics.released += 1
+				overdrive_metrics.damage += int(released.get("direct_damage", 0))
+				overdrive_metrics.shields += int(released.shields_gained)
+				if released.actor > 0:
+					var loss: int = Board.permanent_damage(released.get("actor_before", states[0].hull + released.actor), states[0].hull, states[0].hull_capacity)
+					gross_damage += loss
+					if drive.take_hull_damage(loss): disruptions += 1
+				var trap_slot: int = released.get("trap", {}).get("slot", -1)
+				if trap_slot >= 0 and states[1].hull > 0:
+					_refill(hands, 1, trap_slot, round_number, enemy_stats if detailed else null)
+				result = outcome(states, clock)
+				if not result.is_empty(): break
 		if detailed:
 			for i in Rules.RESOURCES.size():
 				flows[side].income[i] += scheduled.income[Rules.RESOURCES[i]]
@@ -204,6 +225,17 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		var enemy_damage_before: int = flows[1].get("damage", 0)
 		var enemy_recovery_before: int = flows[1].get("recovery_plays", 0)
 		for action_index in range(ACTION_LIMIT):
+			if side == 0 and action_index == 0 and not overdrive.linked_resource.is_empty() \
+				and overdrive.cooldown == 0 and states[0][overdrive.linked_resource] >= overdrive.DATA.cost:
+				overdrive_metrics.opportunities += 1
+				var policy := _overdrive_strategy(states[0], states[1], modifier.shields_disabled())
+				if overdrive.activate(policy, states[0], modifier.shields_disabled()):
+					overdrive_metrics.spent += overdrive.DATA.cost
+					overdrive_metrics["attacks" if policy == 1 else "defenses"] += 1
+					completed_turn = true
+					actions += 1
+					break
+				overdrive_metrics.delayed += 1
 			for index in range(2):
 				states[index].systems_failure_remaining = clock.remaining[names[index]]
 			if side == 0:
@@ -353,6 +385,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			break
 		var expired: Array[Dictionary] = []
 		Execution.end_turn({"player": states[0], "enemy": states[1]}, clock, names[side], failure_turns, expired if track_effects else null)
+		if side == 0: overdrive.end_player_turn()
 		for effect in expired:
 			if effect.source in audit.get("starter_effect_ids", []) and not effect.used: activity.expired_unused += 1
 		result = outcome(states, clock)
@@ -401,9 +434,29 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		record.recovery_sequences = recovery_sequences
 		record.recovery_sequence_turns = recovery_sequence_turns
 		record.longest_recovery_run = longest_recovery_run
+	if audit.has("enemy_development"):
+		record.overdrive = overdrive_metrics
+		record.final_reserves = states.map(func(ship): return Rules.RESOURCES.map(func(key): return ship[key]))
+		record.final_hull = states.map(func(ship): return ship.hull)
+		record.final_shields = states.map(func(ship): return ship.shields)
+		record.enemy_passives_used = states[1].get(Execution.Skills.USED, {}).keys()
+		record.enemy_cards = enemy_stats
+		record.starting_production = audit.battle_setup.enemy_state.snapshot()
+		record.enemy_upgrades = audit.battle_setup.enemy_cards.map(func(card): return card.upgrade_level)
 	for node in hands + brains + [modifier, drive]:
 		node.free()
 	return record
+
+
+func _overdrive_strategy(actor: Dictionary, target: Dictionary, shields_offline: bool) -> int:
+	# Explicit surplus policy. Hold when either mode has little immediate value,
+	# or when spending a turn charging under pressure is too dangerous.
+	if not shields_offline and actor.hull > 8 and actor.hull < actor.hull_capacity * 0.60 and actor.shields < 12:
+		return 0
+	var protection: int = 0 if shields_offline else target.shields
+	if actor.hull + actor.shields > 15 and (target.hull + protection >= 25 or target.hull <= 15):
+		return 1
+	return -1
 
 func _refill(hands: Array, side: int, slot: int, round_number: int, stats: Variant) -> void:
 	hands[side].current_round = round_number

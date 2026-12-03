@@ -16,6 +16,7 @@ const Rules = preload("res://scripts/match_rules.gd")
 var rng := RandomNumberGenerator.new()
 var tactical_weights: Dictionary = {}
 var tactical_variation: float = 0.25
+var planning_proficiency: float = 0.0
 var hull_capacity: int = 35
 
 #region Move selection
@@ -105,7 +106,7 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 			or cards[slot].effects.has("random_sabotage")
 			or cards[slot].effects.has("sabotage")
 		)
-	if not tactical_weights.is_empty() or production_pressure or persistent_choices:
+	if not tactical_weights.is_empty() or production_pressure or persistent_choices or planning_proficiency > 0.0:
 		var best := _tactical_pick(affordable, cards, actor, enemy, context)
 		var choice: Resource = cards[best]
 		if choice.effects.has("trap"):
@@ -180,12 +181,49 @@ func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: D
 			var position: float = _position_score(card, actor, enemy, next_actor, next_enemy)
 			if card.effects.has("hand_tactic") and card.play_again and context.get("tactical_extra_used", false):
 				position -= float(tactical_weights.get("play_again", 1.0))
+			if planning_proficiency > 0.0 and target_index == -1:
+				future += planning_proficiency * _follow_up(actor, enemy, next_actor, next_enemy, cards, slot, context)
 			score += (position + future + hand_value) / targets.size()
 		score += rng.randf_range(-tactical_variation, tactical_variation) * maxf(1.0, absf(score))
 		if score > best_score:
 			best_score = score
 			best = slot
 	return best
+
+
+func _follow_up(actor: Dictionary, enemy: Dictionary, next_actor: Dictionary, next_enemy: Dictionary,
+		cards: Array, used_slot: int, context: Dictionary) -> float:
+	# Value improved access to known attacks. The opposing action and new draws are uncertain.
+	var before := actor.duplicate(true)
+	var after := next_actor.duplicate(true)
+	var immediate: bool = cards[used_slot].play_again
+	if not immediate:
+		for i in Rules.RESOURCES.size():
+			before[Rules.RESOURCES[i]] += before[Rules.PRODUCTION[i]]
+			after[Rules.RESOURCES[i]] += after[Rules.PRODUCTION[i]]
+	var best := 0.0
+	var checked := 0
+	for slot in cards.size():
+		var card: Resource = cards[slot]
+		if card == null or slot == used_slot or slot == Traps.occupied(actor) or slot == context.get("locked_slot", -1):
+			continue
+		if card.allocation_category != "offense" or card.effects.has("hand_tactic") or not Modifier.can_play_in_context(card, after, context):
+			continue
+		var damage := _known_attack_value(card, after, next_enemy, context)
+		var baseline := _known_attack_value(card, before, enemy, context) if Modifier.can_play_in_context(card, before, context) else 0.0
+		best = maxf(best, damage - baseline)
+		checked += 1
+		if checked == 3:
+			break
+	return minf(16.0, best) * (0.65 if immediate else 0.35)
+
+
+func _known_attack_value(card: Resource, actor: Dictionary, enemy: Dictionary, context: Dictionary) -> float:
+	var own := actor.duplicate(true)
+	var target := enemy.duplicate(true)
+	Effects.play(card, own, target, null, true, {}, -1, null, "",
+		context.get("kind") == 3 and context.get("active", false))
+	return 0.0 if own.hull <= 0 else enemy.hull - target.hull + (enemy.shields - target.shields) * 0.55
 
 
 func _additional_effect_value(before: Dictionary, after: Dictionary, opponent: Dictionary, cards: Array, used_slot: int) -> float:
@@ -266,16 +304,15 @@ func _position_score(
 	for index in range(Rules.RESOURCES.size()):
 		var resource: String = Rules.RESOURCES[index]
 		var production: String = Rules.PRODUCTION[index]
-		score += (
-			(next_actor[resource] - actor[resource]) * float(tactical_weights.get("resources", 0.3))
-		)
+		var saturation := clampf((float(actor[resource]) - 16.0) / 32.0, 0.0, 1.0) * planning_proficiency
+		score += (next_actor[resource] - actor[resource]) * float(tactical_weights.get("resources", 0.3)) * (1.0 - 0.8 * saturation)
 		score += (
 			(enemy[resource] - next_enemy[resource])
 			* float(tactical_weights.get("disruption", 0.4))
 		)
 		score += (
 			(next_actor[production] - actor[production])
-			* float(tactical_weights.get("production", 4.0))
+			* float(tactical_weights.get("production", 4.0)) * (1.0 - 0.65 * saturation)
 		)
 		score += (
 			(enemy[production] - next_enemy[production])

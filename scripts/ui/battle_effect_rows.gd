@@ -55,6 +55,17 @@ static func skills(ship: Dictionary) -> Array:
 	return result
 
 
+static func doctrines(ship: Dictionary) -> Array:
+	var result := []
+	var definitions = preload("res://scripts/expedition/faction_doctrines.gd").PASSIVES
+	var passives: Dictionary = ship.get(Skills.EFFECTS, {})
+	for id in passives:
+		if definitions.has(id):
+			result.append(row(definitions[id][0], definitions[id][1] % int(passives[id]),
+				"Ready" if Skills.available(ship, id) > 0 else "Used", definitions[id][3], Holo.DEFAULT.hostile))
+	return result
+
+
 static func _played(effect: Dictionary, side: String, current_actor: String) -> Dictionary:
 	var amount: int = effect.amount
 	var uses: int = effect.uses
