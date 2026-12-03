@@ -440,10 +440,6 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	for key in COUNTERS:
 		if key != "upgrades_remaining": state.set(key, int(data[key]))
 	if state.uses_skill_grid():
-		if data.has("major_boons"):
-			if not state.boons.restore(data.major_boons): return null
-		else:
-			state.boons.award(maxi(state.skills.completed_system, state.system_number - 1))
 		if data.has("enemy_development_from"):
 			if not _integer(data.enemy_development_from, 1, state.system_number + 1) or not State.Doctrines.valid_selection(data.get("faction_doctrines")):
 				return null
@@ -497,6 +493,14 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	elif not active_rifts.is_empty() or data.has("temporal_rift_schedule"): return null
 	state.encounter_positions = data.get("encounter_positions", {}).duplicate(true)
 	state.encounters = entries
+	if state.uses_skill_grid():
+		if data.has("major_boons"):
+			if not state.boons.restore(data.major_boons): return null
+		else:
+			var completed: int = maxi(state.skills.completed_system, state.system_number - 1)
+			if state.system_number == 1 and state.system_objective_complete():
+				completed = 1
+			state.boons.award(completed)
 	state.service = service
 	state.refresh_defense_bodies()
 	var batch: Variant = data.get("card_batch", {"active":false,"queue":[],"protected":[]})

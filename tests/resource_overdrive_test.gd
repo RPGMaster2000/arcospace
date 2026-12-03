@@ -39,8 +39,9 @@ func _run() -> void:
 	var loaded: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(saved)), rules)
 	check(loaded != null and loaded.boons.pending == [Boons.OVERDRIVE], "Pending choice survives round trip")
 	saved.erase("major_boons")
+	saved.skill_progression.completed_system = 0
 	var migrated: Resource = Save.new().decode(saved, rules)
-	check(migrated != null and migrated.boons.pending == [Boons.OVERDRIVE], "Completed pre-boon grid receives choice")
+	check(migrated != null and migrated.boons.pending == [Boons.OVERDRIVE], "Completed pre-boon grid receives choice even before its next jump")
 	check(expedition.assign_boon_resource(Boons.OVERDRIVE, "energy"), "Player assigns Reactor")
 	check(not expedition.assign_boon_resource(Boons.OVERDRIVE, "crew"), "Assignment is permanent")
 	_resolver_checks()

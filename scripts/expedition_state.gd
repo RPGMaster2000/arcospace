@@ -2247,6 +2247,7 @@ func _secure_defense(result: BattleResult = null) -> void:
 	poi_effects.leave_system()
 	salvage += defense.tuning.secured_salvage
 	_remember_homeworld()
+	_award_system_completion()
 	if result != null:
 		result.salvage_rewards.secured = defense.tuning.secured_salvage
 
