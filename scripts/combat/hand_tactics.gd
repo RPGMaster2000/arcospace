@@ -124,6 +124,8 @@ static func ai_options(hand: Node, opposing: Node, actor: Dictionary, target: Di
 		var action := {"hand": hand, "opposing": opposing, "selected": selected}
 		if legal(card, slot, false, action):
 			options[slot] = {"selected": selected, "value": value}
+	if options.is_empty() and hand.locked_slot == -1 and not hand.tactical_extra_used:
+		return context
 	var result := context.duplicate()
 	result.hand_options = options
 	result.locked_slot = hand.locked_slot

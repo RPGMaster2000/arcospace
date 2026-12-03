@@ -218,6 +218,11 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 		handled.append("persistent")
 		var spec: Dictionary = effects.persistent
 		match spec.kind:
+			"attack_bonus":
+				if effects.has("hand_tactic") and int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
+					result.append("Next attack +%d damage.\nThrough next own turn." % spec.amount)
+				else:
+					result.append(Data.describe_effects({"persistent": spec}))
 			"penetration":
 				if int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
 					result.append("Next eligible attack:\n+%d%% Shield pierce.\nThrough next own turn." % spec.amount)
@@ -229,6 +234,10 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 				result.append("Next enemy turn:\nFirst sabotage:\nPrevent ≤%d lost\nproduction." % spec.amount)
 			_:
 				result.append(Data.describe_effects({"persistent": spec}))
+	var hand_tactic: Dictionary = effects.get("hand_tactic", {})
+	if hand_tactic.get("kind") == "seek":
+		handled.append("hand_tactic")
+		result.append("Seek %s." % str(hand_tactic.filter).capitalize())
 	# Future effects must stay visible and fail the audit if too long, rather
 	# than silently disappearing from the card face.
 	for key in effects:
