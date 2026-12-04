@@ -62,6 +62,23 @@ static func complete(lesson: String) -> void:
 	if not seen(lesson): _write("lessons", lesson, true)
 
 
+## Developer-only caller: reset onboarding without touching expedition saves.
+static func reset_for_testing() -> Error:
+	initialize()
+	var reset := ConfigFile.new()
+	reset.load(PATH)
+	reset.set_value("profile", "skip", false)
+	reset.set_value("profile", "fleet_unlocked", false)
+	reset.set_value("profile", "opening_complete", false)
+	if reset.has_section("lessons"):
+		reset.erase_section("lessons")
+	var error := reset.save(PATH)
+	if error == OK:
+		_profile = reset
+		events.changed.emit()
+	return error
+
+
 static func _write(section: String, key: String, value: Variant) -> Error:
 	_profile.set_value(section, key, value)
 	var error := _profile.save(PATH)
