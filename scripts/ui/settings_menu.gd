@@ -197,6 +197,17 @@ func _ready() -> void:
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
 	skip_tutorials.toggled.connect(func(skip_enabled: bool): TutorialProfile.skip(skip_enabled))
 	extra_settings.add_child(skip_tutorials)
+	if is_main_menu:
+		var reset_tutorials := _button("Reset Tutorials")
+		reset_tutorials.name = "ResetTutorials"
+		reset_tutorials.tooltip_text = "Enable tutorials, reset lesson progress and lock the fleet except Endeavour. Start a new expedition to replay the introduction. Your current save is not deleted."
+		reset_tutorials.pressed.connect(func():
+			if TutorialProfile.reset() == OK:
+				skip_tutorials.set_pressed_no_signal(false)
+				reset_tutorials.text = "Tutorials Reset — Start New Expedition"
+			else:
+				reset_tutorials.text = "Reset Failed — Try Again")
+		extra_settings.add_child(reset_tutorials)
 	_lens_toggle = CheckButton.new()
 	_lens_toggle.text = "Experimental lens effects"
 	_lens_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
