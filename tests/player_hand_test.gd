@@ -14,6 +14,8 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	var board = BoardScene.instantiate()
 	board.get_node("BattleEffects").enabled = false
 	board.get_node("CardMotion").settings.enabled = false

@@ -103,7 +103,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		var details: String
 		if approach.success.hull > 0:
 			details = (
-				"%d Salvage / %s · Select quantity\nHull %d/%d · Plating %d/%d"
+				"%d Salvage per %s · Immediate\nHull %d/%d · Plating %d/%d"
 				% [
 					state.station_hull_unit_cost(),
 					"plating" if state.station_plating_mode() else "Hull",
@@ -144,11 +144,12 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 
 func _add_progression_services() -> void:
 	options.columns = 1 if compact else 3
-	_progression_tile("shield", "Shield Preparation", "+5 Shields next battle · Purchased bonus +%d / +15" % _state.arsenal.shields, options)
+	var shields: int = _state.arsenal.shields
+	_progression_tile("shield", "Shield Preparation", "Next battle · Shields +%d → +%d · Max +15" % [shields, mini(shields + 5, 15)], options)
 	_section("Research & Engineering")
 	var research := _service_grid()
-	_progression_tile("research", "Research", "+1 Skill Point · Once per system", research)
-	_progression_tile("upgrade", "Card Upgrade", "+1 entitlement · Available: %d" % _state.skills.upgrades, research)
+	_progression_tile("research", "Research", "+1 Skill Point now · Once per system", research)
+	_progression_tile("upgrade", "Card Upgrade", "Bank 1 upgrade · %d → %d available" % [_state.skills.upgrades, _state.skills.upgrades + 1], research)
 	_section("Arsenal")
 	var shops := _service_grid()
 	_progression_tile("random", "Random Arsenal", "Choose one of three cards · Once per system", shops)
@@ -181,7 +182,7 @@ func _progression_tile(id: String, caption: String, details: String, parent: Con
 	var cost: int = _state.station_progression_price(id)
 	var tile := Tile.new()
 	if id == "random" and pending:
-		details = "Offer committed · Choose your card"
+		details = "%d Salvage paid · Choose your card" % _state.rules.random_arsenal_price
 	elif id != "merchant":
 		details += " · %d Salvage" % cost if cost >= 0 else " · Unavailable"
 	tile.configure(caption, details, Presentation.COLORS.special)

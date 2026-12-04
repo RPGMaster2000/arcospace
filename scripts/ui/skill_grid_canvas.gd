@@ -1,6 +1,7 @@
 extends Control
 ## Native constellation geometry. Coordinates remain independent of purchase rules.
 signal selected(id: String)
+signal details_requested
 const Graph = preload("res://scripts/expedition/skill_graph.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
@@ -14,6 +15,7 @@ const BACKGROUND := Color("071420")
 var state: Resource
 var region := ""
 var choice := ""
+var digital_cursor := "universal"
 var pan := Vector2.ZERO
 var zoom := 1.0
 var press := Vector2.ZERO
@@ -29,6 +31,9 @@ var pulse := 1.0:
 
 func _ready() -> void:
 	clip_contents = true
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	resized.connect(queue_redraw)
 
@@ -36,6 +41,10 @@ func _ready() -> void:
 func display(id: String) -> void:
 	region = id
 	choice = ""
+	if not id.is_empty():
+		digital_cursor = id + "/start"
+	elif digital_cursor.contains("/"):
+		digital_cursor = digital_cursor.get_slice("/", 0)
 	pan = Vector2.ZERO
 	zoom = 1.0
 	queue_redraw()
@@ -115,6 +124,8 @@ func _overview() -> void:
 		draw_rect(rect.grow(3), Color(color, 0.09))
 		draw_rect(rect, Color("0d2030"))
 		draw_rect(rect, Color(color, 0.75), false, 1.2)
+		if has_focus() and digital_cursor == id:
+			draw_rect(rect.grow(5), Color.WHITE, false, 2.5)
 		draw_line(rect.position, rect.position + Vector2(width * 0.32, 0), color, 3.0, true)
 		var font_size := clampi(int(width * 0.095), 13, 19)
 		_caption(definition.ship.to_upper(), point - Vector2(0, 3), font_size, color)
@@ -150,6 +161,8 @@ func _tree() -> void:
 			draw_circle(point, reach + 6, Color(tint, 0.10), true, -1.0, true)
 		if id == choice:
 			draw_arc(point, reach + 5.0, 0, TAU, 44, Color("edf7ff"), 1.5, true)
+		if has_focus() and digital_cursor == id:
+			draw_rect(Rect2(point - Vector2.ONE * (reach + 10), Vector2.ONE * (reach + 10) * 2), Color.WHITE, false, 2.5)
 		if pulse < 1.0 and id == pulse_id:
 			draw_arc(point, reach + pulse * 48.0, 0, TAU, 40, Color(tint, 1.0 - pulse), 2.0, true)
 		_node_shape(point, reach, node.kind, tint, owned)
@@ -200,6 +213,7 @@ func _select_at(point: Vector2) -> void:
 		for id in REGIONS + ["universal"]:
 			var delta := (point - _overview_point(id)).abs()
 			if delta.x <= clampf(size.x * 0.28, 102, 210) / 2.0 and delta.y <= clampf(size.y * 0.16, 43, 74) / 2.0:
+				digital_cursor = id
 				selected.emit(id)
 				return
 		return
@@ -213,12 +227,25 @@ func _select_at(point: Vector2) -> void:
 			distance = candidate
 			best = node.id
 	if not best.is_empty():
+		digital_cursor = best
 		choice = best
 		selected.emit(best)
 		queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_accept"):
+		if not event.is_echo():
+			if region.is_empty(): selected.emit(digital_cursor)
+			else: details_requested.emit()
+		accept_event()
+		return
+	var arrows := {"ui_left":Vector2.LEFT, "ui_right":Vector2.RIGHT, "ui_up":Vector2.UP, "ui_down":Vector2.DOWN}
+	for action in arrows:
+		if event.is_action_pressed(action):
+			_step(arrows[action])
+			accept_event()
+			return
 	if event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			magnify(1.15 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15, event.position)
@@ -256,6 +283,33 @@ func _gui_input(event: InputEvent) -> void:
 			_drag(event.position, event.relative)
 		fingers[event.index] = event.position
 		accept_event()
+
+
+func _step(direction: Vector2) -> void:
+	var graph := Graph.nodes()
+	var overview := region.is_empty()
+	var origin := _overview_point(digital_cursor) if overview else _point(graph[digital_cursor])
+	var neighbors: Array = REGIONS + ["universal"] if overview else graph[digital_cursor].links
+	var best := ""
+	var score := 0.0
+	for candidate in neighbors:
+		if candidate == digital_cursor: continue
+		var point := _overview_point(candidate) if overview else _point(graph[candidate])
+		var delta := point - origin
+		var alignment := direction.dot(delta.normalized())
+		var rank := alignment - delta.length() * 0.00015
+		if alignment > 0.15 and rank > score:
+			best = candidate
+			score = rank
+	if best.is_empty(): return
+	digital_cursor = best
+	if not overview:
+		var point := _point(graph[best])
+		var inset := Vector2.ONE * minf(54.0, size.y * 0.25)
+		pan += point.clamp(inset, size - inset) - point
+		selected.emit(best)
+	accessibility_name = Graph.Catalog.REGIONS[best].ship if overview else graph[best].name
+	queue_redraw()
 
 
 func _drag(point: Vector2, relative: Vector2) -> void:

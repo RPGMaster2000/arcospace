@@ -455,6 +455,20 @@ func set_discardable(allowed: bool) -> void:
 	$DiscardButton.disabled = not allowed
 
 
+## Foreground-only card faces have no footer. Spend that space on legibility.
+func fit_focus_description(minimum_font: int) -> void:
+	var label: Label = $DescriptionLabel
+	label.offset_bottom = size.y - 12
+	var available := label.offset_bottom - label.offset_top
+	var original: int = presentation_settings.compact_description_font_size
+	for font_size in range(maxi(original, minimum_font), original - 1, -1):
+		label.add_theme_font_size_override("font_size", font_size)
+		var copy := Summary.fit(card_data, label, available)
+		if font_size == original or Summary._height(copy.text, label) <= available:
+			label.text = copy.text
+			return
+
+
 func set_ion_glow(active: bool, tint: Color = Color(0.15, 0.55, 1.0)) -> void:
 	# Preserve the existing storm cue; active selection keeps its family-colored glow.
 	storm_active = active

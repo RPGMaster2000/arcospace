@@ -5,6 +5,16 @@ const Frame = preload("res://scripts/ui/holographic/frame.gd")
 const Settings = preload("res://scripts/ui/holographic/skin_settings.gd")
 const DEFAULT = preload("res://resources/presentation/holographic_skin.tres")
 const Sound = preload("res://scripts/audio/sfx.gd")
+enum ActionRole { SECONDARY, PRIMARY, CONSEQUENTIAL }
+const FOCUS_DIM := 0.52
+const FOCUS_ENTER := 0.20
+const FOCUS_EXIT := 0.14
+const FOCUS_SPACING := 12
+
+
+static func contextual_action(button: Button, role := ActionRole.SECONDARY) -> void:
+	action(button, DEFAULT.warning if role == ActionRole.CONSEQUENTIAL else Color.TRANSPARENT,
+		role == ActionRole.PRIMARY)
 
 
 static func frame(role: String, tint: Color = Color.TRANSPARENT, state: String = "", skin: Settings = DEFAULT) -> Frame:

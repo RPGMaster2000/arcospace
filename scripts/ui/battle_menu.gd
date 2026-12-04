@@ -4,6 +4,7 @@ const BuildProfile = preload("res://scripts/build_profile.gd")
 # RESPONSIBILITY: Battle utility navigation. Settings retains audio, pause and exit ownership.
 signal main_menu_requested
 signal developer_one_hit_kill_changed(enabled: bool)
+signal focus_demo_requested
 var developer_one_hit_kill_available := false
 var developer_one_hit_kill_enabled := false
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
@@ -60,6 +61,8 @@ func _ready() -> void:
 	panel.add_child(column)
 	settings_option = _entry(column, "Settings", menu.present)
 	info_option = _entry(column, "GAME REFERENCE", information.show_legend)
+	var focus_demo := _entry(column, "DEV: Guided Focus", focus_demo_requested.emit)
+	focus_demo.hide()
 	if developer_one_hit_kill_available:
 		var lethal_hit := CheckButton.new()
 		_lethal_hit = lethal_hit
@@ -77,6 +80,7 @@ func _ready() -> void:
 	pressed.connect(
 		func():
 			if is_instance_valid(_lethal_hit): _lethal_hit.visible = BuildProfile.developer_tools()
+			focus_demo.visible = BuildProfile.developer_tools()
 			panel.position = global_position + Vector2(popup_indent, size.y + 8)
 			panel.size.x = menu_width
 			Motion.open_window(popup)

@@ -30,6 +30,7 @@ var inspect_button: Button
 var swap_list: OptionButton
 var management: VBoxContainer
 var current_card: Resource
+var feedback: Label
 
 
 func _ready() -> void:
@@ -86,8 +87,13 @@ func _ready() -> void:
 	swap_list = OptionButton.new()
 	swap_list.custom_minimum_size.x = 130
 	swap_list.fit_to_longest_item = false
+	swap_list.item_selected.connect(_swap_selected)
 	actions.add_child(swap_list)
 	upgrade_button = _management_button("Upgrade", actions, _upgrade)
+	feedback = Label.new()
+	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	feedback.hide()
+	management.add_child(feedback)
 	management.hide()
 	gallery = Gallery.new()
 	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -142,7 +148,8 @@ func _management_button(value: String, parent: Control, handler: Callable) -> Bu
 	return button
 
 
-func _show_collection(retain: String = "") -> void:
+func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
+	feedback.hide()
 	var values: Array = []
 	match collection_filter.selected:
 		0:
@@ -162,7 +169,7 @@ func _show_collection(retain: String = "") -> void:
 		if expedition.owns_card(id):
 			status = "Equipped" if expedition.card_equipped(id) else "Unequipped"
 		gallery.ownership[id] = status
-	gallery.set_cards(values)
+	gallery.set_cards(values, anchor, retain)
 	current_card = null
 	for card in values:
 		if card.identity_key() == retain:
@@ -177,13 +184,14 @@ func _select(card: Resource) -> void:
 		inspector.present(card, null, true)
 		return
 	current_card = card
+	feedback.hide()
 	gallery.select_identity(card.identity_key())
 	_refresh_management()
 
 
 func _refresh_management() -> void:
-	var balance: String = "Card upgrades available: %d" % expedition.skills.upgrades
-	selection.text = balance
+	selection.text = "Card upgrades · %d available   •   Equipped · %d/%d   •   Owned · %d" % [
+		expedition.skills.upgrades, expedition.player_pool().size(), expedition.deck_limit(), expedition.owned_cards().size()]
 	inspect_button.disabled = current_card == null
 	swap_list.hide()
 	equip_button.hide()
@@ -204,16 +212,17 @@ func _refresh_management() -> void:
 	equip_button.tooltip_text = "Equipped deck must retain %d cards" % expedition._deck.minimum_equipped(expedition.ship()) if equipped and at_minimum else ""
 	if not equipped and expedition.player_pool().size() >= expedition.deck_limit():
 		swap_list.clear()
+		swap_list.add_item("Choose outgoing card")
 		for card in expedition.player_pool():
 			if card.signature_ship < 0:
 				swap_list.add_item(card.card_name)
 				swap_list.set_item_metadata(swap_list.item_count - 1, card.identity_key())
 		swap_list.show()
 		swap_list.select(0)
-		equip_button.text = "Swap Into Deck"
+		_swap_selected(0)
 	upgrade_button.show()
 	var maximum: int = mini(current_card.max_upgrades, current_card.upgrade_effects.size())
-	upgrade_button.text = "Fully upgraded" if current_card.upgrade_level >= maximum else "Upgrade to " + ["I", "II"][current_card.upgrade_level]
+	upgrade_button.text = current_card.card_name + (" · Fully upgraded" if current_card.upgrade_level >= maximum else " · Upgrade to " + ["I", "II"][current_card.upgrade_level])
 	upgrade_button.disabled = current_card.upgrade_level >= maximum or expedition.skills.upgrades <= 0 or not expedition.can_manage_progression()
 
 
@@ -223,16 +232,35 @@ func _inspect() -> void:
 
 
 func _equip() -> void:
+	if current_card == null or equip_button.disabled:
+		return
 	var id: String = current_card.identity_key()
-	var replacement: String = swap_list.get_selected_metadata() if swap_list.visible and swap_list.selected >= 0 else ""
+	var replacement: String = swap_list.get_selected_metadata() if swap_list.visible and swap_list.selected > 0 else ""
 	if expedition.set_card_equipped(id, not expedition.card_equipped(id), replacement):
 		_show_collection(id)
 
 
 func _upgrade() -> void:
+	if current_card == null or upgrade_button.disabled:
+		return
 	var id: String = current_card.identity_key()
+	var card_name: String = current_card.card_name
+	var anchor: Dictionary = gallery.scroll_anchor()
 	if expedition.spend_card_upgrade(id):
-		_show_collection(id)
+		_show_collection(id, anchor)
+		feedback.text = "%s upgraded to %s · %d card upgrades available" % [card_name, ["I", "II"][current_card.upgrade_level - 1], expedition.skills.upgrades]
+		feedback.show()
+
+
+func _swap_selected(index: int) -> void:
+	if current_card == null: return
+	equip_button.disabled = index <= 0 or not expedition.can_manage_progression()
+	equip_button.text = "Swap Cards"
+	feedback.text = "Equip %s · %s · Resulting deck %d/%d" % [
+		current_card.card_name,
+		"Replace " + swap_list.get_item_text(index) if index > 0 else "Choose a card to replace",
+		expedition.player_pool().size(), expedition.deck_limit()]
+	feedback.show()
 
 
 func _reveal_cards() -> void:
@@ -266,8 +294,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
 		var controls: Array[Control] = [return_button]
-		for control in gallery.filters.get_children() + gallery.grid.get_children():
-			if control is Button and control.is_visible_in_tree(): controls.append(control)
+		for control in [collection_filter, inspect_button, swap_list, equip_button, upgrade_button] + gallery.filters.get_children() + gallery.grid.get_children():
+			if control is Button and control.is_visible_in_tree() and not control.disabled: controls.append(control)
 		var step := 1 if event.is_action_pressed("ui_focus_next") else -1
 		controls[posmod(controls.find(get_viewport().gui_get_focus_owner()) + step, controls.size())].grab_focus()
 		get_viewport().set_input_as_handled()

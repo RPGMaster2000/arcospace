@@ -364,7 +364,7 @@ func refresh_results(data: Dictionary) -> void:
 		)
 	if data.in_expedition:
 		nodes["MatchResult/Panel/Continue"].text = (
-			"Upgrade Cards" if data.pending_choice == "upgrade" and data.upgrades_available > 0 else ("Choose Reward" if data.pending_choice == "battle_reward" else "Star System")
+			"Upgrade Cards" if data.pending_choice == "upgrade" and data.upgrades_available > 0 else ("Choose Reward" if data.pending_choice == "battle_reward" else "Continue Exploration")
 		)
 
 	nodes["MatchResult"].set_summary(data)
@@ -397,6 +397,8 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 	var player_can_act: bool = (
 		data.winner.is_empty() and data.current_actor == "player" and not data.resolving_card and not data.presentation_locked
 	)
+	var hand_ready: bool = data.get("card_input_ready", player_can_act)
+	var tactical_selection: bool = data.get("tactical_selection", false)
 	for side in ["player", "enemy"]:
 		var ship: Dictionary = data[side]
 		var hull_bar: Control = nodes[side.capitalize() + "HullBar"]
@@ -425,7 +427,7 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 		if button.card_data != shown.preview: button.card_data = shown.preview
 		button.set_ion_glow(shown.ion_glow, shown.get("storm_color",Color(0.15,0.55,1.0)))
 		button.set_playable(
-			shown.present and player_can_act and shown.affordable, int(shown.affordable),
+			shown.present and hand_ready and shown.affordable, int(shown.affordable),
 			same_card and shown.present and not data.presentation_locked and button.is_visible_in_tree()
 		)
 		var occupied: bool = int(data.player.get("armed_trap", {}).get("slot", -1)) == slot
@@ -434,8 +436,13 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 			button.get_node("DiscardButton").text = "Jammed · Discard"
 		elif button.get_node("DiscardButton").text == "Jammed · Discard":
 			button.refresh_card()
-		if occupied: button.disabled = data.presentation_locked or data.resolving_card or not data.winner.is_empty()
-		button.set_discardable(shown.present and player_can_act)
+		if occupied or tactical_selection: button.disabled = not (shown.present and hand_ready)
+		button.set_discardable(shown.present and hand_ready)
+		if tactical_selection and shown.present:
+			button.tooltip_text = "Select to compare effects, play or discard"
+			button.get_node("DiscardButton").text = "Review"
+		elif button.get_node("DiscardButton").text == "Review":
+			button.refresh_card()
 
 
 ## Only the confirmed reaction is allowed to supply a face.

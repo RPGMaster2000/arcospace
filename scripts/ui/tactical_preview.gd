@@ -95,6 +95,7 @@ static func fingerprint(card: Resource) -> String:
 
 
 func present(hold: Node) -> void:
+	if not context.get("card_input_ready", context.get("current_actor", "") == "player"): return
 	if not hold.settings.tactical_preview_enabled:
 		hold.overlay().present(hold.source, hold.rendering, hold.settings)
 		return

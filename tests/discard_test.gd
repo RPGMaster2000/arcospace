@@ -12,6 +12,8 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	root.size = Vector2i(1280, 720)
 	var board = BoardScene.instantiate()
 	board.get_node("BattleEffects").enabled = false
@@ -41,6 +43,7 @@ func run() -> void:
 			check(hand.cards.count(held) <= 2, "Discard broke copy limit")
 	board.enemy_timer.stop()
 	board.current_actor = "player"
+	board._ui_turn_ready = true
 	# Real GUI right-click on an unaffordable, disabled Button.
 	hand.cards[0] = Library.CARDS[19] # Cost 10 Crew -> refund 3.
 	hand.card_pool.assign([Library.CARDS[0], Library.CARDS[1], Library.CARDS[2]])
@@ -62,6 +65,7 @@ func run() -> void:
 	check(board.player_crew == 3, "Mouse release must not discard twice")
 	board.enemy_timer.stop()
 	board.current_actor = "player"
+	board._ui_turn_ready = true
 	# Click the actual footer on an unaffordable card; the parent must not play.
 	hand.cards[0] = Library.CARDS[11] # Laser Burst: discard refund 2, no attack.
 	board.player_energy = 0

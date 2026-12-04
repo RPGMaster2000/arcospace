@@ -1,5 +1,7 @@
 extends Control
 
+signal develop_requested
+
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 ## Presentation only. All amounts are snapshots of already-committed results.
@@ -20,6 +22,7 @@ var lines: VBoxContainer
 var subtitle: Label
 var rewards: GridContainer
 var details_button: Button
+var develop_button: Button
 var skip_button: Button
 var details_overlay: CanvasLayer
 var summary: Dictionary = {}
@@ -79,7 +82,9 @@ func set_summary(data: Dictionary) -> void:
 	summary = {"cause":cause,"symbol":symbol,"emp":bool(data.escaped_by_ftl),"victory":data.winner == "player",
 		"earned":int(data.get("salvage_earned",0)),"balance":int(data.salvage),
 		"hull":int(data.result_hull if data.result_recorded else data.player.hull),"battles":int(data.battles_won),
-		"upgrades":int(data.get("upgrades_available",0)),"details":data.rewards_text,
+		"upgrades":int(data.get("upgrades_available",0)), "upgrades_earned":int(data.get("card_upgrades_earned",0)),
+		"skill_points":int(data.get("skill_points_earned",0)), "skills_available":int(data.get("skill_points_available",0)),
+		"can_develop":bool(data.get("can_develop",false)), "details":data.rewards_text,
 		"recorded":bool(data.result_recorded)}
 
 func label(text: String, font_size: int) -> Label:
@@ -138,13 +143,17 @@ func play() -> void:
 	rewards.add_theme_constant_override("h_separation",12)
 	rewards.add_theme_constant_override("v_separation",8)
 	add_child(rewards)
-	for entry in [["🪨","Salvage earned","earned"],["❤️","Hull remaining","hull"],["⚔","Battles won","battles"],["✦","Card upgrades","upgrades"]]:
+	var entries := [["🪨","Salvage earned","earned",true],["❤️","Hull remaining","hull",false],["⚔","Battles won","battles",false]]
+	if summary.skill_points > 0: entries.insert(1, ["✦","Skill Points earned","skill_points",true])
+	if summary.upgrades_earned > 0: entries.insert(1, ["✦","Card upgrades earned","upgrades_earned",true])
+	elif summary.upgrades > 0: entries.insert(1, ["✦","Card upgrades available","upgrades",false])
+	for entry in entries:
 		var tile := PanelContainer.new()
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tint := Holo.DEFAULT.edge
 		match entry[2]:
-			"earned", "upgrades": tint = Holo.DEFAULT.reward
+			"earned", "skill_points", "upgrades", "upgrades_earned": tint = Holo.DEFAULT.reward
 			"hull": tint = Holo.DEFAULT.hull
 		var box := Holo.frame("reward", tint)
 		box.set_content_margin_all(6)
@@ -162,15 +171,17 @@ func play() -> void:
 		column.add_child(caption)
 		if entry[2] == "upgrades" and summary.upgrades > 0:
 			for item in [icon,value,caption]: item.add_theme_color_override("font_color",SETTINGS.victory_accent_color)
-		values.append({"node":value,"icon":icon,"column":tile,"caption":caption,"target":int(summary.get(entry[2],0))})
+		values.append({"node":value,"icon":icon,"column":tile,"caption":caption,"target":int(summary.get(entry[2],0)),"earned":entry[3]})
 		animated.append(tile)
 	lines = VBoxContainer.new()
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.minimum_size_changed.connect(queue_fit)
 	add_child(lines)
-	lines.add_child(label("Salvage balance · %d" % int(summary.balance),20))
+	var balances := "Salvage balance · %d" % int(summary.balance)
+	if summary.skills_available > 0: balances += "     •     Skill Points available · %d" % int(summary.skills_available)
+	lines.add_child(label(balances,20))
 	details_button = Button.new()
-	details_button.text = "Details"
+	details_button.text = "Battle Details"
 	details_button.custom_minimum_size = Vector2(160,44)
 	details_button.focus_mode = Control.FOCUS_ALL
 	Holo.action(details_button)
@@ -180,6 +191,14 @@ func play() -> void:
 	add_child(details_overlay)
 	details_button.pressed.connect(func():
 		details_overlay.show_text($Panel/Details.text+"\n\n"+str(summary.details)))
+	if summary.can_develop:
+		develop_button = Button.new()
+		develop_button.text = "Develop Ship"
+		develop_button.custom_minimum_size = Vector2(160,44)
+		Holo.action(develop_button)
+		HoloMotion.bind_button(develop_button)
+		add_child(develop_button)
+		develop_button.pressed.connect(develop_requested.emit)
 	skip_button = Button.new()
 	skip_button.text = "Skip Animation"
 	skip_button.custom_minimum_size = Vector2(160,44)
@@ -199,6 +218,10 @@ func play() -> void:
 			node.disabled = true
 			animated.append(node)
 		else: node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if is_instance_valid(develop_button):
+		disabled_states[develop_button] = false
+		develop_button.disabled = true
+		animated.append(develop_button)
 	animated.append_array([banner,identity_icon,subtitle,lines])
 	fit()
 	resized.connect(queue_fit)
@@ -214,7 +237,7 @@ func play() -> void:
 		var item: Dictionary = values[i]
 		var delay := 0.42+i*0.13
 		animation.tween_callback(Effects.reveal.bind(item.column,SETTINGS,line_fade_duration,0.78)).set_delay(delay)
-		animation.tween_method(display_count.bind(item.node),0.0,float(item.target),0.52).set_delay(delay)
+		animation.tween_method(display_count.bind(item.node,item.earned),0.0,float(item.target),0.52).set_delay(delay)
 	animation.tween_callback(Effects.reveal.bind(lines,SETTINGS,line_fade_duration,0.96)).set_delay(1.05)
 	for button in disabled_states:
 		animation.tween_callback(Effects.reveal.bind(button,SETTINGS,line_fade_duration,0.88)).set_delay(1.22)
@@ -246,24 +269,27 @@ func fit() -> void:
 	identity_icon.size = Vector2(size.x-48,36)
 	subtitle.position = Vector2(24,size.y*0.28)
 	subtitle.size = Vector2(size.x-48,46)
-	rewards.columns = 4 if size.x >= 630 else 2
+	rewards.columns = values.size() if size.x >= 680 else 2
 	var compact := size.y < 530 or size.x < 760
 	for row in values:
 		row.icon.add_theme_font_size_override("font_size", 20 if compact else 26)
 		row.node.add_theme_font_size_override("font_size", 26 if compact else 34)
 		row.caption.add_theme_font_size_override("font_size", 14 if compact else 18)
-	rewards.position = Vector2(size.x*0.06,size.y*(0.39 if rewards.columns == 4 else 0.34))
-	rewards.size = Vector2(size.x*0.88,88 if compact and rewards.columns == 4 else (110 if rewards.columns == 4 else 174))
+	rewards.position = Vector2(size.x*0.06,size.y*(0.39 if rewards.columns == values.size() else 0.34))
+	rewards.size = Vector2(size.x*0.88,(88 if compact else 110) if rewards.columns == values.size() else 174)
 	lines.position = Vector2(24,size.y*0.63)
 	lines.size = Vector2(size.x-48,32)
-	details_button.position = Vector2((size.x-160)*0.5,size.y*0.70)
+	details_button.position = Vector2((size.x-160)*0.5 - (86 if summary.can_develop else 0),size.y*0.70)
+	if is_instance_valid(develop_button):
+		develop_button.position = Vector2(size.x*0.5+6,size.y*0.70)
+		develop_button.pivot_offset = develop_button.size * 0.5
 	skip_button.position = Vector2(size.x-184,16)
 	for node in controls:
 		node.position = Vector2((size.x-node.size.x)*0.5,size.y*(0.82 if node is BaseButton else 0.94))
 		node.pivot_offset = node.size*0.5
 
-func display_count(value: float, node: Label) -> void:
-	if is_instance_valid(node): node.text = str(roundi(value))
+func display_count(value: float, node: Label, earned: bool) -> void:
+	if is_instance_valid(node): node.text = ("%+d" if earned and value > 0 else "%d") % roundi(value)
 
 func finish() -> void:
 	if not running: return
@@ -271,7 +297,7 @@ func finish() -> void:
 	for node in animated:
 		if is_instance_valid(node): Effects.reset(node)
 	for item in values:
-		if is_instance_valid(item.node): item.node.text = str(item.target)
+		display_count(item.target, item.node, item.earned)
 	title_progress = 1.0
 	burst.progress = 1.0
 	fit()

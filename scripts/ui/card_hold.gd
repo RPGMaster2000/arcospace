@@ -13,6 +13,8 @@ var pointer: int = -2  # -1 mouse, nonnegative touch, -2 idle
 var activated: bool = false
 var blocked_until: int = 0
 var scroll_ancestors: Array = []
+var ready_to_inspect: Callable
+var tactical_hold: Callable
 
 
 func bind_card(
@@ -119,6 +121,11 @@ func _process(_delta: float) -> void:
 
 
 func _hold() -> void:
+	if ready_to_inspect.is_valid() and not ready_to_inspect.call(): return
+	if tactical_hold.is_valid() and tactical_hold.call():
+		activated = true
+		_reset_buttons()
+		return
 	if is_instance_valid(preview) and is_instance_valid(source) and rendering.card_data != null:
 		activated = true
 		_reset_buttons()
@@ -135,6 +142,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _inspect() -> void:
+	if ready_to_inspect.is_valid() and not ready_to_inspect.call(): return
 	if (
 		not is_instance_valid(source)
 		or not is_instance_valid(rendering)
@@ -145,6 +153,7 @@ func _inspect() -> void:
 		return
 	activated = true
 	_reset_buttons()
+	if tactical_hold.is_valid() and tactical_hold.call(): return
 	if is_instance_valid(preview) and preview.source != source: preview.dismiss(true)
 	overlay().present(source, rendering, settings)
 

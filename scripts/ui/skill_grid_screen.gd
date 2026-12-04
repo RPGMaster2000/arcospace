@@ -22,6 +22,7 @@ var region := ""
 var selected_id := ""
 var selecting_discipline := false
 var feedback := ""
+var previous_focus: Control
 
 
 func _ready() -> void:
@@ -56,6 +57,7 @@ func _ready() -> void:
 	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(canvas)
 	canvas.selected.connect(_select)
+	canvas.details_requested.connect(_focus_detail)
 	sidebar = PanelContainer.new()
 	sidebar.add_theme_stylebox_override("panel", Holo.frame("panel"))
 	body.add_child(sidebar)
@@ -79,10 +81,12 @@ func _fit() -> void:
 
 
 func present(expedition: Resource) -> void:
+	previous_focus = get_viewport().gui_get_focus_owner()
 	state = expedition
 	canvas.state = state
 	_overview()
 	Motion.open_window(shade)
+	canvas.grab_focus()
 
 
 func _overview() -> void:
@@ -92,6 +96,7 @@ func _overview() -> void:
 	feedback = ""
 	canvas.display("")
 	_refresh()
+	if shade.visible: canvas.grab_focus()
 
 
 func _select(id: String) -> void:
@@ -104,18 +109,21 @@ func _select(id: String) -> void:
 	else:
 		selected_id = id
 		canvas.choice = selected_id
+		canvas.digital_cursor = selected_id
 		canvas.queue_redraw()
 	_refresh()
 
 
 func _refresh() -> void:
+	var active := get_viewport().gui_get_focus_owner()
+	if active != null and details.is_ancestor_of(active): canvas.grab_focus()
 	for child in details.get_children():
 		details.remove_child(child)
 		child.queue_free()
 	var opportunities: int = state.skills.pending_disciplines
 	var purchased: int = state.skills.ship_nodes(Graph.nodes())
 	var next := mini(25, maxi(5, (purchased / 5 + 1) * 5))
-	counters.text = "Level %d   ·   %d SP   ·   Card upgrades available: %d" % [
+	counters.text = "Level %d   ·   %d SP available   ·   Card upgrades · %d available" % [
 		1 + state.skills.earned, state.skills.unspent, state.skills.upgrades]
 	if opportunities > 0:
 		counters.text += "   ·   %d discipline%s ready" % [opportunities, "" if opportunities == 1 else "s"]
@@ -158,7 +166,15 @@ func _refresh() -> void:
 	_button("+", zoom_row, func(): canvas.magnify(1.22, canvas.size / 2.0))
 	_button("Reset", zoom_row, func():
 		canvas.display(region)
-		canvas.choice = selected_id)
+		canvas.choice = selected_id
+		canvas.digital_cursor = selected_id)
+
+
+func _focus_detail() -> void:
+	for control in details.get_children():
+		if control is Button and not control.disabled:
+			control.grab_focus()
+			return
 
 
 func _show_node(node: Dictionary, unlocked: bool) -> void:
@@ -257,6 +273,8 @@ func dismiss() -> void:
 		inspector.dismiss()
 		shade.hide()
 		closed.emit()
+		if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree():
+			previous_focus.grab_focus()
 
 
 func _close() -> void:
@@ -266,7 +284,10 @@ func _close() -> void:
 func _input(event: InputEvent) -> void:
 	if shade.visible and not inspector.shade.visible and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		if region.is_empty():
+		var active := get_viewport().gui_get_focus_owner()
+		if active != null and details.is_ancestor_of(active):
+			canvas.grab_focus()
+		elif region.is_empty():
 			_close()
 		else:
 			_overview()
