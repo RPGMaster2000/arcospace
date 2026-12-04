@@ -32,8 +32,9 @@
 | Mothership, missile and defensive installations | Actual reveal, visible missile or open construction panel | Mothership reveal staged. Missile and installation guidance integrated. |
 | Decoys and evacuation | Available controls and visible convoy | Integrated |
 | System completion and Major Boon acquisition | System completion and pending boon ledger | Staged |
-| Overdrive payment, charge and cooldown | Ordinary available Overdrive with live definition | Integrated. A separate timed release highlight remains open. |
+| Overdrive payment, charge and cooldown | Affordable player panel action, combat charge indicator and settled release into cooldown | Staged through an actual activation |
 | Warzone, ship, fleets, facilities, lattice and War Effort | First safe contexts in Warzone | Warzone introduction staged. Specific objective and fleet hints integrated. |
-| Warzone capture, engagements, logistics, preparation, losses and final objectives | Actual decision panel or public fleet and facility state | Integrated |
+| Warzone capture, engagements, logistics, preparation, reinforcements, losses and final objectives | Actual decision panel or public fleet and facility state | Integrated |
+| Warzone supply interruption and faction economy | Interrupted allied capture or first allied capture credit | Supply interruption staged. Faction economy integrated. |
 
-The fixtures distinguish automation from human validation. Physical Android touch reach and cutouts, controller ergonomics, and new-player comprehension and pacing remain open. Dedicated hints for each advanced Warzone economy or supply event remain future coverage.
+The fixtures distinguish automation from human validation. Physical Android touch reach and cutouts, controller ergonomics, and new-player comprehension and pacing remain open. Integrated advanced lessons still need individual playthroughs.

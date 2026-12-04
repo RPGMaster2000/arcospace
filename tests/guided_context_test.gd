@@ -34,6 +34,8 @@ func run() -> void:
 func combat_lessons() -> void:
 	var state := STATE.new()
 	state.start(0, RULES, 88115, {}, STATE.SkillProgress.GRID)
+	state.boons.award(1)
+	state.boons.assign_resource(state.MajorBoons.OVERDRIVE, "energy")
 	var index: int = state.defense.units[0].encounter
 	if state.defense.units[0].mothership: index = state.defense.units[1].encounter
 	check(CONTACT.reach(state, index), "Ordinary battle fixture makes contact")
@@ -59,6 +61,19 @@ func combat_lessons() -> void:
 	for i in 4: await process_frame
 	check(board.allocation_popup.shade.visible and PROFILE.seen("allocation"), "Opening Power Allocation acknowledges the contextual hint")
 	board.allocation_popup.dismiss()
+	board.player_energy = board.ResourceOverdrive.DATA.cost
+	board.refresh_display()
+	host.tutorial.next_context_at = 0
+	await lesson(host, "overdrive")
+	check(host.tutorial.focus.resolve("context.target") == board.hud.player_panel.handle,
+		"An affordable Overdrive is introduced through the closed player panel's handle")
+	end_lesson(host, "overdrive")
+	check(board.activate_overdrive(board.ResourceOverdrive.Mode.SHIELDS, "energy"), "The player can choose to charge Overdrive through its ordinary action")
+	check(board.major_overdrive.charging >= 0 and board.battle_effects.overdrive_family == "energy",
+		"Charging uses the live combat indicator")
+	await lesson(host, "overdrive_release")
+	check(board.card_input_ready() and board.major_overdrive.charging < 0 and board.major_overdrive.cooldown > 0,
+		"The release hint waits until combat returns the normal player action")
 	host.queue_free()
 	await process_frame
 
@@ -97,6 +112,12 @@ func warzone_lesson() -> void:
 	var effort: int = state.warzone.effort
 	await lesson(host, "warzone")
 	check(state.is_warzone() and state.warzone.effort == effort, "Warzone introduction changes no objective progress")
+	end_lesson(host, "warzone")
+	var site: int = state.warzone.links[0].y
+	state.warzone.capture_cutoffs[site] = {"side":"allied", "present":[state.warzone.PLAYER]}
+	await lesson(host, "supply_cut")
+	check(host.tutorial.focus.resolve("context.target") == host.screen.overview_hud.lattice_button,
+		"Interrupted captures highlight the existing lattice control")
 	host.queue_free()
 	await process_frame
 

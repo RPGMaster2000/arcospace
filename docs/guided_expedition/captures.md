@@ -26,3 +26,6 @@ The local GL Compatibility and Mobile Vulkan runs each passed the 105-check open
 
 - [Trap guidance](./screenshots/staged-trap-gl_compatibility.webp) · [Power Allocation](./screenshots/staged-allocation-gl_compatibility.webp) · [Mothership reveal](./screenshots/staged-mothership-gl_compatibility.webp)
 - [System completion and fleet availability](./screenshots/staged-fleet-gl_compatibility.webp) · [Resource Overdrive acquisition](./screenshots/staged-boon-gl_compatibility.webp) · [Warzone introduction](./screenshots/staged-warzone-gl_compatibility.webp)
+- [Overdrive available](./screenshots/staged-overdrive-gl_compatibility.webp) · [Overdrive release and cooldown on Mobile Vulkan](./screenshots/staged-overdrive_release-mobile.webp) · [Warzone capture supply interrupted](./screenshots/staged-supply_cut-gl_compatibility.webp)
+
+The staged contextual fixture passed 21 checks on both renderers, including a real Overdrive activation and automatic release.

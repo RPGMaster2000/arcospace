@@ -9,6 +9,7 @@ const Evacuation = preload("res://scripts/expedition/evacuation_convoy.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const FIRST_NODE := "endeavour/materials"
 const FIRST_CARD := "res://cards/12_laser_burst.tres"
+const CONTEXT_COOLDOWN_MS := 22000
 const MAP_STEPS := ["welcome", "mission", "ship", "hostiles", "homeworld", "poi", "intercept"]
 const BATTLE_INTRO := ["turns", "victory_hull", "victory_emp", "victory_systems", "protection", "materials", "energy", "crew", "hand"]
 const RECEIPT := ["rewards_salvage", "rewards_skills", "rewards_hull", "develop"]
@@ -91,7 +92,9 @@ func _set_step(value: String) -> void:
 	if value == step(): return
 	host.state.guided.step = value
 	_hide()
-	if value == "free": Profile.finish_opening()
+	if value == "free":
+		Profile.finish_opening()
+		next_context_at = Time.get_ticks_msec() + CONTEXT_COOLDOWN_MS
 	_save()
 
 
@@ -472,7 +475,7 @@ func _offer(id: String, anchor: Control, extra := "", allowed := false, variant 
 func _complete_context(id: String) -> void:
 	_contextually_seen[id] = true
 	Profile.complete(id)
-	next_context_at = Time.get_ticks_msec() + 22000
+	next_context_at = Time.get_ticks_msec() + CONTEXT_COOLDOWN_MS
 	_hide(true)
 
 
@@ -512,8 +515,15 @@ func _update_map_context() -> void:
 				if shield >= 0 and _offer("preparation", host.outpost_screen,
 						" Shield Preparation currently costs %d Salvage." % shield): return
 			elif state.is_warzone():
-				if _offer("capture", screen.view): return
-				if state.warzone.is_lattice() and _offer("fleet_preparations", screen.view): return
+				var index: int = host.selected_encounter
+				if state.warzone.is_lattice() and not state.warzone_objective(index).is_empty():
+					var site := index - int(state.Warzone.HOSTILE_GROUPS)
+					var operation: RefCounted = state.warzone
+					if not host.inspecting and host._capture_hold_block(index).is_empty() and _offer("capture", screen.view): return
+					var offers: Array[Dictionary] = state.warzone_station_services(index)
+					if not offers.is_empty() and _offer("fleet_preparations", screen.view): return
+					var operations: Array[Dictionary] = operation.operations(site, state.salvage)
+					if not operations.is_empty() and _offer("facility_operation", screen.view): return
 			elif _offer("poi", screen.view): return
 	elif host.view_kind == "system":
 		if state.is_defense():
@@ -542,6 +552,13 @@ func _warzone_context(operation: RefCounted) -> bool:
 	var map: Control = host.star_map
 	if not is_instance_valid(map): return false
 	if _offer("warzone", overview.warzone_mission): return true
+	if operation.is_lattice():
+		for site in operation.capture_cutoffs:
+			if operation.capture_cutoffs[site].side != "allied": continue
+			if _offer("supply_cut", overview.lattice_button, " Interrupted at %s." % operation.objective_name(site)): return true
+		if operation.reserve_launched.has(operation.HOSTILE_RESERVE):
+			var reserve: Dictionary = operation.fleet_at(operation.HOSTILE_RESERVE)
+			if operation.active(reserve) and _offer("hostile_reserve", _map_marker(operation.encounter_for_fleet(reserve))): return true
 	if _offer("warzone_ship", _project(map.ship, 36)): return true
 	for fleet in operation.fleets:
 		if fleet.side == "allied":
@@ -557,6 +574,7 @@ func _warzone_context(operation: RefCounted) -> bool:
 			if _offer("warzone_facility", _map_marker(index)): return true
 	if _offer("lattice", overview.lattice_button): return true
 	if operation.is_lattice() and operation.final_command >= 0 and _offer("warzone_final", overview.warzone_mission): return true
+	if operation.is_lattice() and not operation.economy.captures.allied.is_empty() and _offer("warzone_economy", overview.war_effort_bar): return true
 	return _offer("war_effort", overview.war_effort_bar)
 
 
@@ -573,6 +591,10 @@ func _update_combat_context(board: Control) -> void:
 	if not board.card_input_ready() or board.allocation_popup.shade.visible:
 		_hide()
 		return
+	if board.major_overdrive.cooldown == board.ResourceOverdrive.DATA.cooldown:
+		var panel: Control = board.hud.player_panel
+		var anchor: Control = board.overdrive_button if panel.open else panel.handle
+		if _offer("overdrive_release", anchor, " Both modes recharge for %d turns." % board.major_overdrive.cooldown): return
 	if Time.get_ticks_msec() < next_context_at: return
 	if board.systems_failure.remaining.player >= 0 or board.systems_failure.remaining.enemy >= 0:
 		if _offer("failure", board.hud.header.turn): return
@@ -584,7 +606,9 @@ func _update_combat_context(board: Control) -> void:
 	if board.get_meta("confirmed_trap_reaction", false) and _offer("trap_reaction", board.hud.header.turn): return
 	if is_instance_valid(board.overdrive_button) and not board.overdrive_button.disabled:
 		var definition: Dictionary = board.ResourceOverdrive.DATA
-		if _offer("overdrive", board.overdrive_button, " Pay %d %s for %d damage or +%d Shields. Cooldown is %d turns." % [
+		var panel: Control = board.hud.player_panel
+		var anchor: Control = board.overdrive_button if panel.open else panel.handle
+		if _offer("overdrive", anchor, " Pay %d %s for %d damage or +%d Shields. Cooldown is %d turns." % [
 				definition.cost, board.major_overdrive.linked_resource.capitalize(), definition.damage, definition.shields, definition.cooldown]): return
 	if board.turn_number >= 3 and _offer("allocation", board.allocation_button,
 			" Matching draws receive %.1f× relative weight." % board.allocation_settings.matching_draw_weight, true): return
