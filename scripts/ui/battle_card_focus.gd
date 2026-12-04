@@ -16,6 +16,7 @@ var hand_ids: Array[StringName] = []
 var selected_slot := -1
 var selected_card: Resource
 var last_forecast: Dictionary = {}
+var guidance: Callable
 
 
 func setup(owner: Control) -> void:
@@ -52,6 +53,8 @@ func choose(slot: int) -> void:
 	board.hud.tactical.dismiss(true)
 	if is_instance_valid(board.allocation_popup): board.allocation_popup.dismiss()
 	_clear_selection()
+	var guide: Dictionary = guidance.call(slot) if guidance.is_valid() else {}
+	var directed := guide.has("discard")
 	var player: Dictionary = board.ship_snapshot("player")
 	var enemy: Dictionary = Traps.public_ship(board.ship_snapshot("enemy"))
 	var armed: bool = Traps.occupied(player) == slot
@@ -63,6 +66,7 @@ func choose(slot: int) -> void:
 	var family: String = card.family.capitalize()
 	var reason := ""
 	var rows: Array[Dictionary] = []
+	if not guide.is_empty() and not directed: rows.append({"text":guide.instruction, "color":Holo.DEFAULT.edge})
 	if not armed:
 		rows.append({"text":"Cost · %d %s" % [price, family], "color":Holo.family(card.family)})
 		if reserve >= price:
@@ -91,14 +95,19 @@ func choose(slot: int) -> void:
 	if not armed:
 		rows.append({"text":"Discard refund · +%d %s" % [refund, family] if refund > 0 else "Discard refund · none", "color":Holo.DEFAULT.muted})
 	var actions: Array[Dictionary] = []
-	if not armed:
+	if not armed and not guide.get("discard", false):
 		actions.append({"text":"Arm Trap" if trap else ("Select Target" if target else "Play Card"),
 			"run":_commit.bind(slot, card, false), "disabled":not can_play, "reason":reason,
 			"role":Holo.ActionRole.PRIMARY})
-	actions.append({"text":"Disarm" if armed else "Discard", "run":_commit.bind(slot, card, true),
-		"role":Holo.ActionRole.CONSEQUENTIAL})
-	actions.append({"text":"Inspect", "run":_inspect.bind(slot, card)})
+	if not directed or guide.discard:
+		actions.append({"text":"Disarm" if armed else "Discard", "run":_commit.bind(slot, card, true),
+			"role":Holo.ActionRole.CONSEQUENTIAL})
+	if not directed:
+		actions.append({"text":"Inspect", "run":_inspect.bind(slot, card)})
 	actions.append({"text":"Back", "run":func(): focus.dismiss()})
+	if directed:
+		actions.append({"text":"Settings", "run":guide.settings})
+		actions.append({"text":"Skip Tutorial", "run":guide.skip})
 	var visual = Card.instantiate()
 	visual.inspection_enabled = false
 	visual.presentation_settings = source.presentation_settings
@@ -109,7 +118,8 @@ func choose(slot: int) -> void:
 	visual.get_node("DiscardButton").mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var name_with_level: String = card.card_name
 	if card.upgrade_level > 0: name_with_level += " · " + ["I", "II"][card.upgrade_level - 1]
-	if focus.present({"targets":[hand_ids[slot]], "allowed":hand_ids, "policy":Focus.Policy.TACTICAL,
+	if focus.present({"targets":[hand_ids[slot]], "allowed":[hand_ids[slot]] if directed else hand_ids,
+			"policy":Focus.Policy.RESTRICTED if directed else Focus.Policy.TACTICAL,
 			"title":name_with_level, "rows":rows, "actions":actions}, visual, visual.size):
 		selected_slot = slot
 		selected_card = card

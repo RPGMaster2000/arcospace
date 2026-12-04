@@ -1,0 +1,317 @@
+extends SceneTree
+## Real title, travel, briefing, six authored card actions, receipt and progression.
+const PROFILE = preload("res://scripts/tutorial/tutorial_profile.gd")
+const PREFS = preload("res://scripts/ui/menu_preferences.gd")
+const COMBAT = preload("res://scripts/tutorial/guided_battle.gd")
+const SAVE = preload("res://scripts/persistence/expedition_save.gd")
+const MENU = preload("res://scenes/battle_setup.tscn")
+const GUIDE = preload("res://scripts/tutorial/expedition_tutorial.gd")
+const OUTPUTS := [Vector2i(686, 384), Vector2i(960, 540), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1080)]
+
+var checks := 0
+var failures := 0
+var interactions := 0
+var started_at := 0
+var store := SAVE.new()
+var host: Control
+var photos := false
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	photos = "--captures" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
+	PROFILE.initialize()
+	check(not PROFILE.skipped() and not PROFILE.fleet_unlocked(), "Fresh profile enables tutorials and starts with Endeavour")
+	PREFS.set_skip_cinematics(true)
+	PREFS.set_ui_motion(0)
+	PREFS.set_battle_vfx(false)
+	root.size = Vector2i(1280, 720)
+	var menu = await open_menu()
+	check(not menu.start_button.disabled, "Endeavour is available")
+	await click(menu.next_ship)
+	check(menu.start_button.disabled and menu.get_node("Selection/Information/Margin/Scroll/Column/Identity/Name").text.contains("LOCKED"),
+		"Other ships stay visible and identify their restriction")
+	await capture("01-locked-fleet")
+	menu.settings_button.menu.skip_tutorials.set_pressed(true)
+	check(PROFILE.skipped() and not menu.start_button.disabled, "The Settings checkbox unlocks selection immediately")
+	menu.settings_button.menu.skip_tutorials.set_pressed(false)
+	await click(menu.previous_ship)
+	started_at = Time.get_ticks_msec()
+	var menu_id: int = menu.get_instance_id()
+	await click(menu.start_button)
+	if not await wait_for(func(): return not get_tree_paused() and current_scene.get_instance_id() != menu_id, "New expedition launches"):
+		finish()
+		return
+	host = current_scene
+	if not await opening(): finish(); return
+	if not await battle(): finish(); return
+	if not await progression(): finish(); return
+	check(PROFILE.opening_complete() and host.state.battles_won == 1, "Opening completion persists without an extra victory")
+	check(not PROFILE.fleet_unlocked(), "Completing the opening lesson does not unlock the fleet early")
+	PROFILE.unlock_fleet()
+	check(SAVE.new().decode(SAVE.encode(host.state)).guided.step == "free", "Expedition codec retains independent tutorial progress")
+	var saved := ConfigFile.new()
+	check(saved.load(PROFILE.PATH) == OK and saved.get_value("profile", "fleet_unlocked", false), "Fleet availability persists across sessions")
+	print("Guided journey input time %.1fs, %d deliberate interactions" % [(Time.get_ticks_msec() - started_at) / 1000.0, interactions])
+	host.queue_free()
+	await process_frame
+	finish()
+
+
+func open_menu() -> Control:
+	var menu := MENU.instantiate()
+	menu.save_store = store
+	root.add_child(menu)
+	current_scene = menu
+	menu.showcase.skip_cinematics = true
+	menu.continue_fade_duration = 0.001
+	menu.map_reveal_duration = 0.001
+	menu.white_fade_duration = 0.001
+	menu.showcase._stop_tween()
+	menu.showcase._finish_intro()
+	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
+	menu._selection_ready()
+	for frame in 6: await process_frame
+	return menu
+
+
+func opening() -> bool:
+	var guide = host.tutorial
+	for step in ["welcome", "mission", "ship", "hostiles", "homeworld", "poi"]:
+		if not await hint("opening." + step): return false
+		await capture("map-" + step)
+		if step == "ship":
+			for output in OUTPUTS:
+				root.size = output
+				for frame in 3: await process_frame
+				check(root.get_visible_rect().encloses(guide.focus._panel.get_global_rect()), "Guide fits shipping output %s" % output)
+				await capture("ship-%d" % output.x)
+			root.size = Vector2i(1280, 720)
+		if step in ["welcome", "ship"]:
+			guide.focus._actions.get_child(0).grab_focus()
+			await accept()
+		else: await click(guide.focus._actions.get_child(0))
+	if not await hint("opening.intercept"): return false
+	var target: int = host.state.guided.encounter
+	check(target >= 0 and not guide.permits_travel(-3), "Only the intended opening route is permitted")
+	await capture("first-contact")
+	var marker: Control = guide.focus.resolve(&"map.intercept")
+	interactions += 2
+	for pressed in [true, false, true, false]:
+		var contact := InputEventScreenTouch.new()
+		contact.position = marker.get_global_rect().get_center()
+		contact.pressed = pressed
+		root.push_input(contact, true)
+	if not await hint("opening.briefing"): return false
+	check(host.state.defense.contact == target, "Real travel establishes contact")
+	await capture("tactical-briefing")
+	await click(guide.focus._actions.get_child(0))
+	if not await hint("opening.enter"): return false
+	await click(guide.focus.resolve(&"map.enter"))
+	return await wait_for(func(): return is_instance_valid(host.battle), "The ordinary combat entry action opens a real battle")
+
+
+func battle() -> bool:
+	var board: Control = host.battle
+	var guide = host.tutorial
+	for step in GUIDE.BATTLE_INTRO:
+		if not await hint("opening." + step): return false
+		await capture("combat-" + step)
+		await click(guide.focus._actions.get_child(0))
+	check(board.hand.cards == COMBAT.PLAYER_HAND, "Battle starts with the authored six cards")
+	var initial_hull: int = board.player_hull
+	var before: Dictionary
+	for slot in 6:
+		if not await hint("opening.card.%d" % slot): return false
+		before = board.ship_snapshot("player")
+		var card_rng: int = board.hand.rng.state
+		if slot == 2: check(board.player_hull < initial_hull, "The enemy dealt real Hull damage before the repair lesson")
+		if slot == 4: check(before.crew < COMBAT.PLAYER_HAND[4].cost, "Discard lesson presents an unaffordable card")
+		await capture("lesson-%d" % slot)
+		await click(guide.focus.resolve(&"combat.card"))
+		if not await wait_for(func(): return board.card_focus.selected_slot == slot, "Card selection opens the normal tactical descriptor"):
+			return false
+		check(board.ship_snapshot("player") == before and board.hand.rng.state == card_rng, "Selection neither pays nor draws")
+		if slot == 0:
+			for output in OUTPUTS:
+				root.size = output
+				for frame in 4: await process_frame
+				check(root.get_visible_rect().encloses(board.card_focus.focus._panel.get_global_rect()),
+					"Guided tactical descriptor fits shipping output %s" % output)
+				await capture("first-forecast-%d" % output.x)
+			root.size = Vector2i(1280, 720)
+		var action: Button = board.card_focus.focus._actions.get_child(0)
+		check(not action.disabled, "The guided action is legal")
+		await click(action)
+		if not await wait_for(func(): return board.card_input_ready() and board.hand.cards[slot] == COMBAT.PLAYER_REFILLS[slot],
+				"Resolved action refills the authored slot"): return false
+		match slot:
+			0:
+				check(board.enemy_shields == 0 and board.enemy_hull == 4, "Laser Burst breaks enemy Shields and reaches Hull")
+				print("First meaningful combat action %.1fs" % ((Time.get_ticks_msec() - started_at) / 1000.0))
+				if not await resume_battle(): return false
+				board = host.battle
+				guide = host.tutorial
+			2: check(board.player_hull > before.hull, "Repair restores real lost Hull")
+			3: check(board.player_reactor == before.reactor + 1 and board.player_energy == before.energy - 8 + board.player_reactor,
+				"Production change applies on the next normal income")
+			4: check(board.player_crew == before.crew + 3 + board.player_quarters, "Ordinary discard gives its real refund")
+			5: check(board.turn_number == 6 and board.player_energy == before.energy + 3,
+				"Play Again adds no normal turn income")
+	if not await hint("opening.finish"): return false
+	await click(guide.focus._actions.get_child(0))
+	await click(board.get_node(board.card_slots[1]))
+	if not await wait_for(func(): return board.card_focus.selected_slot == 1, "Independent finishing decision is available"): return false
+	await click(board.card_focus.focus._actions.get_child(0))
+	if not await hint("opening.rewards_salvage"): return false
+	check(board.winner == "player" and board.result_cause == "hull" and host.state.battles_won == 1,
+		"Ordinary card resolution commits one Hull victory")
+	check(not host.state.card_equipped(COMBAT.PLAYER_REFILLS[1].identity_key()), "Temporary instructional cards never enter the equipped deck")
+	print("First victory %.1fs" % ((Time.get_ticks_msec() - started_at) / 1000.0))
+	await capture("victory-receipt")
+	return true
+
+
+func resume_battle() -> bool:
+	var board: Control = host.battle
+	var snapshot: Dictionary = board._both_states()
+	var cards: Array = board.hand.cards.duplicate()
+	var rng_state: int = board.hand.rng.state
+	var old_host_id := host.get_instance_id()
+	check(host._save_and_quit(), "Saving a settled tutorial turn uses ordinary Save & Quit")
+	if not await wait_for(func(): return current_scene != null and current_scene.get_instance_id() != old_host_id,
+			"Save & Quit returns to the title"):
+		return false
+	var menu: Control = current_scene
+	menu.showcase.skip_cinematics = true
+	menu.continue_fade_duration = 0.001
+	menu.map_reveal_duration = 0.001
+	menu.showcase._stop_tween()
+	menu.showcase._finish_intro()
+	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
+	menu._selection_ready()
+	var menu_id := menu.get_instance_id()
+	await click(menu.start_button)
+	if not await wait_for(func(): return not get_tree_paused() and current_scene.get_instance_id() != menu_id,
+			"Continue resumes the saved opening battle"):
+		return false
+	host = current_scene
+	if not await hint("opening.card.1"): return false
+	board = host.battle
+	check(board._both_states() == snapshot and board.hand.cards == cards and board.hand.rng.state == rng_state,
+		"Resume preserves committed Hull, reserves, the curated replacement and the RNG checkpoint")
+	return true
+
+
+func progression() -> bool:
+	var guide = host.tutorial
+	for step in ["rewards_salvage", "rewards_skills", "rewards_hull"]:
+		if not await hint("opening." + step): return false
+		await click(guide.focus._actions.get_child(0))
+	if not await hint("opening.develop"): return false
+	await click(guide.focus.resolve(&"receipt.develop"))
+	if not await hint("opening.skill_open"): return false
+	await capture("skills-overview")
+	await click(guide.focus._actions.get_child(0))
+	if not await hint("opening.skill_region"): return false
+	await click(guide.focus.resolve(&"skills.region"))
+	if not await hint("opening.skill_node"): return false
+	await click(guide.focus.resolve(&"skills.node"))
+	if not await hint("opening.skill_buy"): return false
+	await capture("skills-first-node")
+	var sp: int = host.state.skills.unspent
+	await click(guide.focus.resolve(&"skills.purchase"))
+	if not await hint("opening.skill_done"): return false
+	check(host.state.skills.unspent == sp - 1 and host.state.skills.upgrades == 1, "The normal purchase charges 1 SP and grants one card upgrade")
+	print("First skill purchase %.1fs" % ((Time.get_ticks_msec() - started_at) / 1000.0))
+	await click(guide.focus.resolve(&"skills.return"))
+	if not await hint("opening.archive"): return false
+	await click(guide.focus.resolve(&"map.archive"))
+	if not await hint("opening.upgrade"): return false
+	await click(guide.focus.resolve(&"archive.card"))
+	if not await wait_for(func(): return guide.focus.allowed.has("archive.purchase"), "Laser Burst opens the upgrade action"):
+		return false
+	await capture("archive-upgrade")
+	await click(guide.focus.resolve(&"archive.purchase"))
+	if not await hint("opening.upgrade_done"): return false
+	check(host.state.skills.upgrades == 0 and host.state.upgraded_cards[GUIDE.FIRST_CARD].upgrade_level == 1,
+		"The normal Archive purchase commits just one upgrade")
+	print("First card upgrade %.1fs" % ((Time.get_ticks_msec() - started_at) / 1000.0))
+	await click(guide.focus.resolve(&"archive.return"))
+	if not await hint("opening.ready"): return false
+	await capture("independent-exploration")
+	await click(guide.focus._actions.get_child(0))
+	return await wait_for(func(): return guide.step() == "free", "The opening releases normal exploration")
+
+
+func get_tree_paused() -> bool:
+	return paused or current_scene == null
+
+
+func click(control: Control) -> void:
+	for frame in 3: await process_frame
+	if not is_instance_valid(control):
+		check(false, "Guided control exists before a native input")
+		return
+	interactions += 1
+	var point := control.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion, true)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.global_position = point
+		event.position = point
+		event.pressed = pressed
+		root.push_input(event, true)
+		await process_frame
+
+
+func accept() -> void:
+	interactions += 1
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_ENTER
+		event.pressed = pressed
+		root.push_input(event)
+		await process_frame
+
+
+func hint(id: String) -> bool:
+	return await wait_for(func(): return host.tutorial.focus.active and host.tutorial.lesson == id,
+		"Lesson " + id)
+
+
+func wait_for(predicate: Callable, message: String) -> bool:
+	var deadline := Time.get_ticks_msec() + 25000
+	while not predicate.call() and Time.get_ticks_msec() < deadline: await process_frame
+	var ok: bool = predicate.call()
+	if not ok and is_instance_valid(host):
+		print("Blocked at step %s, view %s, focus %s" % [host.tutorial.step(), host.view_kind, host.tutorial.lesson])
+	check(ok, message)
+	return ok
+
+
+func capture(name: String) -> void:
+	if not photos: return
+	await RenderingServer.frame_post_draw
+	var path := "res://.godot/testlogs/guided-expedition"
+	DirAccess.make_dir_recursive_absolute(path)
+	root.get_texture().get_image().save_webp("%s/%s-%s.webp" % [path, name, RenderingServer.get_current_rendering_method()], true, 0.86)
+
+
+func check(ok: bool, message: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func finish() -> void:
+	print("Guided expedition: %d checks, %d failures" % [checks, failures])
+	quit(1 if failures else 0)

@@ -453,6 +453,7 @@ func present_trap(board: Control, card: Resource, source: Control, bounds: Rect2
 	board.add_child(overlay)
 	board.move_child(overlay, board.settings_button.get_index())
 	await overlay.reveal(card, source, bounds, side, nodes["battle_effects"].Preferences.battle_vfx(), display_title)
+	board.set_meta("confirmed_trap_reaction", true)
 	if is_instance_valid(staggered): staggered.show()
 	overlay.queue_free()
 

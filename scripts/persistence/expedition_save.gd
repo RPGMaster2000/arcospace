@@ -9,6 +9,7 @@ const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
 const Factions = preload("res://scripts/expedition/faction_catalog.gd")
 const EnvironmentData = preload("res://scripts/expedition/battle_environment.gd")
 const VERSION: int = 3
+const GuidedProgress = preload("res://scripts/tutorial/tutorial_progress.gd")
 const PATH: String = "user://expedition_save.json"
 const COUNTERS = ["hull", "salvage", "battles_won", "pressure",
 	"system_number", "next_outpost_system", "station_production_purchases", "service_revision",
@@ -121,6 +122,7 @@ static func encode(state: Resource) -> Dictionary:
 		"pending_card": deck.pending_card,
 		"encounters": [], "service": _entry(state.service) if not state.service.is_empty() else {}, "rng": {}}
 	for key in COUNTERS: data[key] = state.get(key)
+	if not state.guided.is_empty(): data.guided = state.guided.duplicate()
 	if state.uses_skill_grid():
 		data.progression_version = State.SkillProgress.GRID
 		data.skill_progression = state.skills.snapshot()
@@ -502,6 +504,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 				completed = 1
 			state.boons.award(completed)
 	state.service = service
+	state.guided = GuidedProgress.restore(data.get("guided"), state.encounters.size())
 	state.refresh_defense_bodies()
 	var batch: Variant = data.get("card_batch", {"active":false,"queue":[],"protected":[]})
 	if not batch is Dictionary or batch.size() != 3 or not batch.get("active") is bool or not batch.get("queue") is Array or batch.queue.size() > 2: return null

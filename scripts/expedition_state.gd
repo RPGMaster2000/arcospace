@@ -296,6 +296,7 @@ var field_repairs_open: bool = false  # Set only by the exploration controller w
 var active_battle: int = -1
 var rng := RandomNumberGenerator.new()
 var seed_used: int = 0
+var guided: Dictionary = {}
 
 #region Run setup
 

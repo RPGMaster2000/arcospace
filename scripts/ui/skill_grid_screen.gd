@@ -16,6 +16,7 @@ var counters: Label
 var details: VBoxContainer
 var sidebar: PanelContainer
 var overview_button: Button
+var return_button: Button
 var inspector: CanvasLayer
 var state: Resource
 var region := ""
@@ -46,7 +47,7 @@ func _ready() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	overview_button = _button("Overview", header, _overview)
-	_button("Return", header, _close)
+	return_button = _button("Return", header, _close)
 	counters = _label("", 16, main)
 	counters.add_theme_color_override("font_color", Holo.DEFAULT.edge)
 	var body := HBoxContainer.new()
@@ -203,7 +204,9 @@ func _show_node(node: Dictionary, unlocked: bool) -> void:
 		for family in state.PRODUCTION:
 			_button("+1 " + family.capitalize(), details, _purchase.bind(family), true).disabled = not allowed
 	else:
-		_button("Purchase Node", details, _purchase.bind(""), true).disabled = not allowed
+		var purchase := _button("Purchase Node", details, _purchase.bind(""), true)
+		purchase.name = "PurchaseNode"
+		purchase.disabled = not allowed
 
 
 func _choose_discipline() -> void:

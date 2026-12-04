@@ -37,6 +37,7 @@ var damage_timeline: PendingHullDamage
 const BattleHUD = preload("res://scripts/ui/battle_hud.gd")
 var hud: BattleHUD
 const BattleCardFocus = preload("res://scripts/ui/battle_card_focus.gd")
+const GuidedBattle = preload("res://scripts/tutorial/guided_battle.gd")
 const CardPreferences = preload("res://scripts/ui/menu_preferences.gd")
 var card_focus: BattleCardFocus
 var _ui_turn_ready := false
@@ -367,8 +368,14 @@ func _ready() -> void:
 	hand.occupied_trap_slot = func(): return _player_state.armed_trap.get("slot", -1)
 	enemy_hand.occupied_trap_slot = func(): return _enemy_state.armed_trap.get("slot", -1)
 	if resume_combat.is_empty():
-		hand.deal_player_opening()
-		enemy_hand.deal(card_slots.size())
+		if battle_setup != null and battle_setup.guided:
+			hand.cards.assign(GuidedBattle.PLAYER_HAND)
+			enemy_hand.cards.assign(GuidedBattle.ENEMY_HAND)
+		else:
+			hand.deal_player_opening()
+			enemy_hand.deal(card_slots.size())
+	if battle_setup != null and battle_setup.guided:
+		hand.guided_refill = func(slot: int): return GuidedBattle.player_refill(self, slot)
 	for slot in range(card_slots.size()):
 		var button: Button = get_node(card_slots[slot])
 		button.pressed.connect(_hand_pressed.bind(slot, false))
@@ -484,7 +491,7 @@ func card_input_ready(include_pause := true) -> bool:
 
 func _hand_pressed(slot: int, discard: bool) -> void:
 	if not card_input_ready(): return
-	if CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION or card_focus.focus.active:
+	if GuidedBattle.active(self) or CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION or card_focus.focus.active:
 		card_focus.choose(slot)
 	elif discard:
 		_discard_card(slot)
@@ -493,7 +500,7 @@ func _hand_pressed(slot: int, discard: bool) -> void:
 
 
 func _tactical_hold(slot: int) -> bool:
-	if CardPreferences.card_interaction() != CardPreferences.CardInteraction.TACTICAL_SELECTION and not card_focus.focus.active:
+	if not GuidedBattle.active(self) and CardPreferences.card_interaction() != CardPreferences.CardInteraction.TACTICAL_SELECTION and not card_focus.focus.active:
 		return false
 	card_focus.choose(slot)
 	return true
@@ -718,6 +725,11 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 		return false
 	var card: Resource = active_hand.cards[slot]
 	if card == null:
+		return false
+	if side == "player" and GuidedBattle.active(self) and expedition.guided.step != "battle":
+		return false
+	var guided_slot := GuidedBattle.expected_slot(self) if side == "player" else -1
+	if guided_slot >= 0 and (slot != guided_slot or discard != (guided_slot == 4)):
 		return false
 	if not _can_play_card(card, discard, side) or not Tactics.legal(card, slot, discard, _hand_action(side, selected)):
 		return false
@@ -1037,6 +1049,10 @@ func _commit_card_resolution(
 func _on_enemy_timeout() -> void:
 	if resolving_card or current_actor != "enemy" or not winner.is_empty():
 		return
+	var guided_slot := GuidedBattle.enemy_move(self)
+	if guided_slot >= 0:
+		_act("enemy", guided_slot, false)
+		return
 	if progression_actions.beam == ProgressionActions.Beam.CHARGING:
 		await _fire_charged_beam()
 		return
@@ -1080,6 +1096,7 @@ func _notify_tactic(side: String, result: Dictionary) -> void:
 
 
 func _enemy_can_charge_beam() -> bool:
+	if GuidedBattle.active(self): return false
 	return (expedition != null and expedition.battles_won >= 4 and expedition.system_number > 1
 		and expedition.battles_won % 2 == 0)
 
@@ -1441,6 +1458,7 @@ func _return_to_setup() -> void:
 
 # Resolve combat escape as a player win, without generating a new star system here.
 func _warp_out() -> void:
+	if GuidedBattle.expected_slot(self) >= 0: return
 	if (
 		current_actor != "player"
 		or _presentation_locked()
@@ -1589,7 +1607,7 @@ func _display_snapshot() -> Dictionary:
 		"combat_other": _other_combat_effects(),
 		"presentation_locked": _presentation_locked(),
 		"card_input_ready": card_input_ready(false),
-		"tactical_selection": CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION,
+		"tactical_selection": GuidedBattle.active(self) or CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION,
 		"emp":
 		{
 			"charge": ftl.charge,

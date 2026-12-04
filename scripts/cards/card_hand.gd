@@ -11,6 +11,7 @@ const CardLibrary = preload("res://scripts/cards/card_library.gd")
 var signature_card: Resource
 ## Optional query into the owning ship state. The hand never stores a second trap record.
 var occupied_trap_slot: Callable
+var guided_refill: Callable
 # Information belongs to the hand being observed. Only its opponent sees the scan.
 var revealed_slot := -1
 var reveal_turns := 0
@@ -244,7 +245,8 @@ func replace_card(slot: int) -> void:
 	forget_slot(slot)
 	var filter := next_draw_filter
 	next_draw_filter = ""
-	cards[slot] = draw_card(slot, "", filter, false, true)
+	var authored: Resource = guided_refill.call(slot) if guided_refill.is_valid() and filter.is_empty() else null
+	cards[slot] = authored if authored != null else draw_card(slot, "", filter, false, true)
 	last_seek_matched = not filter.is_empty() and cards[slot] != null and _matches_filter(cards[slot], filter)
 
 

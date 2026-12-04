@@ -7,6 +7,7 @@ func check(value: bool, message: String) -> void:
 		push_error(message)
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
+	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
 	var store = Save.new()
 	store.path = "user://cinematic_launch.json"
 	store.clear_run()

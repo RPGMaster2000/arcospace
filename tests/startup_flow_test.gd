@@ -39,6 +39,8 @@ func preview_has_ship(viewport: SubViewport) -> bool:
 
 
 func run() -> void:
+	# This suite covers the ordinary expedition entry point for every ship.
+	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
 	var verify_continue := "--verify-continue" in OS.get_cmdline_user_args()
 	root.size = Vector2i(1280, 720)
 	for index in range(Ships.PLAYERS.size()):
