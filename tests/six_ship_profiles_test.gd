@@ -27,6 +27,7 @@ func _initialize() -> void:
 func settle() -> void:
 	for n in range(6): await process_frame
 func run() -> void:
+	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
 	check(Ships.PLAYERS.size() == 6, "Six player profiles")
 	var signatures: Array = []
 	for index in range(Ships.PLAYERS.size()):
