@@ -62,7 +62,10 @@ const FieldRepairControls = preload("res://scripts/ui/field_repair_controls.gd")
 var outpost_screen: OutpostScreen
 var screen: ExpeditionScreen
 var card_management: CardManagement
+const CommandCenter = preload("res://scripts/ui/command_center.gd")
+var command_center: CommandCenter
 var skill_grid: SkillGrid
+var status_shortcut: Button
 var _arsenal_mode := ""
 var _card_owner: Resource
 var _card_revision: int = -1
@@ -238,8 +241,11 @@ func _ready() -> void:
 			_deck_trim_previous_phase = -1)
 	current_deck_viewer = preload("res://scripts/ui/deck_viewer.gd").new()
 	add_child(current_deck_viewer)
+	command_center.archive = current_deck_viewer
 	card_management.view_deck_requested.connect(_show_deck_from_offer)
-	current_deck_viewer.closed.connect(func(): card_management.set_deck_open(false))
+	current_deck_viewer.closed.connect(func():
+		if current_deck_viewer.embedded: command_center.request_close()
+		else: card_management.set_deck_open(false))
 	outcome_flash = preload("res://scripts/ui/outcome_flash.gd").new()
 	outcome_flash.visual_settings = visual_settings
 	add_child(outcome_flash)
@@ -279,9 +285,17 @@ func _build_ui() -> void:
 	skill_grid = SkillGrid.new()
 	add_child(skill_grid)
 	skill_grid.closed.connect(func():
+		if skill_grid.embedded:
+			command_center.request_close()
+			return
 		screen.process_mode = Node.PROCESS_MODE_INHERIT
 		screen.skill_button.grab_focus())
-	screen.skill_button.pressed.connect(_show_skill_grid)
+	screen.skill_button.pressed.connect(_open_command_center)
+	command_center = CommandCenter.new()
+	add_child(command_center)
+	command_center.grid = skill_grid
+	command_center.closed.connect(func(): screen.process_mode = Node.PROCESS_MODE_INHERIT)
+	skill_grid.archive_requested.connect(_inspect_unlocked_card)
 	screen.main_menu_requested.connect(_exit)
 	screen.hull_requested.connect(_show_hull_info)
 	screen.return_requested.connect(func():
@@ -331,6 +345,7 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 	_cancel_decoy()
 	if not preserve_transition:
 		_cancel_presentation()
+	command_center.dismiss()
 	current_deck_viewer.dismiss()
 	skill_grid.dismiss()
 	field_repairs.clear()
@@ -476,6 +491,7 @@ func _bind_progress() -> void:
 
 
 func _progress_committed() -> void:
+	command_center.committed()
 	_refresh_progression_buttons()
 	if state.is_defense(): _refresh_defense_hud()
 	if state.is_warzone(): screen.set_warzone_status(state)
@@ -488,23 +504,37 @@ func _progress_committed() -> void:
 func _refresh_progression_buttons() -> void:
 	var enabled: bool = state != null and state.uses_skill_grid()
 	screen.skill_button.visible = enabled
+	screen.deck_button.visible = not enabled
 	if not enabled:
 		screen.deck_button.text = "Deck"
 		return
-	screen.skill_button.text = "Skills · %d SP%s" % [state.skills.unspent, " ◆" if state.skills.pending_disciplines > 0 else ""]
-	screen.skill_button.tooltip_text = "%d SP · %d discipline unlocks available" % [state.skills.unspent, state.skills.pending_disciplines]
-	screen.deck_button.text = "Deck & Upgrades · %d available" % state.skills.upgrades
-	screen.deck_button.tooltip_text = "Equipped · %d/%d\nOwned · %d cards" % [state.player_pool().size(), state.deck_limit(), state.owned_cards().size()]
+	var pending := PackedStringArray()
+	if state.skills.unspent: pending.append("%d SP" % state.skills.unspent)
+	if state.skills.upgrades: pending.append("%d card upgrades" % state.skills.upgrades)
+	screen.skill_button.text = "Command Center" + ("\n" + " · ".join(pending) if not pending.is_empty() else "")
+	screen.skill_button.tooltip_text = "Equipped · %d/%d\nOwned · %d cards" % [state.player_pool().size(), state.deck_limit(), state.owned_cards().size()]
 
 
 func _show_skill_grid() -> void:
-	if not state.can_manage_progression() or homeworld_sequence.active or phase not in [Phase.OVERVIEW, Phase.DESTINATION, Phase.REWARD]:
-		return
-	if card_management.shade.visible or current_deck_viewer.shade.visible:
-		return
+	_open_command_center(CommandCenter.Tab.ENGINEERING)
+
+
+func _inspect_unlocked_card(id: String) -> void:
+	command_center.select_tab(CommandCenter.Tab.ARCHIVE)
+	current_deck_viewer.inspect_owned(id)
+
+
+func _open_ship_status() -> void:
 	resource_bar.overlay.dismiss()
+	_open_command_center(CommandCenter.Tab.STATUS, resource_bar.entries.get("hull"))
+
+
+func _open_command_center(tab := -1, focus_owner: Control = null) -> void:
+	if not state.can_manage_progression() or not state.can_navigate() or homeworld_sequence.active or presenting_outcome or not _map_input_allowed(true, false, true):
+		return
+	if phase not in [Phase.OVERVIEW, Phase.DESTINATION, Phase.REWARD]: return
 	screen.process_mode = Node.PROCESS_MODE_DISABLED
-	skill_grid.present(state)
+	command_center.open(state, tab, focus_owner if focus_owner != null else screen.skill_button)
 
 
 func _save_progress() -> bool:
@@ -724,7 +754,7 @@ func _map_input_allowed(block_construction: bool = true, during_capture: bool = 
 		and (not is_instance_valid(decoy_confirmation) or not decoy_confirmation.shade.visible)
 		and not current_deck_viewer.shade.visible
 		and not card_management.shade.visible
-		and not skill_grid.shade.visible
+		and not skill_grid.shade.visible and not command_center.shade.visible
 		and not settings_button.menu.shade.visible
 		and not screen.system_details_overlay.shade.visible
 		and not playtest_milestone.shade.visible
@@ -1651,6 +1681,7 @@ func _present_card_management() -> void:
 	phase = Phase.REWARD
 	_card_owner = state
 	_card_revision = _presentation_revision
+	command_center.dismiss()
 	current_deck_viewer.dismiss()
 	screen.resource_bar.overlay.dismiss()
 	screen.confirmation.dismiss()
@@ -1759,7 +1790,9 @@ func _show_deck_from_offer() -> void:
 
 
 func _show_deck_archive(over_offer: bool) -> void:
-	if state.uses_skill_grid():
+	if state.uses_skill_grid() and not over_offer and state.can_manage_progression():
+		_open_command_center(CommandCenter.Tab.ARCHIVE)
+	elif state.uses_skill_grid():
 		current_deck_viewer.show_expedition(state, over_offer)
 	else:
 		current_deck_viewer.show_cards(state.player_pool(), state.ship().ship_name + " · Tactical Archive",
@@ -1956,15 +1989,23 @@ func _setup_field_repairs() -> void:
 		func(text: String): resource_bar.overlay.body.text = text
 	)
 	field_repairs.repair_requested.connect(_confirm_field_repair)
+	status_shortcut = Button.new()
+	status_shortcut.text = "Open Ship Status"
+	Presentation.action(status_shortcut)
+	status_shortcut.custom_minimum_size.y = 48
+	resource_bar.overlay.extra.add_child(status_shortcut)
+	status_shortcut.pressed.connect(_open_ship_status)
 
 
 func _show_hull_info() -> void:
 	var overlay: CanvasLayer = resource_bar.overlay
 	overlay.show_text(resource_bar.entries.hull.get_meta("description"))
-	if view_kind != "system" or not state.field_repairs_open:
-		return
-	overlay.extra.show()
-	field_repairs.present(state, resource_bar.heading("hull", "Hull"))
+	var show_repairs: bool = view_kind == "system" and state.field_repairs_open
+	var show_status: bool = state.can_manage_progression() and state.can_navigate() and phase in [Phase.OVERVIEW, Phase.DESTINATION]
+	field_repairs.visible = show_repairs
+	status_shortcut.visible = show_status
+	overlay.extra.visible = show_repairs or show_status
+	if show_repairs: field_repairs.present(state, resource_bar.heading("hull", "Hull"))
 	overlay._fit()
 
 
@@ -1995,7 +2036,7 @@ func _process(_delta: float) -> void:
 	var elapsed: float = maxf(0, (now - _navigation_clock) / 1000.0) if _navigation_clock > 0 else 0.0
 	_navigation_clock = now
 	if state == null: return
-	if tutorial.reading_map() and phase != Phase.TRAVELING:
+	if command_center.shade.visible or (tutorial.reading_map() and phase != Phase.TRAVELING):
 		state.navigation.rebase_movement()
 		return
 	if _wait_hold_active:

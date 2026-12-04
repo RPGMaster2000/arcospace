@@ -14,3 +14,15 @@
 | Combat startup inspection | Resolved in the battle input lifecycle | Direct Play and Tactical Selection share the opening-turn readiness gate. Legacy inspection tests exercise the ready state on renderer startup. |
 | Warzone lattice projected width | Investigated · no renderer change | The focused native Windows GL and Mobile Vulkan lattice test passed on Intel Arc. Both Linux software-rendered lanes passed on the first PR run. Keep the lattice regression in the matrix. [Initial CI run](https://github.com/RPGMaster2000/arcospace/actions/runs/47322634905) |
 | Remaining audit roadmap and FTUE lessons | Deferred | The shared presenter and developer walkthrough are available for the next milestone. |
+
+## Command Center follow-up
+
+| Audit finding | Command Center coverage |
+|---|---|
+| UX-01 · Digital skill navigation | Shared tab navigation, graph focus restoration, contextual inspection and optional route highlighting. |
+| UX-02 and UX-03 · Compact text and targets | Output-aware tab, descriptor and action sizing at 686 × 384. Device density and reachability remain open. |
+| UX-04 · Archive resets | Card identity and scroll anchor survive upgrades. Filters and sorting persist across tabs. |
+| UX-08 · Implicit outgoing card | Both card faces appear after an explicit outgoing choice. Cancel preserves the incoming identity. |
+| UX-10 and UX-21 · Progression route and reward accounting | Map Command Center entry, direct Engineering from the receipt, and Archive entitlement feedback. |
+
+[Native Command Center evidence](../command_center/evidence.md)

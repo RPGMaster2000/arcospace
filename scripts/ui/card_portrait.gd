@@ -7,6 +7,7 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const CARD = preload("res://scenes/card.tscn")
 var card_data: Resource
+var deferred_face := false
 var comparison_base: Resource
 var card_scale: float = 1.0
 var rendering: Button
@@ -24,6 +25,14 @@ var price_label: Label
 func _ready() -> void:
 	flat = true
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if deferred_face:
+		set_card_scale(card_scale)
+	else:
+		materialize()
+
+
+func materialize() -> void:
+	if rendering != null: return
 	rendering = CARD.instantiate()
 	rendering.inspection_enabled = false
 	rendering.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,7 +70,9 @@ func _ready() -> void:
 		else:
 			price_label.text = collection_status
 		add_child(price_label)
+	custom_minimum_size = Vector2.ZERO
 	set_card_scale(card_scale)
+	if selected: set_selected(true)
 	tooltip_text = (
 		card_data.card_name
 		+ " · "
@@ -89,6 +100,8 @@ func set_card_scale(value: float) -> void:
 		price_label.position = Vector2(0.0, custom_minimum_size.y + 4)
 		price_label.size = Vector2(custom_minimum_size.x, 22)
 		custom_minimum_size.y += 26
+	elif deferred_face and not collection_status.is_empty():
+		custom_minimum_size.y += 26
 	if rendering:
 		rendering.size = Vector2(198, 294)
 		rendering.scale = Vector2.ONE * value
@@ -97,6 +110,7 @@ func set_card_scale(value: float) -> void:
 # Selection decoration surrounds the original renderer without altering its artwork.
 func set_selected(active: bool) -> void:
 	selected = active
+	if deferred_face and rendering == null: return
 	var border: Panel = get_node_or_null("SelectionBorder")
 	if border == null:
 		border = Panel.new()

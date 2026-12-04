@@ -1596,6 +1596,42 @@ func modifier_value(key: String) -> int:
 	return int(pending_bonuses.get(key, 0)) + int(pending_penalties.get(key, 0))
 
 
+## Populate the detached player state before opponent-specific encounter effects.
+## Preview callers do not open encounters or consume pending preparations.
+func configure_player_start(setup: BattleSetup) -> void:
+	setup.player_state = ShipState.new()
+	setup.player_state.configure_profile(ship())
+	if uses_skill_grid():
+		setup.player_state.skill_passives = preload("res://scripts/combat/skill_passives.gd").configured(skills.purchased, SkillGraph.nodes())
+	setup.player_state.hull_capacity = hull_capacity()
+	setup.player_state.hull = hull
+	var permanent := skill_bonuses()
+	if not permanent.is_empty():
+		setup.start_adjustments["Skill disciplines"] = permanent
+	for key in PRODUCTION:
+		var outpost: int = poi_effects.bonus(key) if is_defense() else 0
+		setup.player_state.set(key, maxi(0, production(key) + outpost))
+		if outpost != 0:
+			if not setup.start_adjustments.has("Outpost support"): setup.start_adjustments["Outpost support"] = {}
+			setup.start_adjustments["Outpost support"][key] = outpost
+		if production_upgrades.get(key, 0) != 0:
+			if not setup.start_adjustments.has("Production upgrades"): setup.start_adjustments["Production upgrades"] = {}
+			setup.start_adjustments["Production upgrades"][key] = production_upgrades[key]
+	for key in RESOURCES + ["shields"]:
+		var starting := starting_value(ship(), key)
+		setup.player_state.set(key, starting + int(permanent.get(key, 0)))
+		var adjustment: int = starting - int(ship().get(key))
+		if adjustment != 0:
+			if not setup.start_adjustments.has("Battle-start adjustments"): setup.start_adjustments["Battle-start adjustments"] = {}
+			setup.start_adjustments["Battle-start adjustments"][key] = adjustment
+	var test_link: String = developer_test.get("overdrive_link", "")
+	if not test_link.is_empty():
+		setup.player_state.set(test_link, maxi(90, int(setup.player_state.get(test_link))))
+	if arsenal.shields > 0:
+		setup.player_state.shields += arsenal.shields
+		setup.start_adjustments["Purchased preparation"] = {"shields": arsenal.shields}
+
+
 ## Resource penalties cap against unmodified ship starts, before normal turn income.
 func starting_value(profile: Resource, key: String) -> int:
 	var base: int = int(profile.get(key))
@@ -2121,38 +2157,8 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 		setup.chasedown_charge_cap = encounter.get("chasedown", false) and encounter.get("response", -1) == 1
 	setup.environment = battle_environment(index) if environment.is_empty() else EnvironmentData.snapshot(environment)
 	setup.modifier = EnvironmentData.modifier_id(setup.environment)
-	setup.player_state = ShipState.new()
-	setup.player_state.configure_profile(ship())
-	if uses_skill_grid():
-		setup.player_state.skill_passives = preload("res://scripts/combat/skill_passives.gd").configured(skills.purchased, SkillGraph.nodes())
-	setup.player_state.hull_capacity = hull_capacity()
-	setup.player_state.hull = hull
-	var permanent := skill_bonuses()
-	if not permanent.is_empty():
-		setup.start_adjustments["Skill disciplines"] = permanent
-	for key in PRODUCTION:
-		var outpost: int = poi_effects.bonus(key) if is_defense() else 0
-		setup.player_state.set(key, maxi(0, production(key) + outpost))
-		if outpost != 0:
-			if not setup.start_adjustments.has("Outpost support"): setup.start_adjustments["Outpost support"] = {}
-			setup.start_adjustments["Outpost support"][key] = outpost
-		if production_upgrades.get(key, 0) != 0:
-			if not setup.start_adjustments.has("Production upgrades"): setup.start_adjustments["Production upgrades"] = {}
-			setup.start_adjustments["Production upgrades"][key] = production_upgrades[key]
-	for key in RESOURCES + ["shields"]:
-		var starting := starting_value(ship(), key)
-		setup.player_state.set(key, starting + int(permanent.get(key, 0)))
-		var adjustment: int = starting - int(ship().get(key))
-		if adjustment != 0:
-			if not setup.start_adjustments.has("Battle-start adjustments"): setup.start_adjustments["Battle-start adjustments"] = {}
-			setup.start_adjustments["Battle-start adjustments"][key] = adjustment
-	var test_link: String = developer_test.get("overdrive_link", "")
-	if not test_link.is_empty():
-		setup.player_state.set(test_link, maxi(90, int(setup.player_state.get(test_link))))
-	if arsenal.shields > 0:
-		setup.player_state.shields += arsenal.shields
-		setup.start_adjustments["Purchased preparation"] = {"shields": arsenal.shields}
-		arsenal.shields = 0
+	configure_player_start(setup)
+	arsenal.shields = 0
 	if setup.enemy_profile != null:
 		setup.enemy_state = ShipState.new()
 		setup.enemy_state.configure_profile(setup.enemy_profile)

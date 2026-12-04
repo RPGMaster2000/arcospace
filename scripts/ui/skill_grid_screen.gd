@@ -1,6 +1,10 @@
 extends CanvasLayer
 ## Expedition overlay. State owns every purchase and saves before feedback plays.
 signal closed
+signal archive_requested(id: String)
+var embedded := false
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
+var detail_size := 15
 const Graph = preload("res://scripts/expedition/skill_graph.gd")
 const GridCanvas = preload("res://scripts/ui/skill_grid_canvas.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
@@ -73,12 +77,24 @@ func _ready() -> void:
 	add_child(inspector)
 	inspector.layer = layer + 10
 	shade.resized.connect(_fit)
+	get_window().size_changed.connect(_fit)
 	shade.hide()
 	_fit()
 
 
 func _fit() -> void:
 	sidebar.custom_minimum_size.x = clampf(shade.size.x * 0.30, 190, 400)
+	if embedded:
+		var metrics = Metrics.measure(get_viewport().get_visible_rect().size, Vector2(get_window().size))
+		detail_size = metrics.font_pixels(17)
+		sidebar.custom_minimum_size.x = maxf(sidebar.custom_minimum_size.x, shade.size.x * 0.34)
+		for item in details.find_children("*", "Control", true, false):
+			if item is Label or item is Button: item.add_theme_font_size_override("font_size", detail_size)
+			if item is Button: item.custom_minimum_size.y = metrics.action_height(36)
+		title.add_theme_font_size_override("font_size", metrics.font_pixels(22))
+		overview_button.add_theme_font_size_override("font_size", detail_size)
+		overview_button.custom_minimum_size.y = metrics.action_height(36)
+	else: detail_size = 15
 
 
 func present(expedition: Resource) -> void:
@@ -102,6 +118,7 @@ func _overview() -> void:
 
 func _select(id: String) -> void:
 	feedback = ""
+	canvas.route.clear()
 	if region.is_empty():
 		region = id
 		selected_id = region + "/start"
@@ -123,7 +140,9 @@ func _refresh() -> void:
 		child.queue_free()
 	var opportunities: int = state.skills.pending_disciplines
 	var purchased: int = state.skills.ship_nodes(Graph.nodes())
-	var next := mini(25, maxi(5, (purchased / 5 + 1) * 5))
+	var milestone: int = state.SkillProgress.MILESTONE
+	var limit: int = (state.SkillProgress.SHIP_DISCIPLINES.size() - 1) * milestone
+	var next := mini(limit, (purchased / milestone + 1) * milestone)
 	counters.text = "Level %d   ·   %d SP available   ·   Card upgrades · %d available" % [
 		1 + state.skills.earned, state.skills.unspent, state.skills.upgrades]
 	if opportunities > 0:
@@ -141,7 +160,7 @@ func _refresh() -> void:
 		else:
 			_label("Ship Disciplines", 20, details)
 			_body("Select a discipline to inspect its nodes.")
-			if purchased < 25:
+			if purchased < limit:
 				_body("%d / %d ship nodes toward the next milestone" % [purchased, next])
 			if opportunities > 0:
 				_button("Unlock a New Discipline", details, _choose_discipline, true)
@@ -153,7 +172,7 @@ func _refresh() -> void:
 	_label(definition.ship, 20, details)
 	_body(definition.identity)
 	if not unlocked:
-		_body("Unlock ready" if opportunities > 0 else "Locked discipline")
+		_body("Unlock ready" if opportunities > 0 else "Locked · Reach the next five-node ship milestone to unlock a discipline.")
 		if opportunities > 0:
 			_button("Unlock %s" % definition.ship, details, _unlock, true)
 	var node: Dictionary = Graph.nodes().get(selected_id, {})
@@ -179,8 +198,9 @@ func _focus_detail() -> void:
 
 
 func _show_node(node: Dictionary, unlocked: bool) -> void:
-	_label(node.name, 19, details)
-	_body(node.description)
+	var name_label := _label(node.name, 22, details)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if node.description != node.name: _body(node.description)
 	if node.effect == "start":
 		_body("Starting position available" if unlocked else "Requires discipline unlock")
 		return
@@ -190,6 +210,8 @@ func _show_node(node: Dictionary, unlocked: bool) -> void:
 		_button("Preview Card", details, func(): inspector.present(card, null, true))
 	if state.skills.purchased.has(node.id):
 		var choice: String = state.skills.choices.get(node.id, "")
+		if embedded and node.effect == "card":
+			_button("View in Tactical Archive", details, archive_requested.emit.bind(node.card))
 		_body("Purchased" if choice.is_empty() else "Purchased · +1 " + choice.capitalize())
 		return
 	_body("1 SP · +1 card upgrade")
@@ -197,8 +219,26 @@ func _show_node(node: Dictionary, unlocked: bool) -> void:
 		_body("Requires discipline unlock")
 		return
 	if not state.skills.accessible(node, Graph.nodes()):
-		_body("Requires a connected purchased node")
+		for id in node.get("requires", []):
+			if not state.skills.purchased.has(id): _body("Requires " + str(Graph.nodes()[id].name))
+		var route := connecting_route(node.id)
+		if route.is_empty():
+			_body("Requires a connected purchased node")
+		else:
+			_body("One connecting route · %d SP" % (route.size() - 1))
+			_button("Hide route" if not canvas.route.is_empty() else "Trace route", details, func():
+				if canvas.route.is_empty(): canvas.route.assign(route)
+				else: canvas.route.clear()
+				canvas.queue_redraw()
+				_refresh())
 		return
+	if node.has("stat"):
+		var key: String = node.stat
+		var snapshot = state.BattleSetup.new()
+		state.configure_player_start(snapshot)
+		var value: int = snapshot.player_state.get(key)
+		_body("%s    %d → %d" % [Graph.STAT_LABELS[key], value, value + node.amount])
+	if state.skills.unspent == 0: _body("Earn a Skill Point to purchase this node.")
 	var allowed: bool = state.skills.unspent > 0 and state.can_manage_progression()
 	if node.effect == "production_choice":
 		for family in state.PRODUCTION:
@@ -207,6 +247,34 @@ func _show_node(node: Dictionary, unlocked: bool) -> void:
 		var purchase := _button("Purchase Node", details, _purchase.bind(""), true)
 		purchase.name = "PurchaseNode"
 		purchase.disabled = not allowed
+
+
+## Multi-source breadth-first search from the live purchased network.
+## Only traverse nodes whose authored additional prerequisites are already satisfied.
+func connecting_route(target: String) -> Array[String]:
+	var graph := Graph.nodes()
+	var queue: Array[String] = []
+	var parent := {}
+	for id in graph:
+		if graph[id].region == region and canvas._owned(graph[id]):
+			queue.append(id)
+			parent[id] = ""
+	var index := 0
+	while index < queue.size():
+		var id := queue[index]
+		index += 1
+		if id == target:
+			var path: Array[String] = []
+			while not id.is_empty():
+				path.push_front(id)
+				id = parent[id]
+			return path
+		for other in graph[id].links:
+			if parent.has(other): continue
+			if not graph[other].get("requires", []).all(func(req): return state.skills.purchased.has(req)): continue
+			parent[other] = id
+			queue.append(other)
+	return []
 
 
 func _choose_discipline() -> void:
@@ -248,13 +316,13 @@ func _label(value: String, font_size: int, parent: Control) -> Label:
 	var label := Label.new()
 	label.text = value
 	label.add_theme_font_override("font", Style.UI_FONT)
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", maxi(font_size, detail_size))
 	parent.add_child(label)
 	return label
 
 
 func _body(value: String) -> void:
-	var label := _label(value, 15, details)
+	var label := _label(value, detail_size, details)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_color_override("font_color", Color("bfd2e2"))
 
@@ -263,7 +331,8 @@ func _button(value: String, parent: Control, handler: Callable, primary := false
 	var button := Button.new()
 	button.text = value
 	button.custom_minimum_size.y = 36
-	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_font_size_override("font_size", detail_size)
+	if embedded: button.custom_minimum_size.y = maxi(36, ceili(detail_size * 2.65))
 	Style.action(button, primary)
 	button.pressed.connect(handler)
 	parent.add_child(button)
@@ -272,6 +341,9 @@ func _button(value: String, parent: Control, handler: Callable, primary := false
 
 func dismiss() -> void:
 	if is_instance_valid(shade) and shade.visible:
+		if embedded:
+			closed.emit()
+			return
 		Motion.reset_window(shade)
 		inspector.dismiss()
 		shade.hide()
@@ -291,6 +363,7 @@ func _input(event: InputEvent) -> void:
 		if active != null and details.is_ancestor_of(active):
 			canvas.grab_focus()
 		elif region.is_empty():
-			_close()
+			if embedded: closed.emit()
+			else: _close()
 		else:
 			_overview()

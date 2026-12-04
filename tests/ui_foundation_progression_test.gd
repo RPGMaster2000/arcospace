@@ -35,8 +35,8 @@ func run() -> void:
 	state.skills.upgrades = 3
 	host.show_system()
 	host._refresh_progression_buttons()
-	check(host.screen.skill_button.text.contains("4 SP") and host.screen.deck_button.text.contains("3 available"), "Strategic labels distinguish banked currencies")
-	check(host.screen.deck_button.tooltip_text.contains("Equipped") and host.screen.deck_button.tooltip_text.contains("Owned"), "Deck capacity and collection size are separately named")
+	check(host.screen.skill_button.text.contains("4 SP") and host.screen.skill_button.text.contains("3 card upgrades") and not host.screen.deck_button.visible, "Strategic labels distinguish banked currencies")
+	check(host.screen.skill_button.tooltip_text.contains("Equipped") and host.screen.skill_button.tooltip_text.contains("Owned"), "Deck capacity and collection size are separately named")
 	await capture("strategic-progression")
 	await skill_navigation(host, state)
 	await archive(host, state)

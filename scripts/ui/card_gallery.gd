@@ -11,6 +11,8 @@ const Style = preload("res://scripts/ui/encounter_presentation.gd")
 var cards: Array[Resource] = []
 var visible_cards: Array[Resource] = []
 var category: String = "All"
+var archive_layout := false
+var archive_compact := false
 var offer_layout := false
 var compact_offers := false
 var ownership: Dictionary = {}
@@ -88,6 +90,9 @@ func _ready() -> void:
 	empty.add_theme_color_override("font_color", Holo.DEFAULT.muted)
 	content.add_child(empty)
 	scroll.resized.connect(_fit)
+	scroll.get_v_scroll_bar().value_changed.connect(func(_value): _materialize_visible())
+	visibility_changed.connect(func():
+		if is_visible_in_tree() and archive_layout: _materialize_visible.call_deferred())
 	rebuild()
 
 
@@ -205,6 +210,7 @@ func rebuild() -> void:
 	)
 	for card in visible_cards:
 		var portrait = Portrait.new()
+		portrait.deferred_face = archive_layout
 		portrait.card_data = card
 		portrait.inspection_enabled = inspection_enabled
 		portrait.collection_status = ownership.get(card.identity_key(), "")
@@ -233,6 +239,7 @@ func _fit() -> void:
 	var width := maxf(1.0, scroll.size.x - maxf(16.0, gutter))
 	var gap := float(grid.get_theme_constant("h_separation"))
 	var columns := maxi(1, floori((width + gap) / (190.0 + gap)))
+	if archive_layout and archive_compact: columns = mini(2, columns)
 	if offer_layout:
 		columns = mini(maxi(1, visible_cards.size()), maxi(1, floori((width + gap) / 157.0)))
 	grid.columns = columns
@@ -241,7 +248,15 @@ func _fit() -> void:
 		var minimum := 0.56 if compact_offers else 0.70
 		ratio = minf(ratio, maxf(minimum, (scroll.size.y - (39 if not prices.is_empty() else 12)) / 294.0))
 	for portrait in grid.get_children():
-		portrait.set_card_scale(clampf(ratio, 0.56 if compact_offers else 0.65, 1.08))
+		portrait.set_card_scale(clampf(ratio, 0.56 if compact_offers else 0.65, 1.5 if archive_compact else 1.08))
+	if archive_layout: _materialize_visible.call_deferred()
+
+
+func _materialize_visible() -> void:
+	if not archive_layout or not is_visible_in_tree() or not is_instance_valid(grid): return
+	var window := scroll.get_global_rect().grow_individual(0, 100, 0, 100)
+	for portrait in grid.get_children():
+		if portrait.rendering == null and window.intersects(portrait.get_global_rect()): portrait.materialize()
 
 
 func reveal_visible() -> void:
