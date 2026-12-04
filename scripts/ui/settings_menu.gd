@@ -37,6 +37,7 @@ var extra_settings: VBoxContainer
 var build_label: Label
 var _settings_scroll: ScrollContainer
 var _developer_button: Button
+var _force_ftue_button: Button
 var _lens_toggle: CheckButton
 var _overdrive_toggle: CheckButton
 var _pin: VBoxContainer
@@ -214,6 +215,10 @@ func _ready() -> void:
 	_developer_button = _button("Developer Access")
 	_developer_button.pressed.connect(_toggle_developer_access)
 	extra_settings.add_child(_developer_button)
+	_force_ftue_button = _button("Force FTUE (Reset Tutorials)")
+	_force_ftue_button.tooltip_text = "Reset tutorial history and lock the fleet to Endeavour. Start a new expedition to test onboarding. Existing expedition saves are not changed by this button."
+	_force_ftue_button.pressed.connect(_force_ftue)
+	extra_settings.add_child(_force_ftue_button)
 	_pin = preload("res://scripts/ui/developer_pin.gd").new()
 	_column.add_child(_pin)
 	_pin.hide()
@@ -396,9 +401,19 @@ func _refresh_developer_controls() -> void:
 	_overdrive_toggle.visible = enabled
 	_overdrive_toggle.set_pressed_no_signal(BuildProfile.overdrive_enabled())
 	_developer_button.text = "Lock Developer Settings" if enabled else "Developer Access"
+	_force_ftue_button.visible = enabled and is_main_menu and not "--playtest" in OS.get_cmdline_user_args()
 	if _launch_test.is_valid():
 		main_menu_button.visible = enabled
 		main_menu_button.disabled = not enabled
+
+
+func _force_ftue() -> void:
+	if not BuildProfile.developer_tools() or not is_main_menu or "--playtest" in OS.get_cmdline_user_args(): return
+	if TutorialProfile.reset_for_testing() != OK:
+		_force_ftue_button.text = "FTUE reset failed — retry"
+		return
+	skip_tutorials.set_pressed_no_signal(false)
+	_force_ftue_button.text = "FTUE reset — start new expedition"
 
 
 func _toggle_developer_access() -> void:
