@@ -1609,7 +1609,8 @@ func _display_snapshot() -> Dictionary:
 		"card_upgrades_earned": earned_card_upgrades,
 		"skill_points_available": expedition.skills.unspent if expedition != null and expedition.uses_skill_grid() else 0,
 		"can_develop": expedition != null and expedition.uses_skill_grid() and winner == "player"
-			and player_hull > 0 and not expedition.run_ended and expedition.pending_choice.is_empty(),
+			and player_hull > 0 and not expedition.run_ended and expedition.pending_choice.is_empty()
+			and expedition.boons.pending.is_empty(),
 		"upgrades_available": mini(expedition.upgrades_remaining,expedition.upgrade_candidates().size()) if expedition != null and expedition.pending_choice == "upgrade" else 0,
 		"defense_recovery": salvage_rewards.has("recovery"),
 		"system_secured": salvage_rewards.has("secured"),

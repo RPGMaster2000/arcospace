@@ -228,7 +228,7 @@ func run() -> void:
 	await create_timer(0.48).timeout
 	touch(point, false)
 	await settle()
-	check(board.hud.tactical.source == view, "Native Android hold reaches existing preview")
+	check(board.hud.tactical.source == view, "Simulated touchscreen hold reaches existing preview")
 	check(
 		view.preview_selected and view.get_theme_stylebox("normal").border_width_top == 3,
 		"Actual held card receives selected resource theme"

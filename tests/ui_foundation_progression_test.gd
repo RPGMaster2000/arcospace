@@ -2,7 +2,6 @@ extends SceneTree
 
 const Host = preload("res://scenes/expedition.tscn")
 const State = preload("res://scripts/expedition_state.gd")
-const Adapter = preload("res://scripts/combat/battle_adapter.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Graph = State.SkillGraph
@@ -42,7 +41,7 @@ func run() -> void:
 	await skill_navigation(host, state)
 	await archive(host, state)
 	await shop(host, state)
-	await receipt(host, state)
+	await receipt(host)
 	host.queue_free()
 	await process_frame
 	print("UI foundation progression: %d checks, %d failures" % [checks, failures])
@@ -88,11 +87,22 @@ func archive(host: Control, state: Resource) -> void:
 	var viewer = host.current_deck_viewer
 	viewer.show_expedition(state)
 	await settle()
-	var candidates: Array = state.owned_cards().filter(func(card): return card.max_upgrades >= 2 and card.upgrade_effects.size() >= 2)
-	var selected: Resource = candidates.back()
 	viewer.gallery.sort_mode = 1
 	viewer.gallery.sorting.select(1)
-	viewer.gallery.set_category("All")
+	viewer.gallery.set_category("Attack")
+	await settle()
+	var first_portrait: Control = viewer.gallery.grid.get_child(0)
+	viewer.gallery.scroll.scroll_vertical = roundi(first_portrait.size.y + viewer.gallery.grid.get_theme_constant("v_separation") - 12)
+	await settle()
+	var selected: Resource
+	var window: Rect2 = viewer.gallery.scroll.get_global_rect()
+	for portrait in viewer.gallery.grid.get_children():
+		var bounds: Rect2 = portrait.get_global_rect()
+		if bounds.position.y >= window.position.y and bounds.end.y <= window.end.y and portrait.card_data.max_upgrades >= 2 and portrait.card_data.upgrade_effects.size() >= 2:
+			selected = portrait.card_data
+			break
+	check(selected != null and viewer.gallery.scroll.scroll_vertical > 0, "Fixture selects an upgradable card within a scrolled, filtered collection")
+	if selected == null: return
 	viewer._select(selected)
 	await settle()
 	await capture("archive-before")
@@ -100,13 +110,15 @@ func archive(host: Control, state: Resource) -> void:
 	viewer.upgrade_button.pressed.emit()
 	await settle()
 	check(viewer.current_card.identity_key() == selected.identity_key() and viewer.current_card.upgrade_level == 1, "Upgrade keeps stable identity and shows new level")
-	check(viewer.gallery.sort_mode == 1 and viewer.collection_filter.selected == 0 and viewer.gallery.category == "All", "Archive restores sorting, filter and collection scope")
-	check(viewer.gallery.scroll_anchor().has("card") and anchor.has("card"), "Scroll rebuild retains a usable identity anchor")
+	check(viewer.gallery.sort_mode == 1 and viewer.collection_filter.selected == 0 and viewer.gallery.category == "Attack", "Archive restores sorting, filter and collection scope")
+	var restored: Dictionary = viewer.gallery.scroll_anchor()
+	check(restored.card == anchor.card and absf(restored.offset - anchor.offset) <= 1.0, "Scroll rebuild restores the first visible identity and its offset")
 	check(viewer.feedback.visible and viewer.feedback.text.contains(selected.card_name), "Purchase reports the selected card and balance")
 	await capture("archive-after")
 	viewer.upgrade_button.pressed.emit()
 	await settle()
 	check(viewer.current_card.upgrade_level == 2, "Consecutive upgrade without reopening the Archive")
+	viewer.gallery.set_category("All")
 	var incoming: Resource = state.owned_cards().filter(func(card): return not state.card_equipped(card.identity_key())).front()
 	viewer._select(incoming)
 	var previous: Array = state.player_pool()
@@ -156,7 +168,7 @@ func shop(host: Control, state: Resource) -> void:
 	offer.dismiss(true)
 
 
-func receipt(host: Control, _state: Resource) -> void:
+func receipt(host: Control) -> void:
 	var state: Resource = host.state
 	var index := -1
 	for i in state.encounters.size():
@@ -167,24 +179,33 @@ func receipt(host: Control, _state: Resource) -> void:
 	if index < 0: return
 	state.grant_skill_points(4)
 	var original_salvage: int = state.salvage
-	var board = preload("res://scenes/board_3d.tscn").instantiate()
-	board.expedition = state
-	Adapter.configure(board, state.prepare_battle(index))
-	root.add_child(board)
+	host.start_battle(index)
+	var board: Control = host.battle
+	check(is_instance_valid(board), "Expedition starts the selected battle")
+	if not is_instance_valid(board): return
 	var deadline := Time.get_ticks_msec() + 45000
 	while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
 	board.enemy_hull = 0
 	board._check_winner()
 	board.refresh_display()
-	await settle()
 	var result = board.get_node("MatchResult")
+	deadline = Time.get_ticks_msec() + 45000
+	while (not result.started or result.running) and Time.get_ticks_msec() < deadline: await process_frame
+	check(result.started and not result.running, "Victory receipt finishes its presentation")
 	check(result.summary.earned == state.salvage - original_salvage, "Receipt Salvage matches the committed increase")
 	check(result.summary.skill_points == state.skills.unspent - 4 and result.summary.skills_available == state.skills.unspent, "Receipt separates newly earned and banked Skill Points")
 	check(result.summary.skill_points > 0 and result.summary.details.contains("Skill Point") and result.summary.upgrades == 0, "Headline and Details agree on current progression")
 	check(result.get_node("Panel/Continue").text == "Continue Exploration", "Continue Exploration remains the default")
 	await capture("victory-receipt")
-	board.queue_free()
-	await process_frame
+	check(is_instance_valid(result.develop_button) and not result.develop_button.disabled,
+		"A legally continued expedition offers Develop Ship (eligible=%s, choice=%s, boon=%s)" % [
+			result.summary.can_develop, state.pending_choice, state.boons.pending])
+	if is_instance_valid(result.develop_button):
+		var earned: int = result.summary.skill_points
+		result.develop_button.pressed.emit()
+		await settle()
+		check(host.battle == null and host.skill_grid.shade.visible and state.can_manage_progression(), "Develop Ship leaves battle and opens the legal Skill Grid")
+		check(state.skills.unspent == 4 + earned, "Opening development spends no Skill Points")
 
 
 func key(action: StringName) -> void:

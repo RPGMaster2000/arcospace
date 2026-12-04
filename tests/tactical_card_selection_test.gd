@@ -117,10 +117,17 @@ func run() -> void:
 	Preferences.set_ui_motion(0)
 	board.player_energy = 0
 	board.refresh_display()
+	var unaffordable_state: Dictionary = board._both_states()
 	await tap(focus.bounds_for(adapter.hand_ids[0]).get_center())
 	check(focus._actions.get_child(0).disabled and not focus._actions.get_child(1).disabled, "Unaffordable card is inspectable and discardable")
+	check(board._both_states() == unaffordable_state, "Unaffordable selection leaves the turn intact")
 	await capture("unaffordable")
 	key("ui_cancel")
+	adapter.choose(1)
+	paused = true
+	await settle()
+	check(not focus.active and focus._foreground == null, "Pause releases the active layer and its visual")
+	paused = false
 	board.player_energy = 20
 	board.refresh_display()
 	adapter.choose(5)
@@ -153,6 +160,17 @@ func run() -> void:
 	await settle()
 	await tap(focus._actions.get_child(0).get_global_rect().get_center())
 	check(not focus.active and board._player_state.armed_trap.slot == 3, "Arm Trap uses the authoritative combat action")
+	board.enemy_timer.stop()
+	board.current_actor = "player"
+	board._ui_turn_ready = true
+	board.refresh_display()
+	adapter.choose(3)
+	var after_arming: int = board.player_materials
+	await settle()
+	check(focus._actions.get_child(0).text == "Disarm", "An occupied slot offers its actual Disarm action")
+	await tap(focus._actions.get_child(0).get_global_rect().get_center())
+	check(board._player_state.armed_trap.is_empty() and not focus.active and board.player_materials == after_arming,
+		"Disarm closes focus, clears the trap and pays no refund")
 	board.enemy_timer.stop()
 	board.current_actor = "player"
 	board._ui_turn_ready = true

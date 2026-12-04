@@ -12,5 +12,5 @@
 | UX-18 · Service duration | Resolved for service copy | Repair, next-battle Shields, expedition effects and banked progression use their respective duration labels. The wider merchant redesign is deferred. |
 | UX-21 · Victory headline omits Skill Points | Resolved | The receipt uses committed balance changes and distinguishes banked amounts. Legacy immediate upgrades and completed-grid awards remain conditional. |
 | Combat startup inspection | Resolved in the battle input lifecycle | Direct Play and Tactical Selection share the opening-turn readiness gate. Legacy inspection tests exercise the ready state on renderer startup. |
-| Warzone lattice projected width | Deferred | The focused native Windows GL and Mobile Vulkan lattice test passed on Intel Arc. The audit’s software Vulkan finding requires verification in Linux CI. This milestone leaves the map renderer intact. |
+| Warzone lattice projected width | Investigated · no renderer change | The focused native Windows GL and Mobile Vulkan lattice test passed on Intel Arc. Both Linux software-rendered lanes passed on the first PR run. Keep the lattice regression in the matrix. [Initial CI run](https://github.com/RPGMaster2000/arcospace/actions/runs/47322634905) |
 | Remaining audit roadmap and FTUE lessons | Deferred | The shared presenter and developer walkthrough are available for the next milestone. |

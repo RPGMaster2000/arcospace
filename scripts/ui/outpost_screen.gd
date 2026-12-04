@@ -103,10 +103,10 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		var details: String
 		if approach.success.hull > 0:
 			details = (
-				"Immediate %s · %d Salvage per unit\nHull %d/%d · Plating %d/%d"
+				"%d Salvage per %s · Immediate\nHull %d/%d · Plating %d/%d"
 				% [
-					"plating" if state.station_plating_mode() else "repair",
 					state.station_hull_unit_cost(),
+					"plating" if state.station_plating_mode() else "Hull",
 					state.hull,
 					state.hull_capacity(),
 					maxi(0, state.hull - state.hull_capacity()),
@@ -145,11 +145,11 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 func _add_progression_services() -> void:
 	options.columns = 1 if compact else 3
 	var shields: int = _state.arsenal.shields
-	_progression_tile("shield", "Shield Preparation", "Next battle · +%d → +%d Shields · Max +15" % [shields, mini(shields + 5, 15)], options)
+	_progression_tile("shield", "Shield Preparation", "Next battle · Shields +%d → +%d · Max +15" % [shields, mini(shields + 5, 15)], options)
 	_section("Research & Engineering")
 	var research := _service_grid()
-	_progression_tile("research", "Research", "+1 available Skill Point · Once per system", research)
-	_progression_tile("upgrade", "Card Upgrade", "Bank 1 card upgrade · %d → %d available" % [_state.skills.upgrades, _state.skills.upgrades + 1], research)
+	_progression_tile("research", "Research", "+1 Skill Point now · Once per system", research)
+	_progression_tile("upgrade", "Card Upgrade", "Bank 1 upgrade · %d → %d available" % [_state.skills.upgrades, _state.skills.upgrades + 1], research)
 	_section("Arsenal")
 	var shops := _service_grid()
 	_progression_tile("random", "Random Arsenal", "Choose one of three cards · Once per system", shops)

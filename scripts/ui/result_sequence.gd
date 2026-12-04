@@ -22,6 +22,7 @@ var lines: VBoxContainer
 var subtitle: Label
 var rewards: GridContainer
 var details_button: Button
+var develop_button: Button
 var skip_button: Button
 var details_overlay: CanvasLayer
 var summary: Dictionary = {}
@@ -191,15 +192,13 @@ func play() -> void:
 	details_button.pressed.connect(func():
 		details_overlay.show_text($Panel/Details.text+"\n\n"+str(summary.details)))
 	if summary.can_develop:
-		var develop := Button.new()
-		develop.text = "Develop Ship"
-		develop.custom_minimum_size = Vector2(160,44)
-		Holo.action(develop)
-		HoloMotion.bind_button(develop)
-		add_child(develop)
-		develop.pressed.connect(develop_requested.emit)
-		develop.add_to_group("result_secondary")
-		controls.append(develop)
+		develop_button = Button.new()
+		develop_button.text = "Develop Ship"
+		develop_button.custom_minimum_size = Vector2(160,44)
+		Holo.action(develop_button)
+		HoloMotion.bind_button(develop_button)
+		add_child(develop_button)
+		develop_button.pressed.connect(develop_requested.emit)
 	skip_button = Button.new()
 	skip_button.text = "Skip Animation"
 	skip_button.custom_minimum_size = Vector2(160,44)
@@ -219,6 +218,10 @@ func play() -> void:
 			node.disabled = true
 			animated.append(node)
 		else: node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if is_instance_valid(develop_button):
+		disabled_states[develop_button] = false
+		develop_button.disabled = true
+		animated.append(develop_button)
 	animated.append_array([banner,identity_icon,subtitle,lines])
 	fit()
 	resized.connect(queue_fit)
@@ -277,9 +280,12 @@ func fit() -> void:
 	lines.position = Vector2(24,size.y*0.63)
 	lines.size = Vector2(size.x-48,32)
 	details_button.position = Vector2((size.x-160)*0.5 - (86 if summary.can_develop else 0),size.y*0.70)
+	if is_instance_valid(develop_button):
+		develop_button.position = Vector2(size.x*0.5+6,size.y*0.70)
+		develop_button.pivot_offset = develop_button.size * 0.5
 	skip_button.position = Vector2(size.x-184,16)
 	for node in controls:
-		node.position = Vector2(size.x*0.5+6,size.y*0.70) if node.is_in_group("result_secondary") else Vector2((size.x-node.size.x)*0.5,size.y*(0.82 if node is BaseButton else 0.94))
+		node.position = Vector2((size.x-node.size.x)*0.5,size.y*(0.82 if node is BaseButton else 0.94))
 		node.pivot_offset = node.size*0.5
 
 func display_count(value: float, node: Label, earned: bool) -> void:
