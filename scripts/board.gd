@@ -12,6 +12,7 @@ var battle_environment: Dictionary:
 # EXTEND: _resolve_card commits state; BattleEffects owns VFX, BattleHUD owns UI, MatchRules owns wins.
 signal action_finished(side: String, discarded: bool)
 signal expedition_continue
+signal expedition_develop
 signal expedition_restart
 signal expedition_exit
 signal developer_one_hit_kill_changed(enabled: bool)
@@ -35,6 +36,10 @@ const PendingHullDamage = preload("res://scripts/combat/pending_hull_damage.gd")
 var damage_timeline: PendingHullDamage
 const BattleHUD = preload("res://scripts/ui/battle_hud.gd")
 var hud: BattleHUD
+const BattleCardFocus = preload("res://scripts/ui/battle_card_focus.gd")
+const CardPreferences = preload("res://scripts/ui/menu_preferences.gd")
+var card_focus: BattleCardFocus
+var _ui_turn_ready := false
 
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const ResultPresentation = preload("res://scripts/ui/encounter_presentation.gd")
@@ -91,7 +96,8 @@ var next_modifier: int = -1
 var salvage: int = 0
 var salvage_rewards: Dictionary = {}
 var earned_skill_points := 0
-var skill_overflow := false
+var earned_card_upgrades := 0
+var expedition_result_committed := false
 var strategic_summary := ""
 var battles_won: int = 0
 var result_recorded: bool = false
@@ -285,6 +291,9 @@ func _ready() -> void:
 		set("player_" + key, get("player_" + key) + pending_resource_bonus)
 	player_shields += pending_shield_bonus
 	$MatchResult/Panel/Continue.pressed.connect(_continue_encounter)
+	$MatchResult.develop_requested.connect(func():
+		if expedition != null and result_recorded and not resolving_card and not battle_effects.busy and not _presentation_locked():
+			expedition_develop.emit())
 	ftl.charge_target = (
 		player_ship_data.ftl_turns
 		if player_ship_data != null
@@ -362,8 +371,10 @@ func _ready() -> void:
 		enemy_hand.deal(card_slots.size())
 	for slot in range(card_slots.size()):
 		var button: Button = get_node(card_slots[slot])
-		button.pressed.connect(_on_card_pressed.bind(slot))
-		button.discard_requested.connect(_discard_card.bind(slot))
+		button.pressed.connect(_hand_pressed.bind(slot, false))
+		button.discard_requested.connect(_hand_pressed.bind(slot, true))
+		button.hold_input.ready_to_inspect = card_input_ready
+		button.hold_input.tactical_hold = _tactical_hold.bind(slot)
 	# TUNE in the scene: EnemyThinkTimer > Wait Time sets the AI pause in seconds.
 	enemy_timer.timeout.connect(_on_enemy_timeout)
 	if expedition != null:
@@ -371,6 +382,13 @@ func _ready() -> void:
 		if expedition.uses_skill_grid():
 			major_overdrive.linked_resource = expedition.boons.overdrive_link()
 		_setup_progression_actions()
+	card_focus = BattleCardFocus.new()
+	add_child(card_focus)
+	card_focus.setup(self)
+	settings_button.focus_demo_requested.connect(card_focus.demo)
+	CardPreferences.events.card_interaction_changed.connect(func(_value: int):
+		card_focus.focus.dismiss(false)
+		refresh_display())
 	if not resume_combat.is_empty():
 		ProgressionCheckpoint.restore(self, resume_combat)
 		settled_combat = resume_combat.duplicate(true)
@@ -379,6 +397,7 @@ func _ready() -> void:
 			_show_beam_notice("BEAM CHARGING · 25 damage next enemy turn")
 		elif progression_actions.beam == ProgressionActions.Beam.DISRUPTED:
 			_show_beam_notice("BEAM DISRUPTED · Enemy will skip its next turn")
+		_ui_turn_ready = major_overdrive.charging < 0
 		refresh_display()
 		if major_overdrive.charging >= 0:
 			resolving_card = true
@@ -457,6 +476,29 @@ static func permanent_damage(before: int, after: int, capacity: int) -> int:
 #region Turns and cards
 
 
+func card_input_ready(include_pause := true) -> bool:
+	return (_ui_turn_ready and (not include_pause or not get_tree().paused)
+		and not _presentation_locked() and not resolving_card and not battle_effects.busy
+		and damage_timeline.pending.is_empty() and current_actor == "player" and winner.is_empty())
+
+
+func _hand_pressed(slot: int, discard: bool) -> void:
+	if not card_input_ready(): return
+	if CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION or card_focus.focus.active:
+		card_focus.choose(slot)
+	elif discard:
+		_discard_card(slot)
+	else:
+		_on_card_pressed(slot)
+
+
+func _tactical_hold(slot: int) -> bool:
+	if CardPreferences.card_interaction() != CardPreferences.CardInteraction.TACTICAL_SELECTION and not card_focus.focus.active:
+		return false
+	card_focus.choose(slot)
+	return true
+
+
 func _on_card_pressed(slot: int) -> void:
 	if Execution.Traps.occupied(ship_snapshot("player")) == slot:
 		var view = get_node(card_slots[slot])
@@ -516,6 +558,7 @@ func _discard_card(slot: int) -> void:
 
 # Apply round events and player escape charging, then income; wait for presentation before AI input.
 func _begin_turn(side: String) -> void:
+	_ui_turn_ready = false
 	for active_hand in [hand, enemy_hand]:
 		active_hand.current_round = turn_number
 	current_actor = side
@@ -620,6 +663,7 @@ func _begin_turn(side: String) -> void:
 		await _release_major_overdrive()
 		if checkpoint_exit or is_queued_for_deletion(): return
 	resolving_card = false
+	_ui_turn_ready = side == "player" and winner.is_empty()
 	refresh_display()
 	if winner.is_empty() and side == "enemy":
 		enemy_timer.start()
@@ -678,6 +722,7 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 	if not _can_play_card(card, discard, side) or not Tactics.legal(card, slot, discard, _hand_action(side, selected)):
 		return false
 	resolving_card = true
+	if is_instance_valid(card_focus): card_focus.focus.dismiss(false, false)
 	_trap_refill.clear()
 	if side == "player":
 		interface_motion.complete_slot(slot)
@@ -764,6 +809,7 @@ func _ai_state(side: String) -> Dictionary:
 
 
 func _finish_turn(side: String) -> void:
+	_ui_turn_ready = false
 	hud.close_panels()
 	var states := _both_states()
 	_announce_failure(Execution.end_turn(states, systems_failure, side, systems_failure_turns))
@@ -1460,6 +1506,7 @@ func _continue_encounter() -> void:
 func refresh_display() -> void:
 	_update_overdrive()
 	hud.refresh(_display_snapshot())
+	if is_instance_valid(card_focus): card_focus.synchronize()
 	for slot in range(card_slots.size()):
 		var view: Control = get_node(card_slots[slot])
 		view.visible = not interface_motion.flights.has(slot)
@@ -1541,6 +1588,8 @@ func _display_snapshot() -> Dictionary:
 		"enemy_subtitle": enemy_ship_data.subtitle if enemy_ship_data != null else "Unknown Vessel",
 		"combat_other": _other_combat_effects(),
 		"presentation_locked": _presentation_locked(),
+		"card_input_ready": card_input_ready(false),
+		"tactical_selection": CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION,
 		"emp":
 		{
 			"charge": ftl.charge,
@@ -1556,6 +1605,11 @@ func _display_snapshot() -> Dictionary:
 		"rewards_text": victory_description(),
 		"strategic_summary": strategic_summary,
 		"salvage_earned": result_salvage_gained,
+		"skill_points_earned": earned_skill_points,
+		"card_upgrades_earned": earned_card_upgrades,
+		"skill_points_available": expedition.skills.unspent if expedition != null and expedition.uses_skill_grid() else 0,
+		"can_develop": expedition != null and expedition.uses_skill_grid() and winner == "player"
+			and player_hull > 0 and not expedition.run_ended and expedition.pending_choice.is_empty(),
 		"upgrades_available": mini(expedition.upgrades_remaining,expedition.upgrade_candidates().size()) if expedition != null and expedition.pending_choice == "upgrade" else 0,
 		"defense_recovery": salvage_rewards.has("recovery"),
 		"system_secured": salvage_rewards.has("secured"),
@@ -1771,17 +1825,22 @@ func victory_description() -> String:
 			if salvage_rewards.has("evacuation"):
 				lines.append("Civilian evacuation · +%d Salvage" % salvage_rewards.evacuation)
 		else:
-			lines.append("🪨 +%d Salvage" % expedition.victory_salvage(result))
+			var destruction: int = (result_salvage_gained - int(salvage_rewards.get("operation", 0))
+				- int(salvage_rewards.get("engineering", 0))) if expedition_result_committed else expedition.victory_salvage(result)
+			lines.append("🪨 +%d Salvage" % destruction)
 			if salvage_rewards.has("operation"):
 				lines.append("Warzone secured · +%d Salvage" % salvage_rewards.operation)
 		var upgrades: int = expedition.battle_upgrade_count(result)
-		if expedition.uses_skill_grid() and earned_skill_points > 0:
-			var reward_name := "Card Upgrade" if skill_overflow else "Skill Point"
-			lines.append("+%d %s%s" % [earned_skill_points, reward_name, "" if earned_skill_points == 1 else "s"])
-		elif not expedition.uses_skill_grid() and upgrades > 0 and not lines.is_empty():
+		if earned_skill_points > 0:
+			lines.append("+%d Skill Point%s" % [earned_skill_points, "" if earned_skill_points == 1 else "s"])
+		if earned_card_upgrades > 0:
+			lines.append("+%d Card Upgrade%s · Grid complete" % [earned_card_upgrades, "" if earned_card_upgrades == 1 else "s"])
+		if not expedition.uses_skill_grid() and upgrades > 0 and not lines.is_empty():
 			lines[0] += " · Upgrade %d cards" % upgrades
 		if salvage_rewards.has("engineering"):
 			lines.append("Engineering · +%d Salvage" % salvage_rewards.engineering)
+		if expedition_result_committed and expedition.hull != result_hull:
+			lines.append("Hull available for exploration · %d" % expedition.hull)
 		var elite_bonus: int = expedition.elite_resource_reward(result)
 		if elite_bonus > 0:
 			bonuses.append("Elite: " + _resource_reward_text(elite_bonus))
@@ -1831,11 +1890,16 @@ func _record_result() -> void:
 			salvage += DESTRUCTION_SALVAGE
 	if expedition != null:
 		var result := battle_result()
+		var before_sp: int = expedition.skills.unspent
+		var before_upgrades: int = expedition.skills.upgrades
 		if expedition.record_battle(result):
+			expedition_result_committed = true
 			salvage = result.salvage
 			salvage_rewards = result.salvage_rewards
-			earned_skill_points = result.skill_points
-			skill_overflow = result.skill_overflow
+			if expedition.uses_skill_grid():
+				# Include rewards committed by the same transaction, such as system completion.
+				earned_skill_points = maxi(0, expedition.skills.unspent - before_sp)
+				earned_card_upgrades = maxi(0, expedition.skills.upgrades - before_upgrades)
 			strategic_summary = result.strategic_summary
 	result_salvage_gained = maxi(0,salvage-salvage_before)
 	if winner == "player" and player_hull > 0 and expedition == null and next_modifier < 0:

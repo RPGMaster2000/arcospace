@@ -27,6 +27,7 @@ var cinematics_toggle: CheckButton
 var battle_vfx_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
+var card_interaction: OptionButton
 var main_menu_button: Button
 var quit_button: Button
 # Future settings belong here; the body already scrolls on compact displays.
@@ -171,6 +172,21 @@ func _ready() -> void:
 	ui_motion.item_selected.connect(func(profile: int):
 		if Preferences.set_ui_motion(profile) != OK: ui_motion.select(Preferences.ui_motion()))
 	extra_settings.add_child(ui_motion)
+	var card_heading := Label.new()
+	card_heading.text = "Card Interaction"
+	card_heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
+	extra_settings.add_child(card_heading)
+	card_interaction = OptionButton.new()
+	card_interaction.name = "CardInteraction"
+	card_interaction.accessibility_name = card_heading.text
+	card_interaction.tooltip_text = "Tactical Selection opens a forecast before committing. Direct Play uses the existing tap and hold controls."
+	card_interaction.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	for choice in ["Tactical Selection", "Direct Play"]: card_interaction.add_item(choice)
+	Presentation.action(card_interaction)
+	card_interaction.select(Preferences.card_interaction())
+	card_interaction.item_selected.connect(func(value: int):
+		if Preferences.set_card_interaction(value) != OK: card_interaction.select(Preferences.card_interaction()))
+	extra_settings.add_child(card_interaction)
 	_lens_toggle = CheckButton.new()
 	_lens_toggle.text = "Experimental lens effects"
 	_lens_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
@@ -304,6 +320,7 @@ func present() -> void:
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
+	card_interaction.select(Preferences.card_interaction())
 	music_volume.set_value_no_signal(_music.volume)
 	sfx_volume.set_value_no_signal(_sfx.volume)
 	HoloMotion.open_window(shade)

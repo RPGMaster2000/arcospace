@@ -142,11 +142,42 @@ static func matches_effects(effects: Dictionary, value: String) -> bool:
 	return true
 
 
-func set_cards(values: Array) -> void:
+func set_cards(values: Array, anchor: Dictionary = {}, keep_visible: String = "") -> void:
 	cards.assign(values)
 	if is_node_ready():
-		scroll.scroll_vertical = 0
+		if anchor.is_empty(): scroll.scroll_vertical = 0
 		rebuild()
+		if not anchor.is_empty(): _restore_anchor(anchor, keep_visible, grid.get_child(0) if grid.get_child_count() > 0 else null)
+
+
+func scroll_anchor() -> Dictionary:
+	var top := scroll.get_global_rect().position.y
+	for portrait in grid.get_children():
+		var bounds: Rect2 = portrait.get_global_rect()
+		if bounds.end.y > top:
+			return {"card":portrait.card_data.identity_key(), "offset":bounds.position.y - top, "scroll":scroll.scroll_vertical}
+	return {"scroll":scroll.scroll_vertical}
+
+
+func _restore_anchor(anchor: Dictionary, keep_visible: String, first: Control) -> void:
+	# Grid dimensions settle after the rebuilt portraits and scroll bars are laid out.
+	await get_tree().process_frame
+	if not is_instance_valid(first) or first.get_parent() != grid: return
+	await get_tree().process_frame
+	if not is_instance_valid(first) or first.get_parent() != grid: return
+	var top := scroll.get_global_rect().position.y
+	var restored: int = anchor.scroll
+	var selected: Control
+	for portrait in grid.get_children():
+		var id: String = portrait.card_data.identity_key()
+		if id == anchor.get("card", ""):
+			restored = scroll.scroll_vertical + roundi(portrait.get_global_rect().position.y - top - anchor.offset)
+		if id == keep_visible: selected = portrait
+	if is_instance_valid(selected):
+		var bounds: Rect2 = selected.get_global_rect()
+		var relative := bounds.position.y - top + scroll.scroll_vertical
+		restored = clampi(restored, ceili(relative + bounds.size.y - scroll.size.y), floori(relative))
+	scroll.scroll_vertical = maxi(0, restored)
 
 
 func set_category(value: String) -> void:

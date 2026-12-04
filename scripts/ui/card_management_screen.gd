@@ -145,7 +145,7 @@ func _button(text: String, parent: Node) -> Button:
 func present(
 	operation: String, cards: Array, remaining: int = 0,
 	incoming_card: Resource = null, capacity: int = 0, result_context: String = "",
-	prices: Dictionary = {}, balance: int = 0
+	prices: Dictionary = {}, balance: int = 0, prepaid: int = -1
 ) -> void:
 	var opening: bool = not shade.visible or closing
 	_stop_motion()
@@ -175,6 +175,10 @@ func present(
 			context.text = "%d Salvage available" % purchase_balance
 			if not result_context.is_empty(): context.text = result_context + " · " + context.text
 			confirm_button.text = "Confirm Purchase"
+			if prepaid >= 0:
+				heading.text = "Random Arsenal"
+				context.text = "%d Salvage paid — choose one card." % prepaid
+				confirm_button.text = "Acquire Selected Card"
 		"card_batch":
 			heading.text = "Two Tier 1 Cards"
 			instruction.text = ""
@@ -208,6 +212,10 @@ func present(
 	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	gallery.offer_layout = offers
 	gallery.prices = purchase_prices if mode == "purchase" else {}
+	gallery.ownership.clear()
+	if mode == "purchase" and prepaid >= 0:
+		for card in cards:
+			gallery.ownership[card.identity_key()] = "Included"
 	gallery.balance = purchase_balance
 	gallery.show_toolbar = not offers
 	gallery.filters.visible = gallery.show_toolbar

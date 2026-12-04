@@ -481,10 +481,10 @@ func _refresh_progression_buttons() -> void:
 	if not enabled:
 		screen.deck_button.text = "Deck"
 		return
-	screen.skill_button.text = "Skills %d%s" % [state.skills.unspent, " ◆" if state.skills.pending_disciplines > 0 else ""]
+	screen.skill_button.text = "Skills · %d SP%s" % [state.skills.unspent, " ◆" if state.skills.pending_disciplines > 0 else ""]
 	screen.skill_button.tooltip_text = "%d SP · %d discipline unlocks available" % [state.skills.unspent, state.skills.pending_disciplines]
-	screen.deck_button.text = "Deck %d" % state.skills.upgrades if state.skills.upgrades > 0 else "Deck"
-	screen.deck_button.tooltip_text = "Tactical Archive · %d card upgrades available" % state.skills.upgrades
+	screen.deck_button.text = "Deck & Upgrades · %d available" % state.skills.upgrades
+	screen.deck_button.tooltip_text = "Equipped · %d/%d\nOwned · %d cards" % [state.player_pool().size(), state.deck_limit(), state.owned_cards().size()]
 
 
 func _show_skill_grid() -> void:
@@ -1418,18 +1418,18 @@ func _show_arsenal(mode: String) -> void:
 	var ids: Array = state.arsenal.inventory if mode == "merchant" else state.arsenal.random_offers
 	for id in ids:
 		cards.append(State.SkillGraph.cards()[id])
-		prices[id] = (-1 if state.owns_card(id) else state.merchant_price(id)) if mode == "merchant" else 0
+		if mode == "merchant":
+			prices[id] = -1 if state.owns_card(id) else state.merchant_price(id)
 	_arsenal_mode = mode
 	_shop_revision = state.service_revision
 	_card_owner = state
 	_card_revision = _presentation_revision
 	screen.process_mode = Node.PROCESS_MODE_DISABLED
-	card_management.present("purchase", cards, 0, null, state.deck_limit(), "", prices, state.salvage)
-	card_management.heading.text = "Visible Card Merchant" if mode == "merchant" else "Random Arsenal"
-	if mode == "random":
-		card_management.context.text = "Offer committed · Choose one card"
-		card_management.confirm_button.text = "Acquire Selected Card"
-	elif cards.is_empty():
+	var prepaid: int = maxi(0, state.rules.random_arsenal_price) if mode == "random" else -1
+	card_management.present("purchase", cards, 0, null, state.deck_limit(), "", prices, state.salvage, prepaid)
+	if mode == "merchant":
+		card_management.heading.text = "Visible Card Merchant"
+	if mode == "merchant" and cards.is_empty():
 		card_management.context.text = "No eligible merchant cards remain."
 
 
@@ -1842,6 +1842,7 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 		star_map.set_active(false)
 	battle_session.create(BOARD, state, index, battle_seed,
 		_battle_finished, _restart_from_battle, _exit_from_battle, checkpoint.environment)
+	battle.expedition_develop.connect(_develop_after_battle.bind(battle))
 	battle.resume_combat = combat
 	battle.battle_progress_committed.connect(func():
 		if not _save_progress(): _show_save_error())
@@ -1866,6 +1867,14 @@ func _battle_finished(source: Node = null) -> void:
 
 func _remove_battle() -> void:
 	battle_session.remove(self)
+
+
+func _develop_after_battle(source: Node) -> void:
+	if source != battle or phase == Phase.EXITED:
+		return
+	_battle_finished(source)
+	if state != null and state.can_manage_progression():
+		_show_skill_grid()
 
 
 func _restart_from_battle(source: Node) -> void:

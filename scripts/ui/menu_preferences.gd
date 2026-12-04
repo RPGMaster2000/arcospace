@@ -1,6 +1,34 @@
 extends RefCounted
 # RESPONSIBILITY: Persist cinematic preference alongside the existing audio preference.
 const PATH: String = "user://music.cfg"
+enum CardInteraction { TACTICAL_SELECTION, DIRECT_PLAY }
+static var _card_interaction := -1
+
+
+static func card_interaction() -> int:
+	if _card_interaction < 0:
+		var config := ConfigFile.new()
+		config.load(PATH)
+		# Older installs can have either preferences or an expedition checkpoint.
+		var existing := FileAccess.file_exists(PATH) or FileAccess.file_exists("user://expedition_save.json")
+		_card_interaction = clampi(int(config.get_value("presentation", "card_interaction",
+			CardInteraction.DIRECT_PLAY if existing else CardInteraction.TACTICAL_SELECTION)), 0, 1)
+		if not config.has_section_key("presentation", "card_interaction"):
+			config.set_value("presentation", "card_interaction", _card_interaction)
+			config.save(PATH)
+	return _card_interaction
+
+
+static func set_card_interaction(value: int) -> Error:
+	var config := ConfigFile.new()
+	config.load(PATH)
+	value = clampi(value, 0, 1)
+	config.set_value("presentation", "card_interaction", value)
+	var error := config.save(PATH)
+	if error == OK:
+		_card_interaction = value
+		events.card_interaction_changed.emit(value)
+	return error
 
 
 static func skip_cinematics() -> bool:
@@ -33,6 +61,7 @@ static func mark_preview_hint_seen() -> Error:
 class Events extends RefCounted:
 	signal battle_vfx_changed(enabled: bool)
 	signal ui_motion_changed(profile: int)
+	signal card_interaction_changed(mode: int)
 static var events := Events.new()
 
 
