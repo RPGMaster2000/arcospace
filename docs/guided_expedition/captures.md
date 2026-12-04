@@ -18,7 +18,9 @@ The local captures use Godot 4.7.2 and the shipping stretch configuration. The o
 
 ## Responsive tactical descriptor
 
-[686 × 384](./screenshots/first-forecast-686-gl_compatibility.webp) · [960 × 540](./screenshots/first-forecast-960-gl_compatibility.webp) · [1280 × 720](./screenshots/first-forecast-1280-gl_compatibility.webp) · [1920 × 1080](./screenshots/first-forecast-1920-gl_compatibility.webp) · [2560 × 1080](./screenshots/first-forecast-2560-gl_compatibility.webp)
+[686 × 384](./screenshots/first-forecast-686-gl_compatibility.webp) · [960 × 540](./screenshots/first-forecast-960-gl_compatibility.webp) · [1280 × 720](./screenshots/first-forecast-1280-gl_compatibility.webp) · [1920 × 1080](./screenshots/first-forecast-1920-gl_compatibility.webp) · [2560 × 1080](./screenshots/first-forecast-2560-gl_compatibility.webp) · [686 × 384 on Mobile Vulkan](./screenshots/first-forecast-686-mobile.webp)
+
+The local GL Compatibility and Mobile Vulkan runs each passed the 105-check opening journey at all five sizes. Their automated input times were 74.1 and 72.6 seconds respectively. Each retained readable instructions, a usable forecast and accessible actions at the compact output.
 
 ## Staged contextual examples
 

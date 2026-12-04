@@ -196,7 +196,7 @@ func _selection_availability() -> void:
 	var requirement := "Complete System 1 aboard the Endeavour or enable Skip Tutorials."
 	var description: Label = $Selection/Information/Margin/Scroll/Column/Description
 	description.text = ("%s\nEMP Pulse: %d turns · %+.0f%% resistance.\nUnlock other disciplines as you explore." % [
-		ship.summary, ship.ftl_turns, ship.ftl_resistance * 100]) if allowed else requirement
+		ship.summary, ship.ftl_turns, ship.ftl_resistance * 100]) if allowed else ship.summary + "\n" + requirement
 	start_button.disabled = saved_run.is_empty() and not allowed
 	begin_button.disabled = not allowed
 	start_button.tooltip_text = requirement if start_button.disabled else ""
