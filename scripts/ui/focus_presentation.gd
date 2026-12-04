@@ -12,6 +12,8 @@ var active := false
 var policy := Policy.INFORMATIONAL
 var targets: Array = []
 var allowed: Array = []
+var native_directional: Array = []
+var cancel_action: Callable
 var covered: Callable
 var _registry: Dictionary = {}
 var _prior_focus: WeakRef
@@ -32,6 +34,7 @@ var _scroll: ScrollContainer
 var _outlines: Array[Panel] = []
 var _panel_extent := Vector2.ZERO
 var _exit_duration := Holo.FOCUS_EXIT
+var _descriptor_height := 340.0
 
 
 func _ready() -> void:
@@ -106,8 +109,11 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 		_dimmer.set_shader_parameter("opacity", 0.0)
 	targets = requested.duplicate()
 	allowed = options.get("allowed", []).duplicate()
+	native_directional = options.get("native_directional", []).duplicate()
 	policy = options.get("policy", Policy.INFORMATIONAL)
+	cancel_action = options.get("cancel", Callable())
 	_exit_duration = maxf(0.0, options.get("exit_duration", Holo.FOCUS_EXIT))
+	_descriptor_height = maxf(140.0, options.get("descriptor_height", 340.0))
 	active = true
 	_root.show()
 	set_process(true)
@@ -211,7 +217,7 @@ func _layout(seconds := 0.0) -> void:
 	else:
 		var anchor := bounds_for(targets[0]) if not targets.is_empty() else Rect2(safe.get_center(), Vector2.ZERO)
 		var width := minf(600.0, panel_area.size.x)
-		var height := minf(panel_area.size.y * 0.62, 340.0)
+		var height := minf(panel_area.size.y * 0.62, _descriptor_height)
 		var x := anchor.end.x + gap
 		if x + width > panel_area.end.x: x = anchor.position.x - width - gap
 		var y := anchor.position.y
@@ -320,6 +326,10 @@ func _finish(restore_focus: bool) -> void:
 	dismissed.emit()
 
 
+func owns_pointer(point: Vector2) -> bool:
+	return active and _panel.get_global_rect().has_point(point)
+
+
 func _input(event: InputEvent) -> void:
 	if covered.is_valid() and covered.call(): return
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
@@ -343,9 +353,14 @@ func _input(event: InputEvent) -> void:
 	if not active: return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		dismiss()
+		if cancel_action.is_valid(): cancel_action.call()
+		else: dismiss()
 		return
 	if policy == Policy.INFORMATIONAL: return
+	var owner := get_viewport().gui_get_focus_owner()
+	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
+		for id in native_directional:
+			if owner != null and resolve(id) == owner: return
 	var back := event.is_action_pressed("ui_focus_prev") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
 	var next := event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
 	var accept := event.is_action_pressed("ui_accept")
@@ -356,7 +371,7 @@ func _input(event: InputEvent) -> void:
 		if control != null and control.focus_mode != Control.FOCUS_NONE: controls.append(control)
 	for button in _actions.get_children():
 		if not button.disabled: controls.append(button)
-	var index := controls.find(get_viewport().gui_get_focus_owner())
+	var index := controls.find(owner)
 	if _closing or back or next or index < 0:
 		get_viewport().set_input_as_handled()
 		if not _closing and not controls.is_empty() and (back or next):

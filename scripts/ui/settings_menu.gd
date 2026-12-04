@@ -28,6 +28,8 @@ var battle_vfx_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var card_interaction: OptionButton
+const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
+var skip_tutorials: CheckButton
 var main_menu_button: Button
 var quit_button: Button
 # Future settings belong here; the body already scrolls on compact displays.
@@ -187,6 +189,14 @@ func _ready() -> void:
 	card_interaction.item_selected.connect(func(value: int):
 		if Preferences.set_card_interaction(value) != OK: card_interaction.select(Preferences.card_interaction()))
 	extra_settings.add_child(card_interaction)
+	skip_tutorials = CheckButton.new()
+	skip_tutorials.text = "Skip Tutorials"
+	skip_tutorials.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	skip_tutorials.tooltip_text = "Turn off guided lessons and make all six ships available."
+	Presentation.action(skip_tutorials)
+	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
+	skip_tutorials.toggled.connect(func(skip_enabled: bool): TutorialProfile.skip(skip_enabled))
+	extra_settings.add_child(skip_tutorials)
 	_lens_toggle = CheckButton.new()
 	_lens_toggle.text = "Experimental lens effects"
 	_lens_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
@@ -321,6 +331,7 @@ func present() -> void:
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	card_interaction.select(Preferences.card_interaction())
+	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
 	music_volume.set_value_no_signal(_music.volume)
 	sfx_volume.set_value_no_signal(_sfx.volume)
 	HoloMotion.open_window(shade)

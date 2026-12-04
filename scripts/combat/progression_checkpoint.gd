@@ -5,6 +5,7 @@ const Contract = preload("res://scripts/cards/card_effect_contract.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
 const Cards = preload("res://scripts/cards/card_library.gd")
+const Guided = preload("res://scripts/tutorial/guided_battle.gd")
 const SPECIAL = preload("res://cards/enemy/iron_counterbattery.tres")
 const STATS = Ship.ATTRIBUTES + ["hull_capacity"]
 const COUNTERS = ["turn_number", "last_turret_round", "player_hull_damage_taken", "charge_hull", "beam"]
@@ -72,6 +73,12 @@ static func restore(board: Node, data: Dictionary) -> void:
 		var saved: Dictionary = data.hands[side]
 		var cards := {}
 		for card in hand.card_pool: cards[card.identity_key()] = card
+		if board.battle_setup != null and board.battle_setup.guided:
+			# These resources can be in a settled opening hand without belonging
+			# to the campaign deck or ordinary replacement pool.
+			var temporary: Array = Guided.PLAYER_HAND + Guided.PLAYER_REFILLS if side == "player" else Guided.ENEMY_HAND
+			for card in temporary:
+				if not cards.has(card.identity_key()): cards[card.identity_key()] = card
 		hand.cards.assign(saved.cards.map(func(id): return cards.get(id)))
 		var trap: Dictionary = data.ships[side].get("armed_trap", {})
 		if not trap.is_empty():

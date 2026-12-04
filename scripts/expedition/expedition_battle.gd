@@ -2,6 +2,7 @@ extends RefCounted
 ## Owns the live board handle and its setup/removal, not combat results or rewards.
 ## The controller supplies the scene and callbacks and retains routing/lifecycle guards.
 const Adapter = preload("res://scripts/combat/battle_adapter.gd")
+const Guided = preload("res://scripts/tutorial/guided_battle.gd")
 var current: Node
 
 
@@ -11,6 +12,7 @@ func create(scene: PackedScene, state: Resource, index: int, battle_seed: int,
 	current = scene.instantiate()
 	current.expedition = state
 	var setup = state.prepare_battle(index, null, environment)
+	if Guided.applies(state, index): Guided.configure(setup)
 	setup.battle_seed = battle_seed
 	Adapter.configure(current, setup)
 	current.expedition_continue.connect(finished.bind(current))

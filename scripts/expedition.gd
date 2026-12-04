@@ -12,6 +12,10 @@ const WarzoneIcons = preload("res://scripts/ui/warzone_indicators.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Persistence = preload("res://scripts/expedition/expedition_persistence.gd")
 const BattleSession = preload("res://scripts/expedition/expedition_battle.gd")
+const Tutorial = preload("res://scripts/tutorial/expedition_tutorial.gd")
+const GuidedBattle = preload("res://scripts/tutorial/guided_battle.gd")
+const TutorialProgress = preload("res://scripts/tutorial/tutorial_progress.gd")
+var tutorial: Tutorial
 var persistence = Persistence.new()
 var battle_session = BattleSession.new()
 # Compatibility properties forward to the component's single owner.
@@ -191,6 +195,9 @@ func _ready() -> void:
 			phase = homeworld_previous_phase
 			state.navigation.rebase_movement(state.navigation.position))
 	_build_ui()
+	tutorial = Tutorial.new()
+	tutorial.host = self
+	add_child(tutorial)
 	playtest_milestone = preload("res://scripts/ui/playtest_milestone.gd").new()
 	add_child(playtest_milestone)
 	playtest_milestone.acknowledged.connect(_acknowledge_milestone)
@@ -433,7 +440,10 @@ func _travel_started() -> void:
 
 func start_expedition(progression_version := State.SkillProgress.GRID) -> bool:
 	var candidate = State.new()
-	candidate.start(selected_ship, rules, 0, developer_test, progression_version)
+	var tracked: bool = state != null and not state.guided.is_empty() and developer_test.is_empty()
+	var guided: bool = tracked and not Tutorial.Profile.skipped() and not Tutorial.Profile.opening_complete()
+	candidate.start(selected_ship, rules, 88115 if guided else 0, developer_test, progression_version)
+	if tracked: candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
 	if not persistence.save_candidate(candidate):
 		_show_save_error()
 		return false
@@ -786,7 +796,7 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.turret_requested = _deploy_turret if state.is_defense() else Callable()
 		star_map.inspection_area = func(): return screen.sidebar.get_global_rect()
 		star_map.ui_gesture_region = func(point: Vector2):
-			return screen.compact_focus and screen.sidebar.get_global_rect().has_point(point)
+			return tutorial.focus.owns_pointer(point) or (screen.compact_focus and screen.sidebar.get_global_rect().has_point(point))
 	else:
 		star_map = preload("res://scripts/ui/star_map.gd").new()
 		star_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -814,10 +824,10 @@ func _show_star_map(resume_travel: bool = true) -> void:
 	elif stopped.size() == 2 and not _uses_3d_map():
 		star_map.ship_position = Vector2(stopped[0],stopped[1])
 	if _uses_3d_map(): star_map.destination_for = state.navigation_destination
-	star_map.before_travel = state.can_visit
+	star_map.before_travel = func(index: int): return state.can_visit(index) and tutorial.permits_travel(index)
 	star_map.intercept_travel = _begin_map_travel
 	if _uses_3d_map():
-		star_map.before_free_travel = func(_point: Vector3): return state.can_navigate()
+		star_map.before_free_travel = func(_point: Vector3): return state.can_navigate() and tutorial.permits_travel(-3)
 		star_map.intercept_free_travel = _begin_free_travel
 	if new_map:
 		var source_map: Control = star_map
@@ -1824,6 +1834,10 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 	if not restoring and not state.boons.pending.is_empty():
 		_show_major_boon()
 		return
+	if not restoring and GuidedBattle.applies(state, index):
+		var physical: Dictionary = state.battle_environment(index)
+		environment = State.EnvironmentData.evaluate(state, physical.location, [], index)
+		battle_seed = GuidedBattle.Seed
 	var checkpoint: Dictionary = persistence.checkpoint_battle(state, index, battle_seed, environment, combat)
 	battle_seed = checkpoint.seed
 	if not checkpoint.saved:
@@ -1981,6 +1995,9 @@ func _process(_delta: float) -> void:
 	var elapsed: float = maxf(0, (now - _navigation_clock) / 1000.0) if _navigation_clock > 0 else 0.0
 	_navigation_clock = now
 	if state == null: return
+	if tutorial.reading_map() and phase != Phase.TRAVELING:
+		state.navigation.rebase_movement()
+		return
 	if _wait_hold_active:
 		var wait_usec := Time.get_ticks_usec()
 		var held_seconds: float = maxf(0.0, (wait_usec - _wait_hold_clock_usec) / 1000000.0)

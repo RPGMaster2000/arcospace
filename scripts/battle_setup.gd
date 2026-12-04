@@ -9,6 +9,8 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 # RESPONSIBILITY: Select a profile and use the existing new-run/Continue pathways.
 # Presentation owns camera and cinematic timing; persistence owns disk data.
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
+const TutorialProgress = preload("res://scripts/tutorial/tutorial_progress.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
@@ -48,6 +50,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	TutorialProfile.initialize()
 	get_node("/root/Music").play_title()
 	settings_button = preload("res://scripts/ui/settings_button.gd").new()
 	settings_button.is_main_menu = true
@@ -72,6 +75,8 @@ func _ready() -> void:
 	previous_ship.pressed.connect(_navigate.bind(-1))
 	next_ship.pressed.connect(_navigate.bind(1))
 	saved_run = save_store.load_run()
+	TutorialProfile.events.changed.connect(_selection_availability)
+	_selection_availability()
 	overwrite_confirmation = ConfirmationDialog.new()
 	overwrite_confirmation.dialog_text = "Replace your saved expedition? You will lose its progress."
 	overwrite_confirmation.ok_button_text = "Replace Expedition"
@@ -167,8 +172,6 @@ func _select(index: int) -> void:
 	var discipline: Dictionary = SkillGraph.Catalog.REGIONS[data.resource_path.get_file().get_basename()]
 	column.get_node("Identity/Discipline").text = "Starts in " + discipline.name
 	column.get_node("Identity/Discipline").modulate = Color(discipline.color)
-	column.get_node("Description").text = "%s\nEMP Pulse: %d turns · %+.0f%% resistance.\nUnlock other disciplines as you explore." % [
-		data.summary, data.ftl_turns, data.ftl_resistance * 100]
 	for stat in STAT_ORDER:
 		var row: Dictionary = ship_stats[stat]
 		row.bar.value = data.get(stat)
@@ -177,7 +180,27 @@ func _select(index: int) -> void:
 	previous_ship.disabled = selected_ship == 0
 	next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
 	showcase.select_ship(selected_ship)
+	_selection_availability()
 	if deck_viewer.shade.visible: deck_viewer.show_ship(data)
+
+
+func _ship_available() -> bool:
+	return "--playtest" in OS.get_cmdline_user_args() or TutorialProfile.available(Ships.PLAYERS[selected_ship].resource_path)
+
+
+func _selection_availability() -> void:
+	var allowed := _ship_available()
+	var ship: Resource = Ships.PLAYERS[selected_ship]
+	var name_label: Label = $Selection/Information/Margin/Scroll/Column/Identity/Name
+	name_label.text = ship.ship_name.to_upper() + ("" if allowed else " · LOCKED")
+	var requirement := "Complete System 1 aboard the Endeavour or enable Skip Tutorials."
+	var description: Label = $Selection/Information/Margin/Scroll/Column/Description
+	description.text = ("%s\nEMP Pulse: %d turns · %+.0f%% resistance.\nUnlock other disciplines as you explore." % [
+		ship.summary, ship.ftl_turns, ship.ftl_resistance * 100]) if allowed else requirement
+	start_button.disabled = saved_run.is_empty() and not allowed
+	begin_button.disabled = not allowed
+	start_button.tooltip_text = requirement if start_button.disabled else ""
+	begin_button.tooltip_text = requirement if not allowed else ""
 
 
 func _build_ship_stats() -> void:
@@ -262,10 +285,11 @@ func _set_actions_enabled(enabled: bool) -> void:
 	if enabled:
 		previous_ship.disabled = selected_ship == 0
 		next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
+		_selection_availability()
 
 
 func _request_new() -> void:
-	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
+	if showcase.phase != showcase.Phase.SHIP_SELECTION or not _ship_available(): return
 	if not saved_run.is_empty() or FileAccess.file_exists(save_store.path):
 		overwrite_confirmation.popup_centered(Vector2i(520, 180))
 	else:
@@ -273,9 +297,12 @@ func _request_new() -> void:
 
 
 func _start() -> void:
-	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
+	if showcase.phase != showcase.Phase.SHIP_SELECTION or not _ship_available(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
-	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, {}, SkillProgress.GRID)
+	var guided := not TutorialProfile.skipped() and not TutorialProfile.opening_complete() and "--playtest" not in OS.get_cmdline_user_args()
+	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 88115 if guided else 0, {}, SkillProgress.GRID)
+	if "--playtest" not in OS.get_cmdline_user_args():
+		candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
 	if not save_store.save_run(candidate):
 		save_notice.dialog_text = save_store.error
 		save_notice.popup_centered(Vector2i(520, 180))
@@ -309,6 +336,8 @@ func _continue_expedition() -> void:
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else "No active expedition remains."
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
+	if loaded.state.guided.is_empty() and "--playtest" not in OS.get_cmdline_user_args():
+		loaded.state.guided = TutorialProgress.create(false)
 	_fade_to_game(loaded, continue_fade_duration)
 
 

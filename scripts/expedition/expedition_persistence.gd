@@ -26,6 +26,7 @@ func save_progress(state: Resource, battle: Node) -> bool:
 		return store.clear_run()
 	if is_instance_valid(battle) and not battle.result_recorded:
 		var marker := battle_marker.duplicate(true)
+		if not state.guided.is_empty(): battle_checkpoint.guided = state.guided.duplicate()
 		if not battle.settled_combat.is_empty():
 			marker.combat = battle.settled_combat
 		return store.save_data(battle_checkpoint, marker)
