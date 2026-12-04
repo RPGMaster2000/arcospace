@@ -254,9 +254,15 @@ func _fit() -> void:
 
 func _materialize_visible() -> void:
 	if not archive_layout or not is_visible_in_tree() or not is_instance_valid(grid): return
-	var window := scroll.get_global_rect().grow_individual(0, 100, 0, 100)
-	for portrait in grid.get_children():
-		if portrait.rendering == null and window.intersects(portrait.get_global_rect()): portrait.materialize()
+	if grid.get_child_count() == 0: return
+	# Scrollbar signals precede the container's new global transforms. Address rows
+	# in content coordinates so a restored scroll offset loads its faces immediately.
+	var first_card: Control = grid.get_child(0)
+	var row_height := maxf(1, first_card.get_combined_minimum_size().y + grid.get_theme_constant("v_separation"))
+	var first_row := maxi(0, floori((scroll.scroll_vertical - 100.0) / row_height))
+	var last_row := floori((scroll.scroll_vertical + scroll.size.y + 100.0) / row_height)
+	for index in range(first_row * grid.columns, mini(grid.get_child_count(), (last_row + 1) * grid.columns)):
+		grid.get_child(index).materialize()
 
 
 func reveal_visible() -> void:

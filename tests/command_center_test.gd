@@ -128,6 +128,9 @@ func run() -> void:
 	archive.upgrade_button.pressed.emit()
 	check(archive.current_card.identity_key() == card.identity_key() and archive.current_card.upgrade_level == 1, "Upgrade keeps selection")
 	await shot("11-upgraded")
+	check(archive.gallery.grid.get_children().any(func(portrait):
+		return portrait.card_data.identity_key() == card.identity_key() and portrait.rendering != null),
+		"Restoring scroll after a purchase materializes the upgraded card")
 	for id in State.SkillGraph.Catalog.MERCHANT:
 		state._deck.grant(State.SkillGraph.cards()[id], state.ship(), state.rules)
 	archive._show_collection()
