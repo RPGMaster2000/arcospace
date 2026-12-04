@@ -54,7 +54,8 @@ static func configure(setup: RefCounted) -> void:
 
 
 static func active(board: Node) -> bool:
-	return board.battle_setup != null and board.battle_setup.guided and not Profile.skipped()
+	return (board.battle_setup != null and board.battle_setup.guided
+		and board.expedition.guided.get("step") != "free" and not Profile.skipped())
 
 
 static func expected_slot(board: Node) -> int:

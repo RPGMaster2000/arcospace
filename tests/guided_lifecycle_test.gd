@@ -7,6 +7,7 @@ const RULES = preload("res://encounters/expedition_rules.tres")
 const HOST = preload("res://scenes/expedition.tscn")
 const CONTACT = preload("res://tests/fixtures/expedition_contact.gd")
 const SAVE = preload("res://scripts/persistence/expedition_save.gd")
+const GUIDED_BATTLE = preload("res://scripts/tutorial/guided_battle.gd")
 
 var checks := 0
 var failures := 0
@@ -24,6 +25,7 @@ func run() -> void:
 	root.size = Vector2i(1280, 720)
 	for step in ["welcome", "intercept", "briefing", "skill_open", "upgrade", "battle", "rewards_skills"]:
 		await skip_step(step)
+	await resume_with_skip()
 	var state := STATE.new()
 	state.start(0, RULES, 88115, {}, STATE.SkillProgress.GRID)
 	var legacy := SAVE.new().decode(SAVE.encode(state))
@@ -102,8 +104,29 @@ func skip_step(step: String) -> void:
 	if is_instance_valid(board):
 		check(board._both_states() == combat and board.hand.cards == cards and not board.card_focus.focus.active,
 			"Skipping a selected card preserves the existing hand and battle state")
+		PROFILE.skip(false)
+		check(not GUIDED_BATTLE.active(board) and GUIDED_BATTLE.expected_slot(board) == -1,
+			"Re-enabling contextual guidance cannot restart a skipped battle script")
 	check(state.battles_won == int(step == "rewards_skills") and state.salvage == (10 if step == "rewards_skills" else 0),
 		"Skipping cannot grant or replay a reward")
+	host.queue_free()
+	await process_frame
+
+
+func resume_with_skip() -> void:
+	PROFILE.skip(true)
+	var state := STATE.new()
+	state.start(0, RULES, 88115, {}, STATE.SkillProgress.GRID)
+	var target: int = state.defense.units[0].encounter
+	state.guided = {"step":"intercept", "encounter":target}
+	var host := HOST.instantiate()
+	host.persistence_enabled = false
+	host.resume_data = {"state":state}
+	root.add_child(host)
+	await process_frame
+	await process_frame
+	check(state.guided.step == "free" and state.guided.encounter == -1 and not host.tutorial.focus.active,
+		"Skip Tutorials set at the title takes effect on a resumed opening map")
 	host.queue_free()
 	await process_frame
 

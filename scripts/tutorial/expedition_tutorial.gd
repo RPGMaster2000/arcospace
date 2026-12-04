@@ -52,7 +52,10 @@ func _process(_delta: float) -> void:
 	if host.state == null or host.state.guided.is_empty() or host.phase == host.Phase.EXITED: return
 	var state: Resource = host.state
 	if state.skills.completed_system >= 1 or state.system_number > 1: Profile.unlock_fleet()
-	if Profile.skipped() or _covered() or host.transitioning or host.homeworld_sequence.active:
+	if Profile.skipped():
+		if step() != "free": _settings_changed()
+		return
+	if _covered() or host.transitioning or host.homeworld_sequence.active:
 		_hide()
 		return
 	var board: Control = host.battle
@@ -264,7 +267,9 @@ func _update_map(current: String) -> void:
 				# treating the target as unavailable.
 				var now := Time.get_ticks_msec()
 				if _unavailable_since == 0: _unavailable_since = now
-				elif now - _unavailable_since >= 3000: _set_step("free")
+				elif now - _unavailable_since >= 3000:
+					host.state.guided.encounter = -1
+					_set_step("free")
 		_: _opening(current, {"map.mission":host.screen.overview_hud.metagame})
 
 
