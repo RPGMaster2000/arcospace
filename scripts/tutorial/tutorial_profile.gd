@@ -31,6 +31,20 @@ static func skip(value: bool) -> Error:
 	return _write("profile", "skip", value)
 
 
+## Start onboarding again on the next new expedition, without touching its save.
+static func reset() -> Error:
+	initialize()
+	var fresh := ConfigFile.new()
+	fresh.set_value("profile", "skip", false)
+	fresh.set_value("profile", "fleet_unlocked", false)
+	fresh.set_value("profile", "opening_complete", false)
+	var error := fresh.save(PATH)
+	if error == OK:
+		_profile = fresh
+		events.changed.emit()
+	return error
+
+
 static func available(ship_id: String) -> bool:
 	return ship_id == TRAINING_SHIP or skipped() or fleet_unlocked()
 
