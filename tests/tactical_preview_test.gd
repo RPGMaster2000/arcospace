@@ -20,6 +20,9 @@ func pointer(point: Vector2, pressed: bool, button: int = MOUSE_BUTTON_LEFT) -> 
 	root.push_input(event, true)
 func wait_motion() -> void: await create_timer(0.4).timeout
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
+	Preferences.set_skip_cinematics(true)
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:
 		root.size = dimensions
 		var board = load("res://scenes/board_3d.tscn").instantiate()
@@ -29,6 +32,9 @@ func run() -> void:
 		board.enemy_timer.stop()
 		board.get_node("ModifierDisplay").cinematic_enabled = false
 		await process_frame
+		var ready_limit := Time.get_ticks_msec() + 5000
+		while not board.card_input_ready() and Time.get_ticks_msec() < ready_limit: await process_frame
+		check(board.card_input_ready(), "Hold inspection starts after the authoritative opening turn")
 		var preview = board.hud.tactical
 		var card = board.get_node(board.card_slots[0])
 		var other = board.get_node(board.card_slots[1])

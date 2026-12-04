@@ -36,6 +36,8 @@ func capture(name: String) -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 	root.get_texture().get_image().save_png("res://.godot/testlogs/inspection-"+name+".png")
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	root.size=Vector2i(1280,720)
 	var original: String = snapshot()
 	var sample = preload("res://scripts/cards/card_data.gd").new()

@@ -24,6 +24,9 @@ func capture(name: String) -> void:
 	root.get_texture().get_image().save_png("res://.godot/testlogs/polish/" + name + ".png")
 
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
+	Preferences.set_skip_cinematics(true)
 	await process_frame
 	sfx = root.get_node("Sfx")
 	var old_volume: float = sfx.volume

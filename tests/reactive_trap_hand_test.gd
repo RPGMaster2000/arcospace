@@ -113,6 +113,8 @@ func observe_reaction(board: Node, actor: String, slot: int, defending_slot: int
 
 
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Prefs.set_ui_motion(0)

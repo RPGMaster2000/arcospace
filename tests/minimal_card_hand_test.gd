@@ -59,6 +59,8 @@ func touch(point: Vector2, down: bool) -> void:
 
 
 func run() -> void:
+	const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	seed(7331)  # Reproducible production arena and presentation captures.
 	board = load("res://scenes/board_3d.tscn").instantiate()
 	board.get_node("BattleEffects").enabled = false
@@ -270,6 +272,7 @@ func run() -> void:
 	# Mouse and native touch use the original footer's invisible upper hit area.
 	for native_touch in [false, true]:
 		board.current_actor = "player"
+		board._ui_turn_ready = true
 		board.enemy_timer.stop()
 		board.refresh_display()
 		await settle()
@@ -314,6 +317,7 @@ func run() -> void:
 	for native_touch in [false, true]:
 		board.enemy_timer.stop()
 		board.current_actor = "player"
+		board._ui_turn_ready = true
 		board.player_energy = 0
 		board.hand.cards[2] = surge
 		board.refresh_display()
