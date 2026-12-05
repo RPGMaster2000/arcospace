@@ -22,6 +22,7 @@ var press := Vector2.ZERO
 var mouse_down := false
 var dragged := false
 var fingers: Dictionary = {}
+var route: Array[String] = []
 var pulse_id := ""
 var pulse := 1.0:
 	set(value):
@@ -36,10 +37,15 @@ func _ready() -> void:
 	focus_exited.connect(queue_redraw)
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	resized.connect(queue_redraw)
+	visibility_changed.connect(func():
+		if not is_visible_in_tree():
+			mouse_down = false
+			fingers.clear())
 
 
 func display(id: String) -> void:
 	region = id
+	route.clear()
 	choice = ""
 	if not id.is_empty():
 		digital_cursor = id + "/start"
@@ -116,6 +122,7 @@ func _overview() -> void:
 			count += int(node_id.begins_with(id + "/"))
 		var total: int = definition.nodes.size()
 		var status := "%d/%d · %s" % [count, total, "COMPLETE" if count == total else "UNLOCKED"]
+		if id == state.starting_discipline(): status = "%d/%d · STARTING" % [count, total]
 		if not active:
 			status = "0/%d · %s" % [total, "UNLOCK READY" if state.skills.pending_disciplines > 0 else "LOCKED"]
 		var width := clampf(size.x * 0.28, 102, 210)
@@ -147,7 +154,13 @@ func _tree() -> void:
 			var active := _owned(node) and _owned(other)
 			var open: bool = active or state.skills.accessible(node, graph) and _owned(other) or state.skills.accessible(other, graph) and _owned(node)
 			draw_line(_point(node), _point(other), Color(ink, 0.10 if not open else 0.18), 6.0, true)
+			if active and pulse < 1 and pulse_id in [id, key]:
+				var start := _point(node if key == pulse_id else other)
+				var end := _point(other if key == pulse_id else node)
+				draw_circle(start.lerp(end, pulse), 4, Color.WHITE)
 			draw_line(_point(node), _point(other), Color(ink, 0.24 if not open else (0.95 if active else 0.63)), 1.5, true)
+	for index in range(1, route.size()):
+		draw_line(_point(graph[route[index-1]]), _point(graph[route[index]]), Color("efc16b"), 3, true)
 	for id in graph:
 		var node: Dictionary = graph[id]
 		if node.region != region:

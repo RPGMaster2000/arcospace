@@ -377,7 +377,7 @@ func _receipt(board: Control) -> void:
 func _resume_receipt(current: String) -> void:
 	var saved: Dictionary = host.state.guided.receipt
 	if current == "develop":
-		if host.skill_grid.shade.visible: _set_step("skill_open")
+		if host.command_center.shade.visible: _set_step("skill_open")
 		else: _opening(current, {"map.skills":host.screen.skill_button}, ["map.skills"])
 		return
 	var key: String = {"rewards_salvage":"salvage", "rewards_skills":"skills", "rewards_hull":"hull"}[current]
@@ -406,19 +406,23 @@ func _update_progression(current: String) -> void:
 	var screen = host.skill_grid
 	var archive = host.current_deck_viewer
 	var state: Resource = host.state
+	var center = host.command_center
 	match current:
 		"skill_open", "skill_region", "skill_node", "skill_buy", "skill_done":
 			if not screen.shade.visible:
-				if current == "skill_done": _set_step("archive")
+				if current == "skill_done" and not state.skills.purchased.is_empty(): _set_step("archive")
+				elif center.shade.visible:
+					_show("opening.engineering", "Engineering", "Select Engineering to develop the ship.",
+						{"command_center.engineering":center.tabs[1]}, Callable(), ["command_center.engineering"])
 				else:
-					_show("opening.open_skills", "Develop Ship", "Open Skills to spend one of your earned Skill Points.",
+					_show("opening.open_skills", "Develop Ship", "Open Command Center to develop the ship.",
 						{"map.skills":host.screen.skill_button}, Callable(), ["map.skills"])
 				return
 			if not state.skills.purchased.is_empty() and current != "skill_done":
 				_set_step("skill_done")
 				return
 			match current:
-				"skill_open": _opening(current, {"skills.balance":screen.counters})
+				"skill_open": _opening(current, {"command_center.skill_points":center.tabs[1]})
 				"skill_region":
 					if screen.region == "endeavour": _set_step("skill_node")
 					elif not screen.region.is_empty():
@@ -436,11 +440,12 @@ func _update_progression(current: String) -> void:
 					else:
 						_opening("skill_node", {"skills.node":_skill_anchor(FIRST_NODE), "skills.canvas":screen.canvas}, ["skills.canvas"])
 				"skill_done":
-					_opening(current, {"skills.return":screen.return_button}, ["skills.return"])
+					_opening(current, {"command_center.archive":center.tabs[2]}, ["command_center.archive"])
 		"archive":
 			if archive.shade.visible:
 				_set_step("upgrade")
-			else: _opening(current, {"map.archive":host.screen.deck_button}, ["map.archive"])
+			elif center.shade.visible: _opening(current, {"command_center.archive":center.tabs[2]}, ["command_center.archive"])
+			else: _opening(current, {"command_center.open":host.screen.skill_button}, ["command_center.open"])
 		"upgrade":
 			if state.upgraded_cards.has(FIRST_CARD):
 				_set_step("upgrade_done")
@@ -463,7 +468,7 @@ func _update_progression(current: String) -> void:
 					break
 		"upgrade_done":
 			if not archive.shade.visible: _set_step("ready")
-			else: _opening(current, {"archive.return":archive.return_button}, ["archive.return"])
+			else: _opening(current, {"archive.return":center.return_button}, ["archive.return"])
 		"ready":
 			_opening(current, {"map.progression":host.screen.skill_button})
 
@@ -503,7 +508,10 @@ func _update_map_context() -> void:
 		if state.owned_cards().size() > state.ship().starting_cards.size() and _offer("acquisition", archive.gallery): return
 	elif grid.shade.visible:
 		if grid.region == "universal" and _offer("universal", grid.canvas): return
-		if state.skills.pending_disciplines > 0 and _offer("discipline", grid.counters): return
+		if state.skills.pending_disciplines > 0 and _offer("discipline", host.command_center.tabs[1] if grid.embedded else grid.counters): return
+	elif host.command_center.shade.visible:
+		_hide()
+		return
 	elif host.card_management.shade.visible:
 		var mode: String = host._arsenal_mode
 		if mode == "random" and _offer("arsenal", host.card_management.context): return

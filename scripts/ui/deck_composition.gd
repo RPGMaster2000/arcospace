@@ -7,6 +7,7 @@ const FAMILIES := ["materials", "energy", "crew"]
 var families := [0, 0, 0]
 var tiers := [0, 0, 0]
 var upgraded := 0
+var show_roles := false
 var readout: RichTextLabel
 var strip: Control
 
@@ -33,7 +34,9 @@ func display(cards: Array, capacity: int) -> void:
 	families = [0, 0, 0]
 	tiers = [0, 0, 0]
 	upgraded = 0
+	var roles := {"offense": 0, "defense": 0, "systems": 0}
 	for card in cards:
+		if roles.has(card.allocation_category): roles[card.allocation_category] += 1
 		families[FAMILIES.find(card.family)] += 1
 		tiers[clampi(card.tier - 1, 0, 2)] += 1
 		upgraded += int(card.upgrade_level > 0)
@@ -45,6 +48,7 @@ func display(cards: Array, capacity: int) -> void:
 	summary.append("Tier I %d   II %d   III %d" % tiers)
 	summary.append("%d upgraded" % upgraded)
 	readout.text = "     ·     ".join(summary)
+	if show_roles: readout.text += "\nOffense %d   ·   Defense %d   ·   Systems %d" % [roles.offense, roles.defense, roles.systems]
 	strip.queue_redraw()
 
 

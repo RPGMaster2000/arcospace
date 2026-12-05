@@ -5,6 +5,28 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
 # RESPONSIBILITY: Present owned card identities, capacity and inspection without modifying the deck.
 signal closed
+var embedded := false
+const Portrait = preload("res://scripts/ui/card_portrait.gd")
+const Sound = preload("res://scripts/audio/sfx.gd")
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
+var split := HBoxContainer.new()
+var browse := VBoxContainer.new()
+var dossier := VBoxContainer.new()
+var detail_scroll := ScrollContainer.new()
+var preview_row := HBoxContainer.new()
+var preview: Button
+var effect_text := RichTextLabel.new()
+const EffectText = preload("res://scripts/ui/card_effect_text.gd")
+var keyword := LineEdit.new()
+var family_filter := OptionButton.new()
+var tier_filter := OptionButton.new()
+var category_filter := OptionButton.new()
+var advanced := HFlowContainer.new()
+var swap_cancelled := false
+var outgoing_face: Button
+var filter_button: Button
+var cancel_swap: Button
+var summary_button: Button
 const Composition = preload("res://scripts/ui/deck_composition.gd")
 const Safe = preload("res://scripts/ui/card_screen_margins.gd")
 const Gallery = preload("res://scripts/ui/card_gallery.gd")
@@ -72,7 +94,7 @@ func _ready() -> void:
 	var filters := HBoxContainer.new()
 	management.add_child(filters)
 	collection_filter = OptionButton.new()
-	for caption in ["Owned Cards", "Skill Cards", "Merchant Pool"]:
+	for caption in ["Owned Cards", "Skill Cards", "Merchant Pool", "Equipped", "Upgradeable"]:
 		collection_filter.add_item(caption)
 	filters.add_child(collection_filter)
 	collection_filter.item_selected.connect(func(_index): _show_collection())
@@ -98,11 +120,61 @@ func _ready() -> void:
 	gallery = Gallery.new()
 	gallery.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(gallery)
+	column.add_child(split)
+	split.add_theme_constant_override("separation", 20)
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_child(browse)
+	browse.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	browse.size_flags_stretch_ratio = 1.4
+	filters.reparent(browse)
+	selection.reparent(dossier)
+	keyword.placeholder_text = "Search"
+	keyword.tooltip_text = "Search card names, effects and tags"
+	keyword.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keyword.clear_button_enabled = true
+	filters.add_child(keyword)
+	keyword.text_changed.connect(func(_value): _show_collection())
+	filter_button = _management_button("Filters", filters, func(): advanced.visible = not advanced.visible)
+	filter_button.toggle_mode = true
+	browse.add_child(advanced)
+	for options in [[family_filter, ["All families", "Materials", "Energy", "Crew"]],
+			[tier_filter, ["All tiers", "Tier I", "Tier II", "Tier III"]],
+			[category_filter, ["All effects", "Attack", "Defense", "Production", "Utility", "Trap"]]]:
+		var select: OptionButton = options[0]
+		for option in options[1]: select.add_item(option)
+		advanced.add_child(select)
+		select.item_selected.connect(func(_i): _show_collection())
+	gallery.sorting.reparent(advanced)
+	advanced.hide()
+	split.add_child(dossier)
+	dossier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dossier.add_child(detail_scroll)
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	detail_scroll.add_child(preview_row)
+	preview_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_row.add_theme_constant_override("separation", 12)
+	preview_row.add_child(effect_text)
+	effect_text.bbcode_enabled = true
+	effect_text.scroll_active = false
+	effect_text.fit_content = true
+	effect_text.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	effect_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	effect_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	management.reparent(dossier)
+	cancel_swap = _management_button("Cancel swap", actions, func():
+		swap_cancelled = true
+		feedback.hide()
+		_refresh_management())
+	summary_button = _management_button("Deck composition", browse, func(): composition.visible = not composition.visible)
+	summary_button.toggle_mode = true
+	split.hide()
 	inspector = Inspector.new()
 	add_child(inspector)
 	inspector.opened.connect(func(): gallery.set_interaction_enabled(false))
 	inspector.closed.connect(func(): gallery.set_interaction_enabled(true))
 	gallery.card_selected.connect(_select)
+	get_window().size_changed.connect(_fit_archive)
 	shade.hide()
 
 
@@ -115,6 +187,16 @@ func show_ship(ship: Resource) -> void:
 
 func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: bool = false) -> void:
 	expedition = null
+	gallery.archive_layout = false
+	gallery.archive_compact = false
+	split.hide()
+	var column := frame.get_child(0)
+	if gallery.get_parent() != column: gallery.reparent(column)
+	if composition.get_parent() != column: composition.reparent(column)
+	column.move_child(composition, 1)
+	composition.show()
+	if gallery.sorting.get_parent() != gallery.filters: gallery.sorting.reparent(gallery.filters)
+	gallery.filters.show()
 	management.hide()
 	if not shade.visible:
 		previous_focus = get_viewport().gui_get_focus_owner()
@@ -122,6 +204,7 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 	layer = 150 if over_reward else 110
 	inspector.layer = layer + 10
 	title.text = caption
+	composition.show_roles = false
 	composition.display(values, capacity)
 	gallery.ownership.clear()
 	gallery.set_cards(values)
@@ -131,11 +214,109 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 
 
 func show_expedition(state: Resource, over_offer := false) -> void:
-	show_cards(state.owned_cards(), state.ship().ship_name + " · Tactical Archive", state.deck_limit(), over_offer)
+	if not embedded: previous_focus = get_viewport().gui_get_focus_owner()
 	expedition = state
-	management.show()
+	gallery.archive_layout = embedded
+	layer = 150 if over_offer else 110
+	inspector.layer = 160 if over_offer else 125
+	title.text = state.ship().ship_name + " · Tactical Archive"
+	if gallery.get_parent() != browse: gallery.reparent(browse)
+	browse.move_child(gallery, 2)
+	if gallery.sorting.get_parent() != advanced: gallery.sorting.reparent(advanced)
+	gallery.filters.hide()
+	if composition.get_parent() != browse: composition.reparent(browse)
+	composition.visible = summary_button.button_pressed
 	collection_filter.select(0)
+	keyword.clear()
+	for select in [family_filter, tier_filter, category_filter]: select.select(0)
+	gallery.category = "All"
+	split.show()
+	_fit_archive()
+	management.show()
+	HoloMotion.open_window(shade)
 	_show_collection()
+	if not embedded: return_button.grab_focus()
+
+
+func _fit_archive() -> void:
+	if not embedded or not split.visible: return
+	var metrics = Metrics.measure(get_viewport().get_visible_rect().size, Vector2(get_window().size))
+	gallery.archive_compact = metrics.mode == Metrics.Mode.COMPACT
+	browse.size_flags_stretch_ratio = 0.86 if gallery.archive_compact else 1.4
+	for item in [keyword, collection_filter, selection, filter_button, inspect_button, equip_button,
+			swap_list, upgrade_button, summary_button, cancel_swap, feedback, family_filter, tier_filter, category_filter]:
+		item.add_theme_font_size_override("font_size", metrics.font_pixels(17))
+	for item in [collection_filter, keyword, inspect_button, upgrade_button, equip_button, swap_list, summary_button]:
+		item.custom_minimum_size.y = metrics.action_height(40)
+	keyword.custom_minimum_size.x = 80
+	effect_text.add_theme_font_size_override("normal_font_size", metrics.font_pixels(17))
+	effect_text.add_theme_font_size_override("bold_font_size", metrics.font_pixels(17))
+	composition.readout.add_theme_font_size_override("normal_font_size", metrics.font_pixels(17))
+	selection.autowrap_mode = TextServer.AUTOWRAP_OFF
+	gallery._fit()
+
+
+func inspect_owned(id: String) -> void:
+	collection_filter.select(0)
+	keyword.clear()
+	for select in [family_filter, tier_filter, category_filter]: select.select(0)
+	gallery.category = "All"
+	_show_collection(id)
+
+
+func _matches(card: Resource) -> bool:
+	var words: String = (card.card_name + " " + card.description + " " + " ".join(card.mechanical_tags)).to_lower()
+	var query := keyword.text.strip_edges().to_lower()
+	return ((query.is_empty() or words.contains(query))
+		and (family_filter.selected == 0 or card.family == family_filter.text.to_lower())
+		and (tier_filter.selected == 0 or card.tier == tier_filter.selected)
+		and (category_filter.selected == 0 or Gallery.matches(card, category_filter.text)))
+
+
+func _preview() -> void:
+	if is_instance_valid(outgoing_face):
+		preview_row.remove_child(outgoing_face)
+		outgoing_face.queue_free()
+		outgoing_face = null
+	effect_text.show()
+	if is_instance_valid(preview):
+		preview_row.remove_child(preview)
+		preview.queue_free()
+		preview = null
+	if current_card == null:
+		effect_text.text = "Select a card to inspect its effects and available upgrades."
+		return
+	preview = Portrait.new()
+	preview.card_data = current_card
+	preview.inspection_enabled = false
+	preview.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	preview_row.add_child(preview)
+	preview_row.move_child(preview, 0)
+	preview.set_card_scale(clampf(shade.size.x / 1040.0, 0.9, 1.22))
+	preview.pressed.connect(_inspect)
+	effect_text.text = "Tier %d   ·   %d %s\n\n%s" % [current_card.tier, current_card.cost,
+		current_card.family.capitalize(), current_card.description]
+	if current_card.upgrade_level < mini(current_card.max_upgrades, current_card.upgrade_effects.size()):
+		var next: Resource = current_card.with_upgrade(current_card.upgrade_level + 1)
+		effect_text.text += "\n\n[b]Upgrade %s[/b]\n%s" % [["I", "II"][current_card.upgrade_level], comparison(current_card, next)]
+	HoloMotion.reveal(preview, 0.12)
+
+
+static func comparison(card: Resource, next: Resource) -> String:
+	var changed := {}
+	var old_values := {}
+	for key in card.effects:
+		if not next.effects.has(key): return next.description
+	for key in next.effects:
+		if next.effects[key] != card.effects.get(key):
+			changed[key] = next.effects[key]
+			old_values[key] = card.effects.get(key)
+	var lines := PackedStringArray()
+	if card.cost != next.cost: lines.append("Cost   %d → %d" % [card.cost, next.cost])
+	if not changed.is_empty():
+		lines.append(EffectText.compare_effects(changed, old_values))
+	if card.play_again != next.play_again: lines.append(next.description)
+	return "\n".join(lines) if not lines.is_empty() else next.description
 
 
 func _management_button(value: String, parent: Control, handler: Callable) -> Button:
@@ -149,6 +330,8 @@ func _management_button(value: String, parent: Control, handler: Callable) -> Bu
 
 
 func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
+	if expedition == null: return
+	if retain.is_empty(): swap_cancelled = false
 	feedback.hide()
 	var values: Array = []
 	match collection_filter.selected:
@@ -161,6 +344,10 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 		2:
 			for id in Graph.Catalog.MERCHANT:
 				values.append(expedition.upgraded_cards.get(id, Graph.cards()[id]))
+		3: values = expedition.player_pool()
+		4: values = expedition.owned_cards().filter(func(card): return card.upgrade_level < mini(card.max_upgrades, card.upgrade_effects.size()))
+	values = values.filter(_matches)
+	composition.show_roles = true
 	composition.display(expedition.player_pool(), expedition.deck_limit())
 	gallery.ownership.clear()
 	for card in values:
@@ -175,6 +362,11 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 		if card.identity_key() == retain:
 			current_card = card
 			break
+	if current_card == null and not retain.is_empty() and not anchor.is_empty():
+		for owned in expedition.owned_cards():
+			if owned.identity_key() == retain:
+				current_card = owned
+				break
 	gallery.select_identity(retain)
 	_refresh_management()
 
@@ -184,15 +376,19 @@ func _select(card: Resource) -> void:
 		inspector.present(card, null, true)
 		return
 	current_card = card
+	swap_cancelled = false
 	feedback.hide()
-	gallery.select_identity(card.identity_key())
+	gallery.select_identity(card.identity_key() if card else "")
 	_refresh_management()
 
 
 func _refresh_management() -> void:
-	selection.text = "Card upgrades · %d available   •   Equipped · %d/%d   •   Owned · %d" % [
-		expedition.skills.upgrades, expedition.player_pool().size(), expedition.deck_limit(), expedition.owned_cards().size()]
+	summary_button.text = "%d/%d equipped   ·   %d owned" % [expedition.player_pool().size(), expedition.deck_limit(), expedition.owned_cards().size()]
+	selection.text = current_card.card_name if current_card else "Card inspection"
+	inspect_button.visible = current_card != null
 	inspect_button.disabled = current_card == null
+	cancel_swap.hide()
+	_preview()
 	swap_list.hide()
 	equip_button.hide()
 	upgrade_button.hide()
@@ -202,6 +398,8 @@ func _refresh_management() -> void:
 	if not expedition.owns_card(id):
 		var acquisition: String = "Merchant pool" if id in Graph.Catalog.MERCHANT else "Locked by a skill node"
 		selection.text += " · " + acquisition
+		for node in Graph.nodes().values():
+			if node.get("card") == id: effect_text.text += "\n\nUnlock in %s · %s." % [Graph.Catalog.REGIONS[node.region].name, node.name]
 		return
 	var equipped: bool = expedition.card_equipped(id)
 	selection.text += " · " + ("Owned and equipped" if equipped else "Owned · unequipped")
@@ -210,7 +408,7 @@ func _refresh_management() -> void:
 	var at_minimum: bool = expedition.player_pool().size() <= expedition._deck.minimum_equipped(expedition.ship())
 	equip_button.disabled = not expedition.can_manage_progression() or (equipped and (current_card.signature_ship >= 0 or at_minimum))
 	equip_button.tooltip_text = "Equipped deck must retain %d cards" % expedition._deck.minimum_equipped(expedition.ship()) if equipped and at_minimum else ""
-	if not equipped and expedition.player_pool().size() >= expedition.deck_limit():
+	if not swap_cancelled and not equipped and expedition.player_pool().size() >= expedition.deck_limit():
 		swap_list.clear()
 		swap_list.add_item("Choose outgoing card")
 		for card in expedition.player_pool():
@@ -218,11 +416,23 @@ func _refresh_management() -> void:
 				swap_list.add_item(card.card_name)
 				swap_list.set_item_metadata(swap_list.item_count - 1, card.identity_key())
 		swap_list.show()
+		cancel_swap.show()
 		swap_list.select(0)
 		_swap_selected(0)
 	upgrade_button.show()
 	var maximum: int = mini(current_card.max_upgrades, current_card.upgrade_effects.size())
-	upgrade_button.text = current_card.card_name + (" · Fully upgraded" if current_card.upgrade_level >= maximum else " · Upgrade to " + ["I", "II"][current_card.upgrade_level])
+	upgrade_button.text = "Fully upgraded" if current_card.upgrade_level >= maximum else "Upgrade to " + ["I", "II"][current_card.upgrade_level]
+	upgrade_button.visible = current_card.upgrade_level < maximum
+	if current_card.signature_ship >= 0 and equipped:
+		selection.text += " · Protected signature"
+		equip_button.hide()
+	elif equipped and at_minimum:
+		equip_button.hide()
+		effect_text.text += "\n\nKeep at least %d cards equipped." % expedition._deck.minimum_equipped(expedition.ship())
+	if upgrade_button.visible and expedition.skills.upgrades == 0:
+		upgrade_button.tooltip_text = "Purchase a skill node to earn a card upgrade."
+		effect_text.text += "\n\nEarn an upgrade in Engineering."
+	else: upgrade_button.tooltip_text = ""
 	upgrade_button.disabled = current_card.upgrade_level >= maximum or expedition.skills.upgrades <= 0 or not expedition.can_manage_progression()
 
 
@@ -234,10 +444,16 @@ func _inspect() -> void:
 func _equip() -> void:
 	if current_card == null or equip_button.disabled:
 		return
+	if swap_cancelled and not expedition.card_equipped(current_card.identity_key()) and expedition.player_pool().size() >= expedition.deck_limit():
+		swap_cancelled = false
+		_refresh_management()
+		swap_list.grab_focus()
+		return
 	var id: String = current_card.identity_key()
 	var replacement: String = swap_list.get_selected_metadata() if swap_list.visible and swap_list.selected > 0 else ""
 	if expedition.set_card_equipped(id, not expedition.card_equipped(id), replacement):
-		_show_collection(id)
+		_show_collection(id, gallery.scroll_anchor())
+		Sound.play(&"ui_confirm", self)
 
 
 func _upgrade() -> void:
@@ -246,9 +462,11 @@ func _upgrade() -> void:
 	var id: String = current_card.identity_key()
 	var card_name: String = current_card.card_name
 	var anchor: Dictionary = gallery.scroll_anchor()
+	var level: int = current_card.upgrade_level + 1
 	if expedition.spend_card_upgrade(id):
+		Sound.play(&"upgrade_acquired", self)
 		_show_collection(id, anchor)
-		feedback.text = "%s upgraded to %s · %d card upgrades available" % [card_name, ["I", "II"][current_card.upgrade_level - 1], expedition.skills.upgrades]
+		feedback.text = "%s upgraded to %s · %d card upgrades available" % [card_name, ["I", "II"][level - 1], expedition.skills.upgrades]
 		feedback.show()
 
 
@@ -256,6 +474,19 @@ func _swap_selected(index: int) -> void:
 	if current_card == null: return
 	equip_button.disabled = index <= 0 or not expedition.can_manage_progression()
 	equip_button.text = "Swap Cards"
+	if embedded and index > 0:
+		_preview()
+		var outgoing := str(swap_list.get_item_metadata(index))
+		for card in expedition.player_pool():
+			if card.identity_key() != outgoing: continue
+			outgoing_face = Portrait.new()
+			outgoing_face.card_data = card
+			outgoing_face.inspection_enabled = false
+			preview_row.add_child(outgoing_face)
+			outgoing_face.set_card_scale(preview.card_scale)
+			outgoing_face.pressed.connect(func(): inspector.present(card, null, true))
+			effect_text.hide()
+			break
 	feedback.text = "Equip %s · %s · Resulting deck %d/%d" % [
 		current_card.card_name,
 		"Replace " + swap_list.get_item_text(index) if index > 0 else "Choose a card to replace",
@@ -268,11 +499,17 @@ func _reveal_cards() -> void:
 
 
 func _request_dismiss() -> void:
+	if embedded:
+		closed.emit()
+		return
 	HoloMotion.close_window(shade, dismiss)
 
 
 func dismiss() -> void:
 	if not shade.visible: return
+	if embedded:
+		closed.emit()
+		return
 	HoloMotion.reset_window(shade)
 	inspector.dismiss()
 	shade.hide()
@@ -292,7 +529,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_request_dismiss()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
+	elif not embedded and (event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev")):
 		var controls: Array[Control] = [return_button]
 		for control in [collection_filter, inspect_button, swap_list, equip_button, upgrade_button] + gallery.filters.get_children() + gallery.grid.get_children():
 			if control is Button and control.is_visible_in_tree() and not control.disabled: controls.append(control)

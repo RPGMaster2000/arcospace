@@ -227,9 +227,7 @@ func progression() -> bool:
 	if not await hint("opening.skill_done"): return false
 	check(host.state.skills.unspent == sp - 1 and host.state.skills.upgrades == 1, "The normal purchase charges 1 SP and grants one card upgrade")
 	print("First skill purchase %.1fs" % ((Time.get_ticks_msec() - started_at) / 1000.0))
-	await click(guide.focus.resolve(&"skills.return"))
-	if not await hint("opening.archive"): return false
-	await click(guide.focus.resolve(&"map.archive"))
+	await click(guide.focus.resolve(&"command_center.archive"))
 	if not await hint("opening.upgrade"): return false
 	await click(guide.focus.resolve(&"archive.card"))
 	if not await wait_for(func(): return guide.focus.allowed.has("archive.purchase"), "Laser Burst opens the upgrade action"):
