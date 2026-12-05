@@ -7,8 +7,8 @@ const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Density = preload("res://scripts/ui/command_center_density.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Icons = preload("res://scripts/ui/skill_icons.gd")
-const GROUPS := {"overview":"More diagnostics", "hull":"Hull & defense", "emp":"EMP system",
-	"development":"Development", "boons":"Major Boons", "preparations":"Next battle", "expedition":"Expedition"}
+const Telemetry = preload("res://scripts/ui/ship_telemetry.gd")
+const PAGES := {"overview": "Overview", "resources": "Resources", "effects": "Effects"}
 const INK := Color("9ab5c2")
 var data := Model.new()
 var bay := Bay.new()
@@ -16,9 +16,12 @@ var ship_name: Label
 var classification: Label
 var readout: Label
 var at_a_glance: Label
+var effect_heading: Label
 var reserve_table := GridContainer.new()
 var source_table := GridContainer.new()
-var selector := OptionButton.new()
+var page_buttons := {}
+var page := "overview"
+var internal_tabs := HBoxContainer.new()
 var producers := {}
 var values := {}
 var selected := "overview"
@@ -58,17 +61,28 @@ func _ready() -> void:
 	reserve_table.columns = 3
 	reserve_table.add_theme_constant_override("h_separation", Density.SECTION)
 	reserve_table.add_theme_constant_override("v_separation", Density.ROW)
+	column.add_child(internal_tabs)
+	internal_tabs.add_theme_constant_override("separation", Density.GAP)
+	for key in PAGES:
+		var tab := Button.new()
+		tab.text = PAGES[key]
+		tab.toggle_mode = true
+		tab.size_flags_horizontal = SIZE_EXPAND_FILL
+		Style.action(tab)
+		tab.pressed.connect(inspect.bind(key))
+		internal_tabs.add_child(tab)
+		page_buttons[key] = tab
 	column.add_child(reserve_table)
-	for title in ["Resource systems", "Entry reserve", "Income/turn"]:
+	for title in ["Resource", "Entry", "Production / turn"]:
 		var item := label(reserve_table, title, 16, INK)
-		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if title != "Resource systems" else HORIZONTAL_ALIGNMENT_LEFT
+		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if title != "Resource" else HORIZONTAL_ALIGNMENT_LEFT
 	for key in Model.PAIRS:
 		var family: String = Model.PAIRS[key]
 		var button := Button.new()
 		button.toggle_mode = true
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.text = "%s · %s" % [key.capitalize(), family.capitalize()]
-		button.accessibility_name = "Inspect " + button.text
+		button.text = family.capitalize()
+		button.accessibility_name = "Inspect " + key.capitalize() + " sources"
 		button.icon = Icons.texture(family)
 		button.add_theme_constant_override("icon_max_width", 22)
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -77,14 +91,11 @@ func _ready() -> void:
 		reserve_table.add_child(button)
 		producers[key] = button
 		var reserve := label(reserve_table, "", 26, Holo.family(family))
-		var income := label(reserve_table, "", 26, Holo.family(family))
+		var income := label(reserve_table, "", 18, Holo.family(family))
 		for item in [reserve, income]:
 			item.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			item.add_theme_font_override("font", Style.DISPLAY_FONT)
 		values[key] = [reserve, income]
-	column.add_child(selector)
-	for key in GROUPS: selector.add_item(GROUPS[key])
-	selector.item_selected.connect(func(index): inspect(GROUPS.keys()[index]))
 	column.add_child(scroll)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
@@ -95,6 +106,7 @@ func _ready() -> void:
 	source_table.columns = 2
 	source_table.add_theme_constant_override("h_separation", Density.SECTION)
 	source_table.add_theme_constant_override("v_separation", Density.ROW)
+	effect_heading = label(details, "", 22, Holo.DEFAULT.edge)
 	details.add_child(source_table)
 	readout = label(details, "", 18, Color("c2d7df"))
 	readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -113,11 +125,13 @@ func _fit() -> void:
 	readout.add_theme_font_size_override("font_size", Density.font(metrics, "body"))
 	for item in [classification, at_a_glance] + reserve_table.get_children().slice(0, 3) + source_table.get_children():
 		item.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
-	for item in [selector, link] + producers.values():
+	for item in [link] + page_buttons.values() + producers.values():
 		item.add_theme_font_size_override("font_size", Density.font(metrics, "navigation"))
 		item.custom_minimum_size.y = Density.action(metrics)
 	for pair in values.values():
-		for item in pair: item.add_theme_font_size_override("font_size", Density.font(metrics, "value"))
+		pair[0].add_theme_font_size_override("font_size", Density.font(metrics, "value"))
+		pair[1].add_theme_font_size_override("font_size", Density.font(metrics, "label"))
+	effect_heading.add_theme_font_size_override("font_size", Density.font(metrics, "heading"))
 	bay.caption_font = Density.font(metrics, "value")
 	bay.queue_redraw()
 
@@ -130,28 +144,30 @@ func present(state: Resource) -> void:
 	bay.shield_caption = "Shields  %d" % data.setup.player_state.shields
 	bay.inspect(state.ship())
 	bay.model.set_hull_strength(state.hull)
-	var highlights := PackedStringArray(["EMP  %dt" % data.emp_turns()])
-	if not state.pending_bonuses.is_empty() or not state.pending_penalties.is_empty() or state.arsenal.shields 		or (state.is_warzone() and not state.warzone.player_preparation.is_empty()):
-		highlights.append("Preparation pending")
-	for id in state.boons.owned:
-		highlights.append(state.MajorBoons.DEFINITIONS[id].name)
-	at_a_glance.text = "  ·  ".join(highlights)
+	at_a_glance.text = "EMP Pulse    %d turns   ·   %d%% resistance" % [
+		data.emp_turns(), roundi(state.ship().ftl_resistance * 100)]
+	at_a_glance.add_theme_color_override("font_color", Telemetry.EMP)
 	for key in values:
 		values[key][0].text = str(data.setup.player_state.get(Model.PAIRS[key]))
-		values[key][1].text = "%+d" % data.setup.player_state.get(key)
+		values[key][1].text = "%s %+d" % [key.capitalize(), data.setup.player_state.get(key)]
 	inspect(selected, false)
 
 
 func inspect(key: String, animate := true) -> void:
 	selected = key
-	selector.select(maxi(0, GROUPS.keys().find(key)))
+	if key in ["effects", "boons", "preparations"]: page = "effects"
+	elif key == "resources" or Model.PAIRS.has(key): page = "resources"
+	else: page = "overview"
+	for id in page_buttons: page_buttons[id].set_pressed_no_signal(id == page)
+	reserve_table.visible = page == "resources"
+	effect_heading.text = ""
 	for id in producers: producers[id].set_pressed_no_signal(id == key)
 	for child in source_table.get_children():
 		source_table.remove_child(child)
 		child.queue_free()
 	source_table.hide()
 	readout.text = ""
-	link.visible = key == "development"
+	link.visible = key in ["overview", "development"]
 	if Model.PAIRS.has(key):
 		# Totals are already in the overview. Source rows appear only when changed.
 		var income := data.stat(key)
@@ -171,9 +187,25 @@ func inspect(key: String, animate := true) -> void:
 				passives.append(node.name + " · " + node.description)
 		readout.text = "Unmodified" if not source_table.visible and passives.is_empty() else "\n".join(passives)
 	elif key == "overview":
-		readout.text = "Reserves reset at battle entry. Select a resource system for its sources."
+		effect_heading.text = "Expedition"
+		readout.text = data.detail("expedition") + "\n\n" + data.detail("development")
+		_breakdown("Hull capacity", data.stat("hull_capacity"))
+		_breakdown("Starting Shields", data.stat("shields"))
+	elif key == "resources":
+		readout.text = "Reserves reset at battle entry. Select a resource to inspect its sources."
+	elif key == "effects":
+		effect_heading.text = "Active and pending"
+		var content := PackedStringArray([data.detail("preparations")])
+		if not data.state.boons.owned.is_empty(): content.append(data.detail("boons"))
+		for id in data.state.skills.purchased:
+			var node: Dictionary = Model.Graph.nodes()[id]
+			if node.effect == "passive": content.append(node.name + "\n" + node.description)
+		if data.state.modifier_value("emp_pulse_charge") != 0 or data.state.modifier_value("emp_pulse_offline") > 0:
+			content.append(data.detail("emp"))
+		readout.text = "\n\n".join(content)
 	else:
 		readout.text = data.detail(key)
+	effect_heading.visible = not effect_heading.text.is_empty()
 	readout.visible = not readout.text.is_empty()
 	_fit()
 	if animate:

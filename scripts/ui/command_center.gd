@@ -11,6 +11,7 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 const TABS := ["Ship Status", "Engineering", "Tactical Archive"]
 enum Tab { STATUS, ENGINEERING, ARCHIVE }
 var shade := ColorRect.new()
+var backdrop := ShaderMaterial.new()
 var margin := MarginContainer.new()
 var body := Control.new()
 var status := Status.new()
@@ -35,6 +36,12 @@ func _ready() -> void:
 	shade.color = Color("08131e")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var atmosphere := ColorRect.new()
+	atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.shader = preload("res://shaders/command_center_backdrop.gdshader")
+	atmosphere.material = backdrop
+	shade.add_child(atmosphere)
+	atmosphere.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var column := VBoxContainer.new()
@@ -47,7 +54,7 @@ func _ready() -> void:
 	return_button.text = "‹"
 	return_button.tooltip_text = "Return to expedition"
 	return_button.accessibility_name = return_button.tooltip_text
-	Holo.action(return_button)
+	_style_navigation(return_button)
 	rail.add_child(return_button)
 	return_button.pressed.connect(request_close)
 	var navigation := HBoxContainer.new()
@@ -60,16 +67,7 @@ func _ready() -> void:
 		tab.text = TABS[index]
 		Holo.action(tab)
 		tab.add_theme_font_override("font", Typography.DISPLAY_FONT)
-		for state_name in ["normal", "pressed", "hover", "hover_pressed"]:
-			var skin := StyleBoxFlat.new()
-			var selected: bool = state_name in ["pressed", "hover_pressed"]
-			skin.bg_color = Color("17323f") if selected else (Color("112936") if state_name == "hover" else Color("0d1d29"))
-			skin.border_color = Color("75e4ee") if selected else Color("2c4a59")
-			skin.border_width_bottom = 4 if selected else 1
-			skin.content_margin_left = 12
-			skin.content_margin_right = 12
-			skin.skew = Vector2(-0.15, 0)
-			tab.add_theme_stylebox_override(state_name, skin)
+		_style_navigation(tab)
 		tab.pressed.connect(select_tab.bind(index))
 		navigation.add_child(tab)
 		tabs.append(tab)
@@ -94,6 +92,35 @@ func _ready() -> void:
 	_fit()
 
 
+func _style_navigation(button: Button) -> void:
+	for state_name in ["normal", "pressed", "hover", "hover_pressed"]:
+		var ink := StyleBoxFlat.new()
+		var selected: bool = state_name in ["pressed", "hover_pressed"]
+		ink.bg_color = Color("17323f70") if selected else (Color("17323f55") if state_name == "hover" else Color.TRANSPARENT)
+		ink.border_color = Color("75e4ee") if selected else Color.TRANSPARENT
+		ink.border_width_bottom = 2 if selected else 0
+		ink.content_margin_left = 10
+		ink.content_margin_right = 10
+		ink.content_margin_top = 0
+		ink.content_margin_bottom = 0
+		button.add_theme_stylebox_override(state_name, ink)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("9cd8e0")
+	focus.set_border_width_all(1)
+	button.add_theme_stylebox_override("focus", focus)
+
+
+func _capture_backdrop() -> void:
+	backdrop.set_shader_parameter("has_snapshot", false)
+	if DisplayServer.get_name() == "headless" or Motion.duration(0.1) == 0.0: return
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.is_empty(): return
+	image.resize(96, maxi(24, roundi(96.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_BILINEAR)
+	backdrop.set_shader_parameter("snapshot", ImageTexture.create_from_image(image))
+	backdrop.set_shader_parameter("has_snapshot", true)
+
+
 func _fit() -> void:
 	if shade.size.x <= 1: return
 	var metrics = Metrics.from_control(shade)
@@ -105,9 +132,9 @@ func _fit() -> void:
 			"bottom": inset = shade.size.y - metrics.bounds.end.y
 			"right": inset = shade.size.x - metrics.bounds.end.x
 		margin.add_theme_constant_override("margin_" + side,
-			roundi(inset) + (Density.INSET_Y if side in ["top", "bottom"] else Density.INSET_X))
+			roundi(inset) + ((4 if side == "top" else Density.INSET_Y) if side in ["top", "bottom"] else Density.INSET_X))
 	for button in tabs + [return_button]:
-		button.custom_minimum_size.y = Density.action(metrics)
+		button.custom_minimum_size.y = metrics.action_height(36)
 		button.add_theme_font_size_override("font_size", Density.font(metrics, "navigation"))
 	return_button.custom_minimum_size.x = Density.action(metrics)
 	return_button.add_theme_font_size_override("font_size", Density.font(metrics, "value"))
@@ -119,6 +146,7 @@ func _fit() -> void:
 
 func open(expedition: Resource, target: int, owner: Control) -> void:
 	if shade.visible: return
+	_capture_backdrop()
 	previous_focus = owner
 	var new_expedition := state != expedition
 	if new_expedition:
@@ -135,6 +163,7 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 		page.shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		page.return_button.hide()
 		page.inspector.layer = layer + 10
+	grid.shade.color.a = 0.0 if grid.embedded else 1.0
 	grid._fit()
 	archive._fit_surface()
 	grid.state = state
@@ -152,6 +181,7 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 
 func select_tab(index: int) -> void:
 	if not shade.visible or Motion.window_closing(shade): return
+	if index != Tab.ARCHIVE: archive.close_workspace()
 	var pages := [status, grid.shade, archive.shade]
 	for i in pages.size():
 		pages[i].visible = i == index
@@ -223,6 +253,7 @@ func dismiss() -> void:
 	Motion.reset_window(shade)
 	shade.hide()
 	status.hide()
+	backdrop.set_shader_parameter("snapshot", null)
 	for page in [grid, archive]:
 		page.inspector.dismiss()
 		page.shade.hide()
@@ -230,6 +261,7 @@ func dismiss() -> void:
 		page.shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		page.embedded = false
 		page.return_button.show()
+	grid.shade.color.a = 0.0 if grid.embedded else 1.0
 	grid._fit()
 	archive._fit_surface()
 	focus_memory.clear()
@@ -238,7 +270,7 @@ func dismiss() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not shade.visible or grid.inspector.shade.visible or archive.inspector.shade.visible: return
+	if not shade.visible or grid.inspector.shade.visible or archive.inspector.shade.visible or archive.workspace.active: return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		request_close()

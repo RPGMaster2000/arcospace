@@ -29,7 +29,7 @@ const OPENING := {
 	"skill_buy":["Purchase a node","Read the node effect, then spend one Skill Point on the highlighted action. Each purchased node also earns one card upgrade.",""],
 	"skill_done":["One upgrade available","The purchase earned a card upgrade. Select Tactical Archive to use it.",""],
 	"archive":["Improve your cards","Open the Tactical Archive in Command Center. Card upgrades improve a card’s effects while keeping its identity.",""],
-	"upgrade":["First card upgrade","Select Laser Burst in the Archive. Inspect its upgrade if you like, then spend one card upgrade on it.",""],
+	"upgrade":["First card upgrade","Open Laser Burst in the Archive to compare its stages, then apply your first upgrade.",""],
 	"upgrade_done":["Upgrade complete","Your upgraded card keeps its improved effect for this expedition. Return to the map when ready.",""],
 	"ready":["You’re ready, Captain","Explore Points of Interest, intercept hostile ships and develop the Endeavour. New guidance will appear as you discover unfamiliar systems.","free"],
 }

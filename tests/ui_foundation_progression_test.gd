@@ -118,6 +118,12 @@ func archive(host: Control, state: Resource) -> void:
 	viewer.upgrade_button.pressed.emit()
 	await settle()
 	check(viewer.current_card.upgrade_level == 2, "Consecutive upgrade without reopening the Archive")
+	if viewer.embedded:
+		var before_close: Dictionary = viewer.gallery.scroll_anchor()
+		viewer.close_workspace()
+		await settle()
+		check(viewer.gallery.scroll_anchor() == before_close and viewer.equipped_only
+			and viewer.gallery.selected_identity == selected.identity_key(), "Closing focus preserves scope, exact scroll and selection")
 	viewer.gallery.set_category("All")
 	var incoming: Resource = state.owned_cards().filter(func(card): return not state.card_equipped(card.identity_key())).front()
 	viewer._select(incoming)

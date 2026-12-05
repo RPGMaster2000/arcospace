@@ -35,6 +35,8 @@ var _outlines: Array[Panel] = []
 var _panel_extent := Vector2.ZERO
 var _exit_duration := Holo.FOCUS_EXIT
 var _descriptor_height := 340.0
+var _custom_surface: Control
+var _visual_origin := Rect2()
 
 
 func _ready() -> void:
@@ -95,6 +97,15 @@ func bounds_for(id: StringName) -> Rect2:
 
 ## Options include targets, allowed, policy, opacity, title, rows, actions and duration.
 ## An optional noninteractive visual begins at the first anchor and floats into layout.
+func set_custom_surface(surface: Control) -> void:
+	if is_instance_valid(_custom_surface): _custom_surface.hide()
+	_custom_surface = surface
+	_heading.get_parent().visible = surface == null
+	if surface == null: return
+	if surface.get_parent() != _panel: surface.reparent(_panel)
+	surface.show()
+
+
 func present(options: Dictionary, visual: Control = null, native_size := Vector2.ZERO) -> bool:
 	var requested: Array = options.get("targets", [])
 	for id in requested:
@@ -122,7 +133,10 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 	_foreground_size = native_size
 	if _foreground != null:
 		_root.add_child(_foreground)
-		var source := bounds_for(targets[0]) if not targets.is_empty() else Rect2()
+		_visual_origin = options.get("origin", Rect2())
+		var source := bounds_for(targets[0]) if not targets.is_empty() else _visual_origin
+		if not source.has_area():
+			source = Rect2(_root.size * 0.5 - native_size * 0.25, native_size * 0.5)
 		_foreground.position = source.position
 		_foreground.scale = Vector2.ONE * (source.size.x / native_size.x if native_size.x > 0 else 1.0)
 	_clear_outlines()
@@ -300,8 +314,8 @@ func dismiss(animate := true, restore_focus := true) -> void:
 		var tween := Motion.start(_root, &"focus").set_parallel()
 		tween.tween_method(_set_opacity, float(_dimmer.get_shader_parameter("opacity")), 0.0, seconds)
 		tween.tween_property(_panel, "modulate:a", 0.0, seconds)
-		if is_instance_valid(_foreground) and not targets.is_empty():
-			var source := bounds_for(targets[0])
+		if is_instance_valid(_foreground):
+			var source := bounds_for(targets[0]) if not targets.is_empty() else _visual_origin
 			if source.has_area():
 				Motion.stop(_foreground, &"position")
 				tween.tween_property(_foreground, "position", source.position, seconds)
@@ -370,7 +384,11 @@ func _input(event: InputEvent) -> void:
 		var control := resolve(id)
 		if control != null and control.focus_mode != Control.FOCUS_NONE: controls.append(control)
 	for button in _actions.get_children():
-		if not button.disabled: controls.append(button)
+		if button.is_visible_in_tree() and not button.disabled: controls.append(button)
+	if is_instance_valid(_custom_surface):
+		for child in _custom_surface.find_children("*", "Control", true, false):
+			if child.is_visible_in_tree() and child.focus_mode == Control.FOCUS_ALL and not (child is BaseButton and child.disabled):
+				controls.append(child)
 	var index := controls.find(owner)
 	if _closing or back or next or index < 0:
 		get_viewport().set_input_as_handled()

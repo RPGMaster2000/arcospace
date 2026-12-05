@@ -14,12 +14,7 @@ const TutorialProgress = preload("res://scripts/tutorial/tutorial_progress.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
-const SkillGraph = preload("res://scripts/expedition/skill_graph.gd")
 const SkillProgress = preload("res://scripts/expedition/skill_progression.gd")
-const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
-const SkillIcons = preload("res://scripts/ui/skill_icons.gd")
-const STAT_ORDER := ["hull_capacity", "shields", "materials", "synthesizer", "energy", "reactor", "crew", "quarters"]
-const STAT_TITLES := ["Hull", "Shields", "Materials", "Synthesizer", "Energy", "Reactor", "Crew", "Quarters"]
 @export_group("Gameplay transition")
 @export_range(0.05, 3) var white_fade_duration: float = 0.35
 @export_range(0.05, 3) var map_reveal_duration: float = 1.0
@@ -32,6 +27,8 @@ var initial_settings: Dictionary = {}
 var selected_ship: int = 0
 var overwrite_confirmation: ConfirmationDialog
 var save_notice: AcceptDialog
+const Telemetry = preload("res://scripts/ui/ship_telemetry.gd")
+const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
 var ship_stats: Dictionary = {}
 var deck_viewer: CanvasLayer
 var info_overlay: CanvasLayer
@@ -135,11 +132,14 @@ func _layout() -> void:
 	summary.size_flags_stretch_ratio = 1.22
 	stats.size_flags_stretch_ratio = 2.08
 	identity.get_node("Name").add_theme_font_size_override("font_size", (19 if size.x < 800 else 23) if compact else 34)
-	for label in [identity.get_node("Role"), identity.get_node("Discipline"), summary]:
+	for label in [identity.get_node("Role"), summary]:
 		label.add_theme_font_size_override("font_size", (12 if size.x < 800 else 15) if compact else 21)
-	for stat in ship_stats.values():
-		stat.label.add_theme_font_size_override("font_size", 12 if compact else 17)
-		stat.bar.custom_minimum_size.y = 5 if compact else 8
+	var metrics = Responsive.from_control(self)
+	for key in ship_stats:
+		for label: Label in ship_stats[key]:
+			var value: bool = label == ship_stats[key][1] if Telemetry.RESOURCES.has(key) else true
+			var points: int = metrics.font_pixels(23, 14.0) if value else metrics.font_pixels(17, 12.0)
+			label.add_theme_font_size_override("font_size", points)
 	for button in [deck_button, begin_button, start_button]: button.add_theme_font_size_override("font_size", (14 if size.x < 800 else 16) if compact else 21)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	settings_button.offset_left = -62
@@ -169,13 +169,12 @@ func _select(index: int) -> void:
 	var column: HBoxContainer = $Selection/Information/Margin/Scroll/Column
 	column.get_node("Identity/Name").text = data.ship_name.to_upper()
 	column.get_node("Identity/Role").text = data.subtitle + " · " + data.role
-	var discipline: Dictionary = SkillGraph.Catalog.REGIONS[data.resource_path.get_file().get_basename()]
-	column.get_node("Identity/Discipline").text = "Starts in " + discipline.name
-	column.get_node("Identity/Discipline").modulate = Color(discipline.color)
-	for stat in STAT_ORDER:
-		var row: Dictionary = ship_stats[stat]
-		row.bar.value = data.get(stat)
-		row.label.text = "%s %d" % [row.title, row.bar.value]
+	ship_stats.defense[0].text = "Hull %d   ·   Shields %d" % [data.hull_capacity, data.shields]
+	ship_stats.emp[0].text = "EMP %dt   ·   %d%% resist" % [data.ftl_turns, roundi(data.ftl_resistance * 100)]
+	for family in Telemetry.RESOURCES:
+		var producer: String = Telemetry.RESOURCES[family]
+		ship_stats[family][1].text = str(data.get(family))
+		ship_stats[family][2].text = "%s +%d/t" % [producer.capitalize(), data.get(producer)]
 	deck_button.tooltip_text = data.ship_name + " · Starting deck"
 	previous_ship.disabled = selected_ship == 0
 	next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
@@ -195,8 +194,7 @@ func _selection_availability() -> void:
 	name_label.text = ship.ship_name.to_upper() + ("" if allowed else " · LOCKED")
 	var requirement := "Complete System 1 aboard the Endeavour or enable Skip Tutorials."
 	var description: Label = $Selection/Information/Margin/Scroll/Column/Description
-	description.text = ("%s\nEMP Pulse: %d turns · %+.0f%% resistance.\nUnlock other disciplines as you explore." % [
-		ship.summary, ship.ftl_turns, ship.ftl_resistance * 100]) if allowed else ship.summary + "\n" + requirement
+	description.text = ship.summary if allowed else ship.summary + "\n" + requirement
 	start_button.disabled = saved_run.is_empty() and not allowed
 	begin_button.disabled = not allowed
 	start_button.tooltip_text = requirement if start_button.disabled else ""
@@ -204,37 +202,17 @@ func _selection_availability() -> void:
 
 
 func _build_ship_stats() -> void:
-	var stats: GridContainer = $Selection/Information/Margin/Scroll/Column/Stats
-	for index in STAT_ORDER.size():
-		var key: String = STAT_ORDER[index]
-		var cell := VBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 2)
-		stats.add_child(cell)
-		var title: String = STAT_TITLES[index]
-		var line := HBoxContainer.new()
-		cell.add_child(line)
-		var symbol := TextureRect.new()
-		symbol.texture = SkillIcons.texture(key)
-		symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		symbol.custom_minimum_size = Vector2(15, 13)
-		symbol.modulate = Holo.family("hull" if key == "hull_capacity" else key)
-		symbol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.add_child(symbol)
-		var label := Label.new()
-		label.add_theme_font_override("font", Presentation.UI_FONT)
-		line.add_child(label)
-		var bar := ProgressBar.new()
-		bar.accessibility_name = title
-		bar.show_percentage = false
-		var maximum := 1
-		for ship in Ships.PLAYERS:
-			maximum = maxi(maximum, int(ship.get(key)))
-		bar.max_value = maximum
-		cell.add_child(bar)
-		Meter.attach(bar, Holo.family("hull" if key == "hull_capacity" else key))
-		ship_stats[key] = {"title": title, "label": label, "bar": bar}
+	var stats: VBoxContainer = $Selection/Information/Margin/Scroll/Column/Stats
+	var systems := HFlowContainer.new()
+	systems.add_theme_constant_override("h_separation", 15)
+	stats.add_child(systems)
+	for entry in [["defense", "shields", Holo.family("hull")], ["emp", "energy", Telemetry.EMP]]:
+		var system := HBoxContainer.new()
+		systems.add_child(system)
+		Telemetry.icon(system, entry[1], entry[2])
+		ship_stats[entry[0]] = [Telemetry.caption(system, "", 22, entry[2], true)]
+	for family in Telemetry.RESOURCES:
+		ship_stats[family] = Telemetry.resource_row(stats, family, Telemetry.RESOURCES[family])
 
 
 func _navigate(direction: int) -> void:

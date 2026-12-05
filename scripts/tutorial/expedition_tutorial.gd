@@ -451,10 +451,8 @@ func _update_progression(current: String) -> void:
 				_set_step("upgrade_done")
 			elif not archive.shade.visible:
 				_set_step("archive")
-			elif archive.current_card != null and archive.current_card.identity_key() == FIRST_CARD:
-				var inspection: Control = archive.preview if archive.embedded else archive.inspect_button
-				_opening(current, {"archive.purchase":archive.upgrade_button, "archive.inspect":inspection},
-					["archive.purchase", "archive.inspect"])
+			elif archive.workspace.active and archive.current_card != null and archive.current_card.identity_key() == FIRST_CARD:
+				_opening(current, {"archive.purchase":archive.upgrade_button}, ["archive.purchase"])
 			else:
 				for portrait in archive.gallery.grid.get_children():
 					if portrait.card_data.identity_key() != FIRST_CARD: continue
@@ -469,6 +467,8 @@ func _update_progression(current: String) -> void:
 					break
 		"upgrade_done":
 			if not archive.shade.visible: _set_step("ready")
+			elif archive.workspace.active:
+				_opening(current, {"archive.done":archive.done_button}, ["archive.done"])
 			else: _opening(current, {"archive.return":center.return_button}, ["archive.return"])
 		"ready":
 			_opening(current, {"map.progression":host.screen.skill_button})
