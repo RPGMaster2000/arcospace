@@ -74,14 +74,22 @@ func run() -> void:
 		check(left.get_global_rect().end.x <= right.get_global_rect().position.x, "Identity and description do not overlap")
 		check(right.get_global_rect().end.x <= stats.get_global_rect().position.x, "Description and statistics do not overlap")
 		var profile: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[menu.selected_ship]
-		for key in menu.STAT_ORDER:
-			check(menu.ship_stats[key].bar.value == profile.get(key), "Stat reflects the selected ship")
-		check(stats.get_global_rect().end.y <= info.get_global_rect().end.y + 1.0, "All stat bars fit vertically")
+		check(menu.ship_stats.defense[0].text == "Hull %d   ·   Shields %d" % [profile.hull_capacity, profile.shields],
+			"Defense shows the selected ship’s actual Hull and Shields")
+		check(menu.ship_stats.emp[0].text == "EMP %dt   ·   %d%% resist" % [profile.ftl_turns, roundi(profile.ftl_resistance * 100)],
+			"EMP shows its actual charge time and resistance")
+		for family in menu.Telemetry.RESOURCES:
+			var producer: String = menu.Telemetry.RESOURCES[family]
+			check(menu.ship_stats[family][1].text == str(profile.get(family))
+				and menu.ship_stats[family][2].text == "%s +%d/t" % [producer.capitalize(), profile.get(producer)],
+				"Reserve and producer income reflect the selected ship")
+		check(stats.get_global_rect().end.y <= info.get_global_rect().end.y + 1.0, "All ship telemetry fits vertically")
 	menu._select(1)
 	await process_frame
 	check(menu.get_node("Selection/Information/Margin/Scroll").scroll_vertical == 0, "Changing ships preserves top alignment")
 	var ship: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[1]
-	check(menu.ship_stats.hull_capacity.bar.value == ship.hull_capacity, "Changing ships updates the stat bars")
+	check(menu.ship_stats.defense[0].text == "Hull %d   ·   Shields %d" % [ship.hull_capacity, ship.shields],
+		"Changing ships updates the defense figures")
 	menu.deck_button.pressed.emit()
 	await process_frame
 	check(menu.deck_viewer.shade.visible and ship.signature_card in menu.deck_viewer.gallery.cards, "Starting Deck retains the ship signature")

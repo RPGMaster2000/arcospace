@@ -238,6 +238,9 @@ func progression() -> bool:
 	check(host.state.skills.upgrades == 0 and host.state.upgraded_cards[GUIDE.FIRST_CARD].upgrade_level == 1,
 		"The normal Archive purchase commits just one upgrade")
 	print("First card upgrade %.1fs" % ((Time.get_ticks_msec() - started_at) / 1000.0))
+	if not await wait_for(func(): return guide.focus.allowed.has("archive.done"), "The guide points to Done in focused inspection"): return false
+	await click(guide.focus.resolve(&"archive.done"))
+	if not await wait_for(func(): return guide.focus.allowed.has("archive.return"), "The guide points back to the expedition"): return false
 	await click(guide.focus.resolve(&"archive.return"))
 	if not await hint("opening.ready"): return false
 	await capture("independent-exploration")

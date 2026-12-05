@@ -31,7 +31,7 @@ func shot(id: String) -> void:
 	if photos:
 		if id == "02-endeavour" or id.ends_with("-status"):
 			var center = host.command_center
-			print("Layout ",id," ",center.body.size," / ",center.status.size," bay ",center.status.bay.size," selector ",center.status.selector.get_global_rect())
+			print("Layout ",id," ",center.body.size," / ",center.status.size," bay ",center.status.bay.size," selector ",center.status.internal_tabs.get_global_rect())
 		await RenderingServer.frame_post_draw
 		var capture := root.get_texture().get_image()
 		check(capture.save_webp(DIR + id + ".webp", false, 0.86) == OK, "Save " + id)
@@ -77,6 +77,11 @@ func run() -> void:
 	check(status.bay.model.scene_file_path == state.ship().model_scene.resource_path, "Current model")
 	check(status.data.setup.player_state.hull == state.hull and status.data.setup.player_state.hull_capacity == state.hull_capacity(), "Persistent hull and capacity")
 	await shot("02-endeavour")
+	status.inspect("resources")
+	await shot("status-resources")
+	status.inspect("effects")
+	await shot("status-effects")
+	status.inspect("overview")
 	var drag := InputEventScreenDrag.new()
 	drag.relative = Vector2(49, 0)
 	status.bay._gui_input(drag)
@@ -133,6 +138,10 @@ func run() -> void:
 	check(grid.selected_id == target and grid.canvas.pan == pan and grid.canvas.zoom == zoom, "Graph viewport retained")
 	center.tabs[2].pressed.emit()
 	await shot("09-collection")
+	check(archive.gallery.cards.size() == state.player_pool().size(), "Equipped scope starts with the active deck")
+	archive._toggle_filters()
+	await shot("floating-filters")
+	archive.close_workspace()
 	if movie:
 		for index in 3:
 			archive.gallery.grid.get_child(index).pressed.emit()
@@ -140,7 +149,7 @@ func run() -> void:
 	var card = state.owned_cards().filter(func(c): return c.identity_key().ends_with("12_laser_burst.tres")).front()
 	archive.keyword.text = "laser"
 	archive.family_filter.select(2)
-	archive.collection_filter.select(3)
+	archive.equipped_only = true
 	archive._show_collection()
 	check(not archive.gallery.cards.is_empty() and archive.gallery.cards.all(func(c): return c.family == "energy" and state.card_equipped(c.identity_key()) and "laser" in c.card_name.to_lower()), "Combined scope, name and family")
 	archive.inspect_owned(card.identity_key())
@@ -156,7 +165,34 @@ func run() -> void:
 		"Restoring scroll after a purchase materializes the upgraded card")
 	for id in State.SkillGraph.Catalog.MERCHANT:
 		state._deck.grant(State.SkillGraph.cards()[id], state.ship(), state.rules)
-	archive._show_collection()
+	archive.close_workspace()
+	archive.keyword.clear()
+	archive.family_filter.select(0)
+	archive._change_scope(false)
+	check(archive.gallery.cards.size() == state.owned_cards().size(), "All Owned includes only committed owned identities")
+	archive.gallery.sort_mode = 4
+	archive.gallery.sorting.select(4)
+	archive.gallery.rebuild()
+	check(archive.gallery.visible_cards.front().identity_key() == state.acquired_cards.back().identity_key(),
+		"Latest Acquired uses the persistent order, newest first")
+	await shot("all-owned")
+	var persisted: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), host.rules)
+	check(persisted != null and persisted.acquired_cards == state.acquired_cards,
+		"Acquisition chronology is preserved by the existing save format")
+	var next_upgrade: String = ""
+	for node in graph.values():
+		if node.region == "endeavour" and state.skills.accessible(node, graph) and state.purchase_skill(node.id):
+			next_upgrade = node.id
+			break
+	check(not next_upgrade.is_empty(), "A second legal Engineering purchase grants an upgrade")
+	archive.inspect_owned(card.identity_key())
+	archive.upgrade_button.pressed.emit()
+	check(archive.current_card.upgrade_level == 2 and archive.effect_text.text.contains("››  +2   ·   CURRENT"),
+		"The authored final stage is current after a second upgrade")
+	await shot("archive-stage-two")
+	check(archive.gallery.visible_cards.any(func(item): return item.identity_key() == card.identity_key()),
+		"The upgraded identity stays in the owned collection")
+	archive.close_workspace()
 	for item in state.owned_cards():
 		if item.effects.has("conditional"):
 			archive._select(item)
@@ -198,6 +234,7 @@ func run() -> void:
 	check(state.arsenal.shields == 7 and status.data.setup.player_state.shields == state.starting_value(state.ship(),"shields") + 7, "Preparation preview is read-only")
 	check(status.data.stat("shields").adjustments.any(func(source): return source.temporary and source.amount == 7),
 		"Shield Preparation is attributed to the next battle")
+	status.inspect("effects")
 	await shot("15-preparations")
 	status.inspect("boons")
 	check(status.readout.text.contains("Energy") and status.readout.text.contains("45"), "Real boon link and authored cost")
@@ -239,18 +276,26 @@ func run() -> void:
 			root.size = size
 			for i in 3:
 				center.select_tab(i)
-				if i == 0: status.inspect("hull")
+				if i == 0: status.inspect("resources")
 				if i == 1 and grid.region.is_empty(): grid._select("endeavour")
-				if i == 2: archive.inspect_owned(card.identity_key())
+				if i == 2: archive.close_workspace()
 				var caption := "%dx%d-%s" % [size.x,size.y,["status","engineering","archive"][i]]
 				await shot(caption)
 				var result := dimensions(center, caption)
-				check(center.body.get_global_rect().encloses(center.status.selector.get_global_rect()) if i == 0 else center.return_button.is_visible_in_tree(), "Reachable controls at %s" % size)
+				check(center.body.get_global_rect().encloses(center.status.internal_tabs.get_global_rect()) if i == 0 else center.return_button.is_visible_in_tree(), "Reachable controls at %s" % size)
 				if size.x == 686:
 					check(result.content_height >= 384.0 * 0.80 and result.back_height >= 39.9, "Compact content reclaims height and keeps the 40 px input target")
 					if i == 0: check(center.body.get_global_rect().encloses(status.reserve_table.get_global_rect()), "Three resource rows without scrolling")
 					if i == 2: check(result.complete_cards >= archive.gallery.grid.columns, "First complete card row fits on compact output")
 		await states_and_sources(center, state)
+		if photos:
+			Prefs.set_ui_motion(1)
+			center.select_tab(2)
+			archive._toggle_filters()
+			await shot("686x384-filters")
+			archive.close_workspace()
+			archive.inspect_owned(card.identity_key())
+			await shot("686x384-inspection")
 		center.dismiss()
 	finish()
 

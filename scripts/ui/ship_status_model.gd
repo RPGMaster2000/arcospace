@@ -57,9 +57,6 @@ func detail(key: String) -> String:
 		lines.append("%d disciplines unlocked" % state.skills.disciplines.size())
 		if state.skills.unspent > 0: lines.append("%d SP available" % state.skills.unspent)
 		if state.skills.pending_disciplines > 0: lines.append("Discipline unlock available")
-		for id in state.skills.purchased:
-			var node: Dictionary = Graph.nodes()[id]
-			if node.effect == "passive": lines.append("\n%s\n%s" % [node.name, node.description])
 	elif key == "boons":
 		for id in state.boons.owned:
 			var boon: Dictionary = state.MajorBoons.DEFINITIONS[id]

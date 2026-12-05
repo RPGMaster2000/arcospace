@@ -115,18 +115,11 @@ size_flags_vertical = 0
 autowrap_mode = 2
 mouse_filter = 2
 
-[node name="Stats" type="GridContainer" parent="Selection/Information/Margin/Scroll/Column"]
+[node name="Stats" type="VBoxContainer" parent="Selection/Information/Margin/Scroll/Column"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
-columns = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 4
-mouse_filter = 2
-
-[node name="Discipline" type="Label" parent="Selection/Information/Margin/Scroll/Column/Identity"]
-layout_mode = 2
-autowrap_mode = 2
+theme_override_constants/separation = 4
 mouse_filter = 2
 
 [node name="Actions" type="HBoxContainer" parent="Selection"]

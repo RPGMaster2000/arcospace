@@ -16,6 +16,7 @@ var archive_compact := false
 var offer_layout := false
 var compact_offers := false
 var ownership: Dictionary = {}
+var acquisition_order := {}
 var prices: Dictionary = {}
 var balance := 0
 var empty: Label
@@ -205,6 +206,11 @@ func rebuild() -> void:
 			visible_cards.append(card)
 	if not offer_layout: visible_cards.sort_custom(
 		func(a, b):
+			if sort_mode == 4:
+				var a_index: int = acquisition_order.get(a.identity_key(), -1)
+				var b_index: int = acquisition_order.get(b.identity_key(), -1)
+				if a_index != b_index: return a_index > b_index
+				return a.card_name < b.card_name
 			var first = [a.card_name, a.cost, a.tier, a.family][sort_mode]
 			var second = [b.card_name, b.cost, b.tier, b.family][sort_mode]
 			return a.card_name < b.card_name if first == second else first < second
@@ -212,8 +218,14 @@ func rebuild() -> void:
 	for card in visible_cards:
 		var portrait = Portrait.new()
 		portrait.deferred_face = archive_layout
+		portrait.archive_markers = archive_layout
 		portrait.card_data = card
 		portrait.inspection_enabled = inspection_enabled
+		if archive_layout:
+			portrait.inspect_in_gallery = func():
+				if not scroll.allows_activation(): return true
+				card_selected.emit(card)
+				return true
 		portrait.collection_status = ownership.get(card.identity_key(), "")
 		if prices.has(card.identity_key()):
 			portrait.price = prices[card.identity_key()]
@@ -248,7 +260,7 @@ func _fit() -> void:
 	var width := maxf(1.0, scroll.size.x - maxf(16.0, gutter))
 	var gap := float(grid.get_theme_constant("h_separation"))
 	var columns := maxi(1, floori((width + gap) / (190.0 + gap)))
-	if archive_layout and archive_compact: columns = mini(3, columns)
+
 	if offer_layout:
 		columns = mini(maxi(1, visible_cards.size()), maxi(1, floori((width + gap) / 157.0)))
 	grid.columns = columns

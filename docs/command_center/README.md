@@ -26,3 +26,5 @@ The Command Center disables its only ship preview when another tab is active. Th
 The desktop fixtures exercise real mouse events in the guided expedition, keyboard graph and purchase navigation in the UI Foundation regression, and a simulated touchscreen drag in Ship Status. Physical Android performance, density, cutouts, reachability, thermal behavior and human usability remain open. Dedicated gamepad hardware testing remains open.
 
 The local regression runner covers the existing gameplay suite and the targeted Command Center fixture. The recurring GitHub workflow includes the new fixture in the GL Compatibility and Mobile Vulkan suites.
+
+[Ship presentation and Tactical Archive refinement](./ship_archive_refinement.md)

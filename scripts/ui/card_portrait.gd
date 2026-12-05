@@ -8,12 +8,14 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const CARD = preload("res://scenes/card.tscn")
 var card_data: Resource
 var deferred_face := false
+var archive_markers := false
 var comparison_base: Resource
 var card_scale: float = 1.0
 var rendering: Button
 var badge: Label
 var hold_input: Node
 var inspection_enabled: bool = true
+var inspect_in_gallery: Callable
 var selected := false
 var price := -1
 var unavailable_offer := false
@@ -53,11 +55,31 @@ func materialize() -> void:
 		card_data.upgrade_level, 0, 2
 	)]
 	rendering.add_child(badge)
+	if archive_markers:
+		var level: int = card_data.upgrade_level
+		var stage := StyleBoxFlat.new()
+		stage.bg_color = [Color("101c28"), Color("173441"), Color("244656")][level]
+		stage.border_color = Color("99dfec")
+		stage.border_width_top = level
+		stage.content_margin_left = 5
+		stage.content_margin_right = 5
+		badge.add_theme_stylebox_override("normal", stage)
+		badge.text = ["BASE", "›  +1", "››  +2"][level]
+		badge.add_theme_font_size_override("font_size", 18)
+		if collection_status in ["Equipped", "Unequipped"]:
+			var marker := Label.new()
+			marker.text = "◆" if collection_status == "Equipped" else "◇"
+			marker.add_theme_color_override("font_color", Color("9ce9d6"))
+			marker.add_theme_font_size_override("font_size", 16)
+			marker.position = Vector2(16, 261)
+			marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rendering.add_child(marker)
 	if inspection_enabled:
 		hold_input = preload("res://scripts/ui/card_hold.gd").new()
 		add_child(hold_input)
 		hold_input.bind_card(self, rendering, rendering.presentation_settings)
-	if price >= 0 or unavailable_offer or not collection_status.is_empty():
+		if inspect_in_gallery.is_valid(): hold_input.tactical_hold = inspect_in_gallery
+	if price >= 0 or unavailable_offer or (not collection_status.is_empty() and not archive_markers):
 		price_label = Label.new()
 		price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -82,6 +104,9 @@ func materialize() -> void:
 		+ "\n"
 		+ card_data.description
 	)
+	if archive_markers and not collection_status.is_empty():
+		tooltip_text += "\n" + collection_status
+	accessibility_name = card_data.card_name + (" · " + collection_status if not collection_status.is_empty() else "")
 	focus_entered.connect(_emphasis)
 	focus_exited.connect(_emphasis)
 	mouse_entered.connect(_emphasis)
@@ -100,7 +125,7 @@ func set_card_scale(value: float) -> void:
 		price_label.position = Vector2(0.0, custom_minimum_size.y + 4)
 		price_label.size = Vector2(custom_minimum_size.x, 22)
 		custom_minimum_size.y += 26
-	elif deferred_face and not collection_status.is_empty():
+	elif deferred_face and not archive_markers and not collection_status.is_empty():
 		custom_minimum_size.y += 26
 	if rendering:
 		rendering.size = Vector2(198, 294)
