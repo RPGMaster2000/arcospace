@@ -45,6 +45,7 @@ func _ready() -> void:
 	stage.size_flags_stretch_ratio = 1.15
 	add_child(stage)
 	ship_name = label(stage, "", 26)
+	ship_name.add_theme_font_override("font", Style.DISPLAY_FONT)
 	classification = label(stage, "", 16, Holo.DEFAULT.edge)
 	at_a_glance = label(stage, "", 18, INK)
 	at_a_glance.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -77,7 +78,9 @@ func _ready() -> void:
 		producers[key] = button
 		var reserve := label(reserve_table, "", 26, Holo.family(family))
 		var income := label(reserve_table, "", 26, Holo.family(family))
-		for item in [reserve, income]: item.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		for item in [reserve, income]:
+			item.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			item.add_theme_font_override("font", Style.DISPLAY_FONT)
 		values[key] = [reserve, income]
 	column.add_child(selector)
 	for key in GROUPS: selector.add_item(GROUPS[key])

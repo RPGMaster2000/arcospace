@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Expedition navigation owns one workspace. Content controllers can still present standalone.
 signal closed
 const Status = preload("res://scripts/ui/ship_status_view.gd")
+const Typography = preload("res://scripts/ui/encounter_presentation.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Density = preload("res://scripts/ui/command_center_density.gd")
@@ -58,6 +59,7 @@ func _ready() -> void:
 		tab.toggle_mode = true
 		tab.text = TABS[index]
 		Holo.action(tab)
+		tab.add_theme_font_override("font", Typography.DISPLAY_FONT)
 		for state_name in ["normal", "pressed", "hover", "hover_pressed"]:
 			var skin := StyleBoxFlat.new()
 			var selected: bool = state_name in ["pressed", "hover_pressed"]

@@ -1,0 +1,8 @@
+[gd_resource type="FontVariation" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/ui/Rajdhani-SemiBold.ttf" id="Display"]
+[ext_resource type="FontVariation" path="res://assets/fonts/emoji_ui.tres" id="Fallback"]
+
+[resource]
+base_font = ExtResource("Display")
+fallbacks = Array[Font]([ExtResource("Fallback")])

@@ -140,8 +140,8 @@ func _draw() -> void:
 		var end := Vector2(0.04,elbow.y) if index == 0 else Vector2(0.97,elbow.y)
 		draw_polyline(PackedVector2Array([near*size,elbow*size,end*size]),Color("54889d"),1.4,true)
 		var caption := hull_caption if index == 0 else shield_caption
-		var width := Style.UI_FONT.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, caption_font).x
+		var width := Style.DISPLAY_FONT.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, caption_font).x
 		var at := Vector2(end.x * size.x - (width if index == 1 else 0.0),
 			maxf(float(caption_font), elbow.y * size.y - 7))
-		draw_string(Style.UI_FONT, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, caption_font, Color("c4e6ed"))
+		draw_string(Style.DISPLAY_FONT, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, caption_font, Color("c4e6ed"))
 	if has_focus(): draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE*2), Color("87ccdf"),false,2)
