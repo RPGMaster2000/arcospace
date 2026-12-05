@@ -8,11 +8,14 @@ signal closed
 var embedded := false
 const Portrait = preload("res://scripts/ui/card_portrait.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
+const Density = preload("res://scripts/ui/command_center_density.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 var split := HBoxContainer.new()
 var browse := VBoxContainer.new()
 var dossier := VBoxContainer.new()
 var detail_scroll := ScrollContainer.new()
+var standalone_frame: StyleBox
+var embedded_frame := StyleBoxEmpty.new()
 var preview_row := HBoxContainer.new()
 var preview: Button
 var effect_text := RichTextLabel.new()
@@ -64,9 +67,11 @@ func _ready() -> void:
 	margin = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(margin)
-	shade.resized.connect(func(): Safe.fit(margin, 20))
-	Safe.fit(margin, 20)
 	frame = Safe.framed_content(margin, 18, 16)
+	standalone_frame = frame.get_theme_stylebox("panel")
+	embedded_frame.set_content_margin_all(4)
+	shade.resized.connect(_fit_surface)
+	_fit_surface()
 	var column = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 14)
 	frame.add_child(column)
@@ -134,8 +139,9 @@ func _ready() -> void:
 	keyword.clear_button_enabled = true
 	filters.add_child(keyword)
 	keyword.text_changed.connect(func(_value): _show_collection())
-	filter_button = _management_button("Filters", filters, func(): advanced.visible = not advanced.visible)
+	filter_button = _management_button("Filters", filters, func(): advanced.visible = filter_button.button_pressed)
 	filter_button.toggle_mode = true
+	filter_button.accessibility_name = "Advanced card filters"
 	browse.add_child(advanced)
 	for options in [[family_filter, ["All families", "Materials", "Energy", "Crew"]],
 			[tier_filter, ["All tiers", "Tier I", "Tier II", "Tier III"]],
@@ -168,6 +174,9 @@ func _ready() -> void:
 		_refresh_management())
 	summary_button = _management_button("Deck composition", browse, func(): composition.visible = not composition.visible)
 	summary_button.toggle_mode = true
+	summary_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	summary_button.tooltip_text = "Show deck composition"
+	summary_button.accessibility_name = summary_button.tooltip_text
 	split.hide()
 	inspector = Inspector.new()
 	add_child(inspector)
@@ -175,6 +184,7 @@ func _ready() -> void:
 	inspector.closed.connect(func(): gallery.set_interaction_enabled(true))
 	gallery.card_selected.connect(_select)
 	get_window().size_changed.connect(_fit_archive)
+	detail_scroll.resized.connect(_scale_preview)
 	shade.hide()
 
 
@@ -187,8 +197,11 @@ func show_ship(ship: Resource) -> void:
 
 func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: bool = false) -> void:
 	expedition = null
+	_fit_surface()
 	gallery.archive_layout = false
 	gallery.archive_compact = false
+	gallery.sorting.custom_minimum_size = Vector2(140, 48)
+	gallery.sorting.remove_theme_font_size_override("font_size")
 	split.hide()
 	var column := frame.get_child(0)
 	if gallery.get_parent() != column: gallery.reparent(column)
@@ -231,6 +244,7 @@ func show_expedition(state: Resource, over_offer := false) -> void:
 	for select in [family_filter, tier_filter, category_filter]: select.select(0)
 	gallery.category = "All"
 	split.show()
+	_fit_surface()
 	_fit_archive()
 	management.show()
 	HoloMotion.open_window(shade)
@@ -238,22 +252,47 @@ func show_expedition(state: Resource, over_offer := false) -> void:
 	if not embedded: return_button.grab_focus()
 
 
+func _fit_surface() -> void:
+	if embedded: Safe.apply(margin, 0, Vector4.ZERO)
+	else: Safe.fit(margin, 20)
+	frame.add_theme_stylebox_override("panel", embedded_frame if embedded else standalone_frame)
+	var header := frame.get_child(0).get_child(0) if frame.get_child_count() > 0 else null
+	if header != null: header.visible = not embedded
+	if is_instance_valid(gallery): gallery.set_archive_spacing(embedded)
+
+
 func _fit_archive() -> void:
-	if not embedded or not split.visible: return
+	if not split.visible: return
 	var metrics = Metrics.measure(get_viewport().get_visible_rect().size, Vector2(get_window().size))
-	gallery.archive_compact = metrics.mode == Metrics.Mode.COMPACT
-	browse.size_flags_stretch_ratio = 0.86 if gallery.archive_compact else 1.4
-	for item in [keyword, collection_filter, selection, filter_button, inspect_button, equip_button,
-			swap_list, upgrade_button, summary_button, cancel_swap, feedback, family_filter, tier_filter, category_filter]:
-		item.add_theme_font_size_override("font_size", metrics.font_pixels(17))
-	for item in [collection_filter, keyword, inspect_button, upgrade_button, equip_button, swap_list, summary_button]:
-		item.custom_minimum_size.y = metrics.action_height(40)
-	keyword.custom_minimum_size.x = 80
-	effect_text.add_theme_font_size_override("normal_font_size", metrics.font_pixels(17))
-	effect_text.add_theme_font_size_override("bold_font_size", metrics.font_pixels(17))
-	composition.readout.add_theme_font_size_override("normal_font_size", metrics.font_pixels(17))
+	gallery.archive_compact = embedded and metrics.mode == Metrics.Mode.COMPACT
+	browse.size_flags_stretch_ratio = (1.75 if metrics.mode == Metrics.Mode.WIDE else 1.55) if embedded else 1.4
+	split.add_theme_constant_override("separation", Density.SECTION if embedded else 20)
+	collection_filter.fit_to_longest_item = not embedded
+	if not embedded: return
+	browse.add_theme_constant_override("separation", Density.GAP)
+	dossier.add_theme_constant_override("separation", Density.GAP)
+	for item in [keyword, collection_filter, filter_button, inspect_button, equip_button,
+			swap_list, upgrade_button, summary_button, cancel_swap, family_filter, tier_filter, category_filter, gallery.sorting]:
+		item.add_theme_font_size_override("font_size", Density.font(metrics, "navigation"))
+		item.custom_minimum_size.y = Density.action(metrics)
+	selection.add_theme_font_size_override("font_size", Density.font(metrics, "heading"))
+	feedback.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
+	keyword.custom_minimum_size.x = 64
+	effect_text.add_theme_font_size_override("normal_font_size", Density.font(metrics, "body"))
+	effect_text.add_theme_font_size_override("bold_font_size", Density.font(metrics, "body"))
+	composition.readout.add_theme_font_size_override("normal_font_size", Density.font(metrics, "label"))
 	selection.autowrap_mode = TextServer.AUTOWRAP_OFF
 	gallery._fit()
+	_scale_preview()
+
+
+func _scale_preview() -> void:
+	if not embedded or not is_instance_valid(preview): return
+	var width := detail_scroll.size.x
+	var compare := is_instance_valid(outgoing_face)
+	var ratio := clampf((width - 26) / (396.0 if compare else 330.0), 0.60, 1.07)
+	preview.set_card_scale(ratio)
+	if compare: outgoing_face.set_card_scale(ratio)
 
 
 func inspect_owned(id: String) -> void:
@@ -273,7 +312,7 @@ func _matches(card: Resource) -> bool:
 		and (category_filter.selected == 0 or Gallery.matches(card, category_filter.text)))
 
 
-func _preview() -> void:
+func _preview(swap := false) -> void:
 	if is_instance_valid(outgoing_face):
 		preview_row.remove_child(outgoing_face)
 		outgoing_face.queue_free()
@@ -284,21 +323,27 @@ func _preview() -> void:
 		preview.queue_free()
 		preview = null
 	if current_card == null:
-		effect_text.text = "Select a card to inspect its effects and available upgrades."
+		effect_text.text = ""
 		return
 	preview = Portrait.new()
 	preview.card_data = current_card
+	if swap: preview.collection_status = "Incoming"
 	preview.inspection_enabled = false
 	preview.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	preview_row.add_child(preview)
 	preview_row.move_child(preview, 0)
 	preview.set_card_scale(clampf(shade.size.x / 1040.0, 0.9, 1.22))
 	preview.pressed.connect(_inspect)
-	effect_text.text = "Tier %d   ·   %d %s\n\n%s" % [current_card.tier, current_card.cost,
-		current_card.family.capitalize(), current_card.description]
+	preview.accessibility_name = "Inspect " + current_card.card_name
+	_scale_preview()
+	var metrics = Metrics.measure(get_viewport().get_visible_rect().size, Vector2(get_window().size))
+	effect_text.text = current_card.description if not embedded or preview.card_scale * metrics.scale * 20 < 13.5 else ""
 	if current_card.upgrade_level < mini(current_card.max_upgrades, current_card.upgrade_effects.size()):
 		var next: Resource = current_card.with_upgrade(current_card.upgrade_level + 1)
-		effect_text.text += "\n\n[b]Upgrade %s[/b]\n%s" % [["I", "II"][current_card.upgrade_level], comparison(current_card, next)]
+		var levels := ["Base", "I", "II"]
+		var start: int = current_card.upgrade_level
+		var break_line := "\n\n" if not effect_text.text.is_empty() else ""
+		effect_text.text += "%s[b]%s → %s[/b]\n%s" % [break_line, levels[start], levels[start+1], comparison(current_card, next)]
 	HoloMotion.reveal(preview, 0.12)
 
 
@@ -314,7 +359,7 @@ static func comparison(card: Resource, next: Resource) -> String:
 	var lines := PackedStringArray()
 	if card.cost != next.cost: lines.append("Cost   %d → %d" % [card.cost, next.cost])
 	if not changed.is_empty():
-		lines.append(EffectText.compare_effects(changed, old_values))
+		lines.append(EffectText.compare_effects(changed, old_values, true))
 	if card.play_again != next.play_again: lines.append(next.description)
 	return "\n".join(lines) if not lines.is_empty() else next.description
 
@@ -357,6 +402,8 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 			status = "Equipped" if expedition.card_equipped(id) else "Unequipped"
 		gallery.ownership[id] = status
 	gallery.set_cards(values, anchor, retain)
+	var active_filters := int(family_filter.selected > 0) + int(tier_filter.selected > 0) + int(category_filter.selected > 0)
+	filter_button.text = "Filters · %d" % active_filters if active_filters > 0 else "Filters"
 	current_card = null
 	for card in values:
 		if card.identity_key() == retain:
@@ -384,8 +431,9 @@ func _select(card: Resource) -> void:
 
 func _refresh_management() -> void:
 	summary_button.text = "%d/%d equipped   ·   %d owned" % [expedition.player_pool().size(), expedition.deck_limit(), expedition.owned_cards().size()]
-	selection.text = current_card.card_name if current_card else "Card inspection"
-	inspect_button.visible = current_card != null
+	selection.text = current_card.card_name if current_card else ""
+	selection.visible = current_card != null
+	inspect_button.visible = current_card != null and not embedded
 	inspect_button.disabled = current_card == null
 	cancel_swap.hide()
 	_preview()
@@ -402,7 +450,7 @@ func _refresh_management() -> void:
 			if node.get("card") == id: effect_text.text += "\n\nUnlock in %s · %s." % [Graph.Catalog.REGIONS[node.region].name, node.name]
 		return
 	var equipped: bool = expedition.card_equipped(id)
-	selection.text += " · " + ("Owned and equipped" if equipped else "Owned · unequipped")
+	selection.text += " · " + ("Equipped" if equipped else "Unequipped")
 	equip_button.show()
 	equip_button.text = "Unequip" if equipped else "Equip"
 	var at_minimum: bool = expedition.player_pool().size() <= expedition._deck.minimum_equipped(expedition.ship())
@@ -431,6 +479,7 @@ func _refresh_management() -> void:
 		effect_text.text += "\n\nKeep at least %d cards equipped." % expedition._deck.minimum_equipped(expedition.ship())
 	if upgrade_button.visible and expedition.skills.upgrades == 0:
 		upgrade_button.tooltip_text = "Purchase a skill node to earn a card upgrade."
+		if embedded: upgrade_button.hide()
 		effect_text.text += "\n\nEarn an upgrade in Engineering."
 	else: upgrade_button.tooltip_text = ""
 	upgrade_button.disabled = current_card.upgrade_level >= maximum or expedition.skills.upgrades <= 0 or not expedition.can_manage_progression()
@@ -475,22 +524,21 @@ func _swap_selected(index: int) -> void:
 	equip_button.disabled = index <= 0 or not expedition.can_manage_progression()
 	equip_button.text = "Swap Cards"
 	if embedded and index > 0:
-		_preview()
+		_preview(true)
 		var outgoing := str(swap_list.get_item_metadata(index))
 		for card in expedition.player_pool():
 			if card.identity_key() != outgoing: continue
 			outgoing_face = Portrait.new()
 			outgoing_face.card_data = card
+			outgoing_face.collection_status = "Outgoing"
 			outgoing_face.inspection_enabled = false
 			preview_row.add_child(outgoing_face)
-			outgoing_face.set_card_scale(preview.card_scale)
+			_scale_preview()
+			outgoing_face.accessibility_name = "Inspect outgoing " + card.card_name
 			outgoing_face.pressed.connect(func(): inspector.present(card, null, true))
 			effect_text.hide()
 			break
-	feedback.text = "Equip %s · %s · Resulting deck %d/%d" % [
-		current_card.card_name,
-		"Replace " + swap_list.get_item_text(index) if index > 0 else "Choose a card to replace",
-		expedition.player_pool().size(), expedition.deck_limit()]
+	feedback.text = "Equip %s · Replace %s" % [current_card.card_name, swap_list.get_item_text(index)] if index > 0 else "Choose an outgoing card."
 	feedback.show()
 
 

@@ -11,10 +11,19 @@ const SYMBOLS := {"energy": "ϟ", "crew": "♟", "materials": "▦", "shields": 
 	"reactor": "ϟ", "synthesizer": "▦", "quarters": "♟", "damage": "✦", "trap": "⌖",
 	"repair": "+", "salvage": "⬡", "card": "▯", "start": "⊙"}
 const BACKGROUND := Color("071420")
+enum NodeState { DORMANT, REACHABLE, AVAILABLE, PURCHASED, START }
+const ENERGIZED := Color("66e8dd")
+const CHOICE_INK := Color("ffd692")
+const REACHABLE_INK := Color("a6b8d1")
+const DORMANT_INK := Color("58748b")
+const ROUTE_INK := Color("d3b1ff")
 
+
+var embedded := false
 var state: Resource
 var region := ""
 var choice := ""
+var hovered := ""
 var digital_cursor := "universal"
 var pan := Vector2.ZERO
 var zoom := 1.0
@@ -35,6 +44,7 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_ALL
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+	mouse_exited.connect(_hover.bind(""))
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	resized.connect(queue_redraw)
 	visibility_changed.connect(func():
@@ -47,6 +57,7 @@ func display(id: String) -> void:
 	region = id
 	route.clear()
 	choice = ""
+	hovered = ""
 	if not id.is_empty():
 		digital_cursor = id + "/start"
 	elif digital_cursor.contains("/"):
@@ -77,7 +88,7 @@ func magnify(factor: float, point: Vector2) -> void:
 
 
 func _fit() -> float:
-	return minf(size.x / 590.0, size.y / 530.0)
+	return minf(size.x / 590.0, (maxf(1, size.y - 36) if embedded else size.y) / 530.0)
 
 
 func _point(node: Dictionary) -> Vector2:
@@ -116,83 +127,127 @@ func _overview() -> void:
 		var definition: Dictionary = Graph.Catalog.REGIONS[id]
 		var point := _overview_point(id)
 		var active: bool = id in state.skills.disciplines
-		var color := Color(definition.color) if active else Color("76909e")
+		var ready: bool = not active and state.skills.pending_disciplines > 0 and state.can_manage_progression()
+		var color := Color(definition.color) if active else (CHOICE_INK if ready else DORMANT_INK)
 		var count := 0
 		for node_id in state.skills.purchased:
 			count += int(node_id.begins_with(id + "/"))
 		var total: int = definition.nodes.size()
-		var status := "%d/%d · %s" % [count, total, "COMPLETE" if count == total else "UNLOCKED"]
-		if id == state.starting_discipline(): status = "%d/%d · STARTING" % [count, total]
+		var status := "%d/%d · %s" % [count, total, "COMPLETE" if count == total else "OPEN"]
 		if not active:
-			status = "0/%d · %s" % [total, "UNLOCK READY" if state.skills.pending_disciplines > 0 else "LOCKED"]
+			status = "+ UNLOCK READY" if ready else "LOCKED"
 		var width := clampf(size.x * 0.28, 102, 210)
 		var height := clampf(size.y * 0.16, 43, 74)
 		var rect := Rect2(point - Vector2(width, height) * 0.5, Vector2(width, height))
 		draw_rect(rect.grow(3), Color(color, 0.09))
-		draw_rect(rect, Color("0d2030"))
-		draw_rect(rect, Color(color, 0.75), false, 1.2)
+		draw_rect(rect, Color("102b38") if active else BACKGROUND)
+		draw_rect(rect, Color(color, 0.95), false, 2.0 if active or ready else 1.0)
+		if hovered == id: draw_rect(rect.grow(3), Color(color, 0.62), false, 1.0)
 		if has_focus() and digital_cursor == id:
 			draw_rect(rect.grow(5), Color.WHITE, false, 2.5)
 		draw_line(rect.position, rect.position + Vector2(width * 0.32, 0), color, 3.0, true)
 		var font_size := clampi(int(width * 0.095), 13, 19)
 		_caption(definition.ship.to_upper(), point - Vector2(0, 3), font_size, color)
 		_caption(status, point + Vector2(0, font_size), maxi(10, font_size - 4), Color("bdd7e5"))
+		if active:
+			var progress := Rect2(rect.position.x + 12, rect.end.y - 6, rect.size.x - 24, 2)
+			draw_rect(progress, Color(color, 0.24))
+			progress.size.x *= float(count) / maxi(1, total)
+			draw_rect(progress, color)
+
+
+static func node_state(expedition: Resource, node: Dictionary, graph: Dictionary) -> NodeState:
+	if node.region not in expedition.skills.disciplines: return NodeState.DORMANT
+	if node.effect == "start": return NodeState.START
+	if expedition.skills.purchased.has(node.id): return NodeState.PURCHASED
+	if not expedition.skills.accessible(node, graph) or not expedition.can_manage_progression():
+		return NodeState.DORMANT
+	return NodeState.AVAILABLE if expedition.skills.unspent > 0 else NodeState.REACHABLE
+
+
+static func state_ink(activity: NodeState) -> Color:
+	match activity:
+		NodeState.START, NodeState.PURCHASED: return ENERGIZED
+		NodeState.AVAILABLE: return CHOICE_INK
+		NodeState.REACHABLE: return REACHABLE_INK
+	return DORMANT_INK
 
 
 func _tree() -> void:
 	var graph := Graph.nodes()
-	var unlocked: bool = region in state.skills.disciplines
-	var ink := Color(Graph.Catalog.REGIONS[region].color) if unlocked else Color("718795")
-	for id in graph:
+	var activity := {}
+	for node in graph.values():
+		if node.region == region: activity[node.id] = node_state(state, node, graph)
+	for id in activity:
 		var node: Dictionary = graph[id]
-		if node.region != region:
-			continue
 		for key in node.links:
-			if id >= key:
-				continue
+			if id >= key: continue
 			var other: Dictionary = graph[key]
-			var active := _owned(node) and _owned(other)
-			var open: bool = active or state.skills.accessible(node, graph) and _owned(other) or state.skills.accessible(other, graph) and _owned(node)
-			draw_line(_point(node), _point(other), Color(ink, 0.10 if not open else 0.18), 6.0, true)
-			if active and pulse < 1 and pulse_id in [id, key]:
-				var start := _point(node if key == pulse_id else other)
-				var end := _point(other if key == pulse_id else node)
-				draw_circle(start.lerp(end, pulse), 4, Color.WHITE)
-			draw_line(_point(node), _point(other), Color(ink, 0.24 if not open else (0.95 if active else 0.63)), 1.5, true)
+			var start := _point(node)
+			var end := _point(other)
+			var first_live: bool = activity[id] in [NodeState.START, NodeState.PURCHASED]
+			var second_live: bool = activity[key] in [NodeState.START, NodeState.PURCHASED]
+			if first_live and second_live:
+				draw_line(start, end, Color(ENERGIZED, 0.19), 8.0, true)
+				draw_line(start, end, ENERGIZED, 2.5, true)
+				if pulse < 1 and pulse_id in [id, key]:
+					draw_circle(start.lerp(end, pulse if key == pulse_id else 1.0 - pulse), 4, Color.WHITE)
+			elif first_live or second_live:
+				var adjacent: NodeState = activity[key] if first_live else activity[id]
+				match adjacent:
+					NodeState.AVAILABLE: draw_dashed_line(start, end, CHOICE_INK, 2.0, 7.0, true, true)
+					NodeState.REACHABLE: draw_line(start, end, Color(REACHABLE_INK, 0.66), 1.4, true)
+					_: draw_line(start, end, Color(DORMANT_INK, 0.58), 1.1, true)
+			else:
+				draw_line(start, end, Color(DORMANT_INK, 0.58), 1.1, true)
 	for index in range(1, route.size()):
-		draw_line(_point(graph[route[index-1]]), _point(graph[route[index]]), Color("efc16b"), 3, true)
-	for id in graph:
+		draw_dashed_line(_point(graph[route[index-1]]), _point(graph[route[index]]), ROUTE_INK, 3.0, 12.0, true, true)
+	for id in activity:
 		var node: Dictionary = graph[id]
-		if node.region != region:
-			continue
-		var owned := _owned(node)
-		var possible: bool = state.skills.accessible(node, graph)
-		var tint := ink if owned or possible else ink.darkened(0.42)
+		var status: NodeState = activity[id]
+		var tint := state_ink(status)
 		var point := _point(node)
 		var reach := _radius(node)
-		if owned or possible or id == choice:
-			draw_circle(point, reach + 6, Color(tint, 0.10), true, -1.0, true)
+		var energized := status in [NodeState.START, NodeState.PURCHASED]
+		if energized: draw_circle(point, reach + 6, Color(tint, 0.14), true, -1.0, true)
+		if hovered == id and id != choice:
+			draw_arc(point, reach + 4.0, 0, TAU, 30, Color(tint, 0.75), 1.2, true)
 		if id == choice:
-			draw_arc(point, reach + 5.0, 0, TAU, 44, Color("edf7ff"), 1.5, true)
+			draw_arc(point, reach + 5.0, 0, TAU, 44, Color("edf7ff"), 1.65, true)
 		if has_focus() and digital_cursor == id:
 			draw_rect(Rect2(point - Vector2.ONE * (reach + 10), Vector2.ONE * (reach + 10) * 2), Color.WHITE, false, 2.5)
 		if pulse < 1.0 and id == pulse_id:
 			draw_arc(point, reach + pulse * 48.0, 0, TAU, 40, Color(tint, 1.0 - pulse), 2.0, true)
-		_node_shape(point, reach, node.kind, tint, owned)
+		var fill := Color("205361") if energized else (Color("122333") if status == NodeState.DORMANT else Color("091722"))
+		_node_shape(point, reach, node.kind, tint, fill, 2.3 if status == NodeState.AVAILABLE or energized else 1.4)
 		var texture := Icons.Motifs.texture_for(Graph.cards()[node.card]) if node.effect == "card" else Icons.texture(node.icon)
+		var icon_color := Color("91a8ba") if status == NodeState.DORMANT else Color("e4f6fb")
 		if texture != null:
 			var extent := Vector2.ONE * reach * 1.16
-			draw_texture_rect(texture, Rect2(point - extent / 2.0, extent), false, tint.lightened(0.32))
+			draw_texture_rect(texture, Rect2(point - extent / 2.0, extent), false, icon_color)
 		else:
 			_caption(SYMBOLS.get(node.icon, "·"), point + Vector2(0, reach * 0.32),
-				clampi(int(reach * 1.20), 11, 24), tint.lightened(0.27))
+				clampi(int(reach * 1.20), 11, 24), icon_color)
+		if status not in [NodeState.START, NodeState.DORMANT]:
+			_marker(point + Vector2(0.73, -0.73) * reach, status, tint)
 
 
-func _node_shape(point: Vector2, radius: float, kind: String, ink: Color, owned: bool) -> void:
-	var fill := Color("102b41").lerp(ink, 0.22 if owned else 0.08)
+func _marker(at: Vector2, activity: NodeState, tint: Color) -> void:
+	draw_circle(at, 6, BACKGROUND, true, -1, true)
+	match activity:
+		NodeState.PURCHASED:
+			draw_polyline(PackedVector2Array([at + Vector2(-3, 0), at + Vector2(-1, 2), at + Vector2(4, -3)]), tint, 1.8, true)
+		NodeState.AVAILABLE:
+			draw_line(at + Vector2(-3, 0), at + Vector2(3, 0), tint, 1.8, true)
+			draw_line(at + Vector2(0, -3), at + Vector2(0, 3), tint, 1.8, true)
+		NodeState.REACHABLE:
+			draw_arc(at, 3, 0, TAU, 12, tint, 1.4, true)
+
+
+func _node_shape(point: Vector2, radius: float, kind: String, ink: Color, fill: Color, stroke: float) -> void:
 	if kind in ["start", "stat"]:
 		draw_circle(point, radius, fill, true, -1.0, true)
-		draw_arc(point, radius, 0, TAU, 32, ink, 1.6, true)
+		draw_arc(point, radius, 0, TAU, 32, ink, stroke, true)
 		return
 	var count: int = {"card": 4, "passive": 6, "advanced": 8, "capstone": 12}.get(kind, 6)
 	var points := PackedVector2Array()
@@ -201,7 +256,7 @@ func _node_shape(point: Vector2, radius: float, kind: String, ink: Color, owned:
 		points.append(point + Vector2.from_angle(-PI / 2.0 + index * TAU / count) * extent)
 	draw_colored_polygon(points, fill)
 	points.append(points[0])
-	draw_polyline(points, ink, 1.8, true)
+	draw_polyline(points, ink, stroke, true)
 
 
 func _radius(node: Dictionary) -> float:
@@ -219,31 +274,38 @@ func _caption(value: String, at: Vector2, font_size: int, color: Color) -> void:
 	draw_string(font, at - Vector2(width / 2.0, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
-func _select_at(point: Vector2) -> void:
-	if state == null:
-		return
+func _hit(point: Vector2) -> String:
+	if state == null: return ""
 	if region.is_empty():
 		for id in REGIONS + ["universal"]:
 			var delta := (point - _overview_point(id)).abs()
 			if delta.x <= clampf(size.x * 0.28, 102, 210) / 2.0 and delta.y <= clampf(size.y * 0.16, 43, 74) / 2.0:
-				digital_cursor = id
-				selected.emit(id)
-				return
-		return
+				return id
+		return ""
 	var best := ""
 	var distance := INF
 	for node in Graph.nodes().values():
-		if node.region != region:
-			continue
+		if node.region != region: continue
 		var candidate := point.distance_to(_point(node))
 		if candidate < distance and candidate <= _radius(node) + 7.0:
 			distance = candidate
 			best = node.id
-	if not best.is_empty():
-		digital_cursor = best
-		choice = best
-		selected.emit(best)
-		queue_redraw()
+	return best
+
+
+func _hover(id: String) -> void:
+	if hovered == id: return
+	hovered = id
+	queue_redraw()
+
+
+func _select_at(point: Vector2) -> void:
+	var hit := _hit(point)
+	if hit.is_empty(): return
+	digital_cursor = hit
+	if not region.is_empty(): choice = hit
+	selected.emit(hit)
+	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -270,8 +332,9 @@ func _gui_input(event: InputEvent) -> void:
 			elif not dragged and event.button_index == MOUSE_BUTTON_LEFT:
 				_select_at(event.position)
 		accept_event()
-	elif event is InputEventMouseMotion and mouse_down:
-		_drag(event.position, event.relative)
+	elif event is InputEventMouseMotion:
+		if mouse_down: _drag(event.position, event.relative)
+		else: _hover(_hit(event.position))
 	elif event is InputEventScreenTouch:
 		if event.pressed:
 			fingers[event.index] = event.position

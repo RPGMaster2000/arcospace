@@ -24,7 +24,15 @@ static func comparison(card: Resource, base: Resource) -> String:
 	return text + ("\nPlay again" if card.play_again else "")
 
 
-static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
+static func amount(value: int, before: Variant, show_previous: bool, signed_value := false) -> String:
+	var format := "%+d" if signed_value else "%d"
+	var current := format % value
+	if show_previous and (before is int or before is float) and int(before) != value:
+		return (format % int(before)) + " → " + current
+	return current
+
+
+static func compare_effects(values: Dictionary, previous: Dictionary, show_previous := false) -> String:
 	var lines: PackedStringArray = []
 	var order := values.keys()
 	if order.has("conditional"):
@@ -38,8 +46,8 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 				lines.append(
 					segment(
 						(
-							("%d Hull damage" if values.get("pierce", 0.0) == 1.0 else "%d damage")
-							% value
+							("%s Hull damage" if values.get("pierce", 0.0) == 1.0 else "%s damage")
+							% amount(int(value), before, show_previous)
 						),
 						value,
 						before
@@ -55,10 +63,10 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 				predicate.erase("else")
 				var start := "If " if lines.is_empty() else "Then if "
 				lines.append(start + Data.condition_phrase(predicate))
-				lines.append(compare_effects(value.get("then", {}), old.get("then", {})))
+				lines.append(compare_effects(value.get("then", {}), old.get("then", {}), show_previous))
 				if not value.get("else", {}).is_empty():
 					lines.append("Otherwise:")
-					lines.append(compare_effects(value["else"], old.get("else", {})))
+					lines.append(compare_effects(value["else"], old.get("else", {}), show_previous))
 			"enemy_production":
 				var old: Dictionary = before if before is Dictionary else {}
 				for attribute in value:
@@ -138,6 +146,11 @@ static func compare_effects(values: Dictionary, previous: Dictionary) -> String:
 						+ " random other resource"
 					)
 				)
+			"hull", "shields", "materials", "energy", "crew", "synthesizer", "reactor", "quarters":
+				var summary := Data.describe_effects({key: value})
+				if show_previous and before != null:
+					summary = "%s %s" % [key.capitalize(), amount(int(value), before, true, true)]
+				lines.append(segment(summary, value, before))
 			_:
 				lines.append(
 					segment(

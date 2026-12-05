@@ -26,6 +26,7 @@ var sort_mode: int = 0
 var filters: HFlowContainer
 var sorting: OptionButton
 var scroll: ScrollContainer
+var clearance: MarginContainer
 var grid: GridContainer
 var count: Label
 
@@ -77,7 +78,7 @@ func _ready() -> void:
 	centering.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	centering.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	scroll.add_child(centering)
-	var clearance := MarginContainer.new()
+	clearance = MarginContainer.new()
 	clearance.add_theme_constant_override("margin_top", 6)
 	clearance.add_theme_constant_override("margin_bottom", 6)
 	centering.add_child(clearance)
@@ -231,6 +232,14 @@ func rebuild() -> void:
 	_fit.call_deferred()
 
 
+func set_archive_spacing(embedded: bool) -> void:
+	var spacing := 10 if embedded else 18
+	grid.add_theme_constant_override("h_separation", spacing)
+	grid.add_theme_constant_override("v_separation", spacing)
+	for side in ["top", "bottom"]:
+		clearance.add_theme_constant_override("margin_" + side, 5 if embedded else 6)
+
+
 func _fit() -> void:
 	if not is_instance_valid(grid):
 		return
@@ -239,11 +248,13 @@ func _fit() -> void:
 	var width := maxf(1.0, scroll.size.x - maxf(16.0, gutter))
 	var gap := float(grid.get_theme_constant("h_separation"))
 	var columns := maxi(1, floori((width + gap) / (190.0 + gap)))
-	if archive_layout and archive_compact: columns = mini(2, columns)
+	if archive_layout and archive_compact: columns = mini(3, columns)
 	if offer_layout:
 		columns = mini(maxi(1, visible_cards.size()), maxi(1, floori((width + gap) / 157.0)))
 	grid.columns = columns
 	var ratio := minf(1.08 if offer_layout else 1.0, (width - gap * (columns - 1)) / (198.0 * columns))
+	if archive_layout and archive_compact:
+		ratio = minf(ratio, maxf(0.82, (scroll.size.y - 36) / 294.0))
 	if offer_layout:
 		var minimum := 0.56 if compact_offers else 0.70
 		ratio = minf(ratio, maxf(minimum, (scroll.size.y - (39 if not prices.is_empty() else 12)) / 294.0))
@@ -270,7 +281,7 @@ func reveal_visible() -> void:
 	if seconds <= 0.0 or not is_visible_in_tree(): return
 	_fit()
 	var cards_per_row := grid.columns
-	var row_extent := maxf(1, grid.get_child(0).custom_minimum_size.y + 18) if grid.get_child_count() > 0 else 1.0
+	var row_extent := maxf(1, grid.get_child(0).custom_minimum_size.y + grid.get_theme_constant("v_separation")) if grid.get_child_count() > 0 else 1.0
 	var limit := mini(grid.get_child_count(), cards_per_row * maxi(1, ceili(scroll.size.y / row_extent)))
 	for index in limit:
 		var portrait: Control = grid.get_child(index)
