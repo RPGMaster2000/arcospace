@@ -9,6 +9,7 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 # Presentation only: replace glyphs here later without touching encounter logic.
 const EMOJI_FONT = preload("res://assets/fonts/ArcospaceEmoji.ttf")
 const UI_FONT = preload("res://assets/fonts/emoji_ui.tres")
+const DISPLAY_FONT = preload("res://assets/fonts/ui/display_font.tres")
 const ICONS = {
 	"fuel_depot": ["🏪", "DEPOT"],
 	"sensor_relay": ["📡", "RELAY"],

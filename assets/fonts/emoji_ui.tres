@@ -1,4 +1,9 @@
-[gd_resource type="FontVariation" load_steps=2 format=3]
+[gd_resource type="FontVariation" load_steps=4 format=3]
+
 [ext_resource type="FontFile" path="res://assets/fonts/ArcospaceEmoji.ttf" id="Emoji"]
+[ext_resource type="FontFile" path="res://assets/fonts/ui/Exo2.ttf" id="Body"]
+[ext_resource type="FontFile" path="res://assets/fonts/cards/DejaVuSans.ttf" id="Symbols"]
+
 [resource]
-fallbacks = Array[Font]([ExtResource("Emoji")])
+base_font = ExtResource("Body")
+fallbacks = Array[Font]([ExtResource("Emoji"), ExtResource("Symbols")])

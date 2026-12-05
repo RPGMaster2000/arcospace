@@ -230,11 +230,18 @@ func run() -> void:
 		if host.scroll.get_v_scroll_bar().max_value <= host.scroll.get_v_scroll_bar().page + 1:
 			check(host.grid.get_global_rect().end.y <= host.scroll.get_global_rect().end.y+1, "Fitting options stay inside the compact scroll area")
 		var expanded: Resource = host.rules.pois[0].duplicate(true)
-		while expanded.approaches.size() < 8: expanded.approaches.append(expanded.approaches[0])
+		# Force vertical overflow even when compact font metrics fit more rows.
+		while expanded.approaches.size() < 24: expanded.approaches.append(expanded.approaches[0])
 		host.state.encounters[0].poi = expanded
 		host.show_poi(0)
 		await settle()
-		check(host.scroll.get_v_scroll_bar().max_value > host.scroll.get_v_scroll_bar().page, "Overflowing PoI still scrolls")
+		var scroll_bar: VScrollBar = host.scroll.get_v_scroll_bar()
+		check(scroll_bar.max_value > scroll_bar.page, "Overflowing PoI still scrolls")
+		host.scroll.scroll_vertical = ceili(scroll_bar.max_value)
+		await settle()
+		var last_option: Control = host.grid.get_child(host.grid.get_child_count() - 1)
+		check(host.scroll.scroll_vertical > 0 and host.scroll.get_global_rect().grow(1).encloses(last_option.get_global_rect()),
+			"Scrolling reaches the final PoI option")
 		host.state.encounters[0] = {"kind":"battle","enemy":0,"enemy_data":Ships.ENEMIES[0],"modifier":0,"title":"Test","completed":false}
 		host.start_battle(0)
 		var board = host.battle
