@@ -192,11 +192,22 @@ func test_gallery() -> void:
 	click(point,MOUSE_BUTTON_MIDDLE,true)
 	await create_timer(.25).timeout
 	click(point,MOUSE_BUTTON_MIDDLE,false)
-	check(overlay().is_open(),"Deck viewer uses same inspection overlay")
+	var archive: CanvasLayer = host.current_deck_viewer
+	check(archive.workspace.active and archive.current_card == portrait.card_data and not overlay().is_open(),
+		"Middle click opens the Archive focus panel without stacking the legacy overlay")
 	var escape=InputEventKey.new(); escape.keycode=KEY_ESCAPE; escape.pressed=true
 	root.push_input(escape,true)
 	await create_timer(.25).timeout
-	check(not overlay().is_open() and host.current_deck_viewer.shade.visible,"Escape closes only read-only overlay, preserving parent viewer")
+	check(not archive.workspace.active and archive.shade.visible,
+		"Escape closes only card focus, preserving the Archive")
+	await create_timer(.2).timeout
+	point=portrait.get_global_rect().get_center()
+	touch(point,true)
+	await create_timer(.48).timeout
+	touch(point,false)
+	check(archive.workspace.active and archive.current_card == portrait.card_data and not overlay().is_open(),
+		"Touch hold opens the same Archive focus panel")
+	archive.close_workspace()
 	host.current_deck_viewer.dismiss()
 	host.state.start_upgrade_event(2); host.show_outcome()
 	await settle()

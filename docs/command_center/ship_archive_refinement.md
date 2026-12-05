@@ -6,7 +6,7 @@ Command Center uses a low-resolution snapshot of the most recently rendered back
 
 The Archive now uses the full width for the owned collection. The solid diamond marks an equipped card and the outline marks an unequipped card. Base, +1 and +2 have separate chevrons and frame accents independent of rarity. Latest Acquired reads the existing serialized acquisition array in reverse order. Starting cards follow the acquired cards in alphabetical order. Upgrades, equipment changes and restoring a save preserve this chronology.
 
-Pressing a card uses the same focus presentation as combat and the tutorial. The card expands from its gallery tile while the panel shows its effects, supported upgrade stages and equipment actions. Full-deck swaps still require a separately selected outgoing card. Filters float over the gallery without moving it. Close restores the same scope, filters, selected identity and scroll position. The opening tutorial points to the focused Upgrade and Done controls.
+Tapping, holding or middle-clicking a card uses the same focus presentation as combat and the tutorial. The card expands from its gallery tile while the panel shows its effects, supported upgrade stages and equipment actions. Full-deck swaps still require a separately selected outgoing card. Filters float over the gallery without moving it. Close restores the same scope, filters, selected identity and scroll position. The opening tutorial points to the focused Upgrade and Done controls.
 
 ## Native layout measurements
 

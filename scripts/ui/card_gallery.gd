@@ -221,6 +221,11 @@ func rebuild() -> void:
 		portrait.archive_markers = archive_layout
 		portrait.card_data = card
 		portrait.inspection_enabled = inspection_enabled
+		if archive_layout:
+			portrait.inspect_in_gallery = func():
+				if not scroll.allows_activation(): return true
+				card_selected.emit(card)
+				return true
 		portrait.collection_status = ownership.get(card.identity_key(), "")
 		if prices.has(card.identity_key()):
 			portrait.price = prices[card.identity_key()]

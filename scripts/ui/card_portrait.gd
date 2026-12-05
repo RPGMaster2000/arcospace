@@ -15,6 +15,7 @@ var rendering: Button
 var badge: Label
 var hold_input: Node
 var inspection_enabled: bool = true
+var inspect_in_gallery: Callable
 var selected := false
 var price := -1
 var unavailable_offer := false
@@ -77,6 +78,7 @@ func materialize() -> void:
 		hold_input = preload("res://scripts/ui/card_hold.gd").new()
 		add_child(hold_input)
 		hold_input.bind_card(self, rendering, rendering.presentation_settings)
+		if inspect_in_gallery.is_valid(): hold_input.tactical_hold = inspect_in_gallery
 	if price >= 0 or unavailable_offer or (not collection_status.is_empty() and not archive_markers):
 		price_label = Label.new()
 		price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
