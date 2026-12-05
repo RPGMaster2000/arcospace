@@ -60,6 +60,11 @@ func run() -> void:
 	host.show_system()
 	await shot("01-map")
 	var center = host.command_center
+	var body_font := host.get_theme_default_font() as FontVariation
+	check(body_font != null and body_font.base_font.get_font_name() == "Exo 2",
+		"Ordinary controls inherit the bundled runtime font")
+	check(center.tabs[0].get_theme_font("font") == preload("res://assets/fonts/ui/display_font.tres"),
+		"Command Center tabs use their display typeface")
 	var initial := Save.encode(state)
 	host.screen.skill_button.pressed.emit()
 	check(center.shade.visible and center.active == 0, "One map entry opens Ship Status")

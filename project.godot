@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+UiTypography="*res://scripts/ui/ui_typography.gd"
 Music="*res://scripts/music.gd"
 Sfx="*res://scripts/audio/sfx.gd"
 BackInput="*res://scripts/ui/back_input.gd"
@@ -35,10 +36,6 @@ window/handheld/orientation=0
 [editor]
 
 import/use_multiple_threads=false
-
-[gui]
-
-theme/custom_font="res://assets/fonts/emoji_ui.tres"
 
 [physics]
 
