@@ -38,8 +38,12 @@ PALETTE = {
     'ui_confirm': (.17, 'soft', 520, 1040),
     'upgrade_acquired': (.70, 'flourish', 440, 880),
     'result_reveal': (.40, 'chime', 440, 660),
+    'weapon_charge': (.115, 'charge', 235, 910),
+    'weapon_discharge': (.175, 'discharge', 810, 105),
+    'shield_restore': (.245, 'chime', 355, 770),
+    'trap_trigger': (.155, 'metal', 570, 190),
 }
-VARIANTS = {'card_play', 'shield_hit', 'hull_hit', 'ui_select',
+VARIANTS = {'weapon_discharge', 'card_play', 'shield_hit', 'hull_hit', 'ui_select',
             'materials_gain', 'energy_gain', 'crew_gain'}
 
 

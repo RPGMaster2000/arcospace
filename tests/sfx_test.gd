@@ -9,7 +9,7 @@ const EXPECTED = [
 	"hull_hit", "hull_repair", "ship_destroyed", "destruction_burst", "systems_failure_warning",
 	"systems_failure_defeat", "emp_charge", "emp_ready", "emp_fire", "ship_departure",
 	"ui_select", "ui_confirm", "upgrade_acquired", "result_reveal",
-	"map_departure", "map_engine", "map_arrival"
+	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger"
 ]
 var checks: int = 0
 var failures: int = 0
@@ -90,7 +90,7 @@ func run() -> void:
 			var asset_id: String = {"destruction_burst":"ship_destroyed","map_departure":"ship_departure","map_engine":"ship_departure","map_arrival":"ui_confirm"}.get(id,id)
 			check(stream.resource_path.get_file().begins_with(asset_id + "_"), "Correct authored mapping: " + id)
 			files[stream.resource_path] = true
-	check(files.size() == 38, "38 authored files including seven triplets")
+	check(files.size() == 44, "44 authored files including eight triplets")
 	check(sfx.players.size() == 12, "Fixed twelve-player pool")
 	var burst_plays: int = 0
 	for i in range(9):

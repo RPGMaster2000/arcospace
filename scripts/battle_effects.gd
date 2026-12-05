@@ -6,6 +6,16 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const ImportedVFX = preload("res://scripts/effects/imported_combat_vfx.gd")
 const BEAM_SECONDS: float = 0.45
+const Accent = preload("res://scripts/ui/battle_signal.gd")
+const Cue = preload("res://scripts/effects/combat_feedback_cue.gd")
+const FeedbackProfile = preload("res://scripts/effects/combat_feedback_profile.gd")
+@export var feedback_profile: FeedbackProfile = FeedbackProfile.new()
+var cosmetic_cues: Array[Node3D] = []
+var feedback_speed := 1.0
+var preview_vfx := false
+var weapon_generation := 0
+var reduced_override := -1
+signal feedback_started(kind: StringName, side: String, magnitude: int)
 var imported_nodes: Array[Node] = []
 var active_beam: Node3D
 var overdrive_ring: MeshInstance3D
@@ -124,6 +134,7 @@ func _ready() -> void:
 func _battle_vfx_changed(value: bool) -> void:
 	_sync_overdrive_ring()
 	if value: return
+	clear_cosmetic_cues()
 	for node in imported_nodes.duplicate():
 		if is_instance_valid(node):
 			node.hide()
@@ -168,42 +179,122 @@ func _sync_overdrive_ring() -> void:
 	overdrive_phase = 0.0
 
 
-func play_direct_damage(side: String) -> void:
-	if _defer_presentation(_play_direct_damage.bind(side)): return
-	_play_direct_damage(side)
+func cancel_preview() -> void:
+	weapon_generation += 1
+	clear_cosmetic_cues()
+	if is_instance_valid(active_beam):
+		active_beam.hide()
+		_remove(active_beam)
+	var audio := get_node_or_null("/root/Sfx")
+	if audio != null: audio.stop_scope(get_instance_id())
 
-func fire_before_impact(side: String, minimum_travel: float = 0.0) -> void:
+
+func _show_feedback() -> bool:
+	return preview_vfx or Preferences.battle_vfx()
+
+
+func clear_cosmetic_cues() -> void:
+	for cue in cosmetic_cues:
+		if is_instance_valid(cue):
+			cue.hide()
+			cue.queue_free()
+	cosmetic_cues.clear()
+
+
+## Common entry point for resolved combat feedback and the developer lab.
+func present_feedback(kind: StringName, side: String, magnitude := 1, audible := true, span := 0.0) -> void:
+	if not enabled or cancelling or not FeedbackProfile.CUES.has(kind): return
+	var preset: Array = FeedbackProfile.CUES[kind]
+	feedback_started.emit(kind, side, magnitude)
+	if audible: Sound.play(feedback_profile.audio_events.get(kind, preset[3]), self)
+	if not _show_feedback(): return
+	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
+	var other := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
+	if ship == null or other == null or not ship.is_inside_tree() or not other.is_inside_tree(): return
+	for index in range(cosmetic_cues.size() - 1, -1, -1):
+		if not is_instance_valid(cosmetic_cues[index]): cosmetic_cues.remove_at(index)
+	if cosmetic_cues.size() >= feedback_profile.maximum_cues:
+		var oldest: Node3D = cosmetic_cues.pop_front()
+		oldest.hide()
+		oldest.queue_free()
+	var launch := kind in [&"charge", &"discharge", &"plasma"]
+	var anchor := ship.get_node_or_null(feedback_profile.muzzle_anchor if launch else feedback_profile.impact_anchor) as Node3D
+	var point := ImportedVFX.beam_origin(ship)
+	var forward := point.direction_to(ImportedVFX.beam_origin(other))
+	if forward.is_zero_approx(): forward = Vector3.RIGHT
+	var camera := ship.get_viewport().get_camera_3d()
+	var normal := forward if launch else (point.direction_to(camera.global_position) if camera != null else forward)
+	if normal.is_zero_approx(): normal = forward
+	if anchor != null:
+		point = anchor.global_position
+	else:
+		point += forward * (0.72 if launch else 0.35)
+		if camera != null: point += point.direction_to(camera.global_position) * 0.29
+	var cue := Cue.new()
+	ship.get_parent().add_child(cue)
+	cue.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, normal)), point)
+	cosmetic_cues.append(cue)
+	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
+	var flight := forward * point.distance_to(ImportedVFX.beam_origin(other)) if kind == &"plasma" else Vector3.ZERO
+	if kind == &"transfer" and not reduced: flight = forward * 0.48
+	var length: float = feedback_profile.durations.get(kind, preset[1])
+	cue.animate(kind, feedback_profile.colors.get(kind, preset[0]), feedback_profile.envelope(kind, magnitude, reduced),
+		(span if span > 0 else maxf(0.04, length)) / maxf(feedback_speed, 0.1), reduced, flight, feedback_profile.artwork.get(kind))
+
+
+func play_direct_damage(side: String, plasma := false) -> void:
+	if _defer_presentation(_play_direct_damage.bind(side, BEAM_SECONDS, plasma)): return
+	_play_direct_damage(side, BEAM_SECONDS, plasma)
+
+func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := false) -> void:
 	# Await the single weapon cue; the caller commits combat state at contact.
-	var shot: Tween = _play_direct_damage(side, maxf(BEAM_SECONDS, minimum_travel))
+	var shot: Tween = _play_direct_damage(side, maxf(BEAM_SECONDS, minimum_travel), plasma)
 	if shot != null:
 		await shot.finished
 
 
-func _play_direct_damage(side: String, duration: float = BEAM_SECONDS) -> Tween:
+func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma := false, audio := true) -> Tween:
 	if not enabled or cancelling: return null
 	var actor = get_parent().get_node(player_ship_path if side == "player" else enemy_ship_path)
 	var target = get_parent().get_node(enemy_ship_path if side == "player" else player_ship_path)
 	if not actor is Node3D or not target is Node3D: return null
 	# Same timeline with VFX on/off; normally shorter than existing hit feedback.
 	var timeline := _job()
-	if not Preferences.battle_vfx():
-		timeline.tween_interval(BEAM_SECONDS)
+	if not _show_feedback():
+		timeline.tween_interval(duration)
 		return timeline
 	if is_instance_valid(active_beam):
 		active_beam.hide()
 		_remove(active_beam)
-	var beam: Node3D = ImportedVFX.beam(actor, target)
-	active_beam = beam
-	temporary_nodes.append(beam)
-	imported_nodes.append(beam)
-	var reference: WeakRef = weakref(beam)
-	timeline.tween_method(func(progress: float):
-		var current = reference.get_ref()
-		if current != null and not current.is_queued_for_deletion():
-			ImportedVFX.update_beam(current, actor, target, progress), 0.0, 1.0, duration)
-	timeline.tween_callback(func():
-		var current = reference.get_ref()
-		if current != null: _remove(current))
+	weapon_generation += 1
+	var generation := weapon_generation
+	var anticipation := minf(feedback_profile.weapon_charge_seconds, duration * 0.25)
+	present_feedback(&"charge", side, 1, audio)
+	if anticipation > 0.0: timeline.tween_interval(anticipation)
+	if plasma:
+		timeline.tween_callback(func():
+			if generation == weapon_generation and _show_feedback():
+				present_feedback(&"plasma", side, 5, audio, duration - anticipation))
+		timeline.tween_interval(duration - anticipation)
+	else:
+		var beam: Node3D = ImportedVFX.beam(actor, target)
+		beam.hide()
+		active_beam = beam
+		temporary_nodes.append(beam)
+		imported_nodes.append(beam)
+		var reference: WeakRef = weakref(beam)
+		timeline.tween_callback(func():
+			var current = reference.get_ref()
+			if generation != weapon_generation or not _show_feedback(): return
+			if current != null and not current.is_queued_for_deletion(): current.show()
+			present_feedback(&"discharge", side, 1, audio))
+		timeline.tween_method(func(progress: float):
+			var current = reference.get_ref()
+			if current != null and not current.is_queued_for_deletion():
+				ImportedVFX.update_beam(current, actor, target, progress), 0.0, 1.0, duration - anticipation)
+		timeline.tween_callback(func():
+			var current = reference.get_ref()
+			if current != null and not current.is_queued_for_deletion(): _remove(current))
 	weapon_presented.emit(side, "beam")
 	return timeline
 
@@ -211,8 +302,17 @@ func _play_direct_damage(side: String, duration: float = BEAM_SECONDS) -> Tween:
 #region Delta dispatch
 
 
+func anticipate_payment(side: String, family: String) -> void:
+	var index: int = RESOURCES.find(family)
+	if not enabled or index < 0: return
+	var reserve := get_parent().get_node_or_null(side.capitalize() + "Resource%d" % (index + 1)) as Control
+	if reserve != null: Accent.sweep(reserve, Holo.family(family), 0.18)
+
+
 func set_number(label: Label, value: int) -> void:
-	if not counters.has(label):
+	if counters.has(label):
+		counters[label].latest = value
+	else:
 		paint_number(value, label)
 
 
@@ -259,10 +359,13 @@ func _play_changes(
 		if shield_delta != 0:
 			_defense_delta(get_parent().get_node(prefix + "ShieldsLabel"), shield_delta, Holo.DEFAULT.shield, "SHD")
 		if hull_delta < 0:
+			present_feedback(&"destroyed" if current.hull <= 0 else &"hull_hit", side, -hull_delta, false)
 			Sound.play(&"ship_destroyed" if current.hull <= 0 and old.hull > 0 else &"hull_hit", self)
 		elif hull_delta > 0:
+			present_feedback(&"repair", side, hull_delta, false)
 			Sound.play(&"hull_repair", self)
 		if shield_delta < 0:
+			if impact: present_feedback(&"shield_break" if current.shields == 0 else &"shield_hit", side, -shield_delta, false)
 			Sound.play(&"shield_break" if old.shields > 0 and current.shields == 0 else &"shield_hit", self)
 		if (
 			hull_delta < 0
@@ -294,6 +397,7 @@ func _play_changes(
 		if hull_delta > 0:
 			_repair(ship)
 		if shield_delta > 0:
+			present_feedback(&"shield_restore", side, shield_delta)
 			if ship.has_method("animate_shield"):
 				ship.shield_was_offline = old.shields <= 0
 			_pulse_shield(ship, true)
@@ -310,15 +414,18 @@ func _play_changes(
 			elif delta < 0 and side == paid_side and key == paid_family and paid_cost > 0:
 				_defense_delta(icon.get_node(key), -paid_cost, Holo.family(key), "SPENT")
 			if delta > 0:
+				present_feedback(StringName(key), side, delta, false)
 				_stat_delta_popup(icon, delta, false)
 				Sound.play([&"materials_gain", &"energy_gain", &"crew_gain"][index], self)
 				_resource_burst(icon, COLORS[index], false)
 			if effect_delta < 0:
+				present_feedback(&"transfer", side, -effect_delta, false)
 				_stat_delta_popup(icon, effect_delta, false)
 				Sound.play(&"resource_drain", self)
 				_pulse_icon(icon, COLORS[index], false)
 			var production_delta: int = current[PRODUCTION[index]] - old[PRODUCTION[index]]
 			if production_delta != 0:
+				present_feedback(&"production" if production_delta > 0 else &"disruption", side, absi(production_delta), false)
 				_resource_burst(icon, COLORS[index] if production_delta > 0 else Color(1.0, 0.25, 0.35), true)
 				_stat_delta_popup(icon, production_delta, true, PRODUCTION[index].capitalize())
 			if production_delta != 0:
@@ -418,19 +525,24 @@ func _resource_burst(icon: Control, tint: Color, production: bool) -> void:
 
 
 func _count(label: Label, start: int, target: int) -> void:
-	counters[label] = true
-	label.text = str(start)
+	var visual_start := label.text.to_int() if counters.has(label) else start
 	var tween := _job()
-	# Preserve the existing combat pacing window. The cosmetic counter can
-	# settle sooner or snap in Minimal without changing when the job finishes.
+	counters[label] = {"tween": tween, "latest": target}
+	label.text = str(visual_start)
+	# Preserve the legacy action window while allowing cosmetic counters to overlap.
 	var pacing := absf(target - start) * count_step_seconds
 	var seconds := minf(pacing, HoloMotion.duration(Holo.DEFAULT.meter_seconds))
 	if seconds == 0.0:
 		label.text = str(target)
 	else:
-		tween.tween_method(paint_number.bind(label), float(start), float(target), seconds)
+		tween.tween_method(func(value: float):
+			if counters.get(label, {}).get("tween") == tween: paint_number(value, label),
+			float(visual_start), float(target), seconds)
 	if pacing > seconds: tween.tween_interval(pacing - seconds)
-	tween.tween_callback(func(): counters.erase(label))
+	tween.tween_callback(func():
+		if counters.get(label, {}).get("tween") != tween: return
+		paint_number(counters[label].latest, label)
+		counters.erase(label))
 
 
 func _pulse_icon(icon: Control, tint: Color, increase: bool) -> void:
@@ -464,7 +576,7 @@ func _pulse_icon(icon: Control, tint: Color, increase: bool) -> void:
 
 
 func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String) -> void:
-	if shield_hit:
+	if shield_hit and Preferences.ui_motion() > 0:
 		var feedback = get_parent().get_node_or_null("ModifierDisplay")
 		if feedback != null:
 			feedback.shake_screen(
@@ -648,6 +760,7 @@ func _remove(node: Node) -> void:
 
 func _exit_tree() -> void:
 	cancelling = true
+	clear_cosmetic_cues()
 	end_card_presentation()
 	for tween in tweens:
 		tween.kill()

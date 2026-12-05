@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 signal launch_requested(configuration: Dictionary)
+signal presentation_lab_requested
 
 const Variation = preload("res://scripts/expedition/system_variation.gd")
 const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
@@ -156,6 +157,9 @@ func _ready() -> void:
 	geography_button = _action(actions, "Environment & Seed", _toggle_geography)
 	progression_button = _action(actions, "Progression", _toggle_progression)
 	_update_scenario_selectors()
+	_action(actions, "Presentation Lab", func():
+		close()
+		presentation_lab_requested.emit())
 	launch_button = _action(actions, "Launch Test", _launch_selected, true)
 	# Keep keyboard focus inside the modal, including when wrapping past the buttons.
 	mode.focus_previous = mode.get_path_to(launch_button)

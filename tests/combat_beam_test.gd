@@ -86,6 +86,10 @@ func run() -> void:
 				for sound in beam.find_children("*", "AudioStreamPlayer3D", true, false):
 					check(sound.stream == null, "Vendor audio disabled")
 			if DisplayServer.get_name() != "headless" and attack == direct:
+				# Capture the discharge after the muzzle has charged.
+				while is_instance_valid(beam) and not beam.visible and board.battle_effects.busy:
+					await process_frame
+				check(is_instance_valid(beam) and beam.visible, "Discharge becomes visible after the charge")
 				await RenderingServer.frame_post_draw
 				DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 				root.get_texture().get_image().save_png("res://.godot/testlogs/beam-" + side + "-" + RenderingServer.get_current_rendering_method() + ".png")

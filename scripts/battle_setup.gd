@@ -37,6 +37,7 @@ var deck_viewer: CanvasLayer
 var info_overlay: CanvasLayer
 var settings_button: Button
 var developer_menu: CanvasLayer
+var presentation_lab: CanvasLayer
 @onready var showcase = $World/Viewport/MainMenu3D
 @onready var deck_button: Button = $Selection/Actions/ViewDeck
 @onready var begin_button: Button = $Selection/Actions/Begin
@@ -247,7 +248,7 @@ func _navigate(direction: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
-	if get_tree().paused or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
+	if get_tree().paused or is_instance_valid(presentation_lab) or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
 	if event is InputEventKey and event.echo: return
 	if event is InputEventJoypadMotion and not Input.is_action_just_pressed("ui_left") and not Input.is_action_just_pressed("ui_right"): return
 	if event.is_action_pressed("ui_left"): _navigate(-1)
@@ -257,6 +258,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(presentation_lab): return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		return
@@ -319,7 +321,15 @@ func _open_developer_testing() -> void:
 	developer_menu = preload("res://scripts/ui/developer_test_menu.gd").new()
 	developer_menu.ship_name = Ships.PLAYERS[selected_ship].ship_name
 	developer_menu.launch_requested.connect(_launch_developer_test)
+	developer_menu.presentation_lab_requested.connect(_open_presentation_lab)
 	add_child(developer_menu)
+
+
+func _open_presentation_lab() -> void:
+	if not BuildProfile.developer_tools() or is_instance_valid(presentation_lab): return
+	presentation_lab = preload("res://scripts/ui/combat_presentation_lab.gd").new()
+	presentation_lab.profile = Ships.PLAYERS[selected_ship]
+	add_child(presentation_lab)
 
 
 func _launch_developer_test(configuration: Dictionary) -> void:

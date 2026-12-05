@@ -787,6 +787,7 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 		pending_card_draws[side].clear()
 		refresh_display()
 		if side == "player": hud.header.show_extra_action()
+		battle_effects.present_feedback(&"command", side, 2, false)
 		if side == "enemy":
 			enemy_timer.start()
 	else:
@@ -812,6 +813,9 @@ func _announce_failure(notices: PackedStringArray) -> void:
 		and not is_queued_for_deletion()
 	):
 		display.announce(" · ".join(notices))
+		for notice in notices:
+			var side := "player" if notice.begins_with("YOUR") else "enemy"
+			battle_effects.present_feedback(&"failure" if notice.ends_with("FAILURE") else &"command", side, 3, false)
 
 
 func _ai_state(side: String) -> Dictionary:
@@ -909,7 +913,8 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 	if shot:
 		var minimum_travel: float = await _prepare_beam_presentation(side, card)
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
-		await battle_effects.fire_before_impact(side, minimum_travel)
+		battle_effects.anticipate_payment(side, card.family)
+		await battle_effects.fire_before_impact(side, minimum_travel, float(card.effects.get("pierce", 0.0)) >= 1.0)
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		_beam_reached_target()
 	_trap_shield_preview.clear()
@@ -997,9 +1002,11 @@ func _commit_card_resolution(
 	elif extra_action_requested:
 		$LastActionLabel.text += " — play again"
 	if not resolution.tactic.is_empty():
+		if resolution.tactic.kind != "empty": battle_effects.present_feedback(&"command", side, 1, false)
 		_notify_tactic(side, resolution.tactic)
 	if report.has("trap"):
 		var triggered: Dictionary = report.trap
+		battle_effects.present_feedback(&"trap", other, maxi(1, int(report.get("trap_value", 1))))
 		var defending_slot := int(triggered.slot)
 		var reaction := Execution.Traps.reaction_text(triggered, report)
 		$LastActionLabel.text += " · " + reaction.replace("\n", " · ")
@@ -1033,7 +1040,7 @@ func _commit_card_resolution(
 	)
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
-		battle_effects.play_direct_damage(side)
+		battle_effects.play_direct_damage(side, float(card.effects.get("pierce", 0.0)) >= 1.0)
 	if report.get("trap_damage", 0) > 0:
 		if battle_effects.Preferences.battle_vfx(): battle_effects.play_direct_damage(other)
 	if not pending.is_empty():
@@ -1234,6 +1241,7 @@ func _charge_major_overdrive(mode: int, payment: String) -> bool:
 	_checkpoint_prototype_turn()
 	battle_progress_committed.emit()
 	battle_effects.play_changes(before, _both_states(), "player", payment, ResourceOverdrive.DATA.cost)
+	battle_effects.present_feedback(&"overdrive", "player", 10, false)
 	$ModifierDisplay.announce("OVERDRIVE CHARGING · Releases next turn", battle_effects.overdrive_ink(payment))
 	refresh_display()
 	_complete_overdrive_turn()
@@ -1264,6 +1272,7 @@ func _release_major_overdrive() -> void:
 		var reaction := Execution.Traps.reaction_text(report.trap, report)
 		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
 		hud.accent_trap("enemy", report.trap.kind)
+		battle_effects.present_feedback(&"trap", "enemy", maxi(1, int(report.get("trap_value", 1))))
 		if not terminal: _refill_trap("enemy", trap_slot)
 	var outcome := "%d Hull · %d Shields" % [int(report.target), int(report.get("absorbed", 0))]
 	if defensive:
@@ -1477,6 +1486,7 @@ func _warp_out() -> void:
 	_record_result()
 	enemy_timer.stop()
 	$LastActionLabel.text = battle_setup.emp_victory_message if battle_setup != null and not battle_setup.emp_victory_message.is_empty() else "EMP Pulse complete — escaped!"
+	battle_effects.present_feedback(&"emp", "player", 7, false)
 	_begin_emp_presentation()
 	refresh_display()
 
