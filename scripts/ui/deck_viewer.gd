@@ -471,6 +471,7 @@ func _open_card(origin := Rect2()) -> void:
 	if not embedded or current_card == null: return
 	focus_mode_name = "card"
 	gallery.set_interaction_enabled(false)
+	gallery.scroll.follow_focus = false
 	focus_origin = origin
 	workspace.set_custom_surface(dossier)
 	var visual = CardScene.instantiate()
@@ -514,13 +515,15 @@ func _workspace_dismissed() -> void:
 	var was_card := focus_mode_name == "card"
 	focus_mode_name = ""
 	filter_button.set_pressed_no_signal(false)
-	if was_card and shade.is_visible_in_tree():
+	if was_card and shade.is_visible_in_tree() and not get_tree().paused:
+		var target: Control = scope_buttons[0 if equipped_only else 1]
 		var selected: String = gallery.selected_identity
 		for tile in gallery.grid.get_children():
-			if tile.card_data.identity_key() == selected and gallery.scroll.get_global_rect().has_point(tile.get_global_rect().get_center()):
-				tile.grab_focus()
-				return
-		scope_buttons[0 if equipped_only else 1].grab_focus()
+			if tile.card_data.identity_key() == selected and gallery.scroll.get_global_rect().encloses(tile.get_global_rect()):
+				target = tile
+				break
+		target.grab_focus()
+	gallery.scroll.follow_focus = true
 
 
 static func comparison(card: Resource, next: Resource) -> String:

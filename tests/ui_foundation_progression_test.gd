@@ -124,6 +124,20 @@ func archive(host: Control, state: Resource) -> void:
 		await settle()
 		check(viewer.gallery.scroll_anchor() == before_close and viewer.equipped_only
 			and viewer.gallery.selected_identity == selected.identity_key(), "Closing focus preserves scope, exact scroll and selection")
+		var first_visible: Control
+		for tile in viewer.gallery.grid.get_children():
+			var bounds: Rect2 = tile.get_global_rect()
+			if bounds.position.y < window.position.y and bounds.end.y > window.position.y:
+				first_visible = tile
+				break
+		check(first_visible != null, "Fixture includes a partially visible card")
+		if first_visible != null:
+			var offset: int = viewer.gallery.scroll.scroll_vertical
+			viewer._select(first_visible.card_data)
+			viewer.close_workspace()
+			await settle()
+			check(viewer.gallery.scroll.scroll_vertical == offset,
+				"Closing inspection of a partially visible card leaves the gallery at the same offset")
 	viewer.gallery.set_category("All")
 	var incoming: Resource = state.owned_cards().filter(func(card): return not state.card_equipped(card.identity_key())).front()
 	viewer._select(incoming)
