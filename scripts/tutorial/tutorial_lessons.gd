@@ -25,7 +25,7 @@ const OPENING := {
 	"develop":["Develop Ship","Open Engineering in the Command Center to spend an earned Skill Point.",""],
 	"skill_open":["Ship development","Combat and exploration earn Skill Points. Spend them on new capabilities and lasting improvements.","skill_region"],
 	"skill_region":["Fleet Command","Open Endeavour’s starting discipline. You can unlock other disciplines later.",""],
-	"skill_node":["Follow the connections","Select a node connected to your starting position. A connected purchased node opens the way to the next upgrade.",""],
+	"skill_node":["Follow the connections","Filled ✓ nodes are purchased. Choose a + node to spend SP. A hollow circle needs SP, and dim nodes need a connection or prerequisite.",""],
 	"skill_buy":["Purchase a node","Read the node effect, then spend one Skill Point on the highlighted action. Each purchased node also earns one card upgrade.",""],
 	"skill_done":["One upgrade available","The purchase earned a card upgrade. Select Tactical Archive to use it.",""],
 	"archive":["Improve your cards","Open the Tactical Archive in Command Center. Card upgrades improve a card’s effects while keeping its identity.",""],

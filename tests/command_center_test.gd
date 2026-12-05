@@ -4,6 +4,8 @@ const Host = preload("res://scenes/expedition.tscn")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const State = preload("res://scripts/expedition_state.gd")
 const Prefs = preload("res://scripts/ui/menu_preferences.gd")
+const Grid = preload("res://scripts/ui/skill_grid_canvas.gd")
+const Graph = preload("res://scripts/expedition/skill_graph.gd")
 const Profile = preload("res://scripts/tutorial/tutorial_profile.gd")
 const DIR := "res://.godot/testlogs/command-center/"
 var photos := false
@@ -32,7 +34,7 @@ func shot(id: String) -> void:
 			print("Layout ",id," ",center.body.size," / ",center.status.size," bay ",center.status.bay.size," selector ",center.status.selector.get_global_rect())
 		await RenderingServer.frame_post_draw
 		var capture := root.get_texture().get_image()
-		check(capture.save_webp(DIR + id + ".webp", true, 0.9) == OK, "Save " + id)
+		check(capture.save_webp(DIR + id + ".webp", false, 0.86) == OK, "Save " + id)
 
 
 func run() -> void:
@@ -74,7 +76,10 @@ func run() -> void:
 	drag.relative = Vector2(49, 0)
 	status.bay._gui_input(drag)
 	check(not status.bay.spin, "Simulated touch rotates the preview")
-	status.inspect("reactor")
+	check(status.producers.size() == 3 and status.values.reactor[0].text == str(status.data.setup.player_state.energy),
+		"Combined resource table uses the battle-entry snapshot")
+	status.producers.reactor.pressed.emit()
+	check(status.readout.text == "Unmodified" and not status.source_table.visible, "No repeated base row for an unmodified Reactor")
 	await shot("03-reactor")
 	center.tabs[1].pressed.emit()
 	check(status.bay.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Hidden preview stops rendering")
@@ -83,12 +88,20 @@ func run() -> void:
 	var resumed: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(initial)), host.rules)
 	check(resumed != null and resumed.skills.unspent == state.skills.unspent, "Resume preserves progression after inspecting the ship")
 	grid._select("endeavour")
+	await shot("fresh-network")
+	var graph := Graph.nodes()
+	var first_node: Dictionary = graph["endeavour/materials"]
+	check(Grid.node_state(state, graph["endeavour/start"], graph) == Grid.NodeState.START
+		and Grid.node_state(state, first_node, graph) == Grid.NodeState.AVAILABLE, "Free start and available purchase have different states")
+	check(Grid.node_state(state, graph["thunderbolt/start"], graph) == Grid.NodeState.DORMANT, "Locked discipline remains dormant")
 	grid._select("endeavour/materials")
 	await shot("05-node")
+	if photos: await capture_lesson("skill_buy", "guided-purchase")
 	var before: int = state.skills.unspent
 	grid.details.get_node("PurchaseNode").pressed.emit()
 	grid._purchase("")
 	check(state.skills.unspent == before - 1 and state.skills.upgrades == 1, "Single committed purchase")
+	check(Grid.node_state(state, first_node, graph) == Grid.NodeState.PURCHASED, "Purchase changes the selected node to energized")
 	await shot("06-purchase")
 	grid.canvas.magnify(1.2, grid.canvas.size/2)
 	grid.canvas.pan += Vector2(12, -6)
@@ -104,6 +117,8 @@ func run() -> void:
 			grid.canvas.route.assign(route)
 			break
 	check(not target.is_empty(), "Distant legal route")
+	check(Grid.node_state(state, graph[target], graph) == Grid.NodeState.DORMANT
+		and grid.canvas.choice == target and grid.canvas.route.size() >= 4, "Route and selection preserve unavailable state")
 	await shot("07-route")
 	center.select_tab(0)
 	status.inspect("synthesizer")
@@ -124,7 +139,10 @@ func run() -> void:
 	archive._show_collection()
 	check(not archive.gallery.cards.is_empty() and archive.gallery.cards.all(func(c): return c.family == "energy" and state.card_equipped(c.identity_key()) and "laser" in c.card_name.to_lower()), "Combined scope, name and family")
 	archive.inspect_owned(card.identity_key())
+	check(archive.effect_text.text.contains("6 → 8") and archive.effect_text.text.contains("3 → 4"),
+		"Comparison shows both values and retains Shield conditions on the upgrade")
 	await shot("10-comparison")
+	if photos: await capture_lesson("upgrade", "guided-upgrade")
 	archive.upgrade_button.pressed.emit()
 	check(archive.current_card.identity_key() == card.identity_key() and archive.current_card.upgrade_level == 1, "Upgrade keeps selection")
 	await shot("11-upgraded")
@@ -173,6 +191,8 @@ func run() -> void:
 	status.present(state)
 	status.inspect("preparations")
 	check(state.arsenal.shields == 7 and status.data.setup.player_state.shields == state.starting_value(state.ship(),"shields") + 7, "Preparation preview is read-only")
+	check(status.data.stat("shields").adjustments.any(func(source): return source.temporary and source.amount == 7),
+		"Shield Preparation is attributed to the next battle")
 	await shot("15-preparations")
 	status.inspect("boons")
 	check(status.readout.text.contains("Energy") and status.readout.text.contains("45"), "Real boon link and authored cost")
@@ -217,10 +237,109 @@ func run() -> void:
 				if i == 0: status.inspect("hull")
 				if i == 1 and grid.region.is_empty(): grid._select("endeavour")
 				if i == 2: archive.inspect_owned(card.identity_key())
-				await shot("%dx%d-%s" % [size.x,size.y,["status","engineering","archive"][i]])
+				var caption := "%dx%d-%s" % [size.x,size.y,["status","engineering","archive"][i]]
+				await shot(caption)
+				var result := dimensions(center, caption)
 				check(center.body.get_global_rect().encloses(center.status.selector.get_global_rect()) if i == 0 else center.return_button.is_visible_in_tree(), "Reachable controls at %s" % size)
+				if size.x == 686:
+					check(result.content_height >= 384.0 * 0.80 and result.back_height >= 39.9, "Compact content reclaims height and keeps the 40 px input target")
+					if i == 0: check(center.body.get_global_rect().encloses(status.reserve_table.get_global_rect()), "Three resource rows without scrolling")
+					if i == 2: check(result.complete_cards >= archive.gallery.grid.columns, "First complete card row fits on compact output")
+		await states_and_sources(center, state)
 		center.dismiss()
 	finish()
+
+
+func capture_lesson(step: String, filename: String) -> void:
+	# Open the actual lesson over the staged expedition workspace. The separate
+	# guided journey verifies arrival here through the title, battle and receipt.
+	host.state.guided = {"step": step, "encounter": -1}
+	Profile.skip(false)
+	await shot(filename)
+	check(host.tutorial.lesson == "opening." + step, "The native capture uses the live guide")
+	Profile.skip(true)
+
+
+func dimensions(center: CanvasLayer, caption: String) -> Dictionary:
+	var scale: float = root.size.y / center.shade.size.y
+	var count := 0
+	var rows := {}
+	var gallery = center.archive.gallery
+	if center.active == 2:
+		var visible: Rect2 = gallery.scroll.get_global_rect().grow(0.5)
+		for tile in gallery.grid.get_children():
+			var bounds: Rect2 = tile.get_global_rect()
+			if visible.encloses(bounds):
+				count += 1
+				rows[roundi(bounds.position.y)] = true
+	var result := {"top": center.body.global_position.y * scale, "content_width": center.body.size.x * scale,
+		"content_height": center.body.size.y * scale, "back_height": center.return_button.size.y * scale,
+		"nav_font": center.tabs[0].get_theme_font_size("font_size") * scale,
+		"diagnostic_font": center.status.readout.get_theme_font_size("font_size") * scale,
+		"reserve_font": center.status.values.reactor[0].get_theme_font_size("font_size") * scale,
+		"gallery": str(gallery.scroll.size * scale), "complete_cards": count, "complete_rows": rows.size(),
+		"graph": str(center.grid.canvas.size * scale), "inspector": str(center.grid.sidebar.size * scale)}
+	if photos: print("Command Center geometry ", caption, " ", JSON.stringify(result))
+	return result
+
+
+func states_and_sources(center: CanvasLayer, state: Resource) -> void:
+	root.size = Vector2i(686, 384)
+	center.select_tab(0)
+	var status = center.status
+	state.production_upgrades["reactor"] = 1
+	status.present(state)
+	status.inspect("reactor")
+	var reactor: Dictionary = status.data.stat("reactor")
+	check(reactor.value == state.production("reactor") and reactor.adjustments.any(func(source): return not source.temporary and source.amount == 1),
+		"Permanent production source matches the authoritative Reactor")
+	await shot("developed-reactor")
+	status.inspect("overview")
+	await shot("resources-overview")
+	center.select_tab(1)
+	var grid = center.grid
+	var graph := Graph.nodes()
+	grid._overview()
+	grid._select("orion")
+	check(grid.details.has_node("PurchaseNode") == false, "No purchasable footer for a locked discipline")
+	await shot("locked-discipline")
+	grid._overview()
+	grid._select("endeavour")
+	var before_sp: int = state.skills.unspent
+	var purchased := 0
+	for i in before_sp:
+		for node in graph.values():
+			if node.region != "endeavour" or not state.skills.accessible(node, graph): continue
+			if state.purchase_skill(node.id):
+				purchased += 1
+				break
+	check(purchased == before_sp and state.skills.unspent == 0, "Spend the last SP through the game progression API")
+	for node in graph.values():
+		if node.region != "endeavour" or not state.skills.accessible(node, graph): continue
+		check(Grid.node_state(state, node, graph) == Grid.NodeState.REACHABLE, "Connected node now needs SP")
+		grid._select(node.id)
+		check(not grid.details.has_node("PurchaseNode"), "Insufficient SP keeps the explanatory state without a disabled footer")
+		break
+	await shot("no-skill-points")
+	state.grant_skill_points(20)
+	for i in 12:
+		for node in graph.values():
+			if node.region == "endeavour" and state.skills.accessible(node, graph) and state.purchase_skill(node.id): break
+	grid._overview()
+	await shot("unlock-ready")
+	check(state.skills.pending_disciplines > 0, "Normal progression unlocks a discipline opportunity")
+	grid._select("endeavour")
+	for node in graph.values():
+		if node.region == "endeavour" and node.kind == "capstone":
+			grid._select(node.id)
+			break
+	await shot("developed-capstone")
+	grid.canvas.magnify(1.7, grid.canvas._point(graph[grid.selected_id]))
+	await shot("zoomed-node")
+	Prefs.set_ui_motion(0)
+	grid.canvas.activate("endeavour/materials")
+	check(grid.canvas.pulse == 1.0, "Minimal motion keeps purchased state without a pulse")
+	await shot("reduced-motion")
 
 
 func finish() -> void:

@@ -452,7 +452,8 @@ func _update_progression(current: String) -> void:
 			elif not archive.shade.visible:
 				_set_step("archive")
 			elif archive.current_card != null and archive.current_card.identity_key() == FIRST_CARD:
-				_opening(current, {"archive.purchase":archive.upgrade_button, "archive.inspect":archive.inspect_button},
+				var inspection: Control = archive.preview if archive.embedded else archive.inspect_button
+				_opening(current, {"archive.purchase":archive.upgrade_button, "archive.inspect":inspection},
 					["archive.purchase", "archive.inspect"])
 			else:
 				for portrait in archive.gallery.grid.get_children():

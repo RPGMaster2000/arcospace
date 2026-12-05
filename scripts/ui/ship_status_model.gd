@@ -13,50 +13,50 @@ func refresh(expedition: Resource) -> void:
 	state.configure_player_start(setup)
 
 
-func sources(key: String) -> PackedStringArray:
-	var lines := PackedStringArray(["Base ship    %d" % state.ship().get(key)])
+## Keep the actual battle-entry value and only the attributed, nonzero adjustments.
+func stat(key: String) -> Dictionary:
+	var base: int = state.ship().get(key)
+	var value: int = setup.player_state.get(key)
+	var adjustments: Array[Dictionary] = []
 	for group in setup.start_adjustments:
-		if not setup.start_adjustments[group].has(key): continue
+		var amount: int = setup.start_adjustments[group].get(key, 0)
+		if amount == 0: continue
 		if group == "Skill disciplines":
 			for id in state.skills.purchased:
 				var node: Dictionary = Graph.nodes()[id]
 				if node.get("stat", state.skills.choices.get(id, "")) == key:
-					lines.append("%s    %+d" % [node.name, node.amount])
+					adjustments.append({"label": node.name, "amount": int(node.amount), "scope": "Permanent", "temporary": false})
 		else:
-			var title: String = {"Purchased preparation":"Next battle · Shield Preparation",
-				"Battle-start adjustments":"Next battle · net adjustment"}.get(group, group)
-			lines.append("%s    %+d" % [title, setup.start_adjustments[group][key]])
-	return lines
+			var title: String = {"Purchased preparation":"Shield Preparation",
+				"Battle-start adjustments":"Net adjustment"}.get(group, group)
+			var duration := "Permanent" if group == "Production upgrades" else "Next battle"
+			if group == "Outpost support":
+				var battles: int = state.poi_effects.production.get(key, {}).get("battles", 1)
+				if battles > 1: duration = "%d battles" % battles
+			adjustments.append({"label": title, "amount": amount, "scope": duration,
+				"temporary": group != "Production upgrades"})
+	return {"value": value, "base": base, "adjustments": adjustments}
+
+
+func emp_turns() -> int:
+	# Base requirement before the enemy and encounter apply their adjustments.
+	return state.ship().ftl_turns
 
 
 func detail(key: String) -> String:
-	var player := setup.player_state
 	var lines := PackedStringArray()
-	if PAIRS.has(key):
-		var family: String = PAIRS[key]
-		lines.append("Starting production    %d" % player.get(key))
-		lines.append_array(sources(key))
-		lines.append("\nStarting %s reserve    %d" % [family, player.get(family)])
-		lines.append_array(sources(family))
-		lines.append("\nReserves reset at battle entry, before turn income. Encounter-specific effects apply separately.")
-	elif key == "hull":
-		lines.append("Expedition Hull    %d / %d" % [state.hull, state.hull_capacity()])
-		lines.append_array(sources("hull_capacity"))
-		lines.append("\nStarting Shields    %d" % player.shields)
-		lines.append_array(sources("shields"))
-		for id in state.skills.purchased:
-			var node: Dictionary = Graph.nodes()[id]
-			if node.effect == "passive" and node.icon in ["hull", "hull_capacity", "shields", "repair"]:
-				lines.append("\n%s\n%s" % [node.name, node.description])
-	elif key == "emp":
-		lines.append("Base charge requirement    %d turns" % state.ship().ftl_turns)
-		lines.append("Ship resistance    %d%%" % roundi(state.ship().ftl_resistance * 100))
-		lines.append("Pending charge adjustment    %+d" % state.modifier_value("emp_pulse_charge"))
-		lines.append("Offline at start    %d turns" % maxi(0, state.modifier_value("emp_pulse_offline")))
-		lines.append("\nEncounter modifiers may change the charge requirement.")
+	if key == "emp":
+		lines.append("%d turns to charge · %d%% resistance" % [emp_turns(), roundi(state.ship().ftl_resistance * 100)])
+		var adjustment: int = state.modifier_value("emp_pulse_charge")
+		if adjustment != 0: lines.append("Next battle charge    %+d turns" % adjustment)
+		var offline: int = state.modifier_value("emp_pulse_offline")
+		if offline > 0: lines.append("Starts offline for %d turns" % offline)
+		lines.append("Enemy and encounter effects can change charge.")
 	elif key == "development":
 		lines.append("Level %d    ·    %d nodes purchased" % [1 + state.skills.earned, state.skills.purchased.size()])
-		lines.append("Disciplines    " + ", ".join(state.skills.disciplines).capitalize())
+		lines.append("%d disciplines unlocked" % state.skills.disciplines.size())
+		if state.skills.unspent > 0: lines.append("%d SP available" % state.skills.unspent)
+		if state.skills.pending_disciplines > 0: lines.append("Discipline unlock available")
 		for id in state.skills.purchased:
 			var node: Dictionary = Graph.nodes()[id]
 			if node.effect == "passive": lines.append("\n%s\n%s" % [node.name, node.description])
@@ -66,8 +66,8 @@ func detail(key: String) -> String:
 			var family: String = state.boons.owned[id]
 			lines.append(boon.name)
 			lines.append("Awaiting resource assignment" if family.is_empty() else "Linked to " + family.capitalize())
-			lines.append("Charge for %d turn before discharge." % boon.charge)
-			lines.append("Spend %d for %d damage or %d Shields. Cooldown %d turns." % [boon.cost, boon.damage, boon.shields, boon.cooldown])
+			lines.append("%d damage or %d Shields · costs %d" % [boon.damage, boon.shields, boon.cost])
+			lines.append("Charge %dt · Cooldown %dt" % [boon.charge, boon.cooldown])
 		if lines.is_empty(): lines.append("No Major Boons acquired.")
 	elif key == "preparations":
 		for group in [state.pending_bonuses, state.pending_penalties]:
@@ -75,10 +75,10 @@ func detail(key: String) -> String:
 		if state.arsenal.shields: lines.append("Shield Preparation    +%d Shields" % state.arsenal.shields)
 		if state.is_warzone() and not state.warzone.player_preparation.is_empty():
 			lines.append("Next eligible fleet engagement\n" + state.CombatPreparation.summary(state.warzone.player_preparation))
-		if lines.is_empty(): lines.append("No preparations or penalties pending.")
+		if lines.is_empty(): lines.append("No preparations pending.")
+		else: lines.insert(0, "Next eligible battle")
 	else:
-		lines.append("System %d    ·    %s" % [state.system_number, state.system_name])
-		lines.append("Starfront Defense" if state.is_defense() else ("Warzone" if state.is_warzone() else "Exploration"))
+		lines.append(state.system_name + " · " + ("Starfront Defense" if state.is_defense() else ("Warzone" if state.is_warzone() else "Exploration")))
 		lines.append("Battles won    %d" % state.battles_won)
 		lines.append("System objective complete" if state.system_objective_complete() else "System objective in progress")
 		if state.is_defense(): lines.append("Homeworld integrity    %d / %d" % [state.defense.integrity, state.defense.tuning.base_integrity])

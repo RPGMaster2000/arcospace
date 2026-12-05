@@ -4,6 +4,7 @@ signal closed
 const Status = preload("res://scripts/ui/ship_status_view.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Density = preload("res://scripts/ui/command_center_density.gd")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const TABS := ["Ship Status", "Engineering", "Tactical Archive"]
@@ -16,9 +17,8 @@ var grid: CanvasLayer
 var archive: CanvasLayer
 var tabs: Array[Button] = []
 var return_button := Button.new()
-var identity: Label
 var location: Label
-var heading: Label
+var salvage: Label
 var active := Tab.STATUS
 var state: Resource
 var previous_focus: Control
@@ -37,23 +37,21 @@ func _ready() -> void:
 	shade.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", Density.GAP)
 	margin.add_child(column)
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 18)
-	column.add_child(bar)
-	heading = Status.label(bar, "COMMAND CENTER", 28)
-	identity = Status.label(bar, "", 18, Holo.DEFAULT.edge)
-	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	identity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	location = Status.label(bar, "", 17, Status.INK)
-	return_button.text = "Return"
-	Holo.action(return_button)
-	bar.add_child(return_button)
-	return_button.pressed.connect(request_close)
-	var rail := HBoxContainer.new()
-	rail.add_theme_constant_override("separation", 6)
+	var rail := HFlowContainer.new()
+	rail.add_theme_constant_override("h_separation", Density.GAP)
+	rail.add_theme_constant_override("v_separation", Density.ROW)
 	column.add_child(rail)
+	return_button.text = "‹"
+	return_button.tooltip_text = "Return to expedition"
+	return_button.accessibility_name = return_button.tooltip_text
+	Holo.action(return_button)
+	rail.add_child(return_button)
+	return_button.pressed.connect(request_close)
+	var navigation := HBoxContainer.new()
+	navigation.add_theme_constant_override("separation", Density.GAP)
+	rail.add_child(navigation)
 	for index in TABS.size():
 		var tab := Button.new()
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -66,15 +64,20 @@ func _ready() -> void:
 			skin.bg_color = Color("17323f") if selected else (Color("112936") if state_name == "hover" else Color("0d1d29"))
 			skin.border_color = Color("75e4ee") if selected else Color("2c4a59")
 			skin.border_width_bottom = 4 if selected else 1
+			skin.content_margin_left = 12
+			skin.content_margin_right = 12
 			skin.skew = Vector2(-0.15, 0)
 			tab.add_theme_stylebox_override(state_name, skin)
 		tab.pressed.connect(select_tab.bind(index))
-		rail.add_child(tab)
+		navigation.add_child(tab)
 		tabs.append(tab)
-	var line := ColorRect.new()
-	line.custom_minimum_size.y = 2
-	line.color = Color("406074")
-	column.add_child(line)
+	var context := HBoxContainer.new()
+	context.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	context.alignment = BoxContainer.ALIGNMENT_END
+	context.add_theme_constant_override("separation", Density.SECTION)
+	rail.add_child(context)
+	salvage = Status.label(context, "", 16, Holo.DEFAULT.reward)
+	location = Status.label(context, "", 16, Status.INK)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.clip_contents = true
 	column.add_child(body)
@@ -99,16 +102,16 @@ func _fit() -> void:
 			"left": inset = metrics.bounds.position.x
 			"bottom": inset = shade.size.y - metrics.bounds.end.y
 			"right": inset = shade.size.x - metrics.bounds.end.x
-		margin.add_theme_constant_override("margin_" + side, roundi(inset) + (18 if side in ["top", "bottom"] else 26))
+		margin.add_theme_constant_override("margin_" + side,
+			roundi(inset) + (Density.INSET_Y if side in ["top", "bottom"] else Density.INSET_X))
 	for button in tabs + [return_button]:
-		button.custom_minimum_size.y = metrics.action_height(42)
-		button.add_theme_font_size_override("font_size", metrics.font_pixels(18))
-	location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	location.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	location.add_theme_font_size_override("font_size", metrics.font_pixels(17, 13))
-	identity.visible = metrics.mode != Metrics.Mode.COMPACT
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL if not identity.visible else Control.SIZE_FILL
+		button.custom_minimum_size.y = Density.action(metrics)
+		button.add_theme_font_size_override("font_size", Density.font(metrics, "navigation"))
+	return_button.custom_minimum_size.x = Density.action(metrics)
+	return_button.add_theme_font_size_override("font_size", Density.font(metrics, "value"))
+	salvage.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
+	location.add_theme_font_size_override("font_size", Density.font(metrics, "metadata"))
+	if state != null: _header_text(metrics.mode == Metrics.Mode.COMPACT)
 	status._fit()
 
 
@@ -119,7 +122,7 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 	if new_expedition:
 		archive_initialized = false
 		active = Tab.STATUS
-		status.selected = "hull"
+		status.selected = "overview"
 	state = expedition
 	archive_dirty = true
 	last_upgrades = state.skills.upgrades
@@ -130,8 +133,8 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 		page.shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		page.return_button.hide()
 		page.inspector.layer = layer + 10
-	grid.counters.hide()
-	archive.title.get_parent().hide()
+	grid._fit()
+	archive._fit_surface()
 	grid.state = state
 	grid.canvas.state = state
 	if new_expedition: grid._overview()
@@ -189,12 +192,24 @@ func committed() -> void:
 
 
 func refresh_header() -> void:
-	identity.text = state.ship().ship_name.to_upper()
-	location.text = "%02d %s   ·   %d Salvage" % [state.system_number, state.system_name, state.salvage]
-	tabs[Tab.ENGINEERING].text = "Engineering   ·   %d SP" % state.skills.unspent
-	tabs[Tab.ARCHIVE].text = "Tactical Archive   ·   %d" % state.skills.upgrades
-	tabs[Tab.ARCHIVE].tooltip_text = "%d card upgrades available" % state.skills.upgrades
+	_header_text(Metrics.from_control(shade).mode == Metrics.Mode.COMPACT)
 	last_upgrades = state.skills.upgrades
+
+
+func _header_text(compact: bool) -> void:
+	tabs[Tab.STATUS].text = "Status" if compact else TABS[Tab.STATUS]
+	tabs[Tab.ENGINEERING].text = TABS[Tab.ENGINEERING]
+	tabs[Tab.ARCHIVE].text = "Archive" if compact else TABS[Tab.ARCHIVE]
+	if state.skills.unspent > 0: tabs[Tab.ENGINEERING].text += " · %d SP" % state.skills.unspent
+	if state.skills.upgrades > 0: tabs[Tab.ARCHIVE].text += " · %d %s" % [state.skills.upgrades,
+		"upgrade" if state.skills.upgrades == 1 else "upgrades"]
+	tabs[Tab.ENGINEERING].tooltip_text = "%d Skill Points available" % state.skills.unspent
+	tabs[Tab.ARCHIVE].tooltip_text = "%d card upgrades available" % state.skills.upgrades
+	for index in TABS.size():
+		tabs[index].accessibility_name = TABS[index] + (" · " + tabs[index].tooltip_text if index != Tab.STATUS else "")
+	salvage.text = "%d Salvage" % state.salvage
+	location.text = "System %d" % state.system_number
+	location.tooltip_text = state.system_name
 
 
 func request_close() -> void:
@@ -213,8 +228,8 @@ func dismiss() -> void:
 		page.shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		page.embedded = false
 		page.return_button.show()
-	grid.counters.show()
-	archive.title.get_parent().show()
+	grid._fit()
+	archive._fit_surface()
 	focus_memory.clear()
 	closed.emit()
 	if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree(): previous_focus.grab_focus()
