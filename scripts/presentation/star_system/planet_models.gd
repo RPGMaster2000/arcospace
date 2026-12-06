@@ -11,6 +11,13 @@ const PRESETS = {
 	"volcanic": preload("res://third_party/naejimer_planets/materials/lava.tres"),
 	"gas_giant": preload("res://third_party/naejimer_planets/materials/gaseous.tres")}
 
+const MINERAL_TINTS := {"rocky": Color("c49c7a"), "barren": Color("95a7bf")}
+const ATMOSPHERE_TINTS := {
+	"terrestrial": Color("67bcff"), "frozen": Color("8ed8eb"),
+	"desert": Color("e6ad76"), "volcanic": Color("ce7957"), "gas_giant": Color("e8bb91")
+}
+
+
 static func sphere(radius: float) -> SphereMesh:
 	var mesh = SphereMesh.new()
 	mesh.radius = radius
@@ -41,7 +48,11 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 		for index in range(1,6):
 			var key: String = "color_%d" % index
 			var color: Color = material.get_shader_parameter(key)
-			material.set_shader_parameter(key,Color.from_hsv(fposmod(color.h+hue,1.0),color.s * 0.83, minf(1.0, color.v * brightness)))
+			if MINERAL_TINTS.has(data.type):
+				color = color.lerp(MINERAL_TINTS[data.type] * Color(color.v, color.v, color.v, 1.0), 0.45)
+			var value := clampf((color.v - 0.5) * 1.08 + 0.5, 0.0, 1.0)
+			material.set_shader_parameter(key, Color.from_hsv(
+				fposmod(color.h + hue, 1.0), minf(color.s * 1.03, 1.0), minf(value * brightness, 1.0)))
 	else:
 		material = ShaderMaterial.new()
 		material.shader = preload("res://shaders/planet_surface.gdshader")
@@ -57,18 +68,25 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 		clouds.set_shader_parameter("threshold", 1.3)
 		Lighting.shader(clouds,settings)
 		cloud.material_override = clouds
-	if settings.imported_planets and settings.atmospheres_enabled and data.type not in ["rocky", "barren"]:
-		var air = Models.part(root, sphere(data.radius*1.035), Color.WHITE)
-		var atmosphere = ShaderMaterial.new()
-		atmosphere.shader = preload("res://third_party/naejimer_planets/shaders/atmosphere.gdshader")
-		var dense_air: bool = data.type in ["terrestrial", "frozen", "gas_giant"]
-		atmosphere.set_shader_parameter("alpha", 0.16 if dense_air else 0.08)
-		atmosphere.set_shader_parameter("intensity", 1.55 if dense_air else 0.9)
-		atmosphere.set_shader_parameter("amount", 4.3 if data.type == "gas_giant" else 5.2)
-		atmosphere.set_shader_parameter("emit", true)
-		Lighting.shader(atmosphere,settings)
-		air.material_override = atmosphere
+	if settings.imported_planets:
+		add_atmosphere(root, data.radius, data.type, settings)
 	return root
+
+
+static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: Resource) -> void:
+	if not settings.atmospheres_enabled or not ATMOSPHERE_TINTS.has(kind): return
+	var air = Models.part(root, sphere(radius * 1.035), Color.WHITE)
+	var atmosphere := ShaderMaterial.new()
+	atmosphere.shader = preload("res://third_party/naejimer_planets/shaders/atmosphere.gdshader")
+	var dense_air := kind in ["terrestrial", "frozen", "gas_giant"]
+	atmosphere.set_shader_parameter("color_2", ATMOSPHERE_TINTS[kind])
+	atmosphere.set_shader_parameter("alpha", 0.20 if dense_air else 0.095)
+	atmosphere.set_shader_parameter("intensity", 1.55 if dense_air else 0.9)
+	atmosphere.set_shader_parameter("amount", 4.7 if kind == "gas_giant" else 5.6)
+	atmosphere.set_shader_parameter("emit", true)
+	Lighting.shader(atmosphere, settings)
+	air.material_override = atmosphere
+
 
 static func orbit(data: Dictionary, settings: Resource) -> MeshInstance3D:
 	# A camera-facing ribbon on the exact 3D orbit, extruded in screen pixels.

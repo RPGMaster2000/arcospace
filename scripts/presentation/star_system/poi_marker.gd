@@ -14,10 +14,37 @@ const ICONS = {
 }
 const FALLBACKS = {"research_station":"🛰️","quarantined_colony":"⚕️","trading_outpost":"⚖️","unstable_wormhole":"🌀","distress_signal":"📡"}
 
+# Map tags use monochrome instrument symbols inside the existing hit area.
+# Lattice, environmental and unmapped tags retain their specialized labels.
+const CATEGORY := {
+	"distress_signal": "distress", "spatial_anomaly": "anomaly",
+	"unstable_wormhole": "anomaly", "ancient_navigation_array": "anomaly",
+	"trading_outpost": "trade", "fuel_depot": "trade", "battle": "contact",
+	"gas_giant": "gas", "mining_operation": "mining", "research_station": "utility", "sensor_relay": "utility",
+	"derelict_starship": "wreck", "pirate_debris_field": "wreck", "raider_cache": "wreck",
+}
+const CATEGORY_INK := {
+	"distress": Color("ff987d"), "anomaly": Color("bca5ff"), "trade": Color("6be2c0"),
+	"gas": Color("e4c9a1"), "mining": Color("ffcc83"), "utility": Color("81caff"), "wreck": Color("ccab99"),
+}
+# Strokes are pairs of x/y coordinates centered on the tag.
+const STROKES := {
+	"distress": [[0,-13, 13,0, 0,13, -13,0, 0,-13], [0,-5, 0,2], [-1,6, 1,6]],
+	"anomaly": [[-11,4, -7,9, 0,11, 8,7, 11,0, 7,-8, 0,-10, -6,-6, -7,0, -3,4, 3,3, 5,-1]],
+	"trade": [[-11,-5, 11,-5, 6,-10], [11,5, -11,5, -6,10], [-11,-5, -6,-10], [11,5, 6,10]],
+	"contact": [[-12,-6, 0,0, 12,-6, 0,12, -12,-6], [-8,10, -4,6], [8,10, 4,6]],
+	"gas": [[-8,-2, -6,-7, 0,-9, 6,-6, 8,0, 5,7, -1,9, -7,5, -8,-2], [-13,5, -9,7, 2,3, 10,-2, 13,-6]],
+	"mining": [[-10,-3, -5,-11, 6,-10, 11,-3, 7,9, -6,11, -10,-3], [-5,-11, 1,-2, 11,-3], [1,-2, -6,11]],
+	"utility": [[-11,-5, 0,-11, 11,-5, 11,5, 0,11, -11,5, -11,-5], [-5,0, 5,0], [0,-5, 0,5]],
+	"wreck": [[-11,5, -3,-9, 3,-11, 1,-4, -2,-1], [1,2, 4,0, 10,-1, 7,7, -4,11]],
+}
+
+
 static func icon_for(kind: String) -> String:
 	var glyph: String = ICONS.get(kind,ICONS.unknown)
 	return glyph if EMOJI_FONT.has_char(glyph.unicode_at(0)) else FALLBACKS.get(kind,"◇")
 
+var category := ""
 var hit_allowed: Callable
 var nearest_hit: Callable
 var objective_badge: Label
@@ -195,8 +222,10 @@ func _refresh_state() -> void:
 	queue_redraw()
 
 
-func set_label(value: String, symbol: String, is_planet: bool) -> void:
-	text = symbol
+func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> void:
+	category = "" if lattice_tag else CATEGORY.get(kind, "")
+	accessibility_name = value
+	text = symbol if category.is_empty() else ""
 	if planet_name == null:
 		planet_name = Label.new()
 		planet_name.mouse_filter = MOUSE_FILTER_IGNORE
@@ -244,6 +273,16 @@ func set_lattice_name_occluded(value: bool) -> void:
 	planet_name.visible = not planet_name.text.is_empty() and (highlighted() or (lattice_show_name and not value))
 
 func _draw() -> void:
+	if not category.is_empty():
+		var ink: Color = CATEGORY_INK.get(category, accent.lightened(0.26))
+		if selected: ink = ink.lerp(Color.WHITE, 0.25)
+		elif completed: ink = ink.lerp(Holo.STRATEGIC.muted, 0.65)
+		draw_circle(icon_center, 17.0, Color(ink, 0.12), true, -1.0, true)
+		for stroke: Array in STROKES[category]:
+			var points := PackedVector2Array()
+			for i in range(0, stroke.size(), 2):
+				points.append(icon_center + Vector2(stroke[i], stroke[i + 1]))
+			draw_polyline(points, ink, 2.2, true)
 	if lattice_tag:
 		var ring := minf(size.x, size.y) * 0.5 - 4.0
 		if warzone_importance == 1:

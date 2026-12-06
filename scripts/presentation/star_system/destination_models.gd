@@ -91,6 +91,10 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 	# New prototype encounters reuse existing procedural geometry and scene effects.
 	key = {"fuel_depot":"trading_outpost","sensor_relay":"research_station","ancient_navigation_array":"spatial_anomaly","raider_cache":"pirate_debris_field"}.get(key,key)
 	var color = Color.from_hsv(rng.randf(),0.24,0.55)
+	var station_tint: Color = {
+		"trading_outpost": Color("467c79"), "research_station": Color("507799"),
+		"distress_signal": Color("917370"), "mining_operation": Color("8f765e")
+	}.get(key, color)
 	if key == "gas_giant":
 		var sphere := SphereMesh.new()
 		sphere.radius = 1.25
@@ -142,7 +146,7 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		else: halo.rotation.z = 0.25
 		var material = ShaderMaterial.new()
 		material.shader = preload("res://shaders/anomaly_ring.gdshader")
-		material.set_shader_parameter("tint",Color("7496cf") if key == "unstable_wormhole" else Color("cfa06e"))
+		material.set_shader_parameter("tint",Color("7e9cec") if key == "unstable_wormhole" else Color("c298f1"))
 		halo.material_override = material
 		return root
 	# A hub, service ring, radial docks and small emissive windows; no dynamic lights.
@@ -151,8 +155,11 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 	hub.bottom_radius = 0.65
 	hub.height = 1.15
 	hub.radial_segments = 12
-	part(root,hub,color)
-	ring(root,1.3,color.lightened(0.15))
+	part(root,hub,station_tint)
+	var station_ring := ring(root,1.3,station_tint.lightened(0.15))
+	if key == "distress_signal":
+		station_ring.rotation.z = PI / 3.0
+		beacon(root, Vector3(0, 0.86, 0), Color("ff8c70"), 0.16)
 	if key == "trading_outpost":
 		var service_ring = ring(root,0.9,Color("9dc5c9"),Vector3(0,0.7,0))
 		service_ring.rotation.x = 0.25
@@ -161,16 +168,19 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		var at = Vector3(cos(angle),0,sin(angle))
 		var beam = BoxMesh.new()
 		beam.size = Vector3(1.35,0.12,0.2)
-		var spoke = part(root,beam,color,at*0.75)
+		var spoke = part(root,beam,station_tint,at*0.75)
 		spoke.rotation.y = -angle
 		var dock = BoxMesh.new()
 		dock.size = Vector3(0.55,0.45,0.7)
-		part(root,dock,color.lightened(0.1),at*1.4)
+		part(root,dock,station_tint.lightened(0.1),at*1.4)
 		var window = BoxMesh.new()
 		window.size = Vector3(0.25,0.05,0.3)
 		var accent = part(root,window,Color("75c8df"),at*1.4+Vector3(0,0.25,0))
 		accent.material_override.emission_enabled = true
-		var glow := Color("ffb457") if key == "mining_operation" else (Color("92ddff") if key == "research_station" else Color("75d6bd"))
+		var glow: Color = {
+			"mining_operation": Color("ffb457"), "research_station": Color("92ddff"),
+			"distress_signal": Color("ff8c70")
+		}.get(key, Color("75d6bd"))
 		accent.material_override.emission = glow
 		accent.material_override.albedo_color = glow
 		beacon(root,at*1.5+Vector3(0,0.35,0),glow,0.1)

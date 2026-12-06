@@ -139,7 +139,7 @@ func configure(source: Control) -> void:
 	home_panel.name = "HomeworldIntegrity"
 	home_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_panel.custom_minimum_size = Vector2(160, 38)
-	var backing := Holo.frame("compact", Holo.STRATEGIC.edge, "", Holo.STRATEGIC)
+	var backing := Holo.frame("compact", Color("68c6a9"), "", Holo.STRATEGIC)
 	backing.set_content_margin_all(3)
 	home_panel.add_theme_stylebox_override("panel", backing)
 	var column := VBoxContainer.new()
