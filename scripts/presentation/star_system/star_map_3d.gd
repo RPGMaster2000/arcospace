@@ -60,6 +60,7 @@ var destination_root: Node3D
 var background: Node3D
 var planet_nodes: Dictionary = {}
 var orbit_nodes: Dictionary = {}
+var poi_orbit_nodes: Array[MeshInstance3D] = []
 @export var settings: Resource = preload("res://resources/presentation/star_system_settings.tres")
 var viewport: SubViewport
 var world: Node3D
@@ -67,6 +68,8 @@ var camera: Camera3D
 var hud_regions: Array[Rect2] = []
 var external_zoom_controls := false
 var introducing := false
+var opening_ink := 1.0
+var opening_motion: Tween
 var zoom_controls: HBoxContainer
 var feedback: Node3D
 var ship: Node3D
@@ -257,6 +260,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	selection_rings.clear()
 	planet_nodes.clear()
 	orbit_nodes.clear()
+	poi_orbit_nodes.clear()
 	visual_root = Node3D.new()
 	visual_root.name = "GeneratedSystem"
 	world.add_child(visual_root)
@@ -295,6 +299,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		var orbit: MeshInstance3D = Planets.orbit(visual_data.poi_orbits[index], settings)
 		orbit.name = "DestinationOrbit%d" % index
 		visual_root.add_child(orbit)
+		poi_orbit_nodes.append(orbit)
 	var starless: bool = visual_data.get("starless", false)
 	var disc: MeshInstance3D
 	var core_scale: float = Variation.star_radius(system_variation,
@@ -518,7 +523,8 @@ func _process(delta: float) -> void:
 		var button = markers[index]
 		var point: Vector3 = objects[index].position
 		var center: Vector2 = camera.unproject_position(point)
-		button.visible = not focused and not introducing and not camera.is_position_behind(point) and objects[index].visible
+		var opening_labels := opening_motion != null and opening_ink > 0.03
+		button.visible = not focused and (not introducing or opening_labels) and not camera.is_position_behind(point) and objects[index].visible
 		var blocked: bool = not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec()<gesture_block_until
 		button.set_state(button.completed,blocked,index==selected_index)
 		button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
@@ -1187,9 +1193,7 @@ func cancel_presentation() -> void:
 	travel_direction = Vector3.ZERO
 	_end_pinch()
 	if introducing:
-		introducing = false
-		interactive = true
-		camera.finish_introduction()
+		finish_introduction()
 
 
 func _clear_impact() -> void:
@@ -1261,14 +1265,34 @@ func _hide_overview_labels() -> void:
 	if is_instance_valid(convoy_route_visual): convoy_route_visual.extraction_label.hide()
 
 
-func begin_introduction() -> void:
+func begin_introduction(opening_seconds := 0.0) -> void:
 	cancel_presentation()
 	introducing = true
 	_hide_overview_labels()
 	interactive = false
-	camera.introduce(settings)
+	if opening_seconds <= 0.0:
+		camera.introduce(settings)
+		return
+	camera.introduce_from_ship(ship.position, settings, opening_seconds * 0.94)
+	_draw_opening_chart(0.0)
+	opening_motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_trans(Tween.TRANS_SINE)
+	opening_motion.tween_method(_draw_opening_chart, 0.0, 1.0, opening_seconds * 0.36).set_delay(opening_seconds * 0.51)
+
+
+func _draw_opening_chart(amount: float) -> void:
+	opening_ink = amount
+	for orbit in orbit_nodes.values() + poi_orbit_nodes:
+		var ink: Color = settings.orbit_color
+		orbit.material_override.set_shader_parameter("line_color", Color(ink, ink.a * amount))
+	for marker in markers.values():
+		marker.modulate.a = amount
+
 
 func finish_introduction() -> void:
+	if opening_motion != null:
+		opening_motion.kill()
+		opening_motion = null
+		_draw_opening_chart(1.0)
 	camera.finish_introduction()
 	introducing = false
 	interactive = true

@@ -27,7 +27,7 @@ func run() -> void:
 	current_scene = menu
 	await capture("00-black")
 	menu.showcase.phase_tween.pause()
-	menu.showcase.phase_tween.custom_step(2.0)
+	menu.showcase.phase_tween.custom_step(menu.showcase.background_fade_duration)
 	await capture("01-starfield")
 	menu.showcase.advance()
 	await capture("02-title")
@@ -51,26 +51,24 @@ func run() -> void:
 				for corner in range(8):
 					var point: Vector3 = part.to_global(part.mesh.get_aabb().get_endpoint(corner))
 					var screen: Vector2 = menu.showcase.camera.unproject_position(point)
-					check(bounds.has_point(screen) and screen.y < bounds.size.y * 0.55, "Selected geometry fits upper showcase " + str(index))
+					check(bounds.has_point(screen) and screen.y < menu.get_node("Selection/Information").position.y, "Selected geometry fits upper showcase " + str(index))
 			await capture("03-fleet-%dx%d-%d" % [dimensions.x, dimensions.y,index])
 	root.size = Vector2i(1280,720)
 	menu._select(0)
 	menu.showcase.select_ship(0, true)
-	menu.showcase.rotation_degrees_per_second = 0
+	menu.showcase.launch_duration = 1.5
+	menu.opening_arrival_duration = 1.05
 	menu._start()
-	await menu.showcase.phase_tween.step_finished
-	await capture("04-departure-heading")
-	await menu.showcase.phase_tween.step_finished
-	# Pause midway through acceleration for a reproducible frame.
-	menu.showcase.phase_tween.pause()
-	await process_frame
-	menu.showcase.phase_tween.custom_step(0.35)
-	await capture("05-acceleration")
-	menu.showcase.phase_tween.play()
+	await create_timer(0.33).timeout
+	await capture("04-doors-opening")
+	await create_timer(0.38).timeout
+	await capture("05-accelerating")
+	await create_timer(0.43).timeout
+	await capture("06-atmospheric-climb")
 	await menu.showcase.departure_finished
-	await create_timer(0.4, true).timeout
-	await capture("06-white-map-transition")
-	await create_timer(1.1, true).timeout
+	await create_timer(0.65, true).timeout
+	await capture("06-live-camera")
+	await create_timer(0.66, true).timeout
 	await capture("07-star-system-map")
 	check(current_scene != menu and not paused, "Cinematic finishes on unlocked map")
 	current_scene.queue_free()

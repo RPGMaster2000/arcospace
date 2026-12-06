@@ -126,6 +126,7 @@ var service_confirmation_revision: int:
 		return outpost_screen.revision if is_instance_valid(outpost_screen) else -1
 var return_to_outpost: bool = false
 var play_system_intro := false
+var opening_arrival_duration := 0.0
 var selected_ship: int = 0
 var state: Resource
 var battle: Node:
@@ -270,7 +271,11 @@ func _ready() -> void:
 		else:
 			start_battle(int(marker.index), int(marker.seed), marker.get("environment", {}), marker.get("combat", {}), true)
 
-	if play_system_intro and not resume_data.is_empty() and view_kind == "system" and _uses_3d_map(): _introduce_system()
+	if not resume_data.is_empty() and view_kind == "system" and _uses_3d_map():
+		if opening_arrival_duration > 0.0:
+			_introduce_system(false, opening_arrival_duration)
+		elif play_system_intro:
+			_introduce_system()
 
 # Construct exploration controls at runtime; many of these nodes do not exist in expedition.tscn.
 func _build_ui() -> void:
@@ -630,6 +635,7 @@ func _notification(what: int) -> void:
 		if state != null: state.navigation.rebase_movement()
 	if (not persistence_enabled and developer_test.is_empty()) or state == null: return
 	if phase == Phase.INTRO and what == NOTIFICATION_APPLICATION_PAUSED:
+		opening_arrival_duration = 0.0
 		_cancel_presentation()
 		phase = Phase.OVERVIEW
 	if what == NOTIFICATION_APPLICATION_PAUSED:
@@ -977,17 +983,23 @@ func _jump() -> void:
 	await _reveal_presentation(revision, departing_state, Phase.OVERVIEW)
 
 
-func _introduce_system(reveal_white: bool = false) -> void:
+func _introduce_system(reveal_white: bool = false, opening_seconds := 0.0) -> void:
 	var revision: int = _begin_presentation(Phase.INTRO)
 	var owner: Resource = state
 	var hud: Control = screen.overview_hud
 	var geography := State.SystemVariation.system_title(state.system_variation) if state.system_variation.get("version") == 2 else ""
 	hud.prepare_introduction(state.system_name if state.is_warzone() else star_map.visual_data.name, state.system_number, geography)
-	star_map.begin_introduction()
+	star_map.begin_introduction(opening_seconds)
 	if reveal_white: transition.fade(0.0,star_system_settings.white_fade_duration)
-	if not await hud.introduce(star_system_settings.introduction_duration): return
+	var finished: bool
+	if opening_seconds > 0.0:
+		finished = await hud.introduce_opening(opening_seconds)
+	else:
+		finished = await hud.introduce(star_system_settings.introduction_duration)
+	if not finished: return
 	if not _presentation_current(revision,owner): return
 	star_map.finish_introduction()
+	opening_arrival_duration = 0.0
 	phase = Phase.OVERVIEW
 
 
@@ -2539,6 +2551,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel") or phase == Phase.EXITED or state == null:
 		return
 	get_viewport().set_input_as_handled()
+	if phase == Phase.INTRO and opening_arrival_duration > 0.0:
+		_cancel_presentation()
+		opening_arrival_duration = 0.0
+		phase = Phase.OVERVIEW
+		return
 	if strategic_overview.active or transitioning: return
 	if _wait_hold_active:
 		_end_hold_wait()

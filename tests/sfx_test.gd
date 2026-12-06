@@ -371,12 +371,11 @@ func run() -> void:
 	cinematic.skip_cinematics = false
 	cinematic.populate([preload("res://scripts/ships/ship_library.gd").PLAYERS[0]])
 	cinematic.select_ship(0, true)
-	cinematic.orientation_duration = 0.01
-	cinematic.departure_pause_duration = 0.01
+	cinematic.launch_duration = 0.54
 	reset_audio()
 	cinematic.depart()
 	await create_timer(0.3).timeout
-	check(heard(&"ship_departure"), "Departure spool follows alignment")
+	check(heard(&"ship_departure"), "Departure cue follows bay clearance")
 	cinematic.free()
 	reset_audio()
 	sfx.catalog = original_catalog

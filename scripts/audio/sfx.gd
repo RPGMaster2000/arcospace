@@ -203,3 +203,21 @@ static func bind_ui(button: BaseButton) -> void:
 
 func _exit_tree() -> void:
 	stop_all()
+
+
+static func loop_event(event_id: StringName, scope: Node, player: AudioStreamPlayer) -> Resource:
+	var service = scope.get_node_or_null("/root/Sfx")
+	var event: Resource = service.catalog.find_event(event_id) if service != null and service.catalog != null else null
+	if event == null or not event.enabled or event.streams.is_empty() or event.streams[0] == null:
+		return null
+	var stream: AudioStream = event.streams[0].duplicate()
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = stream.data.size() / (4 if stream.stereo else 2)
+	elif stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
+		stream.loop = true
+	player.stream = stream
+	player.bus = &"SFX"
+	player.pitch_scale = event.pitch_scale
+	return event

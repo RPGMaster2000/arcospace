@@ -52,5 +52,14 @@ func run() -> void:
 	menu.queue_free()
 	Preferences.set_skip_cinematics(false)
 	await process_frame
+	var previous_motion := Preferences.ui_motion()
+	Preferences.set_ui_motion(0)
+	menu = load("res://scenes/battle_setup.tscn").instantiate()
+	root.add_child(menu)
+	check(not menu.showcase.skip_cinematics and menu.showcase.reduced_motion(), "Reduced motion also bypasses cinematic camera movement")
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Reduced motion preserves the title action")
+	menu.queue_free()
+	await process_frame
+	Preferences.set_ui_motion(previous_motion)
 	print("Cinematic preferences: %d failures" % failures)
 	quit(1 if failures else 0)
