@@ -83,3 +83,18 @@ Median display luma on a 0–255 scale at 1280 × 720. Samples cover a patch of 
 | GL Compatibility | 13.5 → 3.9 | 24.8 → 8.7 | 215.7 → 215.7 |
 
 The map halves the lens gain and narrows the horizontal streak. The procedural corona has a shorter falloff and lower opacity, while the scattering volume and blue nebular layers contribute less haze. Stellar core and world-light settings stay in place. The distant-star shader, density, brightness and parallax retain the restored settings.
+
+## Strategic map color and object polish
+
+Native Godot 4.7.2 captures compare main at `bcc59e6` with the revised map at the same camera framing and seed. Seginus uses seed 19 in Starfront Defense. Kaus Media uses seed 1042 in Exploration. The compact captures use the shipping stretch configuration.
+
+| Fixture | Before | After |
+|---|---|---|
+| Seginus, Mobile Vulkan, 1280 × 720 | [Before](./screenshots/map-polish/before-mobile-1280x720.webp) | [After](./screenshots/map-polish/after-mobile-1280x720.webp) |
+| Kaus Media planets and PoIs, GL Compatibility, 1280 × 720 | [Before](./screenshots/map-polish/before-gl-planets.webp) | [After](./screenshots/map-polish/after-gl-planets.webp) |
+| Selected distress contact, GL Compatibility, 1280 × 720 | [Before](./screenshots/map-polish/before-gl-selected.webp) | [After](./screenshots/map-polish/after-gl-selected.webp) |
+| Seginus, GL Compatibility, 686 × 384 | [Before](./screenshots/map-polish/before-gl-686x384.webp) | [After](./screenshots/map-polish/after-gl-686x384.webp) |
+
+At 1280 × 720 on GL Compatibility, the median red-minus-blue value in the 33–38 px ring around the star rose from 15 to 27 on a 0–255 scale. Median luma in the wider 39–53 px ring fell from 8.7 to 6.9. The core stayed bright at 213.1 luma, and the sampled empty sky stayed at 3.9. The starfield retains its existing density, color and parallax.
+
+The planet surfaces use stronger separation between existing albedo bands and warm rocky or cool barren mineral tints. Atmospheric tints vary by planet type inside the existing directional rim. Standalone gas giants reuse that rim when atmospheres are enabled. Map contact icons use distinct silhouettes and local colors while the Warzone lattice and specialized hazard badges keep their existing visual cues.

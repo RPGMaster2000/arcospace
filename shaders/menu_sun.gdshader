@@ -38,18 +38,20 @@ void fragment() {
 		float core_radius = 0.14 * core_scale;
 		float pixels = max(fwidth(r), 0.001);
 		disc = 1.0 - smoothstep(core_radius - pixels, core_radius + pixels, r);
-		float halo = exp(-max(0.0, r - core_radius) * 16.0 / corona_spread);
+		float altitude = max(0.0, r - core_radius);
+		float halo = exp(-altitude * 16.0 / corona_spread) * (1.0 - smoothstep(0.05, 0.16, altitude));
 		corona = halo * 0.43 * corona_strength;
 		float warmth = smoothstep(0.04, 0.24, sun_color.r - sun_color.b);
-		vec3 amber = OUTPUT_IS_SRGB ? vec3(1.0, 0.60, 0.26) : vec3(1.0, 0.32, 0.055);
+		vec3 amber = OUTPUT_IS_SRGB ? vec3(1.0, 0.48, 0.12) : vec3(1.0, 0.196, 0.013);
 		vec3 plasma = mix(sun_color.rgb, amber, 0.45 * warmth);
-		ALBEDO = plasma;
+		ALBEDO = mix(sun_color.rgb, amber, 0.80 * warmth);
 		if (disc > 0.0) {
 			vec2 local = p / core_radius;
 			float cells = surface_noise(local * 12.0) * 0.67 + surface_noise(local * 28.0) * 0.33;
 			float facing = sqrt(max(0.0, 1.0 - dot(local, local)));
 			float heat = 0.16 + 0.40 * facing + 0.31 * cells;
-			ALBEDO = mix(plasma * 0.72, vec3(1.0, 0.98, 0.87), heat);
+			vec3 photosphere = mix(plasma * 0.72, vec3(1.0, 0.98, 0.87), heat);
+			ALBEDO = mix(ALBEDO, photosphere, smoothstep(0.0, 0.8, disc));
 		}
 	}
 	float optical_visibility = map_corona_visibility ? source_visibility : 1.0;

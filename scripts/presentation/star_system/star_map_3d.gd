@@ -213,7 +213,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			if markers.has(entry.index):
 				markers[entry.index].disabled = entry.completed
 				markers[entry.index].set_state(entry.completed,false,false)
-				markers[entry.index].set_label(_marker_text(entry),_marker_icon(entry),visual_data.assignments.has(entry.index) or entry.get("profile") != null or entry.get("protected_service", false))
+				markers[entry.index].set_label(_marker_text(entry),_marker_icon(entry),visual_data.assignments.has(entry.index) or entry.get("profile") != null or entry.get("protected_service", false), _marker_kind(entry))
 				markers[entry.index].set_objective(entry.get("objective_marker",""))
 				markers[entry.index].tooltip_text = entry.tooltip
 		if not defense_view.is_empty(): sync_defense(defense_view)
@@ -361,7 +361,10 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	for entry in entries:
 		var index: int = entry.index
 		if not objects.has(index):
-			var model := Models.build(entry, VisualSystem.random_for(cosmetic_seed,system_number,"model-%d" % index), settings.destination_scenes.get(entry.get("model_kind","")))
+			var replacement: PackedScene = settings.destination_scenes.get(entry.get("model_kind", ""))
+			var model := Models.build(entry, VisualSystem.random_for(cosmetic_seed,system_number,"model-%d" % index), replacement)
+			if replacement == null and settings.imported_planets and entry.get("model_kind") == "gas_giant" and entry.get("profile") == null:
+				Planets.add_atmosphere(model, float(model.get_meta("radius")), "gas_giant", settings)
 			var phenomenon: bool = entry.get("profile") == null and entry.get("model_kind", "") in ["radiation_nebula", "spatial_anomaly", "unstable_wormhole", "gas_giant"]
 			var size_factor: float = 1.5 if phenomenon else 0.5
 			size_factor *= float(system_variation.get("planet_scales", {}).get(str(index), 1.0))
@@ -384,7 +387,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		if warzone_view != null:
 			var marker_font: Font = ThemeDB.fallback_font if button.lattice_tag else Holo.STRATEGIC.font
 			button.add_theme_font_override("font", marker_font)
-		button.set_label(_marker_text(entry),_marker_icon(entry),visual_data.assignments.has(index) or entry.get("profile") != null or entry.get("protected_service", false))
+		button.set_label(_marker_text(entry),_marker_icon(entry),visual_data.assignments.has(index) or entry.get("profile") != null or entry.get("protected_service", false), _marker_kind(entry))
 		if entry.get("protected_service", false):
 			button.set_meta("protected_service", true)
 		button.set_objective(entry.get("objective_marker",""))
@@ -1219,9 +1222,13 @@ func _marker_text(entry: Dictionary) -> String:
 		return visual_data.planets[visual_data.assignments[entry.index]].name
 	return entry.get("name",entry.text)
 
+func _marker_kind(entry: Dictionary) -> String:
+	if entry.get("protected_service", false): return "trading_outpost"
+	return "battle" if entry.get("profile") != null else entry.get("model_kind", "unknown")
+
 func _marker_icon(entry: Dictionary) -> String:
 	if entry.get("protected_service", false): return "T"
-	return preload("res://scripts/presentation/star_system/poi_marker.gd").icon_for("battle" if entry.get("profile")!=null else entry.get("model_kind","unknown"))
+	return preload("res://scripts/presentation/star_system/poi_marker.gd").icon_for(_marker_kind(entry))
 
 func _initial_ship_position() -> Vector3:
 	for at in [Vector3(0,0,3),Vector3(-3,0,0),Vector3(3,0,0),Vector3(0,0,-3),Vector3(-2,0,2),Vector3(2,0,-2)]:

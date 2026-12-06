@@ -60,7 +60,11 @@ func run() -> void:
    var entry: Dictionary = entries[i]
    var tag = Marker.new()
    tag.style_tag([Color.ORANGE,Color.CYAN,Color.LIGHT_GREEN][i%3])
-   tag.set_label("Acubens IV",Marker.icon_for(entry.model_kind),i%2==0)
+   tag.set_label("Acubens IV",Marker.icon_for(entry.model_kind),i%2==0,entry.model_kind)
+   var category: String = Marker.CATEGORY.get(entry.model_kind, "")
+   check(tag.category == category and tag.accessibility_name == "Acubens IV", "Category glyph preserves the accessible marker name")
+   check((tag.text.is_empty() and Marker.STROKES.has(category)) if not category.is_empty()
+    else tag.text == Marker.icon_for(entry.model_kind), "Vector glyph or legacy fallback supplies the visible mark")
    tag.anchor_point = Vector2(tag.size.x*0.5,tag.size.y+12)
    tag.set_state(i%3==2,i%3==1,i%3==1)
    grid.add_child(tag)
