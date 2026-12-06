@@ -145,13 +145,19 @@ func run() -> void:
 	check(is_equal_approx(board.enemy_timer.time_left, remaining) and board.turn_number == turn, "Enemy timer and turns freeze behind settings")
 	board.settings_button.menu.dismiss()
 	board.enemy_timer.stop()
+	# Opening effects can still be active after the menu tests paused their
+	# tweens. Let the real turn settle before committing the fixture's result.
+	var ready_deadline := Time.get_ticks_msec() + 30000
+	while not board.card_input_ready() and Time.get_ticks_msec() < ready_deadline:
+		await process_frame
+	check(board.card_input_ready(), "Opening battle presentation settles before simulating victory")
 	board.winner = "player"
 	board.battle_effects.enabled = false
 	board._record_result()
 	board.refresh_display()
 	var result: Control = board.get_node("MatchResult")
 	result.play()
-	result.animation.pause()
+	if result.running: result.animation.pause()
 	await settle()
 	check(not board.get_node("MatchResult/Panel/Configure").visible, "Victory removes ship-selection button")
 	check(result.running, "Victory reveal is in progress before the menu press")
