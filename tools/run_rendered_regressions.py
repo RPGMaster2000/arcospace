@@ -75,7 +75,10 @@ SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + (
 # four real-input viewport sizes; budget for software-renderer frame overhead.
 # Playtest II traverses three systems; its cold Mobile Vulkan run took 230s.
 TIMEOUTS = {"playtest_readiness_ii_test": 300, "card_management_test": 300,"battle_interface_motion_test": 240, "card_motifs_test": 360, "enemy_identity_test": 180,"atmospheric_accents_render_test": 240,"modifier_environment_test": 360,"system_variety_render_test": 300, "starfront_environment_render_test": 240, "extreme_weather_render_test": 360,"beam_depth_test": 240,"battlefield_depth_test": 240,"battle_cinematic_test": 360, "battle_departure_test": 240,"faction_expansion_visual_test": 240,"power_allocation_test": 300, "unified_hud_test": 300,
-            "result_upgrade_input_test": 240, "result_animation_test": 180, "guided_expedition_test": 300, "guided_context_test": 180}
+            "result_upgrade_input_test": 240, "result_animation_test": 180, "guided_expedition_test": 300, "guided_context_test": 180,
+            # Five viewport sizes, three hulls each, plus title/launch PNG readbacks.
+            # Allow software-renderer overhead without changing completion checks.
+            "cinematic_visual_test": 300}
 
 
 def command(godot, project, renderer, name):
