@@ -33,20 +33,24 @@ Godot 4.7.2 rendered these images at native **686 × 384** and **1280 × 720** w
 
 ## Desktop rendering measurements
 
-Windows, NVIDIA GeForce RTX 3080, Vulkan 1.4.341 and OpenGL 3.3. Each row samples 48 settled frames. The first two measurements are Godot's median CPU and GPU render times for the map subviewport. The last column is the observed median and 95th-percentile frame interval after the change. The display ran near 60 Hz. These are desktop measurements at two output sizes. Physical Android performance, touch density and legibility still need an on-device check.
+Windows, NVIDIA GeForce RTX 3080, Vulkan 1.4.341 and OpenGL 3.3. Each row samples 48 settled frames. The first two measurements are Godot's median CPU and GPU render times for the map subviewport. The last column is the observed median and 95th-percentile frame interval after the change. The display ran near 60 Hz. The baseline ran in isolation. Headless regression processes were also active during the final run, which can affect CPU timings. These are desktop measurements at two output sizes. Physical Android performance, touch density and legibility still need an on-device check.
 
 | Renderer | Mode | Output | CPU before → after (ms) | GPU before → after (ms) | Frame median / p95 after (ms) |
 |---|---|---|---:|---:|---:|
-| Mobile Vulkan | Starfront Defense | 686 × 384 | 0.308 → 0.315 | 0.245 → 0.255 | 16.66 / 16.71 |
-| Mobile Vulkan | Starfront Defense | 1280 × 720 | 0.310 → 0.314 | 0.244 → 0.255 | 16.67 / 16.73 |
-| Mobile Vulkan | Warzone | 686 × 384 | 0.539 → 0.561 | 0.119 → 0.140 | 16.66 / 16.68 |
-| Mobile Vulkan | Warzone | 1280 × 720 | 0.554 → 0.561 | 0.118 → 0.141 | 16.67 / 16.69 |
-| GL Compatibility | Starfront Defense | 686 × 384 | 0.708 → 0.760 | 1.530 → 1.323 | 16.66 / 16.67 |
-| GL Compatibility | Starfront Defense | 1280 × 720 | 0.751 → 0.759 | 1.579 → 1.027 | 16.66 / 16.70 |
-| GL Compatibility | Warzone | 686 × 384 | 1.375 → 1.452 | 2.923 → 1.960 | 16.66 / 16.68 |
-| GL Compatibility | Warzone | 1280 × 720 | 1.474 → 1.467 | 2.816 → 1.968 | 16.66 / 16.68 |
+| Mobile Vulkan | Starfront Defense | 686 × 384 | 0.308 → 0.312 | 0.245 → 0.255 | 16.66 / 16.69 |
+| Mobile Vulkan | Starfront Defense | 1280 × 720 | 0.310 → 0.315 | 0.244 → 0.255 | 16.66 / 16.70 |
+| Mobile Vulkan | Warzone | 686 × 384 | 0.539 → 0.586 | 0.119 → 0.131 | 16.66 / 16.78 |
+| Mobile Vulkan | Warzone | 1280 × 720 | 0.554 → 0.587 | 0.118 → 0.131 | 16.66 / 16.73 |
+| GL Compatibility | Starfront Defense | 686 × 384 | 0.708 → 0.769 | 1.530 → 1.046 | 16.66 / 16.69 |
+| GL Compatibility | Starfront Defense | 1280 × 720 | 0.751 → 0.780 | 1.579 → 1.113 | 16.66 / 16.68 |
+| GL Compatibility | Warzone | 686 × 384 | 1.375 → 1.529 | 2.923 → 2.044 | 16.66 / 16.78 |
+| GL Compatibility | Warzone | 1280 × 720 | 1.474 → 1.607 | 2.816 → 2.126 | 16.66 / 16.68 |
 
 The Vulkan captures retain more of the atmospheric volume near the star than GL. Both paths use the same marker positions, navigation and HUD. The selected marker and keyboard focus use the cyan interaction accent. Hostility and Warzone supply use their existing tactical colors and shapes.
+
+## Regression coverage
+
+The native checks cover layer occlusion and parallax, directional lighting, Solar Flare visuals, the lens effect, resource-modal input, Starfront touch gestures, and Warzone's projected supply-line width. The Warzone width test retains its existing thresholds. Godot's scripted touch events simulate input on Windows.
 
 ## Reproduce
 

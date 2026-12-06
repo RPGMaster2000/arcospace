@@ -22,7 +22,9 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = 1.0 - smoothstep(max(0.0, width_pixels * 0.5 - 1.0),
+	// Keep nearly one pixel of feathering without losing the outer samples
+	// on renderers that resolve transparent ribbons through MSAA.
+	float edge = 1.0 - smoothstep(max(0.0, width_pixels * 0.5 - 0.75),
 		width_pixels * 0.5, abs(UV.y - 0.5) * width_pixels);
 	float pattern = fract(UV.x / 1.05 - TIME * 2.1);
 	float dash = smoothstep(0.0, 0.09, pattern) * (1.0 - smoothstep(0.48, 0.58, pattern));
