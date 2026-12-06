@@ -52,6 +52,7 @@ var _exhaust: Array[MeshInstance3D] = []
 
 func _ready() -> void:
 	camera.transform = title_anchor.transform
+	orbit.configure_background($WorldEnvironment.environment)
 	selection_anchor.look_at(Vector3(190, 0.30, 0))
 	$Title/Logo/Text.text = title_text
 	$Title/Logo/Image.texture = logo_texture
@@ -139,8 +140,7 @@ func advance() -> void:
 
 
 func _show_hangar() -> void:
-	$WorldEnvironment.environment.background_mode = Environment.BG_COLOR
-	orbit.hide()
+	orbit.set_active(false)
 	hangar.show()
 	if hangar.dust != null: hangar.dust.visible = not reduced_motion()
 	$Fleet.show()
@@ -288,13 +288,12 @@ func _follow_departure(amount: float, start: Vector3) -> void:
 func _enter_orbit() -> void:
 	get_node("/root/Music").crossfade_to("starsystem", 1.65)
 	atmospheric_shot = true
-	$WorldEnvironment.environment.background_mode = Environment.BG_SKY
 	hangar.hide()
 	hangar.dust.hide()
 	selected_model.reparent(self)
 	$Fleet.hide()
 	orbit.ascent()
-	orbit.show()
+	orbit.set_active(true)
 	_ascend(0.0)
 
 

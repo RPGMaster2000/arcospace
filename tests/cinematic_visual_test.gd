@@ -31,6 +31,10 @@ func run() -> void:
 	await capture("01-starfield")
 	menu.showcase.advance()
 	await capture("02-title")
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var environment: Environment = menu.showcase.get_node("WorldEnvironment").environment
+		check(environment.sky == null and menu.showcase.orbit.has_node("CompatibilityBackdrop"),
+			"Compatibility orbit draws its backdrop without allocating sky radiance")
 	menu.showcase.camera_transition_duration = 0.1
 	menu.showcase.advance()
 	await menu.showcase.selection_ready

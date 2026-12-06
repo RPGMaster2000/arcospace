@@ -6,19 +6,9 @@
 [ext_resource type="FontFile" path="res://assets/fonts/ui/Exo2.ttf" id="Exo"]
 [ext_resource type="FontVariation" path="res://assets/fonts/ui/display_font.tres" id="Display"]
 
-[ext_resource type="Shader" path="res://shaders/opening_sky.gdshader" id="SkyShader"]
-
-[sub_resource type="ShaderMaterial" id="SkyPaint"]
-shader = ExtResource("SkyShader")
-
-[sub_resource type="Sky" id="OpeningSky"]
-radiance_size = 0
-sky_material = SubResource("SkyPaint")
-
 [sub_resource type="Environment" id="Environment"]
 resource_local_to_scene = true
-background_mode = 2
-sky = SubResource("OpeningSky")
+background_mode = 1
 background_color = Color(0.018, 0.036, 0.06, 1)
 ambient_light_source = 2
 reflected_light_source = 1

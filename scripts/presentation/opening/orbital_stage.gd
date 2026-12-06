@@ -2,12 +2,15 @@ extends Node3D
 ## One reusable orbit stage supports the title and the high-altitude shot.
 const PLANET := preload("res://shaders/opening_world.gdshader")
 const ASCENT_SKY := preload("res://shaders/launch_sky.gdshader")
+const ORBIT_SKY := preload("res://shaders/opening_sky.gdshader")
+const ORBIT_SKY_GL := preload("res://shaders/opening_sky_compatibility.gdshader")
 const Ships := preload("res://scripts/ships/ship_library.gd")
 var planet: MeshInstance3D
 var patrol: Node3D
 var wing: Node3D
 var _drift := 0.0
 var cloud_layer: MeshInstance3D
+var _environment: Environment
 
 
 func _ready() -> void:
@@ -33,6 +36,29 @@ func _ready() -> void:
 	add_child(fill)
 	patrol = _vessel(4, Vector3(12.0, -1.8, -29.0), 0.66)
 	wing = _vessel(1, Vector3(10.0, -3.0, -34.0), 0.29)
+
+
+func configure_background(environment: Environment) -> void:
+	_environment = environment
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		# The backdrop needs no reflection maps. Avoid allocating the GLES sky
+		# cubemaps, which can survive a rapid menu-to-expedition handoff.
+		var screen := QuadMesh.new()
+		screen.size = Vector2(2, 2)
+		var backdrop := _mesh(screen, _material(ORBIT_SKY_GL, {}), Vector3.ZERO)
+		backdrop.name = "CompatibilityBackdrop"
+		backdrop.extra_cull_margin = 400.0
+	else:
+		var sky := Sky.new()
+		sky.radiance_size = Sky.RADIANCE_SIZE_32
+		sky.sky_material = _material(ORBIT_SKY, {})
+		_environment.sky = sky
+	set_active(true)
+
+
+func set_active(active: bool) -> void:
+	visible = active
+	_environment.background_mode = Environment.BG_SKY if active and _environment.sky != null else Environment.BG_COLOR
 
 
 func idle(delta: float) -> void:
