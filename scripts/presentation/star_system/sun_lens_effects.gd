@@ -22,7 +22,7 @@ func attach(target: WorldEnvironment, settings: Resource = null) -> void:
 	effect.set("Effect_Multiplier", calibration.lens_flare_multiplier * calibration.lens_composition_gain)
 	effect.set("Effect_Easing", 0.5)
 	effect.set("Anamorphic_Intensity", 7.0)
-	effect.set("Anamorphic_Stretch", 0.25)
+	effect.set("Anamorphic_Stretch", 0.18)
 	effect.set("Anamorphic_Brightness", 0.36)
 	effect.set("Weight", 0.095)
 	effect.set("Decay", 0.95)

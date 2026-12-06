@@ -336,7 +336,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		material.set_shader_parameter("corona_strength", settings.sun_corona_strength * (float(stellar[3]) if later_geometry else 1.0))
 		material.set_shader_parameter("core_whitening", settings.sun_core_whitening)
 		material.set_shader_parameter("map_corona_visibility", true)
-		material.set_shader_parameter("flare_intensity", 0.045)
+		material.set_shader_parameter("flare_intensity", 0.026)
 		visual_root.add_child(SolarVisual.build(solar, visual_data.star_color))
 		material.render_priority = 10
 		disc.material_override = material

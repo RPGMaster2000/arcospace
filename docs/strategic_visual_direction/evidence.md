@@ -60,3 +60,26 @@ Run from the project root using an imported project and an isolated Godot user p
 godot --path . --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --disable-vsync --script res://tools/capture_strategic_visual_direction.gd -- review --inspect
 godot --path . --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync --script res://tools/capture_strategic_visual_direction.gd -- review --inspect
 ```
+
+## Strategic map contrast
+
+Godot 4.7.2 rendered the same seed-19 Starfront Defense overview at Seginus on both sides of the comparison. The baseline is main at `746fe03`, which includes the restored distant stars. Captures used the shipping stretch settings on desktop with software-backed GL and Vulkan.
+
+| Mobile Vulkan at 1280 × 720 before | Mobile Vulkan at 1280 × 720 after |
+|---|---|
+| ![Seginus before contrast tuning](./screenshots/map-contrast/mobile/before-1280x720.webp) | ![Seginus after contrast tuning](./screenshots/map-contrast/mobile/after-1280x720.webp) |
+
+| Renderer | Native output | Before | After |
+|---|---|---|---|
+| Mobile Vulkan | 686 × 384 | [Before](./screenshots/map-contrast/mobile/before-686x384.webp) | [After](./screenshots/map-contrast/mobile/after-686x384.webp) |
+| GL Compatibility | 686 × 384 | [Before](./screenshots/map-contrast/gl_compatibility/before-686x384.webp) | [After](./screenshots/map-contrast/gl_compatibility/after-686x384.webp) |
+| GL Compatibility | 1280 × 720 | [Before](./screenshots/map-contrast/gl_compatibility/before-1280x720.webp) | [After](./screenshots/map-contrast/gl_compatibility/after-1280x720.webp) |
+
+Median display luma on a 0–255 scale at 1280 × 720. Samples cover a patch of open sky on the right, a ring 39–53 pixels from the star center, and the central 20-pixel-radius disc.
+
+| Renderer | Empty sky | Inner halo | Stellar core |
+|---|---:|---:|---:|
+| Mobile Vulkan | 27.2 → 14.7 | 79.8 → 53.5 | 242.6 → 237.7 |
+| GL Compatibility | 13.5 → 3.9 | 24.8 → 8.7 | 215.7 → 215.7 |
+
+The map halves the lens gain and narrows the horizontal streak. The procedural corona has a shorter falloff and lower opacity, while the scattering volume and blue nebular layers contribute less haze. Stellar core and world-light settings stay in place. The distant-star shader, density, brightness and parallax retain the restored settings.

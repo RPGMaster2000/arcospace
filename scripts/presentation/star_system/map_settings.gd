@@ -8,8 +8,8 @@ extends Resource
 @export var ambient_light_tint := Color("a3b7c8")
 @export_range(1.0, 2.0, 0.1) var sun_core_scale: float = 2.0
 ## Corona falloff is separate from the physical core and the lens compositor.
-@export_range(0.5, 1.0, 0.01) var sun_corona_spread: float = 0.88
-@export_range(0.0, 1.0, 0.01) var sun_corona_strength: float = 0.86
+@export_range(0.5, 1.0, 0.01) var sun_corona_spread: float = 0.70
+@export_range(0.0, 1.0, 0.01) var sun_corona_strength: float = 0.58
 @export_range(0.0, 1.0, 0.01) var sun_core_whitening: float = 0.26
 @export_range(0.0, 8.0, 0.1) var sunlight_energy: float = 3.45
 @export_range(32.0, 96.0, 1.0) var sunlight_range: float = 64.0
@@ -18,7 +18,7 @@ extends Resource
 @export_range(1.0, 2.0, 0.01) var day_night_contrast: float = 1.46
 @export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.09
 @export_group("Sun lens effects")
-@export_range(0.0, 1.0, 0.01) var lens_flare_multiplier: float = 0.32
+@export_range(0.0, 1.0, 0.01) var lens_flare_multiplier: float = 0.16
 ## Normalized viewport edge distance. Zero disables dispatch at the actual border.
 @export var lens_edge_fade_range := Vector2(0.0, 0.035)
 @export_group("Overview zoom and system borders")
@@ -64,10 +64,10 @@ extends Resource
 @export_group("Background and quality")
 @export var background_layers: Array[Resource] = [preload("res://resources/presentation/sky_nebula.tres"), preload("res://resources/presentation/sky_galaxy.tres")]
 @export var atmospheric_accents: Resource = preload("res://resources/presentation/atmospheric_accents.tres")
-@export_range(0.0, 1.0, 0.05) var background_strength: float = 0.60
-@export var space_color := Color("070f1c")
-@export var nebula_color := Color("314b6a")
-@export var nebula_accent := Color("516180")
+@export_range(0.0, 1.0, 0.05) var background_strength: float = 0.40
+@export var space_color := Color("04070b")
+@export var nebula_color := Color("242e3b")
+@export var nebula_accent := Color("3b4554")
 @export_range(0.0, 1.0, 0.01) var star_brightness := 0.40
 @export_range(0.0, 1.0, 0.01) var star_density := 0.15
 @export_range(0.0, 1.0, 0.01) var lens_composition_gain := 0.42
@@ -92,4 +92,4 @@ extends Resource
 
 @export_group("World-space stellar dust")
 @export var stellar_shafts_enabled := true
-@export_range(0.0,0.03,0.001) var stellar_dust_density := 0.0026
+@export_range(0.0,0.03,0.001) var stellar_dust_density := 0.0016
