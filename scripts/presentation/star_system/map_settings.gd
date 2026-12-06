@@ -64,12 +64,12 @@ extends Resource
 @export_group("Background and quality")
 @export var background_layers: Array[Resource] = [preload("res://resources/presentation/sky_nebula.tres"), preload("res://resources/presentation/sky_galaxy.tres")]
 @export var atmospheric_accents: Resource = preload("res://resources/presentation/atmospheric_accents.tres")
-@export_range(0.0, 1.0, 0.05) var background_strength: float = 0.48
+@export_range(0.0, 1.0, 0.05) var background_strength: float = 0.60
 @export var space_color := Color("070f1c")
 @export var nebula_color := Color("314b6a")
 @export var nebula_accent := Color("516180")
-@export_range(0.0, 1.0, 0.01) var star_brightness := 0.17
-@export_range(0.0, 1.0, 0.01) var star_density := 0.08
+@export_range(0.0, 1.0, 0.01) var star_brightness := 0.40
+@export_range(0.0, 1.0, 0.01) var star_density := 0.15
 @export_range(0.0, 1.0, 0.01) var lens_composition_gain := 0.42
 ## Distant-star translation response; zero restores an infinitely distant sky.
 @export_range(0.0, 0.5, 0.01) var starfield_parallax: float = 0.12
@@ -78,9 +78,9 @@ extends Resource
 @export var clouds_enabled: bool = true
 @export_group("Stardust")
 @export var stardust_enabled: bool = true
-@export_range(0, 160, 8) var stardust_density: int = 32
+@export_range(0, 160, 8) var stardust_density: int = 48
 @export_range(0.0, 1.0, 0.05) var stardust_parallax: float = 0.8
-@export_range(0.0, 1.0, 0.01) var stardust_opacity: float = 0.16
+@export_range(0.0, 1.0, 0.01) var stardust_opacity: float = 0.30
 
 @export_group("Replaceable encounter scenes")
 @export var destination_scenes: Dictionary[String, PackedScene] = {}
