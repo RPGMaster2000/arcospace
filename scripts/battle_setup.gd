@@ -6,6 +6,8 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
+const Cinematic = preload("res://scripts/presentation/opening/cinematic_transition.gd")
+const EXPEDITION_SCENE := "res://scenes/expedition.tscn"
 # RESPONSIBILITY: Select a profile and use the existing new-run/Continue pathways.
 # Presentation owns camera and cinematic timing; persistence owns disk data.
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -16,8 +18,9 @@ const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const SkillProgress = preload("res://scripts/expedition/skill_progression.gd")
 @export_group("Gameplay transition")
-@export_range(0.05, 3) var white_fade_duration: float = 0.35
-@export_range(0.05, 3) var map_reveal_duration: float = 1.0
+@export_range(0.05, 3) var white_fade_duration: float = 0.26
+@export_range(0.05, 3) var map_reveal_duration: float = 0.44
+@export_range(0.05, 5) var opening_arrival_duration := 2.55
 @export_range(0.05, 1) var continue_fade_duration: float = 0.18
 var transition_tween: Tween
 var launch_data: Dictionary = {}
@@ -35,6 +38,8 @@ var info_overlay: CanvasLayer
 var settings_button: Button
 var developer_menu: CanvasLayer
 var presentation_lab: CanvasLayer
+var skip_button: Button
+var expedition_scene: PackedScene
 @onready var showcase = $World/Viewport/MainMenu3D
 @onready var deck_button: Button = $Selection/Actions/ViewDeck
 @onready var begin_button: Button = $Selection/Actions/Begin
@@ -52,6 +57,7 @@ func _ready() -> void:
 	get_node("/root/Music").play_title()
 	settings_button = preload("res://scripts/ui/settings_button.gd").new()
 	settings_button.is_main_menu = true
+	settings_button.style = Holo.STRATEGIC
 	add_child(settings_button)
 	settings_button.menu.configure_developer_testing(_open_developer_testing)
 	settings_button.menu.cinematics_changed.connect(func(enabled: bool):
@@ -67,7 +73,20 @@ func _ready() -> void:
 	showcase.populate(Ships.PLAYERS)
 	showcase.phase_changed.connect(_update_chrome)
 	showcase.selection_ready.connect(_selection_ready)
-	showcase.departure_finished.connect(func(): _fade_to_game(launch_data, white_fade_duration))
+	showcase.hangar_entered.connect(_prepare_expedition)
+	showcase.departure_finished.connect(_finish_opening)
+	skip_button = Button.new()
+	skip_button.name = "SkipLaunch"
+	skip_button.text = "Skip Launch"
+	skip_button.custom_minimum_size = Vector2(148, 48)
+	Presentation.action(skip_button, false, Holo.STRATEGIC)
+	skip_button.pressed.connect(showcase.skip_departure)
+	add_child(skip_button)
+	skip_button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip_button.offset_left = -170
+	skip_button.offset_right = -22
+	skip_button.offset_top = -68
+	skip_button.offset_bottom = -20
 	selected_ship = clampi(int(initial_settings.get("player_ship", 0)), 0, Ships.PLAYERS.size() - 1)
 	_select(selected_ship)
 	previous_ship.pressed.connect(_navigate.bind(-1))
@@ -89,8 +108,8 @@ func _ready() -> void:
 	begin_button.visible = not saved_run.is_empty()
 	begin_button.pressed.connect(_request_new)
 	start_button.pressed.connect(_primary_action)
-	for button in [deck_button, begin_button, start_button, $Legend, previous_ship, next_ship]: Presentation.action(button, button == start_button)
-	$Selection/Information.add_theme_stylebox_override("panel", Holo.frame("selection"))
+	for button in [deck_button, begin_button, start_button, $Legend, previous_ship, next_ship]: Presentation.action(button, button == start_button, Holo.STRATEGIC)
+	$Selection/Information.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
 	$Selection.hide()
 	_update_chrome()
 	resized.connect(_layout)
@@ -99,7 +118,8 @@ func _ready() -> void:
 
 func _update_chrome() -> void:
 	if showcase.phase == showcase.Phase.CAMERA_TRANSITION:
-		get_node("/root/Music").fade_title(0.08 if showcase.skip_cinematics else showcase.camera_transition_duration)
+		get_node("/root/Music").crossfade_to("shipselect", 0.08 if showcase.reduced_motion() else showcase.camera_transition_duration)
+	skip_button.visible = showcase.phase == showcase.Phase.LAUNCHING and not showcase.reduced_motion()
 	var interactive: bool = showcase.phase in [showcase.Phase.PRESS_TO_PLAY, showcase.Phase.SHIP_SELECTION]
 	settings_button.visible = interactive
 	$Legend.visible = interactive
@@ -114,8 +134,10 @@ func _selection_ready() -> void:
 
 
 func _layout() -> void:
-	var compact: bool = size.y < 600
-	$Selection/Information.anchor_top = (0.30 if size.y < 430 else 0.43) if compact else 0.55
+	var compact: bool = Responsive.from_control(self).mode == Responsive.Mode.COMPACT
+	var heading_size := 21 if compact else 27
+	$Selection/Information.anchor_top = 0.55 if compact else 0.59
+	$Selection/Information.offset_bottom = -84 if compact else -90
 	var info_width: float = minf(size.x * 0.92, size.y * 16.0 / 9.0 * 0.92)
 	$Selection/Information.anchor_left = 0.5
 	$Selection/Information.anchor_right = 0.5
@@ -123,7 +145,8 @@ func _layout() -> void:
 	$Selection/Information.offset_right = info_width / 2.0
 	$Selection/Actions.anchor_left = 0.04 if size.x < 1000 else 0.12
 	$Selection/Actions.anchor_right = 0.96 if size.x < 1000 else 0.88
-	$Selection/Heading.add_theme_font_size_override("font_size", 22 if compact else 30)
+	$Selection/Heading.add_theme_font_size_override("font_size", heading_size)
+	$Selection/Heading.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	var columns: HBoxContainer = $Selection/Information/Margin/Scroll/Column
 	columns.add_theme_constant_override("separation", 8 if compact else 16)
 	var identity: Control = columns.get_node("Identity")
@@ -132,9 +155,9 @@ func _layout() -> void:
 	identity.size_flags_stretch_ratio = 1.07
 	summary.size_flags_stretch_ratio = 1.22
 	stats.size_flags_stretch_ratio = 2.08
-	identity.get_node("Name").add_theme_font_size_override("font_size", (19 if size.x < 800 else 23) if compact else 34)
+	identity.get_node("Name").add_theme_font_size_override("font_size", (19 if size.x < 800 else 23) if compact else 30)
 	for label in [identity.get_node("Role"), summary]:
-		label.add_theme_font_size_override("font_size", (12 if size.x < 800 else 15) if compact else 21)
+		label.add_theme_font_size_override("font_size", (12 if size.x < 800 else 15) if compact else 18)
 	var metrics = Responsive.from_control(self)
 	for key in ship_stats:
 		for label: Label in ship_stats[key]:
@@ -167,6 +190,7 @@ func _layout() -> void:
 func _select(index: int) -> void:
 	selected_ship = clampi(index, 0, Ships.PLAYERS.size() - 1)
 	var data: Resource = Ships.PLAYERS[selected_ship]
+	$Selection/Heading.text = "LAUNCH BAY %02d / %02d" % [selected_ship + 1, Ships.PLAYERS.size()]
 	var column: HBoxContainer = $Selection/Information/Margin/Scroll/Column
 	column.get_node("Identity/Name").text = data.ship_name.to_upper()
 	column.get_node("Identity/Role").text = data.subtitle + " · " + data.role
@@ -225,6 +249,10 @@ func _navigate(direction: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if showcase.phase == showcase.Phase.LAUNCHING and event.is_action_pressed("ui_cancel") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		showcase.skip_departure()
+		return
 	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
 	if get_tree().paused or is_instance_valid(presentation_lab) or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
 	if event is InputEventKey and event.echo: return
@@ -287,10 +315,26 @@ func _start() -> void:
 		save_notice.dialog_text = save_store.error
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
-	launch_data = {"state": candidate, "battle": {}, "new_system":true}
+	launch_data = {"state": candidate, "battle": {}}
 	_set_actions_enabled(false)
 	showcase.select_ship(selected_ship, true)
+	HoloMotion.stop($Selection, &"panel")
+	if showcase.reduced_motion():
+		$Selection.hide()
+	else:
+		var retract := create_tween().set_trans(Tween.TRANS_SINE).set_parallel()
+		retract.tween_property($Selection, "position:y", $Selection.position.y + 24, 0.23)
+		retract.tween_property($Selection, "modulate:a", 0.0, 0.18)
+		retract.chain().tween_callback($Selection.hide)
 	showcase.depart()
+
+
+func _finish_opening() -> void:
+	if launch_data.is_empty() or showcase.phase != showcase.Phase.LAUNCHING: return
+	var shortened: bool = showcase.launch_shortened
+	launch_data["arrival_duration"] = 0.0 if shortened else opening_arrival_duration
+	var color := Cinematic.SKY if showcase.atmospheric_shot and not shortened else Cinematic.NIGHT
+	_fade_to_game(launch_data, white_fade_duration if shortened else 0.06, color)
 
 
 func _open_developer_testing() -> void:
@@ -329,44 +373,39 @@ func _continue_expedition() -> void:
 	_fade_to_game(loaded, continue_fade_duration)
 
 
-func _fade_to_game(data: Dictionary, seconds: float) -> void:
+func _fade_to_game(data: Dictionary, seconds: float, color := Cinematic.NIGHT) -> void:
+	if showcase.phase == showcase.Phase.LOADING: return
 	_set_actions_enabled(false)
 	showcase.phase = showcase.Phase.LOADING
+	if data.get("battle", {}).is_empty():
+		get_node("/root/Music").crossfade_to("starsystem", 0.44)
 	$Transition.show()
-	$Transition.modulate.a = 0.0
+	$Transition.modulate.a = 1.0
+	$Transition.color = color if color == Cinematic.SKY else Color(color, 0.0)
 	transition_tween = create_tween()
-	transition_tween.tween_property($Transition, "modulate:a", 1.0, minf(seconds, 0.12) if showcase.skip_cinematics else seconds)
-	transition_tween.tween_callback(_launch.bind(data))
+	Cinematic.tint(transition_tween, $Transition, color, minf(seconds, 0.12) if showcase.reduced_motion() else seconds)
+	transition_tween.tween_callback(_launch.bind(data, color))
 
 
-func _launch(data: Dictionary) -> void:
-	var expedition = load("res://scenes/expedition.tscn").instantiate()
-	expedition.play_system_intro = data.get("new_system",false)
+func _prepare_expedition() -> void:
+	if expedition_scene == null:
+		expedition_scene = load(EXPEDITION_SCENE)
+
+
+func _launch(data: Dictionary, color: Color) -> void:
+	_prepare_expedition()
+	var expedition = expedition_scene.instantiate()
+	expedition.opening_arrival_duration = float(data.get("arrival_duration", 0.0))
 	expedition.selected_ship = data.state.player_ship
 	expedition.resume_data = data
 	expedition.save_store = save_store
 	var tree: SceneTree = get_tree()
 	var was_paused: bool = tree.paused
+	var seconds := minf(map_reveal_duration, 0.12) if showcase.reduced_motion() else map_reveal_duration
 	tree.paused = true
 	get_parent().add_child(expedition)
 	tree.current_scene = expedition
-	# This temporary cover belongs to the destination, so no callback retains this menu.
-	var cover := CanvasLayer.new()
-	cover.layer = 300
-	cover.process_mode = Node.PROCESS_MODE_ALWAYS
-	expedition.add_child(cover)
-	var white := ColorRect.new()
-	white.color = Color.WHITE
-	white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cover.add_child(white)
-	var restore_pause: Callable = func(): tree.paused = was_paused
-	expedition.tree_exiting.connect(restore_pause)
-	var reveal: Tween = expedition.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	reveal.tween_property(white, "color:a", 0.0, minf(map_reveal_duration, 0.12) if showcase.skip_cinematics else map_reveal_duration)
-	reveal.tween_callback(func():
-		restore_pause.call()
-		expedition.tree_exiting.disconnect(restore_pause)
-		cover.queue_free())
+	Cinematic.release_scene(expedition, color, seconds, was_paused)
 	queue_free()
 
 

@@ -12,11 +12,14 @@ func capture(label: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png(screenshots + "/" + label + ".png") == OK, "Capture " + label)
+	print("Cinematic capture: " + label)
 func settle() -> void:
 	for frame in range(4): await process_frame
 func run() -> void:
 	if DisplayServer.get_name() != "headless": DirAccess.make_dir_recursive_absolute(screenshots)
-	preload("res://scripts/ui/menu_preferences.gd").set_skip_cinematics(false)
+	var preferences = preload("res://scripts/ui/menu_preferences.gd")
+	preferences.set_skip_cinematics(false)
+	preferences.set_ui_motion(1)
 	root.size = Vector2i(1280, 720)
 	var store = preload("res://scripts/persistence/expedition_save.gd").new()
 	store.path = "user://cinematic_visual.json"
@@ -25,15 +28,25 @@ func run() -> void:
 	menu.save_store = store
 	root.add_child(menu)
 	current_scene = menu
-	await capture("00-black")
+	# Freeze the shot before rendering or encoding a screenshot. A slow GL
+	# frame must not advance the title past the intended capture phase.
 	menu.showcase.phase_tween.pause()
-	menu.showcase.phase_tween.custom_step(2.0)
+	await capture("00-black")
+	menu.showcase.phase_tween.custom_step(menu.showcase.background_fade_duration)
 	await capture("01-starfield")
 	menu.showcase.advance()
 	await capture("02-title")
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var environment: Environment = menu.showcase.get_node("WorldEnvironment").environment
+		check(environment.sky == null and menu.showcase.orbit.has_node("CompatibilityBackdrop"),
+			"Compatibility orbit draws its backdrop without allocating sky radiance")
 	menu.showcase.camera_transition_duration = 0.1
 	menu.showcase.advance()
-	await menu.showcase.selection_ready
+	# Advance the actual production tween, rather than awaiting a transient
+	# signal which might already have fired during slow rendering.
+	menu.showcase.phase_tween.pause()
+	menu.showcase.phase_tween.custom_step(menu.showcase.camera_transition_duration + 0.1)
+	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Hangar selection becomes ready")
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540), Vector2i(1560,720), Vector2i(1680,720), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
@@ -51,28 +64,42 @@ func run() -> void:
 				for corner in range(8):
 					var point: Vector3 = part.to_global(part.mesh.get_aabb().get_endpoint(corner))
 					var screen: Vector2 = menu.showcase.camera.unproject_position(point)
-					check(bounds.has_point(screen) and screen.y < bounds.size.y * 0.55, "Selected geometry fits upper showcase " + str(index))
+					check(bounds.has_point(screen) and screen.y < menu.get_node("Selection/Information").position.y, "Selected geometry fits upper showcase " + str(index))
 			await capture("03-fleet-%dx%d-%d" % [dimensions.x, dimensions.y,index])
 	root.size = Vector2i(1280,720)
 	menu._select(0)
 	menu.showcase.select_ship(0, true)
-	menu.showcase.rotation_degrees_per_second = 0
+	menu.showcase.launch_duration = 1.5
+	menu.opening_arrival_duration = 1.05
 	menu._start()
-	await menu.showcase.phase_tween.step_finished
-	await capture("04-departure-heading")
-	await menu.showcase.phase_tween.step_finished
-	# Pause midway through acceleration for a reproducible frame.
-	menu.showcase.phase_tween.pause()
-	await process_frame
-	menu.showcase.phase_tween.custom_step(0.35)
-	await capture("05-acceleration")
-	menu.showcase.phase_tween.play()
-	await menu.showcase.departure_finished
-	await create_timer(0.4, true).timeout
-	await capture("06-white-map-transition")
-	await create_timer(1.1, true).timeout
+	# The screenshot fixture samples the real launch choreography at fixed
+	# times. PNG readback on software GL may take longer than the entire
+	# accelerated shot; never await departure_finished after such readbacks.
+	var launch: Tween = menu.showcase.phase_tween
+	launch.pause()
+	launch.custom_step(0.33)
+	await capture("04-doors-opening")
+	launch.custom_step(0.38)
+	await capture("05-accelerating")
+	launch.custom_step(0.43)
+	await capture("06-atmospheric-climb")
+	check(menu.showcase.atmospheric_shot, "Atmospheric shot reached")
+	launch.custom_step(menu.showcase.launch_duration)
+	check(menu.showcase.phase == menu.showcase.Phase.LOADING, "Departure commits the live scene handoff")
+	var deadline := Time.get_ticks_msec() + 30000
+	while is_instance_valid(menu) and current_scene == menu and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if not is_instance_valid(current_scene) or current_scene == menu:
+		check(false, "Cinematic scene handoff did not complete")
+		store.clear_run()
+		quit(1)
+		return
+	await capture("06-live-camera")
+	deadline = Time.get_ticks_msec() + 30000
+	while paused and Time.get_ticks_msec() < deadline:
+		await process_frame
 	await capture("07-star-system-map")
-	check(current_scene != menu and not paused, "Cinematic finishes on unlocked map")
+	check(not paused, "Cinematic finishes on unlocked map")
 	current_scene.queue_free()
 	await process_frame
 	store.clear_run()

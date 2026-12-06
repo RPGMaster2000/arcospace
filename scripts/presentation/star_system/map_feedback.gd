@@ -59,19 +59,10 @@ func set_travel(active: bool, arrival: bool = false) -> void:
  moving = active
  if active:
   Sfx.play(&"map_departure",self)
-  var service = get_node_or_null("/root/Sfx")
-  var event: Resource = service.catalog.find_event(&"map_engine") if service != null else null
-  if event != null and event.enabled and not event.streams.is_empty() and event.streams[0] != null:
-   var stream: AudioStream = event.streams[0].duplicate()
-   if stream is AudioStreamWAV:
-    stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-    stream.loop_begin = 0
-    stream.loop_end = stream.data.size() / (4 if stream.stereo else 2)
-   elif stream is AudioStreamOggVorbis or stream is AudioStreamMP3: stream.loop = true
-   engine_audio.stream = stream
+  var event := Sfx.loop_event(&"map_engine", self, engine_audio)
+  if event != null:
    engine_volume = event.volume_db
    engine_audio.volume_db = -60
-   engine_audio.pitch_scale = event.pitch_scale
    engine_audio.play()
  elif arrival:
   Sfx.play(&"map_arrival",self)

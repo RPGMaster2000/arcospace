@@ -51,8 +51,13 @@ func run() -> void:
 		check(music.player.stream is AudioStreamMP3 and music.player.playing, "Actual MP3 loaded and playing")
 		check(not music.player.stream.loop and music.player.stream.loop_offset == 0, "Victory is a one-shot with no imported loop offset")
 		check(music.player.get_playback_position() < 0.1, "Victory begins at zero")
-		await create_timer(0.25).timeout
+		# The audio mixer runs on wall time even when parallel headless scenes
+		# advance their frame timers at different rates.
+		var deadline := Time.get_ticks_msec() + 1500
 		var position: float = music.player.get_playback_position()
+		while position <= 0.1 and Time.get_ticks_msec() < deadline:
+			await create_timer(0.025).timeout
+			position = music.player.get_playback_position()
 		check(position > 0.1, "Playback advances with the audio mixer")
 		for n in range(5): board.refresh_display()
 		music.play_result(true)

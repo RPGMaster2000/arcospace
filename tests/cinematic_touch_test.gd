@@ -95,8 +95,8 @@ func run() -> void:
 	check(menu.deck_viewer.shade.visible and ship.signature_card in menu.deck_viewer.gallery.cards, "Starting Deck retains the ship signature")
 	menu.deck_viewer.dismiss()
 	check(not menu.deck_viewer.shade.visible, "Starting Deck closes without changing the selection")
-	check(menu.showcase.rotation_degrees_per_second == 14.0 and menu.showcase.title_font_size == 152, "Double spin and logo defaults")
-	check(menu.showcase.get_node("PlanetSunlight").light_cull_mask == menu.showcase.get_node("Planet").layers, "Planet lighting isolated from ships")
+	check(menu.showcase.hangar.visible and not menu.showcase.orbit.visible, "Hangar lights are active while the orbital stage is hidden")
+	check(menu.showcase.hangar.docking_lights[1].emission_energy_multiplier > menu.showcase.hangar.docking_lights[0].emission_energy_multiplier, "Bay selection illuminates its own dock")
 	menu.queue_free()
 	await process_frame
 	print("Cinematic touch: %d failures" % failures)

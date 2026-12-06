@@ -135,7 +135,18 @@ func introduce(settings: Resource) -> void:
 	frame(final, target, settings.introduction_duration * 0.9, &"introduction")
 	motion.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 
+func introduce_from_ship(at: Vector3, settings: Resource, seconds: float) -> void:
+	var target := _overview_target(settings)
+	var final := _overview_position(settings)
+	cancel()
+	transform = ship_view(at)
+	viewing = &"introduction"
+	var destination := Transform3D(Basis.IDENTITY, final).looking_at(target, Vector3.UP)
+	motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	motion.tween_property(self, "transform", destination, seconds).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
 func finish_introduction() -> void:
 	cancel()
 	viewing = &"overview"
-	position = _overview_position(calibration)
+	transform = Transform3D(Basis.IDENTITY, _overview_position(calibration)).looking_at(_overview_target(calibration), Vector3.UP)

@@ -461,6 +461,26 @@ func introduce(duration: float) -> bool:
 	for panel in panels: panel.mouse_filter = MOUSE_FILTER_STOP
 	return true
 
+func introduce_opening(duration: float) -> bool:
+	var request := revision
+	motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
+	motion.tween_property(title, "modulate:a", 0.94, duration * 0.18).set_delay(duration * 0.20)
+	motion.tween_property(subtitle, "modulate:a", 0.88, duration * 0.18).set_delay(duration * 0.26)
+	motion.chain().tween_property(title, "modulate:a", 0.0, duration * 0.24)
+	motion.parallel().tween_property(subtitle, "modulate:a", 0.0, duration * 0.23)
+	for index in panels.size():
+		motion.parallel().tween_property(panels[index], "modulate:a", 1.0, duration * 0.19).set_delay(duration * (0.25 + 0.025 * index))
+	motion.chain().tween_callback(settled.emit)
+	await settled
+	if request != revision or not is_inside_tree(): return false
+	title.hide()
+	subtitle.hide()
+	restore_input()
+	mouse_filter = MOUSE_FILTER_IGNORE
+	for panel in panels: panel.mouse_filter = MOUSE_FILTER_STOP
+	return true
+
+
 func restore_input() -> void:
 	for button in blocked_buttons:
 		if is_instance_valid(button):

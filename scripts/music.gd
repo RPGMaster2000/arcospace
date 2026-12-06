@@ -1,7 +1,7 @@
 extends Node
 
-# RESPONSIBILITY: Keep one music player across screens and coordinate track transitions and muting.
-# One player survives scene transitions; every track starts at its beginning.
+# Coordinate track transitions and muting across screens.
+# The spare player is only audible during an explicit crossfade.
 signal enabled_changed(enabled: bool)
 const TRACKS = {
 	"starsystem": "res://assets/sound/starsystem.mp3",
@@ -21,21 +21,51 @@ var enabled: bool = true
 var volume: float = 1.0
 var current_track: String = ""
 var player: AudioStreamPlayer
+var outgoing: AudioStreamPlayer
 
 
 func _ready() -> void:
 	# Settings pause gameplay; audio must remain controllable and audible while open.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	player = AudioStreamPlayer.new()
-	player.volume_db = BASE_VOLUME_DB
-	player.bus = &"Music"
-	add_child(player)
+	player = _make_player()
 	player.finished.connect(_finished)
 	var settings = ConfigFile.new()
 	if settings.load(SETTINGS_PATH) == OK:
 		enabled = bool(settings.get_value("music", "enabled", true))
 	set_volume(float(settings.get_value("music", "volume", 1.0)), false)
 	_apply_mute()
+
+
+func _make_player() -> AudioStreamPlayer:
+	var voice := AudioStreamPlayer.new()
+	voice.volume_db = BASE_VOLUME_DB
+	voice.bus = &"Music"
+	add_child(voice)
+	return voice
+
+
+func crossfade_to(track: String, seconds: float) -> void:
+	if track == current_track: return
+	if seconds <= 0.0 or not player.playing:
+		play_track(track)
+		return
+	_cancel_fade()
+	player.finished.disconnect(_finished)
+	if outgoing == null: outgoing = _make_player()
+	var previous := player
+	player = outgoing
+	outgoing = previous
+	player.finished.connect(_finished)
+	_start_track(track)
+	var gain := player.volume_db
+	player.volume_db = -42.0
+	fade_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+	fade_tween.tween_property(player, "volume_db", gain, seconds)
+	fade_tween.tween_property(outgoing, "volume_db", -48.0, seconds)
+	fade_tween.chain().tween_callback(func():
+		outgoing.stop()
+		outgoing.stream = null
+		fade_tween = null)
 
 
 func play_starmap() -> void:
@@ -70,6 +100,9 @@ func _cancel_fade() -> void:
 	if fade_tween != null:
 		fade_tween.kill()
 		fade_tween = null
+	if outgoing != null and outgoing.stream != null:
+		outgoing.stop()
+		outgoing.stream = null
 	player.volume_db = BASE_VOLUME_DB
 
 
@@ -86,6 +119,10 @@ func play_track(track: String, restart: bool = false) -> void:
 	if track == current_track and not restart:
 		return
 	_cancel_fade()
+	_start_track(track)
+
+
+func _start_track(track: String) -> void:
 	current_track = track
 	player.volume_db = BASE_VOLUME_DB + linear_to_db(1.5) if track == "starsystem" else BASE_VOLUME_DB
 	player.stop()
@@ -136,6 +173,8 @@ func set_volume(value: float, persist: bool = true) -> void:
 func _apply_mute() -> void:
 	if is_instance_valid(player):
 		player.stream_paused = not enabled
+	if outgoing != null:
+		outgoing.stream_paused = not enabled
 
 
 func _finished() -> void:

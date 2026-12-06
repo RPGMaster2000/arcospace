@@ -1,5 +1,7 @@
 # Cinematic menu
 
+The current title, hangar and launch are documented in [Cinematic opening and expedition launch](./expedition_opening/README.md). The following describes the earlier menu implementation.
+
 The entry point remains `scenes/battle_setup.tscn`. It contains one shared
 SubViewport and instances the independent `scenes/main_menu_3d.tscn` presentation.
 The Mobile renderer and gameplay scenes are unchanged.

@@ -9,7 +9,7 @@ func _initialize() -> void:
 func run() -> void:
 	var scene = load("res://scenes/main_menu_3d.tscn").instantiate()
 	root.add_child(scene)
-	check(scene.background_fade_duration == 2.0 and scene.logo_fade_duration == 2.0, "Two-second fade defaults")
+	check(scene.background_fade_duration + scene.logo_fade_duration < 3.0, "Title establishes its composition within three seconds")
 	check(scene.phase == scene.Phase.INTRO_BACKGROUND and scene.curtain.color.a == 1.0, "Begins black")
 	scene.advance()
 	check(scene.phase == scene.Phase.PRESS_TO_PLAY and scene.logo.modulate.a == 1.0 and scene.prompt.visible, "Early press finishes intro only")
@@ -19,6 +19,7 @@ func run() -> void:
 	check(scene.phase == scene.Phase.CAMERA_TRANSITION, "Repeated input cannot overlap transition")
 	await create_timer(0.6).timeout
 	check(scene.phase == scene.Phase.SHIP_SELECTION and scene.camera.transform.is_equal_approx(scene.selection_anchor.transform), "Authored camera destination reached")
+	check(scene.hangar.visible and not scene.orbit.visible, "Covered handoff activates one environment")
 	scene.queue_free()
 	await process_frame
 	scene = load("res://scenes/main_menu_3d.tscn").instantiate()

@@ -1,70 +1,60 @@
 extends Node3D
-
-const Sound = preload("res://scripts/audio/sfx.gd")
-# RESPONSIBILITY: Title, camera and fleet choreography; never reads or changes a run.
+## Presentation owns the camera, selected model and timed launch cues.
 signal phase_changed
 signal selection_ready
+signal hangar_entered
 signal departure_finished
+
+const Sound = preload("res://scripts/audio/sfx.gd")
+const Transitions = preload("res://scripts/presentation/opening/cinematic_transition.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 
 enum Phase { INTRO_BACKGROUND, INTRO_LOGO, PRESS_TO_PLAY, CAMERA_TRANSITION, SHIP_SELECTION, LAUNCHING, LOADING }
 @export_group("Title")
-@export var title_text: String = "ARCOSPACE"
+@export var title_text := "ARCOSPACE"
 @export var logo_texture: Texture2D
-@export_range(24, 160) var title_font_size: int = 152
-@export_range(0.1, 8) var background_fade_duration: float = 2.0
-@export_range(0.1, 8) var logo_fade_duration: float = 2.0
-@export_range(0, 1) var title_vertical_position: float = 0.40
-@export_range(0, 1) var prompt_vertical_position: float = 0.61
-@export_range(12, 48) var prompt_font_size: int = 22
-@export_range(0.2, 6) var blink_duration: float = 2.4
-@export_range(0, 1) var prompt_min_opacity: float = 0.3
-@export_range(0, 1) var prompt_max_opacity: float = 1.0
+@export_range(24, 160) var title_font_size := 110
+@export_range(0.1, 8) var background_fade_duration := 1.24
+@export_range(0.1, 8) var logo_fade_duration := 0.88
+@export var title_vertical_position := 0.37
+@export var prompt_vertical_position := 0.495
 @export_group("Camera")
 @export var title_anchor: Node3D
 @export var selection_anchor: Node3D
-@export_range(0.1, 8) var camera_transition_duration: float = 2.5
-@export var camera_easing: Tween.EaseType = Tween.EASE_IN_OUT
-@export var camera_transition: Tween.TransitionType = Tween.TRANS_SINE
-@export_group("Fleet")
-@export_range(3, 12) var fleet_spacing: float = 6.2
-@export_range(0, 0.3) var fleet_curvature: float = 0.025
-@export var ship_orientation: Vector3 = Vector3(0, 30, -30)
-## Bank around each ship's own forward (+X) axis, toward its right.
-@export_range(-180, 180) var ship_roll_degrees: float = 30.0
-@export_range(0, 30) var rotation_degrees_per_second: float = 14.0
-@export_range(0.05, 3) var selection_duration: float = 0.55
-@export var framing_offset: Vector3 = Vector3.ZERO
-## Optional camera distance corrections in library order, without changing ship geometry.
-@export var ship_camera_offsets: PackedVector3Array = PackedVector3Array()
+@export_range(0.05, 8) var camera_transition_duration := 0.92
+@export_range(0.05, 3) var selection_duration := 0.47
 @export_group("Launch")
-@export_range(0.05, 5) var orientation_duration: float = 1.0
-@export var orientation_easing: Tween.EaseType = Tween.EASE_IN_OUT
-## Camera-space +X is screen right, +Y is screen up, -Z travels away.
-@export var departure_direction: Vector3 = Vector3(1, 0.65, -0.6)
-@export_range(0, 4) var departure_pause_duration: float = 1.0
-@export_range(1, 200) var departure_acceleration: float = 110.0
-@export_range(0.1, 4) var departure_travel_duration: float = 0.9
+@export_range(0.05, 14) var launch_duration := 8.65
+
 var models: Array[Node3D] = []
 var selected_model: Node3D
+var selected_index := 0
 var camera_tween: Tween
 var phase: Phase = Phase.INTRO_BACKGROUND:
 	set(value):
 		phase = value
 		phase_changed.emit()
 var phase_tween: Tween
-var prompt_time: float = 0.0
-var skip_cinematics: bool = false
+var skip_cinematics := false
+var launch_shortened := false
+var atmospheric_shot := false
+var _departure_committed := false
+var _elapsed := 0.0
+var _engine: AudioStreamPlayer
+var _exhaust: Array[MeshInstance3D] = []
 @onready var camera: Camera3D = $Camera3D
 @onready var logo: Control = $Title/Logo
 @onready var prompt: Label = $Title/Prompt
 @onready var curtain: ColorRect = $Title/Curtain
+@onready var hangar = $Hangar
+@onready var orbit = $OrbitalStage
 
 
 func _ready() -> void:
 	camera.transform = title_anchor.transform
+	orbit.configure_background($WorldEnvironment.environment)
+	selection_anchor.look_at(Vector3(190, 0.30, 0))
 	$Title/Logo/Text.text = title_text
-	get_viewport().size_changed.connect(_fit_title)
-	_fit_title()
 	$Title/Logo/Image.texture = logo_texture
 	$Title/Logo/Image.visible = logo_texture != null
 	$Title/Logo/Text.visible = logo_texture == null
@@ -72,34 +62,49 @@ func _ready() -> void:
 	logo.anchor_bottom = title_vertical_position
 	prompt.anchor_top = prompt_vertical_position
 	prompt.anchor_bottom = prompt_vertical_position
-	prompt.add_theme_font_size_override("font_size", prompt_font_size)
-	prompt.text = "TAP SCREEN TO PLAY" if DisplayServer.is_touchscreen_available() else "PRESS ANY BUTTON TO PLAY"
-	logo.modulate.a = 0.0
+	prompt.text = "TAP TO CONTINUE" if DisplayServer.is_touchscreen_available() else "PRESS ANY BUTTON TO CONTINUE"
+	get_viewport().size_changed.connect(_fit_title)
+	_fit_title()
+	logo.modulate.a = 0
 	prompt.hide()
-	curtain.color = Color.BLACK
-	if skip_cinematics:
+	if reduced_motion():
 		_finish_intro()
-	else:
-		phase_tween = create_tween()
-		phase_tween.tween_property(curtain, "color:a", 0.0, background_fade_duration)
-		phase_tween.tween_callback(func(): phase = Phase.INTRO_LOGO)
-		phase_tween.tween_property(logo, "modulate:a", 1.0, logo_fade_duration)
-		phase_tween.tween_callback(_finish_intro)
+		return
+	phase_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	Transitions.tint(phase_tween, curtain, Color(Transitions.NIGHT, 0), background_fade_duration)
+	phase_tween.tween_callback(func(): phase = Phase.INTRO_LOGO)
+	phase_tween.tween_property(logo, "modulate:a", 1.0, logo_fade_duration)
+	phase_tween.tween_callback(_finish_intro)
+
+
+func reduced_motion() -> bool:
+	return skip_cinematics or Preferences.ui_motion() == 0
 
 
 func _fit_title() -> void:
-	var width: float = get_viewport().get_visible_rect().size.x
-	var font: Font = $Title/Logo/Text.get_theme_font("font")
-	var full_width: float = font.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_font_size).x
-	$Title/Logo/Text.add_theme_font_size_override("font_size", int(title_font_size * minf(1.0, width * 0.90 / maxf(full_width, 1.0))))
+	var size := get_viewport().get_visible_rect().size
+	var title_label: Label = $Title/Logo/Text
+	var font := title_label.get_theme_font("font")
+	var word_width := font.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_font_size).x
+	var points := int(title_font_size * minf(size.y / 720.0, minf(1.0, size.x * 0.69 / maxf(word_width, 1.0))))
+	title_label.add_theme_font_size_override("font_size", maxi(24, points))
+	var height := minf(63.0, size.y * 0.0875)
+	logo.offset_top = -height
+	logo.offset_bottom = height
+	prompt.add_theme_font_size_override("font_size", clampi(int(size.y * 0.027), 14, 21))
 
 
 func _process(delta: float) -> void:
-	if phase == Phase.SHIP_SELECTION and selected_model != null:
-		selected_model.rotate_y(deg_to_rad(rotation_degrees_per_second) * delta)
-	if phase == Phase.PRESS_TO_PLAY:
-		prompt_time += delta
-		prompt.modulate.a = lerpf(prompt_min_opacity, prompt_max_opacity, (1.0 + cos(prompt_time * TAU / blink_duration)) * 0.5)
+	if reduced_motion(): return
+	_elapsed += delta
+	if phase <= Phase.PRESS_TO_PLAY:
+		orbit.idle(delta)
+		camera.position = title_anchor.position + Vector3(sin(_elapsed * 0.13) * 0.70, sin(_elapsed * 0.19) * 0.20, 0)
+		if phase == Phase.PRESS_TO_PLAY:
+			prompt.modulate.a = 0.82 + cos(_elapsed * 2.15) * 0.14
+	elif phase == Phase.SHIP_SELECTION and selected_model != null:
+		hangar.idle(delta)
+		_set_thrust(0.12 + sin(_elapsed * 1.9) * 0.035)
 
 
 func _stop_tween() -> void:
@@ -107,38 +112,51 @@ func _stop_tween() -> void:
 
 
 func _finish_intro() -> void:
-	curtain.color.a = 0.0
-	logo.modulate.a = 1.0
+	curtain.color.a = 0
+	logo.modulate.a = 1
+	prompt.modulate.a = 1
 	prompt.show()
 	phase = Phase.PRESS_TO_PLAY
 
 
-# One press finishes the intro; only a distinct second press reveals selection.
 func advance() -> void:
 	if phase in [Phase.INTRO_BACKGROUND, Phase.INTRO_LOGO]:
 		_stop_tween()
 		_finish_intro()
 	elif phase == Phase.PRESS_TO_PLAY:
 		phase = Phase.CAMERA_TRANSITION
-		_stop_tween()
+		Sound.play(&"ui_confirm", self)
 		prompt.hide()
-		phase_tween = create_tween().set_ease(camera_easing).set_trans(camera_transition)
-		phase_tween.tween_property(logo, "modulate:a", 0.0, 0.08 if skip_cinematics else 0.5)
-		phase_tween.parallel().tween_property(camera, "transform", selection_anchor.transform, 0.08 if skip_cinematics else camera_transition_duration)
+		_stop_tween()
+		var seconds := 0.08 if reduced_motion() else camera_transition_duration
+		phase_tween = create_tween().set_trans(Tween.TRANS_SINE)
+		Transitions.tint(phase_tween, curtain, Transitions.NIGHT, seconds * 0.42)
+		phase_tween.parallel().tween_property(logo, "modulate:a", 0.0, seconds * 0.36)
+		phase_tween.tween_callback(_show_hangar)
+		Transitions.tint(phase_tween, curtain, Color(Transitions.NIGHT, 0), seconds * 0.58)
 		phase_tween.tween_callback(func():
 			phase = Phase.SHIP_SELECTION
 			selection_ready.emit())
 
 
+func _show_hangar() -> void:
+	orbit.set_active(false)
+	hangar.show()
+	if hangar.dust != null: hangar.dust.visible = not reduced_motion()
+	$Fleet.show()
+	camera.transform = _selection_pose()
+	hangar_entered.emit()
+
+
 func populate(profiles: Array) -> void:
+	hangar.build(profiles.size())
 	for index in range(profiles.size()):
 		var profile: Resource = profiles[index]
 		var mount := Node3D.new()
 		mount.name = profile.ship_name
 		$Fleet.add_child(mount)
-		mount.position = Vector3(fleet_curvature * index * index, 0, -index * fleet_spacing)
-		mount.rotation_degrees = ship_orientation
-		mount.rotate_object_local(Vector3.RIGHT, deg_to_rad(ship_roll_degrees))
+		mount.position = Vector3(hangar.bay_center(index), 0.86, 0)
+		mount.rotation_degrees.y = -90.0
 		var model: Node3D = profile.model_scene.instantiate()
 		mount.add_child(model)
 		model.set_hull_color(profile.hull_color)
@@ -149,46 +167,157 @@ func populate(profiles: Array) -> void:
 		models.append(mount)
 
 
+func _selection_pose() -> Transform3D:
+	var shift := Vector3(hangar.bay_center(selected_index), 0, 0)
+	return Transform3D(selection_anchor.basis, selection_anchor.position + shift)
+
+
 func select_ship(index: int, immediate: bool = false) -> void:
 	if models.is_empty(): return
+	if selected_model != null and selected_model != models[index]: _set_thrust(0.0)
+	selected_index = index
 	selected_model = models[index]
-	$Fleet/ShowcaseLight.position = selected_model.position + Vector3(4, 3, 1)
+	hangar.select(index)
+	_set_thrust(0.12)
 	if camera_tween != null: camera_tween.kill()
-	var target: Transform3D = selection_anchor.transform
-	target.origin += $Fleet.basis * selected_model.position + framing_offset
-	if index < ship_camera_offsets.size(): target.origin += ship_camera_offsets[index]
-	# The fleet root controls the world placement; camera tracks only lineup displacement.
-	if phase == Phase.SHIP_SELECTION:
-		if immediate: camera.transform = target
-		else:
-			camera_tween = create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-			camera_tween.tween_property(camera, "transform", target, selection_duration)
+	if phase != Phase.SHIP_SELECTION: return
+	if not hangar.visible: _show_hangar()
+	if immediate or reduced_motion():
+		camera.transform = _selection_pose()
+	else:
+		camera_tween = create_tween()
+		Transitions.move_camera(camera_tween, camera, _selection_pose(), selection_duration)
+
+
+func _set_thrust(power: float) -> void:
+	var model = selected_model.get_child(0)
+	for material in model.engine_materials:
+		material.emission_energy_multiplier = lerpf(0.28, 4.1, power)
+	var show_exhaust := phase == Phase.LAUNCHING and power > 0.34
+	for jet in _exhaust:
+		jet.visible = show_exhaust
+		if show_exhaust:
+			jet.scale.y = lerpf(0.32, 1.85, power)
+			jet.material_override.set_shader_parameter("power", power)
+	if _engine != null:
+		_engine.volume_db = lerpf(-44.0, -6.0, power)
+		_engine.pitch_scale = lerpf(0.68, 1.18, power)
 
 
 func depart() -> void:
-	if phase != Phase.SHIP_SELECTION: return
+	if phase != Phase.SHIP_SELECTION or selected_model == null: return
 	phase = Phase.LAUNCHING
 	if camera_tween != null: camera_tween.kill()
 	_stop_tween()
+	launch_shortened = reduced_motion()
 	phase_tween = create_tween()
-	if skip_cinematics:
-		Sound.play(&"ui_confirm", self)
-		phase_tween.tween_callback(departure_finished.emit)
+	if launch_shortened:
+		phase_tween.tween_callback(_finish_departure)
 		return
-	var direction: Vector3 = (camera.global_basis * departure_direction).normalized()
-	if direction.is_zero_approx(): direction = camera.global_basis.x
-	var motion: Vector3 = $Fleet.global_basis.inverse() * direction
-	var forward: Vector3 = motion.normalized()
-	var up: Vector3 = Vector3.UP if absf(forward.dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
-	var side: Vector3 = forward.cross(up).normalized()
-	var heading := Basis(forward, side.cross(forward), side).get_rotation_quaternion()
-	phase_tween.set_ease(orientation_easing).set_trans(Tween.TRANS_SINE)
-	phase_tween.tween_property(selected_model, "quaternion", heading, orientation_duration)
+
+	var duration := launch_duration
+	var start := selected_model.global_position
+	_prepare_exhaust()
+	var camera_start := camera.position
+	phase_tween.tween_method(_swing_to_departure.bind(start, camera_start), 0.0, 1.0, duration * 0.143).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	phase_tween.parallel().tween_method(_set_thrust, 0.12, 0.48, duration * 0.143)
+	phase_tween.tween_callback(_engage_engines)
+	phase_tween.tween_method(hangar.launch_open, 0.0, 1.0, duration * 0.205).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	phase_tween.parallel().tween_property(selected_model, "global_position", start + Vector3(0, 1.22, 1.3), duration * 0.205).set_trans(Tween.TRANS_SINE)
+	phase_tween.parallel().tween_method(_set_thrust, 0.48, 0.72, duration * 0.205)
 	phase_tween.tween_callback(func(): Sound.play(&"ship_departure", self))
-	phase_tween.tween_interval(departure_pause_duration)
-	var origin: Vector3 = selected_model.position
-	phase_tween.tween_method(func(t: float): selected_model.position = origin + motion * 0.5 * departure_acceleration * t * t, 0.0, departure_travel_duration, departure_travel_duration).set_trans(Tween.TRANS_LINEAR)
-	phase_tween.tween_callback(departure_finished.emit)
+	phase_tween.tween_method(_follow_departure.bind(start), 0.0, 1.0, duration * 0.294)
+	phase_tween.parallel().tween_method(_set_thrust, 0.72, 1.0, duration * 0.19)
+	Transitions.tint(phase_tween.parallel(), curtain, Transitions.SKY, duration * 0.065).set_delay(duration * 0.228)
+	phase_tween.tween_callback(_enter_orbit)
+	Transitions.tint(phase_tween, curtain, Color(Transitions.SKY, 0), duration * 0.126)
+	phase_tween.parallel().tween_method(_ascend, 0.0, 1.0, duration * 0.317).set_trans(Tween.TRANS_SINE)
+	Transitions.tint(phase_tween.parallel(), curtain, Transitions.SKY, duration * 0.055).set_delay(duration * 0.262)
+	phase_tween.tween_callback(_finish_departure)
+
+
+func _prepare_exhaust() -> void:
+	var model = selected_model.get_child(0)
+	for nozzle in model.get_node("Body").find_children("Engine*", "MeshInstance3D", true, false):
+		var caliber: float = minf(nozzle.get_aabb().size.y, nozzle.get_aabb().size.z) * 0.35
+		var plume := CylinderMesh.new()
+		plume.bottom_radius = 0.0
+		plume.top_radius = caliber
+		plume.height = 0.88
+		plume.radial_segments = 10
+		plume.rings = 1
+		var jet := MeshInstance3D.new()
+		jet.mesh = plume
+		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://shaders/opening_exhaust.gdshader")
+		jet.material_override = material
+		selected_model.add_child(jet)
+		var rear: Vector3 = nozzle.to_global(Vector3(-nozzle.get_aabb().size.x * 0.5, 0, 0))
+		jet.position = selected_model.to_local(rear) - Vector3(0.40, 0, 0)
+		jet.rotate_z(-PI * 0.5)
+		jet.hide()
+		_exhaust.append(jet)
+
+
+func _swing_to_departure(amount: float, start: Vector3, camera_start: Vector3) -> void:
+	var rear := start + Vector3(2.42, 2.3, -6.8)
+	var at := camera_start.lerp(rear, amount) + Vector3(0.0, sin(amount * PI) * 0.55, 0.0)
+	var aim := Vector3(start.x, 0.30, start.z).lerp(start + Vector3(-0.3, 0.66, 4.1), amount)
+	camera.transform = Transitions.shot(camera, at, aim)
+
+
+func _engage_engines() -> void:
+	Sound.play(&"map_arrival", self)
+	_engine = AudioStreamPlayer.new()
+	add_child(_engine)
+	if Sound.loop_event(&"map_engine", self, _engine) != null:
+		_engine.volume_db = -25.0
+		_engine.pitch_scale = 0.82
+		_engine.play()
+
+
+func _follow_departure(amount: float, start: Vector3) -> void:
+	var track := 1.3 + amount * 8.0 + amount * amount * 25.0
+	var at := start + Vector3(0, 1.22 + amount * amount * 2.15, track)
+	selected_model.global_position = at
+	var camera_at := start + Vector3(lerpf(2.42, 1.92, amount), 2.30 + amount * 3.6, -6.8 + (track - 1.3) * 0.79)
+	camera.transform = Transitions.shot(camera, camera_at, at + Vector3(0, 0.65, 4.5))
+
+
+func _enter_orbit() -> void:
+	get_node("/root/Music").crossfade_to("starsystem", 1.65)
+	atmospheric_shot = true
+	hangar.hide()
+	hangar.dust.hide()
+	selected_model.reparent(self)
+	$Fleet.hide()
+	orbit.ascent()
+	orbit.set_active(true)
+	_ascend(0.0)
+
+
+func _ascend(amount: float) -> void:
+	var at := Vector3(-4.3 + amount * 11.6, -1.6 + amount * 6.30, -15.0 - amount * 16.0)
+	selected_model.position = at
+	selected_model.rotation_degrees = Vector3(-10.0, lerpf(46.0, 68.0, amount), lerpf(18.0, 4.0, amount))
+	orbit.climb(amount)
+	camera.transform = Transitions.shot(camera, Vector3(-0.8 - amount * 1.8, -0.5 + amount * 3.1, 1.2 + amount * 1.2), Vector3(1.0 + amount * 3.8, -2.0 + amount * 4.8, -26.0))
+	_set_thrust(lerpf(0.93, 0.38, amount))
+
+
+func skip_departure() -> void:
+	if phase != Phase.LAUNCHING or _departure_committed: return
+	launch_shortened = true
+	_stop_tween()
+	_finish_departure()
+
+
+func _finish_departure() -> void:
+	if _departure_committed: return
+	_departure_committed = true
+	if _engine != null: _engine.stop()
+	departure_finished.emit()
 
 
 func _exit_tree() -> void:

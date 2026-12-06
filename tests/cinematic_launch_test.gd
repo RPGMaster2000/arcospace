@@ -20,11 +20,10 @@ func run() -> void:
 	menu.showcase.advance()
 	await menu.showcase.selection_ready
 	menu.showcase.skip_cinematics = false
-	menu.showcase.orientation_duration = 0.03
-	menu.showcase.departure_pause_duration = 0.1
+	menu.showcase.launch_duration = 1.6
+	menu.opening_arrival_duration = 0.56
 	menu.map_reveal_duration = 0.1
 	menu.white_fade_duration = 0.1
-	menu.showcase.get_node("Fleet").rotation.y = 0.15
 	menu._select(2)
 	menu._start()
 	var version: int = store.revision
@@ -32,21 +31,23 @@ func run() -> void:
 	menu._navigate(1)
 	check(menu.showcase.phase == menu.showcase.Phase.LAUNCHING and menu.selected_ship == 2 and menu.start_button.disabled, "Launch locks actions and repeated input")
 	check(store.revision == version, "Only one initialized run committed")
-	await menu.showcase.phase_tween.step_finished
+	var serialized := Save.encode(menu.launch_data.state)
+	await create_timer(0.40).timeout
 	var mount: Node3D = menu.showcase.selected_model
-	var direction: Vector3 = mount.global_basis.x.normalized()
-	var before: Vector2 = menu.showcase.camera.unproject_position(mount.global_position)
-	var after: Vector2 = menu.showcase.camera.unproject_position(mount.global_position + direction)
-	check(after.x > before.x and after.y < before.y, "Forward heading points toward screen upper-right")
+	var door: Node3D = menu.showcase.hangar.doors[2]
+	check(door.get_child(0).position.x < -2.10 and mount.position.y > 0.86, "Door motion and lift begin in the active bay")
 	await menu.showcase.departure_finished
-	check(not Rect2(Vector2.ZERO, Vector2(root.size)).has_point(menu.showcase.camera.unproject_position(mount.global_position)), "Acceleration exits viewport")
-	await create_timer(0.15).timeout
+	check(menu.showcase.atmospheric_shot and mount.get_parent() == menu.showcase, "Original ship continues into the orbital shot")
+	while current_scene == menu:
+		await process_frame
 	var expedition = current_scene
-	check(expedition != menu and expedition.state.player_ship == 2, "Launch uses selected ship and map")
-	check(paused, "Map stays locked during reveal")
+	check(expedition.state.player_ship == 2 and expedition.star_map.introducing, "Launch uses the saved ship and real map introduction")
+	check(paused and not expedition._map_input_allowed(), "Map stays locked during reveal")
+	check(Save.encode(expedition.state) == serialized, "Cinematic never advances authoritative expedition state")
 	check(not expedition.more_hint.visible, "Map reveal never flashes the options scroll hint")
-	await create_timer(0.2, true).timeout
-	check(not paused and expedition.view_kind != "battle", "Reveal restores interaction")
+	await create_timer(0.68, true).timeout
+	check(not paused and expedition.phase == expedition.Phase.OVERVIEW and not expedition.star_map.introducing,
+		"Live map camera and chart restore interaction after arrival")
 	check(expedition._save_and_quit(), "Return to menu")
 	await process_frame
 	menu = current_scene
@@ -63,6 +64,32 @@ func run() -> void:
 	check(current_scene.state.player_ship == 2, "Continue retains saved ship despite highlighted Orion")
 	current_scene.queue_free()
 	await process_frame
+	store.clear_run()
+
+	menu = load("res://scenes/battle_setup.tscn").instantiate()
+	menu.save_store = store
+	root.add_child(menu)
+	current_scene = menu
+	menu.showcase.skip_cinematics = true
+	menu.showcase.advance()
+	menu.showcase.advance()
+	await menu.showcase.selection_ready
+	menu.showcase.skip_cinematics = false
+	menu.white_fade_duration = 0.02
+	menu.map_reveal_duration = 0.03
+	menu.start_button.pressed.emit()
+	var skip_version: int = store.revision
+	check(menu.skip_button.visible, "Skip is available on touch and keyboard")
+	menu.skip_button.pressed.emit()
+	menu.showcase.skip_departure()
+	while current_scene == menu:
+		await process_frame
+	check(current_scene.opening_arrival_duration == 0.0 and current_scene.phase == current_scene.Phase.OVERVIEW,
+		"Skipping completes the same run without replaying the arrival")
+	check(current_scene.save_store.revision == skip_version, "Repeated skip does not commit another save")
+	current_scene.queue_free()
+	await process_frame
+	check(not paused, "Skipping and closing restore pause ownership")
 	store.clear_run()
 	print("Cinematic launch: %d failures" % failures)
 	quit(1 if failures else 0)
