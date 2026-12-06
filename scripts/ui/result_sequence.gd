@@ -303,8 +303,11 @@ func finish() -> void:
 	fit()
 	for button in disabled_states:
 		if is_instance_valid(button): button.disabled = disabled_states[button]
+	# Only hand off focus from Skip. The player may be pressing a battle menu
+	# control while the reveal finishes, and taking its focus cancels the click.
+	var focused := get_viewport().gui_get_focus_owner()
 	skip_button.hide()
-	if _can_present() and not details_overlay.shade.visible:
+	if (focused == null or focused == skip_button) and _can_present() and not details_overlay.shade.visible:
 		for button in disabled_states:
 			if is_instance_valid(button) and not button.disabled:
 				button.grab_focus()
