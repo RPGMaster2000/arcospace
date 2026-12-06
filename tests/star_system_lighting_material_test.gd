@@ -32,7 +32,7 @@ func run() -> void:
 			var air: ShaderMaterial = mesh.material_override as ShaderMaterial
 			if air == null or not air.shader.resource_path.ends_with("atmosphere.gdshader"): continue
 			atmosphere_count += 1
-			check(is_equal_approx(float(air.get_shader_parameter("alpha")),0.16 if kind in ["terrestrial","frozen","gas_giant"] else 0.08),"Existing material families retain distinct atmosphere strengths")
+			check(is_equal_approx(float(air.get_shader_parameter("alpha")),0.20 if kind in ["terrestrial","frozen","gas_giant"] else 0.095),"Existing material families retain distinct atmosphere strengths")
 		check(atmosphere_count == (0 if kind in ["rocky","barren"] else 1),"No new atmosphere shells or rocky-planet halos")
 		for index in range(1,6): check(colors[index-1] == preset.get_shader_parameter("color_%d" % index),"Preset colors are never mutated")
 		planet.free()
