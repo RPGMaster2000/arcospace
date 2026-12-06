@@ -1,4 +1,5 @@
 extends SceneTree
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Marker = preload("res://scripts/presentation/star_system/poi_marker.gd")
 var checks := 0
 var failures := 0
@@ -33,7 +34,7 @@ func run() -> void:
  marker.set_state(false,false,true)
  check(marker.priority()==3,"Explicit selection outranks hover/focus")
  check(marker.get_theme_stylebox("normal").border_width_top==3,"Selection has strong outer border")
- check(marker.get_theme_stylebox("disabled").border_color==Color("b8faff"),"Disabled input retains unmistakable cyan selection")
+ check(marker.get_theme_stylebox("disabled").border_color==Holo.STRATEGIC.friendly,"Disabled input retains unmistakable cyan selection")
  check(marker.get_theme_stylebox("normal").bg_color.a==0.5,"Stronger selection fill retains half opacity")
  check(marker.get_theme_stylebox("normal").bg_color.g>0.2,"Selection brightens background color")
  marker.set_state(false,true,true)

@@ -4,6 +4,9 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 uniform vec4 sources[12];
 uniform int source_count = 0;
 uniform float reach = 13.0;
+uniform vec4 allied_ink : source_color = vec4(0.12, 0.33, 0.50, 1.0);
+uniform vec4 hostile_ink : source_color = vec4(0.49, 0.20, 0.24, 1.0);
+uniform vec4 contested_ink : source_color = vec4(0.24, 0.20, 0.32, 1.0);
 varying vec2 sector_position;
 
 void vertex() {
@@ -20,9 +23,7 @@ void fragment() {
 	}
 	float strength = influence.x + influence.y;
 	float control = influence.y / max(strength, 0.001);
-	vec3 allies = vec3(0.05, 0.24, 0.69);
-	vec3 hostiles = vec3(0.65, 0.075, 0.12);
-	vec3 neutral = vec3(0.28, 0.23, 0.35);
-	ALBEDO = mix(neutral, mix(allies, hostiles, control), smoothstep(0.0, 0.40, abs(control - 0.5)));
-	ALPHA = (1.0 - exp(-strength * 0.60)) * 0.32;
+	ALBEDO = mix(contested_ink.rgb, mix(allied_ink.rgb, hostile_ink.rgb, control),
+		smoothstep(0.0, 0.40, abs(control - 0.5)));
+	ALPHA = (1.0 - exp(-strength * 0.60)) * 0.16;
 }

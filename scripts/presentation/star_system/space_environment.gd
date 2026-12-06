@@ -14,24 +14,24 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	settings = calibration
 	origin = camera.position
 	dust_basis = camera.basis
-	var sphere = SphereMesh.new()
-	sphere.radius = 70
-	sphere.height = 140
-	sphere.radial_segments = 24
-	sphere.rings = 12
-	sky = Models.part(self,sphere,Color.WHITE)
+	var backdrop := QuadMesh.new()
+	backdrop.size = Vector2(2, 2)
+	sky = Models.part(self, backdrop, Color.WHITE)
 	var space = ShaderMaterial.new()
 	space.shader = preload("res://shaders/map_sky.gdshader")
 	# The far-depth sky must draw before every transparent celestial object.
 	space.render_priority = -128
 	space.set_shader_parameter("reference_origin",origin)
 	space.set_shader_parameter("parallax",settings.starfield_parallax)
-	space.set_shader_parameter("star_density",0.12)
+	for entry in [["space_color", settings.space_color], ["cloud_color", settings.nebula_color], ["accent_color", settings.nebula_accent]]:
+		var ink: Color = entry[1]
+		space.set_shader_parameter(entry[0], Vector3(ink.r, ink.g, ink.b))
+	space.set_shader_parameter("star_density", settings.star_density)
 	space.set_shader_parameter("star_resolution",220.0)
-	space.set_shader_parameter("star_brightness",0.25)
+	space.set_shader_parameter("star_brightness", settings.star_brightness)
 	space.set_shader_parameter("star_jitter",0.9)
 	space.set_shader_parameter("variation_seed",rng.randf_range(1,99))
-	space.set_shader_parameter("cloud_intensity",0.06*settings.background_strength*atmosphere_strength)
+	space.set_shader_parameter("cloud_intensity", 0.15 * settings.background_strength * atmosphere_strength)
 	sky.material_override = space
 	sky.extra_cull_margin = 1000.0
 	var sparse: bool = rng.randf()<0.3
@@ -67,7 +67,7 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 		for level in range(2):
 			var mesh = QuadMesh.new()
 			# Soft white points, with finite pixel footprints at both depth layers.
-			mesh.size = Vector2.ONE*(0.035 if level==0 else 0.06)
+			mesh.size = Vector2.ONE*(0.035 if level == 0 else 0.045)
 			var material = ShaderMaterial.new()
 			material.shader = preload("res://shaders/stardust.gdshader")
 			material.set_shader_parameter("opacity",settings.stardust_opacity)
@@ -132,13 +132,16 @@ func add_atmospheric_accent(specification: Dictionary, camera: Camera3D) -> void
 	material.set_shader_parameter("source_texture", load(Accents.PANORAMAS[specification.asset]))
 	material.set_shader_parameter("panorama_patch", true)
 	material.set_shader_parameter("patch_extent", specification.extent)
-	material.set_shader_parameter("panorama_gain", specification.brightness)
+	# Mobile blends the translucent panorama in linear space. Keep its
+	# low-opacity pixels from lifting the black level around the chart.
+	var panorama_gain := 1.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.63
+	material.set_shader_parameter("panorama_gain", specification.brightness * panorama_gain)
 	material.set_shader_parameter("tint", Color.WHITE)
-	material.set_shader_parameter("opacity", specification.opacity * settings.background_strength)
+	material.set_shader_parameter("opacity", specification.opacity * settings.background_strength * 0.44)
 	material.set_shader_parameter("camera_relative", true)
 	material.set_shader_parameter("sky_direction", direction)
 	material.set_shader_parameter("sky_parallax", 0.0)
-	material.set_shader_parameter("foreground_protection", 0.7)
+	material.set_shader_parameter("foreground_protection", 0.82)
 	material.render_priority = -90
 	node.material_override = material
 	node.extra_cull_margin = 1000

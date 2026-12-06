@@ -16,10 +16,10 @@ void fragment() {
 	float tick = (1.0 - smoothstep(0.02, 0.052, min(abs(point.x), abs(point.y))))
 		* smoothstep(0.86, 0.88, radius) * (1.0 - smoothstep(0.96, 0.99, radius));
 	float trace = (1.0 - smoothstep(0.008, 0.018, abs(radius - 0.71))) * (1.0 - smoothstep(0.16, 0.25, abs(sin(angle * 8.0))));
-	float glow = exp(-distance_to_ring * 42.0) * 0.16;
+	float glow = exp(-distance_to_ring * 42.0) * 0.08;
 	vec4 authored = use_ring_image ? texture(ring_image, UV) : vec4(1.0);
 	ALBEDO = ring_color.rgb * authored.rgb;
 	ALPHA = use_ring_image
 		? authored.a * mix(0.48, 0.86, emphasis)
-		: (brackets * 0.9 + line * 0.25 + glow + tick + trace * emphasis) * mix(0.32, 0.73, emphasis);
+		: (brackets * 0.9 + line * 0.25 + glow + tick + trace * emphasis) * mix(0.25, 0.85, emphasis);
 }

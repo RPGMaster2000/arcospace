@@ -19,7 +19,7 @@ func attach(target: WorldEnvironment, settings: Resource = null) -> void:
 	effect.access_resolved_color = true
 	effect.access_resolved_depth = true
 	effect.set("SampleCount", 20)
-	effect.set("Effect_Multiplier", calibration.lens_flare_multiplier)
+	effect.set("Effect_Multiplier", calibration.lens_flare_multiplier * calibration.lens_composition_gain)
 	effect.set("Effect_Easing", 0.5)
 	effect.set("Anamorphic_Intensity", 7.0)
 	effect.set("Anamorphic_Stretch", 0.25)
@@ -50,7 +50,7 @@ func update(active: bool, viewport: SubViewport, camera: Camera3D, sun: Node3D, 
 	effect.set("sun_position", uv)
 	effect.set("sun_dir_sign", 1.0)
 	effect.set("sun_color", color)
-	effect.set("Effect_Multiplier", calibration.lens_flare_multiplier * fade)
+	effect.set("Effect_Multiplier", calibration.lens_flare_multiplier * calibration.lens_composition_gain * fade)
 	effect.enabled = true
 
 

@@ -431,6 +431,7 @@ func _check_projected_width() -> void:
 	for offset in [Vector3(0, 11, 7), Vector3(3, 20, 16), Vector3(5, 6, 6)]:
 		camera.position = center + offset
 		camera.look_at(center)
+		await process_frame
 		await RenderingServer.frame_post_draw
 		var capture := sample.get_texture().get_image()
 		var pixel := camera.unproject_position(center)

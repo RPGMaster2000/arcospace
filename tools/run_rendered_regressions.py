@@ -39,7 +39,7 @@ COMPATIBILITY = (
     "space_storm_test",
     "starfront_pressure_turrets_test",
     "stellar_shafts_render_test", "stellar_shafts_prototype_test",
-    "star_system_lighting_test",
+    "star_system_lighting_test", "space_parallax_test",
     "asteroid_render_test", "asteroid_entry_test", "solar_render_test", "solar_entry_test",
     "starfront_touch_gesture_test", "starfront_inspection_test", "starfront_presentation_test",
     "cinematic_visual_test", "cinematic_touch_test", "cinematic_launch_test",
@@ -58,7 +58,7 @@ COMPATIBILITY = (
 # Navigation assertions run headless and in rendered GL. Under Mesa software Vulkan the
 # navigation script reports 26/26 passes but can hang during engine teardown.
 # Mobile still tests actual Vulkan initialization, tactical resize, HUD and metagame.
-MOBILE = ("playtest_readiness_ii_test", "game_reference_test", "strategic_time_overview_test", "developer_launch_test", "warzone_presentation_test", "warzone_lattice_presentation_test", "battle_layout_test", "card_motifs_test","card_upgrade_ui_test","card_management_test","enemy_identity_test","atmospheric_accents_render_test","modifier_environment_test","system_variety_render_test","starfront_environment_render_test", "extreme_weather_render_test", "starfront_convoy_render_test", "holographic_skin_test", "persistent_effects_presentation_test", "reactive_trap_hand_test", "hand_tactics_presentation_test", "battle_telemetry_test", "battle_interface_motion_test","beam_depth_test","battlefield_depth_test","battle_cinematic_test", "battle_departure_test","defense_hud_layout_test","faction_expansion_visual_test","faction_presentation_test","card_theme_test", "minimal_card_layout_test", "minimal_card_hand_test", "card_inspection_test","result_upgrade_input_test", "result_animation_test", "weekend_homeworld_test", "weekend_results_test", "weekend_locator_test", "tactical_decoy_test", "defense_poi_presentation_test","starfront_v2_test", "star_system_expansion_test", "temporal_rift_test", "space_storm_test", "starfront_pressure_turrets_test", "stellar_shafts_render_test", "stellar_shafts_prototype_test", "star_system_lighting_test", "solar_render_test", "asteroid_render_test", "starfront_touch_gesture_test", "starfront_inspection_test", "starfront_presentation_test", "star_system_render_smoke_test", "star_system_lens_effects_test", "imported_combat_vfx_test", "combat_beam_test", "combat_feedback_test", "card_vfx_timing_test", "tactical_resize_test", "hud_ownership_test", "metagame_ui_test")
+MOBILE = ("playtest_readiness_ii_test", "game_reference_test", "strategic_time_overview_test", "developer_launch_test", "warzone_presentation_test", "warzone_lattice_presentation_test", "battle_layout_test", "card_motifs_test","card_upgrade_ui_test","card_management_test","enemy_identity_test","atmospheric_accents_render_test","modifier_environment_test","system_variety_render_test","starfront_environment_render_test", "extreme_weather_render_test", "starfront_convoy_render_test", "holographic_skin_test", "persistent_effects_presentation_test", "reactive_trap_hand_test", "hand_tactics_presentation_test", "battle_telemetry_test", "battle_interface_motion_test","beam_depth_test","battlefield_depth_test","battle_cinematic_test", "battle_departure_test","defense_hud_layout_test","faction_expansion_visual_test","faction_presentation_test","card_theme_test", "minimal_card_layout_test", "minimal_card_hand_test", "card_inspection_test","result_upgrade_input_test", "result_animation_test", "weekend_homeworld_test", "weekend_results_test", "weekend_locator_test", "tactical_decoy_test", "defense_poi_presentation_test","starfront_v2_test", "star_system_expansion_test", "temporal_rift_test", "space_storm_test", "starfront_pressure_turrets_test", "stellar_shafts_render_test", "stellar_shafts_prototype_test", "star_system_lighting_test", "space_parallax_test", "solar_render_test", "asteroid_render_test", "starfront_touch_gesture_test", "starfront_inspection_test", "starfront_presentation_test", "star_system_render_smoke_test", "star_system_lens_effects_test", "imported_combat_vfx_test", "combat_beam_test", "combat_feedback_test", "card_vfx_timing_test", "tactical_resize_test", "hud_ownership_test", "metagame_ui_test")
 SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + (
     "tactical_card_selection_test", "ui_foundation_progression_test", "command_center_test", "guided_expedition_test", "guided_context_test")}
 # The HUD matrix renders 24 settling frames across four sizes and every enemy/
@@ -78,9 +78,12 @@ TIMEOUTS = {"playtest_readiness_ii_test": 300, "card_management_test": 300,"batt
 
 
 def command(godot, project, renderer, name):
-    return [godot, "--display-driver", "windows" if os.name == "nt" else "x11", "--rendering-method", renderer,
-            "--audio-driver", "Dummy", "--path", str(project),
-            "--script", "res://tests/" + name + ".gd", "--", renderer]
+    display_driver = "windows" if os.name == "nt" else "x11"
+    args = [godot, "--display-driver", display_driver, "--rendering-method", renderer]
+    if renderer == "mobile":
+        args += ["--rendering-driver", "vulkan"]
+    return args + ["--audio-driver", "Dummy", "--path", str(project),
+                   "--script", "res://tests/" + name + ".gd", "--", renderer]
 
 
 def main(argv=None):

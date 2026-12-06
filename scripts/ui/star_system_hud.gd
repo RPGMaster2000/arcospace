@@ -1,5 +1,6 @@
 extends Control
 
+const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
 # Shared edge HUD layout and introduction typography. Reuses the screen's actual controls.
@@ -79,11 +80,13 @@ func _ready() -> void:
 	z_index = 100
 	for corner in range(5):
 		var panel := PanelContainer.new()
-		panel.add_theme_stylebox_override("panel", Holo.frame("compact"))
+		panel.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
 		add_child(panel)
 		panels.append(panel)
 		panel.minimum_size_changed.connect(queue_layout)
 	identifier = Label.new()
+	identifier.add_theme_font_override("font", Holo.DISPLAY_FONT)
+	identifier.add_theme_color_override("font_color", Holo.STRATEGIC.text)
 	identifier.add_theme_font_size_override("font_size",30)
 	economy = HBoxContainer.new()
 	economy.add_theme_constant_override("separation",4)
@@ -95,6 +98,7 @@ func _ready() -> void:
 	faction_label = Label.new()
 	faction_label.name = "ControllingFaction"
 	faction_label.add_theme_font_size_override("font_size",14)
+	faction_label.add_theme_color_override("font_color", Holo.STRATEGIC.muted)
 	faction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	faction_label.hide()
 	names.add_child(faction_label)
@@ -175,7 +179,7 @@ func _ready() -> void:
 	status_actions.mouse_filter = MOUSE_FILTER_IGNORE
 	panels[1].add_child(status_actions)
 	details_button = Button.new()
-	preload("res://scripts/ui/encounter_presentation.gd").action(details_button)
+	Presentation.action(details_button, false, Holo.STRATEGIC)
 	details_button.name = "SystemStatus"
 	details_button.tooltip_text = "System Status"
 	details_button.icon = preload("res://assets/ui/system_status.svg")
@@ -192,7 +196,7 @@ func _ready() -> void:
 	wait_button = Button.new()
 	wait_button.name = "WarzoneWait"
 	wait_button.custom_minimum_size = Vector2(124, 48)
-	preload("res://scripts/ui/encounter_presentation.gd").action(wait_button)
+	Presentation.action(wait_button, false, Holo.STRATEGIC)
 	wait_button.button_down.connect(func(): warzone_wait_held.emit(true))
 	wait_button.button_up.connect(func(): warzone_wait_held.emit(false))
 	# Godot's touchscreen action path can deliver GUI touch events without
@@ -210,7 +214,7 @@ func _ready() -> void:
 	lattice_button.toggled.connect(func(enabled: bool):
 		_sync_strategic_controls()
 		lattice_overlay_changed.emit(enabled))
-	preload("res://scripts/ui/encounter_presentation.gd").action(lattice_button)
+	Presentation.action(lattice_button, false, Holo.STRATEGIC)
 	status_actions.add_child(lattice_button)
 	lattice_button.hide()
 	wait_button.hide()
@@ -224,6 +228,7 @@ func _ready() -> void:
 	utilities.add_theme_constant_override("separation",4)
 	panels[4].add_child(utilities)
 	title = Label.new()
+	title.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size",96)
 	title.add_theme_color_override("font_outline_color",Color("03101d"))
@@ -231,6 +236,7 @@ func _ready() -> void:
 	title.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(title)
 	subtitle = Label.new()
+	subtitle.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_font_size_override("font_size",44)
 	subtitle.add_theme_color_override("font_outline_color",Color("03101d"))
@@ -314,7 +320,7 @@ func _mount_controls() -> void:
 	status.add_child(row)
 	for key in ["shields", "jump"]:
 		_borrow(_resource_bar.entries[key], row)
-	_style_resources(17, 44)
+	_style_resources(true)
 	_borrow(_jump_button, panels[3])
 	_jump_button.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
 	for button in _utility_actions:
@@ -327,7 +333,7 @@ func _mount_controls() -> void:
 
 func _unmount_controls() -> void:
 	cancel()
-	_style_resources(20, 48)
+	_style_resources(false)
 	_release_zoom()
 	_restore_controls()
 	if hull_bar.get_parent() != null: hull_bar.get_parent().remove_child(hull_bar)
@@ -337,12 +343,28 @@ func _unmount_controls() -> void:
 	_resource_actions.clear()
 
 
-func _style_resources(font_size: int, height: int) -> void:
+func _style_resources(map_style: bool) -> void:
+	var font_size := 17 if map_style else 20
 	for button in _resource_actions:
-		button.custom_minimum_size.y = height
+		button.custom_minimum_size.y = 44 if map_style else 48
+		var original: Dictionary = originals[button]
+		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+			if not map_style:
+				button.add_theme_stylebox_override(state, original[state])
+				continue
+			var base: Holo.Frame = button.get_theme_stylebox(state)
+			original[state] = base
+			var box: Holo.Frame = base.duplicate()
+			var accent := base.border_color.lerp(Holo.STRATEGIC.edge, 0.53)
+			box.bg_color = Holo.STRATEGIC.surface.lerp(base.bg_color, 0.25)
+			box.border_color = Color(accent, 0.78 if state in ["hover", "pressed", "focus"] else 0.54)
+			box.details = 1 if state in ["pressed", "focus"] else 0
+			box.shadow_size = 0
+			button.add_theme_stylebox_override(state, box)
 		button.add_theme_font_size_override("font_size", font_size)
 		for label in button.get_node("Values").get_children():
 			label.add_theme_font_size_override("font_size", font_size)
+			label.add_theme_font_override("font", Holo.DISPLAY_FONT if map_style else Presentation.UI_FONT)
 
 
 func refresh() -> void:
@@ -372,7 +394,7 @@ func layout() -> void:
 		title.add_theme_font_size_override("font_size", title_size)
 	var identifier_width: float = identifier.get_theme_font("font").get_string_size(identifier.text,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
 	if identifier.get_theme_font_size("font_size") != 20:
-		identifier.add_theme_font_size_override("font_size",20)
+		identifier.add_theme_font_size_override("font_size", 20)
 	identifier.clip_text = false
 	identifier.tooltip_text = identifier.text
 	identifier.custom_minimum_size.x = minf(identifier_width*20.0/30.0+8,size.x*0.24)
@@ -500,7 +522,7 @@ func set_metagame(profile: String, pressure: int, access: String) -> void:
 	warzone_mode = false
 	_sync_strategic_controls()
 	metagame.text = "%s · PRESSURE %d / 12\n%s" % [profile, pressure, access]
-	metagame.add_theme_color_override("font_color", Color("ff8e9b") if pressure >= 7 else (Color("e3bb6b") if pressure >= 4 else Color("9ad8e5")))
+	metagame.add_theme_color_override("font_color", Color("ff8e9b") if pressure >= 7 else (Color("e3bb6b") if pressure >= 4 else Holo.STRATEGIC.muted))
 	queue_layout()
 
 # Presentation only: use the same pressure denominator as the strategic simulation.
@@ -537,7 +559,7 @@ func set_warzone_status(state: Resource) -> void:
 	else:
 		_warzone_holding = false
 		_set_legacy_warzone_text(state, operation)
-	metagame.add_theme_color_override("font_color", Color("9ad8e5"))
+	metagame.add_theme_color_override("font_color", Holo.STRATEGIC.muted)
 	wait_button.text = "Waiting %.1fs" % (ceilf(_wait_elapsed * 2.0) / 2.0) if _wait_held else "Hold to Wait"
 	wait_button.disabled = operation.complete or state.navigation.leg_active or not state.can_navigate()
 	_sync_strategic_controls()

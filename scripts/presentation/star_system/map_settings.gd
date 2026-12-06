@@ -4,18 +4,19 @@ extends Resource
 @export var overview_target := Vector3.ZERO
 @export_range(15.0, 60.0) var field_of_view: float = 22.0
 @export_group("System lighting")
-@export_range(0.0, 1.0, 0.01) var ambient_light_energy: float = 0.28
+@export_range(0.0, 1.0, 0.01) var ambient_light_energy: float = 0.25
+@export var ambient_light_tint := Color("a3b7c8")
 @export_range(1.0, 2.0, 0.1) var sun_core_scale: float = 2.0
 ## Corona falloff is separate from the physical core and the lens compositor.
-@export_range(0.5, 1.0, 0.01) var sun_corona_spread: float = 0.75
-@export_range(0.0, 1.0, 0.01) var sun_corona_strength: float = 0.72
-@export_range(0.0, 1.0, 0.01) var sun_core_whitening: float = 0.38
-@export_range(0.0, 8.0, 0.1) var sunlight_energy: float = 3.2
+@export_range(0.5, 1.0, 0.01) var sun_corona_spread: float = 0.88
+@export_range(0.0, 1.0, 0.01) var sun_corona_strength: float = 0.86
+@export_range(0.0, 1.0, 0.01) var sun_core_whitening: float = 0.26
+@export_range(0.0, 8.0, 0.1) var sunlight_energy: float = 3.45
 @export_range(32.0, 96.0, 1.0) var sunlight_range: float = 64.0
 ## Material ambient response on the hemisphere facing away from the star.
-@export_range(0.2, 1.0, 0.01) var dark_side_fill: float = 0.72
-@export_range(1.0, 2.0, 0.01) var day_night_contrast: float = 1.28
-@export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.12
+@export_range(0.2, 1.0, 0.01) var dark_side_fill: float = 0.56
+@export_range(1.0, 2.0, 0.01) var day_night_contrast: float = 1.46
+@export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.09
 @export_group("Sun lens effects")
 @export_range(0.0, 1.0, 0.01) var lens_flare_multiplier: float = 0.32
 ## Normalized viewport edge distance. Zero disables dispatch at the actual border.
@@ -56,14 +57,20 @@ extends Resource
 ## Minimum visible surface separation for standalone destinations.
 @export_range(0.5, 3.0, 0.1) var destination_clearance: float = 1.0
 @export_group("Orbit appearance")
-@export var orbit_color := Color(0.48, 0.73, 0.86, 0.18)
+@export var orbit_color := Color(0.38, 0.60, 0.72, 0.14)
 @export_range(32, 128, 8) var orbit_segments: int = 64
 ## Screen pixels, so orbit paths remain visible at grazing angles and distant zoom.
-@export_range(1.0, 4.0, 0.25) var orbit_line_width: float = 2.0
+@export_range(1.0, 4.0, 0.25) var orbit_line_width: float = 1.35
 @export_group("Background and quality")
 @export var background_layers: Array[Resource] = [preload("res://resources/presentation/sky_nebula.tres"), preload("res://resources/presentation/sky_galaxy.tres")]
 @export var atmospheric_accents: Resource = preload("res://resources/presentation/atmospheric_accents.tres")
-@export_range(0.0, 1.0, 0.05) var background_strength: float = 0.6
+@export_range(0.0, 1.0, 0.05) var background_strength: float = 0.48
+@export var space_color := Color("070f1c")
+@export var nebula_color := Color("314b6a")
+@export var nebula_accent := Color("516180")
+@export_range(0.0, 1.0, 0.01) var star_brightness := 0.17
+@export_range(0.0, 1.0, 0.01) var star_density := 0.08
+@export_range(0.0, 1.0, 0.01) var lens_composition_gain := 0.42
 ## Distant-star translation response; zero restores an infinitely distant sky.
 @export_range(0.0, 0.5, 0.01) var starfield_parallax: float = 0.12
 @export var imported_planets: bool = true
@@ -71,9 +78,9 @@ extends Resource
 @export var clouds_enabled: bool = true
 @export_group("Stardust")
 @export var stardust_enabled: bool = true
-@export_range(0, 160, 8) var stardust_density: int = 64
+@export_range(0, 160, 8) var stardust_density: int = 32
 @export_range(0.0, 1.0, 0.05) var stardust_parallax: float = 0.8
-@export_range(0.0, 1.0, 0.01) var stardust_opacity: float = 0.55
+@export_range(0.0, 1.0, 0.01) var stardust_opacity: float = 0.16
 
 @export_group("Replaceable encounter scenes")
 @export var destination_scenes: Dictionary[String, PackedScene] = {}
@@ -85,4 +92,4 @@ extends Resource
 
 @export_group("World-space stellar dust")
 @export var stellar_shafts_enabled := true
-@export_range(0.0,0.03,0.001) var stellar_dust_density := 0.007
+@export_range(0.0,0.03,0.001) var stellar_dust_density := 0.0026

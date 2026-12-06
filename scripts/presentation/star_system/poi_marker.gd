@@ -101,14 +101,14 @@ func _process(delta: float) -> void:
 
 func style_tag(color: Color) -> void:
 	set_process(false)
-	accent = color.lightened(0.3)
+	accent = color.lerp(Holo.STRATEGIC.muted, 0.16)
 	accent.a = 1.0
 	flat = false
 	# Bitmap emoji must use native advances; synthetic emboldening distorts them.
 	add_theme_font_override("font", EMOJI_FONT)
 	add_theme_font_size_override("font_size", 22 if lattice_tag else 28)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var box := Holo.frame("focus" if state == "focus" else "marker", accent, state)
+		var box := Holo.frame("focus" if state == "focus" else "marker", accent, state, Holo.STRATEGIC)
 		box.draw_center = state!="focus" # Focus overlays the normal box: no second half-alpha fill.
 		box.bg_color = Color(accent.r*0.12,accent.g*0.12,accent.b*0.12,0.5)
 		box.border_color = accent * Color(1, 1, 1, 0.65)
@@ -170,17 +170,19 @@ func _refresh_state() -> void:
 	for state in ["normal","hover","pressed","disabled","focus"]:
 		var box: Holo.Frame = get_theme_stylebox(state)
 		var bright: bool = emphasis or state in ["hover","pressed","focus"]
-		box.bg_color = Color(0.02,0.28,0.36,0.85 if contrast else 0.5) if selected else Color(foreground.r*0.12,foreground.g*0.12,foreground.b*0.12,0.85 if contrast else 0.5)
+		var fill := Color("123845") if selected else Holo.STRATEGIC.surface_depth.lerp(foreground, 0.055)
+		box.bg_color = Color(fill, 0.85 if contrast else 0.5)
 		box.border_color = foreground.lightened(0.18) if bright else foreground
-		box.border_color.a = 0.95 if bright else (0.23 if completed else 0.65)
+		box.border_color.a = 0.92 if bright else (0.24 if completed else 0.59)
 		if secondary and not bright: box.border_color.a *= 0.55
 		if lattice_tag and warzone_importance > 0 and not selected:
 			box.border_color = Color("ffe4a2") if warzone_importance == 2 else Color("d4aa66")
 			box.border_color.a = 0.97 if warzone_importance == 2 else 0.82
-		if selected: box.border_color = Color("b8faff")
+		if selected: box.border_color = Holo.STRATEGIC.friendly
 		box.border_width_top = 3 if selected or (lattice_tag and warzone_importance == 2) else (2 if bright or (lattice_tag and warzone_importance == 1) else 1)
-		box.shadow_color = Color(0.3,0.9,1.0,0.35) if selected else Color(foreground.r,foreground.g,foreground.b,0.18 if bright else 0.0)
-		box.shadow_size = 6 if selected else (4 if bright else 0)
+		box.shadow_color = Color(Holo.STRATEGIC.friendly, 0.15 if selected else 0.0)
+		box.shadow_size = 3 if selected else 0
+		box.details = 1 if bright else 0
 	begin_bulk_theme_override()
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
 		add_theme_color_override(key,foreground.lightened(0.1) if emphasis else foreground)
@@ -199,7 +201,7 @@ func set_label(value: String, symbol: String, is_planet: bool) -> void:
 		planet_name = Label.new()
 		planet_name.mouse_filter = MOUSE_FILTER_IGNORE
 		planet_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		planet_name.add_theme_font_override("font",ThemeDB.fallback_font)
+		planet_name.add_theme_font_override("font",Holo.STRATEGIC.font)
 		planet_name.add_theme_font_size_override("font_size", 14 if lattice_tag else 18)
 		planet_name.add_theme_color_override("font_outline_color",Color("020611"))
 		planet_name.add_theme_constant_override("outline_size",2)
@@ -212,7 +214,7 @@ func set_label(value: String, symbol: String, is_planet: bool) -> void:
 	planet_name.text = value if is_planet else ""
 	planet_name.visible = is_planet
 	planet_name.add_theme_color_override("font_color", Color.WHITE if contrast else accent)
-	var width: float = ThemeDB.fallback_font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+24 if is_planet else 48.0
+	var width: float = Holo.STRATEGIC.font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+24 if is_planet else 48.0
 	custom_minimum_size = Vector2(44, 44) if lattice_tag else Vector2(maxf(48,width),78 if is_planet else 48)
 	size = custom_minimum_size
 	icon_center = Vector2(size.x*0.5,(32+size.y-4)*0.5) if is_planet and not lattice_tag else size*0.5
@@ -277,7 +279,7 @@ func _draw() -> void:
 		strip.size.x *= forecast.allied_share
 		draw_rect(strip, Color("65dee9"))
 		var eta := "~%ds" % forecast.seconds
-		var font := ThemeDB.fallback_font
+		var font := Holo.STRATEGIC.font
 		var width := font.get_string_size(eta, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		draw_string(font, Vector2((size.x - width) * 0.5, size.y - 2), eta, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	if not Rect2(Vector2.ZERO,size).has_point(anchor_point):
@@ -285,9 +287,14 @@ func _draw() -> void:
 		var ratio: float = minf(size.x * 0.5 / maxf(absf(direction.x), 0.001), size.y * 0.5 / maxf(absf(direction.y), 0.001))
 		var edge := size * 0.5 + direction * ratio
 		var color := accent
-		color.a = 0.65 if highlighted() else (0.18 if completed else 0.32)
+		color = Holo.STRATEGIC.friendly if selected else color
+		color.a = 0.75 if highlighted() else (0.15 if completed else 0.34)
 		draw_line(anchor_point,edge,color,1.25 if highlighted() else 1.0,true)
 		draw_circle(anchor_point,1.8,color)
+		if selected:
+			for side in 4:
+				var start := float(side) * TAU / 4.0 - 0.28
+				draw_arc(anchor_point, 16, start, start + 0.56, 8, Holo.STRATEGIC.friendly, 1.8, true)
 	if unavailable and not completed:
 		var at := Vector2(size.x-8,size.y-9)
 		draw_line(at+Vector2(-2,-3),at+Vector2(-2,3),accent,1.5,true)

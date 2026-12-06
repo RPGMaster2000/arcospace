@@ -1,5 +1,6 @@
 extends Node3D
 # Scene-local, reusable map feedback only; no navigation decisions or gameplay RNG.
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Sfx = preload("res://scripts/audio/sfx.gd")
 var camera: Camera3D
@@ -26,9 +27,9 @@ func _ready() -> void:
  player_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
  player_marker.z_index = 18
  player_marker.draw.connect(func():
-  player_marker.draw_circle(Vector2.ZERO,9,Color(0.01,0.04,0.08,0.6))
-  player_marker.draw_arc(Vector2.ZERO,9,0,TAU,24,Color(0.3,0.85,1.0,0.65),1.2,true)
-  player_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,-6),Vector2(-4,4),Vector2(0,2),Vector2(4,4)]),Color("a7efff")))
+  player_marker.draw_circle(Vector2.ZERO,11,Holo.STRATEGIC.surface_depth)
+  player_marker.draw_arc(Vector2.ZERO,11,0,TAU,24,Holo.STRATEGIC.friendly,1.5,true)
+  player_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,-6),Vector2(-4,4),Vector2(0,2),Vector2(4,4)]),Holo.STRATEGIC.friendly))
  canvas.add_child(player_marker)
  direction_arrow = Control.new()
  direction_arrow.name = "PlayerDirectionArrow"
@@ -36,7 +37,7 @@ func _ready() -> void:
  direction_arrow.z_index = 18
  direction_arrow.draw.connect(func():
   direction_arrow.draw_circle(Vector2.ZERO,16,Color(0.01,0.04,0.08,0.85))
-  direction_arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,0),Vector2(-9,-8),Vector2(-4,0),Vector2(-9,8)]),Color("a7efff")))
+  direction_arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,0),Vector2(-9,-8),Vector2(-4,0),Vector2(-9,8)]),Holo.STRATEGIC.friendly))
  canvas.add_child(direction_arrow)
  identification = Models.ring(self,0.65,Color(0.3,0.85,1.0,0.5))
  identification.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -99,7 +100,7 @@ func _process(delta: float) -> void:
  var depth := maxf(0.1,-camera.to_local(ship.global_position).z)
  var pixel_radius := depth * tan(deg_to_rad(camera.fov * 0.5)) * 24.0 / maxf(1.0,canvas.size.y)
  identification.scale = Vector3.ONE * maxf(1.0,pixel_radius/0.65) * (1.0+locator_phase*0.35)
- identification.material_override.albedo_color = Color(0.3,0.85,1.0,0.2+(1.0-locator_phase)*0.35)
+ identification.material_override.albedo_color = Color(Holo.STRATEGIC.friendly,0.17+(1.0-locator_phase)*0.16)
  update_direction(camera.unproject_position(ship.global_position),camera.is_position_behind(ship.global_position))
  engine_level = move_toward(engine_level,(0.12 if tactical else 1.0) if moving else 0.0,delta*5.0)
  if engine_audio.playing:

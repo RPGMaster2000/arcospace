@@ -1,0 +1,58 @@
+# Native visual comparisons
+
+Godot 4.7.2 rendered these images at native **686 × 384** and **1280 × 720** with the shipping stretch configuration. The baseline is main at `e878d48`. Both versions use seed 19, the same overview framing and the normal expedition scene. The capture fixture starts in **Starfront Defense** at Seginus and stages completion to reach **Warzone** in The Obsidian Divide. Selected-destination examples apply the existing marker selection directly for inspection. Each render checks that the saved expedition state stays identical over 48 idle frames.
+
+## Starfront Defense at 1280 × 720 on Mobile Vulkan
+
+| Before | After |
+|---|---|
+| ![Original Starfront Defense](./screenshots/mobile/before/starfront-1280x720.webp) | ![Updated Starfront Defense](./screenshots/mobile/after/starfront-1280x720.webp) |
+
+## Warzone at 686 × 384 on GL Compatibility
+
+| Before | After |
+|---|---|
+| ![Original Warzone](./screenshots/gl_compatibility/before/warzone-686x384.webp) | ![Updated Warzone](./screenshots/gl_compatibility/after/warzone-686x384.webp) |
+
+## All captures
+
+| Renderer | Mode | Output | Before | After |
+|---|---|---|---|---|
+| Mobile Vulkan | Starfront Defense | 686 × 384 | [Before](./screenshots/mobile/before/starfront-686x384.webp) | [After](./screenshots/mobile/after/starfront-686x384.webp) |
+| Mobile Vulkan | Starfront Defense | 1280 × 720 | [Before](./screenshots/mobile/before/starfront-1280x720.webp) | [After](./screenshots/mobile/after/starfront-1280x720.webp) |
+| Mobile Vulkan | Warzone | 686 × 384 | [Before](./screenshots/mobile/before/warzone-686x384.webp) | [After](./screenshots/mobile/after/warzone-686x384.webp) |
+| Mobile Vulkan | Warzone | 1280 × 720 | [Before](./screenshots/mobile/before/warzone-1280x720.webp) | [After](./screenshots/mobile/after/warzone-1280x720.webp) |
+| Mobile Vulkan | Selected destination | 686 × 384 | — | [After](./screenshots/mobile/after/selected-686x384.webp) |
+| Mobile Vulkan | Selected destination | 1280 × 720 | — | [After](./screenshots/mobile/after/selected-1280x720.webp) |
+| GL Compatibility | Starfront Defense | 686 × 384 | [Before](./screenshots/gl_compatibility/before/starfront-686x384.webp) | [After](./screenshots/gl_compatibility/after/starfront-686x384.webp) |
+| GL Compatibility | Starfront Defense | 1280 × 720 | [Before](./screenshots/gl_compatibility/before/starfront-1280x720.webp) | [After](./screenshots/gl_compatibility/after/starfront-1280x720.webp) |
+| GL Compatibility | Warzone | 686 × 384 | [Before](./screenshots/gl_compatibility/before/warzone-686x384.webp) | [After](./screenshots/gl_compatibility/after/warzone-686x384.webp) |
+| GL Compatibility | Warzone | 1280 × 720 | [Before](./screenshots/gl_compatibility/before/warzone-1280x720.webp) | [After](./screenshots/gl_compatibility/after/warzone-1280x720.webp) |
+| GL Compatibility | Selected destination | 686 × 384 | — | [After](./screenshots/gl_compatibility/after/selected-686x384.webp) |
+| GL Compatibility | Selected destination | 1280 × 720 | — | [After](./screenshots/gl_compatibility/after/selected-1280x720.webp) |
+
+## Desktop rendering measurements
+
+Windows, NVIDIA GeForce RTX 3080, Vulkan 1.4.341 and OpenGL 3.3. Each row samples 48 settled frames. The first two measurements are Godot's median CPU and GPU render times for the map subviewport. The last column is the observed median and 95th-percentile frame interval after the change. The display ran near 60 Hz. These are desktop measurements at two output sizes. Physical Android performance, touch density and legibility still need an on-device check.
+
+| Renderer | Mode | Output | CPU before → after (ms) | GPU before → after (ms) | Frame median / p95 after (ms) |
+|---|---|---|---:|---:|---:|
+| Mobile Vulkan | Starfront Defense | 686 × 384 | 0.308 → 0.315 | 0.245 → 0.255 | 16.66 / 16.71 |
+| Mobile Vulkan | Starfront Defense | 1280 × 720 | 0.310 → 0.314 | 0.244 → 0.255 | 16.67 / 16.73 |
+| Mobile Vulkan | Warzone | 686 × 384 | 0.539 → 0.561 | 0.119 → 0.140 | 16.66 / 16.68 |
+| Mobile Vulkan | Warzone | 1280 × 720 | 0.554 → 0.561 | 0.118 → 0.141 | 16.67 / 16.69 |
+| GL Compatibility | Starfront Defense | 686 × 384 | 0.708 → 0.760 | 1.530 → 1.323 | 16.66 / 16.67 |
+| GL Compatibility | Starfront Defense | 1280 × 720 | 0.751 → 0.759 | 1.579 → 1.027 | 16.66 / 16.70 |
+| GL Compatibility | Warzone | 686 × 384 | 1.375 → 1.452 | 2.923 → 1.960 | 16.66 / 16.68 |
+| GL Compatibility | Warzone | 1280 × 720 | 1.474 → 1.467 | 2.816 → 1.968 | 16.66 / 16.68 |
+
+The Vulkan captures retain more of the atmospheric volume near the star than GL. Both paths use the same marker positions, navigation and HUD. The selected marker and keyboard focus use the cyan interaction accent. Hostility and Warzone supply use their existing tactical colors and shapes.
+
+## Reproduce
+
+Run from the project root using an imported project and an isolated Godot user profile. The output is written to `.godot/testlogs/strategic-direction/`.
+
+```sh
+godot --path . --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --disable-vsync --script res://tools/capture_strategic_visual_direction.gd -- review --inspect
+godot --path . --rendering-method gl_compatibility --audio-driver Dummy --disable-vsync --script res://tools/capture_strategic_visual_direction.gd -- review --inspect
+```

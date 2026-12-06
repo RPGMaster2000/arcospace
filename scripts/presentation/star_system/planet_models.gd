@@ -41,7 +41,7 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 		for index in range(1,6):
 			var key: String = "color_%d" % index
 			var color: Color = material.get_shader_parameter(key)
-			material.set_shader_parameter(key,Color.from_hsv(fposmod(color.h+hue,1.0),color.s,minf(1.0,color.v*brightness)))
+			material.set_shader_parameter(key,Color.from_hsv(fposmod(color.h+hue,1.0),color.s * 0.83, minf(1.0, color.v * brightness)))
 	else:
 		material = ShaderMaterial.new()
 		material.shader = preload("res://shaders/planet_surface.gdshader")
@@ -64,7 +64,7 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 		var dense_air: bool = data.type in ["terrestrial", "frozen", "gas_giant"]
 		atmosphere.set_shader_parameter("alpha", 0.16 if dense_air else 0.08)
 		atmosphere.set_shader_parameter("intensity", 1.55 if dense_air else 0.9)
-		atmosphere.set_shader_parameter("amount", 3.8 if data.type == "gas_giant" else 4.5)
+		atmosphere.set_shader_parameter("amount", 4.3 if data.type == "gas_giant" else 5.2)
 		atmosphere.set_shader_parameter("emit", true)
 		Lighting.shader(atmosphere,settings)
 		air.material_override = atmosphere

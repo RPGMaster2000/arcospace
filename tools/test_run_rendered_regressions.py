@@ -22,6 +22,8 @@ class RenderedSelectionTests(unittest.TestCase):
     def test_mobile_command_requests_mobile_not_compatibility(self):
         args = command("godot", Path("project"), "mobile", "star_system_render_smoke_test")
         self.assertEqual(args[args.index("--rendering-method") + 1], "mobile")
+        self.assertEqual(args[args.index("--rendering-driver") + 1], "vulkan")
+        self.assertIn("space_parallax_test", MOBILE)
         self.assertEqual(args[-1], "mobile")
         self.assertNotIn("--headless", args)
 

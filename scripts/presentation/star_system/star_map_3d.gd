@@ -13,6 +13,7 @@ const Models = preload("res://scripts/presentation/star_system/destination_model
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Space = preload("res://scripts/presentation/star_system/space_environment.gd")
 const AtmosphericAccents = preload("res://scripts/presentation/star_system/atmospheric_accents.gd")
 var atmospheric_recipe: Dictionary = {}
@@ -162,9 +163,11 @@ func _ready() -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = Environment.new()
 	environment.environment.background_mode = Environment.BG_COLOR
-	environment.environment.background_color = Color("020611")
+	environment.environment.background_color = settings.space_color
+	# Keep the world on the same linear response in both renderers. HUD lives outside this viewport.
+	environment.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.environment.ambient_light_color = Color("92afcf")
+	environment.environment.ambient_light_color = settings.ambient_light_tint
 	environment.environment.ambient_light_energy = settings.ambient_light_energy
 	world.add_child(environment)
 	sun_lens.attach(environment, settings)
@@ -175,7 +178,7 @@ func _ready() -> void:
 	light.light_color = Color(1.0,0.88,0.70)
 	light.light_energy = settings.sunlight_energy
 	light.omni_range = settings.sunlight_range
-	light.omni_attenuation = 0.35
+	light.omni_attenuation = 0.42
 	light.shadow_enabled = false
 	world.add_child(light)
 	zoom_controls = HBoxContainer.new()
@@ -195,7 +198,7 @@ func _ready() -> void:
 		button.tooltip_text = "Zoom in" if closer else "Zoom out"
 		button.custom_minimum_size = Vector2(48,48)
 		button.add_theme_font_size_override("font_size",26)
-		preload("res://scripts/ui/encounter_presentation.gd").action(button)
+		preload("res://scripts/ui/encounter_presentation.gd").action(button, false, Holo.STRATEGIC)
 		button.pressed.connect(func():
 			if _zoom_enabled(): camera.zoom_by(1.15 if closer else 1.0/1.15))
 		zoom_controls.add_child(button)
@@ -304,7 +307,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		fill.name = "SectorFill"
 		fill.rotation_degrees = Vector3(-46, -35, 0)
 		fill.light_color = Color("b8d6ee")
-		fill.light_energy = 0.8
+		fill.light_energy = 0.93
 		visual_root.add_child(fill)
 	else:
 		var sun := QuadMesh.new()
@@ -327,7 +330,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		material.set_shader_parameter("corona_spread", settings.sun_corona_spread)
 		material.set_shader_parameter("corona_strength", settings.sun_corona_strength * (float(stellar[3]) if later_geometry else 1.0))
 		material.set_shader_parameter("core_whitening", settings.sun_core_whitening)
-		material.set_shader_parameter("map_corona_visibility",true)
+		material.set_shader_parameter("map_corona_visibility", true)
+		material.set_shader_parameter("flare_intensity", 0.045)
 		visual_root.add_child(SolarVisual.build(solar, visual_data.star_color))
 		material.render_priority = 10
 		disc.material_override = material
@@ -373,7 +377,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		button.contrast = warzone_view != null or (not defense_view.is_empty() and entry.get("profile") != null)
 		button.style_tag(entry.color)
 		if warzone_view != null:
-			button.add_theme_font_override("font", ThemeDB.fallback_font)
+			var marker_font: Font = ThemeDB.fallback_font if button.lattice_tag else Holo.STRATEGIC.font
+			button.add_theme_font_override("font", marker_font)
 		button.set_label(_marker_text(entry),_marker_icon(entry),visual_data.assignments.has(index) or entry.get("profile") != null or entry.get("protected_service", false))
 		if entry.get("protected_service", false):
 			button.set_meta("protected_service", true)
@@ -627,8 +632,7 @@ func _select_destination(index: int) -> void:
 	for key in orbit_nodes:
 		var color: Color = settings.orbit_color
 		if key==planet:
-			color = color.lightened(0.2)
-			color.a = 0.7
+			color = Color(Holo.STRATEGIC.friendly.darkened(0.35), 0.7)
 		orbit_nodes[key].material_override.set_shader_parameter("line_color",color)
 		orbit_nodes[key].material_override.set_shader_parameter("line_width",settings.orbit_line_width*(1.25 if key==planet else 1.0))
 	for key in markers:
