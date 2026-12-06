@@ -23,7 +23,7 @@ func settle() -> void:
 		await process_frame
 
 
-func activate(control: Control, touch: bool = false) -> void:
+func activate(control: Control, touch: bool = false, while_pressed: Callable = Callable()) -> void:
 	for pressed in [true, false]:
 		var event: InputEvent
 		if touch:
@@ -35,6 +35,8 @@ func activate(control: Control, touch: bool = false) -> void:
 		event.position = control.get_global_rect().get_center()
 		event.pressed = pressed
 		root.push_input(event, true)
+		if pressed and while_pressed.is_valid():
+			while_pressed.call()
 		await process_frame
 	await settle()
 
@@ -143,18 +145,46 @@ func run() -> void:
 	check(is_equal_approx(board.enemy_timer.time_left, remaining) and board.turn_number == turn, "Enemy timer and turns freeze behind settings")
 	board.settings_button.menu.dismiss()
 	board.enemy_timer.stop()
+	# Opening effects can still be active after the menu tests paused their
+	# tweens. Let the real turn settle before committing the fixture's result.
+	var ready_deadline := Time.get_ticks_msec() + 30000
+	while not board.card_input_ready() and Time.get_ticks_msec() < ready_deadline:
+		await process_frame
+	check(board.card_input_ready(), "Opening battle presentation settles before simulating victory")
 	board.winner = "player"
 	board.battle_effects.enabled = false
 	board._record_result()
 	board.refresh_display()
+	var result: Control = board.get_node("MatchResult")
+	result.play()
+	if result.running: result.animation.pause()
 	await settle()
 	check(not board.get_node("MatchResult/Panel/Configure").visible, "Victory removes ship-selection button")
-	await activate(board.settings_button)
+	check(result.running, "Victory reveal is in progress before the menu press")
+	await activate(board.settings_button, false, result.skip)
+	check(not result.running and board.settings_button.popup.visible, "Victory reveal completion between press and release preserves the battle menu click")
 	await activate(board.settings_button.settings_option)
 	check(paused and board.settings_button.menu.shade.visible, "Settings remains reachable over the victory shade")
 	await activate(board.settings_button.menu.main_menu_button)
-	check(not paused and current_scene.scene_file_path.ends_with("battle_setup.tscn"), "Battle Main Menu returns to ship selection and unpauses")
+	var returned_to_setup := current_scene.scene_file_path.ends_with("battle_setup.tscn")
+	check(not paused and returned_to_setup, "Battle Main Menu returns to ship selection and unpauses")
 	check(not is_instance_valid(host) and not is_instance_valid(board), "Leaving battle removes the expedition")
+	if returned_to_setup:
+		await check_exploration_main_menu()
+	music.set_enabled(original_enabled)
+	# Exercise real process termination in a child process, so this runner can report failures.
+	var output: Array = []
+	var exit_code: int = OS.execute(OS.get_executable_path(), [
+		"--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/settings_menu_test.gd", "--", "--quit-probe"
+	], output, true)
+	check(exit_code == 0, "Quit Game terminates a real native game process")
+	current_scene.free()
+	print("Settings: %d checks, %d failures" % [checks, failures])
+	quit(1 if failures else 0)
+
+
+func check_exploration_main_menu() -> void:
 	current_scene.showcase.skip_cinematics = true
 	current_scene.showcase._stop_tween()
 	current_scene.showcase._finish_intro()
@@ -170,14 +200,3 @@ func run() -> void:
 	await activate(exploration.settings_button)
 	await activate(exploration.settings_button.menu.main_menu_button)
 	check(not paused and current_scene.scene_file_path.ends_with("battle_setup.tscn"), "Exploration Main Menu returns to ship selection")
-	music.set_enabled(original_enabled)
-	# Exercise real process termination in a child process, so this runner can report failures.
-	var output: Array = []
-	var exit_code: int = OS.execute(OS.get_executable_path(), [
-		"--headless", "--path", ProjectSettings.globalize_path("res://"),
-		"--script", "res://tests/settings_menu_test.gd", "--", "--quit-probe"
-	], output, true)
-	check(exit_code == 0, "Quit Game terminates a real native game process")
-	current_scene.free()
-	print("Settings: %d checks, %d failures" % [checks, failures])
-	quit(1 if failures else 0)

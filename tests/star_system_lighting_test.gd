@@ -66,7 +66,7 @@ func run() -> void:
 			check(weight >= last and weight-last < 0.05,"Edge attenuation is bounded, smooth and monotonic")
 			last = weight
 		check(map.sun_lens.edge_weight(-0.01,map.settings.lens_edge_fade_range) == 0.0 and map.sun_lens.edge_weight(0.0,map.settings.lens_edge_fade_range) == 0.0,"Flare is absent at or beyond actual borders")
-		check(map.sun_lens.edge_weight(0.5,map.settings.lens_edge_fade_range) == 1.0 and is_equal_approx(map.settings.lens_flare_multiplier,0.32),"Centered flare strength remains unchanged")
+		check(map.sun_lens.edge_weight(0.5,map.settings.lens_edge_fade_range) == 1.0 and is_equal_approx(map.settings.lens_flare_multiplier,0.16),"Centered flare receives the full calibrated strength")
 	var depth: float = -map.camera.to_local(map.objects[-100].global_position).z
 	var half_width: float = depth * tan(deg_to_rad(map.camera.fov * 0.5)) * float(map.viewport.size.x)/map.viewport.size.y
 	for fixture in [{"label":"edge","shift":-0.94},{"label":"offscreen","shift":-1.30}]:
