@@ -78,7 +78,7 @@ func run() -> void:
 		if fixture.label == "offscreen" and map.sun_lens.effect != null:
 			check(not map.sun_lens.effect.enabled,"Completely offscreen sun never produces a lens flare")
 		if not baseline and fixture.label == "edge" and map.sun_lens.effect != null:
-			check(map.sun_lens.effect.enabled and float(map.sun_lens.effect.get("Effect_Multiplier")) > map.settings.lens_flare_multiplier * 0.9,"Rendered near-edge source retains its projected flare")
+			check(map.sun_lens.effect.enabled and float(map.sun_lens.effect.get("Effect_Multiplier")) > map.settings.lens_flare_multiplier * map.settings.lens_composition_gain * 0.9,"Rendered near-edge source retains its projected flare")
 		await capture(fixture.label)
 	map.camera.transform = overview
 	await settle()

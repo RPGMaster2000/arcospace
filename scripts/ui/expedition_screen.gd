@@ -1,5 +1,6 @@
 extends Control
 
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 # RESPONSIBILITY: Own exploration controls and query-only encounter presentation.
 # State inputs are borrowed for display; callbacks emit intent without mutating gameplay.
@@ -117,22 +118,23 @@ func _build_ui() -> void:
 	deck_button = Button.new()
 	deck_button.text = "Deck"
 	deck_button.custom_minimum_size = Vector2(64, 44)
-	Presentation.action(deck_button)
+	Presentation.action(deck_button, false, Holo.STRATEGIC)
 	deck_button.pressed.connect(deck_requested.emit)
 	heading_row.add_child(deck_button)
 	skill_button = Button.new()
 	skill_button.text = "Skills"
 	skill_button.custom_minimum_size = Vector2(70, 44)
-	Presentation.action(skill_button)
+	Presentation.action(skill_button, false, Holo.STRATEGIC)
 	heading_row.add_child(skill_button)
 	skill_button.hide()
 	legend = Button.new()
 	legend.text = "Reference"
 	legend.tooltip_text = "Game Reference"
 	legend.custom_minimum_size = Vector2(100, 44)
-	Presentation.action(legend)
+	Presentation.action(legend, false, Holo.STRATEGIC)
 	heading_row.add_child(legend)
 	settings_button = preload("res://scripts/ui/settings_button.gd").new()
+	settings_button.style = Holo.STRATEGIC
 	heading_row.add_child(settings_button)
 	settings_button.main_menu_requested.connect(main_menu_requested.emit)
 	resource_bar = preload("res://scripts/ui/resource_bar.gd").new()
@@ -190,7 +192,7 @@ func _build_ui() -> void:
 	jump_button.custom_minimum_size = Vector2(210,44)
 	jump_button.add_theme_font_size_override("font_size", 18)
 	jump_button.add_theme_font_override("font", Presentation.UI_FONT)
-	Presentation.action(jump_button)
+	Presentation.action(jump_button, false, Holo.STRATEGIC)
 	jump_button.pressed.connect(jump_requested.emit)
 	# Reserve the compact slot while other views hide its action, keeping the HUD stable.
 	var jump_slot := Control.new()

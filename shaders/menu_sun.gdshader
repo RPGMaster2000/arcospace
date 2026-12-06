@@ -18,6 +18,14 @@ void vertex() {
 	source_visibility = source_clip.w > 0.0 ? smoothstep(-0.03,0.04,edge) : 0.0;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 }
+float surface_noise(vec2 position) {
+	vec2 cell = floor(position);
+	vec2 blend = fract(position);
+	blend = blend * blend * (3.0 - 2.0 * blend);
+	vec4 phases = dot(cell, vec2(127.1, 311.7)) + vec4(0.0, 127.1, 311.7, 438.8);
+	vec4 corners = fract(sin(phases) * 43758.5453);
+	return mix(mix(corners.x, corners.y, blend.x), mix(corners.z, corners.w, blend.x), blend.y);
+}
 void fragment() {
 	vec2 p = (UV - vec2(0.5)) * 2.0;
 	float r = length(p);
@@ -26,6 +34,24 @@ void fragment() {
 	float rays = (exp(-abs(p.y) * 100.0) + exp(-abs(p.x) * 65.0) * 0.3) * exp(-r * 3.0);
 	float fade = 1.0 - smoothstep(0.7, 1.0, r);
 	ALBEDO = mix(sun_color.rgb, vec3(1.0), core_whitening * (1.0 - smoothstep(0.02 * core_scale, 0.11 * core_scale, r)));
+	if (map_corona_visibility) {
+		float core_radius = 0.14 * core_scale;
+		float pixels = max(fwidth(r), 0.001);
+		disc = 1.0 - smoothstep(core_radius - pixels, core_radius + pixels, r);
+		float halo = exp(-max(0.0, r - core_radius) * 16.0 / corona_spread);
+		corona = halo * 0.43 * corona_strength;
+		float warmth = smoothstep(0.04, 0.24, sun_color.r - sun_color.b);
+		vec3 amber = OUTPUT_IS_SRGB ? vec3(1.0, 0.60, 0.26) : vec3(1.0, 0.32, 0.055);
+		vec3 plasma = mix(sun_color.rgb, amber, 0.45 * warmth);
+		ALBEDO = plasma;
+		if (disc > 0.0) {
+			vec2 local = p / core_radius;
+			float cells = surface_noise(local * 12.0) * 0.67 + surface_noise(local * 28.0) * 0.33;
+			float facing = sqrt(max(0.0, 1.0 - dot(local, local)));
+			float heat = 0.16 + 0.40 * facing + 0.31 * cells;
+			ALBEDO = mix(plasma * 0.72, vec3(1.0, 0.98, 0.87), heat);
+		}
+	}
 	float optical_visibility = map_corona_visibility ? source_visibility : 1.0;
 	ALPHA = clamp((disc + (corona + rays * flare_intensity) * optical_visibility) * fade, 0.0, 1.0);
 }

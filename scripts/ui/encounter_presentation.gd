@@ -120,8 +120,8 @@ static func style(accent: Color, selected: bool = false, muted: bool = false, ro
 	return Holo.frame(role, accent, "disabled" if muted else ("selected" if selected else ""))
 
 
-static func action(button: Button, primary: bool = false) -> void:
-	Holo.action(button, Color.TRANSPARENT, primary)
+static func action(button: Button, primary: bool = false, skin: Holo.Settings = Holo.DEFAULT) -> void:
+	Holo.action(button, Color.TRANSPARENT, primary, skin)
 	if not Engine.is_editor_hint():
 		Sound.bind_ui(button)
 		HoloMotion.bind_button(button)

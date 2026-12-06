@@ -4,6 +4,8 @@ extends RefCounted
 const Frame = preload("res://scripts/ui/holographic/frame.gd")
 const Settings = preload("res://scripts/ui/holographic/skin_settings.gd")
 const DEFAULT = preload("res://resources/presentation/holographic_skin.tres")
+const STRATEGIC = preload("res://resources/presentation/strategic_skin.tres")
+const DISPLAY_FONT = preload("res://assets/fonts/ui/display_font.tres")
 const Sound = preload("res://scripts/audio/sfx.gd")
 enum ActionRole { SECONDARY, PRIMARY, CONSEQUENTIAL }
 const FOCUS_DIM := 0.52
@@ -34,8 +36,12 @@ static func frame(role: String, tint: Color = Color.TRANSPARENT, state: String =
 	box.border_width_top = 1.6 if active or focus else skin.line_width
 	box.cut = skin.corner_cut * (0.66 if compact else 1.0)
 	box.details = 2 if role in ["panel", "dialog", "warning", "reward", "selection"] else 1
+	if skin == STRATEGIC:
+		box.details = 1 if active or focus else 0
+		box.shadow_size = 0
+		if active and tint == Color.TRANSPARENT: box.border_color = skin.friendly
 	box.draw_center = not focus
-	box.shadow_size = 3 if active else 2
+	if skin != STRATEGIC: box.shadow_size = 3 if active else 2
 	box.shadow_color = Color(accent, skin.glow * (0.75 if active or focus else 0.36))
 	if disabled: box.bg_color = Color(skin.surface_depth, 0.9)
 	box.content_margin_left = skin.padding.x
@@ -86,6 +92,8 @@ static func action(button: Button, tint: Color = Color.TRANSPARENT, primary: boo
 	var accent := (skin.friendly if primary else skin.edge) if tint == Color.TRANSPARENT else tint
 	for key in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		var box := frame("focus" if key == "focus" else role, accent, "pressed" if key == "hover_pressed" else key, skin)
+		if skin == STRATEGIC and key in ["focus", "pressed", "hover_pressed"] and tint == Color.TRANSPARENT:
+			box.border_color = skin.friendly
 		if primary and key in ["normal", "hover", "pressed"]: box.bg_color = box.bg_color.lerp(accent, 0.18)
 		button.add_theme_stylebox_override(key, box)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:

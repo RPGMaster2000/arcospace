@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
 uniform bool moving = false;
 uniform float width_pixels = 4.0;
+uniform float tactical_ink : hint_range(0.0, 1.0) = 0.84;
 
 varying vec4 route_color;
 
@@ -21,11 +22,13 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = 1.0 - smoothstep(max(0.0, width_pixels * 0.5 - 1.0),
+	// Keep nearly one pixel of feathering without losing the outer samples
+	// on renderers that resolve transparent ribbons through MSAA.
+	float edge = 1.0 - smoothstep(max(0.0, width_pixels * 0.5 - 0.75),
 		width_pixels * 0.5, abs(UV.y - 0.5) * width_pixels);
 	float pattern = fract(UV.x / 1.05 - TIME * 2.1);
 	float dash = smoothstep(0.0, 0.09, pattern) * (1.0 - smoothstep(0.48, 0.58, pattern));
 	float break_pattern = smoothstep(0.45, 0.55, fract(UV.x / 1.4));
-	ALBEDO = route_color.rgb;
+	ALBEDO = route_color.rgb * tactical_ink;
 	ALPHA = edge * (moving ? dash * 0.87 : mix(1.0, mix(0.22, 0.72, break_pattern), UV2.y));
 }

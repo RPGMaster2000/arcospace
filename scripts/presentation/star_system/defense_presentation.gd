@@ -139,14 +139,15 @@ func configure(source: Control) -> void:
 	home_panel.name = "HomeworldIntegrity"
 	home_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_panel.custom_minimum_size = Vector2(160, 38)
-	var backing := Holo.frame("compact", Holo.DEFAULT.friendly)
+	var backing := Holo.frame("compact", Holo.STRATEGIC.edge, "", Holo.STRATEGIC)
 	backing.set_content_margin_all(3)
 	home_panel.add_theme_stylebox_override("panel", backing)
 	var column := VBoxContainer.new()
 	home_panel.add_child(column)
 	integrity_text = Label.new()
 	integrity_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	integrity_text.add_theme_font_size_override("font_size", 14)
+	integrity_text.add_theme_font_override("font", Holo.DISPLAY_FONT)
+	integrity_text.add_theme_font_size_override("font_size", 17)
 	integrity_text.add_theme_color_override("font_color", Color("ddfaff"))
 	column.add_child(integrity_text)
 	integrity_bar = ProgressBar.new()

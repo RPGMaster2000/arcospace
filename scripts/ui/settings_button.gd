@@ -4,6 +4,7 @@ extends Button
 signal main_menu_requested
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 var is_main_menu: bool = false
+var style: Presentation.Holo.Settings = Presentation.Holo.DEFAULT
 var menu: CanvasLayer
 
 
@@ -12,7 +13,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	custom_minimum_size = Vector2(48, 48)
 	tooltip_text = "Settings"
-	Presentation.action(self)
+	Presentation.action(self, false, style)
 	menu = preload("res://scripts/ui/settings_menu.gd").new()
 	menu.is_main_menu = is_main_menu
 	add_child(menu)
@@ -23,7 +24,7 @@ func _ready() -> void:
 func _draw() -> void:
 	# Native geometry keeps the gear readable without relying on emoji fonts.
 	var center: Vector2 = size * 0.5
-	var color := Color("a9e7ff")
+	var color := style.text if style == Presentation.Holo.STRATEGIC else Color("a9e7ff")
 	for tooth in range(8):
 		var direction := Vector2.from_angle(tooth * TAU / 8.0)
 		draw_line(center + direction * 10, center + direction * 14, color, 4, true)
