@@ -1,9 +1,9 @@
 {
-  "events": 24,
-  "files": 38,
+  "events": 28,
+  "files": 44,
   "sample_rate": 48000,
   "format": "mono PCM16 WAV",
-  "total_bytes": 1483912,
+  "total_bytes": 1584016,
   "assets": [
     {
       "file": "card_select_01.wav",
@@ -308,6 +308,54 @@
       "peak_dbfs": -10.12,
       "rms_dbfs": -22.0,
       "sha256": "932e116e2c7feae0b0a2c5a37bbd208201a2cf121696f2c6bb906deba1868991"
+    },
+    {
+      "file": "weapon_charge_01.wav",
+      "seconds": 0.115,
+      "bytes": 11084,
+      "peak_dbfs": -12.4,
+      "rms_dbfs": -22.0,
+      "sha256": "0eb3e68b729a374f2042eb4d58a416e40c64d0e13ab5cd1552905037816628f2"
+    },
+    {
+      "file": "weapon_discharge_01.wav",
+      "seconds": 0.175,
+      "bytes": 16844,
+      "peak_dbfs": -7.0,
+      "rms_dbfs": -23.26,
+      "sha256": "5ddeb9f5f2cad0064c8e2e7b3d7354461784b65c25f1038d22e51c72af47431b"
+    },
+    {
+      "file": "weapon_discharge_02.wav",
+      "seconds": 0.175,
+      "bytes": 16844,
+      "peak_dbfs": -7.0,
+      "rms_dbfs": -23.57,
+      "sha256": "07f1d3da5468034232501d9de4294cef7bb6571c7659f9731d4d51ee82ce7874"
+    },
+    {
+      "file": "weapon_discharge_03.wav",
+      "seconds": 0.175,
+      "bytes": 16844,
+      "peak_dbfs": -7.0,
+      "rms_dbfs": -23.49,
+      "sha256": "f19bd347d7e6f9a609c1ca0309dbf53ae229c6b117f7f4c85e64b3ec0f61f627"
+    },
+    {
+      "file": "shield_restore_01.wav",
+      "seconds": 0.245,
+      "bytes": 23564,
+      "peak_dbfs": -10.79,
+      "rms_dbfs": -22.0,
+      "sha256": "93e8d7c25992d2d6a6a4ca68a187fee42501566ae08d376573f71d40e4976649"
+    },
+    {
+      "file": "trap_trigger_01.wav",
+      "seconds": 0.155,
+      "bytes": 14924,
+      "peak_dbfs": -7.0,
+      "rms_dbfs": -22.4,
+      "sha256": "151afec93d474706e38e369cd5ebdeff5aa118e2c19302bd828c3ebf267d28e2"
     }
   ]
 }

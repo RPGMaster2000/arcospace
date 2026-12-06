@@ -13,7 +13,7 @@ class SoundAssetTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         folder = root / 'assets/sound/sfx'
         manifest = json.loads((folder / 'manifest.json').read_text())
-        self.assertEqual((manifest['events'], manifest['files']), (24, 38))
+        self.assertEqual((manifest['events'], manifest['files']), (28, 44))
         self.assertEqual(manifest['total_bytes'], sum(p.stat().st_size for p in folder.glob('*.wav')))
         catalog = (root / 'resources/audio/sound_catalog.tres').read_text()
         for entry in manifest['assets']:

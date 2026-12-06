@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=69 format=3]
+[gd_resource type="Resource" load_steps=79 format=3]
 
 [ext_resource type="Script" path="res://scripts/audio/sound_catalog.gd" id="catalog"]
 [ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="event"]
@@ -40,6 +40,13 @@
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/ui_confirm_01.wav" id="ui_confirm_1"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/upgrade_acquired_01.wav" id="upgrade_acquired_1"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/result_reveal_01.wav" id="result_reveal_1"]
+
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/weapon_charge_01.wav" id="weapon_charge_1"]
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/weapon_discharge_01.wav" id="weapon_discharge_1"]
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/weapon_discharge_02.wav" id="weapon_discharge_2"]
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/weapon_discharge_03.wav" id="weapon_discharge_3"]
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/shield_restore_01.wav" id="shield_restore_1"]
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/trap_trigger_01.wav" id="trap_trigger_1"]
 
 [sub_resource type="Resource" id="card_select"]
 script = ExtResource("event")
@@ -346,6 +353,50 @@ replay_interval = 0.2
 concurrency_limit = 1
 priority = 1
 
+[sub_resource type="Resource" id="weapon_charge"]
+script = ExtResource("event")
+resource_name = "weapon_charge"
+event_id = &"weapon_charge"
+streams = Array[AudioStream]([ExtResource("weapon_charge_1")])
+volume_db = -12.0
+pitch_variation = 0.035
+replay_interval = 0.1
+concurrency_limit = 1
+priority = 1
+
+[sub_resource type="Resource" id="weapon_discharge"]
+script = ExtResource("event")
+resource_name = "weapon_discharge"
+event_id = &"weapon_discharge"
+streams = Array[AudioStream]([ExtResource("weapon_discharge_1"), ExtResource("weapon_discharge_2"), ExtResource("weapon_discharge_3")])
+volume_db = -1.0
+pitch_variation = 0.035
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="shield_restore"]
+script = ExtResource("event")
+resource_name = "shield_restore"
+event_id = &"shield_restore"
+streams = Array[AudioStream]([ExtResource("shield_restore_1")])
+volume_db = -8.0
+pitch_variation = 0.035
+replay_interval = 0.18
+concurrency_limit = 1
+priority = 0
+
+[sub_resource type="Resource" id="trap_trigger"]
+script = ExtResource("event")
+resource_name = "trap_trigger"
+event_id = &"trap_trigger"
+streams = Array[AudioStream]([ExtResource("trap_trigger_1")])
+volume_db = -5.0
+pitch_variation = 0.035
+replay_interval = 0.16
+concurrency_limit = 1
+priority = 2
+
 [resource]
 script = ExtResource("catalog")
-events = Array[Resource]([SubResource("map_departure"), SubResource("map_engine"), SubResource("map_arrival"), SubResource("card_select"), SubResource("card_play"), SubResource("card_discard"), SubResource("materials_gain"), SubResource("energy_gain"), SubResource("crew_gain"), SubResource("resource_drain"), SubResource("production_gain"), SubResource("production_loss"), SubResource("shield_hit"), SubResource("shield_break"), SubResource("hull_hit"), SubResource("hull_repair"), SubResource("ship_destroyed"), SubResource("destruction_burst"), SubResource("systems_failure_warning"), SubResource("systems_failure_defeat"), SubResource("emp_charge"), SubResource("emp_ready"), SubResource("emp_fire"), SubResource("ship_departure"), SubResource("ui_select"), SubResource("ui_confirm"), SubResource("upgrade_acquired"), SubResource("result_reveal")])
+events = Array[Resource]([SubResource("map_departure"), SubResource("map_engine"), SubResource("map_arrival"), SubResource("card_select"), SubResource("card_play"), SubResource("card_discard"), SubResource("materials_gain"), SubResource("energy_gain"), SubResource("crew_gain"), SubResource("resource_drain"), SubResource("production_gain"), SubResource("production_loss"), SubResource("shield_hit"), SubResource("shield_break"), SubResource("hull_hit"), SubResource("hull_repair"), SubResource("ship_destroyed"), SubResource("destruction_burst"), SubResource("systems_failure_warning"), SubResource("systems_failure_defeat"), SubResource("emp_charge"), SubResource("emp_ready"), SubResource("emp_fire"), SubResource("ship_departure"), SubResource("ui_select"), SubResource("ui_confirm"), SubResource("upgrade_acquired"), SubResource("result_reveal"), SubResource("weapon_charge"), SubResource("weapon_discharge"), SubResource("shield_restore"), SubResource("trap_trigger")])
