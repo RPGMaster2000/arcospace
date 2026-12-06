@@ -47,6 +47,20 @@ func run() -> void:
  check(sky_error>0.00001,"Distant starfield must show subtle parallax during camera pan: %f" % sky_error)
  check(settings.starfield_parallax/70.0 < settings.stardust_parallax/14.0,"Distant-star angular motion is weaker than nearby point motion")
  var sky_material: ShaderMaterial = environment.sky.material_override
+ # Compare the real rendered star layer with the same sky without stars.
+ # This catches a return to nearly invisible subpixel stars independently of dust.
+ camera.position = Vector3.ZERO
+ sky_material.set_shader_parameter("star_brightness",0.0)
+ var unlit_sky: Image = await picture()
+ var visible_samples := 0
+ var sample_count := 0
+ for y in range(0,sky.get_height(),2):
+  for x in range(0,sky.get_width(),2):
+   sample_count += 1
+   var delta := sky.get_pixel(x,y).get_luminance() - unlit_sky.get_pixel(x,y).get_luminance()
+   if delta > 0.045: visible_samples += 1
+ check(float(visible_samples)/float(sample_count)>0.0007,"Distant stars retain visible contrast against the dark sky: %d samples" % visible_samples)
+ sky_material.set_shader_parameter("star_brightness",settings.star_brightness)
  sky_material.set_shader_parameter("parallax",0.0)
  camera.position = Vector3.ZERO
  var infinite_sky: Image = await picture()

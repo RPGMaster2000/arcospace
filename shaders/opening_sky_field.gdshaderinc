@@ -27,12 +27,12 @@ vec3 opening_sky_color(vec3 at, vec2 screen_uv) {
 	float seed = hash(tile);
 	vec2 jitter = vec2(seed, hash(tile + 5.2)) * 0.56 + 0.22;
 	float kind = hash(tile + vec2(3.9, 7.8));
-	float size = mix(0.052, 0.175, pow(kind, 3.2));
-	float star = (1.0 - smoothstep(size * 0.37, size, length(fract(grid) - jitter))) * step(0.939, seed);
+	float size = mix(0.100, 0.230, pow(kind, 2.5));
+	float star = (1.0 - smoothstep(size * 0.37, size, length(fract(grid) - jitter))) * step(0.89, seed);
 	float angle = distance(at, normalize(vec3(34.0, 6.8, -93.0)));
 	float sun_haze = exp(-angle * 33.0) * 0.085;
 	float sun_core = 1.0 - smoothstep(0.013, 0.0155, angle);
-	vec3 sky_color = navy.rgb + nebula.rgb * wisps * 0.44 + starlight.rgb * star * (0.032 + 0.33 * pow(kind, 3.0));
+	vec3 sky_color = navy.rgb + nebula.rgb * wisps * 0.44 + starlight.rgb * star * (0.11 + 0.42 * pow(kind, 2.5));
 	sky_color += sunlight.rgb * (sun_haze + sun_core * 0.84) + vec3(sun_core * 0.18);
 	// Sub-LSB dither is limited to this dark sky and never affects interface text.
 	float dither = (hash(floor(screen_uv * vec2(2191.0, 1207.0))) - 0.5) * 0.00038;

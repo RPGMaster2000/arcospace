@@ -53,12 +53,15 @@ void fragment() {
 	vec3 color = space_color + mix(cloud_color, accent_color, smoothstep(0.45, 0.8, n)) * smoothstep(0.22, 0.85, n) * cloud_intensity;
 	vec2 cell = floor(uv * star_resolution);
 	vec2 random_position = vec2(hash(cell + variation_seed + 17.3), hash(cell.yx + variation_seed + 53.9));
-	vec2 center = mix(vec2(0.5), vec2(0.16) + random_position * 0.68, star_jitter);
+	vec2 center = mix(vec2(0.5), vec2(0.20) + random_position * 0.60, star_jitter);
 	vec2 spot = fract(uv * star_resolution) - center;
-	float radius = mix(0.14, mix(0.035, 0.105, pow(hash(cell + 92.7), 2.0)), star_jitter);
+	float radius = mix(0.14, mix(0.085, 0.175, pow(hash(cell + 92.7), 2.0)), star_jitter);
 	float edge = max(length(fwidth(uv * star_resolution)) * 0.5, 0.015);
+	// Keep distant stars legible on compact output without expanding them into
+	// large halos. Their positions remain fixed in the world-relative field.
+	radius = max(radius, min(edge, 0.16) * star_jitter);
 	float stars = (1.0 - smoothstep(max(0.0, radius - edge), radius + edge, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
-	stars *= mix(1.0, 0.19 + pow(random_position.y, 3.0) * 0.81, star_jitter);
+	stars *= mix(1.0, 0.42 + pow(random_position.y, 3.0) * 0.58, star_jitter);
 	if (star_jitter == 0.0) {
 		stars = (1.0 - smoothstep(0.025, 0.14, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
 	}
