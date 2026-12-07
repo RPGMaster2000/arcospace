@@ -451,7 +451,6 @@ func introduce(duration: float) -> bool:
 	motion.parallel().tween_property(subtitle,"modulate:a",0.0,duration*0.12)
 	for i in range(panels.size()):
 		motion.parallel().tween_property(panels[i],"modulate:a",1.0,duration*0.06).set_delay(i*duration*0.0125+duration*0.12)
-	motion.parallel().tween_interval(duration * 0.42)
 	motion.chain().tween_callback(settled.emit)
 	await settled
 	if request != revision or not is_inside_tree(): return false
@@ -471,6 +470,8 @@ func introduce_opening(duration: float) -> bool:
 	motion.parallel().tween_property(subtitle, "modulate:a", 0.0, duration * 0.18)
 	for index in panels.size():
 		motion.parallel().tween_property(panels[index], "modulate:a", 1.0, duration * 0.14).set_delay(duration * (0.18 + 0.025 * index))
+	# Keep input locked until the opening camera and chart have settled.
+	motion.parallel().tween_interval(duration * 0.42)
 	motion.chain().tween_callback(settled.emit)
 	await settled
 	if request != revision or not is_inside_tree(): return false
