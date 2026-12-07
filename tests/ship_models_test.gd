@@ -51,6 +51,13 @@ func run() -> void:
 		var mesh_a: MeshInstance3D = first.get_node("Body/Hull")
 		var mesh_b: MeshInstance3D = second.get_node("Body/Hull")
 		check(mesh_a.mesh != mesh_b.mesh, "Geometry isolated between instances")
+		if profile.ship_name == "Endeavour":
+			check(mesh_a.mesh is ArrayMesh and mesh_a.mesh.get_surface_count() > 0, "Endeavour uses imported cruiser geometry")
+			check(first.hull_material.albedo_texture != null, "Endeavour uses original blue hull texture")
+			check(first.engine_materials.size() == 2, "Endeavour retains two animated engine groups")
+			for part_name in ["PortAssembly", "StarboardAssembly", "EngineStarboard"]:
+				var part := first.get_node_or_null("Body/Details/" + part_name) as MeshInstance3D
+				check(part != null and part.mesh is ArrayMesh and part.mesh.get_surface_count() > 0, "Endeavour imported part " + part_name)
 		var original_size: Vector3 = mesh_b.mesh.get_aabb().size
 		# Primitive hull resources remain independently editable, including the interceptor wedge.
 		if mesh_a.mesh is BoxMesh or mesh_a.mesh is PrismMesh:
