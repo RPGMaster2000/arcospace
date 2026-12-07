@@ -1280,10 +1280,10 @@ func begin_introduction(opening_seconds := 0.0) -> void:
 	if opening_seconds <= 0.0:
 		camera.introduce(settings)
 		return
-	camera.introduce_from_ship(ship.position, settings, opening_seconds * 0.94)
+	camera.introduce_from_ship(ship.position, settings, opening_seconds)
 	_draw_opening_chart(0.0)
 	opening_motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_trans(Tween.TRANS_SINE)
-	opening_motion.tween_method(_draw_opening_chart, 0.0, 1.0, opening_seconds * 0.36).set_delay(opening_seconds * 0.51)
+	opening_motion.tween_method(_draw_opening_chart, 0.0, 1.0, opening_seconds * 0.24).set_delay(opening_seconds * 0.68)
 
 
 func _draw_opening_chart(amount: float) -> void:

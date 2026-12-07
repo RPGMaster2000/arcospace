@@ -21,7 +21,7 @@ func run() -> void:
 	await menu.showcase.selection_ready
 	menu.showcase.skip_cinematics = false
 	menu.showcase.launch_duration = 1.6
-	menu.opening_arrival_duration = 0.56
+	menu.opening_arrival_duration = 1.2
 	menu.map_reveal_duration = 0.1
 	menu.white_fade_duration = 0.1
 	menu._select(2)
@@ -45,7 +45,14 @@ func run() -> void:
 	check(paused and not expedition._map_input_allowed(), "Map stays locked during reveal")
 	check(Save.encode(expedition.state) == serialized, "Cinematic never advances authoritative expedition state")
 	check(not expedition.more_hint.visible, "Map reveal never flashes the options scroll hint")
-	await create_timer(0.68, true).timeout
+	var arrival_pose: Transform3D = expedition.star_map.camera.transform
+	await create_timer(0.12, true).timeout
+	check(expedition.star_map.camera.transform.is_equal_approx(arrival_pose), "Opening holds the player ship shot before the pullback")
+	check(expedition.screen.overview_hud.title.modulate.a == 0.0, "Opening hold keeps the title out of the ship shot")
+	await create_timer(0.48, true).timeout
+	check(expedition.star_map.camera.position.distance_to(expedition.star_map.ship.position) > arrival_pose.origin.distance_to(expedition.star_map.ship.position), "Pullback progresses after the establishing shot")
+	check(expedition.star_map.introducing and not expedition._map_input_allowed(), "Input remains locked during the longer pullback")
+	await create_timer(0.72, true).timeout
 	check(not paused and expedition.phase == expedition.Phase.OVERVIEW and not expedition.star_map.introducing,
 		"Live map camera and chart restore interaction after arrival")
 	check(expedition._save_and_quit(), "Return to menu")
