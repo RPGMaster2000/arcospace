@@ -20,7 +20,7 @@ const SkillProgress = preload("res://scripts/expedition/skill_progression.gd")
 @export_group("Gameplay transition")
 @export_range(0.05, 3) var white_fade_duration: float = 0.26
 @export_range(0.05, 3) var map_reveal_duration: float = 0.44
-@export_range(0.05, 5) var opening_arrival_duration := 2.55
+@export_range(0.05, 12) var opening_arrival_duration := 6.5
 @export_range(0.05, 1) var continue_fade_duration: float = 0.18
 var transition_tween: Tween
 var launch_data: Dictionary = {}

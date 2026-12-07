@@ -141,9 +141,21 @@ func introduce_from_ship(at: Vector3, settings: Resource, seconds: float) -> voi
 	cancel()
 	transform = ship_view(at)
 	viewing = &"introduction"
-	var destination := Transform3D(Basis.IDENTITY, final).looking_at(target, Vector3.UP)
+	var start_offset := transform.origin - at
+	var final_offset := final - target
 	motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	motion.tween_property(self, "transform", destination, seconds).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	# Give the ship a clean establishing shot before any camera movement.
+	motion.tween_interval(seconds * 0.25)
+	motion.tween_method(_opening_pullback.bind(at, target, start_offset, final_offset), 0.0, 1.0, seconds * 0.69).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _opening_pullback(progress: float, start_target: Vector3, end_target: Vector3, start_offset: Vector3, end_offset: Vector3) -> void:
+	# Logarithmic distance keeps apparent zoom smooth across the huge scale change.
+	# Shift attention away from the ship gradually, rather than immediately dollying past it.
+	var target := start_target.lerp(end_target, smoothstep(0.2, 0.95, progress))
+	var direction := start_offset.normalized().lerp(end_offset.normalized(), progress).normalized()
+	var distance := exp(lerpf(log(start_offset.length()), log(end_offset.length()), progress))
+	transform = Transform3D(Basis.IDENTITY, target + direction * distance).looking_at(target, Vector3.UP)
 
 
 func finish_introduction() -> void:

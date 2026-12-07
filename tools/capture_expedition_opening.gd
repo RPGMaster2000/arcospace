@@ -48,9 +48,9 @@ func run() -> void:
 	await frame("06-ascent")
 	while current_scene == menu:
 		await process_frame
-	await create_timer(0.74, true).timeout
+	await create_timer(1.0, true).timeout
 	await frame("07-system-arrival")
-	await create_timer(2.42, true).timeout
+	await create_timer(5.85, true).timeout
 	await frame("08-strategic-map")
 	var host = current_scene
 	if host.phase != host.Phase.OVERVIEW or host.state.player_ship != 0:
