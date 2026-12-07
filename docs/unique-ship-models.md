@@ -31,8 +31,9 @@ their palette survives initialization and receives existing damage/repair passes
 Profile hull_color tints the main Hull; update that visual field when changing
 its palette. Nested accent materials remain scene-authored.
 
-+X is forward. Root transforms, hover, recoil, explosions, repair and shield
-triggers are unchanged. Body tilt matches the existing custom enemy convention.
++X is forward and +Y is up. Body and Shield use level local bases; ship roots
+retain their facing, position and scale. Do not bake cinematic banking into the
+model scenes. Hover, recoil, explosions, repair and shield triggers are unchanged.
 Capital hulls emphasize layered mass within approximately the original footprint;
 Dreadnought's shield is locally taller to cover its command tower. No global
 camera or UI adjustments. Models use 11–25 primitive parts each plus the shield.

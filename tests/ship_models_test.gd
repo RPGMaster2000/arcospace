@@ -33,7 +33,52 @@ func check_frame(model: Node3D, viewport: Viewport, camera: Camera3D) -> void:
 			var point: Vector3 = part.to_global(bounds.get_endpoint(corner))
 			check(not camera.is_position_behind(point) and area.has_point(camera.unproject_position(point)), "Geometry fits camera: " + model.scene_file_path + "/" + str(part.name))
 
+func check_level(model: Node3D) -> void:
+	for path in ["Body", "Shield"]:
+		var part := model.get_node(path) as Node3D
+		var basis := part.transform.basis
+		check(basis.x.normalized().is_equal_approx(Vector3.RIGHT) and basis.y.normalized().is_equal_approx(Vector3.UP) and basis.z.normalized().is_equal_approx(Vector3.BACK), "Neutral local alignment: " + model.scene_file_path + "/" + path)
+
+func check_authored_alignment() -> void:
+	var paths: Array[String] = [
+		"res://scenes/ship_3d.tscn",
+		"res://scenes/ships/axiom_7.tscn",
+		"res://scenes/ships/axiom_command_nexus.tscn",
+		"res://scenes/ships/axiom_enforcer.tscn",
+		"res://scenes/ships/axiom_scout.tscn",
+		"res://scenes/ships/bastion_frigate.tscn",
+		"res://scenes/ships/callisto.tscn",
+		"res://scenes/ships/choir_guardian.tscn",
+		"res://scenes/ships/choir_leviathan.tscn",
+		"res://scenes/ships/choir_spore.tscn",
+		"res://scenes/ships/clan_war_barge.tscn",
+		"res://scenes/ships/endeavour.tscn",
+		"res://scenes/ships/ganymede.tscn",
+		"res://scenes/ships/hollow_choir.tscn",
+		"res://scenes/ships/marauder_vanguard.tscn",
+		"res://scenes/ships/orion.tscn",
+		"res://scenes/ships/rustjack.tscn",
+		"res://scenes/ships/scrap_skiff.tscn",
+		"res://scenes/ships/sentinel_dreadnought.tscn",
+		"res://scenes/ships/siege_monitor.tscn",
+		"res://scenes/ships/thunderbolt.tscn",
+		"res://scenes/ships/titania.tscn",
+		"res://scenes/ships/wreckbreaker.tscn",
+	]
+	for path in paths:
+		var model := (load(path) as PackedScene).instantiate() as Node3D
+		check_level(model)
+		model.free()
+	for field in ["3d", "asteroid_belt", "ion_storm", "metal_storm", "nebula", "planetary_orbit", "psionic_storm", "solar_flare", "temporal_rift"]:
+		var battlefield := (load("res://scenes/battlefield_%s.tscn" % field) as PackedScene).instantiate()
+		for ship_name in ["PlayerShip", "EnemyShip"]:
+			var model := battlefield.get_node(ship_name) as Node3D
+			check_level(model)
+			check(model.transform.basis.y.normalized().is_equal_approx(Vector3.UP), "Battlefield ship root remains upright")
+		battlefield.free()
+
 func run() -> void:
+	check_authored_alignment()
 	var paths: Dictionary = {}
 	var profiles: Array = []
 	profiles.append_array(Ships.PLAYERS)
@@ -118,8 +163,10 @@ func run() -> void:
 			check(not board._presentation_locked(), "Gameplay camera restored before geometry audit")
 			board.enemy_timer.stop()
 			var player = board.get_node("BattleView/Viewport/Battlefield/PlayerShip")
+			check_level(player)
 			check(player.scene_file_path == Ships.PLAYERS[mini(index,5)].model_scene.resource_path, "Correct combat player model")
 			var enemy = board.get_node("BattleView/Viewport/Battlefield/EnemyShip")
+			check_level(enemy)
 			if index >= 6:
 				check(enemy.scene_file_path == CAPITALS[index-6].model_scene.resource_path, "Correct capital model")
 			for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:
@@ -143,6 +190,7 @@ func run() -> void:
 		root.add_child(board)
 		board.enemy_timer.stop()
 		var enemy = board.get_node("BattleView/Viewport/Battlefield/EnemyShip")
+		check_level(enemy)
 		check(enemy.has_node("Body/Hull") and enemy.has_node("Shield"), "Ordinary enemy functional")
 		board.free()
 	print("Ship models: %d failures" % failures)

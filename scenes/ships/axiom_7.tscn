@@ -76,7 +76,7 @@ script = ExtResource("1")
 pointed_hull = true
 
 [node name="Body" type="Node3D" parent="." unique_id=954770767]
-transform = Transform3D(0.768495381, -0.0616111159, 0, 0.0578758046, 0.721903563, 0.264360875, -0.0211263169, -0.263515383, 0.724219859, -0.0445586592, 0, 0)
+transform = Transform3D(0.770961141, 0, 0, 0, 0.770961111, 0, 0, 0, 0.770961142, -0.0445586592, 0, 0)
 
 [node name="Details" type="Node3D" parent="Body" unique_id=408845663]
 
@@ -131,7 +131,7 @@ material_override = SubResource("Accent")
 mesh = SubResource("M8")
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=1329256439]
-transform = Transform3D(2.4174578, 0, 0, 0, 0.9472083, 0.57682455, 0, -0.24367465, 2.2422233, -0.19454628, 0, 0)
+transform = Transform3D(2.4174578, 0, 0, 0, 1.10902215, 0, 0, 0, 2.25542516, -0.194066576, -0.0112595228, 0.00411004632)
 material_override = SubResource("ShieldMaterial")
 cast_shadow = 0
 mesh = SubResource("ShieldMesh")
