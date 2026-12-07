@@ -120,8 +120,12 @@ func run() -> void:
 	reduced._check_winner()
 	reduced.refresh_display()
 	var summary = reduced.get_node("MatchResult")
-	var deadline := Time.get_ticks_msec()+6000
-	while not summary.started and Time.get_ticks_msec() < deadline: await process_frame
+	# Bound startup by scene time, not CPU wall time: software Vulkan frames
+	# can be slow while the board's deferred presentation is still progressing.
+	var deadline := create_timer(6.0)
+	while not summary.started and deadline.time_left > 0.0: await process_frame
+	check(summary.started,"Reduced result starts within the scene-time budget")
+	# Skip must still settle on the next deferred update, not after a full reveal.
 	for frame in range(2): await process_frame
 	check(summary.started and not summary.running and summary.banner.modulate.a == 1,"Skip Cinematics preserves a fully visible accessible summary")
 	check(not summary.get_node("Panel/Continue").disabled,"Reduced presentation is immediately interactive")
