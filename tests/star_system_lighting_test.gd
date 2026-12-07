@@ -32,6 +32,58 @@ func pixel_mean(image: Image, world_point: Vector3) -> float:
 		for x in range(-1,2):
 			total += image.get_pixelv(at + Vector2i(x,y)).get_luminance()
 	return total / 9.0
+func verify_permanent_rim() -> void:
+	# A separate world with no lights or post effects demonstrates actual visible
+	# edge output, not merely a material flag. The sphere's center stays black.
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(128, 128)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var world_environment := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color.BLACK
+	environment.ambient_light_energy = 0.0
+	world_environment.environment = environment
+	viewport.add_child(world_environment)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.8
+	camera.position = Vector3(0, 0, 3)
+	viewport.add_child(camera)
+	camera.current = true
+	var model := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 64
+	sphere.rings = 32
+	model.mesh = sphere
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.BLACK
+	model.material_override = material
+	viewport.add_child(model)
+	for frame in range(3): await process_frame
+	await RenderingServer.frame_post_draw
+	var before: Image = viewport.get_texture().get_image()
+	preload("res://scripts/presentation/permanent_rim.gd").apply(model)
+	for frame in range(3): await process_frame
+	await RenderingServer.frame_post_draw
+	var after: Image = viewport.get_texture().get_image()
+	var blue_gain := 0.0
+	var edge_blue := 0.0
+	for x in range(101, 110):
+		var pixel := after.get_pixel(x,64)
+		blue_gain = maxf(blue_gain, pixel.b - before.get_pixel(x,64).b)
+		edge_blue = maxf(edge_blue, pixel.b - pixel.r)
+	check(blue_gain > 0.15 and edge_blue > 0.12, "Unlit opaque model has an actually rendered blue edge")
+	check(absf(after.get_pixel(64,64).b - before.get_pixel(64,64).b) < 0.04, "Permanent rim leaves face-on surfaces unchanged")
+	metrics["permanent_rim_blue_gain"] = blue_gain
+	viewport.free()
+
 func run() -> void:
 	baseline = OS.get_cmdline_user_args().has("baseline")
 	root.size = Vector2i(1280,720)
@@ -137,7 +189,7 @@ func run() -> void:
 			var material: ShaderMaterial = body.get_node("Surface").material_override
 			check(material.get_shader_parameter("stellar_lighting_enabled") == true and material.get_shader_parameter("stellar_position") == map.objects[-100].position,"Every planet uses the physical star direction")
 		var field := map.visual_root.get_node("AsteroidFields").get_child(0) as MultiMeshInstance3D
-		check(field.material_override is StandardMaterial3D and field.material_override.rim_enabled and field.multimesh.instance_count > 0,"Asteroid rim retains low-cost MultiMesh batching")
+		check(field.material_override is StandardMaterial3D and field.material_override.rim_enabled and field.material_overlay == preload("res://resources/presentation/permanent_blue_rim.tres") and field.multimesh.instance_count > 0,"Asteroid rim retains low-cost MultiMesh batching")
 		if DisplayServer.get_name() != "headless" and map.sun_lens.effect != null:
 			await RenderingServer.frame_post_draw
 			var sun: Node3D = map.objects[-100]
@@ -207,6 +259,7 @@ func run() -> void:
 		check(absf(visible.day-offscreen.day) < 0.10 and absf(visible.night-offscreen.night) < 0.10,"World-space illumination survives camera panning without the lens compositor")
 		if not baseline: check(offscreen.contrast > 3.2 and offscreen.night > 0.04,"Calibrated day/night contrast preserves readable reflected fill")
 		probe.free()
+	if not baseline and DisplayServer.get_name() != "headless": await verify_permanent_rim()
 	check(Save.encode(host.state) == saved,"Camera, lighting and visual quality never alter persisted state or RNG streams")
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 	var output := FileAccess.open("res://.godot/testlogs/lighting-" + ("before" if baseline else "after") + "-" + RenderingServer.get_current_rendering_method() + ".json",FileAccess.WRITE)

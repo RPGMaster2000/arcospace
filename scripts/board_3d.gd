@@ -175,6 +175,7 @@ var _defense_offset := 0.0
 
 
 func _ready() -> void:
+	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
 	var camera: Camera3D = $BattleView/Viewport/Battlefield/Camera3D
 	# Keep the existing 16:9 framing, then reveal more horizontally on wider screens.
 	if camera.keep_aspect == Camera3D.KEEP_WIDTH:

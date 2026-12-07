@@ -2,6 +2,7 @@ extends SceneTree
 const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
+const Rim = preload("res://scripts/presentation/permanent_rim.gd")
 var failures := 0
 var checks := 0
 func check(ok: bool, message: String) -> void:
@@ -22,6 +23,7 @@ func run() -> void:
 		var planet: Node3D = Planets.build(specimen,settings)
 		Lighting.calibrate(planet,settings,star)
 		var surface: ShaderMaterial = planet.get_node("Surface").material_override
+		check(planet.get_node("Surface").material_overlay == Rim.MATERIAL,"Solid planet surface has permanent rim overlay")
 		check(surface != preset and surface.get_shader_parameter("stellar_lighting_enabled") == true,"Map surface is an independent calibrated material")
 		check(surface.get_shader_parameter("stellar_position") == star,"Translated star is used by the shader")
 		check(surface.get_shader_parameter("noise") == preset.get_shader_parameter("noise"),"Existing noise and planetary variety are retained")
@@ -46,16 +48,20 @@ func run() -> void:
 	Lighting.calibrate(map_ship,settings,star)
 	check(hull.rim_enabled and is_equal_approx(hull.rim, settings.solid_rim_strength),"Native spacecraft rim is tuned and applied in place")
 	check(hull.albedo_color == color and hull.next_pass == damage_pass,"Ship colors and existing damage/repair passes are retained")
-	check(not original.hull_material.rim_enabled,"Battle ship's material remains unchanged")
+	check(not original.hull_material.rim_enabled,"Battle ship keeps its original base material lighting")
+	check(original.get_node("Body/Hull").material_overlay == Rim.MATERIAL and map_ship.get_child(0).get_node("Body/Hull").material_overlay == Rim.MATERIAL,"Battle, selection and map ship hulls use the permanent blue edge shader")
+	check(original.get_node("Shield").material_overlay == null,"Transparent shields are excluded")
 	var station := Models.build({"model_kind":"trading_outpost"}, RandomNumberGenerator.new())
 	Lighting.calibrate(station,settings,star)
 	for part in station.find_children("*","MeshInstance3D",true,false):
 		var material := part.material_override as StandardMaterial3D
 		check(material != null and material.rim_enabled and material.emission_enabled, "Textured emissive station receives rim without losing emission")
+		check(part.material_overlay == Rim.MATERIAL,"Station mesh has permanent rim overlay")
 	station.free()
 	settings.directional_rim_intensity = 0.0
 	Lighting.calibrate(map_ship,settings,star)
-	check(not hull.rim_enabled,"Visual rim setting can disable the map effect")
+	check(not hull.rim_enabled and map_ship.get_child(0).get_node("Body/Hull").material_overlay == null,"Visual rim setting disables both map effects")
+	check(original.get_node("Body/Hull").material_overlay == Rim.MATERIAL,"Disabling map rim does not change battle ship overlay")
 	var fallback_settings = settings.duplicate()
 	fallback_settings.imported_planets = false
 	var fallback = Planets.build({"index":0,"radius":0.8,"type":"barren","material_seed":123,"rotation":0.0},fallback_settings)

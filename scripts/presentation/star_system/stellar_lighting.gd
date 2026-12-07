@@ -1,5 +1,6 @@
 extends RefCounted
-## Build-time map-only material calibration. No new nodes, lights or passes.
+## Map-only material calibration; permanent silhouette overlay supplements stellar lighting.
+const Rim = preload("res://scripts/presentation/permanent_rim.gd")
 const SOLID_LIGHT_LAYER: int = 1 << 19
 const SHADERS = ["res://third_party/naejimer_planets/shaders/body.gdshader",
 	"res://third_party/naejimer_planets/shaders/clouds.gdshader",
@@ -27,6 +28,7 @@ static func calibrate(root: Node3D, settings: Resource, star: Vector3) -> void:
 				if material != null:
 					node.set_surface_override_material(index, material)
 					if material is StandardMaterial3D: node.layers |= SOLID_LIGHT_LAYER
+		Rim.apply(node, settings.directional_rim_intensity > 0.0)
 	# Asteroids share a mesh across instances; retain batching with one material override.
 	for node in root.find_children("*", "MultiMeshInstance3D", true, false):
 		if node.multimesh == null or node.multimesh.mesh == null: continue
@@ -36,6 +38,7 @@ static func calibrate(root: Node3D, settings: Resource, star: Vector3) -> void:
 		if material is StandardMaterial3D:
 			node.material_override = material
 			node.layers |= SOLID_LIGHT_LAYER
+		Rim.apply(node, settings.directional_rim_intensity > 0.0)
 
 static func _material(source: Material, settings: Resource, star: Vector3, cache: Dictionary) -> Material:
 	if source == null: return null

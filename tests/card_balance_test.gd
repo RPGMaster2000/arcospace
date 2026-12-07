@@ -32,6 +32,16 @@ func run() -> void:
 	check(a.energy == 42 and b.materials == 43 and b.energy == 43 and b.crew == 43, "EMP eight cost seven each")
 	for pair in [[29,18],[30,20],[31,20],[32,16],[33,18],[34,23],[37,26],[42,13]]:
 		check(Library.CARDS[pair[0]].cost == pair[1], "Tier two costs increased and rounded up")
+	var sabotage: Resource = Library.CARDS[33]
+	for level in range(3):
+		var variant: Resource = sabotage if level == 0 else sabotage.with_upgrade(level)
+		a = state()
+		b = state()
+		b.shields = 0
+		Effects.play(variant,a,b)
+		check(variant.cost == 18 and variant.effects.sabotage == 1 and a.crew == 32, "Sabotage Commandos keeps its cost and halves all-production sabotage")
+		check(b.hull == 30 - (10 + level * 2) and b.synthesizer == 1 and b.reactor == 1 and b.quarters == 1, "Sabotage Commandos applies reduced damage and exactly one production loss at every tier")
+		check(b.energy == 50 - level * 3, "Sabotage Commandos upgrades retain modest energy drain")
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 765
 	var hits: int = 0
