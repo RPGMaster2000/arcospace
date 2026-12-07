@@ -1,5 +1,5 @@
 extends SceneTree
-# Test the production factory with or without the separately transferred pilot assets.
+# Require the installed pilot scene; a missing asset must not pass as a fallback.
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 var failures := 0
 
@@ -29,7 +29,7 @@ func run() -> void:
 				var material := part.material_override as StandardMaterial3D
 				check(material != null and material.albedo_texture != null and material.normal_texture != null and material.emission_texture != null, "Station uses its supplied textures")
 	else:
-		print("Viktor station pilot asset not installed; validating procedural fallback only")
+		check(false, "Viktor station pilot asset missing or failed to import")
 		check(station.get_child_count() > 0, "Trading Outpost retains primitive fallback")
 	station.free()
 	var fuel := Models.build({"model_kind": "fuel_depot"}, rng)
