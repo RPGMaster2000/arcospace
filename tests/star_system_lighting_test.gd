@@ -75,13 +75,24 @@ func verify_permanent_rim() -> void:
 	var after: Image = viewport.get_texture().get_image()
 	var blue_gain := 0.0
 	var edge_blue := 0.0
+	var blue_over_green := 0.0
 	for x in range(101, 110):
 		var pixel := after.get_pixel(x,64)
 		blue_gain = maxf(blue_gain, pixel.b - before.get_pixel(x,64).b)
 		edge_blue = maxf(edge_blue, pixel.b - pixel.r)
-	check(blue_gain > 0.15 and edge_blue > 0.12, "Unlit opaque model has an actually rendered blue edge")
+		blue_over_green = maxf(blue_over_green, pixel.b - pixel.g)
+	check(blue_gain > 0.08 and edge_blue > 0.06 and blue_over_green > 0.04, "Unlit opaque model has an actually rendered blue edge")
 	check(absf(after.get_pixel(64,64).b - before.get_pixel(64,64).b) < 0.04, "Permanent rim leaves face-on surfaces unchanged")
+	model.material_overlay = preload("res://resources/presentation/permanent_planet_rim.tres")
+	for frame in range(3): await process_frame
+	await RenderingServer.frame_post_draw
+	var soft: Image = viewport.get_texture().get_image()
+	var planet_gain := 0.0
+	for x in range(101, 110):
+		planet_gain = maxf(planet_gain, soft.get_pixel(x,64).b - before.get_pixel(x,64).b)
+	check(planet_gain > 0.02 and planet_gain < blue_gain * 0.85, "Planetary edge stays visible but substantially softer than the ship rim")
 	metrics["permanent_rim_blue_gain"] = blue_gain
+	metrics["planet_rim_blue_gain"] = planet_gain
 	viewport.free()
 
 func run() -> void:

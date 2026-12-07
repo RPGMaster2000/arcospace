@@ -20,7 +20,7 @@ func _ready() -> void:
 	sphere.radial_segments = 96
 	sphere.rings = 48
 	planet = _mesh(sphere, _material(PLANET, {}), Vector3(17, -34, -66))
-	planet.material_overlay = preload("res://resources/presentation/permanent_blue_rim.tres")
+	planet.material_overlay = preload("res://resources/presentation/permanent_planet_rim.tres")
 	var veil := QuadMesh.new()
 	veil.size = Vector2(160, 96)
 	cloud_layer = _mesh(veil, _material(ASCENT_SKY, {}), Vector3(0, 0, -25.6))

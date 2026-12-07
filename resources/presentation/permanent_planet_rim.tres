@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/permanent_blue_rim.gdshader" id="1"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1")
+shader_parameter/edge_color = Color(0.16, 0.32, 0.86, 1)
+shader_parameter/strength = 0.23
+shader_parameter/edge_width = 0.30

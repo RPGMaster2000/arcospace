@@ -16,10 +16,10 @@ extends Resource
 ## Material ambient response on the hemisphere facing away from the star.
 @export_range(0.2, 1.0, 0.01) var dark_side_fill: float = 0.56
 @export_range(1.0, 2.0, 0.01) var day_night_contrast: float = 1.46
-@export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.23
+@export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.14
 ## Native material rim for solid map objects, independently of planetary shaders.
-@export_range(0.0, 1.0, 0.01) var solid_rim_strength: float = 0.45
-@export_range(0.0, 1.0, 0.01) var solid_fill_energy: float = 0.36
+@export_range(0.0, 1.0, 0.01) var solid_rim_strength: float = 0.28
+@export_range(0.0, 1.0, 0.01) var solid_fill_energy: float = 0.30
 @export_range(0.175, 0.60, 0.005) var player_model_scale: float = 0.35
 @export_group("Sun lens effects")
 @export_range(0.0, 1.0, 0.01) var lens_flare_multiplier: float = 0.16
@@ -61,10 +61,10 @@ extends Resource
 ## Minimum visible surface separation for standalone destinations.
 @export_range(0.5, 3.0, 0.1) var destination_clearance: float = 1.0
 @export_group("Orbit appearance")
-@export var orbit_color := Color(0.38, 0.60, 0.72, 0.14)
+@export var orbit_color := Color(0.30, 0.58, 0.78, 0.18)
 @export_range(32, 128, 8) var orbit_segments: int = 64
 ## Screen pixels, so orbit paths remain visible at grazing angles and distant zoom.
-@export_range(1.0, 4.0, 0.25) var orbit_line_width: float = 1.35
+@export_range(1.0, 4.0, 0.25) var orbit_line_width: float = 1.50
 @export_group("Background and quality")
 @export var background_layers: Array[Resource] = [preload("res://resources/presentation/sky_nebula.tres"), preload("res://resources/presentation/sky_galaxy.tres")]
 @export var atmospheric_accents: Resource = preload("res://resources/presentation/atmospheric_accents.tres")
