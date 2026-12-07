@@ -16,7 +16,11 @@ extends Resource
 ## Material ambient response on the hemisphere facing away from the star.
 @export_range(0.2, 1.0, 0.01) var dark_side_fill: float = 0.56
 @export_range(1.0, 2.0, 0.01) var day_night_contrast: float = 1.46
-@export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.09
+@export_range(0.0, 0.3, 0.01) var directional_rim_intensity: float = 0.23
+## Native material rim for solid map objects, independently of planetary shaders.
+@export_range(0.0, 1.0, 0.01) var solid_rim_strength: float = 0.45
+@export_range(0.0, 1.0, 0.01) var solid_fill_energy: float = 0.36
+@export_range(0.175, 0.60, 0.005) var player_model_scale: float = 0.35
 @export_group("Sun lens effects")
 @export_range(0.0, 1.0, 0.01) var lens_flare_multiplier: float = 0.16
 ## Normalized viewport edge distance. Zero disables dispatch at the actual border.

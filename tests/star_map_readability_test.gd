@@ -31,6 +31,7 @@ func run() -> void:
   root.size = dimensions
   map.configure(entries,-1,0.15,seeds[4])
   await settle()
+  check(map.ship.scale.is_equal_approx(Vector3.ONE * map.settings.player_model_scale) and map.settings.player_model_scale >= 0.35,"Player ship uses enlarged map-only model scale")
   var marker = map.markers[0]
   var bounds: Vector2 = marker.size
   var position: Vector2 = marker.position

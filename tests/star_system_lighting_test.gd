@@ -136,8 +136,8 @@ func run() -> void:
 		for body in map.planet_nodes.values():
 			var material: ShaderMaterial = body.get_node("Surface").material_override
 			check(material.get_shader_parameter("stellar_lighting_enabled") == true and material.get_shader_parameter("stellar_position") == map.objects[-100].position,"Every planet uses the physical star direction")
-		var asteroids: MultiMesh = map.visual_root.get_node("AsteroidFields").get_child(0).multimesh
-		check(not asteroids.mesh.material.rim_enabled and asteroids.instance_count > 0,"Asteroid materials and low-cost MultiMesh layout remain intact")
+		var field := map.visual_root.get_node("AsteroidFields").get_child(0) as MultiMeshInstance3D
+		check(field.material_override is StandardMaterial3D and field.material_override.rim_enabled and field.multimesh.instance_count > 0,"Asteroid rim retains low-cost MultiMesh batching")
 		if DisplayServer.get_name() != "headless" and map.sun_lens.effect != null:
 			await RenderingServer.frame_post_draw
 			var sun: Node3D = map.objects[-100]

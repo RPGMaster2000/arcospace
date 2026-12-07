@@ -44,9 +44,15 @@ func run() -> void:
 	var color: Color = hull.albedo_color
 	var damage_pass: Material = hull.next_pass
 	Lighting.calibrate(map_ship,settings,star)
-	check(hull.rim_enabled and hull.rim < 0.1,"Native lit spacecraft rim is restrained and applied in place")
+	check(hull.rim_enabled and is_equal_approx(hull.rim, settings.solid_rim_strength),"Native spacecraft rim is tuned and applied in place")
 	check(hull.albedo_color == color and hull.next_pass == damage_pass,"Ship colors and existing damage/repair passes are retained")
 	check(not original.hull_material.rim_enabled,"Battle ship's material remains unchanged")
+	var station := Models.build({"model_kind":"trading_outpost"}, RandomNumberGenerator.new())
+	Lighting.calibrate(station,settings,star)
+	for part in station.find_children("*","MeshInstance3D",true,false):
+		var material := part.material_override as StandardMaterial3D
+		check(material != null and material.rim_enabled and material.emission_enabled, "Textured emissive station receives rim without losing emission")
+	station.free()
 	settings.directional_rim_intensity = 0.0
 	Lighting.calibrate(map_ship,settings,star)
 	check(not hull.rim_enabled,"Visual rim setting can disable the map effect")

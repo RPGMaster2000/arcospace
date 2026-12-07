@@ -1,5 +1,6 @@
 extends RefCounted
 ## Build-time map-only material calibration. No new nodes, lights or passes.
+const SOLID_LIGHT_LAYER: int = 1 << 19
 const SHADERS = ["res://third_party/naejimer_planets/shaders/body.gdshader",
 	"res://third_party/naejimer_planets/shaders/clouds.gdshader",
 	"res://third_party/naejimer_planets/shaders/atmosphere.gdshader",
@@ -17,11 +18,24 @@ static func calibrate(root: Node3D, settings: Resource, star: Vector3) -> void:
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		if node.material_override != null:
 			var material: Material = _material(node.material_override, settings, star, cache)
-			if material != null: node.material_override = material
+			if material != null:
+				node.material_override = material
+				if material is StandardMaterial3D: node.layers |= SOLID_LIGHT_LAYER
 		elif node.mesh != null:
 			for index in range(node.mesh.get_surface_count()):
 				var material: Material = _material(node.get_active_material(index), settings, star, cache)
-				if material != null: node.set_surface_override_material(index, material)
+				if material != null:
+					node.set_surface_override_material(index, material)
+					if material is StandardMaterial3D: node.layers |= SOLID_LIGHT_LAYER
+	# Asteroids share a mesh across instances; retain batching with one material override.
+	for node in root.find_children("*", "MultiMeshInstance3D", true, false):
+		if node.multimesh == null or node.multimesh.mesh == null: continue
+		var source: Material = node.material_override
+		if source == null: source = node.multimesh.mesh.surface_get_material(0)
+		var material: Material = _material(source, settings, star, cache)
+		if material is StandardMaterial3D:
+			node.material_override = material
+			node.layers |= SOLID_LIGHT_LAYER
 
 static func _material(source: Material, settings: Resource, star: Vector3, cache: Dictionary) -> Material:
 	if source == null: return null
@@ -29,8 +43,8 @@ static func _material(source: Material, settings: Resource, star: Vector3, cache
 	if source is ShaderMaterial:
 		if source.shader == null or source.shader.resource_path not in SHADERS: return null
 	elif source is StandardMaterial3D:
-		# Preserve engine/beacon emission and unshaded presentation effects.
-		if source.emission_enabled or source.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED: return null
+		# Preserve unshaded effects; lit emissive hulls and stations still need a rim.
+		if source.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return null
 	else: return null
 	# Authored shared resources must not leak map tuning into battle/menu scenes.
 	# Procedural and ship-owned duplicates retain references used by hull tinting.
@@ -40,7 +54,7 @@ static func _material(source: Material, settings: Resource, star: Vector3, cache
 		shader(material,settings,star)
 	else:
 		# Godot's native rim is light-dependent, preserves PBR/textures and costs no pass.
-		material.rim_enabled = settings.directional_rim_intensity > 0.0
-		material.rim = settings.directional_rim_intensity * 0.65
-		material.rim_tint = 0.65
+		material.rim_enabled = settings.directional_rim_intensity > 0.0 and settings.solid_rim_strength > 0.0
+		material.rim = settings.solid_rim_strength
+		material.rim_tint = 0.25
 	return material
