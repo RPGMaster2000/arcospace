@@ -28,7 +28,11 @@ func run() -> void:
 	check(map.camera.fov==22.0,"Map overview uses a compressed low-FOV presentation")
 	check(map.world.get_node("SunLight") is OmniLight3D,"Map is lit from the central sun")
 	check(map.world.get_node("SunLight").position==Vector3.ZERO,"Sun light is centered on the orbital focus")
-	check(map.world.find_children("*","DirectionalLight3D",true,false).is_empty(),"No unrelated directional map light")
+	var fill := map.camera.get_node_or_null("SolidRimFill") as DirectionalLight3D
+	check(fill != null and map.world.find_children("*","DirectionalLight3D",true,false).size() == 1,"Exactly one camera-relative solid-object fill light")
+	if fill != null:
+		check(fill.light_cull_mask == (1 << 19) and not fill.shadow_enabled,"Fill is restricted to solid geometry without shadow maps")
+		check(is_equal_approx(fill.light_energy, map.settings.solid_fill_energy),"Fill energy follows map settings")
 	var entries: Array = []
 	for i in range(6):
 		entries.append({"index":i,"name":"Encounter %d" % i,"text":"Destination","tooltip":"Existing encounter","color":Color.CORNFLOWER_BLUE,"completed":false,"model_kind":["mining_operation","research_station","gas_giant","quarantined_colony","derelict_starship","battle"][i]})
@@ -123,7 +127,7 @@ func run() -> void:
 	var replacement = Models.build({"model_kind":"research_station"},Data.random_for(1,1,"replacement"),scene)
 	check(replacement.name=="ReplacementModel","PackedScene model replacement has no gameplay dependency")
 	replacement.free()
-	check(map.ship.scale.is_equal_approx(Vector3.ONE*0.175),"Star-map player ship is half its previous size")
+	check(map.ship.scale.is_equal_approx(Vector3.ONE * 0.35) and is_equal_approx(map.settings.player_model_scale, 0.35),"Star-map player ship uses doubled visual scale")
 	check(map.objects[-100].mesh.size==Vector2(18,18),"Star-map sun is 50 percent larger")
 	check(map.objects[-100].material_override.get_shader_parameter("core_scale")==2.0,"Map sun uses a stronger central core")
 	for planet in map.planet_nodes.values():

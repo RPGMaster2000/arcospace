@@ -184,6 +184,16 @@ func _ready() -> void:
 	light.omni_attenuation = 0.42
 	light.shadow_enabled = false
 	world.add_child(light)
+	# One cool, shadowless camera-relative fill for solid silhouettes only.
+	# Planet shaders retain their own stellar response and contrast.
+	var rim_fill := DirectionalLight3D.new()
+	rim_fill.name = "SolidRimFill"
+	rim_fill.rotation_degrees = Vector3(15, 60, 0)
+	rim_fill.light_color = Color("b8d8ff")
+	rim_fill.light_energy = settings.solid_fill_energy
+	rim_fill.light_cull_mask = Lighting.SOLID_LIGHT_LAYER
+	rim_fill.shadow_enabled = false
+	camera.add_child(rim_fill)
 	zoom_controls = HBoxContainer.new()
 	zoom_controls.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
 	zoom_controls.grow_horizontal = GROW_DIRECTION_BEGIN
@@ -436,7 +446,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	if is_instance_valid(ship):
 		ship.queue_free()
 	ship = Models.ship(player_profile)
-	ship.scale = Vector3.ONE * 0.175
+	ship.scale = Vector3.ONE * settings.player_model_scale
+	camera.get_node("SolidRimFill").light_energy = settings.solid_fill_energy
 	world.add_child(ship)
 	for model_root in [visual_root,destination_root,ship]:
 		Lighting.calibrate(model_root,settings,Vector3(-30, 30, 20) if starless else disc.position)
@@ -1318,7 +1329,7 @@ func tactical_focus(index: int, pursuit: bool = false, profile: Resource = null)
 		enemy = Models.ship(profile)
 		enemy.scale = Vector3.ONE*0.275
 		world.add_child(enemy)
-		Lighting.calibrate(enemy,settings,objects[-100].position)
+		Lighting.calibrate(enemy,settings,_lighting_star())
 		tactical_temporary = true
 		enemy.position = ship.position+Vector3(-3,0,0)
 		if pursuit: enemy.rotation = ship.rotation
@@ -1597,8 +1608,13 @@ func sync_defense(snapshot: Dictionary) -> void:
 	if is_instance_valid(defense_effects): defense_effects.refresh(snapshot)
 
 
+func _lighting_star() -> Vector3:
+	return objects[-100].position if objects.has(-100) else Vector3(-30, 30, 20)
+
+
 func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String, tint: Color) -> void:
 	destination_root.add_child(model)
+	Lighting.calibrate(model,settings,_lighting_star())
 	objects[index] = model
 	var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
 	marker.style_tag(tint)
@@ -1654,6 +1670,7 @@ func _sync_missiles(records: Array, home: Vector3) -> void:
 		if not missile_ids.has(id):
 			var model := MissileVisual.build()
 			destination_root.add_child(model)
+			Lighting.calibrate(model,settings,_lighting_star())
 			objects[id] = model
 			var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
 			marker.style_tag(Color("ffb17e"))
