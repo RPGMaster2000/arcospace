@@ -30,7 +30,8 @@ func _initialize() -> void:
 			base.set_meta("card_identity", live_base.identity_key())
 			base.description = "18 damage. All enemy production −2"
 			base.effects = {"damage": 18, "sabotage": 2}
-			base.upgrade_effects = Array[Dictionary]([{"damage":22,"sabotage":2,"drain":{"energy":3}},{"damage":26,"sabotage":2,"drain":{"energy":6}}])
+			var historical_upgrades: Array[Dictionary] = [{"damage":22,"sabotage":2,"drain":{"energy":3}},{"damage":26,"sabotage":2,"drain":{"energy":6}}]
+			base.upgrade_effects = historical_upgrades
 		for level in range(base.max_upgrades + 1):
 			var card: Resource = base if level == 0 else base.with_upgrade(level)
 			# Preserve the original mixed hash. Current copy is asserted by the rendered
