@@ -1,5 +1,6 @@
 extends RefCounted
 # Replace these primitive assemblies later without changing navigation or encounter data.
+const TRADING_OUTPOST_PILOT := "res://third_party/viktor_stations/trading_outpost.tscn"
 static func part(parent: Node3D, mesh: Mesh, color: Color, at := Vector3.ZERO) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
@@ -86,11 +87,18 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		return model
 	if replacement != null:
 		return replacement.instantiate()
-	var root = Node3D.new()
 	var key: String = entry.get("model_kind", "research_station")
 	# New prototype encounters reuse existing procedural geometry and scene effects.
 	key = {"fuel_depot":"trading_outpost","sensor_relay":"research_station","ancient_navigation_array":"spatial_anomaly","raider_cache":"pirate_debris_field"}.get(key,key)
 	var color = Color.from_hsv(rng.randf(),0.24,0.55)
+	# Only the actual Trading Outpost uses the pilot; fuel-depot aliases stay procedural.
+	# Preserve explicit scene overrides and the original cosmetic RNG draw.
+	if entry.get("model_kind", "") == "trading_outpost" and ResourceLoader.exists(TRADING_OUTPOST_PILOT):
+		var authored := load(TRADING_OUTPOST_PILOT) as PackedScene
+		if authored != null:
+			return authored.instantiate()
+	# The public experiment remains usable before the optional model is uploaded.
+	var root = Node3D.new()
 	var station_tint: Color = {
 		"trading_outpost": Color("467c79"), "research_station": Color("507799"),
 		"distress_signal": Color("917370"), "mining_operation": Color("8f765e")
