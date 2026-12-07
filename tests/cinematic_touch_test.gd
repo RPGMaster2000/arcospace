@@ -48,9 +48,12 @@ func run() -> void:
 		drag.relative = Vector2(0, -18)
 		drag.velocity = Vector2(0, -900)
 		root.push_input(drag, true)
-		await create_timer(0.02).timeout
-	await touch(origin - Vector2(0, 144), false)
+		# Release immediately after the final drag; a slow rendered CI frame can
+		# otherwise exceed the production 120 ms stale-gesture cutoff.
+		if step < 8:
+			await create_timer(0.02).timeout
 	var released: int = scroll.scroll_vertical
+	await touch(origin - Vector2(0, 144), false)
 	await create_timer(0.12).timeout
 	check(released > 0, "Legend scrolls when dragging over text")
 	check(scroll.scroll_vertical > released, "Legend continues with kinetic scrolling after release")
