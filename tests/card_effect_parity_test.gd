@@ -21,7 +21,16 @@ func baseline_report(report: Dictionary) -> Dictionary:
 func _initialize() -> void:
 	var hashes: Array = []
 	var historical_copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FROZEN_COPY))
-	for base in Cards.CARDS.slice(0, 74):
+	for live_base in Cards.CARDS.slice(0, 74):
+		var base: Resource = live_base
+		# Preserve historical engine parity for the deliberately rebalanced card.
+		# Its current authored values and live combat outcome are checked in card_balance_test.
+		if base.identity_key() == "res://cards/34_sabotage_commandos.tres":
+			base = live_base.duplicate(false)
+			base.set_meta("card_identity", live_base.identity_key())
+			base.description = "18 damage. All enemy production −2"
+			base.effects = {"damage": 18, "sabotage": 2}
+			base.upgrade_effects = Array[Dictionary]([{"damage":22,"sabotage":2,"drain":{"energy":3}},{"damage":26,"sabotage":2,"drain":{"energy":6}}])
 		for level in range(base.max_upgrades + 1):
 			var card: Resource = base if level == 0 else base.with_upgrade(level)
 			# Preserve the original mixed hash. Current copy is asserted by the rendered

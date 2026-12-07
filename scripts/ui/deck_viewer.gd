@@ -11,6 +11,7 @@ var workspace: Focus
 var scope_controls := HBoxContainer.new()
 var scope_buttons: Array[Button] = []
 var equipped_only := true
+var unequipped_only := false
 var filter_surface := VBoxContainer.new()
 var filter_actions := HBoxContainer.new()
 var done_button: Button
@@ -110,12 +111,12 @@ func _ready() -> void:
 	var filters := HBoxContainer.new()
 	management.add_child(filters)
 	collection_filter = OptionButton.new()
-	for caption in ["All Owned", "Equipped", "Upgradeable"]:
+	for caption in ["All Owned", "Equipped", "Upgradeable", "Unequipped"]:
 		collection_filter.add_item(caption)
 	filters.add_child(collection_filter)
 	filters.add_child(scope_controls)
-	for index in 2:
-		var button := _management_button(["Equipped", "All Owned"][index], scope_controls, _change_scope.bind(index == 0))
+	for index in 3:
+		var button := _management_button(["Equipped", "All Owned", "Unequipped"][index], scope_controls, _change_scope_index.bind(index))
 		button.toggle_mode = true
 		button.add_theme_color_override("font_pressed_color", Holo.DEFAULT.edge)
 		scope_buttons.append(button)
@@ -288,6 +289,7 @@ func show_expedition(state: Resource, over_offer := false) -> void:
 	if composition.get_parent() != browse: composition.reparent(browse)
 	composition.visible = summary_button.button_pressed
 	equipped_only = true
+	unequipped_only = false
 	collection_filter.select(0)
 	keyword.clear()
 	for select in [family_filter, tier_filter, category_filter]: select.select(0)
@@ -363,7 +365,10 @@ func _fit_archive() -> void:
 
 func inspect_owned(id: String) -> void:
 	if expedition == null or (embedded and not expedition.owns_card(id)): return
-	if embedded and not expedition.card_equipped(id): equipped_only = false
+	if embedded:
+		if not expedition.card_equipped(id): equipped_only = false
+		elif unequipped_only: equipped_only = false
+		unequipped_only = false
 	collection_filter.select(0)
 	keyword.clear()
 	for select in [family_filter, tier_filter, category_filter]: select.select(0)
@@ -436,10 +441,19 @@ static func _upgrade_journey(card: Resource) -> String:
 
 
 func _change_scope(equipped: bool) -> void:
-	if equipped_only == equipped:
-		scope_buttons[0 if equipped_only else 1].set_pressed_no_signal(true)
+	_change_scope_index(0 if equipped else 1)
+
+
+func _scope_index() -> int:
+	return 2 if unequipped_only else (0 if equipped_only else 1)
+
+
+func _change_scope_index(index: int) -> void:
+	if _scope_index() == index:
+		scope_buttons[index].set_pressed_no_signal(true)
 		return
-	equipped_only = equipped
+	equipped_only = index == 0
+	unequipped_only = index == 2
 	_show_collection()
 
 
@@ -516,7 +530,7 @@ func _workspace_dismissed() -> void:
 	focus_mode_name = ""
 	filter_button.set_pressed_no_signal(false)
 	if was_card and shade.is_visible_in_tree() and not get_tree().paused:
-		var target: Control = scope_buttons[0 if equipped_only else 1]
+		var target: Control = scope_buttons[_scope_index()]
 		var selected: String = gallery.selected_identity
 		for tile in gallery.grid.get_children():
 			if tile.card_data.identity_key() == selected and gallery.scroll.get_global_rect().encloses(tile.get_global_rect()):
@@ -560,7 +574,9 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 	var values: Array = []
 	if embedded:
 		values = expedition.player_pool() if equipped_only else expedition.owned_cards()
-		for index in scope_buttons.size(): scope_buttons[index].set_pressed_no_signal(equipped_only == (index == 0))
+		if unequipped_only:
+			values = values.filter(func(card): return not expedition.card_equipped(card.identity_key()))
+		for index in scope_buttons.size(): scope_buttons[index].set_pressed_no_signal(index == _scope_index())
 		gallery.acquisition_order.clear()
 		var acquired: Array[Resource] = expedition.acquired_cards
 		for index in acquired.size(): gallery.acquisition_order[acquired[index].identity_key()] = index
@@ -568,6 +584,7 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 		match collection_filter.selected:
 			1: values = expedition.player_pool()
 			2: values = expedition.owned_cards().filter(func(card): return card.upgrade_level < mini(card.max_upgrades, card.upgrade_effects.size()))
+			3: values = expedition.owned_cards().filter(func(card): return not expedition.card_equipped(card.identity_key()))
 			_: values = expedition.owned_cards()
 	values = values.filter(_matches)
 	composition.show_roles = true

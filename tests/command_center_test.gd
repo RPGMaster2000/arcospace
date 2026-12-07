@@ -176,6 +176,12 @@ func run() -> void:
 	check(archive.gallery.visible_cards.front().identity_key() == state.acquired_cards.back().identity_key(),
 		"Latest Acquired uses the persistent order, newest first")
 	await shot("all-owned")
+	archive.scope_buttons[2].pressed.emit()
+	var unequipped: Array = state.owned_cards().filter(func(c): return not state.card_equipped(c.identity_key()))
+	check(archive.gallery.cards.size() == unequipped.size() and archive.gallery.cards.all(func(c): return not state.card_equipped(c.identity_key())), "Unequipped scope excludes every equipped identity")
+	check(archive.scope_buttons[2].button_pressed and not archive.scope_buttons[0].button_pressed and not archive.scope_buttons[1].button_pressed, "Exactly one ownership scope is selected")
+	archive._change_scope(false)
+	check(archive.gallery.cards.size() == state.owned_cards().size(), "All Owned restores complete collection after Unequipped")
 	var persisted: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), host.rules)
 	check(persisted != null and persisted.acquired_cards == state.acquired_cards,
 		"Acquisition chronology is preserved by the existing save format")

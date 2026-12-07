@@ -98,6 +98,7 @@ func _ready() -> void:
 	shield_material.set_shader_parameter("formation", 1.0)
 	shield_material.set_shader_parameter("hit", 0.0)
 	_configure_engines()
+	preload("res://scripts/presentation/permanent_rim.gd").apply_tree(body)
 
 
 func _configure_engines() -> void:
