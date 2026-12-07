@@ -15,6 +15,11 @@ func _initialize() -> void:
 func run() -> void:
 	var settings = preload("res://resources/presentation/star_system_settings.tres").duplicate(true)
 	var star := Vector3(2,1,-3)
+	var tint: Color = Rim.MATERIAL.get_shader_parameter("edge_color")
+	check(tint.b > tint.g * 2.0 and tint.g > tint.r, "Rim favors deep blue over cyan")
+	check(is_equal_approx(float(Rim.MATERIAL.get_shader_parameter("strength")), 0.46), "Solid rim strength stays at the reduced calibration")
+	check(is_equal_approx(float(Rim.PLANET_MATERIAL.get_shader_parameter("strength")), 0.23) and float(Rim.PLANET_MATERIAL.get_shader_parameter("edge_width")) < float(Rim.MATERIAL.get_shader_parameter("edge_width")), "Planet rim is half-strength and narrower")
+	check(is_equal_approx(settings.orbit_color.a, 0.18) and settings.orbit_color.s > Color(0.38, 0.60, 0.72).s and is_equal_approx(settings.orbit_line_width, 1.50), "Orbital paths are modestly more opaque, saturated and wider")
 	for kind in ["rocky","barren","terrestrial","frozen","desert","volcanic","gas_giant"]:
 		var preset: ShaderMaterial = Planets.PRESETS[kind]
 		var colors: Array = []
@@ -23,7 +28,7 @@ func run() -> void:
 		var planet: Node3D = Planets.build(specimen,settings)
 		Lighting.calibrate(planet,settings,star)
 		var surface: ShaderMaterial = planet.get_node("Surface").material_override
-		check(planet.get_node("Surface").material_overlay == Rim.MATERIAL,"Solid planet surface has permanent rim overlay")
+		check(planet.get_node("Surface").material_overlay == Rim.PLANET_MATERIAL,"Solid planet surface has a gentler dedicated rim overlay")
 		check(surface != preset and surface.get_shader_parameter("stellar_lighting_enabled") == true,"Map surface is an independent calibrated material")
 		check(surface.get_shader_parameter("stellar_position") == star,"Translated star is used by the shader")
 		check(surface.get_shader_parameter("noise") == preset.get_shader_parameter("noise"),"Existing noise and planetary variety are retained")
@@ -66,6 +71,11 @@ func run() -> void:
 	fallback_settings.imported_planets = false
 	var fallback = Planets.build({"index":0,"radius":0.8,"type":"barren","material_seed":123,"rotation":0.0},fallback_settings)
 	check(fallback.get_node("Surface").material_override.get_shader_parameter("stellar_lighting_enabled") == true,"GL-compatible fallback uses the same calibration")
+	Lighting.calibrate(fallback,fallback_settings,star)
+	check(fallback.get_node("Surface").material_overlay == null,"Disabled map rim remains disabled for fallback planets")
+	fallback_settings.directional_rim_intensity = 0.14
+	Lighting.calibrate(fallback,fallback_settings,star)
+	check(fallback.get_node("Surface").material_overlay == Rim.PLANET_MATERIAL,"Fallback planet uses the same softer blue rim")
 	fallback.free()
 	map_ship.free()
 	original.free()
