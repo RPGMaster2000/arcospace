@@ -1,0 +1,48 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="ArrayMesh" path="res://third_party/viktor_stations/station06_base.obj" id="1_base"]
+[ext_resource type="ArrayMesh" path="res://third_party/viktor_stations/station06_ring.obj" id="2_ring"]
+[ext_resource type="Texture2D" path="res://third_party/viktor_stations/station06_base_diffuse.png" id="3_base_albedo"]
+[ext_resource type="Texture2D" path="res://third_party/viktor_stations/station06_base_normal.png" id="4_base_normal"]
+[ext_resource type="Texture2D" path="res://third_party/viktor_stations/station06_base_emission.png" id="5_base_emission"]
+[ext_resource type="Texture2D" path="res://third_party/viktor_stations/station06_ring_diffuse.png" id="6_ring_albedo"]
+[ext_resource type="Texture2D" path="res://third_party/viktor_stations/station06_ring_normal.png" id="7_ring_normal"]
+[ext_resource type="Texture2D" path="res://third_party/viktor_stations/station06_ring_emission.png" id="8_ring_emission"]
+
+[sub_resource type="StandardMaterial3D" id="BaseMaterial"]
+albedo_texture = ExtResource("3_base_albedo")
+metallic = 0.18
+roughness = 0.70
+normal_enabled = true
+normal_texture = ExtResource("4_base_normal")
+emission_enabled = true
+emission = Color(0.75, 0.91, 1, 1)
+emission_energy_multiplier = 0.8
+emission_operator = 1
+emission_texture = ExtResource("5_base_emission")
+
+[sub_resource type="StandardMaterial3D" id="RingMaterial"]
+albedo_texture = ExtResource("6_ring_albedo")
+metallic = 0.18
+roughness = 0.70
+normal_enabled = true
+normal_texture = ExtResource("7_ring_normal")
+emission_enabled = true
+emission = Color(0.75, 0.91, 1, 1)
+emission_energy_multiplier = 0.8
+emission_operator = 1
+emission_texture = ExtResource("8_ring_emission")
+
+[node name="ViktorTradingOutpost" type="Node3D"]
+
+[node name="Base" type="MeshInstance3D" parent="."]
+scale = Vector3(0.17, 0.17, 0.17)
+cast_shadow = 0
+material_override = SubResource("BaseMaterial")
+mesh = ExtResource("1_base")
+
+[node name="Ring" type="MeshInstance3D" parent="."]
+scale = Vector3(0.17, 0.17, 0.17)
+cast_shadow = 0
+material_override = SubResource("RingMaterial")
+mesh = ExtResource("2_ring")
