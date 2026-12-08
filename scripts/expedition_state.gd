@@ -676,6 +676,11 @@ func card_equipped(id: String) -> bool:
 	return player_pool().any(func(card): return card.identity_key() == id)
 
 
+# A full-deck swap only offers equipped, non-signature cards.
+func equipment_swap_candidates() -> Array[Resource]:
+	return player_pool().filter(func(card): return card.signature_ship < 0)
+
+
 func set_card_equipped(id: String, equipped: bool, replace := "") -> bool:
 	if not can_manage_progression() or not _deck.set_equipped(id, equipped, ship(), rules, replace):
 		return false

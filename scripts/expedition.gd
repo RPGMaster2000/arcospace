@@ -69,6 +69,7 @@ var status_shortcut: Button
 var _arsenal_mode := ""
 var _card_owner: Resource
 var _card_revision: int = -1
+var _equipment_prompt := false
 # Presentation aliases for existing expedition callers.
 var replacement_key: String:
 	get: return card_management.selected_card.identity_key() if is_instance_valid(card_management) and card_management.selected_card != null else ""
@@ -177,7 +178,7 @@ var approach_buttons: Array[Button]:
 var view_kind: String:
 	get:
 		if (is_instance_valid(card_management) and card_management.shade.visible
-			and not card_management.closing and card_management.mode != "purchase"):
+			and not card_management.closing and card_management.mode not in ["purchase", "equip"]):
 			return "replacement" if card_management.mode == "replace" else "outcome"
 		return screen.kind if is_instance_valid(screen) else ""
 var selected_encounter: int = -1
@@ -229,9 +230,14 @@ func _ready() -> void:
 	if not developer_test.is_empty():
 		card_management.save_quit_button.text = "Exit Test"
 	card_management.save_quit_requested.connect(func():
-		if (phase == Phase.REWARD or card_management.mode == "purchase") and not card_management.closing: _save_and_quit())
+		if (phase == Phase.REWARD or card_management.mode in ["purchase", "equip"]) and not card_management.closing: _save_and_quit())
 	card_management.closed.connect(func():
-		screen.process_mode = Node.PROCESS_MODE_INHERIT
+		if _equipment_prompt:
+			_equipment_prompt = false
+			command_center.process_mode = Node.PROCESS_MODE_INHERIT
+			skill_grid.process_mode = Node.PROCESS_MODE_INHERIT
+			current_deck_viewer.process_mode = Node.PROCESS_MODE_INHERIT
+		screen.process_mode = Node.PROCESS_MODE_DISABLED if command_center.shade.visible else Node.PROCESS_MODE_INHERIT
 		_card_owner = null
 		_card_revision = -1
 		_shop_slot = -1
@@ -301,6 +307,7 @@ func _build_ui() -> void:
 	command_center.grid = skill_grid
 	command_center.closed.connect(func(): screen.process_mode = Node.PROCESS_MODE_INHERIT)
 	skill_grid.archive_requested.connect(_inspect_unlocked_card)
+	skill_grid.card_acquired.connect(_offer_acquired_equipment)
 	screen.main_menu_requested.connect(_exit)
 	screen.hull_requested.connect(_show_hull_info)
 	screen.return_requested.connect(func():
@@ -1721,7 +1728,40 @@ func _management_current(revision: int) -> bool:
 	)
 
 
+# Acquisition is already committed and saved. This optional modal only changes equipment.
+func _offer_acquired_equipment(id: String) -> void:
+	if not state.can_manage_progression() or state.card_equipped(id) or not state.owns_card(id):
+		return
+	if state.player_pool().size() < state.deck_limit():
+		return
+	var incoming: Resource = null
+	for card in state.owned_cards():
+		if card.identity_key() == id: incoming = card
+	var candidates: Array[Resource] = state.equipment_swap_candidates()
+	if incoming == null or candidates.is_empty(): return
+	_card_owner = state
+	_card_revision = _presentation_revision
+	_equipment_prompt = true
+	screen.process_mode = Node.PROCESS_MODE_DISABLED
+	command_center.process_mode = Node.PROCESS_MODE_DISABLED
+	skill_grid.process_mode = Node.PROCESS_MODE_DISABLED
+	current_deck_viewer.process_mode = Node.PROCESS_MODE_DISABLED
+	card_management.present("equip", candidates, 0, incoming, state.deck_limit())
+
+
+func _equipment_current(revision: int) -> bool:
+	return (_equipment_prompt and card_management.mode == "equip"
+		and revision == card_management.revision and _presentation_current(_card_revision, _card_owner)
+		and card_management.incoming != null)
+
+
 func _management_confirmed(mode: String, card: Resource, revision: int) -> void:
+	if mode == "equip":
+		if _equipment_current(revision):
+			if card != null and state.set_card_equipped(card_management.incoming.identity_key(), true, card.identity_key()):
+				Sound.play(&"upgrade_acquired", self)
+			card_management.dismiss()
+		return
 	if mode == "purchase":
 		if _shop_choice_current(revision):
 			if not _arsenal_mode.is_empty():
@@ -1729,7 +1769,11 @@ func _management_confirmed(mode: String, card: Resource, revision: int) -> void:
 				var accepted: bool = state.purchase_merchant_card(id, _shop_revision) if _arsenal_mode == "merchant" else state.choose_arsenal_card(id, _shop_revision)
 				if accepted:
 					Sound.play(&"upgrade_acquired", self)
-				show_outpost()
+					card_management.dismiss(true)
+					show_outpost()
+					_offer_acquired_equipment(id)
+				else:
+					show_outpost()
 				return
 			var slot := _shop_slot
 			var shop_revision := _shop_revision
@@ -1760,6 +1804,9 @@ func _management_confirmed(mode: String, card: Resource, revision: int) -> void:
 
 
 func _management_declined(revision: int) -> void:
+	if _equipment_current(revision):
+		card_management.dismiss()
+		return
 	if _shop_choice_current(revision):
 		card_management.dismiss()
 		return

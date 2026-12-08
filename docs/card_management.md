@@ -12,6 +12,12 @@ Opening reveals are staggered for the visible gallery cards. Committed acquisiti
 
 The Godot 4.7.2 test fixture checks desktop, ultrawide and compact landscape layouts, including simulated asymmetric display insets. To reproduce the visual comparison, set `ARCOSPACE_ARCHIVE_CAPTURES` to a writable directory and run `tests/card_management_test.gd` with a renderer. Physical Android performance and touch comfort still need device testing.
 
+## Current skill-grid acquisition at capacity
+
+Skill card rewards, visible merchant purchases and prepaid Random Arsenal selections commit ownership and any SP or Salvage expenditure before offering an equipment decision. Below capacity the card is equipped automatically. At capacity the shared card management screen presents the acquired card and the equipped non-signature candidates. Equip New Card swaps the selected identity into the collection and the acquired identity into the deck; Keep in Collection leaves the deck untouched. Both retain ownership and existing upgrades. Escape/Back also keeps the card. The overlay returns to the same Engineering tab or station, and rejects stale confirmation revisions.
+
+The optional equipment prompt is presentation-only: Save & Quit during the decision retains the already acquired card unequipped, and a resumed run can equip it from Tactical Archive. No new save schema or mandatory reward state is necessary. Current encounter rewards already convert to SP; the retained legacy Exploration-mode reward, replacement, and trim transactions are unchanged. Offer eligibility excludes all owned identities, even if unequipped.
+
 ## Rendered examples
 
 - [Tactical Archive](card_management_screenshots/tactical_archive/archive.webp)
