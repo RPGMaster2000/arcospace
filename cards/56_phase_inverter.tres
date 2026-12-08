@@ -6,10 +6,10 @@
 script = ExtResource("1")
 card_name = "Phase Inverter"
 family = "energy"
-cost = 17
+cost = 23
 tier = 2
 allocation_category = "offense"
-description = "Enemy Reactor −1, enemy Shields −5. +5 Crew"
-effects = {"enemy_production": {"reactor": -1}, "crew": 5, "break_shields": 5}
-upgrade_effects = [{"enemy_production": {"reactor": -1}, "crew": 6, "break_shields": 7}, {"enemy_production": {"reactor": -1}, "crew": 7, "break_shields": 9}]
+description = "Enemy Reactor −1, remove 12 enemy Shields, gain 8 Crew."
+effects = {"enemy_production":{"reactor":-1},"break_shields":12,"crew":8}
+upgrade_effects = Array[Dictionary]([{"enemy_production":{"reactor":-1},"break_shields":15,"crew":10},{"enemy_production":{"reactor":-1},"break_shields":18,"crew":12}])
 play_again = false

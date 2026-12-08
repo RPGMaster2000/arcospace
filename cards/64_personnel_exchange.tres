@@ -6,10 +6,10 @@
 script = ExtResource("1")
 card_name = "Personnel Exchange"
 family = "crew"
-cost = 17
+cost = 23
 tier = 2
 allocation_category = "systems"
-description = "Enemy Quarters −1. Your Quarters +1"
-effects = {"enemy_production": {"quarters": -1}, "quarters": 1}
-upgrade_effects = [{"enemy_production": {"quarters": -1}, "quarters": 1, "materials": 2}, {"enemy_production": {"quarters": -1}, "quarters": 1, "materials": 4}]
+description = "Enemy Quarters −1, your Quarters +1. Steal up to 6 Crew."
+effects = {"enemy_production":{"quarters":-1},"quarters":1,"steal":{"crew":6}}
+upgrade_effects = Array[Dictionary]([{"enemy_production":{"quarters":-1},"quarters":1,"steal":{"crew":8}},{"enemy_production":{"quarters":-1},"quarters":1,"steal":{"crew":10}}])
 play_again = false

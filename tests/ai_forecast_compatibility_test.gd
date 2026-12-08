@@ -4,7 +4,7 @@ const Cases = preload("res://tests/ai_forecast_cases.gd")
 const FIXTURE = "res://tests/ai_forecast_baseline.json"
 func _initialize() -> void:
 	var records: Array = []
-	for item in Cases.cases():
+	for item in Cases.cases(true):
 		var ai = AI.new()
 		ai.rng.seed = item.seed
 		ai.tactical_weights = item.weights

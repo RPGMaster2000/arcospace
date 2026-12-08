@@ -32,29 +32,32 @@ func run() -> void:
 	var counts: Dictionary = {"materials":0,"energy":0,"crew":0}
 	# Per-level outcomes from the prototype specification, with the same public combat state.
 	var cases: Array = [
-		[{"shields":29},{"shields":31},{"shields":33}], [{},{},{}],
-		[{"hull":31},{"hull":29},{"hull":27}], [{"synthesizer":1},{"synthesizer":1},{"synthesizer":1}],
+		[{"shields":29},{"shields":31},{"shields":33}],
+		[{},{},{}],
+		[{"hull":31},{"hull":29},{"hull":27}],
+		[{"synthesizer":1},{"synthesizer":1},{"synthesizer":1}],
 		[{"hull":47,"shields":15,"energy":105},{"hull":49,"energy":106},{"hull":51,"energy":107}],
 		[{"shields":12},{"shields":10},{"shields":8}],
-		[{"hull":44,"shields":26,"synthesizer":3},{"hull":45,"shields":28,"synthesizer":3},{"hull":46,"shields":30,"synthesizer":3}],
-		[{"hull":36},{"hull":35},{"hull":34}], [{"shields":5},{"shields":2},{"shields":0}],
+		[{"hull":48,"shields":30,"synthesizer":3},{"hull":50,"shields":33,"synthesizer":3},{"hull":52,"shields":36,"synthesizer":3}],
+		[{"hull":30},{"hull":28},{"hull":26}],
+		[{"shields":5},{"shields":2},{"shields":0}],
 		[{"shields":26,"materials":105,"crew":103},{"shields":28,"materials":106,"crew":103},{"shields":30,"materials":106,"crew":104}],
-		[{"materials":107,"reactor":2},{"materials":109,"reactor":2},{"materials":111,"reactor":2}],
-		[{"reactor":1,"shields":15},{"reactor":1,"shields":13},{"reactor":1,"shields":11}],
+		[{"reactor":3},{"reactor":3},{"reactor":3}],
+		[{"reactor":1,"shields":8},{"reactor":1,"shields":5},{"reactor":1,"shields":2}],
 		[{"shields":8},{"shields":5},{"shields":2}],
-		[{"shields":24},{"shields":26},{"shields":28}],
+		[{"shields":28,"materials":110},{"shields":31,"materials":112},{"shields":34,"materials":114}],
 		[{"shields":6},{"shields":3},{"shields":0}],
-		[{"reactor":3,"shields":16,"materials":104,"crew":103},{"reactor":3,"materials":105,"crew":104},{"reactor":3,"materials":106,"crew":105}],
-		[{"hull":33},{"hull":31},{"hull":29}],
+		[{"reactor":3,"shields":16,"materials":107,"crew":107},{"reactor":3,"shields":16,"materials":109,"crew":109},{"reactor":3,"shields":16,"materials":111,"crew":111}],
+		[{"hull":30},{"hull":28},{"hull":26}],
 		[{"hull":46},{"hull":48},{"hull":50}],
-		[{"hull":35},{"hull":33},{"hull":31}],
-		[{"quarters":3},{"quarters":3,"materials":102},{"quarters":3,"materials":104}],
-		[{"energy":105,"reactor":2},{"energy":107,"reactor":2},{"energy":109,"reactor":2}],
+		[{"hull":32},{"hull":30},{"hull":28}],
+		[{"quarters":3,"crew":83},{"quarters":3,"crew":85},{"quarters":3,"crew":87}],
+		[{"reactor":2,"energy":100},{"reactor":2,"energy":100},{"reactor":2,"energy":100}],
 		[{"hull":45,"shields":25,"materials":103},{"hull":46,"shields":27,"materials":103},{"hull":47,"shields":29,"materials":104}],
-		[{"reactor":1,"energy":93},{"reactor":1,"energy":91},{"reactor":1,"energy":89}],
-		[{"hull":34,"shields":14},{"hull":32,"shields":12},{"hull":30,"shields":10}]
+		[{"reactor":1,"energy":92},{"reactor":1,"energy":90},{"reactor":1,"energy":88}],
+		[{"hull":32,"shields":10},{"hull":30,"shields":7},{"hull":28,"shields":4}]
 	]
-	var new_costs: Array = [8,10,12,14,9,11,13,15,11,9,15,17,10,14,12,13,9,10,14,17,12,9,13,12]
+	var new_costs: Array = [8,10,12,19,9,11,18,21,11,9,20,23,10,19,12,18,14,10,19,23,18,9,19,16]
 	var uncommon_indices: Array = [47,50,51,54,55,57,59,62,63,64,66]
 	var actor_cases: Array = [0,1,4,6,9,10,13,15,17,19,20,21]
 	for index in range(Library.CARDS.size()):
@@ -104,7 +107,7 @@ func run() -> void:
 			a.materials = reserve
 			b.materials = opposite
 			Effects.play(Library.CARDS[57],a,b)
-			check(a.materials == opposite and b.materials == reserve and a.energy == 86, "Snapshot exchange and cost")
+			check(a.materials == reserve + mini(10, opposite) and b.materials == opposite - mini(10, opposite) and a.energy == 81, "Bounded theft and premium cost")
 	var a: Dictionary = state()
 	var b: Dictionary = state()
 	Effects.play(custom({"swap_resource":"energy"},"energy",10),a,b)
@@ -128,7 +131,7 @@ func run() -> void:
 		for reactor in [1,2,3]:
 			a = state(); b = state(); b.reactor = reactor
 			Effects.play(Library.CARDS[54].with_upgrade(level),a,b)
-			check(a.reactor == (3 if reactor>2 else 2), "Synchronization live production comparison")
+			check(a.reactor == 3, "Synchronization reliably increases Reactor")
 		for card_index in [47,55,63,66]:
 			a = state(); b = state()
 			for key in Effects.PRODUCTION: b[key] = 1
@@ -140,7 +143,7 @@ func run() -> void:
 		var enemy: Dictionary=state()
 		actor[pair[1]]=0; enemy[pair[1]]=150
 		Effects.play(Library.CARDS[pair[0]],actor,enemy)
-		check(actor[pair[1]]==150 and enemy[pair[1]]==0, "All authored exchange identities use correct reserve")
+		check(actor[pair[1]]==12 and enemy[pair[1]]==138, "Both seizure cards steal a bounded amount of the correct reserve")
 	var mod = Modifier.new()
 	mod.kind = 4; mod.miss_rate = 100
 	for index in range(44,68):
@@ -156,7 +159,7 @@ func run() -> void:
 		check(preview.effects.conditional.threshold == 12 and preview.effects.conditional.then.break_shields == floori(14*factor), "Ion scales outcome not threshold")
 		a = state(); b = state()
 		mod.play(Library.CARDS[57],a,b)
-		check(a.energy == 86 and a.materials == 100 and a.shields == 20+floori(4*factor), "Ion exchange is unscaled, cost unchanged")
+		check(a.energy == 81 and a.materials == 100+floori(10*factor) and a.shields == 20+floori(8*factor), "Ion scales theft and Shields, cost unchanged")
 	mod.free()
 	# Both branches of tactical predicates at their exact thresholds, at every upgrade level.
 	for level in [0,1,2]:
@@ -173,7 +176,7 @@ func run() -> void:
 		for reserve in [14,15]:
 			a=state(); b=state(); b.materials=reserve
 			Effects.play(Library.CARDS[47].with_upgrade(level),a,b)
-			check(a.energy==100+([6,8,10][level] if reserve>=15 else 0), "Industrial reserve boundary")
+			check(a.energy==100+[6,8,10][level], "Industrial sabotage grants Energy regardless of enemy reserve")
 		for shield_extra in [0,1]:
 			a=state(); b=state(); b.shields=[8,10,12][level]+shield_extra
 			Effects.play(Library.CARDS[49].with_upgrade(level),a,b)
@@ -189,15 +192,15 @@ func run() -> void:
 		for hull in [39,40]:
 			a=state(); b=state(); b.hull=hull
 			Effects.play(Library.CARDS[60].with_upgrade(level),a,b)
-			check(b.hull==hull-[7,9,11][level]-([6,7,8][level] if hull<40 else 0), "Tactical strict half boundary before attack")
+			check(b.hull==hull-([16,19,22][level] if hull<40 else [10,12,14][level]), "Tactical strict half boundary before attack")
 		for reactor in [2,3]:
 			a=state(); b=state(); b.reactor=reactor
 			Effects.play(Library.CARDS[64].with_upgrade(level),a,b)
-			check(a.reactor==(3 if reactor>2 else 2) and a.energy==(100 if reactor>2 else 100+[5,7,9][level]), "Scientific live comparison")
+			check(a.reactor==2 and b.hull==40 and b.shields==20-[12,15,18][level] and Library.CARDS[64].play_again, "Scientific Breakthrough grants an offensive action and Play Again")
 		for reserve in [14,15]:
 			a=state(); b=state(); b.energy=reserve
 			Effects.play(Library.CARDS[66].with_upgrade(level),a,b)
-			check(b.energy==(reserve-[7,9,11][level] if reserve>=15 else reserve) and a.materials==(100+[4,5,6][level] if reserve>=15 else 100), "Sabotage reserve condition")
+			check(b.energy==reserve-[8,10,12][level] and a.materials==100, "Sabotage drains Energy without reserve threshold")
 		for reserve in [5,6]:
 			a=state(); b=state(); a.energy=reserve
 			Effects.play(Library.CARDS[7].with_upgrade(level),a,b)

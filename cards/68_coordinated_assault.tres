@@ -6,10 +6,10 @@
 script = ExtResource("1")
 card_name = "Coordinated Assault"
 family = "crew"
-cost = 12
+cost = 16
 tier = 1
 allocation_category = "offense"
-description = "6 Hull damage, enemy −6 Shields, +4 Energy"
-effects = {"damage": 6, "pierce": 1.0, "break_shields": 6, "energy": 4}
-upgrade_effects = [{"damage": 8, "pierce": 1.0, "break_shields": 8, "energy": 5}, {"damage": 10, "pierce": 1.0, "break_shields": 10, "energy": 6}]
+description = "8 piercing damage, remove 10 Shields, +5 Energy"
+effects = {"damage":8,"pierce":1,"break_shields":10,"energy":5}
+upgrade_effects = Array[Dictionary]([{"damage":10,"pierce":1,"break_shields":13,"energy":7},{"damage":12,"pierce":1,"break_shields":16,"energy":9}])
 play_again = false

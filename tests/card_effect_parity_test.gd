@@ -22,12 +22,13 @@ func _initialize() -> void:
 	var hashes: Array = []
 	var historical_copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FROZEN_COPY))
 	for live_base in Cards.CARDS.slice(0, 74):
-		var base: Resource = live_base
+		var base: Resource = preload("res://tests/fixtures/skill_card_history.gd").card(live_base)
 		# Preserve historical engine parity for the deliberately rebalanced card.
 		# Its current authored values and live combat outcome are checked in card_balance_test.
 		if base.identity_key() == "res://cards/34_sabotage_commandos.tres":
 			base = live_base.duplicate(false)
 			base.set_meta("card_identity", live_base.identity_key())
+			base.cost = 18
 			base.description = "18 damage. All enemy production −2"
 			base.effects = {"damage": 18, "sabotage": 2}
 			var historical_upgrades: Array[Dictionary] = [{"damage":22,"sabotage":2,"drain":{"energy":3}},{"damage":26,"sabotage":2,"drain":{"energy":6}}]
@@ -35,7 +36,7 @@ func _initialize() -> void:
 		for level in range(base.max_upgrades + 1):
 			var card: Resource = base if level == 0 else base.with_upgrade(level)
 			# Preserve the original mixed hash. Current copy is asserted by the rendered
-			# layout and wording tests; all gameplay fields still hash their live values.
+			# layout and wording tests; all gameplay fields still hash their historical fixture values.
 			var copy: Array = historical_copy.get("%s/%d" % [card.identity_key(), level],
 				[card.describe_effects(card.effects), Text.comparison(card, base)])
 			for seed_value in [7, 43]:

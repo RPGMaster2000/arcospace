@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Tactical Assessment"
+family = "crew"
+cost = 9
+tier = 1
+allocation_category = "offense"
+description = "7 Hull damage, or 13 if enemy Hull is below 50%"
+effects = {"conditional": {"target": "enemy", "attribute": "hull", "comparison": "below", "threshold": 0.5, "then": {"damage": 13, "pierce": 1.0}, "else": {"damage": 7, "pierce": 1.0}, "fraction_of": "hull_capacity"}}
+upgrade_effects = [{"conditional": {"target": "enemy", "attribute": "hull", "comparison": "below", "threshold": 0.5, "then": {"damage": 16, "pierce": 1.0}, "else": {"damage": 9, "pierce": 1.0}, "fraction_of": "hull_capacity"}}, {"conditional": {"target": "enemy", "attribute": "hull", "comparison": "below", "threshold": 0.5, "then": {"damage": 19, "pierce": 1.0}, "else": {"damage": 11, "pierce": 1.0}, "fraction_of": "hull_capacity"}}]
+play_again = false
