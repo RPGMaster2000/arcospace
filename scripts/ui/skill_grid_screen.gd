@@ -14,6 +14,9 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Inspector = preload("res://scripts/ui/card_inspector.gd")
+const Portrait = preload("res://scripts/ui/card_portrait.gd")
+const Icons = preload("res://scripts/ui/skill_icons.gd")
+const Reward = preload("res://scripts/ui/skill_reward_model.gd")
 
 var shade: ColorRect
 var canvas: GridCanvas
@@ -28,6 +31,8 @@ var header: HBoxContainer
 var graph_heading: HBoxContainer
 var tools: HBoxContainer
 var heading_nodes: Array[Label] = []
+var reward_portrait: Button
+var reward_kind := ""
 var sidebar: PanelContainer
 var overview_button: Button
 var return_button: Button
@@ -111,6 +116,7 @@ func _ready() -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", Density.ROW)
 	detail_scroll.add_child(content)
+	detail_scroll.resized.connect(_fit_reward_portrait)
 	inspector = Inspector.new()
 	add_child(inspector)
 	inspector.layer = layer + 10
@@ -143,8 +149,17 @@ func _fit() -> void:
 	sidebar.custom_minimum_size.x = clampf(shade.size.x * 0.30, 190, 480)
 	detail_size = Density.font(metrics, "body") if embedded else 15
 	for item in details.find_children("*", "Control", true, false) + tools.get_children() + [overview_button]:
+		# The battle card is an independent renderer with its own typography.
+		if is_instance_valid(reward_portrait) and (item == reward_portrait or reward_portrait.is_ancestor_of(item)): continue
 		if item is Label or item is Button:
-			item.add_theme_font_size_override("font_size", Density.font(metrics, "heading") if item is Label and item in heading_nodes else detail_size)
+			var role: String = item.get_meta("reward_font", "")
+			var font_size := detail_size
+			if item is Label and item in heading_nodes: font_size = Density.font(metrics, "heading")
+			match role:
+				"hero": font_size = metrics.font_pixels(42, 28)
+				"value": font_size = Density.font(metrics, "value")
+				"caption": font_size = Density.font(metrics, "metadata")
+			item.add_theme_font_size_override("font_size", font_size)
 		if item is Button:
 			item.custom_minimum_size.y = Density.action(metrics) if embedded else 36
 	for button in tools.get_children():
@@ -152,6 +167,18 @@ func _fit() -> void:
 	title.add_theme_font_size_override("font_size", Density.font(metrics, "label") if embedded else 22)
 	title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING if embedded else TextServer.OVERRUN_TRIM_ELLIPSIS
 	_place_tools()
+	_fit_reward_portrait.call_deferred()
+
+
+func _fit_reward_portrait() -> void:
+	if not is_instance_valid(reward_portrait) or not reward_portrait.is_inside_tree(): return
+	# Width determines readable scale; on short displays the reward body scrolls
+	# instead of shrinking the actual battle-card text to a thumbnail.
+	var width := minf(detail_scroll.size.x, sidebar.custom_minimum_size.x - 2.0 * Density.FRAME)
+	if width <= 30.0: return
+	var target := clampf((width - 18.0) / 198.0, 0.32, 1.24)
+	var height_scale := maxf(0.66, (detail_scroll.size.y - 78.0) / 294.0)
+	reward_portrait.set_card_scale(minf(target, height_scale))
 
 
 func _place_tools() -> void:
@@ -210,6 +237,8 @@ func _refresh() -> void:
 		content.remove_child(child)
 		child.queue_free()
 	heading_nodes.clear()
+	reward_portrait = null
+	reward_kind = ""
 	detail_scroll.scroll_vertical = 0
 	var opportunities: int = state.skills.pending_disciplines
 	var purchased: int = state.skills.ship_nodes(Graph.nodes())
@@ -229,13 +258,10 @@ func _refresh() -> void:
 			_body("Select a discipline to inspect its tree and unlock its starting position.")
 			for id in GridCanvas.REGIONS:
 				if id not in state.skills.disciplines:
-					_button(Graph.Catalog.REGIONS[id].ship, details, _select.bind(id))
+					_button(Graph.Catalog.REGIONS[id].ship, content, _select.bind(id))
 			_button("Postpone", details, _overview)
 		else:
-			_heading("Development")
-			_body("Level %d · %d nodes purchased" % [1 + state.skills.earned, state.skills.purchased.size()])
-			if purchased < limit:
-				_body("%d / %d ship nodes toward the next milestone" % [purchased, next])
+			_show_development(purchased, next, limit)
 			if opportunities > 0:
 				_button("Unlock a New Discipline", details, _choose_discipline, true)
 			elif state.skills.disciplines.size() == 7:
@@ -246,15 +272,16 @@ func _refresh() -> void:
 	var unlocked: bool = region in state.skills.disciplines
 	var node: Dictionary = Graph.nodes().get(selected_id, {})
 	if not unlocked:
-		_heading(definition.ship)
-		_body(definition.identity)
-		_body("Unlock available" if opportunities > 0 else "Locked · Reach the next five-node ship milestone.")
+		if not node.is_empty() and node.effect != "start": _show_node(node)
+		else: _show_discipline(definition)
+		_status("Unlock available" if opportunities > 0 else "Locked · Reach the next five-node ship milestone.", Holo.DEFAULT.reward if opportunities > 0 else Holo.DEFAULT.muted)
+		if opportunities == 0 and purchased < limit: _milestone(purchased, next)
 		if opportunities > 0:
 			_button("Unlock Discipline", details, _unlock, true).disabled = not state.can_manage_progression()
 	elif not node.is_empty():
 		_show_node(node)
 	if not feedback.is_empty():
-		_body(feedback)
+		_status(feedback, Holo.DEFAULT.friendly)
 	_fit()
 
 
@@ -271,55 +298,231 @@ func _heading(value: String) -> void:
 	heading_nodes.append(item)
 
 
+# Reward-first presentation. No purchase/graph state is owned by this panel.
+func _status(value: String, tint: Color) -> Label:
+	var item := _label(value, detail_size, content)
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item.add_theme_color_override("font_color", tint)
+	return item
+
+
+func _reward_label(value: String, role: String, parent: Control, tint: Color) -> Label:
+	var item := _label(value, detail_size, parent)
+	item.set_meta("reward_font", role)
+	item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	item.add_theme_color_override("font_color", tint)
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return item
+
+
+func _hero(icon_key: String, value: String, descriptor: String, tint: Color) -> void:
+	var panel := PanelContainer.new()
+	var frame := Holo.frame("reward", tint)
+	frame.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", frame)
+	content.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	panel.add_child(column)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	column.add_child(row)
+	var icon := TextureRect.new()
+	icon.texture = Icons.texture(icon_key)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(42, 42)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.modulate = tint
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var label := _reward_label(value, "value" if value.contains("/") else "hero", row, tint)
+	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_reward_label(descriptor, "value", column, Holo.DEFAULT.text)
+
+
+func _comparison(before: int, after: int, key: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	content.add_child(row)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(left)
+	_reward_label(str(before), "value", left, Holo.DEFAULT.muted)
+	_reward_label("Current", "caption", left, Holo.DEFAULT.muted)
+	var arrow := _reward_label("→", "value", row, Holo.DEFAULT.edge)
+	arrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(right)
+	_reward_label(str(after), "value", right, Holo.family(key))
+	_reward_label("After purchase", "caption", right, Holo.DEFAULT.text)
+
+
+func _progress_bar(value: int, total: int, tint: Color) -> void:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = maxi(1, total)
+	bar.value = value
+	bar.custom_minimum_size.y = 8
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("172735")
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = tint
+	bar.add_theme_stylebox_override("background", background)
+	bar.add_theme_stylebox_override("fill", fill)
+	content.add_child(bar)
+
+
+func _milestone(purchased: int, next: int) -> void:
+	_status("Next discipline · %d ship nodes remaining" % (next - purchased), Holo.DEFAULT.edge)
+	var size: int = state.SkillProgress.MILESTONE
+	_progress_bar(purchased - (next - size), size, Holo.DEFAULT.edge)
+
+
+func _bonus_summary(bonuses: Dictionary) -> void:
+	if bonuses.is_empty():
+		_body("No permanent stat bonuses acquired yet.")
+		return
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 5)
+	grid.add_theme_constant_override("v_separation", 5)
+	content.add_child(grid)
+	for key in Graph.STAT_LABELS:
+		if not bonuses.has(key): continue
+		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(cell)
+		_reward_label("+%d" % bonuses[key], "value", cell, Holo.family(key))
+		_reward_label(Graph.STAT_LABELS[key].replace("Starting ", ""), "caption", cell, Holo.DEFAULT.text)
+
+
+func _show_development(purchased: int, next: int, limit: int) -> void:
+	reward_kind = "overview"
+	_heading("Development")
+	_hero("card", str(state.skills.purchased.size()), "Nodes acquired", Holo.DEFAULT.edge)
+	_body("Level %d · %d SP available" % [1 + state.skills.earned, state.skills.unspent])
+	_status("Disciplines · %d / 7" % state.skills.disciplines.size(), Holo.DEFAULT.text)
+	_progress_bar(state.skills.disciplines.size(), 7, Holo.DEFAULT.edge)
+	if purchased < limit and state.skills.pending_disciplines == 0: _milestone(purchased, next)
+	_heading("Permanent stat bonuses")
+	_bonus_summary(state.skill_bonuses())
+
+
+func _show_discipline(definition: Dictionary) -> void:
+	reward_kind = "discipline"
+	_heading(definition.ship)
+	_body(definition.identity)
+	var summary := Reward.discipline(state, region)
+	var tint := Color(definition.color)
+	_hero("card", "%d / %d" % [summary.purchased, summary.total], "Nodes acquired", tint)
+	_progress_bar(summary.purchased, summary.total, tint)
+	_status("%d / %d card rewards · %d passives acquired" % [summary.cards, summary.card_total, summary.passives], Holo.DEFAULT.text)
+	if region in state.skills.disciplines:
+		_heading("Discipline stat bonuses")
+		_bonus_summary(summary.bonuses)
+
+
+func _card_reward(node: Dictionary, activity: int) -> void:
+	reward_kind = "card"
+	var card: Resource = Graph.cards()[node.card]
+	if activity == GridCanvas.NodeState.PURCHASED:
+		for owned in state.owned_cards():
+			if owned.identity_key() == node.card: card = owned
+	var row := CenterContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(row)
+	reward_portrait = Portrait.new()
+	reward_portrait.name = "RewardCard"
+	reward_portrait.card_data = card
+	reward_portrait.card_scale = 0.55
+	reward_portrait.inspection_enabled = false
+	reward_portrait.pressed.connect(func(): inspector.present(card, null, true))
+	reward_portrait.tooltip_text = "Inspect full card"
+	row.add_child(reward_portrait)
+	# The portrait itself is the preview. Activating it is optional magnification.
+	if activity == GridCanvas.NodeState.PURCHASED:
+		_status("Owned · " + ("Equipped" if state.card_equipped(node.card) else "In collection"), Holo.DEFAULT.friendly)
+		if embedded: _button("View in Archive", details, archive_requested.emit.bind(node.card))
+	else:
+		_body("New card added to your collection.")
+	_fit_reward_portrait.call_deferred()
+
+
 func _show_node(node: Dictionary) -> void:
 	var activity := GridCanvas.node_state(state, node, Graph.nodes())
 	var status: String = ["Unavailable", "Reachable · Requires 1 SP", "Available", "Purchased", "Starting position"][activity]
-	_heading(node.name)
-	var badge := _label(status, 16, content)
-	var tint := GridCanvas.state_ink(activity)
-	badge.add_theme_color_override("font_color", tint.lightened(0.35) if activity == GridCanvas.NodeState.DORMANT else tint)
 	if node.effect == "start":
-		_body(Graph.Catalog.REGIONS[region].identity)
+		_show_discipline(Graph.Catalog.REGIONS[region])
 		return
-	if node.description != node.name: _body(node.description)
-	if node.effect == "card":
-		var card: Resource = Graph.cards()[node.card]
-		_button("Preview Card", content, func(): inspector.present(card, null, true))
-		if embedded and activity == GridCanvas.NodeState.PURCHASED:
-			_button("View in Archive", details, archive_requested.emit.bind(node.card))
-	if activity == GridCanvas.NodeState.PURCHASED:
-		var choice: String = state.skills.choices.get(node.id, "")
-		if not choice.is_empty(): _body("+1 " + choice.capitalize())
-		return
+	_heading(node.name)
+	var tint := GridCanvas.state_ink(activity)
+	_status(status, tint.lightened(0.35) if activity == GridCanvas.NodeState.DORMANT else tint)
+	var owned: bool = activity == GridCanvas.NodeState.PURCHASED
+	match String(node.effect):
+		"card":
+			_card_reward(node, activity)
+		"stat":
+			reward_kind = "stat"
+			var key: String = node.stat
+			var value := Reward.permanent_value(state, key)
+			_hero(key, "+%d" % node.amount, Graph.STAT_LABELS[key], Holo.family(key))
+			if owned: _status("Included in current total · %d" % value, Holo.DEFAULT.friendly)
+			else: _comparison(value, value + int(node.amount), key)
+			_body("Permanent Hull capacity." if key == "hull_capacity" else ("Additional production each turn." if key in state.PRODUCTION else "Permanent battle-start bonus."))
+		"production_choice":
+			reward_kind = "production_choice"
+			_hero("reactor", "+%d" % node.amount, "Starting production", Holo.DEFAULT.edge)
+			if owned:
+				var chosen: String = state.skills.choices.get(node.id, "")
+				_status("%s · Included in current total" % Graph.STAT_LABELS.get(chosen, chosen), Holo.DEFAULT.friendly)
+			else:
+				for key in state.PRODUCTION:
+					var value := Reward.permanent_value(state, key)
+					_body("%s    %d → %d" % [Graph.STAT_LABELS[key], value, value + int(node.amount)])
+		"victory_salvage", "victory_repair":
+			reward_kind = "expedition"
+			_hero(node.icon, "+%d" % node.amount, "Salvage" if node.effect == "victory_salvage" else "Hull repair", Holo.family(node.icon))
+			_body(node.description)
+		_:
+			reward_kind = "passive"
+			var readout := Reward.passive_readout(node)
+			_hero(node.icon, readout.value, readout.label, Holo.family(node.icon))
+			_body(node.description)
+	if owned or node.region not in state.skills.disciplines: return
 	if activity == GridCanvas.NodeState.DORMANT:
 		if not state.can_manage_progression():
 			_body("Finish the current encounter or reward choice to develop the ship.")
 			return
 		var required: Array = node.get("requires", []).filter(func(id): return not state.skills.purchased.has(id))
 		if not required.is_empty():
-			for id in required: _body("Requires " + str(Graph.nodes()[id].name))
+			for id in required: _status("Requires " + str(Graph.nodes()[id].name), Holo.DEFAULT.warning)
 			return
 		var route := connecting_route(node.id)
 		if route.is_empty():
 			_body("Requires a connected purchased node")
 		else:
-			_body("Planned route · %d SP" % (route.size() - 1))
+			var cost := route.size() - 1
+			_status("Planned route · %d SP · %d available" % [cost, state.skills.unspent], Holo.DEFAULT.edge)
+			_progress_bar(mini(cost, state.skills.unspent), cost, Holo.DEFAULT.edge)
+			_body("Route requires %d more SP." % maxi(0, cost - state.skills.unspent) if state.skills.unspent < cost else "Enough SP for the traced route.")
 			_button("Hide route" if not canvas.route.is_empty() else "Trace route", content, func():
 				if canvas.route.is_empty(): canvas.route.assign(route)
 				else: canvas.route.clear()
 				canvas.queue_redraw()
 				_refresh())
 		return
-	if node.has("stat"):
-		var key: String = node.stat
-		var snapshot = state.BattleSetup.new()
-		state.configure_player_start(snapshot)
-		var value: int = snapshot.player_state.get(key)
-		_body("%s    %d → %d" % [Graph.STAT_LABELS[key], value, value + node.amount])
-	_body("+1 card upgrade on purchase")
+	# Keep the bonus and purchase action outside the scroll area.
+	_reward_label("+1 card upgrade on purchase", "caption", details, Holo.DEFAULT.reward)
 	if activity != GridCanvas.NodeState.AVAILABLE: return
 	if node.effect == "production_choice":
 		var choices := HFlowContainer.new()
+		choices.add_theme_constant_override("v_separation", 3)
+		choices.add_theme_constant_override("h_separation", 4)
 		details.add_child(choices)
 		for family in state.PRODUCTION:
 			_button("+1 " + family.capitalize() + " · 1 SP", choices, _purchase.bind(family), true)
