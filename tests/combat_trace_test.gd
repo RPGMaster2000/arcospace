@@ -121,7 +121,13 @@ func run() -> void:
 			player.starting_cards[slot] = SkillHistory.card(player.starting_cards[slot])
 		var enemy: Resource = Config.enemy_ships[0].duplicate(false)
 		var enemy_cards: Array[Resource] = []
-		for card in Config.enemy_ships[0].starting_cards:
+		var authored_enemy_cards: Array = Config.enemy_ships[0].starting_cards
+		# An empty authored pool normally draws the entire non-signature base library.
+		# Materialize that same ordered pool for this historical trace so the fallback
+		# cannot accidentally draw a newly rebalanced live definition.
+		if authored_enemy_cards.is_empty():
+			authored_enemy_cards = library.BASE_CARDS.filter(func(card: Resource): return card.signature_ship < 0)
+		for card in authored_enemy_cards:
 			enemy_cards.append(SkillHistory.card(card))
 		enemy.starting_cards = enemy_cards
 		player.set_meta("legacy_draws", true)

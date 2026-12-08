@@ -146,7 +146,9 @@ func run() -> void:
 		if options[1]:
 			fallback.star_map.travel_duration = 0.03
 			fallback.star_map.travel(0)
-			await create_timer(0.12).timeout
+			var arrival_deadline := create_timer(3.0)
+			while fallback.view_kind != "poi" and arrival_deadline.time_left > 0.0:
+				await process_frame
 		else:
 			fallback._grid_travel(0)
 		check(fallback.view_kind == "poi" and fallback.state.navigation_origin == 0, "2D/grid navigation keeps authoritative arrival")

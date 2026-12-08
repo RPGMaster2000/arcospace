@@ -1,6 +1,7 @@
 extends RefCounted
 ## Frozen definitions for historical engine parity only; live cards are tested separately.
 const PREVIOUS := {
+	"res://cards/34_sabotage_commandos.tres": preload("res://tests/fixtures/skill_card_parity/34_sabotage_commandos.tres"),
 	"res://cards/48_industrial_sabotage.tres": preload("res://tests/fixtures/skill_card_parity/48_industrial_sabotage.tres"),
 	"res://cards/51_reinforced_foundations.tres": preload("res://tests/fixtures/skill_card_parity/51_reinforced_foundations.tres"),
 	"res://cards/52_resource_seizure.tres": preload("res://tests/fixtures/skill_card_parity/52_resource_seizure.tres"),
