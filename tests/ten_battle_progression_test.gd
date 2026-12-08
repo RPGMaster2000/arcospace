@@ -67,22 +67,22 @@ func card_checks() -> void:
 	actor = funded()
 	target = funded()
 	Execution.resolve(card(85), false, actor, target)
-	check(target.shields == 0 and target.hull == 15, "Siege Lance uses shield-first damage")
+	check(target.shields == 0 and target.hull == 6, "Siege Lance uses shield-first damage")
 	actor = funded()
 	target = funded()
 	target.shields = 16
 	Execution.resolve(card(86), false, actor, target)
-	check(actor.materials == 62, "Salvage Blitz caps actual Shield damage at twelve")
+	check(actor.materials == 74 and target.shields == 0 and target.hull == 24, "Salvage Blitz grants 8 Materials plus up to sixteen actual Shield damage")
 	actor = funded()
 	actor.hull = 21
 	Execution.resolve(card(87), false, actor, funded())
-	check(actor.shields == 38 and actor.hull == 27, "Fortress grants Shields and repairs Hull")
+	check(actor.shields == 48 and actor.hull == 31, "Fortress grants Shields and repairs Hull")
 	actor = funded()
 	actor.hull = 8
 	check(not Execution.can_play(card(88), false, actor), "Gambit cannot sacrifice lethal Hull")
 	actor.hull = 9
 	Execution.resolve(card(88), false, actor, funded())
-	check(actor.hull == 1 and actor.materials == 62 and actor.crew == 62, "Gambit leaves one Hull")
+	check(actor.hull == 1 and actor.materials == 72 and actor.crew == 72 and actor.reactor == 3, "Gambit leaves one Hull and boosts reserves and Reactor")
 	for action in range(2):
 		for payment in Actions.PAYMENTS:
 			actor = funded()

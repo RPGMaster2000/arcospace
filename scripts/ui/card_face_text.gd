@@ -206,6 +206,18 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 	if effects.has("conditional"):
 		handled.append("conditional")
 		var rule: Dictionary = effects.conditional
+		# Reactor Cascade has identical production and resource gains in both branches.
+		# Describe those once, explicitly preserving the pre-increase condition.
+		var yes: Dictionary = rule.get("then", {})
+		var no: Dictionary = rule.get("else", {})
+		if compact and effects.size() == 1 and rule.get("target") == "self" \
+			and rule.get("attribute") == "reactor" and rule.get("comparison") == "at_least" \
+			and not rule.has("compare_attribute") and not rule.has("fraction_of") \
+			and yes.size() == 3 and no.size() == 2 and yes.has("shields") \
+			and no.has("reactor") and no.has("materials") \
+			and yes.get("reactor") == no.reactor and yes.get("materials") == no.materials:
+			return ["Reactor %+d." % int(no.reactor), "Gain %d Materials." % int(no.materials),
+				"If prior Reactor≥%d" % int(rule.threshold), "Gain %d Shields." % int(yes.shields)]
 		var after_base := not result.is_empty()
 		if compact and after_base:
 			# Keep explicit timing, without making a long condition header wrap twice.

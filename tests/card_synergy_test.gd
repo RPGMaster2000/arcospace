@@ -29,7 +29,7 @@ func catalogue() -> void:
 	# One independent primary outcome for every card at each of its three levels.
 	var cases := [
 		["energy", 89, 1], ["energy", 86, 2], ["hull", 53, 3], ["hull", 29, -3],
-		["crew", 88, 2], ["energy", 89, 2], ["hull", 17, -5], ["materials", 88, 2],
+		["crew", 88, 2], ["energy", 90, 2], ["hull", 17, -5], ["materials", 88, 2],
 		["shields", 0, 0], ["materials", 90, 2], ["energy", 74, -2], ["hull", 49, 2],
 		["hull", 28, -2], ["reactor", 3, 0], ["hull", 51, 2], ["materials", 88, 2],
 		["hull", 31, -2], ["crew", 68, -2], ["energy", 98, 3], ["shields", 32, 4],
@@ -125,7 +125,7 @@ func timing() -> void:
 func alternative_branches() -> void:
 	# Each fixture holds other state fixed and changes only the branch predicate.
 	var fixtures := [
-		[3, {}, {"shields":25}, {"energy":[86,88,90]}, {"shields":[7,2,0], "hull":[39,39,37]}],
+		[3, {}, {"shields":25}, {"energy":[86,88,90]}, {"shields":[7,2,0], "hull":[39,39,36]}],
 		[9, {"reactor":3}, {}, {"reactor":[4,4,4], "materials":[90,92,94], "shields":[6,6,6]}, {}],
 		[19, {"hull":40}, {}, {"hull":[54,57,60], "shields":[26,30,34]}, {}],
 		[21, {}, {"shields":5}, {"materials":[94,97,100], "shields":[38,42,46]}, {}],

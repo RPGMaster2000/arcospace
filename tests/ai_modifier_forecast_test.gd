@@ -41,7 +41,7 @@ func gates(item: Dictionary) -> Dictionary:
 	return {"old_winning":old_win,"new_winning":new_win,"old_safe":old_safe,"new_safe":new_safe}
 func _initialize() -> void:
 	var baseline: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BASELINE))
-	var cases: Array = Cases.cases()
+	var cases: Array = Cases.cases(true) # Preserve the reviewed historical inputs.
 	var changes: Array = []
 	var decisions: int = 0
 	var random_only: int = 0
