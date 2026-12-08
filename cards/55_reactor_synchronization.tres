@@ -6,10 +6,10 @@
 script = ExtResource("1")
 card_name = "Reactor Synchronization"
 family = "energy"
-cost = 15
+cost = 20
 tier = 2
 allocation_category = "systems"
-description = "If enemy Reactor is higher: +1 Reactor; otherwise +7 Materials"
-effects = {"conditional": {"target": "enemy", "attribute": "reactor", "comparison": "above", "threshold": 0, "then": {"reactor": 1}, "else": {"materials": 7}, "compare_target": "self", "compare_attribute": "reactor"}}
-upgrade_effects = [{"conditional": {"target": "enemy", "attribute": "reactor", "comparison": "above", "threshold": 0, "then": {"reactor": 1, "shields": 2}, "else": {"materials": 9}, "compare_target": "self", "compare_attribute": "reactor"}}, {"conditional": {"target": "enemy", "attribute": "reactor", "comparison": "above", "threshold": 0, "then": {"reactor": 1, "shields": 4}, "else": {"materials": 11}, "compare_target": "self", "compare_attribute": "reactor"}}]
+description = "+1 Reactor, deal 10 damage."
+effects = {"reactor":1,"damage":10}
+upgrade_effects = Array[Dictionary]([{"reactor":1,"damage":13},{"reactor":1,"damage":16}])
 play_again = false

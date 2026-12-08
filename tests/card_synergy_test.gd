@@ -28,13 +28,13 @@ func catalogue() -> void:
 	var distribution := {2: {"materials":0, "energy":0, "crew":0}, 3: {"materials":0, "energy":0, "crew":0}}
 	# One independent primary outcome for every card at each of its three levels.
 	var cases := [
-		["energy", 89, 1], ["energy", 86, 1], ["hull", 47, 2], ["hull", 28, -2],
-		["crew", 84, 1], ["shields", 11, 1], ["hull", 23, -3], ["materials", 87, 1],
-		["shields", 0, 0], ["materials", 88, 2], ["energy", 72, -2], ["materials", 88, 2],
-		["hull", 32, -2], ["reactor", 3, 0], ["hull", 49, 2], ["materials", 88, 2],
-		["hull", 31, -2], ["crew", 70, -2], ["energy", 96, 2], ["shields", 28, 3],
-		["hull", 22, -3], ["materials", 90, 2], ["hull", 15, -3], ["materials", 96, 2],
-		["hull", 27, -3], ["reactor", 5, 0], ["hull", 57, 3],
+		["energy", 89, 1], ["energy", 86, 2], ["hull", 53, 3], ["hull", 29, -3],
+		["crew", 88, 2], ["energy", 90, 2], ["hull", 17, -5], ["materials", 88, 2],
+		["shields", 0, 0], ["materials", 90, 2], ["energy", 74, -2], ["hull", 49, 2],
+		["hull", 28, -2], ["reactor", 3, 0], ["hull", 51, 2], ["materials", 88, 2],
+		["hull", 31, -2], ["crew", 68, -2], ["energy", 98, 3], ["shields", 32, 4],
+		["hull", 21, -3], ["materials", 94, 3], ["hull", 11, -4], ["hull", 49, 2],
+		["hull", 23, -2], ["reactor", 5, 0], ["hull", 55, 3],
 	]
 	var opponent_cases := [3, 6, 10, 12, 13, 16, 17, 20, 22, 24]
 	var offensive_exposure := [3, 6, 20, 22]
@@ -66,27 +66,27 @@ func timing() -> void:
 		var actor := ship()
 		var target := ship()
 		var execution: Resource = Cards.SYNERGY_CARDS[6].with_upgrade(level)
-		target.shields = 10 + 2 * level
-		check(Effects.play(execution, actor, target) and target.shields == 0 and target.hull == 33 - level,
+		target.shields = 14 + 3 * level
+		check(Effects.play(execution, actor, target) and target.shields == 0 and target.hull == 31 - 2 * level,
 			"Execution Beam follows exactly enough damage to clear Shields")
 		actor = ship()
 		target = ship()
-		target.shields = 11 + 2 * level
+		target.shields = 15 + 3 * level
 		check(Effects.play(execution, actor, target) and target.shields == 1 and target.hull == 39,
 			"Execution Beam grants no follow-up if Shields survive")
 		var dividend: Resource = Cards.SYNERGY_CARDS[7].with_upgrade(level)
 		actor = ship()
 		target = ship()
-		check(Effects.play(dividend, actor, target) and actor.materials == 80, "Tied Shields grant no dividend")
+		check(Effects.play(dividend, actor, target) and actor.materials == 88 + 2 * level, "Tied Shields still grant dividend")
 		actor = ship()
 		actor.hull = 40
 		var foundry: Resource = Cards.SYNERGY_CARDS[1].with_upgrade(level)
-		check(Effects.play(foundry, actor, target) and actor.energy == 80, "Exactly half Hull is outside recovery threshold")
+		check(Effects.play(foundry, actor, target) and actor.energy == 86 + 2 * level, "Foundry grants Energy at exactly half Hull")
 		actor = ship()
 		actor.reactor = 3
 		var cascade: Resource = Cards.SYNERGY_CARDS[9].with_upgrade(level)
-		check(Effects.play(cascade, actor, target) and actor.reactor == 4 and actor.shields == 11 + 2 * level
-			and actor.materials == 80, "Reactor Cascade tests production before the increase")
+		check(Effects.play(cascade, actor, target) and actor.reactor == 4 and actor.shields == 6
+			and actor.materials == 90 + 2 * level, "Reactor Cascade tests production before the increase")
 		actor = ship()
 		actor.shields = 5
 		var capacitor: Resource = Cards.SYNERGY_CARDS[8].with_upgrade(level)
@@ -95,7 +95,7 @@ func timing() -> void:
 		var ai := AI.new()
 		check(ai.choose([capacitor], actor, target).discard, "AI cannot bypass Shield payment")
 		target.hull = 1
-		target.shields = 10 + 2 * level
+		target.shields = 14 + 3 * level
 		check(ai.choose([Cards.SYNERGY_CARDS[7], execution], actor, target).slot == 1, "AI recognizes post-Shield lethal")
 		ai.free()
 		actor = ship()
@@ -105,7 +105,7 @@ func timing() -> void:
 		target.crew = 1
 		var infiltration: Resource = Cards.SYNERGY_CARDS[24].with_upgrade(level)
 		check(Effects.play(infiltration, actor, target) and actor.materials == 80 and actor.energy == 82
-			and actor.crew == 59 and target.energy == 0 and target.crew == 0, "Theft is bounded by reserves")
+			and actor.crew == 51 and target.energy == 0 and target.crew == 0, "Theft is bounded by reserves")
 		for kind in range(Modifier.NAMES.size()):
 			var modifier := Modifier.new()
 			modifier.configure(kind, 49101)
@@ -125,24 +125,13 @@ func timing() -> void:
 func alternative_branches() -> void:
 	# Each fixture holds other state fixed and changes only the branch predicate.
 	var fixtures := [
-		[2, {"synthesizer":3}, {}, {"crew":[80,80,80]}, {}],
-		[3, {}, {"shields":25}, {"energy":[83,84,85]}, {"shields":[15,13,11], "hull":[39,39,39]}],
-		[4, {"synthesizer":3}, {}, {"crew":[80,80,80], "quarters":[5,5,5]}, {}],
-		[5, {"reactor":3}, {}, {"energy":[87,88,89], "shields":[6,6,6]}, {}],
-		[10, {}, {"reactor":3}, {"crew":[84,85,86]}, {"energy":[80,80,80]}],
-		[11, {"crew":14}, {"crew":15}, {"crew":[24,26,28], "materials":[84,85,86]}, {}],
-		[13, {}, {"reactor":2}, {"energy":[80,80,80], "shields":[11,12,13]}, {"energy":[72,70,68], "reactor":[2,2,2]}],
-		[14, {"hull":40}, {}, {"hull":[40,40,40], "shields":[14,16,18]}, {}],
-		[15, {"quarters":3}, {}, {"quarters":[4,4,4], "materials":[84,85,86], "energy":[84,85,86]}, {}],
-		[16, {}, {"shields":10}, {"energy":[85,86,87]}, {"shields":[0,0,0], "hull":[39,39,39]}],
-		[17, {}, {"crew":14}, {"hull":[45,47,49], "materials":[86,87,88]}, {"crew":[14,14,14]}],
-		[19, {"hull":40}, {}, {"hull":[50,52,54], "shields":[22,25,28]}, {}],
-		[20, {}, {"shields":20}, {"crew":[80,80,80]}, {"hull":[34,29,26], "shields":[0,0,0]}],
-		[21, {}, {}, {"materials":[80,80,80], "shields":[24,28,32]}, {}],
-		[22, {}, {"shields":30}, {"crew":[80,80,80]}, {"hull":[39,34,29], "shields":[0,0,0]}],
-		[23, {"reactor":3}, {}, {"reactor":[4,4,4], "materials":[88,90,92], "crew":[88,90,92]}, {}],
-		[25, {"synthesizer":3}, {}, {"synthesizer":[4,4,4], "reactor":[4,4,4]}, {}],
-		[26, {"hull":40}, {}, {"hull":[40,40,40], "shields":[16,18,20]}, {"hull":[35,33,31]}],
+		[3, {}, {"shields":25}, {"energy":[86,88,90]}, {"shields":[7,2,0], "hull":[39,39,36]}],
+		[9, {"reactor":3}, {}, {"reactor":[4,4,4], "materials":[90,92,94], "shields":[6,6,6]}, {}],
+		[19, {"hull":40}, {}, {"hull":[54,57,60], "shields":[26,30,34]}, {}],
+		[21, {}, {"shields":5}, {"materials":[94,97,100], "shields":[38,42,46]}, {}],
+		[21, {}, {}, {"materials":[94,97,100], "shields":[32,36,40]}, {}],
+		[22, {}, {"shields":30}, {}, {"hull":[31,25,19], "shields":[0,0,0]}],
+		[26, {"hull":40}, {}, {"hull":[40,40,40], "shields":[20,23,26]}, {"hull":[33,30,27]}],
 	]
 	for fixture in fixtures:
 		for level in range(3):

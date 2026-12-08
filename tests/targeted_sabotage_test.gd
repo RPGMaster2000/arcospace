@@ -266,8 +266,9 @@ func test_presentation() -> void:
 		gallery.set_category("Production")
 		await settle()
 		var producers: Array = Library.CARDS.slice(68, 74)
-		for index in [4, 9, 13, 15, 18, 23, 25]:
+		for index in [4, 9, 13, 18, 25]:
 			producers.append(Library.SYNERGY_CARDS[index])
+		producers.append(preload("res://cards/88_reactor_gambit.tres"))
 		producers.append(preload("res://cards/127_production_dividend.tres"))
 		producers.append(preload("res://cards/133_targeted_infiltration.tres"))
 		check(gallery.visible_cards.size() == producers.size()

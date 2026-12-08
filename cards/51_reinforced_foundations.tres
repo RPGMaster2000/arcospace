@@ -6,10 +6,10 @@
 script = ExtResource("1")
 card_name = "Reinforced Foundations"
 family = "materials"
-cost = 13
+cost = 18
 tier = 2
 allocation_category = "systems"
-description = "+4 Hull, +6 Shields, +1 Synthesizer"
-effects = {"hull": 4, "shields": 6, "synthesizer": 1}
-upgrade_effects = [{"hull": 5, "shields": 8, "synthesizer": 1}, {"hull": 6, "shields": 10, "synthesizer": 1}]
+description = "Repair 8 Hull, gain 10 Shields and +1 Synthesizer."
+effects = {"hull":8,"shields":10,"synthesizer":1}
+upgrade_effects = Array[Dictionary]([{"hull":10,"shields":13,"synthesizer":1},{"hull":12,"shields":16,"synthesizer":1}])
 play_again = false

@@ -1,14 +1,16 @@
 extends RefCounted
 const Cards = preload("res://scripts/cards/card_library.gd")
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
-static func cases() -> Array:
+static func cases(historical: bool = false) -> Array:
 	var result: Array = []
 	var hands: Array = [[11,2,40,41,12,10],[40,2,41,11,43,3],[18,38,39,42,43,67],[68,70,72,3,10,17],[11,20,25,40,56,61],[0,8,20,25,30,61]]
 	var contexts: Array = [{"kind":0},{"kind":1},{"kind":2,"active":false},{"kind":2,"active":true,"ion_factor":0.5},{"kind":2,"active":true,"ion_factor":2.0},{"kind":3,"active":true},{"kind":4,"miss_rate":30},{"kind":5}]
 	for hand_index in range(hands.size()):
 		var cards: Array = []
 		for index in hands[hand_index]:
-			cards.append(Cards.CARDS[index].with_upgrade(index % 3) if hand_index == 4 else Cards.CARDS[index])
+			var base: Resource = Cards.CARDS[index]
+			if historical: base = preload("res://tests/fixtures/skill_card_history.gd").card(base)
+			cards.append(base.with_upgrade(index % 3) if hand_index == 4 else base)
 		for situation in range(5):
 			var actor: Dictionary = Ship.new().snapshot()
 			var enemy: Dictionary = Ship.new().snapshot()

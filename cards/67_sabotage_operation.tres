@@ -6,10 +6,10 @@
 script = ExtResource("1")
 card_name = "Sabotage Operation"
 family = "crew"
-cost = 13
+cost = 19
 tier = 2
 allocation_category = "offense"
-description = "Enemy Reactor −1. If enemy Energy ≥15, drain 7 Energy and gain 4 Materials"
-effects = {"enemy_production": {"reactor": -1}, "conditional": {"target": "enemy", "attribute": "energy", "comparison": "at_least", "threshold": 15, "then": {"drain": {"energy": 7}, "materials": 4}}}
-upgrade_effects = [{"enemy_production": {"reactor": -1}, "conditional": {"target": "enemy", "attribute": "energy", "comparison": "at_least", "threshold": 15, "then": {"drain": {"energy": 9}, "materials": 5}}}, {"enemy_production": {"reactor": -1}, "conditional": {"target": "enemy", "attribute": "energy", "comparison": "at_least", "threshold": 15, "then": {"drain": {"energy": 11}, "materials": 6}}}]
+description = "Enemy Reactor −1, deal 8 damage and drain 8 Energy."
+effects = {"enemy_production":{"reactor":-1},"damage":8,"drain":{"energy":8}}
+upgrade_effects = Array[Dictionary]([{"enemy_production":{"reactor":-1},"damage":10,"drain":{"energy":10}},{"enemy_production":{"reactor":-1},"damage":12,"drain":{"energy":12}}])
 play_again = false

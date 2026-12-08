@@ -75,6 +75,7 @@ const EXPECTED = [
 	"a21d4cd53b7d8b2ebbfeb044e977c668bb671043c23b4b9ce6cd6dc676a4dbfc",
 	"c979c5f1ce0285f7f82584deba9b1e406c8f71f58f5dd166fd379a465e98980a",
 ]
+const SkillHistory = preload("res://tests/fixtures/skill_card_history.gd")
 var trace: Array = []
 
 class HistoricalModifier extends "res://scripts/combat_modifier.gd":
@@ -116,11 +117,24 @@ func run() -> void:
 			var slot: int = player.starting_cards.find(preload("res://cards/53_capacitor_overload.tres"))
 			assert(slot >= 0)
 			player.starting_cards[slot] = preload("res://cards/44_desperate_conversion.tres")
+		for slot in player.starting_cards.size():
+			player.starting_cards[slot] = SkillHistory.card(player.starting_cards[slot])
+		var enemy: Resource = Config.enemy_ships[0].duplicate(false)
+		var enemy_cards: Array[Resource] = []
+		var authored_enemy_cards: Array = Config.enemy_ships[0].starting_cards
+		# An empty authored pool normally draws the entire non-signature base library.
+		# Materialize that same ordered pool for this historical trace so the fallback
+		# cannot accidentally draw a newly rebalanced live definition.
+		if authored_enemy_cards.is_empty():
+			authored_enemy_cards = library.BASE_CARDS.filter(func(card: Resource): return card.signature_ship < 0)
+		for card in authored_enemy_cards:
+			enemy_cards.append(SkillHistory.card(card))
+		enemy.starting_cards = enemy_cards
 		player.set_meta("legacy_draws", true)
 		for kind in range(6):
 			for seed_value in [1, 7]:
 				trace = []
-				var record: Dictionary = play_match(player, Config.enemy_ships[0], kind, seed_value)
+				var record: Dictionary = play_match(player, enemy, kind, seed_value)
 				var digest: String = JSON.stringify({"record": record, "trace": trace}).sha256_text()
 				assert(digest == EXPECTED[index], "Trace mismatch: %s modifier %d seed %d" % [player.ship_name, kind, seed_value])
 				index += 1
