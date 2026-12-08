@@ -6,7 +6,44 @@ func check(value: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 func _initialize() -> void: call_deferred("run")
+# Exercise the actual opening camera path independently of frame scheduling.
+# Off-center arrival positions must not leave the frame during the close dolly,
+# and the final pose must exactly agree with ordinary overview framing.
+func test_pullback_path() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1280,720)
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var camera := preload("res://scripts/presentation/star_system/map_camera.gd").new()
+	viewport.add_child(camera)
+	camera.fov = 22.0
+	camera.current = true
+	var final_target := Vector3.ZERO
+	var final_offset := Vector3(0,78,112)
+	var center := Vector2(viewport.size) * 0.5
+	var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))
+	for ship_at in [Vector3(26,0,-18), Vector3(-26,0,18)]:
+		var close: Transform3D = camera.ship_view(ship_at)
+		var start_offset: Vector3 = close.origin - ship_at
+		var final_pose := Transform3D(Basis.IDENTITY, final_target + final_offset).looking_at(final_target, Vector3.UP)
+		camera.transform = final_pose
+		var final_displacement := camera.unproject_position(ship_at).distance_to(center)
+		check(bounds.has_point(camera.unproject_position(ship_at)), "Fixture ship is in the overview")
+		for step in range(21):
+			var progress := step / 20.0
+			camera._opening_pullback(progress, ship_at, final_target, start_offset, final_offset)
+			var screen_position: Vector2 = camera.unproject_position(ship_at)
+			check(not camera.is_position_behind(ship_at) and bounds.has_point(screen_position), "Off-center ship stays visible throughout opening pullback")
+			if step == 0:
+				check(camera.transform.is_equal_approx(close), "Pullback starts from the exact establishing shot")
+			if step == 10:
+				check(screen_position.distance_to(center) <= final_displacement * 0.65 + 2.0, "Mid-pullback does not rush toward the system center")
+			if step == 20:
+				check(camera.transform.is_equal_approx(final_pose), "Pullback ends at the exact overview pose")
+	viewport.free()
+
 func run() -> void:
+	test_pullback_path()
 	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
 	var store = Save.new()
 	store.path = "user://cinematic_launch.json"

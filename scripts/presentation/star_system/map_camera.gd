@@ -150,11 +150,15 @@ func introduce_from_ship(at: Vector3, settings: Resource, seconds: float) -> voi
 
 
 func _opening_pullback(progress: float, start_target: Vector3, end_target: Vector3, start_offset: Vector3, end_offset: Vector3) -> void:
-	# Logarithmic distance keeps apparent zoom smooth across the huge scale change.
-	# Shift attention away from the ship gradually, rather than immediately dollying past it.
-	var target := start_target.lerp(end_target, smoothstep(0.2, 0.95, progress))
+	# Keep the logarithmic dolly, but blend the aim in perspective-scaled units.
+	# A fixed world-space pan at close range sends the ship off screen long before
+	# the system is visible. Scale the pan by the current camera distance so the
+	# ship's apparent displacement builds gradually as the field of view opens.
+	var end_distance := end_offset.length()
+	var distance := exp(lerpf(log(start_offset.length()), log(end_distance), progress))
+	var pan_weight := smoothstep(0.0, 1.0, progress) * minf(1.0, distance / end_distance)
+	var target := start_target.lerp(end_target, pan_weight)
 	var direction := start_offset.normalized().lerp(end_offset.normalized(), progress).normalized()
-	var distance := exp(lerpf(log(start_offset.length()), log(end_offset.length()), progress))
 	transform = Transform3D(Basis.IDENTITY, target + direction * distance).looking_at(target, Vector3.UP)
 
 
