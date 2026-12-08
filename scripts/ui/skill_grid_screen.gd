@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Expedition overlay. State owns every purchase and saves before feedback plays.
 signal closed
 signal archive_requested(id: String)
+signal card_acquired(id: String)
 var embedded := false
 const Density = preload("res://scripts/ui/command_center_density.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
@@ -371,6 +372,8 @@ func _unlock() -> void:
 
 
 func _purchase(choice: String) -> void:
+	var reward_id: String = Graph.nodes().get(selected_id, {}).get("card", "")
+	var already_owned: bool = not reward_id.is_empty() and state.owns_card(reward_id)
 	var before: int = state.skills.upgrades
 	var pending_before: int = state.skills.pending_disciplines
 	if state.purchase_skill(selected_id, choice):
@@ -383,6 +386,8 @@ func _purchase(choice: String) -> void:
 		_refresh()
 		if state.skills.pending_disciplines > pending_before:
 			_button("Unlock a New Discipline", details, _overview_and_choose, true)
+		if not reward_id.is_empty() and not already_owned and state.owns_card(reward_id):
+			card_acquired.emit(reward_id)
 
 
 func _overview_and_choose() -> void:

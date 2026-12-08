@@ -166,7 +166,7 @@ func acquired_draw_weights(rules: Resource) -> Dictionary:
 
 func available_reward_cards(profile: Resource, minimum_tier: int = 1, include_prototype: bool = true) -> Array[Resource]:
 	var owned: Dictionary = {}
-	for card in player_pool(profile):
+	for card in owned_pool(profile):
 		owned[card.identity_key()] = true
 	var candidates: Array[Resource] = []
 	var pool: Array = Cards.REWARD_CARDS if include_prototype else Cards.BASE_CARDS

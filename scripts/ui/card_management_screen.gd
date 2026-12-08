@@ -160,8 +160,8 @@ func present(
 	consumed = false
 	closing = false
 	confirm_button.disabled = mode != "card_batch"
-	decline_button.visible = mode in ["replace", "trim", "purchase"]
-	decline_button.text = "Keep Current Deck" if mode == "replace" else "Back"
+	decline_button.visible = mode in ["replace", "equip", "trim", "purchase"]
+	decline_button.text = "Keep in Collection" if mode == "equip" else ("Keep Current Deck" if mode == "replace" else "Back")
 	decline_button.disabled = false
 	match mode:
 		"card":
@@ -194,6 +194,11 @@ func present(
 			instruction.text = "Choose a card to remove."
 			context.text = "Remove cards to reach the deck limit."
 			confirm_button.text = "Remove Selected Card"
+		"equip":
+			heading.text = "Card Acquired · Deck Full"
+			instruction.text = "Choose an equipped card to swap, or keep your new card in the collection."
+			context.text = "Both cards stay owned."
+			confirm_button.text = "Equip New Card"
 		"replace":
 			heading.text = "Replace Card — Deck full: %d/%d cards" % [cards.size(), capacity]
 			instruction.text = "Choose an owned card to replace."
@@ -278,8 +283,14 @@ func _refresh_details() -> void:
 	selection = _label("Both cards are included" if mode == "card_batch" else "Select a card", 19)
 	selection.add_theme_color_override("font_color", Holo.DEFAULT.edge)
 	details.add_child(selection)
-	comparison.visible = mode in ["upgrade", "replace"]
-	if mode == "replace":
+	comparison.visible = mode in ["upgrade", "replace", "equip"]
+	if mode == "equip":
+		if selected_card != null: _comparison_card("UNEQUIP", selected_card, Holo.DEFAULT.muted)
+		incoming_portrait = _comparison_card("EQUIP", incoming, Holo.DEFAULT.friendly)
+		selection.text = selected_card.card_name + " → " + incoming.card_name if selected_card != null else incoming.card_name + " · Now owned"
+		_add_effects("EQUIP", incoming)
+		if selected_card != null: _add_effects("UNEQUIP", selected_card)
+	elif mode == "replace":
 		if selected_card != null: _comparison_card("REMOVE", selected_card, Holo.DEFAULT.hostile)
 		incoming_portrait = _comparison_card("RECEIVE", incoming, Holo.DEFAULT.friendly)
 		selection.text = selected_card.card_name + " → " + incoming.card_name if selected_card != null else "Choose an owned card to remove"
@@ -378,7 +389,7 @@ func _confirm() -> void:
 	confirmed.emit(mode, selected_card, revision)
 
 func _decline() -> void:
-	if deck_open or consumed or closing or not shade.visible or mode not in ["replace", "trim", "purchase"] or not decline_button.visible:
+	if deck_open or consumed or closing or not shade.visible or mode not in ["replace", "equip", "trim", "purchase"] or not decline_button.visible:
 		return
 	consumed = true
 	confirm_button.disabled = true
@@ -446,7 +457,7 @@ func _input(event: InputEvent) -> void:
 	if inspection != null and inspection.is_open():
 		return
 	if not deck_open and shade.visible and event.is_action_pressed("ui_cancel"):
-		if mode == "purchase":
+		if mode in ["purchase", "equip"]:
 			_decline()
 		get_viewport().set_input_as_handled()
 
