@@ -149,6 +149,8 @@ func _fit() -> void:
 	sidebar.custom_minimum_size.x = clampf(shade.size.x * 0.30, 190, 480)
 	detail_size = Density.font(metrics, "body") if embedded else 15
 	for item in details.find_children("*", "Control", true, false) + tools.get_children() + [overview_button]:
+		# The battle card is an independent renderer with its own typography.
+		if is_instance_valid(reward_portrait) and (item == reward_portrait or reward_portrait.is_ancestor_of(item)): continue
 		if item is Label or item is Button:
 			var role: String = item.get_meta("reward_font", "")
 			var font_size := detail_size
@@ -270,7 +272,8 @@ func _refresh() -> void:
 	var unlocked: bool = region in state.skills.disciplines
 	var node: Dictionary = Graph.nodes().get(selected_id, {})
 	if not unlocked:
-		_show_discipline(definition)
+		if not node.is_empty() and node.effect != "start": _show_node(node)
+		else: _show_discipline(definition)
 		_status("Unlock available" if opportunities > 0 else "Locked · Reach the next five-node ship milestone.", Holo.DEFAULT.reward if opportunities > 0 else Holo.DEFAULT.muted)
 		if opportunities == 0 and purchased < limit: _milestone(purchased, next)
 		if opportunities > 0:
@@ -335,7 +338,7 @@ func _hero(icon_key: String, value: String, descriptor: String, tint: Color) -> 
 	icon.modulate = tint
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
-	var label := _reward_label(value, "hero", row, tint)
+	var label := _reward_label(value, "value" if value.contains("/") else "hero", row, tint)
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_reward_label(descriptor, "value", column, Holo.DEFAULT.text)
 
@@ -470,7 +473,7 @@ func _show_node(node: Dictionary) -> void:
 			_hero(key, "+%d" % node.amount, Graph.STAT_LABELS[key], Holo.family(key))
 			if owned: _status("Included in current total · %d" % value, Holo.DEFAULT.friendly)
 			else: _comparison(value, value + int(node.amount), key)
-			_body("Permanent battle-start bonus.")
+			_body("Permanent Hull capacity." if key == "hull_capacity" else ("Additional production each turn." if key in state.PRODUCTION else "Permanent battle-start bonus."))
 		"production_choice":
 			reward_kind = "production_choice"
 			_hero("reactor", "+%d" % node.amount, "Starting production", Holo.DEFAULT.edge)
@@ -487,9 +490,10 @@ func _show_node(node: Dictionary) -> void:
 			_body(node.description)
 		_:
 			reward_kind = "passive"
-			_hero(node.icon, str(node.amount), "Passive effect", Holo.family(node.icon))
+			var readout := Reward.passive_readout(node)
+			_hero(node.icon, readout.value, readout.label, Holo.family(node.icon))
 			_body(node.description)
-	if owned: return
+	if owned or node.region not in state.skills.disciplines: return
 	if activity == GridCanvas.NodeState.DORMANT:
 		if not state.can_manage_progression():
 			_body("Finish the current encounter or reward choice to develop the ship.")
@@ -505,6 +509,7 @@ func _show_node(node: Dictionary) -> void:
 			var cost := route.size() - 1
 			_status("Planned route · %d SP · %d available" % [cost, state.skills.unspent], Holo.DEFAULT.edge)
 			_progress_bar(mini(cost, state.skills.unspent), cost, Holo.DEFAULT.edge)
+			_body("Route requires %d more SP." % maxi(0, cost - state.skills.unspent) if state.skills.unspent < cost else "Enough SP for the traced route.")
 			_button("Hide route" if not canvas.route.is_empty() else "Trace route", content, func():
 				if canvas.route.is_empty(): canvas.route.assign(route)
 				else: canvas.route.clear()
@@ -515,8 +520,9 @@ func _show_node(node: Dictionary) -> void:
 	_reward_label("+1 card upgrade on purchase", "caption", details, Holo.DEFAULT.reward)
 	if activity != GridCanvas.NodeState.AVAILABLE: return
 	if node.effect == "production_choice":
-		var choices := VBoxContainer.new()
-		choices.add_theme_constant_override("separation", 3)
+		var choices := HFlowContainer.new()
+		choices.add_theme_constant_override("v_separation", 3)
+		choices.add_theme_constant_override("h_separation", 4)
 		details.add_child(choices)
 		for family in state.PRODUCTION:
 			_button("+1 " + family.capitalize() + " · 1 SP", choices, _purchase.bind(family), true)
