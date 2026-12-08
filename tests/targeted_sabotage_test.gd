@@ -271,9 +271,22 @@ func test_presentation() -> void:
 		producers.append(preload("res://cards/88_reactor_gambit.tres"))
 		producers.append(preload("res://cards/127_production_dividend.tres"))
 		producers.append(preload("res://cards/133_targeted_infiltration.tres"))
-		check(gallery.visible_cards.size() == producers.size()
-			and producers.all(func(card): return card in gallery.visible_cards),
-			"Production gallery shows original sabotage and new production cards")
+		# The quick effect filters include ongoing production protection/boost/jam
+		# and traps that explicitly reduce enemy production when triggered.
+		producers.append_array([
+			preload("res://cards/139_armored_systems.tres"),
+			preload("res://cards/141_mass_production.tres"),
+			preload("res://cards/145_reactor_blackout.tres"),
+			preload("res://cards/153_salvage_crew.tres"),
+			preload("res://cards/157_double_agent.tres"),
+			preload("res://cards/158_counterintelligence.tres"),
+		])
+		var missing := producers.filter(func(card): return card not in gallery.visible_cards)
+		var unexpected: Array = gallery.visible_cards.filter(func(card): return card not in producers)
+		check(missing.is_empty() and unexpected.is_empty() and gallery.visible_cards.size() == producers.size(),
+			"Production gallery exact membership; missing %s, unexpected %s" % [
+				missing.map(func(card): return card.card_name),
+				unexpected.map(func(card): return card.card_name)])
 		check(
 			root.get_visible_rect().encloses(gallery.get_global_rect()),
 			"Gallery fits landscape viewport"

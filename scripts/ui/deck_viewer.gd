@@ -7,6 +7,25 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 signal closed
 const Focus = preload("res://scripts/ui/focus_presentation.gd")
 const CardScene = preload("res://scenes/card.tscn")
+const Motifs = preload("res://scripts/ui/card_motifs.gd")
+const EFFECT_FILTERS := ["All", "Attack", "Defense", "Production", "Utility", "Trap"]
+const EFFECT_COLORS := [Color("#c1cfdf"), Color("#ef8585"), Color("#81b9ef"), Color("#e5c777"), Color("#80d3b1"), Color("#c799ed")]
+const SORT_LABELS := ["Name", "Cost: low to high", "Rarity", "Resource family", "Latest acquired", "Cost: high to low"]
+var toolbar := HFlowContainer.new()
+var effect_controls := HBoxContainer.new()
+var effect_buttons: Array[Button] = []
+var search_button: Button
+var sort_button: Button
+var search_surface := VBoxContainer.new()
+var sort_surface := VBoxContainer.new()
+var sort_choices := HFlowContainer.new()
+var sort_buttons: Array[Button] = []
+var results_label := Label.new()
+var search_results := Label.new()
+var search_done: Button
+var search_clear: Button
+var sort_done: Button
+var scope_and_tools := HBoxContainer.new()
 var workspace: Focus
 var scope_controls := HBoxContainer.new()
 var scope_buttons: Array[Button] = []
@@ -108,7 +127,7 @@ func _ready() -> void:
 	management = VBoxContainer.new()
 	management.add_theme_constant_override("separation", 4)
 	column.add_child(management)
-	var filters := HBoxContainer.new()
+	var filters := scope_and_tools
 	management.add_child(filters)
 	collection_filter = OptionButton.new()
 	for caption in ["All Owned", "Equipped", "Upgradeable", "Unequipped"]:
@@ -149,17 +168,29 @@ func _ready() -> void:
 	split.add_child(browse)
 	browse.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	browse.size_flags_stretch_ratio = 1.4
-	filters.reparent(browse)
 	selection.reparent(dossier)
-	keyword.placeholder_text = "Search"
-	keyword.tooltip_text = "Search card names, effects and tags"
-	keyword.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	keyword.clear_button_enabled = true
-	filters.add_child(keyword)
-	keyword.text_changed.connect(func(_value): _show_collection())
-	filter_button = _management_button("Filters", filters, _toggle_filters)
-	filter_button.toggle_mode = true
-	filter_button.accessibility_name = "Advanced card filters"
+	browse.add_child(toolbar)
+	toolbar.add_theme_constant_override("h_separation", Density.SECTION)
+	toolbar.add_theme_constant_override("v_separation", Density.GAP)
+	filters.reparent(toolbar)
+	filters.add_theme_constant_override("separation", Density.GAP)
+	search_button = _toolbar_button("Search cards", preload("res://assets/ui/archive/search.svg"), filters, _open_search)
+	sort_button = _toolbar_button("Sort cards", preload("res://assets/ui/archive/sort.svg"), filters, _open_sort)
+	filter_button = _toolbar_button("Advanced card filters", preload("res://assets/ui/archive/filter.svg"), filters, _toggle_filters)
+	toolbar.add_child(effect_controls)
+	effect_controls.add_theme_constant_override("separation", Density.GAP)
+	var textures := [preload("res://assets/ui/archive/all.svg"), Motifs.texture_for_kind("attack"),
+		Motifs.texture_for_kind("shield"), Motifs.texture_for_kind("production"),
+		Motifs.texture_for_kind("resource_store"), preload("res://assets/ui/archive/trap.svg")]
+	for i in EFFECT_FILTERS.size():
+		var button := _toolbar_button(EFFECT_FILTERS[i], textures[i], effect_controls, _change_effect.bind(i))
+		button.text = EFFECT_FILTERS[i]
+		button.add_theme_color_override("icon_normal_color", EFFECT_COLORS[i])
+		button.add_theme_color_override("icon_pressed_color", EFFECT_COLORS[i])
+		button.add_theme_color_override("icon_hover_color", EFFECT_COLORS[i])
+		button.add_theme_color_override("font_pressed_color", EFFECT_COLORS[i])
+		effect_buttons.append(button)
+	effect_buttons[0].set_pressed_no_signal(true)
 	browse.add_child(advanced)
 	for options in [[family_filter, ["All families", "Materials", "Energy", "Crew"]],
 			[tier_filter, ["All tiers", "Tier I", "Tier II", "Tier III"]],
@@ -168,10 +199,12 @@ func _ready() -> void:
 		for option in options[1]: select.add_item(option)
 		advanced.add_child(select)
 		select.item_selected.connect(func(_i): _show_collection())
+	category_filter.hide()
 	upgradeable_filter.text = "Upgradeable only"
 	advanced.add_child(upgradeable_filter)
 	upgradeable_filter.toggled.connect(func(_value): _show_collection())
 	gallery.sorting.reparent(advanced)
+	gallery.sorting.hide()
 	advanced.hide()
 	split.add_child(dossier)
 	dossier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -202,7 +235,14 @@ func _ready() -> void:
 		swap_cancelled = true
 		feedback.hide()
 		_refresh_management())
-	summary_button = _management_button("Deck composition", browse, func(): composition.visible = not composition.visible)
+	var summary_row := HBoxContainer.new()
+	browse.add_child(summary_row)
+	summary_button = _management_button("Deck composition", summary_row, func(): composition.visible = not composition.visible)
+	results_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	results_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	results_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	results_label.add_theme_color_override("font_color", Holo.DEFAULT.muted)
+	summary_row.add_child(results_label)
 	summary_button.toggle_mode = true
 	summary_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	summary_button.tooltip_text = "Show deck composition · ◆ Equipped · ◇ Unequipped"
@@ -230,6 +270,8 @@ func _ready() -> void:
 	filter_actions.add_theme_constant_override("separation", Density.SECTION)
 	_management_button("Reset filters", filter_actions, _reset_filters)
 	_management_button("Done", filter_actions, _close_focus)
+	_build_search()
+	_build_sort()
 	workspace.set_custom_surface(null)
 	get_window().size_changed.connect(_fit_archive)
 	shade.hide()
@@ -243,6 +285,7 @@ func show_ship(ship: Resource) -> void:
 
 
 func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: bool = false) -> void:
+	close_workspace()
 	expedition = null
 	_fit_surface()
 	gallery.archive_layout = false
@@ -254,6 +297,11 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 	var column := frame.get_child(0)
 	if gallery.get_parent() != column: gallery.reparent(column)
 	if gallery.sorting.get_parent() != gallery.filters: gallery.sorting.reparent(gallery.filters)
+	gallery.sorting.show()
+	while gallery.sorting.item_count > 4: gallery.sorting.remove_item(gallery.sorting.item_count - 1)
+	if gallery.sort_mode > 3:
+		gallery.sort_mode = 0
+		gallery.sorting.select(0)
 	if composition.get_parent() != column: composition.reparent(column)
 	column.move_child(composition, 1)
 	composition.show()
@@ -275,6 +323,7 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 
 
 func show_expedition(state: Resource, over_offer := false) -> void:
+	close_workspace()
 	if not embedded: previous_focus = get_viewport().gui_get_focus_owner()
 	expedition = state
 	gallery.archive_layout = embedded
@@ -285,6 +334,10 @@ func show_expedition(state: Resource, over_offer := false) -> void:
 	if gallery.get_parent() != browse: gallery.reparent(browse)
 	browse.move_child(gallery, 2)
 	if gallery.sorting.get_parent() != advanced: gallery.sorting.reparent(advanced)
+	gallery.sorting.hide()
+	while gallery.sorting.item_count < SORT_LABELS.size():
+		gallery.sorting.add_item(SORT_LABELS[gallery.sorting.item_count])
+	workspace.layer = 126 if embedded else layer + 16
 	gallery.filters.hide()
 	if composition.get_parent() != browse: composition.reparent(browse)
 	composition.visible = summary_button.button_pressed
@@ -318,22 +371,17 @@ func _fit_surface() -> void:
 	upgradeable_filter.visible = embedded
 	done_button.visible = embedded
 	detail_scroll.focus_mode = Control.FOCUS_ALL if embedded else Control.FOCUS_NONE
+	if advanced.get_parent() != filter_surface:
+		advanced.reparent(filter_surface)
+		filter_surface.move_child(advanced, 1)
+	advanced.show()
 	if embedded:
-		if gallery.sorting.item_count == 4: gallery.sorting.add_item("Latest Acquired")
-		if advanced.get_parent() != filter_surface:
-			advanced.reparent(filter_surface)
-			filter_surface.move_child(advanced, 1)
-		advanced.show()
 		if not workspace.active: workspace.set_custom_surface(dossier)
 	else:
-		close_workspace()
-		workspace.set_custom_surface(null)
-		if dossier.get_parent() != split: dossier.reparent(split)
-		dossier.show()
-		if advanced.get_parent() != browse:
-			advanced.reparent(browse)
-			browse.move_child(advanced, 1)
-		advanced.visible = filter_button.button_pressed
+		if not workspace.active:
+			workspace.set_custom_surface(null)
+			if dossier.get_parent() != split: dossier.reparent(split)
+			dossier.show()
 
 
 func _fit_archive() -> void:
@@ -343,19 +391,23 @@ func _fit_archive() -> void:
 	browse.size_flags_stretch_ratio = (1.75 if metrics.mode == Metrics.Mode.WIDE else 1.55) if embedded else 1.4
 	split.add_theme_constant_override("separation", Density.SECTION if embedded else 20)
 	collection_filter.fit_to_longest_item = not embedded
-	if not embedded: return
 	browse.add_theme_constant_override("separation", Density.GAP)
 	dossier.add_theme_constant_override("separation", Density.GAP)
-	for item in [keyword, collection_filter, filter_button, inspect_button, equip_button,
-			swap_list, upgrade_button, summary_button, cancel_swap, done_button, family_filter, tier_filter, category_filter, gallery.sorting] + scope_buttons:
+	for item in [keyword, collection_filter, search_button, sort_button, filter_button, inspect_button, equip_button,
+			swap_list, upgrade_button, summary_button, cancel_swap, done_button, family_filter, tier_filter, category_filter, gallery.sorting] + scope_buttons + effect_buttons:
 		item.add_theme_font_size_override("font_size", Density.font(metrics, "navigation"))
 		item.custom_minimum_size.y = Density.action(metrics)
-	for item in [family_filter, tier_filter, category_filter, upgradeable_filter, gallery.sorting] + filter_actions.get_children():
+	for button in [search_button, sort_button, filter_button] + effect_buttons:
+		button.add_theme_constant_override("icon_max_width", roundi(Density.action(metrics) * 0.48))
+		button.custom_minimum_size.x = Density.action(metrics)
+	for item in [family_filter, tier_filter, category_filter, upgradeable_filter, gallery.sorting, search_done, search_clear, sort_done] + filter_actions.get_children() + sort_buttons:
 		item.add_theme_font_size_override("font_size", Density.font(metrics, "navigation"))
 		item.custom_minimum_size.y = metrics.action_height(62)
 	selection.add_theme_font_size_override("font_size", Density.font(metrics, "heading"))
 	feedback.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
 	keyword.custom_minimum_size.x = 64
+	results_label.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
+	search_results.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
 	effect_text.add_theme_font_size_override("normal_font_size", Density.font(metrics, "body"))
 	effect_text.add_theme_font_size_override("bold_font_size", Density.font(metrics, "body"))
 	composition.readout.add_theme_font_size_override("normal_font_size", Density.font(metrics, "label"))
@@ -466,19 +518,108 @@ func _reset_filters() -> void:
 	_show_collection()
 
 
-func _toggle_filters() -> void:
-	if not embedded:
-		advanced.visible = filter_button.button_pressed
-		return
+func _toolbar_button(caption: String, artwork: Texture2D, parent: Control, handler: Callable) -> Button:
+	var button := _management_button("", parent, handler)
+	button.icon = artwork
+	button.toggle_mode = true
+	button.tooltip_text = caption
+	button.accessibility_name = caption
+	button.custom_minimum_size = Vector2(42, 42)
+	button.add_theme_constant_override("icon_max_width", 26)
+	return button
+
+
+func _change_effect(index: int) -> void:
+	category_filter.select(0 if category_filter.selected == index else index)
+	_show_collection()
+
+
+func _build_search() -> void:
+	add_child(search_surface)
+	search_surface.add_theme_constant_override("separation", Density.SECTION)
+	var heading := Label.new()
+	heading.text = "Search cards"
+	heading.add_theme_font_override("font", Style.DISPLAY_FONT)
+	heading.add_theme_font_size_override("font_size", 25)
+	search_surface.add_child(heading)
+	var row := HBoxContainer.new()
+	search_surface.add_child(row)
+	keyword.placeholder_text = "Name, effect or tag"
+	keyword.tooltip_text = "Search card names, effects and tags"
+	keyword.accessibility_name = keyword.tooltip_text
+	keyword.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keyword.clear_button_enabled = true
+	row.add_child(keyword)
+	keyword.text_changed.connect(func(_value): _show_collection())
+	keyword.text_submitted.connect(func(_value): _close_focus())
+	search_clear = _management_button("Clear", row, func():
+		keyword.clear()
+		_show_collection()
+		keyword.grab_focus())
+	search_done = _management_button("Done", row, _close_focus)
+	search_surface.add_child(search_results)
+	search_results.add_theme_color_override("font_color", Holo.DEFAULT.muted)
+	search_surface.hide()
+
+
+func _build_sort() -> void:
+	add_child(sort_surface)
+	sort_surface.add_theme_constant_override("separation", Density.SECTION)
+	var heading := Label.new()
+	heading.text = "Sort cards"
+	heading.add_theme_font_override("font", Style.DISPLAY_FONT)
+	heading.add_theme_font_size_override("font_size", 25)
+	sort_surface.add_child(heading)
+	sort_surface.add_child(sort_choices)
+	sort_choices.add_theme_constant_override("h_separation", Density.GAP)
+	sort_choices.add_theme_constant_override("v_separation", Density.GAP)
+	for i in SORT_LABELS.size():
+		var button := _management_button(SORT_LABELS[i], sort_choices, _choose_sort.bind(i))
+		button.toggle_mode = true
+		button.add_theme_color_override("font_pressed_color", Holo.DEFAULT.edge)
+		sort_buttons.append(button)
+	sort_done = _management_button("Done", sort_surface, _close_focus)
+	sort_surface.hide()
+
+
+func _show_tool(mode: String, surface: Control, height: float, initial: Control) -> void:
+	if expedition == null: return
 	if workspace.active:
 		_close_focus()
 		return
-	focus_mode_name = "filters"
+	focus_mode_name = mode
 	gallery.set_interaction_enabled(false)
-	workspace.set_custom_surface(filter_surface)
-	workspace.register_target(&"archive.filters", filter_button)
-	workspace.present({"targets": [&"archive.filters"], "policy": Focus.Policy.TACTICAL, "descriptor_height": 320.0})
-	family_filter.grab_focus()
+	workspace.set_custom_surface(surface)
+	var options := {"policy": Focus.Policy.TACTICAL, "descriptor_height": height,
+		"centered": true, "top_aligned": mode == "search"}
+	if mode == "search":
+		workspace.register_target(&"archive.search.field", keyword)
+		options.native_directional = [&"archive.search.field"]
+	workspace.present(options)
+	initial.grab_focus()
+
+
+func _open_search() -> void:
+	search_button.set_pressed_no_signal(true)
+	_show_tool("search", search_surface, 190.0, keyword)
+
+
+func _open_sort() -> void:
+	for i in sort_buttons.size(): sort_buttons[i].set_pressed_no_signal(i == gallery.sort_mode)
+	sort_button.set_pressed_no_signal(true)
+	_show_tool("sort", sort_surface, 390.0, sort_buttons[gallery.sort_mode])
+
+
+func _choose_sort(index: int) -> void:
+	gallery.sort_mode = index
+	gallery.sorting.select(index)
+	_show_collection()
+	_close_focus()
+
+
+func _toggle_filters() -> void:
+	filter_button.set_pressed_no_signal(true)
+	_show_tool("filters", filter_surface, 320.0, family_filter)
 
 
 func _open_card(origin := Rect2()) -> void:
@@ -527,8 +668,14 @@ func _close_focus() -> void:
 func _workspace_dismissed() -> void:
 	gallery.set_interaction_enabled(true)
 	var was_card := focus_mode_name == "card"
+	var old_mode := focus_mode_name
 	focus_mode_name = ""
-	filter_button.set_pressed_no_signal(false)
+	_sync_toolbar()
+	if shade.is_visible_in_tree() and not get_tree().paused:
+		match old_mode:
+			"search": search_button.grab_focus()
+			"sort": sort_button.grab_focus()
+			"filters": filter_button.grab_focus()
 	if was_card and shade.is_visible_in_tree() and not get_tree().paused:
 		var target: Control = scope_buttons[_scope_index()]
 		var selected: String = gallery.selected_identity
@@ -577,15 +724,16 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 		if unequipped_only:
 			values = values.filter(func(card): return not expedition.card_equipped(card.identity_key()))
 		for index in scope_buttons.size(): scope_buttons[index].set_pressed_no_signal(index == _scope_index())
-		gallery.acquisition_order.clear()
-		var acquired: Array[Resource] = expedition.acquired_cards
-		for index in acquired.size(): gallery.acquisition_order[acquired[index].identity_key()] = index
 	else:
 		match collection_filter.selected:
 			1: values = expedition.player_pool()
 			2: values = expedition.owned_cards().filter(func(card): return card.upgrade_level < mini(card.max_upgrades, card.upgrade_effects.size()))
 			3: values = expedition.owned_cards().filter(func(card): return not expedition.card_equipped(card.identity_key()))
 			_: values = expedition.owned_cards()
+	gallery.acquisition_order.clear()
+	var acquired: Array[Resource] = expedition.acquired_cards
+	for index in acquired.size(): gallery.acquisition_order[acquired[index].identity_key()] = index
+	var scope_count := values.size()
 	values = values.filter(_matches)
 	composition.show_roles = true
 	composition.display(expedition.player_pool(), expedition.deck_limit())
@@ -594,9 +742,9 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 		var id: String = card.identity_key()
 		gallery.ownership[id] = "Equipped" if expedition.card_equipped(id) else "Unequipped"
 	gallery.set_cards(values, anchor, retain)
-	var active_filters := int(family_filter.selected > 0) + int(tier_filter.selected > 0) + int(category_filter.selected > 0)
-	if embedded and upgradeable_filter.button_pressed: active_filters += 1
-	filter_button.text = "Filters · %d" % active_filters if active_filters > 0 else "Filters"
+	results_label.text = "%d / %d cards" % [values.size(), scope_count]
+	search_results.text = "%d matching cards" % values.size()
+	_sync_toolbar()
 	current_card = null
 	for card in values:
 		if card.identity_key() == retain:
@@ -609,6 +757,22 @@ func _show_collection(retain: String = "", anchor: Dictionary = {}) -> void:
 				break
 	gallery.select_identity(retain)
 	_refresh_management()
+
+
+func _sync_toolbar() -> void:
+	for i in effect_buttons.size(): effect_buttons[i].set_pressed_no_signal(i == category_filter.selected)
+	var active := int(family_filter.selected > 0) + int(tier_filter.selected > 0)
+	if embedded and upgradeable_filter.button_pressed: active += 1
+	filter_button.set_pressed_no_signal(active > 0 or focus_mode_name == "filters")
+	filter_button.text = str(active) if active > 0 else ""
+	filter_button.tooltip_text = "Advanced card filters · %d active" % active
+	filter_button.accessibility_name = filter_button.tooltip_text
+	search_button.set_pressed_no_signal(not keyword.text.strip_edges().is_empty() or focus_mode_name == "search")
+	search_button.tooltip_text = "Search cards" if keyword.text.is_empty() else "Search: " + keyword.text
+	search_button.accessibility_name = search_button.tooltip_text
+	sort_button.set_pressed_no_signal(focus_mode_name == "sort")
+	sort_button.tooltip_text = "Sort cards · " + SORT_LABELS[gallery.sort_mode]
+	sort_button.accessibility_name = sort_button.tooltip_text
 
 
 func _select(card: Resource) -> void:
@@ -752,6 +916,7 @@ func _request_dismiss() -> void:
 
 func dismiss() -> void:
 	if not shade.visible: return
+	close_workspace()
 	if embedded:
 		closed.emit()
 		return
@@ -776,7 +941,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif not embedded and (event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev")):
 		var controls: Array[Control] = [return_button]
-		for control in [collection_filter, inspect_button, swap_list, equip_button, upgrade_button] + gallery.filters.get_children() + gallery.grid.get_children():
+		for control in [collection_filter, search_button, sort_button, filter_button, inspect_button, swap_list, equip_button, upgrade_button] + effect_buttons + gallery.filters.get_children() + gallery.grid.get_children():
 			if control is Button and control.is_visible_in_tree() and not control.disabled: controls.append(control)
 		var step := 1 if event.is_action_pressed("ui_focus_next") else -1
 		controls[posmod(controls.find(get_viewport().gui_get_focus_owner()) + step, controls.size())].grab_focus()
