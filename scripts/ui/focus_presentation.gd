@@ -37,6 +37,8 @@ var _exit_duration := Holo.FOCUS_EXIT
 var _descriptor_height := 340.0
 var _custom_surface: Control
 var _visual_origin := Rect2()
+var _centered := false
+var _top_aligned := false
 
 
 func _ready() -> void:
@@ -125,6 +127,8 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 	cancel_action = options.get("cancel", Callable())
 	_exit_duration = maxf(0.0, options.get("exit_duration", Holo.FOCUS_EXIT))
 	_descriptor_height = maxf(140.0, options.get("descriptor_height", 340.0))
+	_centered = options.get("centered", false)
+	_top_aligned = options.get("top_aligned", false)
 	active = true
 	_root.show()
 	set_process(true)
@@ -237,6 +241,9 @@ func _layout(seconds := 0.0) -> void:
 		var y := anchor.position.y
 		if x < panel_area.position.x and anchor.has_area():
 			y = anchor.end.y + gap if anchor.end.y + gap + height <= panel_area.end.y else anchor.position.y - height - gap
+		if _centered:
+			x = panel_area.get_center().x - width * 0.5
+			y = panel_area.position.y if _top_aligned else panel_area.get_center().y - height * 0.5
 		panel_area = Rect2(Vector2(
 			clampf(x, panel_area.position.x, panel_area.end.x - width),
 			clampf(y, panel_area.position.y, panel_area.end.y - height)), Vector2(width, height))

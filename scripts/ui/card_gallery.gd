@@ -99,7 +99,6 @@ func _ready() -> void:
 
 
 static func matches(card: Resource, value: String) -> bool:
-	if value == "Trap": return card.effects.has("trap")
 	return matches_effects(card.effects, value) or (value == "Utility" and card.play_again)
 
 
@@ -113,16 +112,26 @@ static func matches_effects(effects: Dictionary, value: String) -> bool:
 		)
 	):
 		return true
+	var persistent: String = effects.get("persistent", {}).get("kind", "")
+	var trap: Dictionary = effects.get("trap", {})
+	var trap_kind: String = trap.get("kind", "")
 	match value:
+		"Trap":
+			return not trap.is_empty()
 		"Attack":
 			return (
 				effects.has("damage")
 				or effects.has("break_shields")
 				or effects.has("shield_collapse")
 				or effects.has("shield_collapse_below")
+				or effects.has("retaliation")
+				or persistent in ["attack_bonus", "penetration", "scheduled_damage"]
+				or int(trap.get("strike", 0)) > 0 or trap_kind in ["salvo", "pursuit", "reflect"]
 			)
 		"Defense":
-			return effects.has("hull") or effects.has("shields") or effects.has("swap_shields")
+			return (int(effects.get("hull", 0)) > 0 or int(effects.get("shields", 0)) > 0 or effects.has("swap_shields")
+				or persistent in ["shield_bonus", "hull_guard", "production_guard", "scheduled_shields"]
+				or trap_kind in ["screen", "plating", "counter", "agent"] or (trap_kind == "emergency" and trap.has("strike")))
 		"Production":
 			return (
 				effects.has("production_other")
@@ -130,6 +139,9 @@ static func matches_effects(effects: Dictionary, value: String) -> bool:
 				or effects.has("reactor")
 				or effects.has("quarters")
 				or effects.has("enemy_production")
+				or effects.has("sabotage") or effects.has("random_sabotage")
+				or persistent in ["production_boost", "production_jam", "production_guard"]
+				or (trap.has("strike") and trap_kind in ["salvage", "agent", "counter"])
 			)
 		"Utility":
 			return (
@@ -144,6 +156,10 @@ static func matches_effects(effects: Dictionary, value: String) -> bool:
 				or effects.has("energy")
 				or effects.has("crew")
 				or effects.has("swap_resource")
+				or effects.has("hand_tactic") or effects.has("materials_from_shields") or effects.has("energy_on_shield_break")
+				or persistent in ["tax", "discount", "repair_block", "shield_suppression", "scheduled_gain"]
+				or trap_kind in ["reserve", "salvage", "reclaim", "absorb", "agent", "counter"]
+				or (trap_kind == "emergency" and not trap.has("strike"))
 				or effects.has("enemy_production")
 			)
 	return true
@@ -211,8 +227,8 @@ func rebuild() -> void:
 				var b_index: int = acquisition_order.get(b.identity_key(), -1)
 				if a_index != b_index: return a_index > b_index
 				return a.card_name < b.card_name
-			var first = [a.card_name, a.cost, a.tier, a.family][sort_mode]
-			var second = [b.card_name, b.cost, b.tier, b.family][sort_mode]
+			var first = [a.card_name, a.cost, a.tier, a.family, 0, -a.cost][sort_mode]
+			var second = [b.card_name, b.cost, b.tier, b.family, 0, -b.cost][sort_mode]
 			return a.card_name < b.card_name if first == second else first < second
 	)
 	for card in visible_cards:

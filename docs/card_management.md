@@ -228,3 +228,7 @@ and UI overhaul (910 checks) passed. Rendered Mobile/Vulkan card-management chec
 also passed (107), including all three target landscape sizes. The full shared
 suite above describes the preceding Phase 1 release and was not repeated for this
 small presentation adjustment. Physical Android display was not tested.
+
+## Compact Tactical Archive toolbar
+
+Expedition archives expose All, Attack, Defense, Production, Utility and Trap directly as labeled icon buttons. Categories can overlap; tap the selected category again to return to All. Search, Sort and Advanced Filters are independent floating controls. Search focuses a field in a top-centered, dimmed overlay; results update as text changes, and dismissal keeps the query. Clear resets only the query. Sorting offers Name, ascending/descending Cost, Rarity, Resource family and Latest acquired; advanced filters retain family, tier and upgradeability. Ownership scope and the existing equipment/upgrade workflow are unchanged. The toolbar wraps by group at narrower widths.
