@@ -96,13 +96,37 @@ func run() -> void:
 		var mesh_a: MeshInstance3D = first.get_node("Body/Hull")
 		var mesh_b: MeshInstance3D = second.get_node("Body/Hull")
 		check(mesh_a.mesh != mesh_b.mesh, "Geometry isolated between instances")
-		if profile.ship_name == "Endeavour":
-			check(mesh_a.mesh is ArrayMesh and mesh_a.mesh.get_surface_count() > 0, "Endeavour uses imported cruiser geometry")
-			check(first.hull_material.albedo_texture != null, "Endeavour uses original blue hull texture")
-			check(first.engine_materials.size() == 2, "Endeavour retains two animated engine groups")
-			for part_name in ["PortAssembly", "StarboardAssembly", "EngineStarboard"]:
+		if profile in Ships.PLAYERS:
+			var player_name: String = profile.ship_name
+			var expected_engines: int = 5 if player_name == "Ganymede" else 2
+			check(mesh_a.mesh is ArrayMesh and mesh_a.mesh.get_surface_count() > 0, player_name + " uses imported hull geometry")
+			check(first.hull_material.albedo_texture != null, player_name + " uses original texture")
+			if first.hull_material.albedo_texture != null:
+				var expected_texture: String = "res://third_party/quaternius_endeavour/Insurgent_Blue.png" if player_name == "Endeavour" else "res://third_party/quaternius_player_fleet/%s/hull.png" % player_name.to_lower()
+				check(first.hull_material.albedo_texture.resource_path == expected_texture, player_name + " distinct texture assignment")
+			check(first.engine_materials.size() == expected_engines and second.engine_materials.size() == expected_engines, player_name + " animated engine groups")
+			for i in range(mini(first.engine_materials.size(), second.engine_materials.size())):
+				check(first.engine_materials[i] != second.engine_materials[i] and first.engine_materials[i].emission_enabled, player_name + " isolated emissive engine")
+			var expected_parts: Array[String] = ["PortAssembly", "StarboardAssembly"]
+			if player_name == "Endeavour":
+				expected_parts.append("EngineStarboard")
+			else:
+				expected_parts.append("Engine2")
+			if player_name == "Callisto":
+				expected_parts.append("RingAssembly")
+			if player_name == "Ganymede":
+				expected_parts.append_array(["Engine3", "Engine4", "Engine5"])
+			for part_name in expected_parts:
 				var part := first.get_node_or_null("Body/Details/" + part_name) as MeshInstance3D
-				check(part != null and part.mesh is ArrayMesh and part.mesh.get_surface_count() > 0, "Endeavour imported part " + part_name)
+				check(part != null and part.mesh is ArrayMesh and part.mesh.get_surface_count() > 0, player_name + " imported part " + part_name)
+			if player_name != "Endeavour":
+				# Every actual hull vertex must fit within the authored shield ellipsoid.
+				var max_radius := 0.0
+				for part in first.get_node("Body").find_children("*", "MeshInstance3D", true, false):
+					for vertex in part.mesh.get_faces():
+						var local_point: Vector3 = first.shield.to_local(part.to_global(vertex))
+						max_radius = maxf(max_radius, local_point.length())
+				check(max_radius > 0.0 and max_radius <= 1.001, player_name + " fitted shield contains imported geometry")
 		var original_size: Vector3 = mesh_b.mesh.get_aabb().size
 		# Primitive hull resources remain independently editable, including the interceptor wedge.
 		if mesh_a.mesh is BoxMesh or mesh_a.mesh is PrismMesh:
