@@ -2,6 +2,7 @@ extends Control
 const HoloFrame = preload("res://scripts/ui/holographic/frame.gd")
 
 const WarzoneVictoryBanner = preload("res://scripts/ui/warzone_victory_banner.gd")
+const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const StrategicOverview = preload("res://scripts/presentation/star_system/strategic_time_overview.gd")
 const MenuPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
@@ -1331,7 +1332,7 @@ func _end_hold_wait(round_forward: bool = true, sample_now: bool = true) -> void
 	# Include the last partial frame before rounding, even for a fast tap.
 	if sample_now and round_forward and not get_tree().paused and not _application_suspended:
 		var now := Time.get_ticks_usec()
-		_advance_hold_wait(maxf(0.0, (now - _wait_hold_clock_usec) / 1000000.0))
+		_advance_hold_wait(maxf(0.0, (now - _wait_hold_clock_usec) / 1000000.0) * StrategicActivity.PLAYBACK_SPEED)
 	if round_forward and state != null and not state.warzone.complete:
 		var rounded: float = maxf(0.5, float(ceili(_wait_hold_elapsed * 2.0 - 0.0000001)) * 0.5)
 		_advance_hold_wait(maxf(0.0, rounded - _wait_hold_elapsed))
@@ -2103,19 +2104,19 @@ func _process(_delta: float) -> void:
 		var held_seconds: float = maxf(0.0, (wait_usec - _wait_hold_clock_usec) / 1000000.0)
 		_wait_hold_clock_usec = wait_usec
 		if not get_tree().paused and not _application_suspended:
-			_advance_hold_wait(held_seconds)
+			_advance_hold_wait(held_seconds * StrategicActivity.PLAYBACK_SPEED)
 			if state.warzone.complete or not state.can_navigate() or phase != Phase.OVERVIEW:
 				_end_hold_wait(false, false)
 	if _capture_hold >= 0:
 		var usec := Time.get_ticks_usec()
 		var active_seconds := (usec - _capture_clock_usec) / 1000000.0
 		_capture_clock_usec = usec
-		if not get_tree().paused and not _application_suspended: _advance_capture_hold(active_seconds)
+		if not get_tree().paused and not _application_suspended: _advance_capture_hold(active_seconds * StrategicActivity.PLAYBACK_SPEED)
 	if not is_instance_valid(screen) or get_tree().paused:
 		state.navigation.rebase_movement()
 		return
 	if phase in [Phase.OVERVIEW, Phase.TRAVELING] and _map_input_allowed():
-		state.advance_chasedown_cooldown(elapsed)
+		state.advance_chasedown_cooldown(elapsed * StrategicActivity.PLAYBACK_SPEED)
 	_sample_navigation_position()
 	if _intercept_warzone_player(): return
 	# The navigation sample already advanced the clock. Test the latest position
