@@ -45,6 +45,6 @@ energy = 8
 crew = 12
 reactor = 3
 quarters = 1
-hull_color = Color(0.65, 0.74, 0.8, 1)
+hull_color = Color(0.85, 0.94, 0.98, 1)
 model_scene = ExtResource("VisualModel")
 starting_cards = Array[Resource]([ExtResource("Card1"), ExtResource("Card2"), ExtResource("Card3"), ExtResource("Card4"), ExtResource("Card5"), ExtResource("Card8"), ExtResource("Card9"), ExtResource("Card10"), ExtResource("Card11"), ExtResource("Card12"), ExtResource("Card13"), ExtResource("Card14"), ExtResource("Card15"), ExtResource("Card18"), ExtResource("Card21"), ExtResource("Card22"), ExtResource("Card23"), ExtResource("Card25"), ExtResource("Card26"), ExtResource("Card29"), ExtResource("Card36"), ExtResource("Card37"), ExtResource("Card39"), ExtResource("Card40"), ExtResource("Card41"), ExtResource("SabotageMaterials"), ExtResource("SabotageEnergy"), ExtResource("SabotageCrew"), ExtResource("ShipSignature")])
