@@ -9,6 +9,11 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 const Transitions = preload("res://scripts/presentation/opening/cinematic_transition.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 
+# Showcase-only scale; restore the authored model under the covered orbital cut.
+const HANGAR_SHIP_SCALE := 1.8
+const HANGAR_HULL_FLOOR := 0.78
+const EXIT_CLEAR_TRACK := 18.5
+
 enum Phase { INTRO_BACKGROUND, INTRO_LOGO, PRESS_TO_PLAY, CAMERA_TRANSITION, SHIP_SELECTION, LAUNCHING, LOADING }
 @export_group("Title")
 @export var title_text := "ARCOSPACE"
@@ -53,7 +58,7 @@ var _exhaust: Array[MeshInstance3D] = []
 func _ready() -> void:
 	camera.transform = title_anchor.transform
 	orbit.configure_background($WorldEnvironment.environment)
-	selection_anchor.look_at(Vector3(190, 0.30, 0))
+	selection_anchor.look_at(Vector3(190, -0.10, 0))
 	$Title/Logo/Text.text = title_text
 	$Title/Logo/Image.texture = logo_texture
 	$Title/Logo/Image.visible = logo_texture != null
@@ -159,6 +164,11 @@ func populate(profiles: Array) -> void:
 		mount.rotation_degrees.y = -90.0
 		var model: Node3D = profile.model_scene.instantiate()
 		mount.add_child(model)
+		model.set_meta("hangar_original_scale", model.scale)
+		model.scale *= HANGAR_SHIP_SCALE
+		# Keep even the lowest imported hull clear of the tallest docking cradle.
+		var bounds: AABB = model.transform * model.measure_hull()
+		mount.position.y = maxf(0.86, HANGAR_HULL_FLOOR - bounds.position.y)
 		model.set_hull_color(profile.hull_color)
 		model.set_hull_strength(profile.hull_capacity)
 		model.get_node("Shield").hide()
@@ -198,6 +208,7 @@ func _set_thrust(power: float) -> void:
 		jet.visible = show_exhaust
 		if show_exhaust:
 			jet.scale.y = lerpf(0.32, 1.85, power)
+			jet.position.x = float(jet.get_meta("nozzle_rear_x")) - 0.44 * jet.scale.y
 			jet.material_override.set_shader_parameter("power", power)
 	if _engine != null:
 		_engine.volume_db = lerpf(-44.0, -6.0, power)
@@ -223,7 +234,7 @@ func depart() -> void:
 	phase_tween.parallel().tween_method(_set_thrust, 0.12, 0.48, duration * 0.143)
 	phase_tween.tween_callback(_engage_engines)
 	phase_tween.tween_method(hangar.launch_open, 0.0, 1.0, duration * 0.205).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	phase_tween.parallel().tween_property(selected_model, "global_position", start + Vector3(0, 1.22, 1.3), duration * 0.205).set_trans(Tween.TRANS_SINE)
+	phase_tween.parallel().tween_method(_lift_departure.bind(start), 0.0, 1.0, duration * 0.205).set_trans(Tween.TRANS_SINE)
 	phase_tween.parallel().tween_method(_set_thrust, 0.48, 0.72, duration * 0.205)
 	phase_tween.tween_callback(func(): Sound.play(&"ship_departure", self))
 	phase_tween.tween_method(_follow_departure.bind(start), 0.0, 1.0, duration * 0.294)
@@ -252,9 +263,14 @@ func _prepare_exhaust() -> void:
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://shaders/opening_exhaust.gdshader")
 		jet.material_override = material
-		selected_model.add_child(jet)
-		var rear: Vector3 = nozzle.to_global(Vector3(-nozzle.get_aabb().size.x * 0.5, 0, 0))
-		jet.position = selected_model.to_local(rear) - Vector3(0.40, 0, 0)
+		# Imported engine vertices are in ship-local coordinates, not centered at the node.
+		# Parent directly to each nozzle so enlargement and orbital restoration agree.
+		nozzle.add_child(jet)
+		var bounds: AABB = nozzle.get_aabb()
+		var rear := bounds.get_center()
+		rear.x = bounds.position.x
+		jet.set_meta("nozzle_rear_x", rear.x)
+		jet.position = rear - Vector3(0.44, 0, 0)
 		jet.rotate_z(-PI * 0.5)
 		jet.hide()
 		_exhaust.append(jet)
@@ -277,9 +293,15 @@ func _engage_engines() -> void:
 		_engine.play()
 
 
+func _lift_departure(amount: float, start: Vector3) -> void:
+	selected_model.global_position = start + Vector3(0, 1.22, 1.3) * amount
+
+
 func _follow_departure(amount: float, start: Vector3) -> void:
 	var track := 1.3 + amount * 8.0 + amount * amount * 25.0
-	var at := start + Vector3(0, 1.22 + amount * amount * 2.15, track)
+	# Stay below the lintel until the enlarged stern has cleared the opening.
+	var climb := smoothstep(EXIT_CLEAR_TRACK, 34.3, track) * 2.15
+	var at := start + Vector3(0, 1.22 + climb, track)
 	selected_model.global_position = at
 	var camera_at := start + Vector3(lerpf(2.42, 1.92, amount), 2.30 + amount * 3.6, -6.8 + (track - 1.3) * 0.79)
 	camera.transform = Transitions.shot(camera, camera_at, at + Vector3(0, 0.65, 4.5))
@@ -290,6 +312,9 @@ func _enter_orbit() -> void:
 	atmospheric_shot = true
 	hangar.hide()
 	hangar.dust.hide()
+	# The curtain is opaque here: do not carry the display scale into the orbital shot.
+	var model: Node3D = selected_model.get_child(0)
+	model.scale = model.get_meta("hangar_original_scale")
 	selected_model.reparent(self)
 	$Fleet.hide()
 	orbit.ascent()
