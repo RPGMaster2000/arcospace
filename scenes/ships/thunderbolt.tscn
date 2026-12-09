@@ -1,78 +1,34 @@
 [gd_scene format=3 uid="uid://dsxrnpfb14npt"]
 
-[ext_resource type="Script" uid="uid://4y6jwga0gchv" path="res://scripts/ships/enemy_ship_model.gd" id="Controller"]
-[ext_resource type="Shader" uid="uid://c62ckt8wd4uit" path="res://shaders/shield_3d.gdshader" id="ShieldShader"]
-
-[sub_resource type="StandardMaterial3D" id="Dark"]
-resource_local_to_scene = true
-albedo_color = Color(0.1, 0.14, 0.18, 1)
-metallic = 0.45
-roughness = 0.55
-
-[sub_resource type="BoxMesh" id="Mesh1"]
-resource_local_to_scene = true
-size = Vector3(1.35, 0.12, 0.65)
-
-[sub_resource type="BoxMesh" id="Mesh2"]
-resource_local_to_scene = true
-size = Vector3(1.35, 0.12, 0.65)
-
-[sub_resource type="BoxMesh" id="Mesh3"]
-resource_local_to_scene = true
-size = Vector3(0.6, 0.18, 0.32)
-
-[sub_resource type="StandardMaterial3D" id="Glow"]
-resource_local_to_scene = true
-albedo_color = Color(1, 0.28, 0.06, 1)
-metallic = 0.45
-roughness = 0.55
-emission_enabled = true
-emission = Color(1, 0.28, 0.06, 1)
-emission_energy_multiplier = 3.83
-
-[sub_resource type="BoxMesh" id="Mesh4"]
-resource_local_to_scene = true
-size = Vector3(0.35, 0.08, 0.27)
-
-[sub_resource type="StandardMaterial3D" id="Accent"]
-resource_local_to_scene = true
-albedo_color = Color(0.8, 0.2, 0.055, 1)
-metallic = 0.45
-roughness = 0.55
-
-[sub_resource type="BoxMesh" id="Mesh5"]
-resource_local_to_scene = true
-size = Vector3(0.9, 0.15, 0.15)
-
-[sub_resource type="BoxMesh" id="Mesh6"]
-resource_local_to_scene = true
-size = Vector3(0.9, 0.15, 0.15)
-
-[sub_resource type="BoxMesh" id="Mesh7"]
-resource_local_to_scene = true
-size = Vector3(0.75, 0.42, 0.42)
-
-[sub_resource type="BoxMesh" id="Mesh8"]
-resource_local_to_scene = true
-size = Vector3(0.75, 0.42, 0.42)
-
-[sub_resource type="BoxMesh" id="Mesh10"]
-resource_local_to_scene = true
-size = Vector3(0.12, 0.32, 0.32)
+[ext_resource type="Script" path="res://scripts/ships/endeavour_model.gd" id="Controller"]
+[ext_resource type="Shader" path="res://shaders/shield_3d.gdshader" id="ShieldShader"]
+[ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/thunderbolt/hull.obj" id="hull"]
+[ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/thunderbolt/port.obj" id="port"]
+[ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/thunderbolt/starboard.obj" id="starboard"]
+[ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/thunderbolt/engine_1.obj" id="engine_1"]
+[ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/thunderbolt/engine_2.obj" id="engine_2"]
+[ext_resource type="Texture2D" path="res://third_party/quaternius_player_fleet/thunderbolt/hull.png" id="HullTexture"]
 
 [sub_resource type="StandardMaterial3D" id="HullMaterial"]
 resource_local_to_scene = true
-albedo_color = Color(0.18, 0.21, 0.26, 1)
-metallic = 0.45
-roughness = 0.55
+albedo_color = Color(0.88, 0.84, 0.84, 1)
+albedo_texture = ExtResource("HullTexture")
+metallic = 0.24
+roughness = 0.58
 
-[sub_resource type="PrismMesh" id="Mesh0"]
+[sub_resource type="StandardMaterial3D" id="AccentMaterial"]
 resource_local_to_scene = true
-size = Vector3(2.3, 3.25, 0.38)
+albedo_texture = ExtResource("HullTexture")
+metallic = 0.24
+roughness = 0.58
 
-[sub_resource type="BoxMesh" id="Mesh9"]
+[sub_resource type="StandardMaterial3D" id="EngineMaterial"]
 resource_local_to_scene = true
-size = Vector3(0.12, 0.32, 0.32)
+albedo_color = Color(1, 0.24, 0.10, 1)
+albedo_texture = ExtResource("HullTexture")
+emission_enabled = true
+emission = Color(1, 0.24, 0.10, 1)
+emission_energy_multiplier = 1.0
 
 [sub_resource type="ShaderMaterial" id="ShieldMaterial"]
 resource_local_to_scene = true
@@ -105,63 +61,28 @@ transform = Transform3D(0.903277604, 0, 0, 0, 0.903277586, 0, 0, 0, 0.903277591,
 
 [node name="Details" type="Node3D" parent="Body" unique_id=906682080]
 
-[node name="SweptWingPort" type="MeshInstance3D" parent="Body/Details" unique_id=1148060249]
-transform = Transform3D(0.7960838, 0, -0.6051864, 0, 1, 0, 0.6051864, 0, 0.7960838, -0.5, -0.04, -0.9)
-material_override = SubResource("Dark")
-mesh = SubResource("Mesh1")
+[node name="PortAssembly" type="MeshInstance3D" parent="Body/Details"]
+material_override = SubResource("AccentMaterial")
+mesh = ExtResource("port")
 
-[node name="SweptWingStarboard" type="MeshInstance3D" parent="Body/Details" unique_id=57861509]
-transform = Transform3D(0.7960838, 0, 0.6051864, 0, 1, 0, -0.6051864, 0, 0.7960838, -0.5, -0.04, 0.9)
-material_override = SubResource("Dark")
-mesh = SubResource("Mesh2")
+[node name="StarboardAssembly" type="MeshInstance3D" parent="Body/Details"]
+material_override = SubResource("AccentMaterial")
+mesh = ExtResource("starboard")
 
-[node name="Cockpit" type="MeshInstance3D" parent="Body/Details" unique_id=2020678698]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.25, 0)
-material_override = SubResource("Dark")
-mesh = SubResource("Mesh3")
-
-[node name="Canopy" type="MeshInstance3D" parent="Body/Details" unique_id=1267495105]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0.37, 0)
-material_override = SubResource("Glow")
-mesh = SubResource("Mesh4")
-
-[node name="WingTipPort" type="MeshInstance3D" parent="Body/Details" unique_id=466119112]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, -1.27)
-material_override = SubResource("Accent")
-mesh = SubResource("Mesh5")
-
-[node name="WingTipStarboard" type="MeshInstance3D" parent="Body/Details" unique_id=1490047491]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0, 1.27)
-material_override = SubResource("Accent")
-mesh = SubResource("Mesh6")
-
-[node name="ThrusterPort" type="MeshInstance3D" parent="Body/Details" unique_id=309822136]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 0, -0.46)
-material_override = SubResource("Dark")
-mesh = SubResource("Mesh7")
-
-[node name="ThrusterStarboard" type="MeshInstance3D" parent="Body/Details" unique_id=420458996]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 0, 0.46)
-material_override = SubResource("Dark")
-mesh = SubResource("Mesh8")
-
-[node name="Engine1" type="MeshInstance3D" parent="Body/Details" unique_id=640278871]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.58, 0, 0.46)
-material_override = SubResource("Glow")
-mesh = SubResource("Mesh10")
+[node name="Engine2" type="MeshInstance3D" parent="Body/Details"]
+material_override = SubResource("EngineMaterial")
+mesh = ExtResource("engine_2")
 
 [node name="Hull" type="MeshInstance3D" parent="Body" unique_id=1721224995]
-transform = Transform3D(7.54979e-08, 1, 0, -7.54979e-08, 5.6999333e-15, -1, -1, 7.54979e-08, 7.54979e-08, 0, 0, 0)
 material_override = SubResource("HullMaterial")
-mesh = SubResource("Mesh0")
+mesh = ExtResource("hull")
 
 [node name="Engine" type="MeshInstance3D" parent="Body" unique_id=374853959]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.58, 0, -0.46)
-material_override = SubResource("Glow")
-mesh = SubResource("Mesh9")
+material_override = SubResource("EngineMaterial")
+mesh = ExtResource("engine_1")
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=966636939]
-transform = Transform3D(2.731738, 0, 0, 0, 1.3360787, 0, 0, 0, 1.96294346, -0.348836012, -0.0237226705, 0.00865944945)
+transform = Transform3D(1.56233, 0, 0, 0, 0.77833, 0, 0, 0, 1.58753, -0.033838, 0, 0)
 material_override = SubResource("ShieldMaterial")
 cast_shadow = 0
 mesh = SubResource("ShieldMesh")
