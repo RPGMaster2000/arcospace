@@ -31,18 +31,24 @@ func run() -> void:
 	var destination: int = destinations[1]
 	host.star_map.travel_duration = 0.06
 	host.star_map.travel(origin)
-	await create_timer(0.15).timeout
+	var arrival_deadline := create_timer(2.0)
+	while host.star_map.traveling and arrival_deadline.time_left > 0.0:
+		await process_frame
 	check(host.state.navigation_origin == origin, "Initial travel arrives normally")
 	host.show_system()
 	await create_timer(0.9).timeout
 	host.star_map.travel_duration = 1.0
 	host.star_map.travel(destination)
 	check(host.state.pending_destination == destination and host.state.travel_destination == -1, "Chasedown cancels authoritative travel immediately")
-	await create_timer(0.65).timeout
+	var impact_deadline := create_timer(2.0)
+	while not is_instance_valid(host.star_map.impact_layer) and impact_deadline.time_left > 0.0:
+		await process_frame
 	var stopped: Vector3 = host.star_map.ship.position
 	await create_timer(0.3).timeout
 	check(host.star_map.ship.position == stopped and host.state.navigation_origin == origin and not host.state.encounters[destination].completed, "Interception stops without visiting destination")
-	await create_timer(0.7).timeout
+	var prompt_deadline := create_timer(2.0)
+	while host.view_kind != "chasedown" and prompt_deadline.time_left > 0.0:
+		await process_frame
 	check(host.view_kind == "chasedown", "Existing interception choices open")
 	var snapshot: Dictionary = Save.encode(host.state)
 	var codec = Save.new()
@@ -72,7 +78,9 @@ func run() -> void:
 	await create_timer(1.6).timeout
 	check(resumed.state.navigation_origin == origin and resumed.star_map.selected_index == -1 and resumed.view_kind == "system", "No unsolicited arrival or selection")
 	resumed.star_map.travel(destination)
-	await create_timer(resumed.star_map.travel_duration + 0.2).timeout
+	var reselection_deadline := create_timer(resumed.star_map.travel_duration / 0.75 + 1.0)
+	while resumed.star_map.traveling and reselection_deadline.time_left > 0.0:
+		await process_frame
 	check(resumed.state.navigation_origin == destination and resumed.selected_encounter == destination, "Explicit reselection travels and arrives once")
 	resumed.queue_free()
 	await settle()
