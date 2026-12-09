@@ -279,7 +279,7 @@ func _prepare_exhaust() -> void:
 func _swing_to_departure(amount: float, start: Vector3, camera_start: Vector3) -> void:
 	var rear := start + Vector3(2.42, 2.3, -6.8)
 	var at := camera_start.lerp(rear, amount) + Vector3(0.0, sin(amount * PI) * 0.55, 0.0)
-	var aim := Vector3(start.x, 0.30, start.z).lerp(start + Vector3(-0.3, 0.66, 4.1), amount)
+	var aim := Vector3(start.x, -0.10, start.z).lerp(start + Vector3(-0.3, 0.66, 4.1), amount)
 	camera.transform = Transitions.shot(camera, at, aim)
 
 
