@@ -58,7 +58,7 @@ transform = Transform3D(1.0660485, 0, 0, 0, 1.0660485, 0, 0, 0, 1.0660485, 0, 0,
 script = ExtResource("Controller")
 
 [node name="Body" type="Node3D" parent="." unique_id=1129343369]
-transform = Transform3D(0.959539437, 0, 0, 0, 0.959539423, 0, 0, 0, 0.959539439, -0.00464830548, 0, 0)
+transform = Transform3D(0.86779, 0, 0, 0, 0.86779, 0, 0, 0, 0.86779, -0.11453228, -0.00827542, 0.00302076)
 
 [node name="Details" type="Node3D" parent="Body" unique_id=594454132]
 
@@ -87,7 +87,7 @@ material_override = SubResource("EngineMaterial")
 mesh = ExtResource("engine_1")
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=1266204527]
-transform = Transform3D(2.09558, 0, 0, 0, 0.94287, 0, 0, 0, 0.97723, -0.0046483, 0, 0)
+transform = Transform3D(2.25, 0, 0, 0, 1.10187251, 0, 0, 0, 1.61582106, -0.114532281, -0.00827542213, 0.00302076453)
 material_override = SubResource("ShieldMaterial")
 cast_shadow = 0
 mesh = SubResource("ShieldMesh")
