@@ -97,7 +97,7 @@ material_override = SubResource("EngineMaterial")
 mesh = ExtResource("engine_1")
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=208185747]
-transform = Transform3D(1.4765, 0, 0, 0, 0.79603, 0, 0, 0, 1.90533, 0, 0, 0)
+transform = Transform3D(2.579519, 0, 0, 0, 1.26162923, 0, 0, 0, 1.85356332, 0, 0, 0)
 material_override = SubResource("ShieldMaterial")
 cast_shadow = 0
 mesh = SubResource("ShieldMesh")
