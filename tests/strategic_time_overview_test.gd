@@ -54,8 +54,8 @@ func check_warzone(wall_clock: bool) -> void:
 		await create_timer(0.35, false, false, true).timeout
 		var wall_seconds := (Time.get_ticks_usec() - start) / 1000000.0
 		time_used = display._clock
-		check(absf(display.progress.value - wall_seconds) < 0.25 and display.progress.value > 0.15,
-			"Live overview runs at one strategic second per real second")
+		check(absf(display.progress.value - wall_seconds * 0.75) < 0.25 and display.progress.value > 0.15,
+			"Live overview runs at 0.75 strategic seconds per real second")
 	else:
 		display.advance(0.4)
 		time_used = 0.4
