@@ -1,5 +1,7 @@
 extends RefCounted
 ## A single committed span. Instant and visible resolution consume identical slices.
+## Strategic seconds per wall-clock second during visible map gameplay.
+const PLAYBACK_SPEED := 0.75
 const STEP := 1.0 / 32.0
 const EPSILON := 0.00000001
 
