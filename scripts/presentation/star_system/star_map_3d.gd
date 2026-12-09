@@ -9,6 +9,7 @@ signal inspect_requested(index: int)
 signal inspection_dismissed
 signal free_move_requested(point: Vector3)
 signal free_arrived
+const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
@@ -721,6 +722,7 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 	travel_direction = destination - origin
 	var seconds: float = origin.distance_to(destination) / physical_speed if physical_speed > 0 else travel_duration
 	motion = create_tween().set_trans(Tween.TRANS_LINEAR if physical_speed > 0 else Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.set_speed_scale(StrategicActivity.PLAYBACK_SPEED)
 	if warzone_view != null: motion.set_ignore_time_scale(true)
 	if intercepted:
 		var fraction := minf(0.5 / maxf(travel_duration, 0.6), 0.8)
