@@ -1,0 +1,91 @@
+{
+  "thunderbolt": {
+    "source": "Omen",
+    "texture_variant": "Red",
+    "source_polygon_count": 682,
+    "parts": {
+      "hull": 314,
+      "engine_1": 2,
+      "engine_2": 2,
+      "port": 182,
+      "starboard": 182
+    },
+    "body_local_size": [
+      2.46031,
+      0.613757,
+      2.5
+    ]
+  },
+  "titania": {
+    "source": "Imperial",
+    "texture_variant": "Orange",
+    "source_polygon_count": 1288,
+    "parts": {
+      "hull": 886,
+      "engine_1": 2,
+      "engine_2": 2,
+      "port": 199,
+      "starboard": 199
+    },
+    "body_local_size": [
+      3.45,
+      0.614441,
+      1.437691
+    ]
+  },
+  "ganymede": {
+    "source": "Spitfire",
+    "texture_variant": "Orange",
+    "source_polygon_count": 1698,
+    "parts": {
+      "port": 691,
+      "engine_1": 1,
+      "engine_3": 1,
+      "starboard": 691,
+      "engine_2": 1,
+      "engine_4": 1,
+      "hull": 310,
+      "engine_5": 2
+    },
+    "body_local_size": [
+      1.896984,
+      0.769333,
+      2.65
+    ]
+  },
+  "callisto": {
+    "source": "Zenith",
+    "texture_variant": "Blue",
+    "source_polygon_count": 1060,
+    "parts": {
+      "ring": 416,
+      "hull": 464,
+      "port": 89,
+      "starboard": 89,
+      "engine_1": 1,
+      "engine_2": 1
+    },
+    "body_local_size": [
+      3.1,
+      1.394788,
+      1.44562
+    ]
+  },
+  "orion": {
+    "source": "Dispatcher",
+    "texture_variant": "Purple",
+    "source_polygon_count": 350,
+    "parts": {
+      "hull": 208,
+      "engine_1": 1,
+      "engine_2": 1,
+      "port": 70,
+      "starboard": 70
+    },
+    "body_local_size": [
+      3.2,
+      0.96232,
+      1.529029
+    ]
+  }
+}

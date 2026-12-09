@@ -1,6 +1,6 @@
 extends "res://scripts/ships/enemy_ship_model.gd"
 
-# Keep the imported mesh resources local to each Endeavour instance. The shared
+# Keep the imported mesh resources local to each imported player ship instance. The shared
 # controller still owns hull tint, shields, damage, repair and engine effects.
 func _ready() -> void:
 	for part in $Body.find_children("*", "MeshInstance3D", true, false):
