@@ -31,6 +31,11 @@ func capture(label: String, map: Control) -> void:
 	await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png(directory.path_join(label + ".png")) == OK, "Rendered capture saved")
 
+func wait_for_navigation(host: Control) -> void:
+	var deadline := create_timer(2.0)
+	while host.star_map.traveling and deadline.time_left > 0.0:
+		await process_frame
+
 func verify_navigation(host: Control) -> void:
 	var map: Control = host.star_map
 	map.travel_duration = 0.12
@@ -57,7 +62,7 @@ func verify_navigation(host: Control) -> void:
 		map.free_move_requested.emit(final_point)
 	check(host.state.chasedown_rng.state == expected.state, "Ten uninterrupted redirects consume exactly one probability draw")
 	check(host.state.navigation.target == [final_point.x,final_point.y,final_point.z], "Last redirect is the authoritative target")
-	await create_timer(0.2).timeout
+	await wait_for_navigation(host)
 	check(not map.traveling and not host.state.navigation.leg_active and host.state.travel_destination == -1, "Actual arrival stops and completes the leg")
 	check(map.ship.position.is_equal_approx(final_point), "Ship reaches the redirected free destination")
 	var saved_point: Array = host.state.navigation.position
@@ -70,7 +75,7 @@ func verify_navigation(host: Control) -> void:
 	check(host.view_kind == "system" and host.selected_encounter == selection, "Free movement does not open a PoI")
 	map.free_move_requested.emit(Vector3(11,0,8))
 	check(host.state.chasedown_rng.state == expected.state, "Immediate next leg moves normally without a cooldown roll")
-	await create_timer(0.2).timeout
+	await wait_for_navigation(host)
 	var cooldown: float = host.state.chasedown_roll_policy.cooldown_remaining
 	paused = true
 	await create_timer(0.08, true).timeout
@@ -88,7 +93,7 @@ func verify_navigation(host: Control) -> void:
 	expected.randf()
 	map.free_move_requested.emit(Vector3(12,0,8))
 	check(host.state.chasedown_rng.state == expected.state, "Next completed-leg journey permits one new draw after cooldown")
-	await create_timer(0.2).timeout
+	await wait_for_navigation(host)
 	host.rules.chasedown_chance = old_chance
 	host.rules.pressure_chasedown_increment = old_increment
 

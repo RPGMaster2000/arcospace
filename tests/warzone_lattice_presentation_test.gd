@@ -390,7 +390,7 @@ func _watch_fleet(host: Node, operation: RefCounted, presentation: Node3D) -> vo
 		if interval == 0: continue # Interpolation primes its first two samples.
 		var elapsed: float = (operation.clock_ms - before_clock) * 0.001
 		var distance := before.distance_to(model.position)
-		if elapsed >= 0.20 and absf(distance - elapsed * operation.tuning.fleet_speed) < 0.22:
+		if elapsed >= 0.20 * 0.75 and absf(distance - elapsed * operation.tuning.fleet_speed) < 0.22:
 			watched += 1
 	check(watched >= 10, "The rendered fleet advances at the configured speed through successive quarter-second observations")
 	check(model == presentation.models[fleet.id] and model.position.distance_to(fleet.position) < 0.25,

@@ -58,8 +58,13 @@ func run() -> void:
 				await create_timer(0.2).timeout
 				check(host.view_kind == "system" and map.ship_position != origin, "Ship moves before interception delay")
 				check(host.map_destination == 0 and host.state.navigation_origin == 0 and host.state.pending_destination == 1, "Delayed interception locks destination and prevents early arrival")
-				await create_timer(0.4).timeout
+				var impact_deadline := create_timer(2.0)
+				while not map.impact_active and impact_deadline.time_left > 0.0:
+					await process_frame
 				check(map.impact_active and host.view_kind == "system", "Impact starts after movement stops, before prompt")
+				if not is_instance_valid(map.impact_flash):
+					quit(1)
+					return
 				map._update_impact(0.06)
 				check(map.impact_flash.color.a > 0.3, "First red flash peaks")
 				map._update_impact(0.15)
@@ -129,7 +134,9 @@ func run() -> void:
 	make_host()
 	host.state.navigation_origin = 0
 	host.star_map.travel(1)
-	await create_timer(0.65).timeout
+	var impact_deadline := create_timer(2.0)
+	while not host.star_map.impact_active and impact_deadline.time_left > 0.0:
+		await process_frame
 	check(host.star_map.impact_active, "Impact active before cancellation")
 	host.start_expedition()
 	check(root.canvas_transform == Transform2D.IDENTITY, "Cancelling impact restores screen immediately")

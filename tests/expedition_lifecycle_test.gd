@@ -178,7 +178,9 @@ func run() -> void:
 	node.show_system()
 	node.star_map.travel_duration = 1.0
 	node.star_map.travel(1)
-	await create_timer(0.65).timeout
+	var impact_deadline := create_timer(2.0)
+	while not is_instance_valid(node.star_map.impact_layer) and impact_deadline.time_left > 0.0:
+		await process_frame
 	var interrupted: Resource = node.state
 	check(interrupted.chasedown_unresolved() and is_instance_valid(node.star_map.impact_layer), "Interception retains its committed state during impact")
 	node._clear("outcome")

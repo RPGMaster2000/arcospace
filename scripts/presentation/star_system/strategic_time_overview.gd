@@ -87,7 +87,7 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var seconds := (now - _last_usec) / 1000000.0
 	_last_usec = now
-	advance(seconds)
+	advance(seconds * Activity.PLAYBACK_SPEED)
 
 
 func advance(seconds: float) -> void:

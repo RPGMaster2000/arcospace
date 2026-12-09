@@ -6,6 +6,7 @@ signal arrived(index: int)
 signal interrupted
 signal travel_started
 # TUNE: Seconds of sublight movement before an interception opens.
+const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const INTERCEPTION_DELAY: float = 0.5
 # TUNE: Total stopped-ship impact duration, shake in pixels, and red flash opacity.
 const IMPACT_DURATION: float = 1.0
@@ -110,7 +111,7 @@ func travel(index: int) -> void:
 	travel_started.emit()
 	for button in markers.values():
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tween = create_tween()
+	tween = create_tween().set_speed_scale(StrategicActivity.PLAYBACK_SPEED)
 	(
 		tween
 		. tween_method(
@@ -122,7 +123,7 @@ func travel(index: int) -> void:
 	)
 	if intercepted:
 		# A separate node-bound timer stops movement without emitting arrival.
-		interruption_tween = create_tween()
+		interruption_tween = create_tween().set_speed_scale(StrategicActivity.PLAYBACK_SPEED)
 		interruption_tween.tween_interval(INTERCEPTION_DELAY)
 		interruption_tween.tween_callback(_interrupt_travel)
 	else:

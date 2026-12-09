@@ -9,6 +9,7 @@ signal inspect_requested(index: int)
 signal inspection_dismissed
 signal free_move_requested(point: Vector3)
 signal free_arrived
+const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
@@ -724,7 +725,7 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 	if warzone_view != null: motion.set_ignore_time_scale(true)
 	if intercepted:
 		var fraction := minf(0.5 / maxf(travel_duration, 0.6), 0.8)
-		motion.tween_property(ship, "position", origin.lerp(destination, fraction), 0.5)
+		motion.tween_property(ship, "position", origin.lerp(destination, fraction), 0.5 / StrategicActivity.PLAYBACK_SPEED)
 		motion.tween_callback(_impact)
 		motion.tween_interval(1.0)
 		motion.tween_callback(func(): traveling = false; interrupted.emit())
@@ -735,10 +736,10 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 			for segment in speed_profile.call(distance):
 				consumed += segment.x
 				var point: Vector3 = origin.lerp(destination,minf(1.0,consumed/maxf(0.000001,distance)))
-				motion.tween_property(ship,"position",point,maxf(0.001,segment.x/(physical_speed*segment.y)))
+				motion.tween_property(ship,"position",point,maxf(0.001,segment.x/(physical_speed*segment.y*StrategicActivity.PLAYBACK_SPEED)))
 				motion.tween_callback(func(): travel_boundary.emit())
 		else:
-			motion.tween_property(ship, "position", destination, maxf(0.001, seconds))
+			motion.tween_property(ship, "position", destination, maxf(0.001, seconds / StrategicActivity.PLAYBACK_SPEED))
 		motion.tween_callback(func():
 			traveling = false
 			feedback.set_travel(false,true)
