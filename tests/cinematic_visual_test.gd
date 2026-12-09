@@ -50,7 +50,7 @@ func run() -> void:
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540), Vector2i(1560,720), Vector2i(1680,720), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
-		for index in [0, 2, 5]:
+		for index in range(6):
 			menu._select(index)
 			menu.showcase.select_ship(index, true)
 			await settle()
@@ -65,7 +65,8 @@ func run() -> void:
 					var point: Vector3 = part.to_global(part.mesh.get_aabb().get_endpoint(corner))
 					var screen: Vector2 = menu.showcase.camera.unproject_position(point)
 					check(bounds.has_point(screen) and screen.y < menu.get_node("Selection/Information").position.y, "Selected geometry fits upper showcase " + str(index))
-			await capture("03-fleet-%dx%d-%d" % [dimensions.x, dimensions.y,index])
+			if index in [0, 2, 5]:
+				await capture("03-fleet-%dx%d-%d" % [dimensions.x, dimensions.y,index])
 	root.size = Vector2i(1280,720)
 	menu._select(0)
 	menu.showcase.select_ship(0, true)

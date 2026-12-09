@@ -62,6 +62,9 @@ func run() -> void:
 	menu.map_reveal_duration = 0.1
 	menu.white_fade_duration = 0.1
 	menu._select(2)
+	var parked_model: Node3D = menu.showcase.models[2].get_child(0)
+	var authored_scale: Vector3 = parked_model.get_meta("hangar_original_scale")
+	check(parked_model.scale.is_equal_approx(authored_scale * menu.showcase.HANGAR_SHIP_SCALE), "Selected ship is enlarged before launch")
 	menu._start()
 	var version: int = store.revision
 	menu._start()
@@ -75,6 +78,7 @@ func run() -> void:
 	check(door.get_child(0).position.x < -2.10 and mount.position.y > 0.86, "Door motion and lift begin in the active bay")
 	await menu.showcase.departure_finished
 	check(menu.showcase.atmospheric_shot and mount.get_parent() == menu.showcase, "Original ship continues into the orbital shot")
+	check(parked_model.scale.is_equal_approx(authored_scale), "Orbital cut restores the original non-hangar scale")
 	while current_scene == menu:
 		await process_frame
 	var expedition = current_scene
