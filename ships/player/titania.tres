@@ -51,6 +51,6 @@ synthesizer = 3
 quarters = 3
 ftl_turns = 17
 ftl_resistance = -0.1
-hull_color = Color(0.28, 0.31, 0.34, 1)
+hull_color = Color(0.90, 0.88, 0.80, 1)
 starting_cards = Array[Resource]([ExtResource("Card1"), ExtResource("Card2"), ExtResource("Card3"), ExtResource("Card4"), ExtResource("Card5"), ExtResource("Card6"), ExtResource("Card7"), ExtResource("Card8"), ExtResource("Card10"), ExtResource("Card11"), ExtResource("Card12"), ExtResource("Card14"), ExtResource("Card15"), ExtResource("Card16"), ExtResource("Card17"), ExtResource("Card18"), ExtResource("Card20"), ExtResource("Card23"), ExtResource("Card24"), ExtResource("Card27"), ExtResource("Card28"), ExtResource("Card36"), ExtResource("Card40"), ExtResource("Card42"), ExtResource("Card44"), ExtResource("SabotageMaterials"), ExtResource("SabotageEnergy"), ExtResource("SabotageCrew"), ExtResource("ShipSignature")])
 model_scene = ExtResource("VisualModel")
