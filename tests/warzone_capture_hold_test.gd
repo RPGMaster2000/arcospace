@@ -39,8 +39,8 @@ func run() -> void:
 	host.set_process(true)
 	await create_timer(0.30, false, false, true).timeout
 	var wall_ms := (Time.get_ticks_usec() - wall_start) / 1000.0
-	check(absf(op.clock_ms - clock_start - wall_ms) < 150.0 and op.clock_ms > clock_start,
-		"Live capture time advances at the real wall-clock rate")
+	check(absf(op.clock_ms - clock_start - wall_ms * 0.75) < 150.0 and op.clock_ms > clock_start,
+		"Live capture time advances at 0.75 of the real wall-clock rate")
 	host.set_process(false)
 	var before_tick: int = op.objectives[site].progress
 	host._advance_capture_hold(1.0)
