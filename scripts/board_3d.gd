@@ -21,6 +21,8 @@ var victory_ready := false
 var victory_transition: CanvasLayer
 var lethal_cue_started := false
 var lethal_music_pending := false
+var lethal_delay_elapsed := false
+var aftermath_destroyed := false
 var aftermath_before := -1
 var aftermath_after := -1
 var aftermath_index := -1
@@ -410,20 +412,23 @@ func _present_victory() -> void:
 	# continuation path, never by the result reveal.
 	victory_ready = true
 	victory_pending = false
+	_play_lethal_music_if_ready()
 	refresh_display()
 
 
 func _record_result() -> void:
-	var lethal := not result_recorded and not checkpoint_exit and winner == "player" and result_cause == "hull" and enemy_hull <= 0
+	var new_win := not result_recorded and not checkpoint_exit and winner == "player"
+	var lethal := new_win and result_cause == "hull" and enemy_hull <= 0
 	if lethal:
 		_start_lethal_cue()
-		if expedition != null:
-			aftermath_owner = expedition
-			aftermath_index = expedition.active_battle
-			aftermath_profile = enemy_ship_data
-			aftermath_before = _strategic_enemy_total()
+	if new_win and expedition != null:
+		aftermath_owner = expedition
+		aftermath_index = expedition.active_battle
+		aftermath_profile = enemy_ship_data
+		aftermath_before = _strategic_enemy_total()
+		aftermath_destroyed = lethal
 	super._record_result()
-	if lethal and expedition != null:
+	if new_win and expedition != null:
 		aftermath_after = _strategic_enemy_total()
 
 
@@ -448,9 +453,10 @@ func _start_lethal_cue() -> void:
 		return
 	lethal_cue_started = true
 	# Stop combat music synchronously at the authoritative hull-zero boundary.
-	var music := get_node("/root/Music")
+	var music := get_node_or_null("/root/Music")
+	if not is_instance_valid(music): return
 	music.play_result(false)
-	if not cinematic_director.allowed():
+	if not is_instance_valid(cinematic_director) or not cinematic_director.allowed():
 		return
 	lethal_music_pending = true
 	# Scene-owned delay; freeing the board cancels this callback. Never interrupt
@@ -458,18 +464,16 @@ func _start_lethal_cue() -> void:
 	var cue := create_tween().set_ignore_time_scale(true)
 	cue.tween_interval(VICTORY_MUSIC_DELAY)
 	cue.tween_callback(func():
-		lethal_music_pending = false
-		if checkpoint_exit or is_queued_for_deletion() or result_music_started:
-			return
-		if music.current_track.is_empty():
-			result_music_started = true
-			music.play_result(true, enemy_ship_data.enemy_rank if enemy_ship_data != null else 0))
+		lethal_delay_elapsed = true
+		_play_lethal_music_if_ready())
 	if cinematic_director.Preferences.ui_motion() == 0:
 		return
 	# Freeze the last rendered 3D frame for a few frames, without touching
 	# global Engine.time_scale, combat timers, physics or save state.
 	var viewport: SubViewport = $BattleView/Viewport
 	var previous_mode := viewport.render_target_update_mode
+	var previous_process := viewport.process_mode
+	viewport.process_mode = Node.PROCESS_MODE_DISABLED
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_impact_flash = CanvasLayer.new()
 	_impact_flash.layer = 350
@@ -481,9 +485,25 @@ func _start_lethal_cue() -> void:
 	_impact_flash.add_child(flash)
 	var pulse := create_tween().set_ignore_time_scale(true)
 	pulse.tween_interval(LETHAL_PAUSE)
-	pulse.tween_callback(func(): viewport.render_target_update_mode = previous_mode)
+	pulse.tween_callback(func():
+		viewport.process_mode = previous_process
+		viewport.render_target_update_mode = previous_mode)
 	pulse.tween_property(flash, "color:a", 0.0, 0.09)
 	pulse.tween_callback(_impact_flash.queue_free)
+
+
+func _play_lethal_music_if_ready() -> void:
+	# Leave the impact and destruction audible. Cue the victory theme at the
+	# first result beat, never earlier than the authored silence interval.
+	if not lethal_music_pending or not lethal_delay_elapsed or not victory_ready:
+		return
+	lethal_music_pending = false
+	if checkpoint_exit or is_queued_for_deletion() or result_music_started:
+		return
+	var music := get_node_or_null("/root/Music")
+	if is_instance_valid(music) and music.current_track.is_empty():
+		result_music_started = true
+		music.play_result(true, enemy_ship_data.enemy_rank if enemy_ship_data != null else 0)
 
 
 func _result_music_allowed() -> bool:
