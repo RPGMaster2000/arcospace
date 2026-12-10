@@ -19,6 +19,16 @@ var emp_presented := false
 var emp_pending := false
 var victory_ready := false
 var victory_transition: CanvasLayer
+var lethal_cue_started := false
+var lethal_music_pending := false
+var aftermath_before := -1
+var aftermath_after := -1
+var aftermath_index := -1
+var aftermath_profile: Resource
+var aftermath_owner: Resource
+var _impact_flash: CanvasLayer
+const LETHAL_PAUSE := 0.075
+const VICTORY_MUSIC_DELAY := 1.45
 
 
 
@@ -192,7 +202,7 @@ func _ready() -> void:
 	victory_transition = preload("res://scripts/presentation/star_system/white_transition.gd").new()
 	add_child(victory_transition)
 	victory_transition.layer = 301
-	victory_transition.curtain.color = Color(0,0,0,0)
+	victory_transition.curtain.color = Color(1,1,1,0)
 	cinematic_director = preload("res://scripts/presentation/battle_cinematic_director.gd").new()
 	cinematic_director.settings = cinematic_settings
 	add_child(cinematic_director)
@@ -396,24 +406,85 @@ func _victory_eligible() -> bool:
 func _present_victory() -> void:
 	if not is_inside_tree() or is_queued_for_deletion() or checkpoint_exit:
 		return
-	await cinematic_director.departure(victory_transition)
-	if (
-		not is_inside_tree()
-		or is_queued_for_deletion()
-		or checkpoint_exit
-		or not is_instance_valid(cinematic_director)
-		or cinematic_director.exiting
-	):
-		return
-	# The outcome is already authoritative. Prepare the existing result screen
-	# under black, then reveal its own animation without another scene fade.
-	$BattleView/Viewport/Battlefield/PlayerShip.hide()
-	$BattleView/Viewport/Battlefield/EnemyShip.hide()
+	# Rewards are revealed over the surviving ship. Departure is owned by the
+	# continuation path, never by the result reveal.
 	victory_ready = true
-	refresh_display()
-	await get_tree().process_frame
-	if not is_inside_tree() or is_queued_for_deletion() or checkpoint_exit:
-		return
-	victory_transition.cancel()
 	victory_pending = false
 	refresh_display()
+
+
+func _record_result() -> void:
+	var lethal := not result_recorded and not checkpoint_exit and winner == "player" and result_cause == "hull" and enemy_hull <= 0
+	if lethal:
+		_start_lethal_cue()
+		if expedition != null:
+			aftermath_owner = expedition
+			aftermath_index = expedition.active_battle
+			aftermath_profile = enemy_ship_data
+			aftermath_before = _strategic_enemy_total()
+	super._record_result()
+	if lethal and expedition != null:
+		aftermath_after = _strategic_enemy_total()
+
+
+func _strategic_enemy_total() -> int:
+	if expedition.is_defense() and expedition.defense != null:
+		var count := 0
+		for unit in expedition.defense.units:
+			if unit.status in ["active", "reserve"]:
+				count += 1
+		return count
+	if expedition.is_warzone() and expedition.warzone != null:
+		var count := 0
+		for fleet in expedition.warzone.fleets:
+			if fleet.side != "allied" and expedition.warzone.active(fleet):
+				count += 1
+		return count
+	return -1
+
+
+func _start_lethal_cue() -> void:
+	if lethal_cue_started:
+		return
+	lethal_cue_started = true
+	# Stop combat music synchronously at the authoritative hull-zero boundary.
+	var music := get_node("/root/Music")
+	music.play_result(false)
+	if not cinematic_director.allowed():
+		return
+	lethal_music_pending = true
+	# Scene-owned delay; freeing the board cancels this callback. Never interrupt
+	# another screen's music if the player leaves or changes scene meanwhile.
+	var cue := create_tween().set_ignore_time_scale(true)
+	cue.tween_interval(VICTORY_MUSIC_DELAY)
+	cue.tween_callback(func():
+		lethal_music_pending = false
+		if checkpoint_exit or is_queued_for_deletion() or result_music_started:
+			return
+		if music.current_track.is_empty():
+			result_music_started = true
+			music.play_result(true, enemy_ship_data.enemy_rank if enemy_ship_data != null else 0))
+	if cinematic_director.Preferences.ui_motion() == 0:
+		return
+	# Freeze the last rendered 3D frame for a few frames, without touching
+	# global Engine.time_scale, combat timers, physics or save state.
+	var viewport: SubViewport = $BattleView/Viewport
+	var previous_mode := viewport.render_target_update_mode
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_impact_flash = CanvasLayer.new()
+	_impact_flash.layer = 350
+	add_child(_impact_flash)
+	var flash := ColorRect.new()
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.color = Color(1, 1, 1, 0.28)
+	_impact_flash.add_child(flash)
+	var pulse := create_tween().set_ignore_time_scale(true)
+	pulse.tween_interval(LETHAL_PAUSE)
+	pulse.tween_callback(func(): viewport.render_target_update_mode = previous_mode)
+	pulse.tween_property(flash, "color:a", 0.0, 0.09)
+	pulse.tween_callback(_impact_flash.queue_free)
+
+
+func _result_music_allowed() -> bool:
+	return not lethal_music_pending
