@@ -10,6 +10,7 @@ signal inspection_dismissed
 signal free_move_requested(point: Vector3)
 signal free_arrived
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
+const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
@@ -143,6 +144,11 @@ var mouse_down: bool = false
 var dragging: bool = false
 
 
+func _fit_render_scale() -> void:
+	if is_instance_valid(viewport):
+		viewport.scaling_3d_scale = DisplayPolicy.render_scale(get_window(), 1.0, 1.0)
+
+
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
@@ -156,6 +162,8 @@ func _ready() -> void:
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	container.add_child(viewport)
+	_fit_render_scale()
+	resized.connect(_fit_render_scale)
 	world = Node3D.new()
 	viewport.add_child(world)
 	camera = Camera.new()
