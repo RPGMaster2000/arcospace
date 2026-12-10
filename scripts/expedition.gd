@@ -35,6 +35,7 @@ var _strategic_shutdown := false
 var _return_board: Node
 var _return_owner: Resource
 var _return_develop := false
+var _aftermath_running := false
 var _aftermath_wreck: Node3D
 var _aftermath_label: CanvasLayer
 const AftermathModels = preload("res://scripts/presentation/star_system/destination_models.gd")
@@ -434,6 +435,7 @@ func _cancel_presentation() -> void:
 	if state != null: state.navigation.rebase_movement()
 	# Invalidate first: cancellation wakes waiters synchronously.
 	_presentation_revision += 1
+	if _aftermath_running: _discard_return_board()
 	if is_instance_valid(screen):
 		screen.cancel_pending()
 	if is_instance_valid(outcome_flash):
@@ -477,7 +479,6 @@ func _travel_started() -> void:
 
 
 func start_expedition(progression_version := State.SkillProgress.GRID) -> bool:
-	_discard_return_board()
 	var candidate = State.new()
 	var tracked: bool = state != null and not state.guided.is_empty() and developer_test.is_empty()
 	var guided: bool = tracked and not Tutorial.Profile.skipped() and not Tutorial.Profile.opening_complete()
@@ -486,6 +487,7 @@ func start_expedition(progression_version := State.SkillProgress.GRID) -> bool:
 	if not persistence.save_candidate(candidate):
 		_show_save_error()
 		return false
+	_discard_return_board()
 	_cancel_presentation()
 	phase = Phase.OVERVIEW
 	if is_instance_valid(star_map) and star_map.get_parent() == screen:
@@ -685,6 +687,7 @@ func _set_system_name(value: String) -> void:
 func show_system(preserve_transition: bool = false) -> void:
 	if phase == Phase.EXITED or presenting_outcome or (transitioning and not preserve_transition):
 		return
+	if _aftermath_running and not preserve_transition: return
 	if is_instance_valid(_return_board) and not _return_develop and not preserve_transition and state.pending_choice.is_empty():
 		_return_from_victory()
 		return
@@ -1991,6 +1994,7 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 		battle = null
 		source.hide()
 		source.process_mode = Node.PROCESS_MODE_DISABLED
+		source.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
 		# A quick Continue can beat the music delay. Resolve the cue now, before
 		# disabling the board's scene-owned tween.
 		if source.lethal_music_pending and not source.result_music_started:
@@ -2004,6 +2008,9 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 
 
 func _discard_return_board() -> void:
+	if _aftermath_running and is_instance_valid(screen) and is_instance_valid(screen.overview_hud):
+		screen.overview_hud.show()
+	_aftermath_running = false
 	if is_instance_valid(_return_board):
 		_return_board.hide()
 		_return_board.queue_free()
@@ -2030,15 +2037,17 @@ func _return_from_victory() -> void:
 	var before: int = source.aftermath_before
 	var after: int = source.aftermath_after
 	var profile: Resource = source.aftermath_profile
+	var destroyed: bool = source.aftermath_destroyed
+	_aftermath_running = true
 	var revision := _begin_presentation(Phase.INTRO)
 	screen.hide_for_battle()
 	source.process_mode = Node.PROCESS_MODE_INHERIT
+	source.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	source.show()
 	source.get_node("MatchResult").hide()
 	source.cinematic_director.player.show()
 	var covered: bool = await source.play_victory_departure(source.victory_transition)
 	if not _presentation_current(revision, owner):
-		_discard_return_board()
 		return
 	if not covered:
 		_discard_return_board()
@@ -2057,6 +2066,7 @@ func _return_from_victory() -> void:
 	_show_star_map(false)
 	if not is_instance_valid(star_map) or not is_instance_valid(star_map.ship):
 		transition.cancel()
+		_aftermath_running = false
 		phase = Phase.OVERVIEW
 		show_system()
 		return
@@ -2068,7 +2078,7 @@ func _return_from_victory() -> void:
 	var map: Control = star_map
 	var camera: Camera3D = map.camera
 	var center: Vector3 = map.ship.position
-	if profile != null and before > after and after >= 0:
+	if destroyed and profile != null and before > after and after >= 0:
 		# Clone only a visual wreck. The real strategic enemy has already been
 		# neutralized in the result transaction; never reinsert it in map state.
 		_aftermath_wreck = AftermathModels.ship(profile, true)
@@ -2099,6 +2109,7 @@ func _return_from_victory() -> void:
 		await get_tree().create_timer(0.75).timeout
 	if not _presentation_current(revision, owner): return
 	screen.overview_hud.show()
+	_aftermath_running = false
 	phase = Phase.OVERVIEW
 	show_system()
 
@@ -2262,7 +2273,7 @@ func _process(_delta: float) -> void:
 	var elapsed: float = maxf(0, (now - _navigation_clock) / 1000.0) if _navigation_clock > 0 else 0.0
 	_navigation_clock = now
 	if state == null: return
-	if is_instance_valid(_return_board) or (phase == Phase.INTRO and is_instance_valid(_aftermath_wreck)):
+	if is_instance_valid(_return_board) or _aftermath_running:
 		state.navigation.rebase_movement()
 		return
 	if command_center.shade.visible or (tutorial.reading_map() and phase != Phase.TRAVELING):
