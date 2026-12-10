@@ -157,9 +157,9 @@ func _initialize() -> void:
 func run() -> void:
 	root.size = Vector2i(1280, 720)
 	var timing := VictoryTiming.new()
-	check(is_equal_approx(VictoryTiming.VICTORY_PLAYBACK_RATE, 0.5), "Victory uses local half-speed playback")
+	check(is_equal_approx(VictoryTiming.POST_VICTORY_PLAYBACK_RATE, 0.5), "Post-result departure uses local half-speed playback")
 	for seconds in [timing.orbit_seconds, timing.engine_charge_seconds, timing.boost_seconds, timing.fade_seconds]:
-		check(is_equal_approx(timing.victory_duration(seconds), timing.duration(seconds) * 2.0), "Departure beats take twice the previous time")
+		check(is_equal_approx(timing.post_victory_duration(seconds), timing.duration(seconds) * 2.0), "Departure beats take twice the previous time")
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	var baseline := fresh()
 	await win(baseline.battle)
