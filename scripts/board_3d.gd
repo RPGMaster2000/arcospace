@@ -8,6 +8,7 @@ var destruction_pending: bool = false
 @export var cinematic_settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
 var cinematic_director: Node
 const CombatForecast = preload("res://scripts/combat/combat_forecast.gd")
+const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 var _beam_choreographed := false
 var _skip_destruction_camera := false
 var _camera_attack: Dictionary = {}
@@ -234,6 +235,12 @@ func _ready() -> void:
 
 
 func _fit_backdrop() -> void:
+	# The larger desktop texture still receives supersampling; preserve the
+	# existing 2x combat setting on mobile and small-window legacy layouts.
+	var viewport: SubViewport = $BattleView/Viewport
+	var render_scale := 1.5 if DisplayPolicy.active(get_window()) else 2.0
+	if not is_equal_approx(viewport.scaling_3d_scale, render_scale):
+		viewport.scaling_3d_scale = render_scale
 	# The flat starfield must cover the extra camera view as well as the viewport.
 	var height_scale: float = maxf(1.0, (size.y - 325.0) / 395.0)
 	var fitted_fov := rad_to_deg(2.0 * atan(tan(deg_to_rad(baseline_fov) * 0.5) * height_scale))

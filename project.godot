@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+DisplayProfile="*res://scripts/presentation/display_profile.gd"
 UiTypography="*res://scripts/ui/ui_typography.gd"
 Music="*res://scripts/music.gd"
 Sfx="*res://scripts/audio/sfx.gd"
