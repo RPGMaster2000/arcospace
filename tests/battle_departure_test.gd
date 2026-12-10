@@ -1,6 +1,7 @@
 extends SceneTree
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const VictoryTiming = preload("res://scripts/presentation/battle_cinematic_settings.gd")
 var checks := 0
 var failures := 0
 var previous_skip := false
@@ -127,8 +128,21 @@ func finish_upgrades(host: Node) -> void:
 	check(host.state.pending_choice.is_empty() and host.state.salvage == salvage,
 		"Upgrades complete without duplicate rewards")
 	host.show_system()
-	await wait_until(func(): return host._map_input_allowed() and host.phase == host.Phase.OVERVIEW,
-		"Departure and aftermath complete before map input")
+	var deadline := Time.get_ticks_msec() + 40000
+	var warp_hidden := true
+	var aftermath_hidden := true
+	while not (host._map_input_allowed() and host.phase == host.Phase.OVERVIEW) and Time.get_ticks_msec() < deadline:
+		if host._aftermath_running and is_instance_valid(host.star_map):
+			if is_instance_valid(host._return_board):
+				warp_hidden = warp_hidden and not host.star_map.is_visible_in_tree()
+			else:
+				aftermath_hidden = aftermath_hidden and not host.star_map.interactive and not host.screen.overview_hud.is_visible_in_tree()
+				for marker in host.star_map.markers.values():
+					aftermath_hidden = aftermath_hidden and not marker.is_visible_in_tree()
+		await process_frame
+	check(host._map_input_allowed() and host.phase == host.Phase.OVERVIEW, "Departure and aftermath complete before map input")
+	check(warp_hidden, "Strategic map remains hidden on every warp frame")
+	check(aftermath_hidden, "Strategic labels and HUD stay hidden until the return settles")
 	check(host.star_map.visible and host._map_input_allowed(),
 		"Map input restored after the final pullback")
 	check(not is_instance_valid(host._return_board) and not is_instance_valid(host._aftermath_wreck)
@@ -142,6 +156,10 @@ func _initialize() -> void:
 
 func run() -> void:
 	root.size = Vector2i(1280, 720)
+	var timing := VictoryTiming.new()
+	check(is_equal_approx(VictoryTiming.VICTORY_PLAYBACK_RATE, 0.5), "Victory uses local half-speed playback")
+	for seconds in [timing.orbit_seconds, timing.engine_charge_seconds, timing.boost_seconds, timing.fade_seconds]:
+		check(is_equal_approx(timing.victory_duration(seconds), timing.duration(seconds) * 2.0), "Departure beats take twice the previous time")
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	var baseline := fresh()
 	await win(baseline.battle)
@@ -168,6 +186,7 @@ func run() -> void:
 		director.stage_changed.connect(func(stage):
 			events.append(stage)
 			if stage in ["victory_orbit", "engine_charge", "engine_boost", "fade_to_white"]:
+				check(not host.star_map.is_visible_in_tree(), "No strategic PoI tags behind warp: " + stage)
 				if stage == "victory_orbit": post_rewards[0] = snapshot(host.state)
 				check(not board.get_node("MatchResult").visible and host.state.pending_choice.is_empty(),
 					"Departure happens only after rewards are resolved")

@@ -34,3 +34,10 @@ class_name BattleCinematicSettings
 
 func duration(authored_seconds: float) -> float:
 	return maxf(0.001, authored_seconds / maxf(0.1, playback_speed))
+
+
+# Victory is deliberately slower than routine combat and introduction shots.
+const VICTORY_PLAYBACK_RATE := 0.5
+
+func victory_duration(authored_seconds: float) -> float:
+	return duration(authored_seconds) / VICTORY_PLAYBACK_RATE

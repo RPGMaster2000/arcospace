@@ -67,7 +67,9 @@ func run() -> void:
 			check(root.get_node("Music").current_track == "victory_normal", "EMP and destruction wins both play victory music")
 		await create_timer(0.6).timeout
 		await capture(outcome + "-title")
-		await create_timer(3.5).timeout
+		var reveal_deadline := Time.get_ticks_msec() + 12000
+		while result.running and Time.get_ticks_msec() < reveal_deadline:
+			await process_frame
 		check(not result.running and result.lines.get_child_count() > 0, "Line reveal completes and releases controls")
 		check(result.banner.position.y < result.size.y * 0.4, "Title moves into upper half")
 		await capture(outcome + "-results")

@@ -9,6 +9,7 @@ var destruction_pending: bool = false
 var cinematic_director: Node
 const CombatForecast = preload("res://scripts/combat/combat_forecast.gd")
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
+const VictoryTiming = preload("res://scripts/presentation/battle_cinematic_settings.gd")
 var _beam_choreographed := false
 var _skip_destruction_camera := false
 var _camera_attack: Dictionary = {}
@@ -109,7 +110,10 @@ func _destroy_ships() -> void:
 	var animation := create_tween()
 	# Only terminal destruction presentation follows the cinematic playback speed.
 	if cinematic_director.active and cinematic_director.kind == "destruction":
-		animation.set_speed_scale(maxf(0.1, cinematic_settings.playback_speed))
+		var rate: float = cinematic_settings.playback_speed
+		if winner == "player" and cinematic_director.allowed():
+			rate *= VictoryTiming.VICTORY_PLAYBACK_RATE
+		animation.set_speed_scale(maxf(0.1, rate))
 	for pair in [["PlayerShip", player_hull], ["EnemyShip", enemy_hull]]:
 		if pair[1] <= 0:
 			$BattleView/Viewport/Battlefield.get_node(pair[0]).animate_destruction(animation)
@@ -462,7 +466,7 @@ func _start_lethal_cue() -> void:
 	# Scene-owned delay; freeing the board cancels this callback. Never interrupt
 	# another screen's music if the player leaves or changes scene meanwhile.
 	var cue := create_tween().set_ignore_time_scale(true)
-	cue.tween_interval(VICTORY_MUSIC_DELAY)
+	cue.tween_interval(VICTORY_MUSIC_DELAY / VictoryTiming.VICTORY_PLAYBACK_RATE)
 	cue.tween_callback(func():
 		lethal_delay_elapsed = true
 		_play_lethal_music_if_ready())
@@ -484,11 +488,11 @@ func _start_lethal_cue() -> void:
 	flash.color = Color(1, 1, 1, 0.28)
 	_impact_flash.add_child(flash)
 	var pulse := create_tween().set_ignore_time_scale(true)
-	pulse.tween_interval(LETHAL_PAUSE)
+	pulse.tween_interval(LETHAL_PAUSE / VictoryTiming.VICTORY_PLAYBACK_RATE)
 	pulse.tween_callback(func():
 		viewport.process_mode = previous_process
 		viewport.render_target_update_mode = previous_mode)
-	pulse.tween_property(flash, "color:a", 0.0, 0.09)
+	pulse.tween_property(flash, "color:a", 0.0, 0.09 / VictoryTiming.VICTORY_PLAYBACK_RATE)
 	pulse.tween_callback(_impact_flash.queue_free)
 
 
