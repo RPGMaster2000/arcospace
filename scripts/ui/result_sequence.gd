@@ -12,7 +12,7 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Effects = preload("res://scripts/visual/visual_effects.gd")
 const SETTINGS = preload("res://resources/visual/alpha_visual_settings.tres")
 const FONT = preload("res://assets/fonts/emoji_ui.tres")
-const REVEAL_SECONDS := 1.55
+const REVEAL_SECONDS := 2.12
 var started := false
 var running := false
 var animation: Tween
@@ -112,7 +112,7 @@ func play() -> void:
 	if started or not visible or not summary.get("recorded",false) or not _can_present(): return
 	started = true
 	running = true
-	$Shade.color.a = 0.9
+	$Shade.color.a = 0.0
 	var panel: Control = $Panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
@@ -229,18 +229,19 @@ func play() -> void:
 	banner.scale = Vector2.ONE*1.22
 	animation = create_tween().set_parallel(true)
 	animation.tween_callback(Effects.reveal.bind(banner,SETTINGS,title_fade_duration,1.22))
-	animation.tween_property(self,"title_progress",1.0,title_move_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	animation.tween_property($Shade, "color:a", 0.9, 0.35).set_delay(0.52)
+	animation.tween_property(self,"title_progress",1.0,title_move_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(0.52)
 	animation.tween_property(burst,"progress",1.0,0.7)
-	animation.tween_callback(Effects.reveal.bind(identity_icon,SETTINGS,line_fade_duration,0.7)).set_delay(0.20)
-	animation.tween_callback(Effects.reveal.bind(subtitle,SETTINGS,line_fade_duration,0.96)).set_delay(0.30)
+	animation.tween_callback(Effects.reveal.bind(identity_icon,SETTINGS,line_fade_duration,0.7)).set_delay(0.72)
+	animation.tween_callback(Effects.reveal.bind(subtitle,SETTINGS,line_fade_duration,0.96)).set_delay(0.82)
 	for i in values.size():
 		var item: Dictionary = values[i]
-		var delay := 0.42+i*0.13
+		var delay := 0.94+i*0.13
 		animation.tween_callback(Effects.reveal.bind(item.column,SETTINGS,line_fade_duration,0.78)).set_delay(delay)
 		animation.tween_method(display_count.bind(item.node,item.earned),0.0,float(item.target),0.52).set_delay(delay)
-	animation.tween_callback(Effects.reveal.bind(lines,SETTINGS,line_fade_duration,0.96)).set_delay(1.05)
+	animation.tween_callback(Effects.reveal.bind(lines,SETTINGS,line_fade_duration,0.96)).set_delay(1.57)
 	for button in disabled_states:
-		animation.tween_callback(Effects.reveal.bind(button,SETTINGS,line_fade_duration,0.88)).set_delay(1.22)
+		animation.tween_callback(Effects.reveal.bind(button,SETTINGS,line_fade_duration,0.88)).set_delay(1.74)
 	animation.tween_interval(maxf(REVEAL_SECONDS,maxf(title_fade_duration,title_move_duration)))
 	animation.chain().tween_callback(finish)
 	skip_button.grab_focus()
@@ -294,6 +295,7 @@ func display_count(value: float, node: Label, earned: bool) -> void:
 func finish() -> void:
 	if not running: return
 	running = false
+	$Shade.color.a = 0.9
 	for node in animated:
 		if is_instance_valid(node): Effects.reset(node)
 	for item in values:
