@@ -77,9 +77,10 @@ func run() -> void:
 		if outcome == "hull":
 			await capture("00-initial")
 			await create_timer(0.16).timeout
-			check(result.banner.modulate.a > 0 and result.title_progress > 0,"Title genuinely changes opacity and position over time")
+			check(result.banner.modulate.a > 0 and is_zero_approx(result.title_progress) and is_zero_approx(result.get_node("Shade").color.a), "Victory title appears before the battlefield shade or reward movement")
 			await capture("01-heading")
-			await create_timer(0.48).timeout
+			await create_timer(1.0).timeout
+			check(result.title_progress > 0 and result.get_node("Shade").color.a > 0, "Rest of result screen fades in after the title")
 			var value := int(result.values[0].node.text)
 			check(value > 0 and value < result.values[0].target,"Committed Salvage visibly counts through intermediate values")
 			check(result.values[0].column.modulate.a > 0 and result.values[0].icon.visible,"Reward icon actually reveals")
