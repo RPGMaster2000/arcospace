@@ -1539,10 +1539,14 @@ func refresh_display() -> void:
 		var view: Control = get_node(card_slots[slot])
 		view.visible = not interface_motion.flights.has(slot)
 		view.self_modulate.a = 0.0 if hand.cards[slot] == null else 1.0
-	if $MatchResult.visible and not result_music_started:
+	if $MatchResult.visible and not result_music_started and _result_music_allowed():
 		result_music_started = true
 		# Start music only when the result is revealed, after combat presentation.
 		get_node("/root/Music").play_result(winner == "player", enemy_ship_data.enemy_rank if enemy_ship_data != null else 0)
+
+
+func _result_music_allowed() -> bool:
+	return true
 
 
 func _present_replacement(slot: int, fade_played := true) -> void:
