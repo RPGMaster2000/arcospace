@@ -112,7 +112,8 @@ func play() -> void:
 	if started or not visible or not summary.get("recorded",false) or not _can_present(): return
 	started = true
 	running = true
-	$Shade.color.a = 0.9
+	var lead := 0.52 if summary.victory and not summary.emp else 0.0
+	$Shade.color.a = 0.0 if lead > 0 else 0.9
 	var panel: Control = $Panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
@@ -187,6 +188,9 @@ func play() -> void:
 	Holo.action(details_button)
 	HoloMotion.bind_button(details_button)
 	add_child(details_button)
+	disabled_states[details_button] = false
+	details_button.disabled = true
+	animated.append(details_button)
 	details_overlay = preload("res://scripts/ui/info_overlay.gd").new()
 	add_child(details_overlay)
 	details_button.pressed.connect(func():
@@ -217,7 +221,9 @@ func play() -> void:
 			disabled_states[node] = node.disabled
 			node.disabled = true
 			animated.append(node)
-		else: node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		else:
+			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			animated.append(node)
 	if is_instance_valid(develop_button):
 		disabled_states[develop_button] = false
 		develop_button.disabled = true
@@ -229,19 +235,24 @@ func play() -> void:
 	banner.scale = Vector2.ONE*1.22
 	animation = create_tween().set_parallel(true)
 	animation.tween_callback(Effects.reveal.bind(banner,SETTINGS,title_fade_duration,1.22))
-	animation.tween_property(self,"title_progress",1.0,title_move_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if lead > 0:
+		animation.tween_property($Shade, "color:a", 0.9, 0.35).set_delay(lead)
+	animation.tween_property(self,"title_progress",1.0,title_move_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(lead)
 	animation.tween_property(burst,"progress",1.0,0.7)
-	animation.tween_callback(Effects.reveal.bind(identity_icon,SETTINGS,line_fade_duration,0.7)).set_delay(0.20)
-	animation.tween_callback(Effects.reveal.bind(subtitle,SETTINGS,line_fade_duration,0.96)).set_delay(0.30)
+	animation.tween_callback(Effects.reveal.bind(identity_icon,SETTINGS,line_fade_duration,0.7)).set_delay(0.20 + lead)
+	animation.tween_callback(Effects.reveal.bind(subtitle,SETTINGS,line_fade_duration,0.96)).set_delay(0.30 + lead)
 	for i in values.size():
 		var item: Dictionary = values[i]
-		var delay := 0.42+i*0.13
+		var delay := 0.42+i*0.13 + lead
 		animation.tween_callback(Effects.reveal.bind(item.column,SETTINGS,line_fade_duration,0.78)).set_delay(delay)
 		animation.tween_method(display_count.bind(item.node,item.earned),0.0,float(item.target),0.52).set_delay(delay)
-	animation.tween_callback(Effects.reveal.bind(lines,SETTINGS,line_fade_duration,0.96)).set_delay(1.05)
+	animation.tween_callback(Effects.reveal.bind(lines,SETTINGS,line_fade_duration,0.96)).set_delay(1.05 + lead)
+	for node in controls:
+		if not node is Button:
+			animation.tween_callback(Effects.reveal.bind(node, SETTINGS, line_fade_duration, 0.96)).set_delay(1.05 + lead)
 	for button in disabled_states:
-		animation.tween_callback(Effects.reveal.bind(button,SETTINGS,line_fade_duration,0.88)).set_delay(1.22)
-	animation.tween_interval(maxf(REVEAL_SECONDS,maxf(title_fade_duration,title_move_duration)))
+		animation.tween_callback(Effects.reveal.bind(button,SETTINGS,line_fade_duration,0.88)).set_delay(1.22 + lead)
+	animation.tween_interval(lead + maxf(REVEAL_SECONDS,maxf(title_fade_duration,title_move_duration)))
 	animation.chain().tween_callback(finish)
 	skip_button.grab_focus()
 	if Preferences.skip_cinematics() or Preferences.ui_motion() == 0: skip.call_deferred()
@@ -294,6 +305,7 @@ func display_count(value: float, node: Label, earned: bool) -> void:
 func finish() -> void:
 	if not running: return
 	running = false
+	$Shade.color.a = 0.9
 	for node in animated:
 		if is_instance_valid(node): Effects.reset(node)
 	for item in values:

@@ -21,13 +21,13 @@ class_name BattleCinematicSettings
 @export_range(.05, 2, .05) var beam_impact_hold: float = .50
 @export var attacker_offset: Vector3 = Vector3(3, 1, 3)
 @export var victim_offset: Vector3 = Vector3(-2, 1, 3)
-@export var orbit_seconds: float = 2.25
+@export var orbit_seconds: float = 0.48
 @export var orbit_degrees: float = -55
 @export var orbit_offset: Vector3 = Vector3(-3, 1.2, 3)
-@export_range(.05, 2, .05) var engine_charge_seconds: float = .30
-@export var boost_seconds: float = .38
-@export var boost_distance: float = 72
-@export var fade_seconds: float = .30
+@export_range(.05, 2, .05) var engine_charge_seconds: float = .37
+@export var boost_seconds: float = .16
+@export var boost_distance: float = 92
+@export var fade_seconds: float = .085
 ## Charge, discharge and drift use wall-clock seconds independent of camera playback.
 @export var emp_seconds := Vector3(1.5, 0.5, 2.0)
 

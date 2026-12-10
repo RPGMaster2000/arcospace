@@ -43,6 +43,7 @@ var _intro_class: Label
 var _boost_body: Node3D
 var _body_rest := Vector3.ZERO
 var _boost_shield: Node3D
+var _warp_streak: MeshInstance3D
 var _shield_rest := Vector3.ZERO
 var _engine_rest := false
 var _focus_rest: WeakRef
@@ -494,6 +495,7 @@ func release_destruction() -> void:
 func departure(transition: CanvasLayer) -> bool:
 	var token := _begin("departure", true)
 	_transition = transition
+	transition.curtain.color = Color(1, 1, 1, 0)
 	_boost_body = player.get_node("Body")
 	_body_rest = _boost_body.position
 	_boost_shield = player.get_node("Shield")
@@ -541,12 +543,31 @@ func departure(transition: CanvasLayer) -> bool:
 	if token != revision or not active:
 		return false
 	if allowed() and not skipped:
+		# An original emissive streak expands between the launch point and the
+		# departing hull. Charge first; then snap into warp in a few frames.
+		_warp_streak = MeshInstance3D.new()
+		var streak_mesh := BoxMesh.new()
+		streak_mesh.size = Vector3(1, 0.075, 0.075)
+		_warp_streak.mesh = streak_mesh
+		var streak_material := StandardMaterial3D.new()
+		streak_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		streak_material.albedo_color = Color(0.65, 0.91, 1.0)
+		streak_material.emission_enabled = true
+		streak_material.emission = Color(0.35, 0.75, 1.0)
+		streak_material.emission_energy_multiplier = 3.0
+		_warp_streak.material_override = streak_material
+		_warp_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		player.add_child(_warp_streak)
+		_warp_streak.scale.x = 0.001
+		Sound.play(&"ship_departure", board)
 		motion = create_tween()
 		motion.tween_method(
 			func(progress: float):
-				var displacement: Vector3 = Vector3.RIGHT * settings.boost_distance * progress * (.28 + .72 * progress * progress)
+				var displacement: Vector3 = Vector3.RIGHT * settings.boost_distance * progress * (.08 + .92 * progress * progress)
 				_boost_body.position = _body_rest + displacement
-				_boost_shield.position = _shield_rest + displacement,
+				_boost_shield.position = _shield_rest + displacement
+				_warp_streak.position = _body_rest + displacement * 0.5
+				_warp_streak.scale.x = maxf(0.001, displacement.x),
 			0.0, 1.0, settings.duration(settings.boost_seconds)
 		)
 		motion.tween_callback(settled.emit)
@@ -557,7 +578,7 @@ func departure(transition: CanvasLayer) -> bool:
 			await settled
 	if token != revision or not active:
 		return false
-	_stage("fade_to_black")
+	_stage("fade_to_white")
 	if token != revision or not active:
 		return false
 	await transition.fade(1.0, settings.duration(settings.fade_seconds))
@@ -635,6 +656,9 @@ func _finish() -> void:
 		_boost_shield.position = _shield_rest
 	_boost_shield = null
 	_boost_body = null
+	if is_instance_valid(_warp_streak):
+		_warp_streak.queue_free()
+	_warp_streak = null
 	for node in _ui:
 		if is_instance_valid(node):
 			node.visible = _ui[node]
