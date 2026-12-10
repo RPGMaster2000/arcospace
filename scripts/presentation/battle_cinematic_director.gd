@@ -246,7 +246,7 @@ func _move(
 				if reveal_caption: _intro_caption.modulate.a = smoothstep(0.0, .50, p),
 			0.0,
 			1.0,
-			settings.victory_duration(seconds) if kind == "destruction" and board.winner == "player" else settings.duration(seconds)
+			settings.duration(seconds)
 		)
 		. set_trans(Tween.TRANS_SINE)
 		. set_ease(Tween.EASE_IN_OUT)
@@ -521,7 +521,7 @@ func departure(transition: CanvasLayer) -> bool:
 						),
 					0.0,
 					1.0,
-					settings.victory_duration(settings.orbit_seconds)
+					settings.post_victory_duration(settings.orbit_seconds)
 				)
 				. set_trans(Tween.TRANS_SINE)
 				. set_ease(Tween.EASE_IN_OUT)
@@ -533,7 +533,7 @@ func departure(transition: CanvasLayer) -> bool:
 	if allowed() and not skipped:
 		player.engine_boost = true
 		motion = create_tween()
-		motion.tween_interval(settings.victory_duration(settings.engine_charge_seconds))
+		motion.tween_interval(settings.post_victory_duration(settings.engine_charge_seconds))
 		motion.tween_callback(settled.emit)
 		_stage("engine_charge")
 		if token != revision or not active:
@@ -568,7 +568,7 @@ func departure(transition: CanvasLayer) -> bool:
 				_boost_shield.position = _shield_rest + displacement
 				_warp_streak.position = _body_rest + displacement * 0.5
 				_warp_streak.scale.x = maxf(0.001, displacement.x),
-			0.0, 1.0, settings.victory_duration(settings.boost_seconds)
+			0.0, 1.0, settings.post_victory_duration(settings.boost_seconds)
 		)
 		motion.tween_callback(settled.emit)
 		_stage("engine_boost")
@@ -581,7 +581,7 @@ func departure(transition: CanvasLayer) -> bool:
 	_stage("fade_to_white")
 	if token != revision or not active:
 		return false
-	await transition.fade(1.0, settings.victory_duration(settings.fade_seconds))
+	await transition.fade(1.0, settings.post_victory_duration(settings.fade_seconds))
 	var covered: bool = token == revision and transition.curtain.color.a >= .999
 	_transition = null
 	if token == revision:
