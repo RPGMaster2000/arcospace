@@ -254,15 +254,18 @@ func combat_depth_checks(board: Node, label: String) -> void:
 			board.result_recorded
 			and board.winner == "player"
 			and "impact_hold" in stages
-			and "victory_orbit" in stages
+			and "victory_orbit" not in stages
 		),
-		"Real lethal resolution finishes destruction before automatic victory departure"
+		"Real lethal resolution finishes destruction before result reveal, not departure"
 	)
 	check(
 		board.victory_ready and board.get_node("MatchResult").visible,
-		"Victory result follows departure in each standard arena"
+		"Victory result precedes departure in each standard arena"
 	)
 	check(shed_light[0], "The destroyed hull switches off its fill at fragmentation")
+	board.get_node("MatchResult").hide()
+	check(await director.departure(board.victory_transition), "Explicit departure completes after result")
+	board.victory_transition.cancel()
 	check(
 		board._both_states() == departure_state[0] and board.turn_number == departure_state[1],
 		"Orbit/boost/fade cannot advance combat state or turns"
@@ -296,8 +299,8 @@ func run() -> void:
 	check(
 		(
 			is_equal_approx(settings.duration(settings.attack_seconds), 1.25 / .75)
-			and settings.duration(settings.orbit_seconds) == 3.0
-			and is_equal_approx(settings.duration(settings.boost_seconds), .38 / .75)
+			and is_equal_approx(settings.duration(settings.orbit_seconds), .48 / .75)
+			and is_equal_approx(settings.duration(settings.boost_seconds), .16 / .75)
 		),
 		"Attack, orbit and faster boost retain the playback multiplier"
 	)
