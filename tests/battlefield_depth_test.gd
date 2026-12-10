@@ -421,8 +421,11 @@ func run() -> void:
 				)
 			if profile == PROFILES[2]:
 				await combat_depth_checks(board, arena.resource_path.get_file().get_basename())
-			board.free()
+			# Departure resumes this coroutine inside the curtain's settled signal.
+			# Defer destruction until that signal has unwound, as the live host does.
+			board.queue_free()
 			await process_frame
+			check(not is_instance_valid(board), "Battle fixture is released after departure signal unwinds")
 	# Modifier arenas now share the depth-correct sky but keep fixed world scenery.
 	# The standard-arena checks above remain unchanged.
 	for index in range(1, 8):
