@@ -26,10 +26,25 @@ func run() -> void:
 	for output in [Vector2i(686, 384), Vector2i(2340, 1080), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 		check(Policy.logical_size(output, false) == Vector2i(1280, 720), "Mobile and Web retain existing stretch reference")
 	check(Policy.logical_size(Vector2i(960, 540), true) == Vector2i(1280, 720), "Small desktop retains legacy fit")
-	check(Policy.logical_size(Vector2i(1280, 720), true) == Vector2i(1600, 900), "Desktop at 720p uses denser logical canvas")
-	for output in [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440)]:
-		check(Policy.logical_size(output, true) == output, "Native desktop logical pixels: " + str(output))
-	check(Policy.logical_size(Vector2i(3840, 2160), true).distance_to(Vector2i(2560, 1440)) <= 1, "HiDPI cap prevents microscopic interface")
+	var desktop_sizes := {
+		Vector2i(1280, 720): Vector2i(1422, 800),
+		Vector2i(1600, 900): Vector2i(1422, 800),
+		Vector2i(1920, 1080): Vector2i(1536, 864),
+		Vector2i(2560, 1440): Vector2i(1707, 960),
+		Vector2i(3440, 1440): Vector2i(2293, 960),
+		Vector2i(3840, 2160): Vector2i(1707, 960),
+	}
+	for output in desktop_sizes:
+		var logical: Vector2i = Policy.logical_size(output, true)
+		check(logical == desktop_sizes[output], "Balanced desktop logical pixels: " + str(output))
+		var previous_height := clampf(output.y, 900.0, 1440.0)
+		var relative_scale := 720.0 / logical.y
+		check(absf(relative_scale - (1.0 + 720.0 / previous_height) * 0.5) < 0.002, "UI scale is the midpoint between legacy and original desktop profiles")
+		var fov := Policy.desktop_battle_fov(18.64, Vector2(logical))
+		var standard_width := minf(logical.x, logical.y * 16.0 / 9.0)
+		var horizontal := tan(deg_to_rad(fov) * 0.5) * standard_width / (logical.y - 325.0)
+		var reference := tan(deg_to_rad(18.64) * 0.5) * 1280.0 / 395.0
+		check(is_equal_approx(horizontal, reference), "Reference combat horizontal perspective retained")
 
 	root.size = Vector2i(1600, 900)
 	await settle()
@@ -37,7 +52,8 @@ func run() -> void:
 	await settle()
 	var expected := Policy.logical_size(root.size, true)
 	check(root.content_scale_size == expected and Policy.active(root), "Desktop profile applied to real window")
-	check(Vector2i(root.get_visible_rect().size) == expected, "Logical root matches desktop reference")
+	check(Vector2i(root.get_visible_rect().size).distance_to(expected) <= 2.0, "Logical root matches desktop reference")
+	var visible := Vector2i(root.get_visible_rect().size)
 
 	var menu = load("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(menu)
@@ -49,7 +65,8 @@ func run() -> void:
 	await settle()
 	var menu_view: SubViewport = menu.get_node("World/Viewport")
 	check(menu_view.size == Vector2i(menu.size), "Hangar texture uses full desktop canvas")
-	check(Vector2i(menu.size) == expected, "Desktop menu is not pinned to 720p")
+	check(Vector2i(menu.size) == visible, "Desktop menu uses balanced canvas")
+	check(is_equal_approx(menu_view.scaling_3d_scale, Policy.render_scale(root, 1.0, 1.0)), "Hangar 3D sampling compensates desktop UI scale")
 	await capture("hangar")
 	menu.free()
 
@@ -59,7 +76,8 @@ func run() -> void:
 	root.add_child(host)
 	await settle()
 	check(host.star_map.viewport.size == Vector2i(host.size), "Strategic map texture follows desktop canvas")
-	check(Vector2i(host.size) == expected, "Strategic scene fills desktop reference")
+	check(Vector2i(host.size) == visible, "Strategic scene fills desktop reference")
+	check(is_equal_approx(host.star_map.viewport.scaling_3d_scale, Policy.render_scale(root, 1.0, 1.0)), "Map 3D sampling compensates desktop UI scale")
 	await capture("map")
 	host.free()
 
@@ -71,9 +89,15 @@ func run() -> void:
 	board.enemy_timer.stop()
 	await settle()
 	var battle_view: SubViewport = board.get_node("BattleView/Viewport")
-	check(Vector2i(board.size) == expected, "Combat fills desktop canvas")
+	check(Vector2i(board.size) == visible, "Combat fills balanced desktop canvas")
 	check(battle_view.size == Vector2i(board.get_node("BattleView").size), "Battle texture matches its visible desktop region")
-	check(is_equal_approx(battle_view.scaling_3d_scale, 1.5), "Desktop combat uses 1.5x supersampling")
+	check(is_equal_approx(battle_view.scaling_3d_scale, Policy.render_scale(root, 1.5, 2.0)), "Desktop combat compensates render density")
+	var camera: Camera3D = board.battle_camera
+	var desktop_pose := camera.global_transform
+	var desktop_fov := camera.fov
+	var desktop_centers := projected_centers(board)
+	check(is_equal_approx(desktop_fov, Policy.desktop_battle_fov(board.baseline_fov, board.size)), "Desktop uses reference combat framing")
+	check_shields(board)
 	var hand: Control = board.get_node(board.card_slots[0])
 	check(hand.size == Vector2(198, 294), "Desktop retains authored card dimensions")
 	for path in board.card_slots:
@@ -85,6 +109,36 @@ func run() -> void:
 	await settle()
 	check(root.content_scale_size == Vector2i(1280, 720) and not Policy.active(root), "Legacy policy restored")
 	check(is_equal_approx(battle_view.scaling_3d_scale, 2.0), "Legacy combat supersampling retained")
+	check(camera.global_transform.is_equal_approx(desktop_pose), "Desktop camera position and rotation are identical to Android reference")
+	check(is_equal_approx(camera.fov, board.baseline_fov), "Android reference field of view is unchanged")
+	var mobile_centers := projected_centers(board)
+	for i in mobile_centers.size():
+		check(absf(mobile_centers[i] - desktop_centers[i]) < 0.005, "Desktop preserves reference ship placement across viewport width")
+	await capture("battle-legacy-reference")
 	board.free()
 	print("Desktop display: %d failures" % failures)
 	quit(1 if failures else 0)
+
+func projected_centers(board: Node) -> Array[float]:
+	var camera: Camera3D = board.battle_camera
+	var viewport: SubViewport = board.get_node("BattleView/Viewport")
+	var centers: Array[float] = []
+	for side in ["PlayerShip", "EnemyShip"]:
+		var model: Node3D = viewport.get_node("Battlefield/" + side)
+		centers.append(camera.unproject_position(model.global_position).x / viewport.size.x)
+	return centers
+
+func check_shields(board: Node) -> void:
+	var camera: Camera3D = board.battle_camera
+	var viewport: SubViewport = board.get_node("BattleView/Viewport")
+	var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))
+	for side in ["PlayerShip", "EnemyShip"]:
+		var shield: Node3D = viewport.get_node("Battlefield/" + side + "/Shield")
+		var inside := true
+		for step in range(32):
+			var azimuth := TAU * step / 32.0
+			for ring in range(17):
+				var polar := PI * ring / 16.0
+				var point := shield.to_global(Vector3(sin(polar) * cos(azimuth), cos(polar), sin(polar) * sin(azimuth)))
+				inside = inside and not camera.is_position_behind(point) and bounds.has_point(camera.unproject_position(point))
+		check(inside, "Desktop framing contains complete " + side + " shield")

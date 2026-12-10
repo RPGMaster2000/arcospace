@@ -1,6 +1,7 @@
 extends Control
 
 const BuildProfile = preload("res://scripts/build_profile.gd")
+const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
@@ -134,6 +135,7 @@ func _selection_ready() -> void:
 
 
 func _layout() -> void:
+	$World/Viewport.scaling_3d_scale = DisplayPolicy.render_scale(get_window(), 1.0, 1.0)
 	var compact: bool = Responsive.from_control(self).mode == Responsive.Mode.COMPACT
 	var heading_size := 21 if compact else 27
 	$Selection/Information.anchor_top = 0.55 if compact else 0.59
