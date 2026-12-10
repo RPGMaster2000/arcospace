@@ -2075,8 +2075,8 @@ func _return_from_victory() -> void:
 	star_map.focused = true
 	star_map._hide_overview_labels()
 	screen.overview_hud.hide()
-	var map: Control = star_map
-	var camera: Camera3D = map.camera
+	var map = star_map
+	var camera = map.camera
 	var center: Vector3 = map.ship.position
 	if destroyed and profile != null and before > after and after >= 0:
 		# Clone only a visual wreck. The real strategic enemy has already been
