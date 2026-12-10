@@ -38,7 +38,7 @@ func run() -> void:
 		board._record_result()
 		board.refresh_display()
 		check(board.result_recorded and not board.get_node("MatchResult").visible, "Rewards record while final animation is running")
-		check(not board.result_music_started and music.current_track in ["battle1","battle2","battle3"], "Intro does not run behind hidden result screen")
+		check(not board.result_music_started and (music.current_track.is_empty() if method == "destruction" else music.current_track in ["battle1","battle2","battle3"]), "Lethal hit stops music immediately; systems result retains existing timing")
 		await create_timer(0.15).timeout
 		board.battle_effects.busy = false
 		board._record_result()
