@@ -13,12 +13,36 @@ static func native_desktop() -> bool:
 static func logical_size(output: Vector2i, desktop: bool) -> Vector2i:
 	if not desktop or output.x < LEGACY_SIZE.x or output.y < LEGACY_SIZE.y:
 		return LEGACY_SIZE
-	# At 1080p and 1440p the UI and SubViewport coordinates are 1:1 with
-	# output pixels. Small desktop windows remain readable; on very high-DPI
-	# outputs cap logical height rather than shrinking text indefinitely.
-	var factor := maxf(1.0, maxf(float(DESKTOP_MIN.x) / output.x, float(DESKTOP_MIN.y) / output.y))
-	factor = minf(factor, float(DESKTOP_MAX_HEIGHT) / output.y)
-	return Vector2i(Vector2(output) * factor)
+	# Split the difference in *visible UI size*, not logical pixel count.
+	# The old desktop policy used a 900–1440 logical-height reference;
+	# a harmonic mean produces the midpoint of its UI scale and the
+	# mobile-style 720 reference, at the same physical output resolution.
+	var previous_factor := maxf(1.0, maxf(float(DESKTOP_MIN.x) / output.x, float(DESKTOP_MIN.y) / output.y))
+	var previous_height := minf(output.y * previous_factor, DESKTOP_MAX_HEIGHT)
+	var height := 2.0 / (1.0 / LEGACY_SIZE.y + 1.0 / previous_height)
+	return Vector2i(roundi(height * output.x / output.y), roundi(height))
+
+# Render 3D at the actual output-pixel density where the renderer permits it.
+# Keep viewport coordinates and UI input unchanged. The composited texture still
+# follows logical layout size; this is supersampling, not a native 2D target.
+static func render_scale(window: Window, desktop_quality: float, legacy_quality: float) -> float:
+	if not active(window):
+		return legacy_quality
+	var logical := window.get_visible_rect().size
+	var density := minf(float(window.size.x) / maxf(1.0, logical.x), float(window.size.y) / maxf(1.0, logical.y))
+	return clampf(desktop_quality * maxf(1.0, density), 1.0, 2.0)
+
+# Match the 16:9 Android reference's horizontal framing. Extra vertical
+# space reveals scenery, rather than zooming the ships out; wider displays
+# reveal more horizontally. Never alter the authored camera transform.
+static func desktop_battle_fov(reference_fov: float, board_size: Vector2) -> float:
+	var height := maxf(1.0, board_size.y - 325.0)
+	var reference_aspect := 1280.0 / 395.0
+	var standard_width := minf(board_size.x, board_size.y * 16.0 / 9.0)
+	var aspect := standard_width / height
+	var factor := maxf(1.0, reference_aspect / maxf(0.01, aspect))
+	return rad_to_deg(2.0 * atan(tan(deg_to_rad(reference_fov) * 0.5) * factor))
+
 
 static func apply(window: Window, desktop: bool) -> void:
 	var target := logical_size(window.size, desktop)
