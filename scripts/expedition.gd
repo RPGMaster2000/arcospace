@@ -39,6 +39,7 @@ var _aftermath_running := false
 var _aftermath_wreck: Node3D
 var _aftermath_label: CanvasLayer
 const AftermathModels = preload("res://scripts/presentation/star_system/destination_models.gd")
+const VictoryTiming = preload("res://scripts/presentation/battle_cinematic_settings.gd")
 var _application_suspended := false
 var capture_hud = preload("res://scripts/ui/warzone_capture_hud.gd").new()
 var _capture_hold := -1
@@ -2041,6 +2042,11 @@ func _return_from_victory() -> void:
 	_aftermath_running = true
 	var revision := _begin_presentation(Phase.INTRO)
 	screen.hide_for_battle()
+	# Rewards may have reactivated the map. hide_for_battle only hides HUD
+	# controls; explicitly deactivate its 2D markers and 3D world before warp.
+	if is_instance_valid(star_map):
+		star_map._hide_overview_labels()
+		star_map.set_active(false)
 	source.process_mode = Node.PROCESS_MODE_INHERIT
 	source.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	source.show()
@@ -2089,25 +2095,34 @@ func _return_from_victory() -> void:
 	camera.frame(center + Vector3(1.5, 1.5, 3.4), center, 0.0, &"aftermath")
 	await get_tree().process_frame
 	if not _presentation_current(revision, owner): return
-	if not await transition.fade(0.0, 0.18): return
+	if not await transition.fade(0.0, 0.18 / VictoryTiming.VICTORY_PLAYBACK_RATE): return
 	if not _presentation_current(revision, owner): return
 	if is_instance_valid(_aftermath_wreck):
 		var model: Node = _aftermath_wreck.get_child(0)
 		if model.has_method("animate_destruction"):
-			var destruction := create_tween().set_speed_scale(2.5)
+			var destruction := create_tween().set_speed_scale(2.5 * VictoryTiming.VICTORY_PLAYBACK_RATE)
 			model.animate_destruction(destruction)
 			await destruction.finished
 		if not _presentation_current(revision, owner): return
 		if is_instance_valid(_aftermath_wreck): _aftermath_wreck.queue_free()
 		_aftermath_wreck = null
-	map.focused = false
 	map.overview()
+	# Keep every projected label hidden until the camera settles. Overview
+	# normally enables labels and input immediately; this is a cinematic return.
+	map.focused = true
 	map.interactive = false
+	map._hide_overview_labels()
+	if camera.motion and camera.motion.is_running():
+		camera.motion.set_speed_scale(VictoryTiming.VICTORY_PLAYBACK_RATE)
 	if before > after and after >= 0:
 		await _show_force_reduction(before, after)
 	else:
-		await get_tree().create_timer(0.75).timeout
+		await get_tree().create_timer(0.75 / VictoryTiming.VICTORY_PLAYBACK_RATE).timeout
 	if not _presentation_current(revision, owner): return
+	while camera.motion and camera.motion.is_running():
+		await get_tree().process_frame
+		if not _presentation_current(revision, owner): return
+	map.focused = false
 	screen.overview_hud.show()
 	_aftermath_running = false
 	phase = Phase.OVERVIEW
@@ -2131,7 +2146,7 @@ func _show_force_reduction(before: int, after: int) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_aftermath_label.add_child(label)
 	label.text = "ENEMY FORCES REMAINING   %d" % before
-	var sequence := create_tween()
+	var sequence := create_tween().set_speed_scale(VictoryTiming.VICTORY_PLAYBACK_RATE)
 	sequence.tween_interval(0.25)
 	sequence.tween_method(func(value: float):
 		label.text = "ENEMY FORCES REMAINING   %d" % roundi(value), float(before), float(after), 0.45)
