@@ -36,8 +36,8 @@ func duration(authored_seconds: float) -> float:
 	return maxf(0.001, authored_seconds / maxf(0.1, playback_speed))
 
 
-# Victory is deliberately slower than routine combat and introduction shots.
-const VICTORY_PLAYBACK_RATE := 0.5
+# Only departure and aftermath after the result screen use this slower rate.
+const POST_VICTORY_PLAYBACK_RATE := 0.5
 
-func victory_duration(authored_seconds: float) -> float:
-	return duration(authored_seconds) / VICTORY_PLAYBACK_RATE
+func post_victory_duration(authored_seconds: float) -> float:
+	return duration(authored_seconds) / POST_VICTORY_PLAYBACK_RATE
