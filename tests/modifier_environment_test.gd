@@ -314,7 +314,7 @@ func sequence_checks(board: Node, label: String) -> void:
 	)
 	board.victory_transition.curtain.hide()
 	check(
-		"victory_orbit" in stages and "engine_boost" in stages and "fade_to_black" in stages,
+		"victory_orbit" in stages and "engine_boost" in stages and "fade_to_white" in stages,
 		"Full departure stages execute " + label
 	)
 	check(
