@@ -115,32 +115,24 @@ func finish_upgrades(host: Node) -> void:
 	var board: Node = host.battle
 	var salvage: int = host.state.salvage
 	board._continue_encounter()
-	check(
-		host.state.active_battle == -1 and host.battle == null,
-		"Existing result confirmation removes the completed board once"
-	)
+	check(host.state.active_battle == -1 and host.battle == null,
+		"Existing result confirmation releases the live battle handle once")
 	if host.state.pending_choice == "battle_reward":
 		host.state.choose_battle_reward(false)
 	host.show_outcome()
-	check(
-		host.state.pending_choice == "upgrade" and host.card_management.shade.visible,
-		"Existing upgrade UI follows result confirmation"
-	)
+	check(host.state.pending_choice == "upgrade" and host.card_management.shade.visible,
+		"Existing upgrade UI follows result confirmation")
 	while host.state.pending_choice == "upgrade" and not host.state.upgrade_candidates().is_empty():
 		host._upgrade(host.state.upgrade_candidates()[0].identity_key())
-	check(
-		host.state.pending_choice.is_empty() and host.state.salvage == salvage,
-		"Upgrades complete without duplicate rewards"
-	)
+	check(host.state.pending_choice.is_empty() and host.state.salvage == salvage,
+		"Upgrades complete without duplicate rewards")
 	host.show_system()
-	await wait_until(
-		func(): return host._map_input_allowed(),
-		"Existing card-management close finishes before map input"
-	)
-	check(
-		host.phase == host.Phase.OVERVIEW and host.star_map.visible and host._map_input_allowed(),
-		"Original final return restores map input without another departure"
-	)
+	await wait_until(func(): return host._map_input_allowed() and host.phase == host.Phase.OVERVIEW,
+		"Departure and aftermath complete before map input")
+	check(host.star_map.visible and host._map_input_allowed(),
+		"Map input restored after the final pullback")
+	check(not is_instance_valid(host._return_board) and not is_instance_valid(host._aftermath_wreck)
+		and not is_instance_valid(host._aftermath_label), "Temporary presentation nodes are released")
 
 
 func _initialize() -> void:
@@ -158,7 +150,7 @@ func run() -> void:
 	baseline.free()
 	await process_frame
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
-	for skipped_stage in ["", "victory_orbit", "engine_charge", "engine_boost", "fade_to_black", "preference"]:
+	for skipped_stage in ["", "victory_orbit", "engine_charge", "engine_boost", "fade_to_white", "preference"]:
 		var host := fresh()
 		var board: Node = host.battle
 		var director = board.cinematic_director
@@ -167,111 +159,61 @@ func run() -> void:
 		Preferences.set_skip_cinematics(skipped_stage == "preference")
 		var events: Array = []
 		var committed: Array = [{}]
+		var post_rewards: Array = [{}]
 		var progress := [0]
 		host.state.progress_committed.connect(func(): progress[0] += 1)
 		var rectangles: Array = []
 		for slot in board.card_slots:
 			rectangles.append(board.get_node(slot).get_global_rect())
-		director.stage_changed.connect(
-			func(stage):
-				events.append(stage)
-				if stage == "engine_boost" and skipped_stage.is_empty():
-					boost_alignment(board)
-				check(
-					(
-						not board.get_node("MatchResult").visible
-						and not board.get_node("MatchResult").started
-					),
-					"All camera stages precede Victory screen reveal"
-				)
-				check(
-					snapshot(host.state) == committed[0],
-					"Cinematic stages cannot mutate the committed save state"
-				)
-				board._continue_encounter()
-				check(
-					host.battle == board and host.state.active_battle == 0,
-					"Early/repeated Continue cannot bypass presentation"
-				)
-				if stage == "victory_orbit":
-					check(
-						not board.destruction_pending, "Destruction VFX finish before victory orbit"
-					)
-				if stage == skipped_stage:
-					director.skip()
-				if skipped_stage.is_empty():
-					stage_capture(board, stage)
-		)
-		board.get_node("MatchResult").visibility_changed.connect(
-			func():
-				if board.get_node("MatchResult").visible:
-					events.append("result")
-					check(
-						(
-							board.victory_transition.curtain.visible
-							and board.victory_transition.curtain.color.a >= .999
-						),
-						"Result is constructed only under completed black fade"
-					)
-		)
+		director.stage_changed.connect(func(stage):
+			events.append(stage)
+			if stage in ["victory_orbit", "engine_charge", "engine_boost", "fade_to_white"]:
+				if stage == "victory_orbit": post_rewards[0] = snapshot(host.state)
+				check(not board.get_node("MatchResult").visible and host.state.pending_choice.is_empty(),
+					"Departure happens only after rewards are resolved")
+				check(host.battle == null and not host._map_input_allowed(),
+					"Committed return blocks new gameplay until map reveal")
+				if not post_rewards[0].is_empty():
+					check(snapshot(host.state) == post_rewards[0], "Warp never mutates committed reward state")
+				if stage == "engine_boost" and skipped_stage.is_empty(): boost_alignment(board)
+				if stage == "fade_to_white":
+					check(board.victory_transition.curtain.color.r == 1.0, "Warp cuts to white")
+			if stage == skipped_stage: director.skip()
+			if skipped_stage.is_empty(): stage_capture(board, stage))
+		board.get_node("MatchResult").visibility_changed.connect(func():
+			if board.get_node("MatchResult").visible: events.append("result"))
 		board.enemy_hull = 0
 		board._check_winner()
 		committed[0] = snapshot(host.state)
+		check(board.lethal_cue_started and root.get_node("Music").current_track.is_empty(),
+			"Lethal damage stops music immediately at the committed result")
+		check(board.aftermath_before > board.aftermath_after, "Count is taken from real strategic force reduction")
 		board.refresh_display()
 		if director.kind == "destruction" and director.active:
-			check(
-				board.get_node("BattleView").offset_bottom == -325,
-				"Destruction stays in normal viewport"
-			)
+			check(board.get_node("BattleView").offset_bottom == -325, "Destruction stays in normal viewport")
 			for i in board.card_slots.size():
-				check(
-					(
-						board.get_node(board.card_slots[i]).visible
-						and board.get_node(board.card_slots[i]).get_global_rect() == rectangles[i]
-					),
-					"Destruction preserves card visibility and geometry"
-				)
-		await wait_until(
-			func(): return result_ready(board),
-			"Orbit, boost, black fade then interactive Victory screen"
-		)
-		check(
-			board.victory_ready and events[-1] == "result",
-			"Victory screen is last, after camera stages"
-		)
-		check(
-			events.count("fade_to_black") == 1 and events.count("result") == 1,
-			"Exactly one covered handoff and result reveal"
-		)
-		check(
-			progress[0] == 1 and snapshot(host.state) == committed[0],
-			"Victory presentation emits no extra progression or reward commits"
-		)
+				check(board.get_node(board.card_slots[i]).visible
+					and board.get_node(board.card_slots[i]).get_global_rect() == rectangles[i],
+					"Destruction preserves hand geometry")
+		await wait_until(func(): return result_ready(board), "Victory reaches result screen before departure")
+		check(board.victory_ready and events[-1] == "result", "Result is revealed before departure")
+		check("victory_orbit" not in events and "engine_boost" not in events, "No premature warp")
+		check(progress[0] == 1 and snapshot(host.state) == committed[0],
+			"Combat presentation emits no extra reward commits")
 		if skipped_stage.is_empty():
-			check(
-				(
-					events.find("impact_hold") < events.find("victory_orbit")
-					and events.find("victory_orbit") < events.find("engine_charge")
-					and events.find("engine_charge") < events.find("engine_boost")
-					and events.find("fade_to_black") < events.find("result")
-				),
-				"Destruction, departure and result execute in order"
-			)
 			await capture("victory-result")
-		if skipped_stage == "preference":
-			check(
-				events == ["fade_to_black", "result"],
-				"Skip preference bypasses camera motion but preserves sequence"
-			)
-		var stage_count := events.size()
 		await finish_upgrades(host)
-		check(
-			events.size() == stage_count, "Upgrades and map return never replay departure or fade"
-		)
-		check(
-			snapshot(host.state) == expected,
-			"New presentation order preserves original final save record"
-		)
+		if skipped_stage == "preference":
+			check("engine_boost" not in events and "fade_to_white" not in events, "Skip preference bypasses departure")
+		else:
+			check(events.find("result") < events.find("victory_orbit") and events.count("fade_to_white") == 1,
+				"Result precedes the single white handoff")
+			if skipped_stage.is_empty():
+				check(events.find("victory_orbit") < events.find("engine_charge")
+					and events.find("engine_charge") < events.find("engine_boost")
+					and events.find("engine_boost") < events.find("fade_to_white"),
+					"Anticipation, boost and white flash occur in sequence")
+		check(snapshot(host.state) == expected, "New presentation order preserves final save record")
 		host.free()
 		await process_frame
 	# Defeat and ordinary EMP escape never enter the player's departure sequence.
