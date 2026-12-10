@@ -76,10 +76,10 @@ func run() -> void:
 		check(result.animation == reveal,"Repeated play/refresh cannot restart reveal")
 		if outcome == "hull":
 			await capture("00-initial")
-			await create_timer(0.70).timeout
+			await create_timer(0.16).timeout
 			check(result.banner.modulate.a > 0 and is_zero_approx(result.title_progress) and is_zero_approx(result.get_node("Shade").color.a), "Victory title appears before the battlefield shade or reward movement")
 			await capture("01-heading")
-			await create_timer(1.60).timeout
+			await create_timer(1.0).timeout
 			check(result.title_progress > 0 and result.get_node("Shade").color.a > 0, "Rest of result screen fades in after the title")
 			var value := int(result.values[0].node.text)
 			check(value > 0 and value < result.values[0].target,"Committed Salvage visibly counts through intermediate values")
