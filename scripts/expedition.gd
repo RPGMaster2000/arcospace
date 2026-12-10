@@ -2095,12 +2095,12 @@ func _return_from_victory() -> void:
 	camera.frame(center + Vector3(1.5, 1.5, 3.4), center, 0.0, &"aftermath")
 	await get_tree().process_frame
 	if not _presentation_current(revision, owner): return
-	if not await transition.fade(0.0, 0.18 / VictoryTiming.VICTORY_PLAYBACK_RATE): return
+	if not await transition.fade(0.0, 0.18 / VictoryTiming.POST_VICTORY_PLAYBACK_RATE): return
 	if not _presentation_current(revision, owner): return
 	if is_instance_valid(_aftermath_wreck):
 		var model: Node = _aftermath_wreck.get_child(0)
 		if model.has_method("animate_destruction"):
-			var destruction := create_tween().set_speed_scale(2.5 * VictoryTiming.VICTORY_PLAYBACK_RATE)
+			var destruction := create_tween().set_speed_scale(2.5 * VictoryTiming.POST_VICTORY_PLAYBACK_RATE)
 			model.animate_destruction(destruction)
 			await destruction.finished
 		if not _presentation_current(revision, owner): return
@@ -2113,11 +2113,11 @@ func _return_from_victory() -> void:
 	map.interactive = false
 	map._hide_overview_labels()
 	if camera.motion and camera.motion.is_running():
-		camera.motion.set_speed_scale(VictoryTiming.VICTORY_PLAYBACK_RATE)
+		camera.motion.set_speed_scale(VictoryTiming.POST_VICTORY_PLAYBACK_RATE)
 	if before > after and after >= 0:
 		await _show_force_reduction(before, after)
 	else:
-		await get_tree().create_timer(0.75 / VictoryTiming.VICTORY_PLAYBACK_RATE).timeout
+		await get_tree().create_timer(0.75 / VictoryTiming.POST_VICTORY_PLAYBACK_RATE).timeout
 	if not _presentation_current(revision, owner): return
 	while camera.motion and camera.motion.is_running():
 		await get_tree().process_frame
@@ -2146,7 +2146,7 @@ func _show_force_reduction(before: int, after: int) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_aftermath_label.add_child(label)
 	label.text = "ENEMY FORCES REMAINING   %d" % before
-	var sequence := create_tween().set_speed_scale(VictoryTiming.VICTORY_PLAYBACK_RATE)
+	var sequence := create_tween().set_speed_scale(VictoryTiming.POST_VICTORY_PLAYBACK_RATE)
 	sequence.tween_interval(0.25)
 	sequence.tween_method(func(value: float):
 		label.text = "ENEMY FORCES REMAINING   %d" % roundi(value), float(before), float(after), 0.45)
