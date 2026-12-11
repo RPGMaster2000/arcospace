@@ -328,7 +328,7 @@ func add_visibility_light(hull_layer: int) -> void:
 
 
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.
-func animate_destruction(sequence: Tween) -> void:
+func animate_destruction(sequence: Tween, audible := true) -> void:
 	$Shield.hide()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 419
@@ -362,7 +362,7 @@ func animate_destruction(sequence: Tween) -> void:
 		flash.hide()
 		sequence.tween_callback(func():
 			flash.show()
-			preload("res://scripts/audio/sfx.gd").play(&"destruction_burst", self))
+			if audible: preload("res://scripts/audio/sfx.gd").play(&"destruction_burst", self))
 		sequence.tween_property(flash, "scale", Vector3.ONE * 3.0, DESTRUCTION_BURST_SECONDS / DESTRUCTION_BURSTS)
 		sequence.tween_callback(flash.queue_free)
 	sequence.tween_callback(func():
@@ -370,7 +370,7 @@ func animate_destruction(sequence: Tween) -> void:
 			light.hide()
 		$Body.hide()
 		$Shield.hide()
-		preload("res://scripts/audio/sfx.gd").play(&"ship_destroyed", self)
+		if audible: preload("res://scripts/audio/sfx.gd").play(&"ship_destroyed", self)
 		for fragment in fragments:
 			fragment.show())
 	for i in range(fragments.size()):

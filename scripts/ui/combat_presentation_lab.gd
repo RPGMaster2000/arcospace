@@ -2,14 +2,23 @@ extends CanvasLayer
 ## Developer-only preview. Uses the real battlefield, ship models and BattleEffects.
 const Build = preload("res://scripts/build_profile.gd")
 const Effects = preload("res://scripts/battle_effects.gd")
-const Arena = preload("res://scenes/battlefield_3d.tscn")
+const Stage = preload("res://scripts/presentation/presentation_stage.gd")
+const Console = preload("res://scripts/ui/developer_combat_console.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 
 var profile: Resource
-var effects: Node
+var stage: Stage
+var console: CanvasLayer
+var preview_seconds: SpinBox
+var _settings: TabContainer
+var _audition: AudioStreamPlayer
+var _stage_viewport: SubViewport
+var _refresh_ship_controls: Callable
+var effects: Node:
+	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
 var side_picker: OptionButton
 var magnitude: SpinBox
@@ -54,51 +63,52 @@ func _ready() -> void:
 	shade.resized.connect(_fit.bind(shade, margin))
 	var column := VBoxContainer.new()
 	margin.add_child(column)
+	var header := HFlowContainer.new()
+	column.add_child(header)
 	var heading := Label.new()
-	heading.text = "Combat Presentation Lab"
+	heading.text = "Presentation Lab"
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_theme_font_override("font", Style.DISPLAY_FONT)
 	heading.add_theme_font_size_override("font_size", 28)
-	column.add_child(heading)
+	header.add_child(heading)
+	var customize := Button.new()
+	customize.text = "Stage & Audio"
+	customize.pressed.connect(func(): _settings.visible = not _settings.visible)
+	_setup_control(header, customize, customize.text)
+	var battle := Button.new()
+	battle.text = "Combat Bench"
+	battle.pressed.connect(open_console)
+	_setup_control(header, battle, battle.text)
 
+	var stage_row := HBoxContainer.new()
+	stage_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(stage_row)
 	var container := SubViewportContainer.new()
 	container.stretch = true
-	container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	container.custom_minimum_size = Vector2(220, 100)
 	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(container)
-	var viewport := SubViewport.new()
-	viewport.own_world_3d = true
-	container.add_child(viewport)
-	var field := Arena.instantiate()
-	var enemy: Resource = Ships.PLAYERS[1]
-	for candidate in Ships.ENEMIES:
-		if candidate.model_scene != null:
-			enemy = candidate
-			break
-	for entry in [["PlayerShip", profile if profile != null else Ships.PLAYERS[0]], ["EnemyShip", enemy]]:
-		var fallback: Node3D = field.get_node(entry[0])
-		if entry[1].model_scene == null: continue
-		var ship: Node3D = entry[1].model_scene.instantiate()
-		ship.name = entry[0]
-		ship.transform = Transform3D(fallback.basis.orthonormalized(), fallback.position) * ship.transform
-		field.remove_child(fallback)
-		fallback.free()
-		field.add_child(ship)
-	viewport.add_child(field)
-	var camera := field.get_node("Camera3D") as Camera3D
-	camera.position = Vector3(0.5, 3.4, 15.0)
-	camera.look_at(Vector3(0.5, 0.0, 0.0))
-	camera.fov = 47.0
-	effects = Effects.new()
-	effects.preview_vfx = true
-	field.add_child(effects)
+	stage_row.add_child(container)
+	_stage_viewport = SubViewport.new()
+	_stage_viewport.own_world_3d = true
+	container.add_child(_stage_viewport)
+	stage = Stage.new()
+	stage.profiles.assign([profile if profile != null else Ships.PLAYERS[0], Console.BENCHMARK_ENEMY])
+	_stage_viewport.add_child(stage)
+
+	_settings = TabContainer.new()
+	_settings.custom_minimum_size.x = 280
+	stage_row.add_child(_settings)
+	_build_stage_controls()
+	_build_audio_controls()
+	_settings.hide()
 
 	var controls := HFlowContainer.new()
 	column.add_child(controls)
-	effect_picker.add_item("Weapon sequence")
-	effect_picker.set_item_metadata(0, &"beam")
-	for key in Effects.FeedbackProfile.CUES:
+	for key: StringName in stage.registry:
 		effect_picker.add_item(String(key).replace("_", " ").capitalize())
 		effect_picker.set_item_metadata(effect_picker.item_count - 1, key)
+		if key == &"beam": effect_picker.select(effect_picker.item_count - 1)
 	_setup_control(controls, effect_picker, "Effect")
 	side_picker.add_item("Player ship")
 	side_picker.add_item("Enemy ship")
@@ -111,13 +121,15 @@ func _ready() -> void:
 	speed.select(1)
 	_setup_control(controls, speed, "Speed")
 	reduced.text = "Reduced motion"
+	reduced.button_pressed = Effects.Preferences.ui_motion() == 0
 	_setup_control(controls, reduced, reduced.text)
 	audio.text = "Audio preview"
 	audio.button_pressed = true
 	_setup_control(controls, audio, audio.text)
 	var actions := HBoxContainer.new()
 	column.add_child(actions)
-	for entry in [[replay, "Replay", _preview], [sequence_button, "Combined sequence", _combined], [back, "Return", _close]]:
+	for entry in [[replay, "Replay", _preview], [sequence_button, "Combined sequence", _combined],
+			[Button.new(), "Stop", _start], [back, "Return", _close]]:
 		var button: Button = entry[0]
 		button.text = entry[1]
 		button.pressed.connect(entry[2])
@@ -147,7 +159,7 @@ func _setup_control(parent: Control, control: Control, caption: String) -> void:
 
 func _start() -> String:
 	if sequence != null: sequence.kill()
-	effects.cancel_preview()
+	stage.prepare_playback()
 	effects.feedback_speed = [0.5, 1.0, 1.5, 2.0][speed.selected]
 	effects.reduced_override = int(reduced.button_pressed)
 	return "player" if side_picker.selected == 0 else "enemy"
@@ -156,13 +168,11 @@ func _start() -> String:
 func _preview() -> void:
 	var side := _start()
 	var kind: StringName = effect_picker.get_selected_metadata()
-	if kind == &"beam": _weapon(side)
-	else: effects.present_feedback(kind, side, int(magnitude.value), audio.button_pressed)
+	stage.play(kind, _options(side))
 
 
 func _weapon(side: String) -> void:
-	var shot: Tween = effects._play_direct_damage(side, Effects.BEAM_SECONDS, false, audio.button_pressed)
-	if shot != null: shot.set_speed_scale(effects.feedback_speed)
+	stage.play(&"beam", _options(side))
 
 
 func _combined() -> void:
@@ -171,7 +181,7 @@ func _combined() -> void:
 	var strength := int(magnitude.value)
 	_weapon(side)
 	sequence = create_tween().set_speed_scale(effects.feedback_speed)
-	sequence.tween_interval(Effects.BEAM_SECONDS)
+	sequence.tween_interval(float(preview_seconds.value) if preview_seconds.value > 0 else Effects.BEAM_SECONDS)
 	sequence.tween_callback(effects.present_feedback.bind(&"shield_break", target, strength, audio.button_pressed))
 	sequence.tween_callback(effects.present_feedback.bind(&"hull_hit", target, maxi(1, strength >> 1), audio.button_pressed))
 	sequence.tween_interval(0.35)
@@ -180,6 +190,9 @@ func _combined() -> void:
 
 
 func _close() -> void:
+	if is_instance_valid(console):
+		remove_child(console)
+		console.queue_free()
 	_restore_back()
 	if previous_focus != null:
 		var owner: Control = previous_focus.get_ref()
@@ -198,6 +211,168 @@ func _exit_tree() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if not is_instance_valid(console) and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close()
+
+
+func _options(side: String) -> Dictionary:
+	return {"side": side, "magnitude": int(magnitude.value), "seconds": preview_seconds.value,
+		"speed": effects.feedback_speed, "reduced": effects.reduced_override, "audio": audio.button_pressed}
+
+
+func open_console() -> void:
+	if not Build.developer_tools() or is_instance_valid(console): return
+	_start()
+	_audition.stop()
+	_stage_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	stage.process_mode = Node.PROCESS_MODE_DISABLED
+	console = Console.new()
+	console.tree_exited.connect(func():
+		if not is_inside_tree() or is_queued_for_deletion(): return
+		stage.process_mode = Node.PROCESS_MODE_INHERIT
+		_stage_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE)
+	add_child(console)
+
+
+func _tab(title: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_settings.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	return list
+
+
+func _number(parent: Control, caption: String, value: float, maximum: float, step: float) -> SpinBox:
+	var label := Label.new()
+	label.text = caption
+	parent.add_child(label)
+	var control := SpinBox.new()
+	control.max_value = maximum
+	control.step = step
+	control.set_value_no_signal(value)
+	_setup_control(parent, control, caption)
+	return control
+
+
+func _choice(parent: Control, caption: String, names: Array) -> OptionButton:
+	var control := OptionButton.new()
+	for title in names: control.add_item(title)
+	_setup_control(parent, control, caption)
+	return control
+
+
+func _build_stage_controls() -> void:
+	var list := _tab("Stage")
+	for index in 2:
+		var library: Array = Ships.PLAYERS if index == 0 else Ships.ENEMIES
+		var selector := _choice(list, "Player vessel" if index == 0 else "Enemy vessel",
+			library.map(func(ship): return ship.ship_name))
+		selector.select(maxi(0, library.find(stage.profiles[index])))
+		selector.item_selected.connect(func(selected):
+			_start()
+			stage.profiles[index] = library[selected]
+			stage.rebuild(true)
+			_refresh_ship_controls.call())
+	var view := _choice(list, "Camera angle", ["Wide angle", "Player detail", "Enemy detail", "Overhead"])
+	view.item_selected.connect(func(i): stage.view_from(i))
+	var shield := _number(list, "Shield strength", stage.ship_for("player").shield_strength, 100, 1)
+	shield.value_changed.connect(func(value): stage.ship_for(_selected_side()).set_shield_strength(int(value)))
+	var hull := _number(list, "Visible Hull", stage.ship_for("player").hull_strength, 100, 1)
+	hull.value_changed.connect(func(value): stage.ship_for(_selected_side()).set_hull_strength(int(value)))
+	var color := ColorPickerButton.new()
+	color.color = stage.ship_for("player").base_color
+	color.edit_alpha = false
+	color.color_changed.connect(func(tint): stage.ship_for(_selected_side()).set_hull_color(tint))
+	_setup_control(list, color, "Preview Hull tint")
+	var roughness := _number(list, "Hull roughness", 0, 1, 0.05)
+	roughness.value_changed.connect(func(value): stage.ship_for(_selected_side()).hull_material.roughness = value)
+	var metallic := _number(list, "Hull metallic", 0, 1, 0.05)
+	metallic.value_changed.connect(func(value): stage.ship_for(_selected_side()).hull_material.metallic = value)
+	_refresh_ship_controls = func():
+		var ship = stage.ship_for(_selected_side())
+		shield.set_value_no_signal(ship.shield_strength)
+		hull.set_value_no_signal(ship.hull_strength)
+		color.color = ship.base_color
+		roughness.set_value_no_signal(ship.hull_material.roughness)
+		metallic.set_value_no_signal(ship.hull_material.metallic)
+	side_picker.item_selected.connect(func(_index): _refresh_ship_controls.call())
+	_refresh_ship_controls.call()
+	var heading := _number(list, "Key light azimuth", fposmod(stage.sun.rotation_degrees.y, 360.0), 360, 1)
+	heading.value_changed.connect(func(value): stage.sun.rotation_degrees.y = value)
+	var elevation := _number(list, "Key light elevation", -stage.sun.rotation_degrees.x, 90, 1)
+	elevation.value_changed.connect(func(value): stage.sun.rotation_degrees.x = -value)
+	var light_color := ColorPickerButton.new()
+	light_color.edit_alpha = false
+	light_color.color = stage.sun.light_color
+	light_color.color_changed.connect(func(tint): stage.sun.light_color = tint)
+	_setup_control(list, light_color, "Key light color")
+	_number(list, "Key light energy", stage.sun.light_energy, 5, 0.05).value_changed.connect(
+		func(value): stage.sun.light_energy = value)
+	_number(list, "Fill light energy", stage.fill.light_energy, 5, 0.05).value_changed.connect(
+		func(value): stage.fill.light_energy = value)
+	_number(list, "Ambient energy", stage.environment.ambient_light_energy, 3, 0.05).value_changed.connect(
+		func(value): stage.environment.ambient_light_energy = value)
+	var ambient_color := ColorPickerButton.new()
+	ambient_color.color = stage.environment.ambient_light_color
+	ambient_color.edit_alpha = false
+	ambient_color.color_changed.connect(func(tint): stage.environment.ambient_light_color = tint)
+	_setup_control(list, ambient_color, "Ambient tint")
+	var reflections := _choice(list, "Reflections", ["Automatic reflections", "Sky reflections", "Reflections disabled"])
+	reflections.item_selected.connect(func(index): stage.environment.reflected_light_source = index)
+	preview_seconds = _number(list, "Effect seconds (0 = authored)", 0, 5, 0.05)
+	var reset := Button.new()
+	reset.text = "Reset stage"
+	reset.pressed.connect(func():
+		_start()
+		stage.rebuild()
+		view.select(0)
+		_refresh_ship_controls.call()
+		heading.set_value_no_signal(fposmod(stage.sun.rotation_degrees.y, 360.0))
+		elevation.set_value_no_signal(-stage.sun.rotation_degrees.x)
+		light_color.color = stage.sun.light_color
+		ambient_color.color = stage.environment.ambient_light_color)
+	_setup_control(list, reset, reset.text)
+
+
+func _selected_side() -> String:
+	return "enemy" if side_picker.selected == 1 else "player"
+
+
+func _build_audio_controls() -> void:
+	var list := _tab("Audio")
+	_audition = AudioStreamPlayer.new()
+	_audition.bus = &"SFX"
+	add_child(_audition)
+	var sound = get_node("/root/Sfx")
+	var events: Array = sound.catalog.events.filter(func(event): return event.enabled and not event.streams.is_empty())
+	var picker := _choice(list, "Sound event", events.map(func(event): return String(event.event_id)))
+	var variant := OptionButton.new()
+	_setup_control(list, variant, "Sound variant")
+	var configure_variant := func(index: int):
+		variant.clear()
+		for i in events[index].streams.size(): variant.add_item("Variant %d" % (i + 1))
+	picker.item_selected.connect(configure_variant)
+	if not events.is_empty(): configure_variant.call(0)
+	var gain := _number(list, "Trim dB", 0, 12, 0.5)
+	gain.min_value = -24
+	var pitch := _number(list, "Pitch multiplier", 1, 2, 0.05)
+	pitch.min_value = 0.25
+	var listen := Button.new()
+	listen.text = "Audition"
+	listen.disabled = events.is_empty()
+	listen.pressed.connect(func():
+		_audition.stop()
+		var event = events[picker.selected]
+		_audition.stream = sound.one_shot(event.streams[variant.selected])
+		_audition.volume_db = event.volume_db + gain.value
+		_audition.pitch_scale = event.pitch_scale * pitch.value
+		if _audition.stream != null: _audition.play())
+	_setup_control(list, listen, listen.text)
+	var stop := Button.new()
+	stop.text = "Stop"
+	stop.pressed.connect(_audition.stop)
+	_setup_control(list, stop, stop.text)

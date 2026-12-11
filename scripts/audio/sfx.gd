@@ -89,11 +89,7 @@ func play_event(event_id: StringName, scope: Node) -> bool:
 	voice.stop()
 	# A lightweight stream duplicate shares PCM data until modified. Force imported
 	# WAV/OGG/MP3 replacements to one-shot without mutating the catalog resource.
-	var stream: AudioStream = streams[_rng.randi_range(0, streams.size() - 1)].duplicate()
-	if stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	elif stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
-		stream.loop = false
+	var stream := one_shot(streams[_rng.randi_range(0, streams.size() - 1)])
 	voice.stream = stream
 	voice.volume_db = event.volume_db
 	voice.pitch_scale = event.pitch_scale * (1.0 + _rng.randf_range(-event.pitch_variation, event.pitch_variation))
@@ -108,6 +104,16 @@ func play_event(event_id: StringName, scope: Node) -> bool:
 	_last_played[key] = now
 	voice.play()
 	return true
+
+
+static func one_shot(source: AudioStream) -> AudioStream:
+	if source == null: return null
+	var stream := source.duplicate() as AudioStream
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
+		stream.loop = false
+	return stream
 
 
 func _release(player: AudioStreamPlayer) -> void:

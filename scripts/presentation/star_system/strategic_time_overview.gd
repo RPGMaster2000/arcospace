@@ -17,6 +17,9 @@ var _restore := {}
 var _return_motion: Tween
 var _framing := Framing.new()
 var _timer_panel: PanelContainer
+var _dev_controls: HBoxContainer
+var _dev_speed := Activity.PLAYBACK_SPEED
+var _dev_paused := false
 
 
 func _ready() -> void:
@@ -87,7 +90,8 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_usec()
 	var seconds := (now - _last_usec) / 1000000.0
 	_last_usec = now
-	advance(seconds * Activity.PLAYBACK_SPEED)
+	if not _dev_paused:
+		advance(seconds * _dev_speed)
 
 
 func advance(seconds: float) -> void:
@@ -180,8 +184,46 @@ func _restore_view() -> void:
 	finished.emit()
 
 
-func _input(_event: InputEvent) -> void:
-	if active: get_viewport().set_input_as_handled()
+func enable_developer_controls() -> void:
+	if _dev_controls != null: return
+	_dev_controls = HBoxContainer.new()
+	caption.get_parent().add_child(_dev_controls)
+	var speeds := [Activity.PLAYBACK_SPEED, Activity.PLAYBACK_SPEED * 2.0, Activity.PLAYBACK_SPEED * 4.0]
+	var speed := OptionButton.new()
+	for label in ["1× clock", "2× clock", "4× clock"]: speed.add_item(label)
+	speed.item_selected.connect(func(index): _dev_speed = speeds[index]; rebase_clock())
+	_dev_controls.add_child(speed)
+	var pause := CheckButton.new()
+	pause.text = "Pause"
+	pause.toggled.connect(func(paused): _dev_paused = paused; rebase_clock())
+	_dev_controls.add_child(pause)
+	var step := Button.new()
+	step.text = "Step"
+	step.tooltip_text = "Advance one authoritative strategic tick"
+	step.pressed.connect(func():
+		pause.button_pressed = true
+		developer_step())
+	_dev_controls.add_child(step)
+	for control in _dev_controls.get_children(): control.custom_minimum_size.y = 42
+
+
+func developer_step() -> bool:
+	if _dev_controls == null or activity == null: return false
+	_dev_paused = true
+	advance(Activity.STEP)
+	rebase_clock()
+	return true
+
+
+func _input(event: InputEvent) -> void:
+	if not active: return
+	if _dev_controls != null:
+		if (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag) 				and _dev_controls.get_global_rect().has_point(event.position):
+			return
+		var focused := get_viewport().gui_get_focus_owner()
+		if (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion) 				and focused != null and _dev_controls.is_ancestor_of(focused):
+			return
+	get_viewport().set_input_as_handled()
 
 
 func _exit_tree() -> void:

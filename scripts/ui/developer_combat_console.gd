@@ -1,0 +1,420 @@
+extends CanvasLayer
+## Owns a real, unsaved Board in a private viewport. No expedition or save store.
+const Build = preload("res://scripts/build_profile.gd")
+const Ships = preload("res://scripts/ships/ship_library.gd")
+const Cards = preload("res://scripts/cards/card_library.gd")
+const Setup = preload("res://scripts/combat/battle_setup.gd")
+const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
+const BoardScene = preload("res://scenes/board_3d.tscn")
+const ClearField = preload("res://scenes/battlefield_3d.tscn")
+const Layout = preload("res://scripts/ui/battle_layout.gd")
+const Style = preload("res://scripts/ui/encounter_presentation.gd")
+const BENCHMARK_SEED := 4702
+const BENCHMARK_ENEMY = preload("res://ships/enemy/rustjack.tres")
+const STATS := ["hull", "shields", "materials", "energy", "crew"]
+
+var board: Control
+var viewport: SubViewport
+var chrome: Control
+var inspector: PanelContainer
+var configuration: Dictionary = {}
+var checkpoint: Dictionary = {}
+var status: Label
+var player_picker: OptionButton
+var enemy_picker: OptionButton
+var arena_picker: OptionButton
+var seed_field: LineEdit
+var side: OptionButton
+var slot: SpinBox
+var target: SpinBox
+var manual: CheckButton
+var stats: Dictionary = {}
+var card_picker: OptionButton
+var card_details: Label
+var _focus: WeakRef
+var _prior_back := true
+var _owns_back := false
+
+
+func _ready() -> void:
+	if not Build.developer_tools():
+		queue_free()
+		return
+	layer = 226
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null: _focus = weakref(focus)
+	_prior_back = get_tree().quit_on_go_back
+	get_tree().quit_on_go_back = false
+	_owns_back = true
+	var view := SubViewportContainer.new()
+	view.stretch = true
+	add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	viewport = SubViewport.new()
+	viewport.own_world_3d = true
+	view.add_child(viewport)
+	_build_controls()
+	view.resized.connect(_fit_chrome.bind(view))
+	_fit_chrome(view)
+	benchmark()
+
+
+func _fit_chrome(view: Control) -> void:
+	var insets := Layout.safe_insets(view)
+	chrome.offset_left = 12.0 + insets.x
+	chrome.offset_top = 80.0 + insets.y
+	chrome.offset_right = -12.0 - insets.z
+	chrome.offset_bottom = -12.0 - insets.w
+
+
+func benchmark() -> void:
+	var enemy := Ships.ENEMIES.find(BENCHMARK_ENEMY)
+	start_scenario({"player": 0, "enemy": enemy, "modifier": 0, "seed": BENCHMARK_SEED})
+	player_picker.select(0)
+	enemy_picker.select(enemy)
+	arena_picker.select(0)
+	seed_field.text = str(BENCHMARK_SEED)
+
+
+func start_scenario(spec: Dictionary, turn: Dictionary = {}) -> bool:
+	if not Build.developer_tools() or not is_instance_valid(viewport): return false
+	var seed := int(spec.get("seed", BENCHMARK_SEED))
+	if seed < 0: return false
+	configuration = {
+		"player": clampi(int(spec.get("player", 0)), 0, Ships.PLAYERS.size() - 1),
+		"enemy": clampi(int(spec.get("enemy", 1)), 0, Ships.ENEMIES.size() - 1),
+		"modifier": clampi(int(spec.get("modifier", 0)), 0, 7),
+		"seed": seed,
+	}
+	if is_instance_valid(board):
+		board.checkpoint_exit = true
+		board.free()
+	board = BoardScene.instantiate()
+	board.setup_settings = {"player_ship": configuration.player, "enemy_ship": configuration.enemy,
+		"modifier": configuration.modifier}
+	board.normal_battlefield = ClearField # Fix the base arena's cosmetic choice too.
+	board.next_modifier = configuration.modifier
+	board.battle_setup = Setup.new()
+	board.battle_setup.battle_seed = seed
+	board.progression_actions.rng.seed = seed ^ 0x42524159
+	board.resume_combat = turn.get("snapshot", {}).duplicate(true)
+	viewport.add_child(board)
+	if not turn.is_empty():
+		board.hand.cards.assign(turn.player_cards)
+		board.enemy_hand.cards.assign(turn.enemy_cards)
+		board.refresh_display()
+	var menu = board.settings_button
+	menu.main_menu_requested.disconnect(board._return_to_setup)
+	menu.main_menu_requested.connect(func(): _close.call_deferred())
+	var result := board.get_node("MatchResult/Panel")
+	result.get_node("Configure").pressed.disconnect(board._return_to_setup)
+	result.get_node("Configure").pressed.connect(func(): _close.call_deferred())
+	result.get_node("Continue").pressed.disconnect(board._continue_encounter)
+	result.get_node("Continue").pressed.connect(func(): _restart.call_deferred())
+	board.enemy_timer.paused = manual.button_pressed
+	status.text = "Seed %d · %s vs %s" % [seed, board.player_ship_data.ship_name, board.enemy_ship_data.ship_name]
+	read_stats()
+	return true
+
+
+func _start_selected() -> void:
+	var seed_text := seed_field.text.strip_edges()
+	if not seed_text.is_valid_int() or int(seed_text) < 0:
+		status.text = "Enter a nonnegative integer seed"
+		return
+	start_scenario({"player": player_picker.selected, "enemy": enemy_picker.selected,
+		"modifier": arena_picker.selected, "seed": int(seed_text)})
+
+
+func _restart() -> void:
+	start_scenario(configuration)
+
+
+func store_checkpoint() -> bool:
+	if not _settled() or not board.card_input_ready():
+		status.text = "Checkpoint requires a settled player turn"
+		return false
+	checkpoint = {"configuration": configuration.duplicate(), "snapshot": Checkpoint.capture(board),
+		"player_cards": board.hand.cards.duplicate(), "enemy_cards": board.enemy_hand.cards.duplicate()}
+	status.text = "Round %d checkpoint stored in memory" % board.turn_number
+	return true
+
+
+func restore_checkpoint() -> bool:
+	if checkpoint.is_empty():
+		status.text = "Store a checkpoint first"
+		return false
+	var spec: Dictionary = checkpoint.configuration
+	player_picker.select(spec.player)
+	enemy_picker.select(spec.enemy)
+	arena_picker.select(spec.modifier)
+	seed_field.text = str(spec.seed)
+	return start_scenario(spec, checkpoint)
+
+
+func capture_battle() -> void:
+	if DisplayServer.get_name() == "headless": return
+	var path := "user://developer-bench-%d-%d.webp" % [configuration.seed, Time.get_ticks_msec()]
+	await RenderingServer.frame_post_draw
+	if is_queued_for_deletion(): return
+	var image := viewport.get_texture().get_image()
+	if image != null and image.save_webp(path, true, 0.9) == OK:
+		status.text = "Saved " + path
+	else:
+		status.text = "Capture failed"
+
+
+func _settled() -> bool:
+	return Build.developer_tools() and is_instance_valid(board) and board.winner.is_empty() 		and board.current_actor in ["player", "enemy"] and not board.resolving_card 		and not board.battle_effects.busy and not board._presentation_locked()
+
+
+func selected_side() -> String:
+	return "enemy" if side.selected == 1 else "player"
+
+
+func read_stats() -> void:
+	if not is_instance_valid(board): return
+	var snapshot: Dictionary = board.ship_snapshot(selected_side())
+	for key in stats:
+		stats[key].set_value_no_signal(snapshot[key])
+
+
+func apply_stats() -> bool:
+	if not _settled():
+		status.text = "Wait for the current presentation to settle"
+		return false
+	var target_side := selected_side()
+	var snapshot: Dictionary = board.ship_snapshot(target_side)
+	for key in stats:
+		snapshot[key] = int(stats[key].value)
+	board.apply_ship_snapshot(target_side, snapshot)
+	board._check_winner()
+	board.refresh_display()
+	return true
+
+
+func force_result(winner: String) -> bool:
+	if winner not in ["player", "enemy"] or not _settled(): return false
+	var loser := "enemy" if winner == "player" else "player"
+	var snapshot: Dictionary = board.ship_snapshot(loser)
+	snapshot.hull = 0
+	board.apply_ship_snapshot(loser, snapshot)
+	board._check_winner()
+	board.refresh_display()
+	return board.winner == winner
+
+
+func trigger_systems_failure() -> void:
+	if not _settled(): return
+	var target_side := selected_side()
+	var snapshot: Dictionary = board.ship_snapshot(target_side)
+	snapshot.reactor = 0
+	snapshot.quarters = 0
+	board.apply_ship_snapshot(target_side, snapshot)
+	board._sync_systems_failure()
+	board.refresh_display()
+
+
+func preview_emp() -> void:
+	if _settled() and board.card_input_ready():
+		board.ftl.charge = board.ftl.charge_target
+		board.ftl.disabled_turns = 0
+		board._warp_out()
+
+
+func inject(card: Resource, target_side: String, index: int) -> bool:
+	if not _settled() or card == null or target_side not in ["player", "enemy"]: return false
+	var hand: Node = board.hand if target_side == "player" else board.enemy_hand
+	if index < 0 or index >= hand.cards.size() or hand.occupied_trap_slot.call() == index: return false
+	hand.forget_slot(index)
+	if target_side == "player": board.interface_motion.complete_slot(index)
+	hand.cards[index] = card
+	board.refresh_display()
+	return true
+
+
+func _play(discard: bool) -> void:
+	if not _settled() or not await board._act(
+			selected_side(), int(slot.value) - 1, discard, int(target.value) - 1):
+		if is_instance_valid(status): status.text = "Action unavailable · check turn, cost and target"
+
+
+func _pick_card(query: String) -> void:
+	card_picker.clear()
+	var term := query.strip_edges().to_lower()
+	for card: Resource in Cards.CARDS:
+		if term in card.card_name.to_lower() or term in card.resource_path.to_lower():
+			card_picker.add_item(card.card_name)
+			card_picker.set_item_metadata(card_picker.item_count - 1, card)
+	if card_picker.item_count > 0: card_picker.select(0)
+	_show_card_details()
+
+
+func _show_card_details() -> void:
+	var card = card_picker.get_selected_metadata() if card_picker.selected >= 0 else null
+	card_details.text = "%d %s · %s" % [card.cost, card.family.capitalize(), card.description] if card != null else "No matching card"
+
+
+func _insert() -> void:
+	var card = card_picker.get_selected_metadata() if card_picker.selected >= 0 else null
+	status.text = "Card installed for this battle" if inject(card,
+		selected_side(), int(slot.value) - 1) else "Slot unavailable"
+
+
+func _container(title: String, tabs: TabContainer) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	return list
+
+
+func _build_controls() -> void:
+	chrome = MarginContainer.new()
+	chrome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(chrome)
+	chrome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
+	chrome.offset_top = 80.0
+	var dock := VBoxContainer.new()
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chrome.add_child(dock)
+	var row := HFlowContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	dock.add_child(row)
+	_button(row, "Console", func(): inspector.visible = not inspector.visible)
+	_button(row, "Restart / replay entry", _restart)
+	_button(row, "Skip", func():
+		if board.cinematic_director.active: board.cinematic_director.skip()
+		elif board.interface_motion.booting: board.interface_motion.finish_boot()
+		elif board.get_node("MatchResult").running: board.get_node("MatchResult").skip())
+	_button(row, "Close bench", _close)
+	inspector = PanelContainer.new()
+	inspector.add_theme_stylebox_override("panel", Style.style(Style.COLORS.special))
+	inspector.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	inspector.custom_minimum_size = Vector2(510, 270)
+	dock.add_child(inspector)
+	var panel := VBoxContainer.new()
+	inspector.add_child(panel)
+	status = Label.new()
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(status)
+	var tabs := TabContainer.new()
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(tabs)
+	var scenario := _container("Scenario", tabs)
+	var ships := HBoxContainer.new()
+	scenario.add_child(ships)
+	player_picker = _picker(ships, "Player vessel", Ships.PLAYERS.map(func(ship): return ship.ship_name))
+	enemy_picker = _picker(ships, "Enemy vessel", Ships.ENEMIES.map(func(ship): return ship.ship_name))
+	arena_picker = _picker(scenario, "Battlefield", ["Deep space", "Asteroid belt", "Ion storm",
+		"Solar flare", "Nebula", "Temporal rift", "Metal storm", "Psionic storm"])
+	seed_field = LineEdit.new()
+	seed_field.placeholder_text = "Scenario seed"
+	seed_field.accessibility_name = "Scenario seed"
+	scenario.add_child(seed_field)
+	var presets := HFlowContainer.new()
+	scenario.add_child(presets)
+	_button(presets, "Launch", _start_selected)
+	_button(presets, "Endeavour benchmark", benchmark)
+	_button(presets, "Store checkpoint", store_checkpoint)
+	_button(presets, "Restore checkpoint", restore_checkpoint)
+	_button(presets, "Capture battle", capture_battle)
+
+	var edit := _container("Stats & outcomes", tabs)
+	side = _picker(edit, "Test side", ["Player", "Enemy"])
+	side.item_selected.connect(func(_index): read_stats())
+	var fields := HFlowContainer.new()
+	edit.add_child(fields)
+	for key in STATS:
+		stats[key] = _spin(fields, key.capitalize(), 999, 0)
+	var actions := HFlowContainer.new()
+	edit.add_child(actions)
+	_button(actions, "Read", read_stats)
+	_button(actions, "Apply", apply_stats)
+	_button(actions, "Victory", func(): force_result("player"))
+	_button(actions, "Defeat", func(): force_result("enemy"))
+	_button(actions, "EMP", preview_emp)
+	_button(actions, "Systems Failure", trigger_systems_failure)
+
+	var cards := _container("Cards", tabs)
+	var query := LineEdit.new()
+	query.placeholder_text = "Search card name or ID"
+	query.text_changed.connect(_pick_card)
+	cards.add_child(query)
+	card_picker = _picker(cards, "Card result", [])
+	card_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card_picker.item_selected.connect(func(_index): _show_card_details())
+	card_details = Label.new()
+	card_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cards.add_child(card_details)
+	_pick_card("")
+	var hand := HFlowContainer.new()
+	cards.add_child(hand)
+	slot = _spin(hand, "Slot", 6, 1, 1)
+	target = _spin(hand, "Target", 6, 0)
+	_button(hand, "Install", _insert)
+	_button(hand, "Play", _play.bind(false))
+	_button(hand, "Discard", _play.bind(true))
+	manual = CheckButton.new()
+	manual.text = "Manual enemy turns"
+	manual.toggled.connect(func(paused): board.enemy_timer.paused = paused)
+	cards.add_child(manual)
+	var side_here := _picker(cards, "Action side", ["Player", "Enemy"])
+	side_here.item_selected.connect(func(index): side.select(index); read_stats())
+	side.item_selected.connect(func(index): side_here.select(index))
+
+
+func _button(parent: Control, title: String, action: Callable) -> void:
+	var control := Button.new()
+	control.text = title
+	control.custom_minimum_size.y = 42
+	Style.action(control)
+	control.pressed.connect(action)
+	parent.add_child(control)
+
+
+func _picker(parent: Control, caption: String, values: Array) -> OptionButton:
+	var control := OptionButton.new()
+	control.accessibility_name = caption
+	control.tooltip_text = caption
+	control.fit_to_longest_item = false
+	control.custom_minimum_size = Vector2(180, 34)
+	for entry in values: control.add_item(entry)
+	parent.add_child(control)
+	return control
+
+
+func _spin(parent: Control, caption: String, maximum: int, value: int, minimum := 0) -> SpinBox:
+	var control := SpinBox.new()
+	control.prefix = caption
+	control.min_value = minimum
+	control.max_value = maximum
+	control.value = value
+	control.custom_minimum_size.y = 34
+	parent.add_child(control)
+	return control
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+func _close() -> void:
+	chrome.hide()
+	queue_free()
+
+
+func _exit_tree() -> void:
+	if not _owns_back: return
+	get_tree().quit_on_go_back = _prior_back
+	if _focus != null:
+		var control := _focus.get_ref() as Control
+		if is_instance_valid(control) and control.is_visible_in_tree(): control.grab_focus()
+	var music := get_node_or_null("/root/Music")
+	if music != null: music.play_ship_selection()
