@@ -2,6 +2,7 @@ extends Control
 const HoloFrame = preload("res://scripts/ui/holographic/frame.gd")
 
 const WarzoneVictoryBanner = preload("res://scripts/ui/warzone_victory_banner.gd")
+const DevBuild = preload("res://scripts/build_profile.gd")
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const StrategicOverview = preload("res://scripts/presentation/star_system/strategic_time_overview.gd")
 const MenuPreferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -218,6 +219,7 @@ func _ready() -> void:
 	playtest_milestone.save_quit_requested.connect(_save_and_quit)
 	strategic_overview = StrategicOverview.new()
 	add_child(strategic_overview)
+	if not developer_test.is_empty() and DevBuild.developer_tools(): strategic_overview.enable_developer_controls()
 	add_child(capture_hud)
 	capture_hud.cancel_requested.connect(_stop_capture_hold.bind("Hold cancelled"))
 	warzone_victory_banner = WarzoneVictoryBanner.new()
@@ -586,8 +588,73 @@ func _configure_settings_exit(menu: CanvasLayer, in_battle: bool = false) -> voi
 			state.system_name, state.seed_used])
 	if not developer_test.is_empty():
 		menu.configure_test_exit(_save_and_quit)
+		if not in_battle and DevBuild.developer_tools(): _developer_map_actions(menu)
 	elif persistence_enabled:
 		menu.configure_save_quit(_save_and_quit, in_battle)
+
+
+func _developer_map_actions(menu: CanvasLayer) -> void:
+	var entries := HFlowContainer.new()
+	menu.extra_settings.add_child(entries)
+	for spec in [["Step map · 5s", _developer_advance.bind(false)],
+			["Release due reserve", _developer_advance.bind(true)],
+			["Grant 10 SP + 50 Salvage", _developer_grant],
+			["Replay FTL", _developer_ftl_preview], ["Restart seeded run", _developer_restart]]:
+		var button := Button.new()
+		button.text = spec[0]
+		button.custom_minimum_size.y = 42
+		button.pressed.connect(func():
+			if not DevBuild.developer_tools() or persistence_enabled: return
+			menu.dismiss()
+			spec[1].call())
+		entries.add_child(button)
+
+
+func _developer_map_ready() -> bool:
+	return DevBuild.developer_tools() and not persistence_enabled and not developer_test.is_empty() 		and state != null and phase == Phase.OVERVIEW and _map_input_allowed() 		and not state.navigation.leg_active and state.can_navigate()
+
+
+func _developer_advance(deploy_reserve: bool) -> void:
+	if not _developer_map_ready() or not (state.is_defense() or state.is_warzone()): return
+	if deploy_reserve:
+		if not state.is_defense() or state.defense.complete: return
+		state.defense.reinforcement_remaining = 0.0
+	_run_strategic_action(func(present: Callable) -> bool:
+		state._spend_activity_time(0.5 if deploy_reserve else 5.0, state.progress_committed.emit, present)
+		return true)
+
+
+func _developer_grant() -> void:
+	if not _developer_map_ready(): return
+	state.grant_skill_points(10)
+	state.salvage += 50
+	state.progress_committed.emit()
+	show_system()
+
+
+func _developer_restart() -> void:
+	if not _developer_map_ready(): return
+	developer_test.seed = str(state.seed_used)
+	start_expedition(state.skills.version)
+
+
+func _developer_ftl_preview() -> void:
+	if not _developer_map_ready() or not is_instance_valid(star_map): return
+	var owner: Resource = state
+	var map: Control = star_map
+	var pose: Transform3D = map.ship.transform
+	var orbit: int = map.orbit_index
+	var revision := _begin_presentation(Phase.FTL)
+	var completed: bool = await map.ftl_departure(transition)
+	if not _presentation_current(revision, owner): return
+	map.overview()
+	map.ship.transform = pose
+	map.orbit_index = orbit
+	map.travel_direction = Vector3.ZERO
+	if completed:
+		await _reveal_presentation(revision, owner, Phase.OVERVIEW)
+	else:
+		_abort_presentation(revision, owner, Phase.OVERVIEW)
 
 
 func _run_strategic_action(action: Callable) -> bool:

@@ -317,6 +317,10 @@ func _start() -> void:
 		save_notice.dialog_text = save_store.error
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
+	_present_hangar_launch(candidate)
+
+
+func _present_hangar_launch(candidate: Resource) -> void:
 	launch_data = {"state": candidate, "battle": {}}
 	_set_actions_enabled(false)
 	showcase.select_ship(selected_ship, true)
@@ -351,7 +355,7 @@ func _open_developer_testing() -> void:
 
 func _open_presentation_lab() -> void:
 	if not BuildProfile.developer_tools() or is_instance_valid(presentation_lab): return
-	presentation_lab = preload("res://scripts/ui/combat_presentation_lab.gd").new()
+	presentation_lab = load("res://scripts/ui/combat_presentation_lab.gd").new()
 	presentation_lab.profile = Ships.PLAYERS[selected_ship]
 	add_child(presentation_lab)
 
@@ -360,7 +364,10 @@ func _launch_developer_test(configuration: Dictionary) -> void:
 	if not BuildProfile.developer_tools(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
 	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, configuration, SkillProgress.GRID)
-	_fade_to_game({"state": candidate, "battle": {}}, continue_fade_duration)
+	if configuration.get("replay_opening", false) and showcase.phase == showcase.Phase.SHIP_SELECTION:
+		_present_hangar_launch(candidate)
+	else:
+		_fade_to_game({"state": candidate, "battle": {}}, continue_fade_duration)
 
 
 func _continue_expedition() -> void:

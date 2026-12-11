@@ -181,6 +181,11 @@ func _sync_overdrive_ring() -> void:
 
 func cancel_preview() -> void:
 	weapon_generation += 1
+	# These timelines belong to the standalone stage; production never calls this.
+	for tween in tweens: tween.kill()
+	tweens.clear()
+	jobs = 0
+	busy = false
 	clear_cosmetic_cues()
 	if is_instance_valid(active_beam):
 		active_beam.hide()
@@ -251,6 +256,12 @@ func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := fal
 	var shot: Tween = _play_direct_damage(side, maxf(BEAM_SECONDS, minimum_travel), plasma)
 	if shot != null:
 		await shot.finished
+
+
+func preview_weapon(side: String, duration: float, plasma: bool, audible: bool) -> void:
+	if not preview_vfx: return
+	var timeline := _play_direct_damage(side, duration, plasma, audible)
+	if timeline != null: timeline.set_speed_scale(feedback_speed)
 
 
 func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma := false, audio := true) -> Tween:

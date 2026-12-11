@@ -24,6 +24,7 @@ var home_region: OptionButton
 var binary: OptionButton
 var evacuation: OptionButton
 var expedition_seed: LineEdit
+var replay_opening: CheckButton
 var setup_rows: VBoxContainer
 var geography_rows: VBoxContainer
 var geography_button: Button
@@ -116,6 +117,10 @@ func _ready() -> void:
 	expedition_seed.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	seed_row.add_child(expedition_seed)
 	geography_rows.add_child(seed_row)
+	replay_opening = CheckButton.new()
+	replay_opening.text = "Replay hangar departure"
+	replay_opening.button_pressed = last_configuration.get("replay_opening", false)
+	geography_rows.add_child(replay_opening)
 	for selector in [environment, system_size, home_region, binary, evacuation]:
 		selector.custom_minimum_size.y = 36
 	progression_rows = VBoxContainer.new()
@@ -255,7 +260,7 @@ func _launch_selected() -> void:
 		expedition_seed.clear()
 		expedition_seed.grab_focus()
 		return
-	var overrides := {"seed":seed_text, "binary":binary.selected - 1}
+	var overrides := {"seed":seed_text, "binary":binary.selected - 1, "replay_opening":replay_opening.button_pressed}
 	if doctrine.selected > 0: overrides.doctrine = Launch.Doctrines.DEFINITIONS.keys()[doctrine.selected - 1]
 	if overdrive_link.selected > 0:
 		overrides.overdrive_link = Launch.Boons.PRODUCTION.keys()[overdrive_link.selected - 1]
