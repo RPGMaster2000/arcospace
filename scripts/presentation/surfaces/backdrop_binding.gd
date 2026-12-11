@@ -4,6 +4,7 @@ const Profile = preload("res://scripts/presentation/surfaces/backdrop_profile.gd
 var _surface: MeshInstance3D
 var _original: ShaderMaterial
 var _override: ShaderMaterial
+var _profile: Profile
 
 
 func _init(surface: MeshInstance3D) -> void:
@@ -11,16 +12,32 @@ func _init(surface: MeshInstance3D) -> void:
 	_original = surface.material_override as ShaderMaterial
 
 
-func apply(profile: Profile) -> void:
+func apply(profile: Profile, compact := false) -> void:
 	if _original == null: return
+	_profile = profile
 	if profile == null:
 		_surface.material_override = _original
+		_override = null
 		return
 	if _override == null: _override = _original.duplicate()
-	_override.set_shader_parameter("panorama", profile.panorama if profile.panorama != null
+	var texture := profile.resolve_panorama(compact)
+	_override.set_shader_parameter("panorama", texture if texture != null
 		else _original.get_shader_parameter("panorama"))
 	_override.set_shader_parameter("panorama_center", profile.panorama_center)
 	_override.set_shader_parameter("panorama_brightness", profile.panorama_energy)
 	_override.set_shader_parameter("angular_focus", profile.angular_focus.clamp(
 		Vector4(0.01, 0.01, 0.01, 0.01), Vector4(0.49, 0.49, 0.49, 0.49)))
+	_override.set_shader_parameter("panorama_tint", profile.tint)
+	_override.set_shader_parameter("packed_stars", profile.packed_stars)
+	var authored: Variant = _original.get_shader_parameter("panorama_basis")
+	var basis: Basis = authored if authored is Basis else Basis.IDENTITY
+	_override.set_shader_parameter("panorama_basis", basis)
+	_override.set_shader_parameter("panorama_orientation", Basis.from_euler(profile.orientation * (PI / 180.0)))
 	_surface.material_override = _override
+	set_treatment(0.0)
+
+
+func set_treatment(amount: float) -> void:
+	if _profile == null or _override == null: return
+	_override.set_shader_parameter("backdrop_grade", _profile.playable_grade.lerp(_profile.scenic_grade, amount))
+	_override.set_shader_parameter("backdrop_light", _profile.playable_light.lerp(_profile.scenic_light, amount))

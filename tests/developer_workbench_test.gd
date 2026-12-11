@@ -9,7 +9,7 @@ const Rig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const DeepSpace = preload("res://resources/presentation/lighting/deep_space.tres")
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
 const PaintedArmour = preload("res://resources/presentation/materials/painted_armour.tres")
-const Tarantula = preload("res://resources/presentation/backdrops/tarantula.tres")
+const Tarantula = preload("res://resources/presentation/backdrops/tarantula_playable.tres")
 const SlotCard = preload("res://cards/14_energy_surge.tres")
 var checks := 0
 var failures := 0
@@ -56,6 +56,7 @@ func run() -> void:
 	check(stage != null and stage.ship_for("player").is_inside_tree(), "The standalone stage uses live spacecraft")
 	await check_lighting(stage)
 	check_surfaces(stage)
+	check_environment_looks(stage)
 	var calls: Array[String] = []
 	check(stage.register(&"probe", func(options): calls.append(options.side)), "A caller can register a local effect")
 	check(not stage.register(&"probe", func(_options): pass), "Duplicate effect keys are rejected")
@@ -98,7 +99,7 @@ func run() -> void:
 	var transform: Transform3D = console.board.battle_camera.transform
 	var combat_player = console.board.cinematic_director.player
 	check(combat_player.hull_material is ORMMaterial3D
-		and console.board.backdrop.material_override.get_shader_parameter("panorama") == Tarantula.panorama
+		and console.board.backdrop.material_override.get_shader_parameter("panorama") == Tarantula.resolve_panorama(false)
 		and console.board.backdrop.material_override.get_shader_parameter("angular_focus") == Tarantula.angular_focus,
 		"Deep Space uses the same material and environment families as the playground")
 	console.board.set_revised_materials(false)
@@ -272,3 +273,42 @@ func check_surfaces(stage: Node3D) -> void:
 		"Reset also removes temporary overrides on an original material")
 	stage.select_surfaces(0, true)
 	stage.select_backdrop(stage.default_backdrop)
+
+
+func check_environment_looks(stage: Node3D) -> void:
+	stage.select_environment(1)
+	var orbit = stage.environment_look
+	var planet: Node3D = orbit.planet()
+	var appearance: Material = planet.material_override
+	check(orbit.profile.title == "Aureline Orbit" and planet.scale.x > 1.8,
+		"Orbit preview mounts the shared profile and large authored planetary limb")
+	orbit.set_treatment(0.35)
+	var blend: Vector4 = stage.field.get_node("MeshInstance3D").material_override.get_shader_parameter("backdrop_grade")
+	var authored: Vector4 = orbit.profile.backdrop.playable_grade
+	check(blend.is_equal_approx(authored.lerp(orbit.profile.backdrop.scenic_grade, 0.35)),
+		"Presentation blend updates the current sky without moving the planet")
+	stage.compact_backdrop = true
+	stage.select_backdrop(stage.selected_backdrop)
+	var texture: Texture2D = stage.field.get_node("MeshInstance3D").material_override.get_shader_parameter("panorama")
+	check(texture.get_width() == 2048 and is_equal_approx(orbit.amount, 0.35),
+		"Compact quality preserves treatment and uses a separate texture")
+	stage.set_objects_visible(false)
+	planet.position.y -= 4.0
+	var moved := planet.position
+	stage.rebuild(true)
+	check(stage.environment_look.planet().position.is_equal_approx(moved)
+		and not stage.environment_look.planet().is_visible_in_tree()
+		and is_equal_approx(stage.environment_look.amount, 0.35), "Rebuilding retains active composition preview")
+	stage.reset_environment()
+	check(stage.environment_look.planet().material_override == appearance and stage.environment_look.amount == 0.0
+		and stage.environment_look.planet().position != moved, "Reset restores authored scene styling")
+	stage.select_environment(3)
+	var mount: Node3D = stage.field.get_node("EnvironmentGeometry")
+	check(mount.has_node("UmberBelt") and not mount.get_node("RockyMiddleField").visible,
+		"Curated rock field replaces old visible density")
+	stage.environment_look.transition(stage, true, true)
+	stage.environment_look.apply(null, false)
+	check(not mount.has_node("UmberBelt") and mount.get_node("RockyMiddleField").visible
+		and stage.environment_look.amount == 0.0, "Restoring the field releases scenery and cancels its transition")
+	stage.compact_backdrop = false
+	stage.select_environment(0)

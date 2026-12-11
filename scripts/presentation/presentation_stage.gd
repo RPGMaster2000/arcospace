@@ -5,6 +5,8 @@ const Effects = preload("res://scripts/battle_effects.gd")
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const SurfaceSet = preload("res://scripts/presentation/surfaces/surface_set.gd")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
+const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
+const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
 const Rims = preload("res://scripts/presentation/permanent_rim.gd")
 
 @export var field_scene: PackedScene = Arena
@@ -15,6 +17,9 @@ var lighting: LightingRig
 var selected_lighting: LightingRig.Profile
 var backdrop: BackdropBinding
 var selected_backdrop: BackdropBinding.Profile
+var environment_look: EnvironmentBinding
+var compact_backdrop := OS.has_feature("android")
+var objects_visible := true
 var revised_surfaces: Array[bool] = [true, true]
 var material_previews: Array[BaseMaterial3D] = [null, null]
 var _surface_parameters: Array[Dictionary] = [{}, {}]
@@ -56,7 +61,10 @@ func register(id: StringName, playback: Callable) -> bool:
 func rebuild(preserve_look := false) -> void:
 	var look := {}
 	if preserve_look and is_instance_valid(field):
-		look = {"camera": camera.transform, "fov": camera.fov, "lighting": lighting.capture()}
+		var landmark := environment_look.planet()
+		look = {"camera": camera.transform, "fov": camera.fov, "lighting": lighting.capture(),
+			"scenic": environment_look.amount, "planet": landmark.position if landmark != null else null}
+	if is_instance_valid(field): environment_look.apply(null, compact_backdrop)
 	cancel()
 	if is_instance_valid(field):
 		field.free()
@@ -85,9 +93,15 @@ func rebuild(preserve_look := false) -> void:
 	sun = field.get_node("Sun")
 	fill = field.get_node("RimLight")
 	lighting = LightingRig.new(world, sun, fill)
-	if look.is_empty(): select_lighting(default_lighting)
 	backdrop = BackdropBinding.new(field.get_node("MeshInstance3D"))
-	select_backdrop(default_backdrop if look.is_empty() else selected_backdrop)
+	environment_look = EnvironmentBinding.new(field, backdrop)
+	var authored := EnvironmentCatalog.for_scene(field.scene_file_path)
+	environment_look.apply(authored, compact_backdrop)
+	if look.is_empty():
+		select_lighting(authored.lighting if authored != null else default_lighting)
+		selected_backdrop = authored.backdrop if authored != null else default_backdrop
+	select_backdrop(selected_backdrop)
+	set_objects_visible(objects_visible)
 	for index in 2: _apply_surfaces(index)
 	effects = Effects.new()
 	effects.preview_vfx = true
@@ -98,6 +112,9 @@ func rebuild(preserve_look := false) -> void:
 		camera.transform = look.camera
 		camera.fov = look.fov
 		lighting.restore(look.lighting)
+		environment_look.set_treatment(look.scenic)
+		if look.planet != null and environment_look.planet() != null:
+			environment_look.planet().position = look.planet
 	_changed_ship = false
 
 
@@ -108,7 +125,32 @@ func select_lighting(profile: LightingRig.Profile) -> void:
 
 func select_backdrop(profile: BackdropBinding.Profile) -> void:
 	selected_backdrop = profile
-	backdrop.apply(profile)
+	backdrop.apply(profile, compact_backdrop)
+	backdrop.set_treatment(environment_look.amount)
+
+
+func select_environment(index: int) -> void:
+	field_scene = load(EnvironmentCatalog.SCENES[index]) as PackedScene
+	objects_visible = true
+	rebuild()
+
+
+func reset_environment() -> void:
+	var authored := EnvironmentCatalog.for_scene(field.scene_file_path)
+	environment_look.apply(authored, compact_backdrop)
+	select_backdrop(authored.backdrop if authored != null else default_backdrop)
+	select_lighting(authored.lighting if authored != null else default_lighting)
+	set_objects_visible(true)
+
+
+func set_objects_visible(value: bool) -> void:
+	objects_visible = value
+	for path in ["BackgroundObjects", "EnvironmentGeometry", "Asteroids"]:
+		var scenery := field.get_node_or_null(path) as Node3D
+		if scenery != null:
+			# The old belt's drift field is covered by the curated composition.
+			var hidden: bool = environment_look.profile != null and NodePath(path) in environment_look.profile.hidden
+			scenery.visible = value and not hidden
 
 
 func select_surfaces(side: int, revised: bool, preview: BaseMaterial3D = null) -> void:

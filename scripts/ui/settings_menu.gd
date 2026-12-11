@@ -221,7 +221,7 @@ func _ready() -> void:
 	extra_settings.add_child(_force_ftue_button)
 	if is_main_menu:
 		var credit := Label.new()
-		credit.text = "Tarantula Reach imagery\nNASA, ESA, CSA, and STScI · CC BY 4.0"
+		credit.text = "Tarantula Reach and Iris Veil imagery\nNASA, ESA, CSA, and STScI · CC BY 4.0"
 		credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		extra_settings.add_child(credit)
 		var source := LinkButton.new()
@@ -229,6 +229,11 @@ func _ready() -> void:
 		source.uri = "https://esawebb.org/images/weic2212a/"
 		source.custom_minimum_size.y = Holo.DEFAULT.touch_height
 		extra_settings.add_child(source)
+		var cliffs := LinkButton.new()
+		cliffs.text = "Cosmic Cliffs source"
+		cliffs.uri = "https://esawebb.org/images/weic2205a/"
+		cliffs.custom_minimum_size.y = Holo.DEFAULT.touch_height
+		extra_settings.add_child(cliffs)
 	_pin = preload("res://scripts/ui/developer_pin.gd").new()
 	_column.add_child(_pin)
 	_pin.hide()

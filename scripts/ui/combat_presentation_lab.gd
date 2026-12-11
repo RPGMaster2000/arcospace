@@ -11,6 +11,8 @@ const Layout = preload("res://scripts/ui/battle_layout.gd")
 
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
 const Stage02Lighting = preload("res://resources/presentation/lighting/deep_space.tres")
+const AurelineLight = preload("res://resources/presentation/lighting/aureline.tres")
+const UmberLight = preload("res://resources/presentation/lighting/umber.tres")
 const RoseNebula = preload("res://resources/presentation/backdrops/rose_nebula.tres")
 const MATERIAL_PREVIEWS: Array[BaseMaterial3D] = [null, null,
 	preload("res://resources/presentation/materials/painted_armour.tres"),
@@ -32,6 +34,8 @@ var _audition: AudioStreamPlayer
 var _stage_viewport: SubViewport
 var _refresh_ship_controls: Callable
 var _refresh_surface_controls: Callable
+var _refresh_lighting_controls: Callable
+var _camera_picker: OptionButton
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
@@ -117,6 +121,7 @@ func _ready() -> void:
 	_build_stage_controls()
 	_build_lighting_controls()
 	_build_surface_controls()
+	_build_environment_controls()
 	_build_audio_controls()
 	_settings.hide()
 
@@ -297,6 +302,7 @@ func _build_stage_controls() -> void:
 			_refresh_surface_controls.call())
 	var view := _choice(list, "Camera angle", ["Wide angle", "Player detail", "Enemy detail", "Overhead",
 		"Rear quarter", "Low approach", "Telephoto", "Confrontation"])
+	_camera_picker = view
 	view.item_selected.connect(func(i): stage.view_from(i))
 	var shield := _number(list, "Shield strength", stage.ship_for("player").shield_strength, 100, 1)
 	shield.value_changed.connect(func(value): stage.ship_for(_selected_side()).set_shield_strength(int(value)))
@@ -329,9 +335,9 @@ func _build_stage_controls() -> void:
 
 func _build_lighting_controls() -> void:
 	var list := _tab("Lighting")
-	var profiles := [null, Stage02Lighting, stage.default_lighting, ColdOrbit]
+	var profiles := [null, Stage02Lighting, stage.default_lighting, ColdOrbit, AurelineLight, UmberLight]
 	var preset := _choice(list, "Lighting profile", ["Original authored lighting", "Deep Space · Stage 02",
-		stage.default_lighting.title, ColdOrbit.title])
+		stage.default_lighting.title, ColdOrbit.title, AurelineLight.title, UmberLight.title])
 	var reset := Button.new()
 	reset.text = "Restore original lighting"
 	_setup_control(list, reset, reset.text)
@@ -374,6 +380,7 @@ func _build_lighting_controls() -> void:
 		glow_strength = _number(list, "Highlight glow intensity", 0, 1, 0.05)
 		glow_strength.value_changed.connect(func(value): stage.environment.glow_intensity = value)
 	var refresh := func():
+		preset.select(maxi(0, profiles.find(stage.selected_lighting)))
 		var environment: Environment = stage.environment
 		var reflected = environment.sky.sky_material if environment.sky != null else null
 		hdri.select(maxi(0, HDRIS.find(reflected.panorama)) if reflected is PanoramaSkyMaterial else 0)
@@ -388,7 +395,7 @@ func _build_lighting_controls() -> void:
 		tone.select(environment.tonemap_mode)
 		glow.set_pressed_no_signal(environment.glow_enabled)
 		if glow_strength != null: glow_strength.set_value_no_signal(environment.glow_intensity)
-	preset.select(maxi(0, profiles.find(stage.selected_lighting)))
+	_refresh_lighting_controls = refresh
 	preset.item_selected.connect(func(index):
 		stage.select_lighting(profiles[index])
 		refresh.call())
@@ -436,20 +443,129 @@ func _build_surface_controls() -> void:
 		stage.select_surfaces(side_picker.selected, index == 1, MATERIAL_PREVIEWS[index])
 		_refresh_surface_controls.call())
 	side_picker.item_selected.connect(func(_index): _refresh_surface_controls.call())
-	var backdrops := [null, stage.default_backdrop, RoseNebula]
-	var sky := _choice(list, "Backdrop", ["Original galaxy", stage.default_backdrop.title, RoseNebula.title])
-	sky.select(maxi(0, backdrops.find(stage.selected_backdrop)))
-	sky.item_selected.connect(func(index): stage.select_backdrop(backdrops[index]))
 	var reset := Button.new()
-	reset.text = "Reset surfaces and backdrop"
+	reset.text = "Reset surfaces"
 	reset.pressed.connect(func():
 		_start()
 		for side in 2: stage.select_surfaces(side, true)
-		stage.select_backdrop(stage.default_backdrop)
-		sky.select(1)
 		_refresh_surface_controls.call())
 	_setup_control(list, reset, reset.text)
 	_refresh_surface_controls.call()
+
+
+func _build_environment_controls() -> void:
+	var list := _tab("Environment")
+	var arena := _choice(list, "Environment profile", ["Tarantula Reach", "Aureline Orbit", "Iris Veil", "Umber Belt"])
+	var sky := _choice(list, "Visible backdrop", ["Profile default", "Authored arena", "Tarantula · Stage 03", "Rose Nebula"])
+	var scenic := CheckButton.new()
+	scenic.text = "Cinematic treatment"
+	_setup_control(list, scenic, scenic.text)
+	var compact := CheckButton.new()
+	compact.text = "2K backdrop preview"
+	compact.set_pressed_no_signal(stage.compact_backdrop)
+	_setup_control(list, compact, compact.text)
+	var objects := CheckButton.new()
+	objects.text = "Show scenery"
+	objects.set_pressed_no_signal(true)
+	_setup_control(list, objects, objects.text)
+	objects.toggled.connect(stage.set_objects_visible)
+	var yaw := _number(list, "Backdrop rotation", 0, 180, 1)
+	yaw.min_value = -180
+	var saturation := _number(list, "Saturation", 1, 2, 0.01)
+	var contrast := _number(list, "Contrast", 1, 2, 0.01)
+	var softness := _number(list, "Mip softness", 0, 3, 0.05)
+	var clearance := _number(list, "Ship-lane attenuation", 0, 1, 0.01)
+	var exposure := _number(list, "Backdrop exposure", 1, 2, 0.01)
+	var stars := _number(list, "Stars", 1, 2, 0.01)
+	var clouds := _number(list, "Nebula", 1, 2, 0.01)
+	var tint := ColorPickerButton.new()
+	tint.edit_alpha = false
+	_setup_control(list, tint, "Backdrop tint")
+	var anchored := _number(list, "Planet height", 0, 120, 1)
+	anchored.min_value = -120
+	var drift := _number(list, "Planet horizontal position", 0, 280, 1)
+	drift.min_value = -280
+	var apply_edits := func(_value):
+		if stage.selected_backdrop == null: return
+		var look = stage.selected_backdrop.duplicate()
+		look.orientation.y = yaw.value
+		look.tint = tint.color
+		var grade := Vector4(saturation.value, contrast.value, softness.value, clearance.value)
+		var energy := Vector3(exposure.value, stars.value, clouds.value)
+		if scenic.button_pressed:
+			look.scenic_grade = grade
+			look.scenic_light = energy
+		else:
+			look.playable_grade = grade
+			look.playable_light = energy
+		stage.select_backdrop(look)
+	for control in [yaw, saturation, contrast, softness, clearance, exposure, stars, clouds]:
+		control.value_changed.connect(apply_edits)
+	tint.color_changed.connect(apply_edits)
+	var refresh := func():
+		var look := stage.selected_backdrop
+		var separated: bool = look != null and look.packed_stars
+		var grade := Vector4(1, 1, 0, 0)
+		var energy := Vector3.ONE
+		if look != null:
+			grade = look.scenic_grade if scenic.button_pressed else look.playable_grade
+			energy = look.scenic_light if scenic.button_pressed else look.playable_light
+		for control: SpinBox in [saturation, contrast, softness, clearance, exposure, stars, clouds]:
+			control.editable = separated
+		compact.disabled = not separated
+		yaw.editable = look != null
+		tint.disabled = look == null
+		tint.color = look.tint if look != null else Color.WHITE
+		yaw.set_value_no_signal(look.orientation.y if look != null else 0)
+		saturation.set_value_no_signal(grade.x)
+		contrast.set_value_no_signal(grade.y)
+		softness.set_value_no_signal(grade.z)
+		clearance.set_value_no_signal(grade.w)
+		exposure.set_value_no_signal(energy.x)
+		stars.set_value_no_signal(energy.y)
+		clouds.set_value_no_signal(energy.z)
+		var planet := stage.environment_look.planet()
+		anchored.editable = planet != null
+		drift.editable = planet != null
+		anchored.set_value_no_signal(planet.position.y if planet != null else 0)
+		drift.set_value_no_signal(planet.position.x if planet != null else 0)
+	anchored.value_changed.connect(func(value):
+		var planet := stage.environment_look.planet()
+		if planet != null: planet.position.y = value)
+	drift.value_changed.connect(func(value):
+		var planet := stage.environment_look.planet()
+		if planet != null: planet.position.x = value)
+	scenic.toggled.connect(func(enabled):
+		stage.environment_look.transition(stage, enabled, not reduced.button_pressed)
+		refresh.call())
+	compact.toggled.connect(func(enabled):
+		stage.compact_backdrop = enabled
+		stage.select_backdrop(stage.selected_backdrop))
+	sky.item_selected.connect(func(index):
+		var authored := stage.environment_look.profile
+		var looks := [authored.backdrop if authored != null else stage.default_backdrop, null, stage.default_backdrop, RoseNebula]
+		stage.select_backdrop(looks[index])
+		refresh.call())
+	var reset := Button.new()
+	reset.text = "Restore profile defaults"
+	_setup_control(list, reset, reset.text)
+	var refresh_scene := func():
+		sky.select(0)
+		scenic.set_pressed_no_signal(false)
+		objects.set_pressed_no_signal(true)
+		_refresh_lighting_controls.call()
+		_refresh_ship_controls.call()
+		_refresh_surface_controls.call()
+		refresh.call()
+	arena.item_selected.connect(func(index):
+		_start()
+		stage.select_environment(index)
+		_camera_picker.select(0)
+		refresh_scene.call())
+	reset.pressed.connect(func():
+		stage.reset_environment()
+		refresh_scene.call())
+	refresh.call()
 
 
 func _lamp_controls(list: VBoxContainer, title: String, get_light: Callable) -> Callable:

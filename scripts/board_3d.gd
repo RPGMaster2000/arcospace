@@ -4,10 +4,11 @@ extends "res://scripts/board.gd"
 # DOES NOT: Redefine card rules, input or turn handling; these are inherited from board.gd.
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
-const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
-const DEEP_SPACE_BACKDROP = "res://resources/presentation/backdrops/tarantula.tres"
+const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
+const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
 var lighting_rig: LightingRig
 var backdrop_binding: BackdropBinding
+var environment_look: EnvironmentBinding
 var _lighting_profile: LightingRig.Profile
 var _visibility_lights: Dictionary[OmniLight3D, float] = {}
 var destruction_started: bool = false
@@ -198,10 +199,7 @@ func _ready() -> void:
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
 	var camera: Camera3D = $BattleView/Viewport/Battlefield/Camera3D
 	var field := camera.get_parent()
-	if field.scene_file_path == BATTLEFIELDS[0].resource_path:
-		lighting_rig = LightingRig.new(field.get_node("WorldEnvironment"),
-			field.get_node("Sun"), field.get_node("RimLight"))
-		set_lighting_profile(DEEP_SPACE_LIGHTING)
+	var environment_profile := EnvironmentCatalog.for_scene(field.scene_file_path)
 	# Keep the existing 16:9 framing, then reveal more horizontally on wider screens.
 	if camera.keep_aspect == Camera3D.KEEP_WIDTH:
 		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(camera.fov) * 0.5) / (1280.0 / 395.0)))
@@ -209,9 +207,12 @@ func _ready() -> void:
 	battle_camera = camera
 	baseline_fov = camera.fov
 	backdrop = $BattleView/Viewport/Battlefield/MeshInstance3D
-	if lighting_rig != null:
+	if environment_profile != null:
+		lighting_rig = LightingRig.new(field.get_node("WorldEnvironment"),
+			field.get_node("Sun"), field.get_node("RimLight"))
 		backdrop_binding = BackdropBinding.new(backdrop)
-		backdrop_binding.apply(load(DEEP_SPACE_BACKDROP))
+		environment_look = EnvironmentBinding.new(field, backdrop_binding)
+		set_environment_profile(environment_profile)
 	backdrop_scale = backdrop.scale
 	resized.connect(_fit_backdrop)
 	_fit_backdrop()
@@ -238,11 +239,16 @@ func _ready() -> void:
 			interface_motion.input_skip_enabled = false
 			_start_hud_boot())
 	cinematic_director.started.connect(func():
+		if environment_look != null and cinematic_director.kind in ["introduction", "destruction", "departure"]:
+			if CardPreferences.battle_vfx() and CardPreferences.ui_motion() > 0:
+				environment_look.transition(self, true, true)
 		if hud != null:
 			hud.set_panels_locked(true, true))
 	battle_effects.weapon_presented.connect(func(_side, weapon):
 		if weapon == "beam" and _beam_choreographed: cinematic_director.beam_launched())
 	cinematic_director.settled.connect(func():
+		if environment_look != null and not cinematic_director.active:
+			environment_look.transition(self, false, CardPreferences.ui_motion() > 0)
 		if is_inside_tree() and hud != null and not cinematic_director.exiting: refresh_display())
 	engine_light = get_node_or_null("BattleView/Viewport/Battlefield/PlayerShip/Body/OmniLight3D")
 	if engine_light:
@@ -267,7 +273,14 @@ func _ready() -> void:
 	_fit_ftl()
 
 
-## Deep-space look changes do not replace the board, camera, or ship state.
+# Environment changes stay inside the presentation owners.
+func set_environment_profile(profile: EnvironmentBinding.Profile) -> bool:
+	if environment_look == null or not set_lighting_profile(profile.lighting if profile != null else null):
+		return false
+	environment_look.apply(profile, OS.has_feature("android"))
+	return true
+
+
 func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 	if lighting_rig == null or (is_instance_valid(cinematic_director) and cinematic_director.active):
 		return false

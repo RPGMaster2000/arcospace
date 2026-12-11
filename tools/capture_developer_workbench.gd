@@ -12,8 +12,12 @@ func _initialize() -> void:
 
 
 func capture(name: String) -> void:
+	await capture_view(root, name)
+
+
+func capture_view(viewport: Viewport, name: String) -> void:
 	await RenderingServer.frame_post_draw
-	var image := root.get_texture().get_image()
+	var image := viewport.get_texture().get_image()
 	if image == null or image.save_webp(output + "-" + name + ".webp", true, 0.88) != OK:
 		push_error("Failed to capture %s" % name)
 		failed = true
@@ -28,6 +32,9 @@ func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Build.unlock(Build.DEVELOPER_PIN)
 	root.size = Vector2i(1280, 720)
+	if "--environments" in arguments:
+		await run_environments("--preview" in arguments)
+		return
 	if "--fidelity" in arguments:
 		await run_fidelity("--preview" in arguments)
 		return
@@ -209,6 +216,89 @@ func run_fidelity(preview: bool) -> void:
 			await lighting_frame("glow-audition")
 			await time_lighting("glow-audition", viewport)
 	await process_frame
+	lab.free()
+	await process_frame
+	quit(int(failed))
+
+
+func run_environments(preview: bool) -> void:
+	var lab := Lab.new()
+	root.add_child(lab)
+	if not preview:
+		lab._settings.current_tab = 3
+		lab._settings.show()
+		await lighting_frame("environment-controls")
+	lab.open_console()
+	var console = lab.console
+	var stage := lab.stage
+	var entries := ["reach", "orbit", "veil", "belt"]
+	for index in entries.size():
+		var scene: PackedScene = load(stage.EnvironmentCatalog.SCENES[index])
+		if index > 0:
+			var specification: Dictionary = console.configuration.duplicate()
+			specification.modifier = [0, 0, 4, 1][index]
+			console.start_scenario(specification, {}, scene)
+		var board = console.board
+		var deadline := Time.get_ticks_msec() + 90000
+		while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
+		if not board.card_input_ready() or board.environment_look == null:
+			push_error("Environment benchmark failed to mount %s" % entries[index])
+			quit(1)
+			return
+		console.chrome.hide()
+		for ship in [board.cinematic_director.player, board.cinematic_director.enemy]: ship.set_process(false)
+		var view: SubViewport = board.get_node("BattleView/Viewport")
+		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+		var profile = board.environment_look.profile
+		var label: String = entries[index]
+		board.set_environment_profile(null)
+		if index == 0: board.set_lighting_profile(profile.lighting)
+		await lighting_frame(label + "-original")
+		if index == 0:
+			board.backdrop_binding.apply(stage.default_backdrop)
+			await lighting_frame("reach-high-detail")
+			if not preview: await time_lighting("reach-high-detail", view)
+		board.set_environment_profile(profile)
+		await lighting_frame(label + "-playable")
+		if not preview:
+			if index == 0:
+				await time_lighting("reach-playable", view)
+				board.environment_look.apply(profile, true)
+				await lighting_frame("reach-compact-texture")
+				await time_lighting("reach-compact", view)
+				board.environment_look.apply(profile, false)
+			board.environment_look.set_treatment(1.0)
+			await lighting_frame(label + "-cinematic")
+			if index == 0:
+				for ship in [board.cinematic_director.player, board.cinematic_director.enemy]: ship.set_shield_strength(0)
+				var camera: Camera3D = board.battle_camera
+				var ship: Node3D = board.cinematic_director.player
+				var focus: Vector3 = ship.to_global(ship.measure_hull().get_center())
+				camera.global_position = focus + ship.global_basis.orthonormalized() * Vector3(-3.2, 1.8, 4.0)
+				camera.look_at(focus)
+				camera.fov = 34.0
+				await capture_view(view, "reach-close")
+			elif index == 1:
+				for ship in [board.cinematic_director.player, board.cinematic_director.enemy]: ship.set_shield_strength(0)
+				var camera: Camera3D = board.battle_camera
+				camera.position += Vector3(-4, 1, 4)
+				camera.look_at(Vector3(0, -0.5, 0))
+				camera.fov = 32.0
+				await capture_view(view, "orbit-wide")
+			elif index == 2:
+				for ship in [board.cinematic_director.player, board.cinematic_director.enemy]: ship.set_shield_strength(0)
+				var camera: Camera3D = board.battle_camera
+				camera.global_position += camera.global_basis.z * 10.0
+				camera.fov *= 0.65
+				await capture_view(view, "veil-telephoto")
+			elif index == 3:
+				board.environment_look.set_treatment(0.0)
+				board.battle_effects.preview_vfx = true
+				var shot: Tween = board.battle_effects._play_direct_damage("player", 1.1, false, false)
+				shot.pause()
+				shot.custom_step(0.35)
+				await capture("belt-beam")
+				board.battle_effects.cancel_preview()
 	lab.free()
 	await process_frame
 	quit(int(failed))

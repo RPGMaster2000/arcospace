@@ -1,0 +1,19 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/environments/environment_profile.gd" id="Profile"]
+[ext_resource type="Resource" path="res://resources/presentation/backdrops/aureline_playable.tres" id="Backdrop"]
+[ext_resource type="Resource" path="res://resources/presentation/lighting/aureline.tres" id="Lighting"]
+[ext_resource type="Material" path="res://resources/presentation/environments/aureline_giant.tres" id="Giant"]
+[ext_resource type="Material" path="res://resources/presentation/environments/aureline_rings.tres" id="Rings"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Aureline Orbit"
+backdrop = ExtResource("Backdrop")
+lighting = ExtResource("Lighting")
+poses = Dictionary[NodePath, Transform3D]({
+NodePath("BackgroundObjects/Planet"): Transform3D(1.86, 0.64, 0, -0.64, 1.86, 0, 0, 0, 1.97, 108, -50, -107),
+NodePath("BackgroundObjects/Moon"): Transform3D(0.81, 0, 0, 0, 0.81, 0, 0, 0, 0.81, 123, 14, -166)
+})
+materials = Dictionary[NodePath, Material]({NodePath("BackgroundObjects/Planet"): ExtResource("Giant"), NodePath("BackgroundObjects/Planet/Rings"): ExtResource("Rings")})
+planet = NodePath("BackgroundObjects/Planet")
