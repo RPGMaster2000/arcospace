@@ -91,7 +91,8 @@ func run() -> void:
 	var battle_view: SubViewport = board.get_node("BattleView/Viewport")
 	check(Vector2i(board.size) == visible, "Combat fills balanced desktop canvas")
 	check(battle_view.size == Vector2i(board.get_node("BattleView").size), "Battle texture matches its visible desktop region")
-	check(is_equal_approx(battle_view.scaling_3d_scale, Policy.render_scale(root, 1.5, 2.0)), "Desktop combat compensates render density")
+	check(is_equal_approx(battle_view.scaling_3d_scale, Policy.battle_render_scale(root, OS.has_feature("android"))), "Combat uses platform-specific render density")
+	check(is_equal_approx(Policy.battle_render_scale(root, false), Policy.render_scale(root, 1.5, 2.0)), "Active desktop combat retains existing density policy")
 	var camera: Camera3D = board.battle_camera
 	var desktop_pose := camera.global_transform
 	var desktop_fov := camera.fov
