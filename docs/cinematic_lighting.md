@@ -121,12 +121,12 @@ backend.
 | Compatibility | 121.23 → 119.49 ms | 169.09 → 155.09 ms | 70.36 → 69.55 ms | 67.78 → 69.52 ms | 65 → 65 |
 | Mobile Vulkan | 155.90 → 172.93 ms | 178.86 → 186.91 ms | 0.23 → 0.24 ms | 91.52 → 100.36 ms | 20 → 20 |
 
-Mobile software rendering took about 11% longer at the median in this run.
-Compatibility draw counts and frame times stayed in the same range. Deep Space
-uses a 64-pixel static radiance cube and the existing light count, with neither
-directional shadow draws nor reflection-probe scene passes. Sample a physical
-Android device to determine the runtime cost of the reflection lookup and
-tonemapping at its shipping render scale.
+Mobile software rendering took about 11% longer at the median in this run and
+19% longer in a repeat. Compatibility draw counts and median frame times stayed
+in the same range. Deep Space uses a 64-pixel static radiance cube and the
+existing light count. The profile keeps directional shadow maps and reflection
+probes off. Sample a physical Android device to measure the cost of the
+reflection lookup and tonemapping at its shipping render scale.
 
 ## Stage 03 handoff
 

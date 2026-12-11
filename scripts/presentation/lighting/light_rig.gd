@@ -102,7 +102,13 @@ func set_panorama(texture: Texture2D, energy: float, yaw: float) -> void:
 
 
 func _owned_sky() -> Sky:
-	if _sky == null: _sky = Sky.new()
+	if _sky != null: return _sky
+	_sky = Sky.new()
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility" and DisplayServer.get_name() != "headless":
+		# GLES3 queues a radiance allocation when configuring a new Sky. Keep
+		# that resource alive through the draw even if the scene is reset first.
+		var release := func(_pending: Sky): pass
+		RenderingServer.frame_post_draw.connect(release.bind(_sky), CONNECT_ONE_SHOT)
 	return _sky
 
 
