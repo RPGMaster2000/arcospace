@@ -202,6 +202,7 @@ var camera_preview_index := 0
 var _camera_button: Button
 var _classic_pose: Transform3D
 var _classic_backdrop: Transform3D
+var _classic_backdrop_scale: Vector3
 var _classic_fov: float
 var _preview_applied := false
 
@@ -227,6 +228,7 @@ func _ready() -> void:
 	backdrop_scale = backdrop.scale
 	_classic_pose = camera.global_transform
 	_classic_backdrop = backdrop.transform
+	_classic_backdrop_scale = backdrop.scale
 	_classic_fov = camera.fov
 	resized.connect(_fit_backdrop)
 	_fit_backdrop()
@@ -335,7 +337,7 @@ func _fit_backdrop() -> void:
 		battle_camera.fov = fitted_fov
 		backdrop.scale = fitted_scale
 	_classic_fov = fitted_fov
-	_classic_backdrop.basis = _classic_backdrop.basis.orthonormalized().scaled(fitted_scale)
+	_classic_backdrop_scale = fitted_scale
 	if _preview_applied and not cinematic_director.active:
 		_restore_classic_camera()
 		_apply_preview_camera()
@@ -389,6 +391,7 @@ func _restore_classic_camera() -> void:
 	battle_camera.global_transform = _classic_pose
 	battle_camera.fov = _classic_fov
 	backdrop.transform = _classic_backdrop
+	backdrop.scale = _classic_backdrop_scale
 	_preview_applied = false
 
 
