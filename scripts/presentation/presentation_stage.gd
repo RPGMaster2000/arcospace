@@ -2,6 +2,7 @@ extends Node3D
 ## Standalone presentation host. Callers supply ship profiles and preview parameters.
 const Arena = preload("res://scenes/battlefield_3d.tscn")
 const Effects = preload("res://scripts/battle_effects.gd")
+const Rims = preload("res://scripts/presentation/permanent_rim.gd")
 
 @export var field_scene: PackedScene = Arena
 @export var cue_profile: Resource
@@ -64,6 +65,14 @@ func rebuild(preserve_look := false) -> void:
 	world.environment = world.environment.duplicate()
 	environment = world.environment
 	add_child(field)
+	Rims.apply_tree(field)
+	for index in mini(profiles.size(), 2):
+		var profile := profiles[index]
+		if profile == null: continue
+		var ship = ship_for("player" if index == 0 else "enemy")
+		ship.set_hull_color(profile.hull_color)
+		ship.set_hull_strength(profile.hull_capacity)
+		ship.set_shield_strength(profile.shields)
 	camera = field.get_node("Camera3D")
 	sun = field.get_node("Sun")
 	fill = field.get_node("RimLight")

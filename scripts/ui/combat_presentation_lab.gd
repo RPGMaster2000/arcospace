@@ -16,6 +16,7 @@ var preview_seconds: SpinBox
 var _settings: TabContainer
 var _audition: AudioStreamPlayer
 var _stage_viewport: SubViewport
+var _refresh_ship_controls: Callable
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
@@ -274,7 +275,8 @@ func _build_stage_controls() -> void:
 		selector.item_selected.connect(func(selected):
 			_start()
 			stage.profiles[index] = library[selected]
-			stage.rebuild(true))
+			stage.rebuild(true)
+			_refresh_ship_controls.call())
 	var view := _choice(list, "Camera angle", ["Wide angle", "Player detail", "Enemy detail", "Overhead"])
 	view.item_selected.connect(func(i): stage.view_from(i))
 	var shield := _number(list, "Shield strength", stage.ship_for("player").shield_strength, 100, 1)
@@ -282,14 +284,23 @@ func _build_stage_controls() -> void:
 	var hull := _number(list, "Visible Hull", stage.ship_for("player").hull_strength, 100, 1)
 	hull.value_changed.connect(func(value): stage.ship_for(_selected_side()).set_hull_strength(int(value)))
 	var color := ColorPickerButton.new()
-	color.color = Color("7aabd5")
+	color.color = stage.ship_for("player").base_color
 	color.edit_alpha = false
 	color.color_changed.connect(func(tint): stage.ship_for(_selected_side()).set_hull_color(tint))
 	_setup_control(list, color, "Preview Hull tint")
-	_number(list, "Hull roughness", 0.45, 1, 0.05).value_changed.connect(
-		func(value): stage.ship_for(_selected_side()).hull_material.roughness = value)
-	_number(list, "Hull metallic", 0.4, 1, 0.05).value_changed.connect(
-		func(value): stage.ship_for(_selected_side()).hull_material.metallic = value)
+	var roughness := _number(list, "Hull roughness", 0, 1, 0.05)
+	roughness.value_changed.connect(func(value): stage.ship_for(_selected_side()).hull_material.roughness = value)
+	var metallic := _number(list, "Hull metallic", 0, 1, 0.05)
+	metallic.value_changed.connect(func(value): stage.ship_for(_selected_side()).hull_material.metallic = value)
+	_refresh_ship_controls = func():
+		var ship = stage.ship_for(_selected_side())
+		shield.set_value_no_signal(ship.shield_strength)
+		hull.set_value_no_signal(ship.hull_strength)
+		color.color = ship.base_color
+		roughness.set_value_no_signal(ship.hull_material.roughness)
+		metallic.set_value_no_signal(ship.hull_material.metallic)
+	side_picker.item_selected.connect(func(_index): _refresh_ship_controls.call())
+	_refresh_ship_controls.call()
 	var heading := _number(list, "Key light azimuth", fposmod(stage.sun.rotation_degrees.y, 360.0), 360, 1)
 	heading.value_changed.connect(func(value): stage.sun.rotation_degrees.y = value)
 	var elevation := _number(list, "Key light elevation", -stage.sun.rotation_degrees.x, 90, 1)
@@ -319,8 +330,7 @@ func _build_stage_controls() -> void:
 		_start()
 		stage.rebuild()
 		view.select(0)
-		shield.set_value_no_signal(stage.ship_for(_selected_side()).shield_strength)
-		hull.set_value_no_signal(stage.ship_for(_selected_side()).hull_strength)
+		_refresh_ship_controls.call()
 		heading.set_value_no_signal(fposmod(stage.sun.rotation_degrees.y, 360.0))
 		elevation.set_value_no_signal(-stage.sun.rotation_degrees.x)
 		light_color.color = stage.sun.light_color
