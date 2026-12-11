@@ -84,6 +84,8 @@ func refresh_display() -> void:
 			and cinematic_director.emp_effect._disabled
 		) else _visible_shields("enemy")
 	)
+	if _preview_applied and not winner.is_empty() and not cinematic_director.active:
+		_restore_classic_camera()
 	_update_camera_button()
 
 
