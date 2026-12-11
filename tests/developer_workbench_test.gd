@@ -117,13 +117,25 @@ func run() -> void:
 		var lens: Camera3D = preview_board.battle_camera
 		var frame := lens.get_viewport().get_visible_rect()
 		var fits := true
+		var front := true
+		var low := Vector2(INF, INF)
+		var high := Vector2(-INF, -INF)
 		for model in [preview_board.cinematic_director.player, preview_board.cinematic_director.enemy]:
-			var shell: MeshInstance3D = model.get_node("Shield")
-			var shell_bounds: AABB = shell.get_aabb()
+			var hull: AABB = model.measure_hull()
+			var center: Vector3 = model.to_global(hull.get_center())
+			fits = fits and not lens.is_position_behind(center) and frame.has_point(lens.unproject_position(center))
 			for corner in range(8):
-				var point := shell.to_global(shell_bounds.get_endpoint(corner))
-				fits = fits and not lens.is_position_behind(point) and frame.has_point(lens.unproject_position(point))
-		check(fits, "Preview angle %d fits both shield bounds" % index)
+				var point: Vector3 = model.to_global(hull.get_endpoint(corner))
+				front = front and not lens.is_position_behind(point)
+				var screen_point := lens.unproject_position(point)
+				low = low.min(screen_point)
+				high = high.max(screen_point)
+		check(fits and front, "Detail angle %d keeps both ship centers in frame and the camera outside the hulls" % index)
+		var coverage := (high - low) / frame.size
+		check(maxf(coverage.x, coverage.y) >= 0.90, "Detail angle %d fills the frame with hulls rather than distant shield bounds" % index)
+		if index == 2:
+			check(lens.global_basis.z.dot(classic_pose.basis.z) < cos(deg_to_rad(30.0)),
+				"Telephoto shot is at least 30 degrees from the classic angle")
 	var alternate: Transform3D = preview_board.battle_camera.global_transform
 	preview_board.cinematic_director._begin("camera_preview_regression", false)
 	check(preview_board.battle_camera.global_transform.is_equal_approx(classic_pose)
