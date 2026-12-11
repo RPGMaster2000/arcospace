@@ -32,6 +32,13 @@ static func render_scale(window: Window, desktop_quality: float, legacy_quality:
 	var density := minf(float(window.size.x) / maxf(1.0, logical.x), float(window.size.y) / maxf(1.0, logical.y))
 	return clampf(desktop_quality * maxf(1.0, density), 1.0, 2.0)
 
+# Android battles use less supersampling to reduce GPU pixel workload.
+# Other platforms retain the existing desktop/legacy density policy.
+static func battle_render_scale(window: Window, android: bool) -> float:
+	if android:
+		return 1.5
+	return render_scale(window, 1.5, 2.0)
+
 # Match the 16:9 Android reference's horizontal framing. Extra vertical
 # space reveals scenery, rather than zooming the ships out; wider displays
 # reveal more horizontally. Never alter the authored camera transform.

@@ -91,7 +91,8 @@ func run() -> void:
 	var battle_view: SubViewport = board.get_node("BattleView/Viewport")
 	check(Vector2i(board.size) == visible, "Combat fills balanced desktop canvas")
 	check(battle_view.size == Vector2i(board.get_node("BattleView").size), "Battle texture matches its visible desktop region")
-	check(is_equal_approx(battle_view.scaling_3d_scale, Policy.render_scale(root, 1.5, 2.0)), "Desktop combat compensates render density")
+	check(is_equal_approx(battle_view.scaling_3d_scale, Policy.battle_render_scale(root, OS.has_feature("android"))), "Combat uses platform-specific render density")
+	check(is_equal_approx(Policy.battle_render_scale(root, false), Policy.render_scale(root, 1.5, 2.0)), "Active desktop combat retains existing density policy")
 	var camera: Camera3D = board.battle_camera
 	var desktop_pose := camera.global_transform
 	var desktop_fov := camera.fov
@@ -108,7 +109,9 @@ func run() -> void:
 	Policy.apply(root, false)
 	await settle()
 	check(root.content_scale_size == Vector2i(1280, 720) and not Policy.active(root), "Legacy policy restored")
-	check(is_equal_approx(battle_view.scaling_3d_scale, 2.0), "Legacy combat supersampling retained")
+	check(is_equal_approx(battle_view.scaling_3d_scale, 1.5 if OS.has_feature("android") else 2.0), "Platform-specific legacy combat supersampling retained")
+	check(is_equal_approx(Policy.battle_render_scale(root, true), 1.5), "Android combat uses reduced supersampling")
+	check(is_equal_approx(Policy.battle_render_scale(root, false), 2.0), "Non-Android legacy combat keeps existing supersampling")
 	check(camera.global_transform.is_equal_approx(desktop_pose), "Desktop camera position and rotation are identical to Android reference")
 	check(is_equal_approx(camera.fov, board.baseline_fov), "Android reference field of view is unchanged")
 	var mobile_centers := projected_centers(board)
