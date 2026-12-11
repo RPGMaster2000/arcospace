@@ -2,14 +2,19 @@ extends Node3D
 ## Standalone presentation host. Callers supply ship profiles and preview parameters.
 const Arena = preload("res://scenes/battlefield_3d.tscn")
 const Effects = preload("res://scripts/battle_effects.gd")
+const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const Rims = preload("res://scripts/presentation/permanent_rim.gd")
 
 @export var field_scene: PackedScene = Arena
 @export var cue_profile: Resource
+@export var default_lighting: LightingRig.Profile = preload("res://resources/presentation/lighting/deep_space.tres")
+var lighting: LightingRig
+var selected_lighting: LightingRig.Profile
 var field: Node3D
 var effects: Node
 var profiles: Array[Resource] = []
-var environment: Environment
+var environment: Environment:
+	get: return lighting.world.environment
 var camera: Camera3D
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -43,10 +48,7 @@ func register(id: StringName, playback: Callable) -> bool:
 func rebuild(preserve_look := false) -> void:
 	var look := {}
 	if preserve_look and is_instance_valid(field):
-		look = {"camera": camera.transform, "fov": camera.fov, "sun": sun.transform,
-			"color": sun.light_color, "key": sun.light_energy, "fill": fill.light_energy,
-			"ambient": environment.ambient_light_energy, "ambient_color": environment.ambient_light_color,
-			"reflection": environment.reflected_light_source}
+		look = {"camera": camera.transform, "fov": camera.fov, "lighting": lighting.capture()}
 	cancel()
 	if is_instance_valid(field):
 		field.free()
@@ -62,8 +64,6 @@ func rebuild(preserve_look := false) -> void:
 		fallback.free()
 		field.add_child(ship)
 	var world := field.get_node("WorldEnvironment") as WorldEnvironment
-	world.environment = world.environment.duplicate()
-	environment = world.environment
 	add_child(field)
 	Rims.apply_tree(field)
 	for index in mini(profiles.size(), 2):
@@ -76,6 +76,8 @@ func rebuild(preserve_look := false) -> void:
 	camera = field.get_node("Camera3D")
 	sun = field.get_node("Sun")
 	fill = field.get_node("RimLight")
+	lighting = LightingRig.new(world, sun, fill)
+	if look.is_empty(): select_lighting(default_lighting)
 	effects = Effects.new()
 	effects.preview_vfx = true
 	if cue_profile != null: effects.feedback_profile = cue_profile.duplicate(true)
@@ -84,14 +86,13 @@ func rebuild(preserve_look := false) -> void:
 	if not look.is_empty():
 		camera.transform = look.camera
 		camera.fov = look.fov
-		sun.transform = look.sun
-		sun.light_color = look.color
-		sun.light_energy = look.key
-		fill.light_energy = look.fill
-		environment.ambient_light_energy = look.ambient
-		environment.ambient_light_color = look.ambient_color
-		environment.reflected_light_source = look.reflection
+		lighting.restore(look.lighting)
 	_changed_ship = false
+
+
+func select_lighting(profile: LightingRig.Profile) -> void:
+	selected_lighting = profile
+	lighting.apply(profile)
 
 
 func ship_for(side: String) -> Node3D:

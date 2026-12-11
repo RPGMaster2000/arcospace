@@ -16,6 +16,7 @@ Start with the ownership table, then follow the walkthrough for the kind of chan
 - [Persistent deck and reward ownership](expedition_deck_ownership.md)
 - [Shared local and CI regression runner](regression_testing.md)
 - [Developer console, presentation lab, and combat benchmark](developer_workbench.md)
+- [Cinematic lighting profiles, reflections, and renderer benchmark](cinematic_lighting.md)
 - [Battle ending sequence and mandatory upgrade completion](battle_results.md)
 - [3D star-system map, camera tuning and fallback](star_system_3d.md)
 - [Procedural systems, planet assets, model overrides and background textures](procedural_star_system.md)

@@ -97,12 +97,14 @@ folder, review each asset's license, and import only the approved runtime files.
 
 ## Stage 02 handoff
 
-The reflection control selects the environment's built-in reflection source.
-Use Stage 02 to register licensed HDRI and lighting profiles and compare them
-at identical camera framing. Preserve the same fixture for hull and engine
-changes. Checkpoints are process-local and the reserve action operates on
-existing Starfront reinforcement slots. Cross-mode fleet authoring and
-individually addressable cinematic stage presets remain future work.
+The Lighting tab shares profiles and resources with production combat. It can
+switch between the original setup, Deep Space and Cold Orbit, audition hidden
+HDRIs and adjust the key, fill and environment. Preserve the same fixture for
+hull and engine comparisons. [Stage 02 lighting guide](cinematic_lighting.md)
+
+Checkpoints are process-local and the reserve action operates on existing
+Starfront reinforcement slots. Cross-mode fleet authoring and individually
+addressable cinematic stage presets remain future work.
 
 ## Native baseline
 

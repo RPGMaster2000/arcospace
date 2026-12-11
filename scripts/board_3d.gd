@@ -1,8 +1,12 @@
 extends "res://scripts/board.gd"
 
-
 # RESPONSIBILITY: Connect the optional 3D presentation to the existing board.
 # DOES NOT: Redefine card rules, input or turn handling; these are inherited from board.gd.
+const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
+const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/deep_space.tres")
+var lighting_rig: LightingRig
+var _lighting_profile: LightingRig.Profile
+var _visibility_lights: Dictionary[OmniLight3D, float] = {}
 var destruction_started: bool = false
 var destruction_pending: bool = false
 @export var cinematic_settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
@@ -190,6 +194,11 @@ var _defense_offset := 0.0
 func _ready() -> void:
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
 	var camera: Camera3D = $BattleView/Viewport/Battlefield/Camera3D
+	var field := camera.get_parent()
+	if field.scene_file_path == BATTLEFIELDS[0].resource_path:
+		lighting_rig = LightingRig.new(field.get_node("WorldEnvironment"),
+			field.get_node("Sun"), field.get_node("RimLight"))
+		set_lighting_profile(DEEP_SPACE_LIGHTING)
 	# Keep the existing 16:9 framing, then reveal more horizontally on wider screens.
 	if camera.keep_aspect == Camera3D.KEEP_WIDTH:
 		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(camera.fov) * 0.5) / (1280.0 / 395.0)))
@@ -238,12 +247,32 @@ func _ready() -> void:
 		camera.get_parent().scene_file_path in [BATTLEFIELDS[0].resource_path, PLANETARY_BATTLEFIELD.resource_path]
 		or camera.get_parent().has_node("EnvironmentGeometry")
 	):
-		cinematic_director.player.add_visibility_light(PLAYER_HULL_LIGHT_LAYER)
-		cinematic_director.enemy.add_visibility_light(ENEMY_HULL_LIGHT_LAYER)
+		for light: OmniLight3D in [
+			cinematic_director.player.add_visibility_light(PLAYER_HULL_LIGHT_LAYER),
+			cinematic_director.enemy.add_visibility_light(ENEMY_HULL_LIGHT_LAYER),
+		]:
+			if lighting_rig != null:
+				_visibility_lights[light] = light.light_energy
+		_update_visibility_lights()
 	for pair in [["PlayerShip", player_ship_data], ["EnemyShip", enemy_ship_data]]:
 		if pair[1] != null:
 			$BattleView/Viewport/Battlefield.get_node(pair[0]).set_hull_color(pair[1].hull_color)
 	_fit_ftl()
+
+
+## Deep-space look changes do not replace the board, camera, or ship state.
+func set_lighting_profile(profile: LightingRig.Profile) -> bool:
+	if lighting_rig == null or (is_instance_valid(cinematic_director) and cinematic_director.active):
+		return false
+	_lighting_profile = profile
+	lighting_rig.apply(profile)
+	_update_visibility_lights()
+	return true
+
+
+func _update_visibility_lights() -> void:
+	for light: OmniLight3D in _visibility_lights:
+		light.light_energy = _lighting_profile.local_fill_energy if _lighting_profile != null else _visibility_lights[light]
 
 
 func _fit_backdrop() -> void:
