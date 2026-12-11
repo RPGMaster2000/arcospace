@@ -103,3 +103,23 @@ at identical camera framing. Preserve the same fixture for hull and engine
 changes. Checkpoints are process-local and the reserve action operates on
 existing Starfront reinforcement slots. Cross-mode fleet authoring and
 individually addressable cinematic stage presets remain future work.
+
+## Native baseline
+
+The same seed-4702 scenario was rendered at 1280 × 720 on Linux using software
+GL and Vulkan. Compatibility and Mobile also ran the workbench regression at
+686 × 384. The capture hides the console for the benchmark and weapon frames.
+
+| Renderer | Playground | Combat benchmark | Console | Beam |
+|---|---|---|---|---|
+| GL Compatibility | [Stage](developer_workbench/gl-playground.webp) | [Battle](developer_workbench/gl-benchmark.webp) | [Controls](developer_workbench/gl-console.webp) | [Weapon cue](developer_workbench/gl-beam.webp) |
+| Mobile Vulkan | [Stage](developer_workbench/mobile-playground.webp) | [Battle](developer_workbench/mobile-benchmark.webp) | [Controls](developer_workbench/mobile-console.webp) | [Weapon cue](developer_workbench/mobile-beam.webp) |
+
+| Software renderer | Median frame | p95 frame | Battle viewport draw calls |
+|---|---:|---:|---:|
+| GL Compatibility | 114.50 ms | 146.95 ms | 65 |
+| Mobile Vulkan | 134.95 ms | 163.96 ms | 20 |
+
+Frame times are a 24-frame Cloud software-rendering sample, including the
+viewport and UI. Both captures had the independent lab viewport disabled while
+the bench was active. Physical Android performance remains unmeasured.
