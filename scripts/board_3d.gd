@@ -288,10 +288,10 @@ func set_revised_materials(enabled: bool) -> void:
 
 
 func _fit_backdrop() -> void:
-	# The larger desktop texture still receives supersampling; preserve the
-	# existing 2x combat setting on mobile and small-window legacy layouts.
+	# Android reduces 3D supersampling without changing viewport/UI dimensions.
+	# Other platforms retain the existing display density policy.
 	var viewport: SubViewport = $BattleView/Viewport
-	var render_scale := DisplayPolicy.render_scale(get_window(), 1.5, 2.0)
+	var render_scale := DisplayPolicy.battle_render_scale(get_window(), OS.has_feature("android"))
 	if not is_equal_approx(viewport.scaling_3d_scale, render_scale):
 		viewport.scaling_3d_scale = render_scale
 	# The flat starfield must cover the extra camera view as well as the viewport.
