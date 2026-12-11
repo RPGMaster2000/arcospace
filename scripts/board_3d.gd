@@ -6,11 +6,13 @@ const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
+const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
 var lighting_rig: LightingRig
 var backdrop_binding: BackdropBinding
 var environment_look: EnvironmentBinding
 var _lighting_profile: LightingRig.Profile
 var _visibility_lights: Dictionary[OmniLight3D, float] = {}
+var _hull_accent_lights: Array[SpotLight3D] = []
 var destruction_started: bool = false
 var destruction_pending: bool = false
 @export var cinematic_settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
@@ -84,6 +86,9 @@ func refresh_display() -> void:
 			and cinematic_director.emp_effect._disabled
 		) else _visible_shields("enemy")
 	)
+	if _preview_applied and not winner.is_empty() and not cinematic_director.active:
+		_restore_classic_camera()
+	_update_camera_button()
 
 
 func _visible_shields(side: String) -> int:
@@ -194,6 +199,17 @@ var battle_camera: Camera3D
 var baseline_fov: float
 var _defense_offset := 0.0
 
+# Temporary, battle-local shot selection. The cinematic director still owns
+# every scripted shot and receives the original authored resting camera.
+const CAMERA_NAMES := ["Classic", "Elevated", "Telephoto", "Rear quarter"]
+var camera_preview_index := 0
+var _camera_button: Button
+var _classic_pose: Transform3D
+var _classic_backdrop: Transform3D
+var _classic_backdrop_scale: Vector3
+var _classic_fov: float
+var _preview_applied := false
+
 
 func _ready() -> void:
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
@@ -214,6 +230,10 @@ func _ready() -> void:
 		environment_look = EnvironmentBinding.new(field, backdrop_binding)
 		set_environment_profile(environment_profile)
 	backdrop_scale = backdrop.scale
+	_classic_pose = camera.global_transform
+	_classic_backdrop = backdrop.transform
+	_classic_backdrop_scale = backdrop.scale
+	_classic_fov = camera.fov
 	resized.connect(_fit_backdrop)
 	_fit_backdrop()
 	# Create the curtain first so the director cancels before it exits the tree.
@@ -239,6 +259,8 @@ func _ready() -> void:
 			interface_motion.input_skip_enabled = false
 			_start_hud_boot())
 	cinematic_director.started.connect(func():
+		if _preview_applied: _restore_classic_camera()
+		if is_instance_valid(_camera_button): _camera_button.hide()
 		if environment_look != null and cinematic_director.kind in ["introduction", "destruction", "departure"]:
 			if CardPreferences.battle_vfx() and CardPreferences.ui_motion() > 0:
 				environment_look.transition(self, true, true)
@@ -249,7 +271,10 @@ func _ready() -> void:
 	cinematic_director.settled.connect(func():
 		if environment_look != null and not cinematic_director.active:
 			environment_look.transition(self, false, CardPreferences.ui_motion() > 0)
-		if is_inside_tree() and hud != null and not cinematic_director.exiting: refresh_display())
+		if is_inside_tree() and hud != null and not cinematic_director.exiting:
+			if not cinematic_director.active and winner.is_empty() and camera_preview_index != 0:
+				_apply_preview_camera()
+			refresh_display())
 	engine_light = get_node_or_null("BattleView/Viewport/Battlefield/PlayerShip/Body/OmniLight3D")
 	if engine_light:
 		engine_base_energy = engine_light.light_energy
@@ -269,7 +294,12 @@ func _ready() -> void:
 	for pair in [["PlayerShip", player_ship_data], ["EnemyShip", enemy_ship_data]]:
 		if pair[1] != null:
 			$BattleView/Viewport/Battlefield.get_node(pair[0]).set_hull_color(pair[1].hull_color)
-	if lighting_rig != null: set_revised_materials(true)
+	if lighting_rig != null:
+		set_revised_materials(true)
+	if _lighting_profile == DEEP_SPACE_LIGHTING:
+		_hull_accent_lights = cinematic_director.player.add_hull_accent_lights(PLAYER_HULL_LIGHT_LAYER)
+		_update_visibility_lights()
+	_install_camera_button()
 	_fit_ftl()
 
 
@@ -293,6 +323,8 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 func _update_visibility_lights() -> void:
 	for light: OmniLight3D in _visibility_lights:
 		light.light_energy = _lighting_profile.local_fill_energy if _lighting_profile != null else _visibility_lights[light]
+	for light in _hull_accent_lights:
+		light.visible = _lighting_profile == DEEP_SPACE_LIGHTING and cinematic_director.player.body.visible
 
 
 func set_revised_materials(enabled: bool) -> void:
@@ -301,10 +333,10 @@ func set_revised_materials(enabled: bool) -> void:
 
 
 func _fit_backdrop() -> void:
-	# The larger desktop texture still receives supersampling; preserve the
-	# existing 2x combat setting on mobile and small-window legacy layouts.
+	# Android reduces 3D supersampling without changing viewport/UI dimensions.
+	# Other platforms retain the existing display density policy.
 	var viewport: SubViewport = $BattleView/Viewport
-	var render_scale := DisplayPolicy.render_scale(get_window(), 1.5, 2.0)
+	var render_scale := DisplayPolicy.battle_render_scale(get_window(), OS.has_feature("android"))
 	if not is_equal_approx(viewport.scaling_3d_scale, render_scale):
 		viewport.scaling_3d_scale = render_scale
 	# The flat starfield must cover the extra camera view as well as the viewport.
@@ -321,13 +353,111 @@ func _fit_backdrop() -> void:
 	else:
 		battle_camera.fov = fitted_fov
 		backdrop.scale = fitted_scale
+	_classic_fov = fitted_fov
+	_classic_backdrop_scale = fitted_scale
+	if _preview_applied and not cinematic_director.active:
+		_restore_classic_camera()
+		_apply_preview_camera()
 	_fit_ftl()
+
+
+func _install_camera_button() -> void:
+	_camera_button = Button.new()
+	_camera_button.name = "PreviewCamera"
+	_camera_button.focus_mode = Control.FOCUS_NONE
+	_camera_button.custom_minimum_size = Vector2(108, 48)
+	preload("res://scripts/ui/encounter_presentation.gd").action(_camera_button)
+	add_child(_camera_button)
+	_camera_button.pressed.connect(func(): set_preview_camera((camera_preview_index + 1) % CAMERA_NAMES.size()))
+	_fit_camera_button()
+	_update_camera_button()
+
+
+func _fit_camera_button() -> void:
+	if not is_instance_valid(_camera_button): return
+	var bounds := _battle_bounds()
+	_camera_button.size = _camera_button.custom_minimum_size
+	_camera_button.position = Vector2(bounds.get_center().x - _camera_button.size.x * 0.5, bounds.position.y + 76.0)
+
+
+func _camera_switch_allowed() -> bool:
+	return is_instance_valid(cinematic_director) and not cinematic_director.exiting and winner.is_empty() \
+		and not resolving_card and not battle_effects.busy and not _presentation_locked() and not checkpoint_exit
+
+
+func _update_camera_button() -> void:
+	if not is_instance_valid(_camera_button): return
+	_camera_button.text = "CAM %d/%d" % [camera_preview_index + 1, CAMERA_NAMES.size()]
+	_camera_button.tooltip_text = "Camera: " + CAMERA_NAMES[camera_preview_index] + " — tap to cycle"
+	_camera_button.visible = winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
+	_camera_button.disabled = not _camera_switch_allowed()
+
+
+func set_preview_camera(index: int) -> bool:
+	if not _camera_switch_allowed() or index < 0 or index >= CAMERA_NAMES.size(): return false
+	_restore_classic_camera()
+	# Cache the classic ship spacing for the HUD before the angle changes.
+	_defense_flank_offset()
+	camera_preview_index = index
+	if index != 0: _apply_preview_camera()
+	_update_camera_button()
+	return true
+
+
+func _restore_classic_camera() -> void:
+	battle_camera.global_transform = _classic_pose
+	battle_camera.fov = _classic_fov
+	backdrop.transform = _classic_backdrop
+	backdrop.scale = _classic_backdrop_scale
+	_preview_applied = false
+
+
+func _apply_preview_camera() -> void:
+	if camera_preview_index == 0 or cinematic_director.active or not winner.is_empty(): return
+	var player: Node3D = cinematic_director.player
+	var enemy: Node3D = cinematic_director.enemy
+	var axis := enemy.global_position - player.global_position
+	axis.y = 0.0
+	if axis.length_squared() < 0.001: return
+	axis = axis.normalized()
+	var side := axis.cross(Vector3.UP)
+	# Keep both ships in the same left/right order as the classic camera.
+	if side.dot(_classic_pose.basis.z) < 0.0: side = -side
+	var bounds: AABB = player.global_transform * player.measure_hull()
+	for ship in [player, enemy]:
+		bounds = bounds.merge(ship.global_transform * ship.measure_hull())
+		var shell: MeshInstance3D = ship.get_node("Shield")
+		bounds = bounds.merge(shell.global_transform * shell.get_aabb())
+	var center := bounds.get_center()
+	var direction := (-axis * 0.35 + side + Vector3.UP * 0.48).normalized()
+	var fov := maxf(_classic_fov, 22.0)
+	match camera_preview_index:
+		2:
+			direction = (_classic_pose.origin - center).normalized()
+			fov = maxf(7.0, _classic_fov * 0.65)
+		3:
+			direction = (-axis + side * 0.72 + Vector3.UP * 0.23).normalized()
+			fov = maxf(_classic_fov, 24.0)
+	var basis := Transform3D(Basis.IDENTITY, center + direction).looking_at(center, Vector3.UP).basis
+	var view_size: Vector2 = $BattleView/Viewport.get_visible_rect().size
+	var tan_v := tan(deg_to_rad(fov * 0.5))
+	var tan_h := tan_v * view_size.x / maxf(1.0, view_size.y)
+	var distance := 3.0
+	# Fit the complete hull and shield bounds inside the new perspective.
+	# Reserve a little breathing room for idle motion and interface overlays.
+	for i in range(8):
+		var point := bounds.get_endpoint(i) - center
+		var required := maxf(absf(point.dot(basis.x)) / maxf(0.001, tan_h * 0.80),
+			absf(point.dot(basis.y)) / maxf(0.001, tan_v * 0.85))
+		distance = maxf(distance, point.dot(basis.z) + maxf(0.5, required))
+	cinematic_director._set_camera(Transform3D(basis, center + direction * distance), fov)
+	_preview_applied = true
 
 
 func _defense_flank_offset() -> float:
 	# Measure the authored ship regions in the resting camera. Keep the HUD
 	# steady while a cinematic temporarily moves that camera or either ship.
-	if is_instance_valid(cinematic_director) and cinematic_director.active:
+	if _preview_applied or (is_instance_valid(cinematic_director) and cinematic_director.active):
 		return _defense_offset if _defense_offset > 0.0 else super._defense_flank_offset()
 	var viewport_size := battle_camera.get_viewport().get_visible_rect().size
 	if viewport_size.x <= 0.0: return super._defense_flank_offset()
@@ -361,6 +491,7 @@ func _process(delta: float) -> void:
 func _fit_ftl() -> void:
 	# Shared HUD placement is independent of camera and idle motion.
 	_fit_allocation_button()
+	_fit_camera_button()
 
 func _begin_battle_presentation() -> void:
 	await cinematic_director.introduction(

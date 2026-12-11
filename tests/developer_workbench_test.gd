@@ -106,9 +106,51 @@ func run() -> void:
 	check(combat_player.hull_material is StandardMaterial3D and Checkpoint.capture(console.board) == combat,
 		"Restoring the original hull material changes presentation only")
 	console.board.set_revised_materials(true)
+	var preview_board = console.board
+	var classic_pose: Transform3D = preview_board.battle_camera.global_transform
+	var classic_fov: float = preview_board.battle_camera.fov
+	var classic_backdrop: Transform3D = preview_board.backdrop.transform
+	var preview_button: Button = preview_board.get_node("PreviewCamera")
+	check(not preview_button.disabled and preview_button.visible, "The camera cycle is available at a settled player turn")
+	for index in range(1, 4):
+		check(preview_board.set_preview_camera(index) and not preview_board.battle_camera.global_transform.is_equal_approx(classic_pose),
+			"Preview angle %d changes the camera" % index)
+		var lens: Camera3D = preview_board.battle_camera
+		var frame := lens.get_viewport().get_visible_rect()
+		var fits := true
+		for model in [preview_board.cinematic_director.player, preview_board.cinematic_director.enemy]:
+			var shell: MeshInstance3D = model.get_node("Shield")
+			var shell_bounds: AABB = shell.get_aabb()
+			for corner in range(8):
+				var point := shell.to_global(shell_bounds.get_endpoint(corner))
+				fits = fits and not lens.is_position_behind(point) and frame.has_point(lens.unproject_position(point))
+		check(fits, "Preview angle %d fits both shield bounds" % index)
+	var alternate: Transform3D = preview_board.battle_camera.global_transform
+	preview_board.cinematic_director._begin("camera_preview_regression", false)
+	check(preview_board.battle_camera.global_transform.is_equal_approx(classic_pose)
+		and not preview_board.set_preview_camera(2) and not preview_button.visible,
+		"Cinematics receive the original camera and lock preview selection")
+	preview_board.cinematic_director.cancel()
+	check(preview_board.camera_preview_index == 3 and preview_board.battle_camera.global_transform.is_equal_approx(alternate),
+		"Cinematic cancellation restores the selected preview")
+	check(preview_board.set_preview_camera(0) and preview_board.battle_camera.global_transform.is_equal_approx(classic_pose)
+		and is_equal_approx(preview_board.battle_camera.fov, classic_fov)
+		and preview_board.backdrop.transform.is_equal_approx(classic_backdrop)
+		and Checkpoint.capture(preview_board) == combat, "Classic restores camera, backdrop and combat snapshot")
+	var port: SpotLight3D = combat_player.body.get_node("HullAccentPort")
+	var starboard: SpotLight3D = combat_player.body.get_node("HullAccentStarboard")
+	check(port.visible and starboard.visible and not port.shadow_enabled and not starboard.shadow_enabled
+		and port.light_cull_mask == preview_board.PLAYER_HULL_LIGHT_LAYER
+		and starboard.light_cull_mask == port.light_cull_mask, "The player owns two isolated shadowless hull accents")
+	var port_local: Vector3 = combat_player.to_local(port.global_position)
+	var starboard_local: Vector3 = combat_player.to_local(starboard.global_position)
+	var hull_center: Vector3 = combat_player.measure_hull().get_center()
+	check(is_equal_approx(port_local.x, starboard_local.x) and is_equal_approx(port_local.y, starboard_local.y)
+		and is_equal_approx((port_local.z + starboard_local.z) * 0.5, hull_center.z),
+		"Hull accents mirror across the ship centerline")
 	var hull_fill: OmniLight3D = console.board.cinematic_director.player.body.get_node("HullVisibilityLight")
 	check(console.board.set_lighting_profile(null) and console.board.lighting_rig.world.environment.sky == null
-		and is_equal_approx(hull_fill.light_energy, 1.65),
+		and is_equal_approx(hull_fill.light_energy, 1.65) and not port.visible and not starboard.visible,
 		"The live Board can restore its authored light without replacing the scene")
 	check(console.board.set_lighting_profile(DeepSpace) and transform == console.board.battle_camera.transform
 		and is_equal_approx(hull_fill.light_energy, DeepSpace.local_fill_energy)

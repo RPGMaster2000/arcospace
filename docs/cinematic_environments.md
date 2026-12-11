@@ -66,7 +66,7 @@ The three passes used the same Godot 4.7.2 process per renderer, software Mesa, 
 
 | Renderer | Stage 03 median / p95 | Stage 04 4K median / p95 | Stage 04 2K median / p95 | 3D draws, all passes |
 |---|---:|---:|---:|---:|
-| Compatibility · llvmpipe | 139.61 / 175.62 | 142.53 / 174.75 | 136.46 / 161.80 | 65 |
-| Mobile Vulkan · llvmpipe | 184.02 / 204.31 | 182.54 / 209.24 | 196.43 / 228.09 | 20 |
+| Compatibility · llvmpipe | 137.23 / 177.52 | 152.12 / 178.26 | 147.03 / 179.57 | 65 |
+| Mobile Vulkan · llvmpipe | 184.15 / 205.09 | 190.41 / 213.61 | 182.20 / 240.53 | 20 |
 
-The 4K median shifted about +2% on Compatibility and −1% on Mobile in this run. The two resolutions showed different software-renderer timings across backends. Select the 2K variant for its smaller texture allocation. Native desktop GPUs and physical Android devices still need a performance pass. The 4K and 2K panoramas prioritize angular detail near the tactical forward view. The authored fields and their current camera anchors provide a repeatable reference for evaluating wider shots in Stage 05.
+Both 4K comparisons used the same updated main-branch lighting and default camera. The 4K median increased by 10.9% on Compatibility and 3.4% on Mobile. The p95 increased by 0.4% and 4.2%, respectively. The 2K variant reduces texture allocation. Its frame times vary across these software-rendered samples, so desktop GPU and physical Android performance still need measurement. Both textures prioritize angular detail near the tactical forward view. The four arenas and their documented viewpoints provide a repeatable reference for evaluating wider shots in Stage 05.

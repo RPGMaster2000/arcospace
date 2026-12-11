@@ -375,6 +375,35 @@ func add_visibility_light(hull_layer: int) -> OmniLight3D:
 	return light
 
 
+# Experimental, shadowless hull-local spotlights. Bounds-derived positions
+# are deliberately approximate until individual ships receive authored fixtures.
+func add_hull_accent_lights(hull_layer: int) -> Array[SpotLight3D]:
+	var bounds := measure_hull()
+	var center := bounds.get_center()
+	var lights: Array[SpotLight3D] = []
+	for flank: float in [-1.0, 1.0]:
+		var source := center + Vector3(-bounds.size.x * 0.26,
+			bounds.size.y * 0.5 + bounds.size.x * 0.12, flank * bounds.size.z * 0.55)
+		var target := center + Vector3(bounds.size.x * 0.14,
+			bounds.size.y * 0.30, flank * bounds.size.z * 0.19)
+		var light := SpotLight3D.new()
+		light.name = "HullAccentPort" if flank < 0.0 else "HullAccentStarboard"
+		light.light_color = Color(0.76, 0.88, 1.0)
+		light.light_energy = 1.6
+		light.light_specular = 0.8
+		light.light_cull_mask = hull_layer
+		light.shadow_enabled = false
+		light.spot_range = maxf(0.5, to_global(source).distance_to(to_global(target)) * 1.55)
+		light.spot_angle = 24.0
+		light.spot_attenuation = 1.3
+		light.spot_angle_attenuation = 2.0
+		body.add_child(light)
+		light.position = body.to_local(to_global(source))
+		light.look_at(to_global(target), Vector3.UP)
+		lights.append(light)
+	return lights
+
+
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.
 func animate_destruction(sequence: Tween, audible := true) -> void:
 	$Shield.hide()

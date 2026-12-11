@@ -94,16 +94,39 @@ func visibility_checks(board: Node, label: String) -> void:
 	enemy.get_node("Shield").hide()
 	var light: OmniLight3D = player.get_node("Body/HullVisibilityLight")
 	var other_light: OmniLight3D = enemy.get_node("Body/HullVisibilityLight")
+	# The experimental Deep Space profile replaces broad fill with localized
+	# accents. Test its actual active lights together, not just the weak omni.
+	var accents: Array[SpotLight3D] = []
+	for child in player.get_node("Body").get_children():
+		if child is SpotLight3D and child.name in [&"HullAccentPort", &"HullAccentStarboard"] and child.visible:
+			accents.append(child)
 	light.hide()
 	other_light.hide()
+	for accent in accents: accent.hide()
 	var unlit := await sky_image(board)
 	light.show()
 	other_light.show()
+	for accent in accents: accent.show()
 	var lit := await sky_image(board)
 	var center: Vector2i = Vector2i(board.battle_camera.unproject_position(player.get_node("Body/Hull").global_position))
 	var crop := Rect2i(center - Vector2i(65, 40), Vector2i(130, 80))
-	check(difference(unlit.get_region(crop), lit.get_region(crop)) > .005,
-		"Ship fill adds measurable shaping to the rendered hull")
+	if accents.is_empty():
+		# Retain the original broad-fill regression for the unchanged arenas.
+		check(difference(unlit.get_region(crop), lit.get_region(crop)) > .005,
+			"Ship fill adds measurable shaping to the rendered hull")
+	else:
+		check(accents.size() == 2 and light.light_energy <= .2,
+			"Deep Space replaces broad fill with two localized hull accents")
+		# A spotlight deliberately covers less of the hull than an omni. Require
+		# a measurable local patch rather than a whole-crop brightness increase.
+		# Average each patch so a single changed pixel cannot pass the test.
+		var strongest := 0.0
+		for y in range(crop.position.y, crop.end.y - 23, 12):
+			for x in range(crop.position.x, crop.end.x - 23, 12):
+				var patch := Rect2i(x, y, 24, 24)
+				strongest = maxf(strongest, difference(unlit.get_region(patch), lit.get_region(patch)))
+		check(strongest > .005,
+			"Directed hull accents add measurable local shaping (%s, delta %.5f)" % [label, strongest])
 	await capture(board, label + "-visibility-light")
 	player.get_node("Shield").show()
 	enemy.get_node("Shield").show()

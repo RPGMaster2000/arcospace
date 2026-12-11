@@ -6,16 +6,16 @@
 [resource]
 script = ExtResource("Profile")
 title = "Stellar Foundry"
-key_rotation = Vector3(-47, -38, 0)
-key_color = Color(1, 0.88, 0.74, 1)
-key_energy = 2.48
-key_specular = 0.86
-fill_rotation = Vector3(-21, 129, 0)
-fill_color = Color(0.44, 0.68, 1, 1)
-fill_energy = 0.78
-local_fill_energy = 0.72
+key_rotation = Vector3(-25, 145, 0)
+key_color = Color(1, 0.74, 0.48, 1)
+key_energy = 3.1
+key_specular = 0.95
+fill_rotation = Vector3(20, -32, 0)
+fill_color = Color(0.56, 0.78, 1, 1)
+fill_energy = 0.95
+local_fill_energy = 0.14
 ambient_color = Color(0.56, 0.67, 0.87, 1)
-ambient_energy = 0.28
+ambient_energy = 0.16
 panorama = ExtResource("Reflection")
-reflection_energy = 0.62
+reflection_energy = 0.5
 reflection_yaw = -20.0
