@@ -102,6 +102,11 @@ switch between the original setup, Deep Space and Cold Orbit, audition hidden
 HDRIs and adjust the key, fill and environment. Preserve the same fixture for
 hull and engine comparisons. [Stage 02 lighting guide](cinematic_lighting.md)
 
+The Surfaces tab auditions production material presets and backdrops. Use the
+Stage tab for close, low, rear-quarter, telephoto, or confrontation views of the
+same ships. The fidelity capture applies five looks at matched transforms.
+[Stage 03 material and fidelity guide](material_fidelity.md)
+
 Checkpoints are process-local and the reserve action operates on existing
 Starfront reinforcement slots. Cross-mode fleet authoring and individually
 addressable cinematic stage presets remain future work.

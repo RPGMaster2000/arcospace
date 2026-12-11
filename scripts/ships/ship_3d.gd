@@ -1,5 +1,8 @@
 extends Node3D
 
+const SurfaceBinding = preload("res://scripts/presentation/surfaces/surface_binding.gd")
+@export_file("*.tres") var surface_set_path: String
+
 # DOES NOT: Decide damage or repair amounts; Board supplies the resulting strengths.
 # RESPONSIBILITY: Animate the prototype mesh; never change combat state.
 
@@ -14,7 +17,11 @@ const DESTRUCTION_BURST_SECONDS: float = 1.72
 const DESTRUCTION_BURSTS: int = 9
 var engine_boost: bool = false
 var engine_multiplier: float = 1.0
-var hull_material: StandardMaterial3D
+var hull_material: BaseMaterial3D
+var _hull_panels: Array[MeshInstance3D] = []
+var _painted_materials: Array[BaseMaterial3D] = []
+var _surface_binding: SurfaceBinding
+var _pre_edit_hull: BaseMaterial3D
 var shield_material: ShaderMaterial
 var repair_material: ShaderMaterial
 var base_color: Color
@@ -83,6 +90,8 @@ func _ready() -> void:
 	for part in body.get_children():
 		if part is MeshInstance3D and part.name != "Engine":
 			part.material_override = hull_material
+			_hull_panels.append(part)
+	_painted_materials.append(hull_material)
 	repair_material = ShaderMaterial.new()
 	repair_material.shader = preload("res://shaders/repair_3d.gdshader")
 	repair_material.set_shader_parameter("progress", -1.0)
@@ -133,13 +142,13 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 				)
 			)
 			if hull_hit:
-				hull_material.albedo_color = base_color.lerp(
+				_paint_hull(base_color.lerp(
 					visual_settings.hull_flash_color,
 					(
 						sin(minf(1.0, elapsed / visual_settings.hull_flash_duration) * PI)
 						* visual_settings.hull_flash_opacity
 					)
-				),
+				)),
 		0.0,
 		1.0,
 		seconds
@@ -147,7 +156,7 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 	tween.tween_callback(
 		func():
 			body.position = origin
-			hull_material.albedo_color = base_color
+			_paint_hull(base_color)
 	)
 
 
@@ -289,9 +298,47 @@ func animate_explosions(tween: Tween, seconds: float) -> void:
 
 
 func set_hull_color(color: Color) -> void:
-	# Each instance already owns a duplicated Hull material; effect materials stay untouched.
 	base_color = color
-	hull_material.albedo_color = color
+	_paint_hull(color)
+
+
+func _paint_hull(color: Color) -> void:
+	for material in _painted_materials: material.albedo_color = color
+
+
+func authored_surface_set() -> SurfaceBinding.SurfaceSet:
+	return load(surface_set_path) as SurfaceBinding.SurfaceSet if not surface_set_path.is_empty() else null
+
+
+func apply_surface_set(profile: SurfaceBinding.SurfaceSet) -> void:
+	if _pre_edit_hull != null:
+		$Body/Hull.material_override = _pre_edit_hull
+		_pre_edit_hull = null
+	if _surface_binding == null:
+		if profile != null: _surface_binding = SurfaceBinding.new(body)
+	if _surface_binding != null:
+		_surface_binding.apply(profile)
+		_configure_engines()
+	_record_hull_materials()
+	_paint_hull(base_color)
+
+
+func _record_hull_materials() -> void:
+	hull_material = $Body/Hull.material_override
+	_painted_materials.clear()
+	for part in _hull_panels:
+		var material := part.material_override as BaseMaterial3D
+		if material != null and not _painted_materials.has(material): _painted_materials.append(material)
+
+
+func edit_hull_surface(property: StringName, value: Variant) -> void:
+	var needs_channels := hull_material is ORMMaterial3D and property in [&"roughness", &"metallic"]
+	if _pre_edit_hull == null or needs_channels:
+		if _pre_edit_hull == null: _pre_edit_hull = hull_material
+		$Body/Hull.material_override = (SurfaceBinding.with_channel_controls(hull_material)
+			if needs_channels else hull_material.duplicate())
+		_record_hull_materials()
+	hull_material.set(property, value)
 
 
 func measure_hull() -> AABB:

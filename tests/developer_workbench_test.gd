@@ -8,6 +8,8 @@ const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Rig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const DeepSpace = preload("res://resources/presentation/lighting/deep_space.tres")
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
+const PaintedArmour = preload("res://resources/presentation/materials/painted_armour.tres")
+const Tarantula = preload("res://resources/presentation/backdrops/tarantula.tres")
 const SlotCard = preload("res://cards/14_energy_surge.tres")
 var checks := 0
 var failures := 0
@@ -53,6 +55,7 @@ func run() -> void:
 	var stage = lab.stage
 	check(stage != null and stage.ship_for("player").is_inside_tree(), "The standalone stage uses live spacecraft")
 	await check_lighting(stage)
+	check_surfaces(stage)
 	var calls: Array[String] = []
 	check(stage.register(&"probe", func(options): calls.append(options.side)), "A caller can register a local effect")
 	check(not stage.register(&"probe", func(_options): pass), "Duplicate effect keys are rejected")
@@ -93,6 +96,15 @@ func run() -> void:
 		and console.board.enemy_ship_data.ship_name == "Rustjack", "Benchmark uses two authored ship models")
 	var combat := Checkpoint.capture(console.board)
 	var transform: Transform3D = console.board.battle_camera.transform
+	var combat_player = console.board.cinematic_director.player
+	check(combat_player.hull_material is ORMMaterial3D
+		and console.board.backdrop.material_override.get_shader_parameter("panorama") == Tarantula.panorama
+		and console.board.backdrop.material_override.get_shader_parameter("angular_focus") == Tarantula.angular_focus,
+		"Deep Space uses the same material and environment families as the playground")
+	console.board.set_revised_materials(false)
+	check(combat_player.hull_material is StandardMaterial3D and Checkpoint.capture(console.board) == combat,
+		"Restoring the original hull material changes presentation only")
+	console.board.set_revised_materials(true)
 	var hull_fill: OmniLight3D = console.board.cinematic_director.player.body.get_node("HullVisibilityLight")
 	check(console.board.set_lighting_profile(null) and console.board.lighting_rig.world.environment.sky == null
 		and is_equal_approx(hull_fill.light_energy, 1.65),
@@ -218,3 +230,45 @@ func check_lighting(stage: Node3D) -> void:
 	check(stage.environment.sky == null and is_equal_approx(stage.environment.ambient_light_energy, 0.68),
 		"The original bench configuration remains directly available")
 	stage.select_lighting(DeepSpace)
+
+
+func check_surfaces(stage: Node3D) -> void:
+	var player = stage.ship_for("player")
+	var enemy = stage.ship_for("enemy")
+	var geometry: Mesh = player.get_node("Body/Hull").mesh
+	var shield_pose: Transform3D = player.shield.transform
+	var revised: ORMMaterial3D = player.hull_material
+	check(revised != PaintedArmour and revised.orm_texture == PaintedArmour.orm_texture
+		and revised.normal_texture != null and revised.next_pass == player.damage_material,
+		"Revised armour shares texture data while keeping its own material and impact pass")
+	check(enemy.hull_material is ORMMaterial3D and enemy.hull_material.uv1_triplanar
+		and enemy.hull_material != revised, "Rustjack uses separately owned mapped plating")
+	stage.edit_surface(0, &"roughness", 0.41)
+	check(player.hull_material is StandardMaterial3D
+		and player.hull_material.roughness_texture == revised.orm_texture
+		and player.hull_material.metallic_texture == revised.orm_texture
+		and player.hull_material.next_pass == player.damage_material,
+		"Packed channel controls retain material maps and can change the visible roughness")
+	stage.edit_surface(0, &"emission_enabled", true)
+	stage.edit_surface(0, &"emission_energy_multiplier", 0.8)
+	stage.select_backdrop(null)
+	check(is_equal_approx(PaintedArmour.roughness, 1.0) and is_equal_approx(enemy.hull_material.roughness, 1.0),
+		"Temporary edits stay local to the previewed ship")
+	stage.rebuild(true)
+	player = stage.ship_for("player")
+	check(is_equal_approx(player.hull_material.roughness, 0.41) and player.hull_material.emission_enabled
+		and stage.selected_backdrop == null and player.hull_material.next_pass == player.damage_material,
+		"Rebuild restores the selected backdrop and material overrides with the new effect owner")
+	var original_mesh: Mesh = player.get_node("Body/Hull").mesh
+	stage.select_surfaces(0, false)
+	check(player.hull_material is StandardMaterial3D and not player.hull_material.emission_enabled
+		and player.get_node("Body/Hull").mesh == original_mesh and player.shield.transform == shield_pose,
+		"Reset restores the original material while retaining mesh and shield fitting")
+	check(geometry.get_aabb().is_equal_approx(original_mesh.get_aabb()), "The benchmark hull geometry retains its authored bounds")
+	var authored_roughness: float = player.hull_material.roughness
+	stage.edit_surface(0, &"roughness", 0.19)
+	stage.select_surfaces(0, false)
+	check(is_equal_approx(player.hull_material.roughness, authored_roughness),
+		"Reset also removes temporary overrides on an original material")
+	stage.select_surfaces(0, true)
+	stage.select_backdrop(stage.default_backdrop)

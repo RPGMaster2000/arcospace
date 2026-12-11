@@ -1,0 +1,19 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://third_party/ambientcg/metalplates017a/panel_colour.webp" id="Colour"]
+[ext_resource type="Texture2D" path="res://third_party/ambientcg/metalplates017a/panel_normal.webp" id="Normals"]
+[ext_resource type="Texture2D" path="res://third_party/ambientcg/metalplates017a/panel_orm.webp" id="ORM"]
+
+[resource]
+resource_name = "Exposed steel"
+albedo_texture = ExtResource("Colour")
+orm_texture = ExtResource("ORM")
+normal_enabled = true
+normal_texture = ExtResource("Normals")
+ao_enabled = true
+albedo_color = Color(0.46, 0.51, 0.57, 1)
+normal_scale = 0.54
+metallic_specular = 0.67
+uv1_scale = Vector3(0.70, 0.70, 0.70)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 5.0

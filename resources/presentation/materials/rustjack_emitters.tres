@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/rustjack_emit.webp" id="Mask"]
+
+[resource]
+resource_name = "Rustjack amber emitters"
+albedo_color = Color(0.27, 0.16, 0.10, 1)
+metallic = 0.53
+roughness = 0.46
+emission_enabled = true
+emission = Color(1.0, 0.25, 0.055, 1)
+emission_energy_multiplier = 0.76
+emission_operator = 1
+emission_texture = ExtResource("Mask")
+uv1_scale = Vector3(3.0, 3.0, 3.0)
+uv1_triplanar = true

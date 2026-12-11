@@ -2,6 +2,7 @@ extends SceneTree
 # Native visual/performance probe for the standard Endeavour benchmark.
 const Build = preload("res://scripts/build_profile.gd")
 const Lab = preload("res://scripts/ui/combat_presentation_lab.gd")
+const Stage02 = preload("res://resources/presentation/lighting/deep_space.tres")
 var output: String
 var failed := false
 
@@ -27,6 +28,9 @@ func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Build.unlock(Build.DEVELOPER_PIN)
 	root.size = Vector2i(1280, 720)
+	if "--fidelity" in arguments:
+		await run_fidelity("--preview" in arguments)
+		return
 	if "--lighting" in arguments:
 		await run_lighting(arguments)
 		return
@@ -78,7 +82,9 @@ func run_lighting(arguments: PackedStringArray) -> void:
 	root.add_child(lab)
 	var stage := lab.stage
 	var original = null
-	var cinematic = stage.default_lighting
+	var cinematic = Stage02
+	for side in 2: stage.select_surfaces(side, false)
+	stage.select_backdrop(null)
 	stage.ship_for("player").set_process(false)
 	stage.ship_for("enemy").set_process(false)
 	stage.select_lighting(original)
@@ -119,6 +125,8 @@ func run_lighting(arguments: PackedStringArray) -> void:
 		quit(1)
 		return
 	lab.console.chrome.hide()
+	board.set_revised_materials(false)
+	board.backdrop_binding.apply(null)
 	var viewport := board.get_node("BattleView/Viewport") as SubViewport
 	RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), true)
 	for ship in [board.cinematic_director.player, board.cinematic_director.enemy]: ship.set_process(false)
@@ -133,6 +141,73 @@ func run_lighting(arguments: PackedStringArray) -> void:
 		await capture(pass_name + "-beam")
 		board.battle_effects.cancel_preview()
 	board.set_lighting_profile(original)
+	await process_frame
+	lab.free()
+	await process_frame
+	quit(int(failed))
+
+
+func run_fidelity(preview: bool) -> void:
+	var lab := Lab.new()
+	root.add_child(lab)
+	var stage := lab.stage
+	var passes := ["01-original", "02-lighting", "03-materials", "04-recalibrated", "05-combined"]
+	var configurations := [0, 1, 2, 3, 4] if not preview else [1, 4]
+	for side in ["player", "enemy"]:
+		var ship := stage.ship_for(side)
+		ship.set_process(false)
+		ship.set_shield_strength(0)
+	stage.view_from(1)
+	for index in configurations:
+		for side in 2: stage.select_surfaces(side, index >= 2)
+		stage.select_lighting(null if index == 0 else (Stage02 if index < 3 else stage.default_lighting))
+		stage.select_backdrop(stage.default_backdrop if index == 4 else null)
+		await lighting_frame(passes[index] + "-endeavour")
+	for shot in [[2, "rustjack"], [4, "rear-quarter"], [5, "low-angle"], [6, "telephoto"], [7, "confrontation"]]:
+		if preview and shot[0] != 2: continue
+		stage.view_from(shot[0])
+		await lighting_frame(shot[1])
+	if not preview:
+		stage.view_from(1)
+		lab._settings.current_tab = 2
+		lab._settings.show()
+		await lighting_frame("surfaces-tab")
+	lab.open_console()
+	var board = lab.console.board
+	var deadline := Time.get_ticks_msec() + 90000
+	while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
+	if not board.card_input_ready() or board.backdrop_binding == null:
+		push_error("Fidelity benchmark failed to initialize")
+		quit(1)
+		return
+	lab.console.chrome.hide()
+	var viewport := board.get_node("BattleView/Viewport") as SubViewport
+	RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), true)
+	for ship in [board.cinematic_director.player, board.cinematic_director.enemy]: ship.set_process(false)
+	for index in configurations:
+		board.set_revised_materials(index >= 2)
+		board.set_lighting_profile(null if index == 0 else (Stage02 if index < 3 else stage.default_lighting))
+		board.backdrop_binding.apply(stage.default_backdrop if index == 4 else null)
+		await lighting_frame(passes[index] + "-battle")
+		if not preview and index in [1, 2, 4]: await time_lighting(passes[index], viewport)
+	if not preview:
+		board.battle_effects.preview_vfx = true
+		var shot: Tween = board.battle_effects._play_direct_damage("player", 1.1, false, false)
+		shot.pause()
+		shot.custom_step(0.35)
+		await capture("05-beam")
+		board.battle_effects.cancel_preview()
+		var candidate = stage.default_lighting.duplicate()
+		candidate.key_shadows = true
+		board.set_lighting_profile(candidate)
+		await lighting_frame("shadow-audition")
+		await time_lighting("shadow-audition", viewport)
+		if stage.LightingRig.supports_hdr_post():
+			candidate.key_shadows = false
+			candidate.glow = true
+			board.set_lighting_profile(candidate)
+			await lighting_frame("glow-audition")
+			await time_lighting("glow-audition", viewport)
 	await process_frame
 	lab.free()
 	await process_frame

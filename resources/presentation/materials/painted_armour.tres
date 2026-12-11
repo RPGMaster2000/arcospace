@@ -1,0 +1,15 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/endeavour_colour.webp" id="Colour"]
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/endeavour_normal.webp" id="Normals"]
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/endeavour_orm.webp" id="ORM"]
+
+[resource]
+resource_name = "Painted armour"
+albedo_texture = ExtResource("Colour")
+orm_texture = ExtResource("ORM")
+normal_enabled = true
+normal_texture = ExtResource("Normals")
+ao_enabled = true
+normal_scale = 0.63
+metallic_specular = 0.56

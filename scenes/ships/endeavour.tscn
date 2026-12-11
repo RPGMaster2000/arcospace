@@ -56,6 +56,7 @@ rings = 16
 [node name="Ship" type="Node3D" unique_id=21478598]
 transform = Transform3D(1.0246681, 0, 0, 0, 1.0246681, 0, 0, 0, 1.0246681, 0, 0, 0)
 script = ExtResource("Controller")
+surface_set_path = "res://resources/presentation/materials/endeavour_surfaces.tres"
 
 [node name="Body" type="Node3D" parent="." unique_id=821551314]
 transform = Transform3D(0.93487459, 0, 0, 0, 0.934874525, 0, 0, 0, 0.934874557, -0.00660792738, 0, 0)

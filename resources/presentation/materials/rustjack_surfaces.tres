@@ -1,0 +1,22 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/surfaces/surface_set.gd" id="Set"]
+[ext_resource type="Material" path="res://resources/presentation/materials/salvaged_armour.tres" id="salvaged_armour"]
+[ext_resource type="Material" path="res://resources/presentation/materials/exposed_metal.tres" id="exposed_metal"]
+[ext_resource type="Material" path="res://resources/presentation/materials/rustjack_emitters.tres" id="rustjack_emitters"]
+
+[resource]
+script = ExtResource("Set")
+materials = Dictionary[NodePath, BaseMaterial3D]({
+NodePath("Hull"): ExtResource("salvaged_armour"),
+NodePath("PortBlock"): ExtResource("salvaged_armour"),
+NodePath("StarboardSpar"): ExtResource("salvaged_armour"),
+NodePath("FrontPlate"): ExtResource("salvaged_armour"),
+NodePath("Details/Armor"): ExtResource("exposed_metal"),
+NodePath("Details/ExposedRib0"): ExtResource("exposed_metal"),
+NodePath("Details/ExposedRib1"): ExtResource("exposed_metal"),
+NodePath("Details/ExposedRib2"): ExtResource("exposed_metal"),
+NodePath("Details/ExposedRib3"): ExtResource("exposed_metal"),
+NodePath("Engine"): ExtResource("rustjack_emitters"),
+NodePath("Details/AuxEngine"): ExtResource("rustjack_emitters")
+})

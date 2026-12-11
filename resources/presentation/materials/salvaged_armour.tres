@@ -1,0 +1,18 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/rustjack_colour.webp" id="Colour"]
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/rustjack_normal.webp" id="Normals"]
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/rustjack_orm.webp" id="ORM"]
+
+[resource]
+resource_name = "Salvaged armour"
+albedo_texture = ExtResource("Colour")
+orm_texture = ExtResource("ORM")
+normal_enabled = true
+normal_texture = ExtResource("Normals")
+ao_enabled = true
+normal_scale = 0.76
+metallic_specular = 0.54
+uv1_scale = Vector3(0.72, 0.72, 0.72)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 5.0

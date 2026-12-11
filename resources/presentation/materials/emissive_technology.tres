@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/endeavour_colour.webp" id="Colour"]
+[ext_resource type="Texture2D" path="res://assets/textures/stage03/endeavour_emit.webp" id="Emitter"]
+
+[resource]
+resource_name = "Insurgent engine emitters"
+albedo_color = Color(0.42, 0.50, 0.58, 1)
+albedo_texture = ExtResource("Colour")
+metallic = 0.63
+roughness = 0.39
+emission_enabled = true
+emission = Color(0.20, 0.83, 1.0, 1)
+emission_operator = 1
+emission_texture = ExtResource("Emitter")

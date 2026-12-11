@@ -1,0 +1,11 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/surfaces/backdrop_profile.gd" id="Profile"]
+[ext_resource type="Texture2D" path="res://third_party/willosuna_space/nebula_rose_blue/nebula_rose_blue_panorama_4096.jpg" id="Panorama"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Rose Nebula"
+panorama = ExtResource("Panorama")
+panorama_center = Vector2(0.52, 0.44)
+panorama_energy = 0.43

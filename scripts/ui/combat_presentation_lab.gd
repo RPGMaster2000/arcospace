@@ -10,6 +10,14 @@ const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
+const Stage02Lighting = preload("res://resources/presentation/lighting/deep_space.tres")
+const RoseNebula = preload("res://resources/presentation/backdrops/rose_nebula.tres")
+const MATERIAL_PREVIEWS: Array[BaseMaterial3D] = [null, null,
+	preload("res://resources/presentation/materials/painted_armour.tres"),
+	preload("res://resources/presentation/materials/salvaged_armour.tres"),
+	preload("res://resources/presentation/materials/exposed_metal.tres"),
+	preload("res://resources/presentation/materials/emissive_technology.tres"),
+	preload("res://resources/presentation/materials/industrial_panels.tres")]
 const HDRIS := [null,
 	preload("res://third_party/poly_haven/lighting/studio_small_04_256.exr"),
 	preload("res://third_party/poly_haven/lighting/studio_small_06_256.exr"),
@@ -23,6 +31,7 @@ var _settings: TabContainer
 var _audition: AudioStreamPlayer
 var _stage_viewport: SubViewport
 var _refresh_ship_controls: Callable
+var _refresh_surface_controls: Callable
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
@@ -107,6 +116,7 @@ func _ready() -> void:
 	stage_row.add_child(_settings)
 	_build_stage_controls()
 	_build_lighting_controls()
+	_build_surface_controls()
 	_build_audio_controls()
 	_settings.hide()
 
@@ -283,8 +293,10 @@ func _build_stage_controls() -> void:
 			_start()
 			stage.profiles[index] = library[selected]
 			stage.rebuild(true)
-			_refresh_ship_controls.call())
-	var view := _choice(list, "Camera angle", ["Wide angle", "Player detail", "Enemy detail", "Overhead"])
+			_refresh_ship_controls.call()
+			_refresh_surface_controls.call())
+	var view := _choice(list, "Camera angle", ["Wide angle", "Player detail", "Enemy detail", "Overhead",
+		"Rear quarter", "Low approach", "Telephoto", "Confrontation"])
 	view.item_selected.connect(func(i): stage.view_from(i))
 	var shield := _number(list, "Shield strength", stage.ship_for("player").shield_strength, 100, 1)
 	shield.value_changed.connect(func(value): stage.ship_for(_selected_side()).set_shield_strength(int(value)))
@@ -295,17 +307,11 @@ func _build_stage_controls() -> void:
 	color.edit_alpha = false
 	color.color_changed.connect(func(tint): stage.ship_for(_selected_side()).set_hull_color(tint))
 	_setup_control(list, color, "Preview Hull tint")
-	var roughness := _number(list, "Hull roughness", 0, 1, 0.05)
-	roughness.value_changed.connect(func(value): stage.ship_for(_selected_side()).hull_material.roughness = value)
-	var metallic := _number(list, "Hull metallic", 0, 1, 0.05)
-	metallic.value_changed.connect(func(value): stage.ship_for(_selected_side()).hull_material.metallic = value)
 	_refresh_ship_controls = func():
 		var ship = stage.ship_for(_selected_side())
 		shield.set_value_no_signal(ship.shield_strength)
 		hull.set_value_no_signal(ship.hull_strength)
 		color.color = ship.base_color
-		roughness.set_value_no_signal(ship.hull_material.roughness)
-		metallic.set_value_no_signal(ship.hull_material.metallic)
 	side_picker.item_selected.connect(func(_index): _refresh_ship_controls.call())
 	_refresh_ship_controls.call()
 	preview_seconds = _number(list, "Effect seconds (0 = authored)", 0, 5, 0.05)
@@ -316,14 +322,16 @@ func _build_stage_controls() -> void:
 		stage.rebuild(true)
 		stage.view_from(0)
 		view.select(0)
-		_refresh_ship_controls.call())
+		_refresh_ship_controls.call()
+		_refresh_surface_controls.call())
 	_setup_control(list, reset, reset.text)
 
 
 func _build_lighting_controls() -> void:
 	var list := _tab("Lighting")
-	var profiles := [null, stage.default_lighting, ColdOrbit]
-	var preset := _choice(list, "Lighting profile", ["Original authored lighting", stage.default_lighting.title, ColdOrbit.title])
+	var profiles := [null, Stage02Lighting, stage.default_lighting, ColdOrbit]
+	var preset := _choice(list, "Lighting profile", ["Original authored lighting", "Deep Space · Stage 02",
+		stage.default_lighting.title, ColdOrbit.title])
 	var reset := Button.new()
 	reset.text = "Restore original lighting"
 	_setup_control(list, reset, reset.text)
@@ -389,6 +397,59 @@ func _build_lighting_controls() -> void:
 		preset.select(0)
 		refresh.call())
 	refresh.call()
+
+
+func _build_surface_controls() -> void:
+	var list := _tab("Surfaces")
+	var titles := ["Original spacecraft materials", "Authored spacecraft finishes"]
+	for material in MATERIAL_PREVIEWS.slice(2): titles.append(material.resource_name)
+	var preset := _choice(list, "Material preset", titles)
+	var roughness := _number(list, "Roughness", 0, 1, 0.01)
+	var metallic := _number(list, "Metalness", 0, 1, 0.01)
+	var normal := _number(list, "Normal strength", 0, 2, 0.01)
+	roughness.tooltip_text = "Scales the roughness map when the finish uses a packed texture."
+	metallic.tooltip_text = "Scales the metalness map when the finish uses a packed texture."
+	var emission := _number(list, "Emission energy", 0, 3, 0.05)
+	var tint := ColorPickerButton.new()
+	tint.edit_alpha = false
+	_setup_control(list, tint, "Emission color")
+	for control in [[roughness, &"roughness"], [metallic, &"metallic"], [normal, &"normal_scale"]]:
+		var property: StringName = control[1]
+		control[0].value_changed.connect(func(value): stage.edit_surface(side_picker.selected, property, value))
+	emission.value_changed.connect(func(value):
+		stage.edit_surface(side_picker.selected, &"emission_enabled", value > 0)
+		stage.edit_surface(side_picker.selected, &"emission_energy_multiplier", value))
+	tint.color_changed.connect(func(value): stage.edit_surface(side_picker.selected, &"emission", value))
+	_refresh_surface_controls = func():
+		var side := maxi(0, side_picker.selected)
+		var preview := stage.material_previews[side]
+		preset.select(MATERIAL_PREVIEWS.find(preview) if preview != null else int(stage.revised_surfaces[side]))
+		var material: BaseMaterial3D = stage.ship_for(_selected_side()).hull_material
+		roughness.set_value_no_signal(1.0 if material is ORMMaterial3D else material.roughness)
+		metallic.set_value_no_signal(1.0 if material is ORMMaterial3D else material.metallic)
+		normal.set_value_no_signal(material.normal_scale if material.normal_enabled else 0)
+		normal.editable = material.normal_enabled
+		emission.set_value_no_signal(material.emission_energy_multiplier if material.emission_enabled else 0)
+		tint.color = material.emission
+	preset.item_selected.connect(func(index):
+		_start()
+		stage.select_surfaces(side_picker.selected, index == 1, MATERIAL_PREVIEWS[index])
+		_refresh_surface_controls.call())
+	side_picker.item_selected.connect(func(_index): _refresh_surface_controls.call())
+	var backdrops := [null, stage.default_backdrop, RoseNebula]
+	var sky := _choice(list, "Backdrop", ["Original galaxy", stage.default_backdrop.title, RoseNebula.title])
+	sky.select(maxi(0, backdrops.find(stage.selected_backdrop)))
+	sky.item_selected.connect(func(index): stage.select_backdrop(backdrops[index]))
+	var reset := Button.new()
+	reset.text = "Reset surfaces and backdrop"
+	reset.pressed.connect(func():
+		_start()
+		for side in 2: stage.select_surfaces(side, true)
+		stage.select_backdrop(stage.default_backdrop)
+		sky.select(1)
+		_refresh_surface_controls.call())
+	_setup_control(list, reset, reset.text)
+	_refresh_surface_controls.call()
 
 
 func _lamp_controls(list: VBoxContainer, title: String, get_light: Callable) -> Callable:

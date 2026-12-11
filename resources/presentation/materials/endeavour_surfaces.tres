@@ -1,0 +1,15 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/surfaces/surface_set.gd" id="Set"]
+[ext_resource type="Material" path="res://resources/presentation/materials/painted_armour.tres" id="painted_armour"]
+[ext_resource type="Material" path="res://resources/presentation/materials/emissive_technology.tres" id="emissive_technology"]
+
+[resource]
+script = ExtResource("Set")
+materials = Dictionary[NodePath, BaseMaterial3D]({
+NodePath("Hull"): ExtResource("painted_armour"),
+NodePath("Details/PortAssembly"): ExtResource("painted_armour"),
+NodePath("Details/StarboardAssembly"): ExtResource("painted_armour"),
+NodePath("Engine"): ExtResource("emissive_technology"),
+NodePath("Details/EngineStarboard"): ExtResource("emissive_technology")
+})
