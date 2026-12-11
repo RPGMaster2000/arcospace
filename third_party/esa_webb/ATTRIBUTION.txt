@@ -1,0 +1,17 @@
+Tarantula Nebula (NIRCam Image), weic2212a
+Credit: NASA, ESA, CSA, and STScI
+Source: https://esawebb.org/images/weic2212a/
+Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
+Usage terms: https://esawebb.org/copyright/
+
+ARCOspace uses a graded, sharpened, and projected version in Tarantula Reach.
+The 4096 × 2048 panorama also uses the existing Willosuna Galaxy Spiral Blue
+background under the Space Skyboxes Lite game-use license.
+Willosuna license: ../willosuna_space/LICENSE.txt
+
+Official 4000 × 2313 publication JPEG:
+https://cdn.esawebb.org/archives/images/publicationjpg/weic2212a.jpg
+SHA-256: b22cfa21de6fb27e52b503429f344e8f3c18995c4d5b7d571d06702faf376a57
+
+Runtime composite tarantula_4096.webp SHA-256:
+eeaa9745bbc1b4af6aa625d357ed970832d80ddc350b75ff251e396ba994714f

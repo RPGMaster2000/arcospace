@@ -219,6 +219,16 @@ func _ready() -> void:
 	_force_ftue_button.tooltip_text = "Reset tutorial history and lock the fleet to Endeavour. Start a new expedition to test onboarding. Existing expedition saves are not changed by this button."
 	_force_ftue_button.pressed.connect(_force_ftue)
 	extra_settings.add_child(_force_ftue_button)
+	if is_main_menu:
+		var credit := Label.new()
+		credit.text = "Tarantula Reach imagery\nNASA, ESA, CSA, and STScI · CC BY 4.0"
+		credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		extra_settings.add_child(credit)
+		var source := LinkButton.new()
+		source.text = "Tarantula Nebula source"
+		source.uri = "https://esawebb.org/images/weic2212a/"
+		source.custom_minimum_size.y = Holo.DEFAULT.touch_height
+		extra_settings.add_child(source)
 	_pin = preload("res://scripts/ui/developer_pin.gd").new()
 	_column.add_child(_pin)
 	_pin.hide()

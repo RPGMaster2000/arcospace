@@ -3,8 +3,11 @@ extends "res://scripts/board.gd"
 # RESPONSIBILITY: Connect the optional 3D presentation to the existing board.
 # DOES NOT: Redefine card rules, input or turn handling; these are inherited from board.gd.
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
-const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/deep_space.tres")
+const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
+const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
+const DEEP_SPACE_BACKDROP = "res://resources/presentation/backdrops/tarantula.tres"
 var lighting_rig: LightingRig
+var backdrop_binding: BackdropBinding
 var _lighting_profile: LightingRig.Profile
 var _visibility_lights: Dictionary[OmniLight3D, float] = {}
 var destruction_started: bool = false
@@ -206,6 +209,9 @@ func _ready() -> void:
 	battle_camera = camera
 	baseline_fov = camera.fov
 	backdrop = $BattleView/Viewport/Battlefield/MeshInstance3D
+	if lighting_rig != null:
+		backdrop_binding = BackdropBinding.new(backdrop)
+		backdrop_binding.apply(load(DEEP_SPACE_BACKDROP))
 	backdrop_scale = backdrop.scale
 	resized.connect(_fit_backdrop)
 	_fit_backdrop()
@@ -257,6 +263,7 @@ func _ready() -> void:
 	for pair in [["PlayerShip", player_ship_data], ["EnemyShip", enemy_ship_data]]:
 		if pair[1] != null:
 			$BattleView/Viewport/Battlefield.get_node(pair[0]).set_hull_color(pair[1].hull_color)
+	if lighting_rig != null: set_revised_materials(true)
 	_fit_ftl()
 
 
@@ -273,6 +280,11 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 func _update_visibility_lights() -> void:
 	for light: OmniLight3D in _visibility_lights:
 		light.light_energy = _lighting_profile.local_fill_energy if _lighting_profile != null else _visibility_lights[light]
+
+
+func set_revised_materials(enabled: bool) -> void:
+	for ship in [cinematic_director.player, cinematic_director.enemy]:
+		ship.apply_surface_set(ship.authored_surface_set() if enabled else null)
 
 
 func _fit_backdrop() -> void:

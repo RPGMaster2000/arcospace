@@ -76,6 +76,7 @@ rings = 16
 [node name="Ship" type="Node3D" unique_id=1533693685]
 transform = Transform3D(0.950841129, 0, 0, 0, 0.950841129, 0, 0, 0, 0.950841129, 0, 0, 0)
 script = ExtResource("1")
+surface_set_path = "res://resources/presentation/materials/rustjack_surfaces.tres"
 
 [node name="Body" type="Node3D" parent="." unique_id=1355455345]
 transform = Transform3D(0.893153741, 0, 0, 0, 0.893153739, 0, 0, 0, 0.893153711, 0, 0.0169801265, 0.00751174241)

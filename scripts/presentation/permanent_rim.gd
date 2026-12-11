@@ -4,7 +4,7 @@ const MATERIAL = preload("res://resources/presentation/permanent_blue_rim.tres")
 const PLANET_MATERIAL = preload("res://resources/presentation/permanent_planet_rim.tres")
 
 static func eligible(material: Material) -> bool:
-	if material is StandardMaterial3D:
+	if material is BaseMaterial3D:
 		return material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and material.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED
 	if material is ShaderMaterial and material.shader != null:
 		return material.shader.resource_path in ["res://third_party/naejimer_planets/shaders/body.gdshader", "res://shaders/planet_surface.gdshader", "res://shaders/opening_world.gdshader"]

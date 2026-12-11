@@ -3,13 +3,21 @@ extends Node3D
 const Arena = preload("res://scenes/battlefield_3d.tscn")
 const Effects = preload("res://scripts/battle_effects.gd")
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
+const SurfaceSet = preload("res://scripts/presentation/surfaces/surface_set.gd")
+const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const Rims = preload("res://scripts/presentation/permanent_rim.gd")
 
 @export var field_scene: PackedScene = Arena
 @export var cue_profile: Resource
-@export var default_lighting: LightingRig.Profile = preload("res://resources/presentation/lighting/deep_space.tres")
+@export var default_lighting: LightingRig.Profile = preload("res://resources/presentation/lighting/stellar_foundry.tres")
+@export var default_backdrop: BackdropBinding.Profile = preload("res://resources/presentation/backdrops/tarantula.tres")
 var lighting: LightingRig
 var selected_lighting: LightingRig.Profile
+var backdrop: BackdropBinding
+var selected_backdrop: BackdropBinding.Profile
+var revised_surfaces: Array[bool] = [true, true]
+var material_previews: Array[BaseMaterial3D] = [null, null]
+var _surface_parameters: Array[Dictionary] = [{}, {}]
 var field: Node3D
 var effects: Node
 var profiles: Array[Resource] = []
@@ -78,6 +86,9 @@ func rebuild(preserve_look := false) -> void:
 	fill = field.get_node("RimLight")
 	lighting = LightingRig.new(world, sun, fill)
 	if look.is_empty(): select_lighting(default_lighting)
+	backdrop = BackdropBinding.new(field.get_node("MeshInstance3D"))
+	select_backdrop(default_backdrop if look.is_empty() else selected_backdrop)
+	for index in 2: _apply_surfaces(index)
 	effects = Effects.new()
 	effects.preview_vfx = true
 	if cue_profile != null: effects.feedback_profile = cue_profile.duplicate(true)
@@ -95,16 +106,71 @@ func select_lighting(profile: LightingRig.Profile) -> void:
 	lighting.apply(profile)
 
 
+func select_backdrop(profile: BackdropBinding.Profile) -> void:
+	selected_backdrop = profile
+	backdrop.apply(profile)
+
+
+func select_surfaces(side: int, revised: bool, preview: BaseMaterial3D = null) -> void:
+	revised_surfaces[side] = revised
+	material_previews[side] = preview
+	_surface_parameters[side].clear()
+	_apply_surfaces(side)
+
+
+func edit_surface(side: int, property: StringName, value: Variant) -> void:
+	_surface_parameters[side][property] = value
+	ship_for("enemy" if side == 1 else "player").edit_hull_surface(property, value)
+
+
+func _apply_surfaces(side: int) -> void:
+	var ship = ship_for("enemy" if side == 1 else "player")
+	var preview := material_previews[side]
+	var profile: SurfaceSet
+	if preview != null:
+		profile = SurfaceSet.new()
+		profile.materials[NodePath("Hull")] = preview
+	elif revised_surfaces[side]:
+		profile = ship.authored_surface_set()
+	ship.apply_surface_set(profile)
+	for property in _surface_parameters[side]:
+		ship.edit_hull_surface(property, _surface_parameters[side][property])
+
+
 func ship_for(side: String) -> Node3D:
 	return field.get_node("EnemyShip" if side == "enemy" else "PlayerShip")
 
 
 func view_from(angle: int) -> void:
-	var positions := [Vector3(0.5, 3.4, 15.0), Vector3(-3.8, 2.4, 8.0),
-		Vector3(4.0, 3.3, 10.0), Vector3(0.5, 12.0, 6.0)]
-	camera.position = positions[clampi(angle, 0, positions.size() - 1)]
-	camera.look_at(Vector3(0.5, 0.0, 0.0))
-	camera.fov = 47.0
+	var player := ship_for("player").global_position
+	var enemy := ship_for("enemy").global_position
+	var aim := Vector3(0.5, 0.0, 0.0)
+	var eye := Vector3(0.5, 3.4, 15.0)
+	var lens := 47.0
+	match angle:
+		1:
+			aim = player
+			eye = aim + Vector3(-1.6, 2.0, 5.2)
+		2:
+			aim = enemy
+			eye = aim + Vector3(2.0, 2.8, 5.5)
+		3: eye = Vector3(0.5, 12.0, 6.0)
+		4:
+			aim = player
+			eye = aim + Vector3(-4.3, 1.8, -3.4)
+		5:
+			aim = enemy
+			eye = aim + Vector3(3.2, -1.5, 5.0)
+		6:
+			eye = Vector3(0.7, 5.2, 27.0)
+			lens = 26.0
+		7:
+			aim = player.lerp(enemy, 0.69)
+			eye = player + Vector3(-2.6, 0.63, 2.15)
+			lens = 58.0
+	camera.global_position = eye
+	camera.look_at(aim)
+	camera.fov = lens
 
 
 func play(id: StringName, options: Dictionary = {}) -> bool:
@@ -187,7 +253,7 @@ func _physical(options: Dictionary, kind: StringName) -> void:
 			var origin: Vector3 = ship.body.position
 			_restore_motion = func():
 				ship.body.position = origin
-				ship.hull_material.albedo_color = ship.base_color
+				ship.set_hull_color(ship.base_color)
 			ship.animate_hit(_motion, true, duration)
 		&"repair":
 			_restore_motion = func(): ship.repair_material.set_shader_parameter("progress", -1.0)

@@ -1,0 +1,19 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://third_party/ambientcg/metalplates017a/panel_colour.webp" id="Colour"]
+[ext_resource type="Texture2D" path="res://third_party/ambientcg/metalplates017a/panel_normal.webp" id="Normals"]
+[ext_resource type="Texture2D" path="res://third_party/ambientcg/metalplates017a/panel_orm.webp" id="ORM"]
+
+[resource]
+resource_name = "Industrial panels"
+albedo_texture = ExtResource("Colour")
+orm_texture = ExtResource("ORM")
+normal_enabled = true
+normal_texture = ExtResource("Normals")
+ao_enabled = true
+albedo_color = Color(0.87, 0.78, 0.64, 1)
+normal_scale = 0.82
+metallic_specular = 0.48
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 5.0
