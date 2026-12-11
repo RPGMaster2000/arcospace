@@ -52,7 +52,7 @@ func run() -> void:
 	await process_frame
 	var stage = lab.stage
 	check(stage != null and stage.ship_for("player").is_inside_tree(), "The standalone stage uses live spacecraft")
-	check_lighting(stage)
+	await check_lighting(stage)
 	var calls: Array[String] = []
 	check(stage.register(&"probe", func(options): calls.append(options.side)), "A caller can register a local effect")
 	check(not stage.register(&"probe", func(_options): pass), "Duplicate effect keys are rejected")
@@ -196,6 +196,7 @@ func check_lighting(stage: Node3D) -> void:
 		"An absent HDRI falls back to directional and ambient lighting")
 	rig.set_glow(true)
 	check(world.environment.glow_enabled == Rig.supports_hdr_post(), "Glow respects renderer capability")
+	await process_frame
 	rig.restore(authored)
 	check(world.environment.sky == owned_sky and world.environment.sky.sky_material.panorama == DeepSpace.panorama,
 		"Restoring a snapshot reuses the scene's radiance resource and restores its panorama")

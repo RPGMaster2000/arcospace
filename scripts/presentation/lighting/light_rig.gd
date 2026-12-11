@@ -8,6 +8,7 @@ var key: DirectionalLight3D
 var fill: DirectionalLight3D
 var baseline: Dictionary
 var _sky: Sky
+var _sky_draw_guard: Callable
 
 
 func _init(target: WorldEnvironment, key_light: DirectionalLight3D, fill_light: DirectionalLight3D) -> void:
@@ -102,13 +103,15 @@ func set_panorama(texture: Texture2D, energy: float, yaw: float) -> void:
 
 
 func _owned_sky() -> Sky:
-	if _sky != null: return _sky
-	_sky = Sky.new()
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility" and DisplayServer.get_name() != "headless":
-		# GLES3 queues a radiance allocation when configuring a new Sky. Keep
-		# that resource alive through the draw even if the scene is reset first.
+	if _sky == null: _sky = Sky.new()
+	if (RenderingServer.get_current_rendering_method() == "gl_compatibility"
+		and DisplayServer.get_name() != "headless"
+		and (not _sky_draw_guard.is_valid() or not RenderingServer.frame_post_draw.is_connected(_sky_draw_guard))):
+		# GLES3 queues radiance work when configuring a Sky. Keep the resource
+		# alive through the draw even if the scene is reset in the same frame.
 		var release := func(_pending: Sky): pass
-		RenderingServer.frame_post_draw.connect(release.bind(_sky), CONNECT_ONE_SHOT)
+		_sky_draw_guard = release.bind(_sky)
+		RenderingServer.frame_post_draw.connect(_sky_draw_guard, CONNECT_ONE_SHOT)
 	return _sky
 
 
