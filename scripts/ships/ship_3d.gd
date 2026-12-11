@@ -306,7 +306,7 @@ func measure_hull() -> AABB:
 	return bounds
 
 
-func add_visibility_light(hull_layer: int) -> void:
+func add_visibility_light(hull_layer: int) -> OmniLight3D:
 	var bounds := measure_hull()
 	var light := OmniLight3D.new()
 	light.name = "HullVisibilityLight"
@@ -325,6 +325,7 @@ func add_visibility_light(hull_layer: int) -> void:
 	var flank := signf(global_basis.z.dot(Vector3.BACK))
 	var offset := Vector3(bounds.size.x * .32, bounds.size.y * .8 + .24, flank * (bounds.size.z * .55 + .18))
 	light.position = body.to_local(to_global(bounds.get_center() + offset))
+	return light
 
 
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.

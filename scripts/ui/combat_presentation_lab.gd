@@ -9,6 +9,12 @@ const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 
+const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
+const HDRIS := [null,
+	preload("res://third_party/poly_haven/lighting/studio_small_04_256.exr"),
+	preload("res://third_party/poly_haven/lighting/studio_small_06_256.exr"),
+	preload("res://third_party/poly_haven/lighting/ferndale_studio_04_256.exr")]
+
 var profile: Resource
 var stage: Stage
 var console: CanvasLayer
@@ -100,6 +106,7 @@ func _ready() -> void:
 	_settings.custom_minimum_size.x = 280
 	stage_row.add_child(_settings)
 	_build_stage_controls()
+	_build_lighting_controls()
 	_build_audio_controls()
 	_settings.hide()
 
@@ -301,41 +308,107 @@ func _build_stage_controls() -> void:
 		metallic.set_value_no_signal(ship.hull_material.metallic)
 	side_picker.item_selected.connect(func(_index): _refresh_ship_controls.call())
 	_refresh_ship_controls.call()
-	var heading := _number(list, "Key light azimuth", fposmod(stage.sun.rotation_degrees.y, 360.0), 360, 1)
-	heading.value_changed.connect(func(value): stage.sun.rotation_degrees.y = value)
-	var elevation := _number(list, "Key light elevation", -stage.sun.rotation_degrees.x, 90, 1)
-	elevation.value_changed.connect(func(value): stage.sun.rotation_degrees.x = -value)
-	var light_color := ColorPickerButton.new()
-	light_color.edit_alpha = false
-	light_color.color = stage.sun.light_color
-	light_color.color_changed.connect(func(tint): stage.sun.light_color = tint)
-	_setup_control(list, light_color, "Key light color")
-	_number(list, "Key light energy", stage.sun.light_energy, 5, 0.05).value_changed.connect(
-		func(value): stage.sun.light_energy = value)
-	_number(list, "Fill light energy", stage.fill.light_energy, 5, 0.05).value_changed.connect(
-		func(value): stage.fill.light_energy = value)
-	_number(list, "Ambient energy", stage.environment.ambient_light_energy, 3, 0.05).value_changed.connect(
-		func(value): stage.environment.ambient_light_energy = value)
-	var ambient_color := ColorPickerButton.new()
-	ambient_color.color = stage.environment.ambient_light_color
-	ambient_color.edit_alpha = false
-	ambient_color.color_changed.connect(func(tint): stage.environment.ambient_light_color = tint)
-	_setup_control(list, ambient_color, "Ambient tint")
-	var reflections := _choice(list, "Reflections", ["Automatic reflections", "Sky reflections", "Reflections disabled"])
-	reflections.item_selected.connect(func(index): stage.environment.reflected_light_source = index)
 	preview_seconds = _number(list, "Effect seconds (0 = authored)", 0, 5, 0.05)
 	var reset := Button.new()
 	reset.text = "Reset stage"
 	reset.pressed.connect(func():
 		_start()
-		stage.rebuild()
+		stage.rebuild(true)
+		stage.view_from(0)
 		view.select(0)
-		_refresh_ship_controls.call()
-		heading.set_value_no_signal(fposmod(stage.sun.rotation_degrees.y, 360.0))
-		elevation.set_value_no_signal(-stage.sun.rotation_degrees.x)
-		light_color.color = stage.sun.light_color
-		ambient_color.color = stage.environment.ambient_light_color)
+		_refresh_ship_controls.call())
 	_setup_control(list, reset, reset.text)
+
+
+func _build_lighting_controls() -> void:
+	var list := _tab("Lighting")
+	var profiles := [null, stage.default_lighting, ColdOrbit]
+	var preset := _choice(list, "Lighting profile", ["Original authored lighting", stage.default_lighting.title, ColdOrbit.title])
+	var reset := Button.new()
+	reset.text = "Restore original lighting"
+	_setup_control(list, reset, reset.text)
+	var hdri := _choice(list, "Reflection environment",
+		["No HDRI", "Studio Small 04", "Studio Small 06", "Ferndale Studio 04"])
+	var reflection := _number(list, "Reflection energy", 0.4, 2, 0.01)
+	var yaw := _number(list, "Reflection yaw", 0, 180, 1)
+	yaw.min_value = -180
+	var update_reflection := func(_value):
+		stage.lighting.set_panorama(HDRIS[hdri.selected], reflection.value, yaw.value)
+	hdri.item_selected.connect(update_reflection)
+	reflection.value_changed.connect(update_reflection)
+	yaw.value_changed.connect(update_reflection)
+
+	var key_sync := _lamp_controls(list, "Key", func(): return stage.sun)
+	var fill_sync := _lamp_controls(list, "Fill", func(): return stage.fill)
+	var shadows := CheckButton.new()
+	shadows.text = "Key shadows"
+	shadows.toggled.connect(func(enabled): stage.sun.shadow_enabled = enabled)
+	_setup_control(list, shadows, shadows.text)
+	var ambient := _number(list, "Ambient energy", 0.0, 2, 0.01)
+	ambient.value_changed.connect(func(value): stage.environment.ambient_light_energy = value)
+	var ambient_color := ColorPickerButton.new()
+	ambient_color.edit_alpha = false
+	ambient_color.color_changed.connect(func(color): stage.environment.ambient_light_color = color)
+	_setup_control(list, ambient_color, "Ambient tint")
+	var exposure := _number(list, "Exposure", 1.0, 2.0, 0.05)
+	exposure.min_value = 0.25
+	exposure.value_changed.connect(func(value): stage.environment.tonemap_exposure = value)
+	var tone := _choice(list, "Tonemap", ["Linear", "Reinhard", "Filmic", "ACES", "AgX"])
+	tone.disabled = not stage.LightingRig.supports_hdr_post()
+	tone.item_selected.connect(func(index): stage.environment.tonemap_mode = index)
+	var glow := CheckButton.new()
+	glow.text = "Highlight glow"
+	glow.disabled = not stage.LightingRig.supports_hdr_post()
+	glow.toggled.connect(func(enabled): stage.lighting.set_glow(enabled))
+	_setup_control(list, glow, glow.text)
+	var glow_strength: SpinBox
+	if stage.LightingRig.supports_hdr_post():
+		glow_strength = _number(list, "Highlight glow intensity", 0, 1, 0.05)
+		glow_strength.value_changed.connect(func(value): stage.environment.glow_intensity = value)
+	var refresh := func():
+		var environment: Environment = stage.environment
+		var reflected = environment.sky.sky_material if environment.sky != null else null
+		hdri.select(maxi(0, HDRIS.find(reflected.panorama)) if reflected is PanoramaSkyMaterial else 0)
+		reflection.set_value_no_signal(reflected.energy_multiplier if reflected is PanoramaSkyMaterial else 0.4)
+		yaw.set_value_no_signal(rad_to_deg(environment.sky_rotation.y) if reflected != null else 0.0)
+		key_sync.call()
+		fill_sync.call()
+		shadows.set_pressed_no_signal(stage.sun.shadow_enabled)
+		ambient.set_value_no_signal(environment.ambient_light_energy)
+		ambient_color.color = environment.ambient_light_color
+		exposure.set_value_no_signal(environment.tonemap_exposure)
+		tone.select(environment.tonemap_mode)
+		glow.set_pressed_no_signal(environment.glow_enabled)
+		if glow_strength != null: glow_strength.set_value_no_signal(environment.glow_intensity)
+	preset.select(maxi(0, profiles.find(stage.selected_lighting)))
+	preset.item_selected.connect(func(index):
+		stage.select_lighting(profiles[index])
+		refresh.call())
+	reset.pressed.connect(func():
+		stage.select_lighting(null)
+		preset.select(0)
+		refresh.call())
+	refresh.call()
+
+
+func _lamp_controls(list: VBoxContainer, title: String, get_light: Callable) -> Callable:
+	var heading := _number(list, title + " azimuth", 0, 360, 1)
+	heading.value_changed.connect(func(value): get_light.call().rotation_degrees.y = value)
+	var elevation := _number(list, title + " elevation", 0, 90, 1)
+	elevation.min_value = -90
+	elevation.value_changed.connect(func(value): get_light.call().rotation_degrees.x = -value)
+	var color := ColorPickerButton.new()
+	color.edit_alpha = false
+	color.color_changed.connect(func(tint): get_light.call().light_color = tint)
+	_setup_control(list, color, title + " color")
+	var energy := _number(list, title + " energy", 0, 6, 0.05)
+	energy.value_changed.connect(func(value): get_light.call().light_energy = value)
+	return func():
+		var light: DirectionalLight3D = get_light.call()
+		heading.set_value_no_signal(fposmod(light.rotation_degrees.y, 360.0))
+		elevation.set_value_no_signal(-light.rotation_degrees.x)
+		color.color = light.light_color
+		energy.set_value_no_signal(light.light_energy)
 
 
 func _selected_side() -> String:

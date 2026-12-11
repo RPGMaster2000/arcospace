@@ -1,0 +1,124 @@
+extends RefCounted
+## Applies a look to explicit, scene-owned nodes. It does not own a camera or a clock.
+const Profile = preload("res://scripts/presentation/lighting/light_profile.gd")
+const LIGHT_PROPERTIES := [&"rotation", &"light_color", &"light_energy", &"light_specular", &"shadow_enabled"]
+
+var world: WorldEnvironment
+var key: DirectionalLight3D
+var fill: DirectionalLight3D
+var baseline: Dictionary
+var _sky: Sky
+
+
+func _init(target: WorldEnvironment, key_light: DirectionalLight3D, fill_light: DirectionalLight3D) -> void:
+	world = target
+	key = key_light
+	fill = fill_light
+	if world.environment == null: world.environment = Environment.new()
+	baseline = capture()
+	restore_baseline()
+
+
+func capture() -> Dictionary:
+	var environment := world.environment.duplicate() as Environment
+	var sky := environment.sky
+	# Snapshots contain authoring data, so taking one does not queue a radiance bake.
+	environment.sky = null
+	var sky_state := {}
+	if sky != null:
+		sky_state = {"size": sky.radiance_size, "mode": sky.process_mode,
+			"material": sky.sky_material.duplicate() if sky.sky_material != null else null}
+	return {
+		"environment": environment, "sky": sky_state, "key": _read_light(key),
+		"fill": _read_light(fill),
+	}
+
+
+func restore(state: Dictionary) -> void:
+	world.environment = state.environment.duplicate()
+	var sky_state: Dictionary = state.sky
+	if not sky_state.is_empty():
+		var sky := _owned_sky()
+		sky.radiance_size = sky_state.size
+		sky.process_mode = sky_state.mode
+		var material: Material = sky_state.material
+		sky.sky_material = material.duplicate() if material != null else null
+		world.environment.sky = sky
+	_write_light(key, state.key)
+	_write_light(fill, state.fill)
+
+
+func restore_baseline() -> void:
+	restore(baseline)
+
+
+func apply(profile: Profile) -> void:
+	restore_baseline()
+	if profile == null: return
+	key.rotation_degrees = profile.key_rotation
+	key.light_color = profile.key_color
+	key.light_energy = profile.key_energy
+	key.light_specular = profile.key_specular
+	key.shadow_enabled = profile.key_shadows
+	fill.rotation_degrees = profile.fill_rotation
+	fill.light_color = profile.fill_color
+	fill.light_energy = profile.fill_energy
+	fill.shadow_enabled = false
+	var environment := world.environment
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_sky_contribution = 0.0
+	environment.ambient_light_color = profile.ambient_color
+	environment.ambient_light_energy = profile.ambient_energy
+	environment.tonemap_mode = profile.tonemap if supports_hdr_post() else Environment.TONE_MAPPER_LINEAR
+	environment.tonemap_exposure = profile.exposure
+	environment.glow_intensity = profile.glow_strength
+	environment.glow_hdr_threshold = 1.6
+	environment.glow_bloom = 0.0
+	set_glow(profile.glow)
+	set_panorama(profile.panorama, profile.reflection_energy, profile.reflection_yaw)
+
+
+func set_panorama(texture: Texture2D, energy: float, yaw: float) -> void:
+	var environment := world.environment
+	# Maintain the visible background. Reflection maps are authored as hidden
+	# lighting inputs. A scene using a visible sky keeps its own sky resource.
+	if environment.background_mode == Environment.BG_SKY: return
+	if texture == null or energy <= 0.0:
+		environment.sky = null
+		environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		return
+	var sky := _owned_sky()
+	var panorama := sky.sky_material as PanoramaSkyMaterial
+	if panorama == null:
+		panorama = PanoramaSkyMaterial.new()
+		sky.sky_material = panorama
+	panorama.panorama = texture
+	panorama.energy_multiplier = energy
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	environment.sky = sky
+	environment.sky_rotation.y = deg_to_rad(yaw)
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+
+
+func _owned_sky() -> Sky:
+	if _sky == null: _sky = Sky.new()
+	return _sky
+
+
+func set_glow(enabled: bool) -> void:
+	world.environment.glow_enabled = enabled and supports_hdr_post()
+
+
+static func supports_hdr_post() -> bool:
+	return RenderingServer.get_current_rendering_method() != "gl_compatibility"
+
+
+static func _read_light(light: DirectionalLight3D) -> Dictionary:
+	var state := {}
+	for property in LIGHT_PROPERTIES: state[property] = light.get(property)
+	return state
+
+
+static func _write_light(light: DirectionalLight3D, state: Dictionary) -> void:
+	for property in LIGHT_PROPERTIES: light.set(property, state[property])

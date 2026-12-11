@@ -5,6 +5,9 @@ const Lab = preload("res://scripts/ui/combat_presentation_lab.gd")
 const Console = preload("res://scripts/ui/developer_combat_console.gd")
 const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const Rig = preload("res://scripts/presentation/lighting/light_rig.gd")
+const DeepSpace = preload("res://resources/presentation/lighting/deep_space.tres")
+const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
 const SlotCard = preload("res://cards/14_energy_surge.tres")
 var checks := 0
 var failures := 0
@@ -49,6 +52,7 @@ func run() -> void:
 	await process_frame
 	var stage = lab.stage
 	check(stage != null and stage.ship_for("player").is_inside_tree(), "The standalone stage uses live spacecraft")
+	check_lighting(stage)
 	var calls: Array[String] = []
 	check(stage.register(&"probe", func(options): calls.append(options.side)), "A caller can register a local effect")
 	check(not stage.register(&"probe", func(_options): pass), "Duplicate effect keys are rejected")
@@ -87,6 +91,16 @@ func run() -> void:
 	check(console.viewport.world_3d != root.world_3d and console.board.expedition == null, "Bench owns a private world with no expedition")
 	check(console.board.player_ship_data.ship_name == "Endeavour"
 		and console.board.enemy_ship_data.ship_name == "Rustjack", "Benchmark uses two authored ship models")
+	var combat := Checkpoint.capture(console.board)
+	var transform: Transform3D = console.board.battle_camera.transform
+	var hull_fill: OmniLight3D = console.board.cinematic_director.player.body.get_node("HullVisibilityLight")
+	check(console.board.set_lighting_profile(null) and console.board.lighting_rig.world.environment.sky == null
+		and is_equal_approx(hull_fill.light_energy, 1.65),
+		"The live Board can restore its authored light without replacing the scene")
+	check(console.board.set_lighting_profile(DeepSpace) and transform == console.board.battle_camera.transform
+		and is_equal_approx(hull_fill.light_energy, DeepSpace.local_fill_energy)
+		and combat == Checkpoint.capture(console.board), "A/B lighting leaves the production camera and combat snapshot unchanged")
+
 	check(root.get_visible_rect().encloses(console.inspector.get_global_rect()), "Inspector fits compact landscape")
 	console.benchmark()
 	check(await settle(console.board), "Reset settles")
@@ -154,3 +168,52 @@ func check_strategic() -> void:
 		overview.finish_immediately()
 	host.free()
 	await process_frame
+
+
+func check_lighting(stage: Node3D) -> void:
+	var world := WorldEnvironment.new()
+	var key := DirectionalLight3D.new()
+	var fill := DirectionalLight3D.new()
+	var shared: Environment = stage.environment
+	world.environment = shared
+	var rig := Rig.new(world, key, fill)
+	check(world.environment != shared and world.environment.sky != shared.sky
+		and world.environment.sky.sky_material != shared.sky.sky_material,
+		"Scene ownership includes separate Environment, Sky and panorama material resources")
+	var stage_color: Color = stage.sun.light_color
+	var authored := rig.capture()
+	rig.apply(ColdOrbit)
+	check(is_equal_approx(key.light_energy, ColdOrbit.key_energy) and key.light_color == ColdOrbit.key_color
+		and world.environment.sky.sky_material.panorama == ColdOrbit.panorama, "A second scene applies its own directional and HDRI profile")
+	check(stage.sun.light_color == stage_color and shared.sky.sky_material.panorama == DeepSpace.panorama,
+		"Changing the second scene leaves the first profile in place")
+	check(world.environment.background_mode == shared.background_mode
+		and world.environment.reflected_light_source == Environment.REFLECTION_SOURCE_SKY,
+		"Only specular lighting samples the hidden panorama")
+	var owned_sky := world.environment.sky
+	rig.set_panorama(null, 0.4, 0.0)
+	check(world.environment.sky == null and world.environment.reflected_light_source == Environment.REFLECTION_SOURCE_DISABLED,
+		"An absent HDRI falls back to directional and ambient lighting")
+	rig.set_glow(true)
+	check(world.environment.glow_enabled == Rig.supports_hdr_post(), "Glow respects renderer capability")
+	rig.restore(authored)
+	check(world.environment.sky == owned_sky and world.environment.sky.sky_material.panorama == DeepSpace.panorama,
+		"Restoring a snapshot reuses the scene's radiance resource and restores its panorama")
+	world.environment.background_mode = Environment.BG_SKY
+	rig.set_panorama(ColdOrbit.panorama, 0.4, 0.0)
+	check(world.environment.sky.sky_material.panorama == DeepSpace.panorama,
+		"A visible authored sky cannot be replaced by a reflection override")
+	world.free()
+	key.free()
+	fill.free()
+
+	stage.select_lighting(ColdOrbit)
+	stage.fill.light_energy = 0.23
+	stage.rebuild(true)
+	check(stage.selected_lighting == ColdOrbit and is_equal_approx(stage.fill.light_energy, 0.23)
+		and stage.environment.sky.sky_material.panorama == ColdOrbit.panorama,
+		"Scene rebuild preserves HDRI and edited light settings")
+	stage.select_lighting(null)
+	check(stage.environment.sky == null and is_equal_approx(stage.environment.ambient_light_energy, 0.68),
+		"The original bench configuration remains directly available")
+	stage.select_lighting(DeepSpace)
