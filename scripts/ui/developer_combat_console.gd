@@ -88,7 +88,13 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	}
 	if is_instance_valid(board):
 		board.checkpoint_exit = true
-		board.free()
+		# A replay can start from a frame callback. Retire the scene immediately
+		# and let Godot release its nested renderer resources at frame cleanup.
+		board.hide()
+		board.process_mode = Node.PROCESS_MODE_DISABLED
+		var old_viewport: SubViewport = board.get_node("BattleView/Viewport")
+		old_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		board.queue_free()
 	board = BoardScene.instantiate()
 	board.setup_settings = {"player_ship": configuration.player, "enemy_ship": configuration.enemy,
 		"modifier": configuration.modifier}
