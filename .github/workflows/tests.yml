@@ -34,7 +34,10 @@ jobs:
         run: python3 tools/run_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --workers 2 --shard-index ${{ matrix.shard }} --shard-count 2
       - name: Publish shard timings
         if: always()
-        run: find test-results -name timing.md -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [ -d test-results ]; then
+            find test-results -name timing.md -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,8 +64,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
           chmod +x "$RUNNER_TEMP/godot-bin/Godot_v4.7.2-stable_linux.x86_64"
           echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers
+          # These packages come from Ubuntu. Keep runner-provisioned third-party feeds out of this job.
+          ubuntu_apt=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu_apt[@]}" update -qq
+          sudo apt-get "${ubuntu_apt[@]}" install -y -qq xvfb mesa-vulkan-drivers
       - name: Run recurring rendered suite
         shell: bash
         env:
@@ -93,7 +98,10 @@ jobs:
           if [ "$status" -ne 0 ] || grep -Eq 'SCRIPT ERROR|ERROR:|[1-9][0-9]* failures' test-results/lens-export.log test-results/lens-packed.log; then exit 1; fi
       - name: Publish shard timings
         if: always()
-        run: find test-results -name timing.md -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [ -d test-results ]; then
+            find test-results -name timing.md -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -152,8 +160,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
           chmod +x "$RUNNER_TEMP/godot-bin/Godot_v4.7.2-stable_linux.x86_64"
           echo "$RUNNER_TEMP/godot-bin" >> "$GITHUB_PATH"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb
+          # Use the same signed Ubuntu sources as the rendered suite.
+          ubuntu_apt=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${ubuntu_apt[@]}" update -qq
+          sudo apt-get "${ubuntu_apt[@]}" install -y -qq xvfb
       - name: Test real menu to battle from source and exported pack
         shell: bash
         run: |
@@ -194,7 +204,10 @@ jobs:
           cp -r .godot/testlogs test-results/ship-model-screenshots
       - name: Publish shard timings
         if: always()
-        run: find test-results -name timing.md -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [ -d test-results ]; then
+            find test-results -name timing.md -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
