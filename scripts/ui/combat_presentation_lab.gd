@@ -36,6 +36,7 @@ var _refresh_ship_controls: Callable
 var _refresh_surface_controls: Callable
 var _refresh_lighting_controls: Callable
 var _camera_picker: OptionButton
+var _reset_audition_controls: Callable
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
@@ -122,6 +123,7 @@ func _ready() -> void:
 	_build_lighting_controls()
 	_build_surface_controls()
 	_build_environment_controls()
+	_build_camera_controls()
 	_build_audio_controls()
 	_settings.hide()
 
@@ -328,6 +330,7 @@ func _build_stage_controls() -> void:
 		stage.rebuild(true)
 		stage.view_from(0)
 		view.select(0)
+		_reset_audition_controls.call()
 		_refresh_ship_controls.call()
 		_refresh_surface_controls.call())
 	_setup_control(list, reset, reset.text)
@@ -561,11 +564,84 @@ func _build_environment_controls() -> void:
 		_start()
 		stage.select_environment(index)
 		_camera_picker.select(0)
+		_reset_audition_controls.call()
 		refresh_scene.call())
 	reset.pressed.connect(func():
 		stage.reset_environment()
 		refresh_scene.call())
 	refresh.call()
+
+
+func _build_camera_controls() -> void:
+	var list := _tab("Camera")
+	list.name = "ShotControls"
+	var shots := Stage.CameraShots.gameplay + Stage.CameraShots.cinematic
+	var picker := _choice(list, "Shared shot library", shots.map(func(shot): return shot.title))
+	picker.name = "ShotPicker"
+	picker.allow_reselect = true
+	var subject := _choice(list, "Focus", ["Player ship", "Enemy ship"])
+	var grade := _choice(list, "Backdrop grade", ["From shot", "Playable", "Cinematic"])
+	var reset := Button.new()
+	reset.text = "Restore authored camera"
+	_setup_control(list, reset, reset.text)
+	var move := Button.new()
+	move.text = "Replay camera move"
+	_setup_control(list, move, move.text)
+	var cuts := Button.new()
+	cuts.text = "Launch / reaction cuts"
+	_setup_control(list, cuts, "Preview launch and reaction cuts")
+	var lens := _number(list, "Field of view", 30.0, 85.0, 0.1)
+	lens.min_value = 5.0
+	var offset: Array[SpinBox] = []
+	for title in ["Fore and aft", "Elevation", "Side"]:
+		var axis := _number(list, title, 0.0, 8.0, 0.02)
+		axis.min_value = -8.0
+		offset.append(axis)
+	var bias := _number(list, "Primary emphasis", 0.5, 1.0, 0.01)
+	var crop := _number(list, "Hull frame limit", 1.0, 1.45, 0.01)
+	crop.min_value = 0.35
+	var duration := _number(list, "Preview move seconds", 0.6, 2.5, 0.01)
+	var choose := func(animated: bool):
+		var shot = shots[picker.selected].duplicate()
+		shot.offset = Vector3(offset[0].value, offset[1].value, offset[2].value)
+		shot.fov = lens.value
+		shot.primary_weight = bias.value
+		if not is_equal_approx(crop.value, maxf(shot.hull_limit.x, shot.hull_limit.y)):
+			shot.hull_limit = Vector2.ONE * crop.value
+		shot.transition_seconds = duration.value
+		if grade.selected != 0: shot.scenic = grade.selected == 2
+		stage.audition_camera(shot, subject.selected == 1, animated and not reduced.button_pressed)
+	var sync := func():
+		var shot = shots[picker.selected]
+		lens.set_value_no_signal(shot.fov)
+		for axis in 3: offset[axis].set_value_no_signal(shot.offset[axis])
+		bias.set_value_no_signal(shot.primary_weight)
+		crop.set_value_no_signal(maxf(shot.hull_limit.x, shot.hull_limit.y))
+		duration.set_value_no_signal(shot.transition_seconds)
+		for control in [lens, crop, duration] + offset:
+			control.editable = picker.selected != 0
+		bias.editable = shot.framing == Stage.CameraFraming.Shot.Framing.ENCOUNTER
+	_reset_audition_controls = func():
+		picker.select(0)
+		grade.select(0)
+		sync.call()
+	reset.pressed.connect(func():
+		_reset_audition_controls.call()
+		stage.restore_authored_camera())
+	picker.item_selected.connect(func(_value):
+		sync.call()
+		choose.call(false))
+	for choice in [subject, grade]:
+		choice.item_selected.connect(func(_value): choose.call(false))
+	for control in [lens, bias, crop] + offset:
+		control.value_changed.connect(func(_value): choose.call(false))
+	move.pressed.connect(func():
+		stage.audition_camera(Stage.CameraShots.establishing, subject.selected == 1, false)
+		choose.call(true))
+	cuts.pressed.connect(func(): stage.audition_cut_pair(subject.selected == 1, not reduced.button_pressed))
+	_settings.tab_changed.connect(func(index):
+		if _settings.get_tab_control(index) == list.get_parent(): choose.call(false))
+	sync.call()
 
 
 func _lamp_controls(list: VBoxContainer, title: String, get_light: Callable) -> Callable:

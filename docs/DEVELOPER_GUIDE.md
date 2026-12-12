@@ -19,6 +19,7 @@ Start with the ownership table, then follow the walkthrough for the kind of chan
 - [Cinematic lighting profiles, reflections, and renderer benchmark](cinematic_lighting.md)
 - [PBR surface families, combat backdrop, and fidelity benchmark](material_fidelity.md)
 - [Cinematic environments, composition, and panorama authoring](cinematic_environments.md)
+- [Camera shot direction, authoring, and benchmarks](camera_direction.md)
 - [Battle ending sequence and mandatory upgrade completion](battle_results.md)
 - [3D star-system map, camera tuning and fallback](star_system_3d.md)
 - [Procedural systems, planet assets, model overrides and background textures](procedural_star_system.md)

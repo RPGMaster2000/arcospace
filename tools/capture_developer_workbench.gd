@@ -32,6 +32,9 @@ func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Build.unlock(Build.DEVELOPER_PIN)
 	root.size = Vector2i(1280, 720)
+	if "--camera-shots" in arguments:
+		await run_camera_shots("--short" in arguments)
+		return
 	if "--environments" in arguments:
 		await run_environments("--preview" in arguments)
 		return
@@ -299,6 +302,105 @@ func run_environments(preview: bool) -> void:
 				shot.custom_step(0.35)
 				await capture("belt-beam")
 				board.battle_effects.cancel_preview()
+	lab.free()
+	await process_frame
+	quit(int(failed))
+
+
+func run_camera_shots(short: bool) -> void:
+	var lab := Lab.new()
+	root.add_child(lab)
+	var stage := lab.stage
+	var shots := stage.CameraShots
+	var field_names := ["reach", "orbit", "veil", "belt"]
+	lab.open_console()
+	var console = lab.console
+	for index in (1 if short else 4):
+		if index > 0:
+			var specification: Dictionary = console.configuration.duplicate()
+			specification.modifier = [0, 0, 4, 1][index]
+			console.start_scenario(specification, {}, load(stage.EnvironmentCatalog.SCENES[index]))
+		var board = console.board
+		var deadline := Time.get_ticks_msec() + 90000
+		while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
+		if not board.card_input_ready():
+			push_error("Camera benchmark failed to settle")
+			quit(1)
+			return
+		console.chrome.hide()
+		var models := [board.cinematic_director.player, board.cinematic_director.enemy]
+		for model in models:
+			model.set_process(false)
+			model.position = model.rest_position
+		var lens: Camera3D = board.battle_camera
+		var view: SubViewport = lens.get_viewport()
+		if index == 0: RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+		for shot in shots.gameplay.size():
+			if not board.set_preview_camera(shot):
+				push_error("Camera shot could not be selected")
+				quit(1)
+				return
+			var label: String = "%s-camera-%d" % [field_names[index], shot + 1]
+			var low := Vector2(INF, INF)
+			var high := Vector2(-INF, -INF)
+			var centers := []
+			for model in models:
+				var hull: AABB = model.measure_hull()
+				centers.append(lens.unproject_position(model.to_global(hull.get_center())) / Vector2(view.size))
+				for corner in 8:
+					var point := lens.unproject_position(model.to_global(hull.get_endpoint(corner)))
+					low = low.min(point)
+					high = high.max(point)
+			print("Camera metrics %s | hull coverage %s | centers %s | fov %.1f" % [label, (high - low) / Vector2(view.size), centers, lens.fov])
+			await lighting_frame(label)
+			if not short and index == 0 and shot in [0, 3]: await time_lighting(label, view)
+		if index == 0 and not short:
+			board.battle_effects.preview_vfx = true
+			var beam: Tween = board.battle_effects._play_direct_damage("player", 1.1, false, false)
+			beam.pause()
+			beam.custom_step(.35)
+			await capture("rear-quarter-beam")
+			board.battle_effects.cancel_preview()
+			board.set_preview_camera(0)
+			var player = models[0]
+			var enemy = models[1]
+			player.set_shield_strength(0)
+			enemy.set_shield_strength(0)
+			var beauty := shots.cinematic[1]
+			var pose := stage.CameraFraming.solve(beauty, board._classic_pose, lens, player.global_transform,
+				player.measure_hull(), enemy.global_transform, enemy.measure_hull())
+			board.cinematic_director._set_camera(pose, beauty.fov)
+			board.environment_look.set_treatment(1.0)
+			for frame in 7: await process_frame
+			await capture_view(view, "hull-spotlights")
+	console._close()
+	await process_frame
+	lab._settings.hide()
+	for model in [stage.ship_for("player"), stage.ship_for("enemy")]:
+		model.set_process(false)
+		model.set_shield_strength(0)
+	for shot_index in ([0, 1, 4] if short else [0, 1, 2, 3, 4]):
+		var shot = shots.cinematic[shot_index]
+		stage.audition_camera(shot, shot_index == 4, false)
+		for frame in 7: await process_frame
+		await capture_view(lab._stage_viewport, "clean-" + str(shot_index))
+	if not short:
+		stage.profiles[1] = preload("res://ships/enemy/sentinel_dreadnought.tres")
+		stage.rebuild()
+		stage.select_environment(1)
+		stage.ship_for("player").set_shield_strength(0)
+		stage.ship_for("enemy").set_shield_strength(0)
+		stage.audition_camera(shots.cinematic[0], true, false)
+		for frame in 7: await process_frame
+		await capture_view(lab._stage_viewport, "dreadnought-wide")
+		stage.profiles[1] = preload("res://ships/enemy/rustjack.tres")
+		stage.select_environment(0)
+		var picker: OptionButton = lab._settings.get_node("Camera/ShotControls/ShotPicker")
+		picker.select(shots.gameplay.size() + 1)
+		picker.item_selected.emit(picker.selected)
+		lab._settings.current_tab = 4
+		lab._settings.show()
+		await lighting_frame("camera-workbench")
 	lab.free()
 	await process_frame
 	quit(int(failed))

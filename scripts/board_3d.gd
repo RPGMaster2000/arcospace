@@ -3,6 +3,8 @@ extends "res://scripts/board.gd"
 # RESPONSIBILITY: Connect the optional 3D presentation to the existing board.
 # DOES NOT: Redefine card rules, input or turn handling; these are inherited from board.gd.
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
+const CameraFraming = preload("res://scripts/presentation/cameras/camera_framing.gd")
+const CameraShots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
@@ -199,11 +201,9 @@ var battle_camera: Camera3D
 var baseline_fov: float
 var _defense_offset := 0.0
 
-# Temporary, battle-local shot selection. The cinematic director still owns
-# every scripted shot and receives the original authored resting camera.
-const CAMERA_NAMES := ["Classic", "Elevated", "Telephoto", "Rear quarter"]
+# Player selection is battle-local. Scripted sequences acquire the authored resting view.
 var camera_preview_index := 0
-var _camera_button: Button
+var _camera_button: MenuButton
 var _classic_pose: Transform3D
 var _classic_backdrop: Transform3D
 var _classic_backdrop_scale: Vector3
@@ -260,9 +260,13 @@ func _ready() -> void:
 			_start_hud_boot())
 	cinematic_director.started.connect(func():
 		if _preview_applied: _restore_classic_camera()
-		if is_instance_valid(_camera_button): _camera_button.hide()
-		if environment_look != null and cinematic_director.kind in ["introduction", "destruction", "departure"]:
-			if CardPreferences.battle_vfx() and CardPreferences.ui_motion() > 0:
+		if is_instance_valid(_camera_button):
+			_camera_button.get_popup().hide()
+			_camera_button.hide()
+		var kind: String = cinematic_director.kind
+		if environment_look != null and kind in ["introduction", "destruction", "departure"]:
+			var scenic := kind != "destruction" or CameraShots.terminal_reaction.scenic
+			if scenic and CardPreferences.battle_vfx() and CardPreferences.ui_motion() > 0:
 				environment_look.transition(self, true, true)
 		if hud != null:
 			hud.set_panels_locked(true, true))
@@ -362,13 +366,18 @@ func _fit_backdrop() -> void:
 
 
 func _install_camera_button() -> void:
-	_camera_button = Button.new()
+	_camera_button = MenuButton.new()
 	_camera_button.name = "PreviewCamera"
+	_camera_button.accessibility_name = "Battle camera"
 	_camera_button.focus_mode = Control.FOCUS_NONE
 	_camera_button.custom_minimum_size = Vector2(108, 48)
 	preload("res://scripts/ui/encounter_presentation.gd").action(_camera_button)
 	add_child(_camera_button)
-	_camera_button.pressed.connect(func(): set_preview_camera((camera_preview_index + 1) % CAMERA_NAMES.size()))
+	var menu := _camera_button.get_popup()
+	menu.add_theme_constant_override("v_separation", 20)
+	for shot in CameraShots.gameplay:
+		menu.add_radio_check_item(shot.title)
+	menu.id_pressed.connect(set_preview_camera)
 	_fit_camera_button()
 	_update_camera_button()
 
@@ -387,17 +396,20 @@ func _camera_switch_allowed() -> bool:
 
 func _update_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
-	_camera_button.text = "CAM %d/%d" % [camera_preview_index + 1, CAMERA_NAMES.size()]
-	_camera_button.tooltip_text = "Camera: " + CAMERA_NAMES[camera_preview_index] + " — tap to cycle"
+	_camera_button.text = "CAM %d ▾" % (camera_preview_index + 1)
+	_camera_button.tooltip_text = CameraShots.gameplay[camera_preview_index].title
+	_camera_button.get_popup().set_item_checked(camera_preview_index, true)
 	_camera_button.visible = winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
 	_camera_button.disabled = not _camera_switch_allowed()
+	if _camera_button.disabled: _camera_button.get_popup().hide()
 
 
 func set_preview_camera(index: int) -> bool:
-	if not _camera_switch_allowed() or index < 0 or index >= CAMERA_NAMES.size(): return false
+	if not _camera_switch_allowed() or index < 0 or index >= CameraShots.gameplay.size(): return false
 	_restore_classic_camera()
 	# Cache the classic ship spacing for the HUD before the angle changes.
 	_defense_flank_offset()
+	_camera_button.get_popup().set_item_checked(camera_preview_index, false)
 	camera_preview_index = index
 	if index != 0: _apply_preview_camera()
 	_update_camera_button()
@@ -414,61 +426,12 @@ func _restore_classic_camera() -> void:
 
 func _apply_preview_camera() -> void:
 	if camera_preview_index == 0 or cinematic_director.active or not winner.is_empty(): return
-	var player: Node3D = cinematic_director.player
-	var enemy: Node3D = cinematic_director.enemy
-	var axis := enemy.global_position - player.global_position
-	axis.y = 0.0
-	if axis.length_squared() < 0.001: return
-	axis = axis.normalized()
-	var side := axis.cross(Vector3.UP)
-	# Keep both ships in the same left/right order as the classic camera.
-	if side.dot(_classic_pose.basis.z) < 0.0: side = -side
-	# Fit actual individual hull bounds instead of one large world-axis box
-	# around both shields. These are detail shots, so shield edges and some
-	# extremities may leave the frame; both ship centers must stay visible.
-	var points: Array[Vector3] = []
-	var centers: Array[Vector3] = []
-	var bounds: AABB = player.global_transform * player.measure_hull()
-	for ship in [player, enemy]:
-		var hull: AABB = ship.measure_hull()
-		bounds = bounds.merge(ship.global_transform * hull)
-		centers.append(ship.to_global(hull.get_center()))
-		for i in range(8):
-			points.append(ship.to_global(hull.get_endpoint(i)))
-	var center := bounds.get_center()
-	# Elevated port-side detail, low opposite three-quarter telephoto,
-	# and a more intimate player-rear confrontation shot.
-	var direction := (-axis * 0.12 + side + Vector3.UP * 0.70).normalized()
-	var fov := maxf(_classic_fov, 23.0)
-	match camera_preview_index:
-		2:
-			direction = (axis * 0.68 + side - Vector3.UP * 0.27).normalized()
-			fov = maxf(7.0, _classic_fov * 0.62)
-		3:
-			direction = (-axis * 1.45 + side * 0.65 + Vector3.UP * 0.28).normalized()
-			fov = maxf(_classic_fov, 26.0)
-			center = center.lerp(centers[0], 0.12)
-	var basis := Transform3D(Basis.IDENTITY, center + direction).looking_at(center, Vector3.UP).basis
-	var view_size: Vector2 = $BattleView/Viewport.get_visible_rect().size
-	var tan_v := tan(deg_to_rad(fov * 0.5))
-	var tan_h := tan_v * view_size.x / maxf(1.0, view_size.y)
-	var fit_distance := 0.0
-	var nearest_safe := 0.0
-	for world_point in points:
-		var point := world_point - center
-		var required := maxf(absf(point.dot(basis.x)) / maxf(0.001, tan_h),
-			absf(point.dot(basis.y)) / maxf(0.001, tan_v))
-		fit_distance = maxf(fit_distance, point.dot(basis.z) + required)
-		nearest_safe = maxf(nearest_safe, point.dot(basis.z) + 1.0)
-	# Intentionally tighter than the full-hull fit. Keep the camera outside
-	# the hulls and reserve the inner 84% of the frame for both hull centers.
-	var distance := maxf(nearest_safe, fit_distance * 0.80)
-	for world_center in centers:
-		var point := world_center - center
-		var required := maxf(absf(point.dot(basis.x)) / maxf(0.001, tan_h * 0.84),
-			absf(point.dot(basis.y)) / maxf(0.001, tan_v * 0.84))
-		distance = maxf(distance, point.dot(basis.z) + maxf(1.0, required))
-	cinematic_director._set_camera(Transform3D(basis, center + direction * distance), fov)
+	var player = cinematic_director.player
+	var enemy = cinematic_director.enemy
+	var shot := CameraShots.gameplay[camera_preview_index]
+	var pose := CameraFraming.solve(shot, _classic_pose, battle_camera,
+		player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull())
+	cinematic_director._set_camera(pose, shot.fov)
 	_preview_applied = true
 
 

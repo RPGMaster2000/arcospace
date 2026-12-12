@@ -57,6 +57,7 @@ func run() -> void:
 	await check_lighting(stage)
 	check_surfaces(stage)
 	check_environment_looks(stage)
+	await check_camera_library(stage)
 	var calls: Array[String] = []
 	check(stage.register(&"probe", func(options): calls.append(options.side)), "A caller can register a local effect")
 	check(not stage.register(&"probe", func(_options): pass), "Duplicate effect keys are rejected")
@@ -110,8 +111,10 @@ func run() -> void:
 	var classic_pose: Transform3D = preview_board.battle_camera.global_transform
 	var classic_fov: float = preview_board.battle_camera.fov
 	var classic_backdrop: Transform3D = preview_board.backdrop.transform
-	var preview_button: Button = preview_board.get_node("PreviewCamera")
-	check(not preview_button.disabled and preview_button.visible, "The camera cycle is available at a settled player turn")
+	var preview_button: MenuButton = preview_board.get_node("PreviewCamera")
+	var menu := preview_button.get_popup()
+	check(not preview_button.disabled and preview_button.visible and preview_button.size.y >= 48.0
+		and menu.item_count == 4 and menu.is_item_checked(0), "The touch camera menu exposes all four views and current selection")
 	for index in range(1, 4):
 		check(preview_board.set_preview_camera(index) and not preview_board.battle_camera.global_transform.is_equal_approx(classic_pose),
 			"Preview angle %d changes the camera" % index)
@@ -132,6 +135,10 @@ func run() -> void:
 				low = low.min(screen_point)
 				high = high.max(screen_point)
 		check(fits and front, "Detail angle %d keeps both ship centers in frame and the camera outside the hulls" % index)
+		var selected_shots := 0
+		for option in menu.item_count:
+			if menu.is_item_checked(option): selected_shots += 1
+		check(menu.is_item_checked(index) and selected_shots == 1, "The camera menu marks only the active shot")
 		var coverage := (high - low) / frame.size
 		check(maxf(coverage.x, coverage.y) >= 0.90, "Detail angle %d fills the frame with hulls rather than distant shield bounds" % index)
 		if index == 2:
@@ -145,6 +152,27 @@ func run() -> void:
 	preview_board.cinematic_director.cancel()
 	check(preview_board.camera_preview_index == 3 and preview_board.battle_camera.global_transform.is_equal_approx(alternate),
 		"Cinematic cancellation restores the selected preview")
+	preview_board.cinematic_director._begin("destruction", false)
+	preview_board.environment_look.set_treatment(1.0)
+	preview_board.cinematic_director.cancel()
+	var restore_deadline := Time.get_ticks_msec() + 5000
+	while not is_zero_approx(preview_board.environment_look.amount) and Time.get_ticks_msec() < restore_deadline:
+		await process_frame
+	check(is_zero_approx(preview_board.environment_look.amount) and preview_board.camera_preview_index == 3,
+		"Interrupted cinematic restores the gameplay grade and camera selection")
+	var lens: Camera3D = preview_board.battle_camera
+	var compact_size := lens.get_viewport().get_visible_rect().size
+	root.size = Vector2i(1280, 540)
+	for frame in 6: await process_frame
+	var wide_frame := lens.get_viewport().get_visible_rect()
+	var wide_centers_fit := true
+	for model in [preview_board.cinematic_director.player, preview_board.cinematic_director.enemy]:
+		var center: Vector3 = model.to_global(model.measure_hull().get_center())
+		wide_centers_fit = wide_centers_fit and wide_frame.has_point(lens.unproject_position(center))
+	check(wide_frame.size.x > compact_size.x and wide_centers_fit and preview_board.camera_preview_index == 3,
+		"Resizing to a wide viewport reframes both ship centers and retains the selected angle")
+	root.size = Vector2i(686, 384)
+	for frame in 6: await process_frame
 	check(preview_board.set_preview_camera(0) and preview_board.battle_camera.global_transform.is_equal_approx(classic_pose)
 		and is_equal_approx(preview_board.battle_camera.fov, classic_fov)
 		and preview_board.backdrop.transform.is_equal_approx(classic_backdrop)
@@ -366,3 +394,24 @@ func check_environment_looks(stage: Node3D) -> void:
 		and stage.environment_look.amount == 0.0, "Restoring the field releases scenery and cancels its transition")
 	stage.compact_backdrop = false
 	stage.select_environment(0)
+
+
+func check_camera_library(stage: Node3D) -> void:
+	var library = stage.CameraShots
+	stage.restore_authored_camera()
+	var original: Transform3D = stage.camera.global_transform
+	var lens: float = stage.camera.fov
+	var shot = library.cinematic[1].duplicate()
+	shot.fov = 33.0
+	stage.audition_camera(shot, false, false)
+	var player_shot: Transform3D = stage.camera.global_transform
+	check(is_equal_approx(stage.camera.fov, 33.0) and is_equal_approx(stage.environment_look.amount, 1.0)
+		and not is_equal_approx(shot.fov, library.cinematic[1].fov), "Audition edits use the shared shot without mutating its resource")
+	stage.audition_camera(shot, true, false)
+	check(not stage.camera.global_transform.is_equal_approx(player_shot), "Focus changes the subject of the same reusable shot")
+	stage.audition_cut_pair(false, true)
+	stage.restore_authored_camera()
+	await create_timer(0.46).timeout
+	check(stage.camera.global_transform.is_equal_approx(original) and is_equal_approx(stage.camera.fov, lens)
+		and is_zero_approx(stage.environment_look.amount), "Reset cancels a preview sequence and restores authored framing and grade")
+	stage.view_from(0)
