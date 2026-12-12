@@ -5,6 +5,7 @@
 [ext_resource type="Resource" path="res://resources/presentation/lighting/aureline.tres" id="Lighting"]
 [ext_resource type="Material" path="res://resources/presentation/environments/aureline_giant.tres" id="Giant"]
 [ext_resource type="Material" path="res://resources/presentation/environments/aureline_rings.tres" id="Rings"]
+[ext_resource type="PackedScene" path="res://scenes/presentation/aureline_orbital_station.tscn" id="Landmark"]
 
 [resource]
 script = ExtResource("Profile")
@@ -17,3 +18,5 @@ NodePath("BackgroundObjects/Moon"): Transform3D(0.81, 0, 0, 0, 0.81, 0, 0, 0, 0.
 })
 materials = Dictionary[NodePath, Material]({NodePath("BackgroundObjects/Planet"): ExtResource("Giant"), NodePath("BackgroundObjects/Planet/Rings"): ExtResource("Rings")})
 planet = NodePath("BackgroundObjects/Planet")
+scenery = ExtResource("Landmark")
+scenery_mount = NodePath("BackgroundObjects")

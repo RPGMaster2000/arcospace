@@ -66,6 +66,8 @@ extends Resource
 ## Screen pixels, so orbit paths remain visible at grazing angles and distant zoom.
 @export_range(1.0, 4.0, 0.25) var orbit_line_width: float = 1.50
 @export_group("Background and quality")
+@export var refined_world := true
+@export var compact_structures := false
 @export var background_layers: Array[Resource] = [preload("res://resources/presentation/sky_nebula.tres"), preload("res://resources/presentation/sky_galaxy.tres")]
 @export var atmospheric_accents: Resource = preload("res://resources/presentation/atmospheric_accents.tres")
 @export_range(0.0, 1.0, 0.05) var background_strength: float = 0.35

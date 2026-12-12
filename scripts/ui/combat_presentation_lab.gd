@@ -8,6 +8,7 @@ const Ships = preload("res://scripts/ships/ship_library.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
+const WorldPreview = preload("res://scripts/presentation/world/world_preview.gd")
 
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
 const Stage02Lighting = preload("res://resources/presentation/lighting/deep_space.tres")
@@ -45,6 +46,7 @@ var _weapon_budget: SpinBox
 var _weapon_compact: CheckButton
 var _weapon_audio: OptionButton
 var _weapon_gain: SpinBox
+var world_preview: WorldPreview
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
@@ -136,6 +138,7 @@ func _ready() -> void:
 	_build_combat_controls()
 	_build_propulsion_controls()
 	_build_shield_controls()
+	_build_world_controls()
 	_settings.hide()
 
 	var controls := HFlowContainer.new()
@@ -194,6 +197,7 @@ func _setup_control(parent: Control, control: Control, caption: String) -> void:
 
 func _start() -> String:
 	if sequence != null: sequence.kill()
+	_restore_combat_preview()
 	stage.prepare_playback()
 	effects.feedback_speed = [0.5, 1.0, 1.5, 2.0][speed.selected]
 	effects.reduced_override = int(reduced.button_pressed)
@@ -332,6 +336,64 @@ func _choice(parent: Control, caption: String, names: Array) -> OptionButton:
 	for title in names: control.add_item(title)
 	_setup_control(parent, control, caption)
 	return control
+
+
+func _build_world_controls() -> void:
+	var panel := _tab("World")
+	var location := _choice(panel, "World presentation", WorldPreview.Views)
+	var treatment := _choice(panel, "Structure detail", ["Revised", "Original"])
+	var quality := _choice(panel, "Geometry quality", ["Platform default", "Full", "Compact"])
+	var angle := _choice(panel, "World camera", ["Approach", "Low exterior", "High exterior"])
+	var sky := _choice(panel, "World backdrop", WorldPreview.sky_names())
+	var planet := CheckButton.new()
+	planet.text = "Planet in background"
+	planet.button_pressed = true
+	_setup_control(panel, planet, planet.text)
+	var height := _number(panel, "Planet vertical offset", 0.0, 3.0, 0.1)
+	height.min_value = -3.0
+	var ambient := CheckButton.new()
+	ambient.text = "Ambient machinery"
+	ambient.button_pressed = Effects.Preferences.ui_motion() > 0
+	_setup_control(panel, ambient, ambient.text)
+	var open_preview := func():
+		if not is_instance_valid(world_preview):
+			if sequence != null: sequence.kill()
+			stage.prepare_playback()
+			stage.hide()
+			stage.process_mode = Node.PROCESS_MODE_DISABLED
+			world_preview = WorldPreview.new()
+			world_preview.ship_profile = stage.profiles[0]
+			_stage_viewport.add_child(world_preview)
+		var compact := quality.selected == 2 or (quality.selected == 0 and OS.has_feature("android"))
+		world_preview.show_case(location.selected, {"revised": treatment.selected == 0,
+			"compact": compact, "angle": angle.selected, "sky": sky.selected,
+			"planet": planet.button_pressed, "planet_height": height.value,
+			"motion": ambient.button_pressed and not reduced.button_pressed})
+	var refresh := func(_value):
+		if is_instance_valid(world_preview): open_preview.call()
+	for choice in [location, treatment, quality, angle, sky]: choice.item_selected.connect(refresh)
+	for toggle in [planet, ambient, reduced]: toggle.toggled.connect(refresh)
+	height.value_changed.connect(refresh)
+	for item in [["Preview World", open_preview], ["Audition departure / docking", func():
+			open_preview.call()
+			world_preview.play_travel(audio.button_pressed)], ["Restore combat stage", _restore_combat_preview]]:
+		var button := Button.new()
+		button.text = item[0]
+		button.pressed.connect(item[1])
+		_setup_control(panel, button, button.text)
+	_settings.tab_changed.connect(func(index: int):
+		if _settings.get_tab_control(index).name != "World": _restore_combat_preview())
+
+
+func _restore_combat_preview() -> void:
+	if not is_instance_valid(world_preview): return
+	world_preview.hide()
+	world_preview.process_mode = Node.PROCESS_MODE_DISABLED
+	world_preview.queue_free()
+	world_preview = null
+	stage.show()
+	stage.process_mode = Node.PROCESS_MODE_INHERIT
+	stage.camera.make_current()
 
 
 func _build_stage_controls() -> void:

@@ -45,6 +45,7 @@ var launch_shortened := false
 var atmospheric_shot := false
 var _departure_committed := false
 var _elapsed := 0.0
+var _hangar_preview := false
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 var _launch_audio := false
 @onready var camera: Camera3D = $Camera3D
@@ -52,13 +53,24 @@ var _launch_audio := false
 @onready var prompt: Label = $Title/Prompt
 @onready var curtain: ColorRect = $Title/Curtain
 @onready var hangar = $Hangar
-@onready var orbit = $OrbitalStage
+@onready var orbit = get_node_or_null("OrbitalStage")
+
+
+func prepare_hangar_preview() -> void:
+	# Called before the audition enters the tree. The title sky and patrol
+	# ships need no renderer resources for a bay-only preview.
+	_hangar_preview = true
+	$OrbitalStage.free()
 
 
 func _ready() -> void:
+	selection_anchor.look_at(Vector3(190, -0.10, 0))
+	if _hangar_preview:
+		$Title.hide()
+		phase = Phase.SHIP_SELECTION
+		return
 	camera.transform = title_anchor.transform
 	orbit.configure_background($WorldEnvironment.environment)
-	selection_anchor.look_at(Vector3(190, -0.10, 0))
 	$Title/Logo/Text.text = title_text
 	$Title/Logo/Image.texture = logo_texture
 	$Title/Logo/Image.visible = logo_texture != null
@@ -145,7 +157,7 @@ func advance() -> void:
 
 
 func _show_hangar() -> void:
-	orbit.set_active(false)
+	if orbit != null: orbit.set_active(false)
 	hangar.show()
 	if hangar.dust != null: hangar.dust.visible = not reduced_motion()
 	$Fleet.show()

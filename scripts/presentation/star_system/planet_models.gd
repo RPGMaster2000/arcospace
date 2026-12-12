@@ -39,7 +39,7 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 		material = PRESETS[data.type].duplicate()
 		material.set_shader_parameter("minimum_roughness",0.72 if data.type == "gas_giant" else 0.55)
 		material.set_shader_parameter("specular_strength",0.18 if data.type == "gas_giant" else 0.26)
-		material.set_shader_parameter("rim_fill",0.12)
+		material.set_shader_parameter("rim_fill", 0.17 if settings.refined_world else 0.12)
 		var rng = Data.random_for(data.material_seed, 0, "material")
 		material.set_shader_parameter("noise_scale", rng.randf_range(0.8, 2.3) / data.radius)
 		material.set_shader_parameter("noise_offset", Vector3(rng.randf()*20, rng.randf()*20, rng.randf()*20))
@@ -75,14 +75,15 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 
 static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: Resource) -> void:
 	if not settings.atmospheres_enabled or not ATMOSPHERE_TINTS.has(kind): return
-	var air = Models.part(root, sphere(radius * 1.035), Color.WHITE)
+	var air = Models.part(root, sphere(radius * (1.022 if settings.refined_world else 1.035)), Color.WHITE)
 	var atmosphere := ShaderMaterial.new()
 	atmosphere.shader = preload("res://third_party/naejimer_planets/shaders/atmosphere.gdshader")
 	var dense_air := kind in ["terrestrial", "frozen", "gas_giant"]
 	atmosphere.set_shader_parameter("color_2", ATMOSPHERE_TINTS[kind])
 	atmosphere.set_shader_parameter("alpha", 0.20 if dense_air else 0.095)
 	atmosphere.set_shader_parameter("intensity", 1.55 if dense_air else 0.9)
-	atmosphere.set_shader_parameter("amount", 4.7 if kind == "gas_giant" else 5.6)
+	var falloff := 4.7 if kind == "gas_giant" else 5.6
+	atmosphere.set_shader_parameter("amount", falloff * (1.15 if settings.refined_world else 1.0))
 	atmosphere.set_shader_parameter("emit", true)
 	Lighting.shader(atmosphere, settings)
 	air.material_override = atmosphere

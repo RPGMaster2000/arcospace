@@ -32,6 +32,8 @@ func run() -> void:
 	host.rules.warzone_campaign_enabled = true
 	host.rules.warzone_lattice_enabled = true
 	host.star_system_settings = host.star_system_settings.duplicate(true)
+	host.star_system_settings.refined_world = "--original" not in arguments
+	host.star_system_settings.compact_structures = "--compact" in arguments
 	host.star_system_settings.departure_turn_duration = 0.1
 	host.star_system_settings.departure_duration = 0.1
 	host.star_system_settings.camera_duration = 0.1
@@ -88,6 +90,8 @@ func capture_mode(host: Control, mode: String) -> void:
 		cpu.sort()
 		gpu.sort()
 		print("Map viewport render CPU %.3f ms / GPU %.3f ms (median)" % [cpu[24], gpu[24]])
+		print("Map visible draws ", RenderingServer.viewport_get_render_info(viewport,
+			RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
 		if Save.encode(host.state) != state:
 			push_error("Idle rendering changed authoritative state")
 			failed = true

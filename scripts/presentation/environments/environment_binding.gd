@@ -48,6 +48,7 @@ func apply(next: Profile, compact: bool) -> void:
 		var mount := _root.get_node_or_null(profile.scenery_mount) as Node3D
 		if mount == _root or (mount != null and _root.is_ancestor_of(mount)):
 			_scenery = profile.scenery.instantiate() as Node3D
+			if _scenery.has_method("set_world_quality"): _scenery.set_world_quality(compact)
 			mount.add_child(_scenery)
 
 
