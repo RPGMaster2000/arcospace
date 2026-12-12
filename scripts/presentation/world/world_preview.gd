@@ -97,10 +97,8 @@ func show_case(view: int, options: Dictionary) -> void:
 
 func _show_hangar(revised: bool) -> void:
 	var menu := Menu.instantiate()
+	menu.prepare_hangar_preview()
 	content.add_child(menu)
-	menu._stop_tween()
-	menu.get_node("Title").hide()
-	menu.phase = menu.Phase.SHIP_SELECTION
 	menu.hangar.revised = revised
 	menu.hangar.compact = compact
 	menu.populate([ship_profile])

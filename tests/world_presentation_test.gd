@@ -26,6 +26,23 @@ func check(ok: bool, message: String) -> void:
 
 
 func run() -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(320, 180)
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	await check_stations(view)
+	await check_environment(view)
+	await check_preview(view)
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	view.queue_free()
+	# Let rendered frames retire the viewport and its images before engine exit.
+	for frame in range(3): await settle_frame()
+	print("World presentation: %d checks, %d failures" % [checks, failures])
+	call_deferred("quit", int(failures > 0))
+
+
+func check_stations(view: SubViewport) -> void:
 	for kind in ["research_station", "mining_operation", "distress_signal", "trading_outpost"]:
 		var legacy_rng := RandomNumberGenerator.new()
 		var revised_rng := RandomNumberGenerator.new()
@@ -35,7 +52,7 @@ func run() -> void:
 		var original := Models.build(fixture, legacy_rng, null, false)
 		var updated := Models.build(fixture, revised_rng)
 		var compact := Models.build(fixture, RandomNumberGenerator.new(), null, true, true)
-		for specimen in [original, updated, compact]: root.add_child(specimen)
+		for specimen in [original, updated, compact]: view.add_child(specimen)
 		var decor := updated.get_node("StationPresentation")
 		check(original.get_node_or_null("StationPresentation") == null and original.transform == updated.transform,
 			"Comparison keeps the original map anchor " + kind)
@@ -60,10 +77,10 @@ func run() -> void:
 				"Viktor's authored trade outpost remains the base mesh")
 		for specimen in [original, updated, compact]: specimen.queue_free()
 		await process_frame
+
+
+func check_environment(view: SubViewport) -> void:
 	var field := Field.instantiate() as Node3D
-	var view := SubViewport.new()
-	view.own_world_3d = true
-	root.add_child(view)
 	view.add_child(field)
 	var sky := field.get_node("MeshInstance3D") as MeshInstance3D
 	var environment := Binding.new(field, Backdrop.new(sky))
@@ -73,32 +90,46 @@ func run() -> void:
 	var orbital := field.get_node("BackgroundObjects/AurelineOrbitalStation") as Station
 	check(orbital != null and orbital.compact and not orbital.has_node("ServiceFittings"),
 		"Environment profile applies the renderer quality tier to its orbital landmark")
+	await settle_frame()
 	environment.apply(null, false)
 	check(not field.has_node("BackgroundObjects/AurelineOrbitalStation") and planet.transform == original_pose,
 		"Clearing the environment restores its authored scenery")
-	view.queue_free()
-	await process_frame
+	await settle_frame()
+	field.queue_free()
+	await settle_frame()
+
+
+func check_preview(view: SubViewport) -> void:
 	var preview := Preview.new()
 	preview.ship_profile = preload("res://ships/player/endeavour.tres")
-	root.add_child(preview)
+	view.add_child(preview)
 	preview.show_case(0, {"compact": true, "motion": false})
 	check(preview.hangar.compact and not preview.hangar.get_node("ServiceKey").shadow_enabled,
 		"Compact hangar retains the warm key without an active shadow map")
 	check(preview.hangar.has_node("Bay01/ServiceGantry") and preview.hangar.carriages.size() == 1,
 		"Lab builds the production hangar and retains its carriage")
+	check(not preview.hangar.get_parent().has_node("OrbitalStage"),
+		"Hangar auditions skip the unused orbital title scene")
 	preview.play_travel(false)
 	check(preview._playback == null, "Reduced-motion audition remains stationary")
+	await settle_frame()
 	preview.show_case(2, {"motion": true})
 	preview.play_travel(false)
 	check(preview.station != null and preview.craft != null and preview._playback.is_valid(),
 		"Scoped docking preview uses the existing ship and station anchors")
+	preview._playback.pause()
+	await settle_frame()
 	preview.show_case(3, {"motion": false})
-	await process_frame
+	await settle_frame()
 	check(preview.craft == null and preview.get_child_count() == 1, "Rebuilding retires the previous effect and camera")
 	preview.queue_free()
+	await settle_frame()
+
+
+func settle_frame() -> void:
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
 	await process_frame
-	print("World presentation: %d checks, %d failures" % [checks, failures])
-	quit(int(failures > 0))
 
 
 func settings_isolated(model: Node3D, profile: Station.Profile) -> bool:
