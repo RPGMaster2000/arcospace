@@ -76,7 +76,7 @@ func benchmark() -> void:
 	seed_field.text = str(BENCHMARK_SEED)
 
 
-func start_scenario(spec: Dictionary, turn: Dictionary = {}) -> bool:
+func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: PackedScene = ClearField) -> bool:
 	if not Build.developer_tools() or not is_instance_valid(viewport): return false
 	var seed := int(spec.get("seed", BENCHMARK_SEED))
 	if seed < 0: return false
@@ -92,7 +92,7 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}) -> bool:
 	board = BoardScene.instantiate()
 	board.setup_settings = {"player_ship": configuration.player, "enemy_ship": configuration.enemy,
 		"modifier": configuration.modifier}
-	board.normal_battlefield = ClearField # Fix the base arena's cosmetic choice too.
+	board.normal_battlefield = normal_scene # Fix the base arena's cosmetic choice too.
 	board.next_modifier = configuration.modifier
 	board.battle_setup = Setup.new()
 	board.battle_setup.battle_seed = seed

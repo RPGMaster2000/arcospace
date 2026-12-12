@@ -1,0 +1,11 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/environments/environment_profile.gd" id="Profile"]
+[ext_resource type="Resource" path="res://resources/presentation/backdrops/tarantula_playable.tres" id="Backdrop"]
+[ext_resource type="Resource" path="res://resources/presentation/lighting/stellar_foundry.tres" id="Lighting"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Tarantula Reach"
+backdrop = ExtResource("Backdrop")
+lighting = ExtResource("Lighting")

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/lighting/light_profile.gd" id="Profile"]
+[ext_resource type="Texture2D" path="res://third_party/poly_haven/lighting/studio_small_04_256.exr" id="Reflection"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Umber Reflected Light"
+key_rotation = Vector3(-41, -31, 0)
+key_color = Color(1, 0.83, 0.66, 1)
+key_energy = 2.26
+fill_color = Color(0.59, 0.70, 1, 1)
+fill_energy = 0.68
+local_fill_energy = 0.76
+ambient_energy = 0.36
+panorama = ExtResource("Reflection")
+reflection_energy = 0.43

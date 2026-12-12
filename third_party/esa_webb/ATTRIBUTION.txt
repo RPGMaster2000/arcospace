@@ -15,3 +15,22 @@ SHA-256: b22cfa21de6fb27e52b503429f344e8f3c18995c4d5b7d571d06702faf376a57
 
 Runtime composite tarantula_4096.webp SHA-256:
 eeaa9745bbc1b4af6aa625d357ed970832d80ddc350b75ff251e396ba994714f
+
+Stage 04
+
+NIRCam Image of the “Cosmic Cliffs” in Carina, weic2205a
+Credit: NASA, ESA, CSA, and STScI
+Source: https://esawebb.org/images/weic2205a/
+Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
+Usage terms: https://esawebb.org/copyright/
+
+Official 4000 × 2317 publication JPEG:
+https://cdn.esawebb.org/archives/images/publicationjpg/weic2205a.jpg
+SHA-256: 0c36eb0d1d7ccb097652895e9597cc0678a35148ab494697a387f1a55889230f
+
+ARCOspace made the Iris Veil panorama from the Cosmic Cliffs image and adapted
+its existing Tarantula Reach composite for separate cloud and star intensity.
+Both use offline star reduction, backdrop compositing, colour grading, angular
+packing, and a separate authored star mask stored in the panorama's alpha.
+They ship at 4096 × 2048 and 2048 × 1024. The Willosuna license above applies
+to the original starfield component of the Tarantula composite.

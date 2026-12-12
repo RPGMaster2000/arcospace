@@ -64,6 +64,36 @@ static func rock() -> SphereMesh:
 	return mesh
 
 
+static func faceted_rock() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in 6:
+		for column in 10:
+			var a := _rock_point(row, column)
+			var b := _rock_point(row + 1, column)
+			var c := _rock_point(row, column + 1)
+			var d := _rock_point(row + 1, column + 1)
+			if row > 0:
+				for point in [a, b, c]:
+					surface.set_smooth_group(-1)
+					surface.add_vertex(point)
+			if row < 5:
+				for point in [c, b, d]:
+					surface.set_smooth_group(-1)
+					surface.add_vertex(point)
+	surface.generate_normals()
+	return surface.commit()
+
+
+static func _rock_point(row: int, column: int) -> Vector3:
+	var latitude := float(row) * PI / 6.0
+	var longitude := float(column % 10) * TAU / 10.0
+	var point := Vector3(sin(latitude) * cos(longitude), cos(latitude), sin(latitude) * sin(longitude))
+	var contour := 0.82 + sin(point.dot(Vector3(2.4, 4.7, -4.1))) * 0.16
+	contour += cos(point.dot(Vector3(6.7, 3.2, 5.3))) * 0.12
+	return point * contour
+
+
 static func tube(points: PackedVector3Array, radius: float, sides: int = 6) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
