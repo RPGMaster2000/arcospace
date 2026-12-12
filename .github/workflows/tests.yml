@@ -96,6 +96,8 @@ jobs:
           timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --display-driver x11 --rendering-method "$RENDERER" --audio-driver Dummy --main-pack "$RUNNER_TEMP/lens.pck" --script res://tests/star_system_lens_effects_test.gd -- "$RENDERER" > test-results/lens-packed.log 2>&1 || status=$?
           cat test-results/lens-packed.log
           if [ "$status" -ne 0 ] || grep -Eq 'SCRIPT ERROR|ERROR:|[1-9][0-9]* failures' test-results/lens-export.log test-results/lens-packed.log; then exit 1; fi
+      - name: Record successful rendered shard
+        run: touch test-results/rendered-shard-passed
       - name: Publish shard timings
         if: always()
         run: |
@@ -141,10 +143,18 @@ jobs:
           pattern: rendered-${{ matrix.renderer }}-shard-*
           path: shard-results
       - name: Validate complete rendered coverage
+        env:
+          RENDERER: ${{ matrix.renderer }}
         run: |
-          python3 tools/check_regression_matrix.py --suite ${{ matrix.renderer }} --results shard-results > timing.md
+          python3 tools/check_regression_matrix.py --suite "$RENDERER" --results shard-results > timing.md
           cat timing.md >> "$GITHUB_STEP_SUMMARY"
-          test '${{ needs.rendered-shard.result }}' = success
+          for shard in 1 2; do
+            artifact="shard-results/rendered-$RENDERER-shard-$shard"
+            if [ -z "$(find "$artifact" -type f -name rendered-shard-passed -print -quit)" ]; then
+              echo "::error::Rendered $RENDERER shard $shard did not pass all required steps"
+              exit 1
+            fi
+          done
 
   exported-startup:
     runs-on: ubuntu-24.04
