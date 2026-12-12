@@ -114,5 +114,5 @@ func cancel() -> void:
 			shield.material_override.set_shader_parameter(key, 0.0)
 		shield.material_override.set_shader_parameter("tint", original_tint)
 		shield.material_override.set_shader_parameter("ripple_strength", original_ripple)
-		shield.visible = get_parent().shield_strength > 0
+		get_parent().refresh_shield_visibility()
 	queue_free()

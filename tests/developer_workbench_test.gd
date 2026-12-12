@@ -197,7 +197,13 @@ func run() -> void:
 		and combat == Checkpoint.capture(console.board), "A/B lighting leaves the production camera and combat snapshot unchanged")
 
 	check(root.get_visible_rect().encloses(console.inspector.get_global_rect()), "Inspector fits compact landscape")
+	var retired_board: Control = console.board
+	var retired_viewport: SubViewport = retired_board.get_node("BattleView/Viewport")
 	console.benchmark()
+	check(retired_board.is_queued_for_deletion() and not retired_board.visible and not retired_board.can_process()
+		and retired_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"Replay disables the old board and viewport before deferred deletion")
+	await process_frame
 	check(await settle(console.board), "Reset settles")
 	check(board.get_ref() == null and initial == Checkpoint.capture(console.board),
 		"Reset recreates a deterministic hand, stats and RNG snapshot")
@@ -217,8 +223,11 @@ func run() -> void:
 	var saved: Dictionary = console.checkpoint.snapshot
 	console._restart()
 	check(await settle(console.board) and console.board.player_energy != 89, "Restart discards edited stats")
+	var pre_restore: WeakRef = weakref(console.board)
 	check(console.restore_checkpoint() and saved == Checkpoint.capture(console.board)
 		and console.board.hand.cards[0] == SlotCard, "Checkpoint restores injected hand and exact combat state")
+	await process_frame
+	check(pre_restore.get_ref() == null, "Checkpoint restore releases the retired board at frame cleanup")
 	console.board.battle_effects.enabled = false
 	check(console.force_result("enemy") and console.board.result_recorded, "Defeat runs normal result resolution")
 	console.benchmark()

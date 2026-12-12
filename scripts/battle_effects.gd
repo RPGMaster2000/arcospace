@@ -14,6 +14,7 @@ var cosmetic_cues: Array[Node3D] = []
 var feedback_speed := 1.0
 var preview_vfx := false
 var weapon_generation := 0
+var _shield_contacts := {}
 var reduced_override := -1
 signal feedback_started(kind: StringName, side: String, magnitude: int)
 var imported_nodes: Array[Node] = []
@@ -181,6 +182,7 @@ func _sync_overdrive_ring() -> void:
 
 func cancel_preview() -> void:
 	weapon_generation += 1
+	_clear_ships_shields()
 	# These timelines belong to the standalone stage; production never calls this.
 	for tween in tweens: tween.kill()
 	tweens.clear()
@@ -192,6 +194,13 @@ func cancel_preview() -> void:
 		_remove(active_beam)
 	var audio := get_node_or_null("/root/Sfx")
 	if audio != null: audio.stop_scope(get_instance_id())
+
+
+func _clear_ships_shields() -> void:
+	_shield_contacts.clear()
+	for path in [player_ship_path, enemy_ship_path]:
+		var ship := get_parent().get_node_or_null(path)
+		if is_instance_valid(ship) and ship.has_method("clear_shield_effects"): ship.clear_shield_effects()
 
 
 func _show_feedback() -> bool:
@@ -207,7 +216,8 @@ func clear_cosmetic_cues() -> void:
 
 
 ## Common entry point for resolved combat feedback and the developer lab.
-func present_feedback(kind: StringName, side: String, magnitude := 1, audible := true, span := 0.0) -> void:
+func present_feedback(kind: StringName, side: String, magnitude := 1, audible := true, span := 0.0,
+		projectile_intercept := false, physical_shield := false) -> void:
 	if not enabled or cancelling or not FeedbackProfile.CUES.has(kind): return
 	var preset: Array = FeedbackProfile.CUES[kind]
 	feedback_started.emit(kind, side, magnitude)
@@ -216,6 +226,7 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
 	var other := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
 	if ship == null or other == null or not ship.is_inside_tree() or not other.is_inside_tree(): return
+	if physical_shield and ship.has_method("flash_shield"): return
 	for index in range(cosmetic_cues.size() - 1, -1, -1):
 		if not is_instance_valid(cosmetic_cues[index]): cosmetic_cues.remove_at(index)
 	if cosmetic_cues.size() >= feedback_profile.maximum_cues:
@@ -240,16 +251,21 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	cue.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, normal)), point)
 	cosmetic_cues.append(cue)
 	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
-	var flight := forward * point.distance_to(ImportedVFX.beam_origin(other)) if kind == &"plasma" else Vector3.ZERO
+	var flight := Vector3.ZERO
+	if kind == &"plasma":
+		var endpoint := ImportedVFX.weapon_endpoint(point, other, projectile_intercept)
+		flight = endpoint - point
+		if projectile_intercept:
+			_record_shield_contact("enemy" if side == "player" else "player", other, endpoint, flight)
 	if kind == &"transfer" and not reduced: flight = forward * 0.48
 	var length: float = feedback_profile.durations.get(kind, preset[1])
 	cue.animate(kind, feedback_profile.colors.get(kind, preset[0]), feedback_profile.envelope(kind, magnitude, reduced),
 		(span if span > 0 else maxf(0.04, length)) / maxf(feedback_speed, 0.1), reduced, flight, feedback_profile.artwork.get(kind))
 
 
-func play_direct_damage(side: String, plasma := false) -> void:
-	if _defer_presentation(_play_direct_damage.bind(side, BEAM_SECONDS, plasma)): return
-	_play_direct_damage(side, BEAM_SECONDS, plasma)
+func play_direct_damage(side: String, plasma := false, shield_override := -1) -> void:
+	if _defer_presentation(_play_direct_damage.bind(side, BEAM_SECONDS, plasma, true, shield_override)): return
+	_play_direct_damage(side, BEAM_SECONDS, plasma, true, shield_override)
 
 func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := false) -> void:
 	# Await the single weapon cue; the caller commits combat state at contact.
@@ -264,11 +280,16 @@ func preview_weapon(side: String, duration: float, plasma: bool, audible: bool) 
 	if timeline != null: timeline.set_speed_scale(feedback_speed)
 
 
-func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma := false, audio := true) -> Tween:
+func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma := false, audio := true,
+		shield_override := -1) -> Tween:
 	if not enabled or cancelling: return null
 	var actor = get_parent().get_node(player_ship_path if side == "player" else enemy_ship_path)
 	var target = get_parent().get_node(enemy_ship_path if side == "player" else player_ship_path)
 	if not actor is Node3D or not target is Node3D: return null
+	var defending := "enemy" if side == "player" else "player"
+	_shield_contacts.erase(defending)
+	var intercept: bool = target.has_method("shield_contact_from") and (
+		shield_override == 1 if shield_override >= 0 else not plasma and target.shield_strength > 0)
 	# Same timeline with VFX on/off; normally shorter than existing hit feedback.
 	var timeline := _job()
 	if not _show_feedback():
@@ -285,10 +306,10 @@ func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma :=
 	if plasma:
 		timeline.tween_callback(func():
 			if generation == weapon_generation and _show_feedback():
-				present_feedback(&"plasma", side, 5, audio, duration - anticipation))
+				present_feedback(&"plasma", side, 5, audio, duration - anticipation, intercept))
 		timeline.tween_interval(duration - anticipation)
 	else:
-		var beam: Node3D = ImportedVFX.beam(actor, target)
+		var beam: Node3D = ImportedVFX.beam(actor, target, int(intercept))
 		beam.hide()
 		active_beam = beam
 		temporary_nodes.append(beam)
@@ -301,13 +322,24 @@ func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma :=
 			present_feedback(&"discharge", side, 1, audio))
 		timeline.tween_method(func(progress: float):
 			var current = reference.get_ref()
-			if current != null and not current.is_queued_for_deletion():
-				ImportedVFX.update_beam(current, actor, target, progress), 0.0, 1.0, duration - anticipation)
+			if generation != weapon_generation or current == null or current.is_queued_for_deletion(): return
+			var endpoint := ImportedVFX.update_beam(current, actor, target, progress, int(intercept))
+			if intercept:
+				_record_shield_contact(defending, target, endpoint, endpoint - current.global_position),
+			0.0, 1.0, duration - anticipation)
 		timeline.tween_callback(func():
 			var current = reference.get_ref()
 			if current != null and not current.is_queued_for_deletion(): _remove(current))
 	weapon_presented.emit(side, "beam")
 	return timeline
+
+
+func _record_shield_contact(side: String, ship: Node3D, point: Vector3, incoming: Vector3) -> void:
+	var surface: MeshInstance3D = ship.shield
+	_shield_contacts[side] = {
+		"point": surface.to_local(point),
+		"direction": surface.global_basis.inverse() * incoming,
+	}
 
 
 #region Delta dispatch
@@ -341,17 +373,22 @@ func play_changes(
 	impact: bool = false,
 	external_timeline: bool = false
 ) -> void:
-	# Capture committed snapshots now, never read a later state when the card leaves.
-	if _defer_presentation(_play_changes.bind(before.duplicate(true), after.duplicate(true), paid_side, paid_family, paid_cost, impact, false)):
+	# Capture committed snapshots and contact coordinates before the card leaves.
+	var contacts := {}
+	for side in before:
+		if after[side].shields < before[side].shields and _shield_contacts.has(side):
+			if impact: contacts[side] = _shield_contacts[side]
+			_shield_contacts.erase(side)
+	if _defer_presentation(_play_changes.bind(before.duplicate(true), after.duplicate(true), paid_side, paid_family, paid_cost, impact, false, contacts)):
 		# The existing damage timeline continues committing overflow on its original cue.
 		# Buffered shatter visuals use their own existing BattleEffects tween afterwards.
 		shatter_updates = []
 		return
-	_play_changes(before, after, paid_side, paid_family, paid_cost, impact, external_timeline)
+	_play_changes(before, after, paid_side, paid_family, paid_cost, impact, external_timeline, contacts)
 
 func _play_changes(
 	before: Dictionary, after: Dictionary, paid_side: String, paid_family: String,
-	paid_cost: int, impact: bool, external_timeline: bool
+	paid_cost: int, impact: bool, external_timeline: bool, contacts: Dictionary
 ) -> void:
 	shatter_updates = []
 	if not enabled:
@@ -376,7 +413,9 @@ func _play_changes(
 			present_feedback(&"repair", side, hull_delta, false)
 			Sound.play(&"hull_repair", self)
 		if shield_delta < 0:
-			if impact: present_feedback(&"shield_break" if current.shields == 0 else &"shield_hit", side, -shield_delta, false)
+			if impact:
+				present_feedback(&"shield_break" if current.shields == 0 else &"shield_hit", side,
+					-shield_delta, false, 0.0, false, true)
 			Sound.play(&"shield_break" if old.shields > 0 and current.shields == 0 else &"shield_hit", self)
 		if (
 			hull_delta < 0
@@ -390,6 +429,9 @@ func _play_changes(
 			and visual_settings.shield_shatter.shatter_enabled
 			and not get_parent().modifier.shields_disabled()
 		)
+		var localized: bool = shield_delta < 0 and ship.has_method("flash_shield") and not get_parent().modifier.shields_disabled()
+		if localized:
+			_localized_shield_hit(ship, side, -shield_delta, contacts.get(side, {}))
 		if collapse:
 			if ship.has_method("begin_shield_shatter"):
 				shatter_updates.append(ship.begin_shield_shatter(visual_settings.shield_shatter))
@@ -402,15 +444,13 @@ func _play_changes(
 			if hull_delta < 0:
 				_hit(ship, true, false, side)
 		elif hull_delta < 0 or (shield_delta < 0 and impact):
-			_hit(ship, hull_delta < 0, shield_delta < 0, side)
-		elif shield_delta < 0:
+			_hit(ship, hull_delta < 0, shield_delta < 0, side, localized)
+		elif shield_delta < 0 and not localized:
 			_pulse_shield(ship, false)
 		if hull_delta > 0:
 			_repair(ship)
 		if shield_delta > 0:
-			present_feedback(&"shield_restore", side, shield_delta)
-			if ship.has_method("animate_shield"):
-				ship.shield_was_offline = old.shields <= 0
+			present_feedback(&"shield_restore", side, shield_delta, true, 0.0, false, true)
 			_pulse_shield(ship, true)
 		for index in range(3):
 			var key: String = RESOURCES[index]
@@ -586,7 +626,17 @@ func _pulse_icon(icon: Control, tint: Color, increase: bool) -> void:
 #region Ship feedback
 
 
-func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String) -> void:
+func _localized_shield_hit(ship: Node3D, side: String, magnitude: int, contact: Dictionary) -> void:
+	var other := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
+	var surface: MeshInstance3D = ship.shield
+	var source := ImportedVFX.beam_origin(other) if other != null else surface.to_global(Vector3.RIGHT * 4.0)
+	var point: Vector3 = ship.shield_contact_from(source, ImportedVFX.beam_origin(ship)) if contact.is_empty() else surface.to_global(contact.point)
+	var direction: Vector3 = point - source if contact.is_empty() else surface.global_basis * contact.direction
+	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
+	ship.flash_shield(_job(), point, direction, magnitude, minf(shield_seconds, visual_settings.shield_flash_duration), Color.TRANSPARENT, 1.0, reduced)
+
+
+func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized := false) -> void:
 	if shield_hit and Preferences.ui_motion() > 0:
 		var feedback = get_parent().get_node_or_null("ModifierDisplay")
 		if feedback != null:
@@ -604,7 +654,7 @@ func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String) -> void:
 				var current = reference.get_ref()
 				if current != null: _remove(current))
 		ship.animate_hit(_job(), hull_hit, hit_seconds)
-		if shield_hit:
+		if shield_hit and not localized:
 			_pulse_shield(ship, false)
 		return
 	var origin: Vector2 = ship.position
@@ -771,6 +821,7 @@ func _remove(node: Node) -> void:
 
 func _exit_tree() -> void:
 	cancelling = true
+	_clear_ships_shields()
 	clear_cosmetic_cues()
 	end_card_presentation()
 	for tween in tweens:

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=79 format=3]
+[gd_resource type="Resource" load_steps=80 format=3]
 
 [ext_resource type="Script" path="res://scripts/audio/sound_catalog.gd" id="catalog"]
 [ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="event"]
@@ -34,6 +34,7 @@
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/emp_ready_01.wav" id="emp_ready_1"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/emp_fire_01.wav" id="emp_fire_1"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/ship_departure_01.wav" id="ship_departure_1"]
+[ext_resource type="AudioStream" path="res://assets/sound/sfx/engine_loop.wav" id="engine_loop"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/ui_select_01.wav" id="ui_select_1"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/ui_select_02.wav" id="ui_select_2"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/ui_select_03.wav" id="ui_select_3"]
@@ -340,9 +341,9 @@ priority = 1
 [sub_resource type="Resource" id="map_engine"]
 script = ExtResource("event")
 event_id = &"map_engine"
-streams = Array[AudioStream]([ExtResource("ship_departure_1")])
+streams = Array[AudioStream]([ExtResource("engine_loop")])
 volume_db = -30.0
-pitch_scale = 0.65
+pitch_scale = 0.86
 
 [sub_resource type="Resource" id="map_arrival"]
 script = ExtResource("event")

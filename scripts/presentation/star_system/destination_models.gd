@@ -1,5 +1,6 @@
 extends RefCounted
 # Replace these primitive assemblies later without changing navigation or encounter data.
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const TRADING_OUTPOST_PILOT := "res://third_party/viktor_stations/trading_outpost.tscn"
 static func part(parent: Node3D, mesh: Mesh, color: Color, at := Vector3.ZERO) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -46,6 +47,8 @@ static func ship(profile: Resource, fleet: bool = false) -> Node3D:
 			var shield := model.get_node_or_null("Shield")
 			if shield != null:
 				shield.hide()
+			if model.has_method("set_propulsion"):
+				model.set_propulsion(Propulsion.Mode.STANDBY, 0.045, 0.0, true)
 			if fleet:
 				var stripped := {}
 				for part in model.find_children("*", "MeshInstance3D", true, false):

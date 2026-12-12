@@ -125,6 +125,8 @@ func _ready() -> void:
 	_build_environment_controls()
 	_build_camera_controls()
 	_build_audio_controls()
+	_build_propulsion_controls()
+	_build_shield_controls()
 	_settings.hide()
 
 	var controls := HFlowContainer.new()
@@ -334,6 +336,103 @@ func _build_stage_controls() -> void:
 		_refresh_ship_controls.call()
 		_refresh_surface_controls.call())
 	_setup_control(list, reset, reset.text)
+
+
+func _build_propulsion_controls() -> void:
+	var list := _tab("Engines")
+	var modes := ["Offline", "Standby", "Idle", "Maneuvering", "Sustained thrust", "Acceleration",
+		"Deceleration", "FTL charge", "FTL departure", "Disrupted"]
+	var state := _choice(list, "Operating state", modes)
+	state.select(Stage.Propulsion.Mode.IDLE)
+	var thrust := _number(list, "Thrust", 0.14, 1, 0.01)
+	var engine := func(): return stage.ship_for(_selected_side()).propulsion
+	var command := func():
+		stage.audition_propulsion(_selected_side(), state.selected, thrust.value,
+			audio.button_pressed, reduced.button_pressed)
+	state.item_selected.connect(func(index):
+		thrust.set_value_no_signal(Stage.Propulsion.REPRESENTATIVE_THRUST[index])
+		command.call())
+	thrust.value_changed.connect(func(_value): command.call())
+	audio.toggled.connect(func(audible):
+		var ship := stage.ship_for(_selected_side())
+		if stage._boosted_ship == ship: ship.propulsion.audio_level = float(audible))
+	reduced.toggled.connect(func(value): engine.call().reduced_override = int(value))
+	var tint := ColorPickerButton.new()
+	tint.color = Color.TRANSPARENT
+	_setup_control(list, tint, "Exhaust color · zero alpha uses nozzle color")
+	tint.color_changed.connect(func(color): engine.call().color_override = color)
+	for spec in [["Length", "length_scale", 1.0, 3.0], ["Width", "width_scale", 1.0, 3.0],
+			["Aperture brightness", "aperture_gain", 1.0, 4.0], ["Glow", "glow", 1.0, 3.0],
+			["Pulse", "pulse_scale", 1.0, 3.0], ["Audio pitch", "audio_pitch", 1.0, 2.0],
+			["Audio gain (dB)", "audio_gain_db", 0.0, 15.0]]:
+		var control := _number(list, spec[0], spec[2], spec[3], 0.05)
+		if spec[1] == "audio_gain_db": control.min_value = -45.0
+		var property: String = spec[1]
+		control.value_changed.connect(func(value): engine.call().set(property, value))
+	var nozzle := _number(list, "Nozzle index (starting at 1)", 1, 20, 1)
+	nozzle.min_value = 1
+	var enabled := CheckButton.new()
+	enabled.text = "Nozzle enabled"
+	enabled.button_pressed = true
+	_setup_control(list, enabled, enabled.text)
+	var entry_for := func():
+		var nozzles: Array = engine.call().nozzles
+		var index := int(nozzle.value) - 1
+		return nozzles[index] if index < nozzles.size() else null
+	enabled.toggled.connect(func(value):
+		var entry = entry_for.call()
+		if entry != null: entry.preview_active = value)
+	var axes: Array[SpinBox] = []
+	for axis in 3:
+		var offset := _number(list, "Nozzle offset " + "XYZ"[axis], 0.0, 1.0, 0.01)
+		offset.min_value = -1.0
+		axes.append(offset)
+		offset.value_changed.connect(func(value):
+			var entry = entry_for.call()
+			if entry != null: entry.preview_offset[axis] = value)
+	var refresh := func():
+		var entry = entry_for.call()
+		enabled.set_pressed_no_signal(entry != null and entry.preview_active)
+		for axis in 3:
+			axes[axis].set_value_no_signal(entry.preview_offset[axis] if entry != null else 0.0)
+	nozzle.value_changed.connect(func(_value): refresh.call())
+	side_picker.item_selected.connect(func(_index): refresh.call())
+
+
+func _build_shield_controls() -> void:
+	var list := _tab("Shields")
+	var shell := CheckButton.new()
+	shell.text = "Persistent shield comparison"
+	_setup_control(list, shell, shell.text)
+	shell.toggled.connect(func(checked): stage.ship_for(_selected_side()).persistent_shield_preview = checked)
+	side_picker.item_selected.connect(func(_index):
+		shell.set_pressed_no_signal(stage.ship_for(_selected_side()).persistent_shield_preview))
+	var azimuth := _number(list, "Impact azimuth", 0, 180, 1)
+	azimuth.min_value = -180
+	azimuth.set_value_no_signal(stage.shield_azimuth)
+	azimuth.value_changed.connect(func(value): stage.shield_azimuth = value)
+	var elevation := _number(list, "Impact elevation", stage.shield_elevation, 89, 1)
+	elevation.min_value = -89
+	elevation.value_changed.connect(func(value): stage.shield_elevation = value)
+	var tint := ColorPickerButton.new()
+	tint.color = Color.TRANSPARENT
+	_setup_control(list, tint, "Impact color · zero alpha uses shield tint")
+	tint.color_changed.connect(func(color): stage.shield_impact_tint = color)
+	_number(list, "Burst intensity", 1, 2, 0.05).value_changed.connect(
+		func(value): stage.shield_burst_gain = value)
+	var length := _number(list, "Effect seconds (0 = authored)", 0, 5, 0.05)
+	for fixture in [["Normal impact", &"shield_hit"], ["Heavy impact", &"shield_heavy_impact"],
+			["Consecutive impacts", &"shield_repeated_impacts"], ["Collapse", &"shield_collapse"],
+			["Restoration", &"shield_restore"]]:
+		var button := Button.new()
+		button.text = fixture[0]
+		var cue: StringName = fixture[1]
+		button.pressed.connect(func():
+			var side := _start()
+			var options := _options(side)
+			options.seconds = length.value
+			stage.play(cue, options))
+		_setup_control(list, button, button.text)
 
 
 func _build_lighting_controls() -> void:

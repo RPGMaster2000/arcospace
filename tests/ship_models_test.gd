@@ -122,7 +122,7 @@ func run() -> void:
 			if player_name != "Endeavour":
 				# Every actual hull vertex must fit within the authored shield ellipsoid.
 				var max_radius := 0.0
-				for part in first.get_node("Body").find_children("*", "MeshInstance3D", true, false):
+				for part in first.hull_meshes():
 					for vertex in part.mesh.get_faces():
 						var local_point: Vector3 = first.shield.to_local(part.to_global(vertex))
 						max_radius = maxf(max_radius, local_point.length())
@@ -139,7 +139,10 @@ func run() -> void:
 		first.set_hull_strength(3)
 		check(second.damage_material.get_shader_parameter("damage") == 0.0, "Damage stays local")
 		first.set_shield_strength(0)
-		check(not first.shield.visible and second.shield.visible, "Shield stays local")
+		check(not first.shield.visible and not second.shield.visible and second.shield_strength > 0,
+			"Idle shields stay hidden and shield strength stays local")
+		second.persistent_shield_preview = true
+		check(second.shield.visible and not first.shield.visible, "Persistent comparison is instance-local")
 		var detail_a: MeshInstance3D = first.get_node("Body/Details").get_child(0)
 		var detail_b: MeshInstance3D = second.get_node("Body/Details").get_child(0)
 		check(detail_a.material_override != detail_b.material_override, "Accent material stays local")

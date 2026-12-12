@@ -87,10 +87,12 @@ func run() -> void:
 		check(event.enabled and not event.streams.is_empty(), "Enabled catalog mapping: " + id)
 		for stream in event.streams:
 			check(stream is AudioStreamWAV and stream.get_length() > 0.0 and ResourceLoader.exists(stream.resource_path), "Imported WAV: " + id)
-			var asset_id: String = {"destruction_burst":"ship_destroyed","map_departure":"ship_departure","map_engine":"ship_departure","map_arrival":"ui_confirm"}.get(id,id)
-			check(stream.resource_path.get_file().begins_with(asset_id + "_"), "Correct authored mapping: " + id)
+			var asset_id: String = {"destruction_burst":"ship_destroyed","map_departure":"ship_departure","map_arrival":"ui_confirm"}.get(id,id)
+			var filename: String = stream.resource_path.get_file()
+			check(filename == "engine_loop.wav" if id == "map_engine" else filename.begins_with(asset_id + "_"),
+				"Correct authored mapping: " + id)
 			files[stream.resource_path] = true
-	check(files.size() == 44, "44 authored files including eight triplets")
+	check(files.size() == 45, "Original 44 files and a dedicated engine loop")
 	check(sfx.players.size() == 12, "Fixed twelve-player pool")
 	var burst_plays: int = 0
 	for i in range(9):

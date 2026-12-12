@@ -2,6 +2,8 @@ extends Node3D
 # Scene-local, reusable map feedback only; no navigation decisions or gameplay RNG.
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
+const EngineLoop = preload("res://scripts/audio/engine_loop.gd")
 const Sfx = preload("res://scripts/audio/sfx.gd")
 var camera: Camera3D
 var canvas: Control
@@ -10,8 +12,10 @@ var ship: Node3D
 var identification: MeshInstance3D
 var pulse: MeshInstance3D
 var pulse_motion: Tween
-var engine_audio: AudioStreamPlayer
-var engine_level := 0.0
+var engine_audio: EngineLoop
+var engine_level: float:
+ get: return engine_audio.level if is_instance_valid(engine_audio) else 0.0
+var _visual_thrust := 0.0
 var moving := false
 var tactical := false
 var suppressed := false
@@ -20,7 +24,6 @@ var offscreen := false
 @export var arrow_margin := Vector4(28, 90, 28, 180)
 var direction_arrow: Control
 var exclusion_regions: Callable
-var engine_volume := -32.0
 
 func _ready() -> void:
  player_marker = Control.new()
@@ -51,19 +54,13 @@ func _ready() -> void:
  pulse.material_override.no_depth_test = true
  pulse.material_override.render_priority = 12
  pulse.hide()
- engine_audio = AudioStreamPlayer.new()
- engine_audio.bus = &"SFX"
+ engine_audio = EngineLoop.new()
  add_child(engine_audio)
 
 func set_travel(active: bool, arrival: bool = false) -> void:
  moving = active
  if active:
   Sfx.play(&"map_departure",self)
-  var event := Sfx.loop_event(&"map_engine", self, engine_audio)
-  if event != null:
-   engine_volume = event.volume_db
-   engine_audio.volume_db = -60
-   engine_audio.play()
  elif arrival:
   Sfx.play(&"map_arrival",self)
 
@@ -93,10 +90,21 @@ func _process(delta: float) -> void:
  identification.scale = Vector3.ONE * maxf(1.0,pixel_radius/0.65) * (1.0+locator_phase*0.35)
  identification.material_override.albedo_color = Color(Holo.STRATEGIC.friendly,0.17+(1.0-locator_phase)*0.16)
  update_direction(camera.unproject_position(ship.global_position),camera.is_position_behind(ship.global_position))
- engine_level = move_toward(engine_level,(0.12 if tactical else 1.0) if moving else 0.0,delta*5.0)
- if engine_audio.playing:
-  engine_audio.volume_db = lerpf(-60,engine_volume,engine_level)
-  if not moving and engine_level <= 0.0: engine_audio.stop()
+ var audio_target := (0.12 if tactical else 1.0) if moving and not suppressed else 0.0
+ engine_audio.drive(audio_target)
+ var target := (0.26 if tactical else 0.58) if moving and not suppressed else 0.0
+ var previous := _visual_thrust
+ _visual_thrust = move_toward(_visual_thrust, target, delta * (1.7 if moving else 1.25))
+ if not is_equal_approx(previous, _visual_thrust):
+  var state := Propulsion.Mode.DECELERATE
+  if moving: state = Propulsion.Mode.ACCELERATE if _visual_thrust < target else Propulsion.Mode.SUSTAINED
+  _present_propulsion(state, _visual_thrust)
+
+func _present_propulsion(state: Propulsion.Mode, power: float) -> void:
+ if not is_instance_valid(ship) or ship.get_child_count() == 0: return
+ var model := ship.get_child(0)
+ if model.is_inside_tree() and model.has_method("set_propulsion"):
+  model.set_propulsion(state, maxf(0.045, power), 0.0, true)
 
 # Pure screen geometry with hysteresis. Large bottom/top insets protect the
 # existing action/status bars; the arrow never receives pointer events.
@@ -144,8 +152,9 @@ func cancel() -> void:
  var service = get_node_or_null("/root/Sfx") if is_inside_tree() else null
  if service != null: service.stop_scope(get_instance_id())
  moving = false
- engine_level = 0.0
- if is_instance_valid(engine_audio): engine_audio.stop()
+ _visual_thrust = 0.0
+ _present_propulsion(Propulsion.Mode.STANDBY, 0.045)
+ if is_instance_valid(engine_audio): engine_audio.reset()
  if pulse_motion and pulse_motion.is_valid(): pulse_motion.kill()
  if is_instance_valid(pulse): pulse.hide()
 

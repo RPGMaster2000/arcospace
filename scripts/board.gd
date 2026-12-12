@@ -1040,7 +1040,8 @@ func _commit_card_resolution(
 	)
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
-		battle_effects.play_direct_damage(side, float(card.effects.get("pierce", 0.0)) >= 1.0)
+		var plasma := float(card.effects.get("pierce", 0.0)) >= 1.0
+		battle_effects.play_direct_damage(side, plasma, int(not plasma and before[other].shields > 0))
 	if report.get("trap_damage", 0) > 0:
 		if battle_effects.Preferences.battle_vfx(): battle_effects.play_direct_damage(other)
 	if not pending.is_empty():

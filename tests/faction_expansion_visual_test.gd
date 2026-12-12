@@ -92,7 +92,7 @@ func run() -> void:
 			model.has_method("animate_hit") and model.has_method("set_shield_strength"),
 			"Existing animation interface intact"
 		)
-		var parts := model.get_node("Body").find_children("*", "MeshInstance3D", true, false)
+		var parts: Array[MeshInstance3D] = model.hull_meshes()
 		check(parts.size() <= 12, "Conservative primitive draw count")
 		for part in parts:
 			check(part.mesh is PrimitiveMesh, "Only native primitive meshes")

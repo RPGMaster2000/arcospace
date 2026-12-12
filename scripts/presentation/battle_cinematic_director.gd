@@ -48,7 +48,9 @@ var _body_rest := Vector3.ZERO
 var _boost_shield: Node3D
 var _warp_streak: MeshInstance3D
 var _shield_rest := Vector3.ZERO
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 var _engine_rest := false
+var _intro_propulsion := false
 var _focus_rest: WeakRef
 var _transition: CanvasLayer
 var _charge_glow: MeshInstance3D
@@ -257,6 +259,9 @@ func introduction(enemy_name: String = "", enemy_class: String = "") -> void:
 	if not allowed():
 		return
 	var token := _begin("introduction", true)
+	_intro_propulsion = true
+	player.set_propulsion(Propulsion.Mode.MANEUVER, 0.34)
+	enemy.set_propulsion(Propulsion.Mode.MANEUVER, 0.34)
 	_intro_name.text = enemy_name
 	_intro_class.text = enemy_class
 	_fit_intro_caption()
@@ -531,6 +536,7 @@ func departure(transition: CanvasLayer) -> bool:
 		return false
 	if allowed() and not skipped:
 		player.engine_boost = true
+		player.set_propulsion(Propulsion.Mode.FTL_CHARGE, -1.0, 0.75)
 		motion = create_tween()
 		motion.tween_interval(settings.post_victory_duration(settings.engine_charge_seconds))
 		motion.tween_callback(settled.emit)
@@ -542,6 +548,7 @@ func departure(transition: CanvasLayer) -> bool:
 	if token != revision or not active:
 		return false
 	if allowed() and not skipped:
+		player.set_propulsion(Propulsion.Mode.FTL_DEPART, 1.0, 1.0)
 		# An original emissive streak expands between the launch point and the
 		# departing hull. Charge first; then snap into warp in a few frames.
 		_warp_streak = MeshInstance3D.new()
@@ -558,7 +565,7 @@ func departure(transition: CanvasLayer) -> bool:
 		_warp_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		player.add_child(_warp_streak)
 		_warp_streak.scale.x = 0.001
-		Sound.play(&"ship_departure", board)
+		Sound.play(&"ship_departure", self)
 		motion = create_tween()
 		motion.tween_method(
 			func(progress: float):
@@ -651,6 +658,14 @@ func _finish() -> void:
 	if is_instance_valid(_boost_body):
 		_boost_body.position = _body_rest
 		player.engine_boost = _engine_rest
+		player.propulsion.stop_audio()
+		player.set_propulsion(Propulsion.Mode.IDLE, -1.0, 0.0, true)
+		var sfx := get_node_or_null("/root/Sfx")
+		if sfx != null: sfx.stop_scope(get_instance_id())
+	if _intro_propulsion:
+		_intro_propulsion = false
+		player.set_propulsion(Propulsion.Mode.IDLE)
+		enemy.set_propulsion(Propulsion.Mode.IDLE)
 	if is_instance_valid(_boost_shield):
 		_boost_shield.position = _shield_rest
 	_boost_shield = null

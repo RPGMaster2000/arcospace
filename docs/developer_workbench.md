@@ -130,3 +130,9 @@ GL and Vulkan. Compatibility and Mobile also ran the workbench regression at
 Frame times are a 24-frame Cloud software-rendering sample, including the
 viewport and UI. Both captures had the independent lab viewport disabled while
 the bench was active. Physical Android performance remains unmeasured.
+
+## Stage 06 propulsion and shields
+
+The **Engines** and **Shields** tabs share the production effects. The
+[Stage 06 guide](spacecraft_propulsion.md) covers nozzle mounts, effect lifecycle,
+workbench controls and the matched native comparisons.

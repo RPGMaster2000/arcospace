@@ -38,7 +38,7 @@ static func hull_hit(ship: Node3D, seconds: float) -> Node3D:
 
 const BEAM = preload("res://third_party/combat_vfx/binbun/BeamFX/effects/base/base_beam_vfx.tscn")
 
-static func beam(actor: Node3D, target: Node3D) -> Node3D:
+static func beam(actor: Node3D, target: Node3D, intercept := -1) -> Node3D:
 	var effect: Node3D = BEAM.instantiate()
 	effect.name = "ImportedBeam"
 	actor.get_parent().add_child(effect)
@@ -71,7 +71,7 @@ static func beam(actor: Node3D, target: Node3D) -> Node3D:
 	for path in ["BeamPivot/BeamFlare1", "BeamPivot/BeamFlare2", "BeamEndPivot"]:
 		effect.get_node(path).hide()
 	effect.get_node("BeamStart").scale = Vector3.ONE * 0.42
-	update_beam(effect, actor, target, 0.0)
+	update_beam(effect, actor, target, 0.0, intercept)
 	return effect
 
 
@@ -80,13 +80,24 @@ static func beam_origin(ship: Node3D) -> Vector3:
 	return hull.global_position if hull != null else ship.global_position
 
 
-static func update_beam(effect: Node3D, actor: Node3D, target: Node3D, progress: float) -> void:
-	if not is_instance_valid(actor) or not is_instance_valid(target): return
+static func weapon_endpoint(origin: Vector3, target: Node3D, intercept := true) -> Vector3:
+	var aim := beam_origin(target)
+	if intercept and target.has_method("shield_contact_from"):
+		return target.shield_contact_from(origin, aim)
+	return aim
+
+
+static func update_beam(effect: Node3D, actor: Node3D, target: Node3D, progress: float,
+		intercept := -1) -> Vector3:
+	if not is_instance_valid(actor) or not is_instance_valid(target): return Vector3.ZERO
 	effect.global_position = beam_origin(actor)
-	var endpoint := beam_origin(target)
+	var shield_active: bool = intercept == 1 if intercept >= 0 else (
+		target.has_method("shield_contact_from") and target.get("shield_strength") > 0)
+	var endpoint := weapon_endpoint(effect.global_position, target, shield_active)
 	if effect.global_position.distance_squared_to(endpoint) < 0.0001:
 		effect.hide()
-		return
+		return endpoint
 	effect.get_node("BeamPivot").look_at(endpoint)
 	effect.get_node("BeamPivot/BeamScalor").scale.z = effect.global_position.distance_to(endpoint)
 	effect.call("_set_shader_param", "combat_opacity", 1.0 - smoothstep(0.65, 1.0, progress))
+	return endpoint

@@ -80,7 +80,11 @@ func run() -> void:
 				check(beam.global_position.is_equal_approx(origin), "Beam starts on acting ship: " + side)
 				var pivot = beam.get_node("BeamPivot")
 				var length: float = beam.get_node("BeamPivot/BeamScalor").scale.z
-				check((beam.global_position - pivot.global_basis.z * length).distance_to(endpoint) < 0.001, "Beam ends on opposing ship: " + side)
+				var contact: Vector3 = beam.global_position - pivot.global_basis.z * length
+				var surface: MeshInstance3D = target_ship.get_node("Shield")
+				var normalized := (surface.to_local(contact) - surface.get_aabb().get_center()) / (surface.get_aabb().size * 0.5)
+				check(absf(normalized.length() - 1.0) < 0.001 and contact.distance_to(origin) < endpoint.distance_to(origin),
+					"Beam ends on the opposing shield surface before reaching the hull: " + side)
 				for particle in beam.find_children("*", "GPUParticles3D", true, false):
 					check(not particle.emitting and not particle.visible, "Beam particles disabled")
 				for sound in beam.find_children("*", "AudioStreamPlayer3D", true, false):

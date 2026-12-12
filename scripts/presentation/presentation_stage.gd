@@ -9,6 +9,7 @@ const CameraShots = preload("res://resources/presentation/cameras/spacecraft_sho
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const Rims = preload("res://scripts/presentation/permanent_rim.gd")
 
 @export var field_scene: PackedScene = Arena
@@ -44,17 +45,28 @@ var registry := {}
 var _motion: Tween
 var _restore_motion: Callable
 var _boosted_ship: Node3D
+var _shield_tweens: Array[Tween] = []
+var shield_azimuth := -25.0
+var shield_elevation := 15.0
+var shield_impact_tint := Color.TRANSPARENT
+var shield_burst_gain := 1.0
 var _changed_ship := false
 
 
 func _ready() -> void:
 	for kind: StringName in Effects.FeedbackProfile.CUES:
-		register(kind, _feedback.bind(kind))
+		if kind not in [&"shield_hit", &"shield_restore", &"shield_break"]:
+			register(kind, _feedback.bind(kind))
+	register(&"shield_hit", _shield_audition.bind(0))
+	register(&"shield_heavy_impact", _shield_audition.bind(1))
+	register(&"shield_repeated_impacts", _shield_audition.bind(2))
+	register(&"shield_restore", _shield_restore)
+	register(&"shield_break", _collapse)
 	register(&"beam", _weapon.bind(false))
 	register(&"projectile", _weapon.bind(true))
 	register(&"destruction", _destroy)
 	register(&"shield_collapse", _collapse)
-	register(&"ship_shield_impact", _physical.bind(&"shield_hit"))
+	register(&"ship_shield_impact", _shield_audition.bind(0))
 	register(&"ship_hull_impact", _physical.bind(&"hull_hit"))
 	register(&"ship_hull_repair", _physical.bind(&"repair"))
 	register(&"engine_burn", _engine)
@@ -329,8 +341,10 @@ func prepare_playback() -> void:
 
 
 func cancel() -> void:
-	if is_instance_valid(_boosted_ship): _boosted_ship.engine_boost = false
-	_boosted_ship = null
+	_stop_engine_preview()
+	for tween in _shield_tweens:
+		if tween.is_valid(): tween.kill()
+	_shield_tweens.clear()
 	if _motion != null and _motion.is_valid(): _motion.kill()
 	_motion = null
 	if _restore_motion.is_valid(): _restore_motion.call()
@@ -362,15 +376,32 @@ func _destroy(options: Dictionary) -> void:
 	ship_for(options.side).animate_destruction(_motion, options.audio)
 
 
-func _engine(options: Dictionary) -> void:
-	var ship := ship_for(options.side)
-	if _motion != null and _motion.is_valid(): _motion.kill()
-	if is_instance_valid(_boosted_ship): _boosted_ship.engine_boost = false
+func _stop_engine_preview() -> void:
+	if not is_instance_valid(_boosted_ship): return
+	_boosted_ship.propulsion.stop_audio()
+	_boosted_ship.set_propulsion(Propulsion.Mode.IDLE, -1.0, 0.0, true)
+	_boosted_ship = null
+
+
+func audition_propulsion(side: String, state: Propulsion.Mode, power: float, audible: bool,
+		reduced: bool) -> void:
+	var ship := ship_for(side)
+	if _boosted_ship != ship: _stop_engine_preview()
 	_boosted_ship = ship
-	ship.engine_boost = true
+	ship.propulsion.reduced_override = int(reduced)
+	ship.set_propulsion(state, power, 1.0 if audible else 0.0)
+
+
+func _engine(options: Dictionary) -> void:
+	audition_propulsion(options.side, Propulsion.Mode.FTL_CHARGE, -1.0, options.audio, _reduced())
 	_motion = create_tween().set_speed_scale(effects.feedback_speed)
-	_motion.tween_interval(options.seconds if options.seconds > 0.0 else 0.8)
-	_motion.tween_callback(func(): ship.engine_boost = false)
+	var seconds: float = options.seconds if options.seconds > 0 else 0.95
+	_motion.tween_interval(seconds * 0.62)
+	_motion.tween_callback(func():
+		audition_propulsion(options.side, Propulsion.Mode.FTL_DEPART, 1.0, options.audio, _reduced())
+		if options.audio: Effects.Sound.play(&"ship_departure", effects))
+	_motion.tween_interval(seconds * 0.38)
+	_motion.tween_callback(_stop_engine_preview)
 
 
 func _reduced() -> bool:
@@ -393,19 +424,44 @@ func _physical(options: Dictionary, kind: StringName) -> void:
 		&"repair":
 			_restore_motion = func(): ship.repair_material.set_shader_parameter("progress", -1.0)
 			ship.animate_repair(_motion, duration)
-		&"shield_hit":
-			var strength: int = ship.shield_strength
-			_restore_motion = func():
-				ship.shield_material.set_shader_parameter("hit", 0.0)
-				ship.shield_material.set_shader_parameter("tint", ship.shield_rest_tint)
-				ship.set_shield_strength(strength)
-			ship.set_shield_strength(maxi(strength, options.magnitude))
-			ship.animate_shield(_motion, duration)
+
+
+func _shield_animation() -> Tween:
+	var tween := create_tween().set_speed_scale(effects.feedback_speed)
+	_shield_tweens.append(tween)
+	tween.finished.connect(func(): _shield_tweens.erase(tween))
+	return tween
+
+
+func _shield_audition(options: Dictionary, variant: int) -> void:
+	var ship := ship_for(options.side)
+	var duration: float = options.seconds if options.seconds > 0 else ship.visual_settings.shield_flash_duration
+	_reactive_hit(ship, options, duration, max(18, options.magnitude) if variant == 1 else options.magnitude, 0.0)
+	if variant == 2:
+		var stagger := _shield_animation()
+		stagger.tween_interval(duration * 0.36)
+		stagger.tween_callback(_reactive_hit.bind(ship, options, duration, int(options.magnitude), 32.0))
+
+
+func _reactive_hit(ship: Node3D, options: Dictionary, duration: float, strength: int, offset: float) -> void:
+	_shield_feedback(options, &"shield_hit")
+	var direction := Vector3.RIGHT.rotated(Vector3.BACK, deg_to_rad(shield_elevation))
+	direction = direction.rotated(Vector3.UP, deg_to_rad(shield_azimuth + offset))
+	var origin: Vector3 = ship.shield.to_global(direction * 4.0)
+	var contact: Vector3 = ship.shield_contact_from(origin, ship.shield.global_position)
+	ship.flash_shield(_shield_animation(), contact, contact - origin, strength, duration,
+		shield_impact_tint, shield_burst_gain, _reduced())
+
+
+func _shield_restore(options: Dictionary) -> void:
+	_shield_feedback(options, &"shield_restore")
+	var ship := ship_for(options.side)
+	var duration: float = options.seconds if options.seconds > 0 else ship.visual_settings.shield_seconds
+	ship.animate_shield(_shield_animation(), duration, true)
 
 
 func _collapse(options: Dictionary) -> void:
-	_feedback(options, &"shield_break")
-	if _reduced(): return
+	_shield_feedback(options, &"shield_break")
 	var ship = ship_for(options.side)
 	var shatter: Resource = ship.visual_settings.shield_shatter
 	if not shatter.shatter_enabled: return
@@ -419,3 +475,7 @@ func _collapse(options: Dictionary) -> void:
 	_restore_motion = func():
 		if is_instance_valid(ship.shatter_effect): ship.shatter_effect.cancel()
 		ship.set_shield_strength(strength)
+
+
+func _shield_feedback(options: Dictionary, kind: StringName) -> void:
+	effects.present_feedback(kind, options.side, options.magnitude, options.audio, options.seconds, false, true)

@@ -12,6 +12,7 @@ uniform float impact_opacity = 0.9;
 uniform float fracture = 0.0;
 uniform float collapse = 0.0;
 uniform float shatter_flash = 0.0;
+uniform bool reactive_formation = false;
 uniform bool keep_shell = false;
 varying vec3 shell_point;
 void vertex() { shell_point = VERTEX; }
@@ -40,5 +41,8 @@ void fragment() {
 	    0.0, 0.95
 		);
 	ALPHA = clamp(ALPHA * (1.0 - collapse) + (fractures * 0.7 + shatter_flash * 0.75) * (1.0 - collapse), 0.0, 0.98);
-	EMISSION = tint.rgb * (fractures * 2.0 + shatter_flash);
+	if (reactive_formation) {
+		ALPHA = wave * 0.68 + rim * reveal * 0.14 * sin(formation * 3.14159);
+	}
+	EMISSION = tint.rgb * (fractures * 2.0 + shatter_flash + (reactive_formation ? wave * 0.85 : 0.0));
 	}
