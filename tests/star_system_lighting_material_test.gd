@@ -31,6 +31,8 @@ func run() -> void:
 		check(planet.get_node("Surface").material_overlay == Rim.PLANET_MATERIAL,"Solid planet surface has a gentler dedicated rim overlay")
 		check(surface != preset and surface.get_shader_parameter("stellar_lighting_enabled") == true,"Map surface is an independent calibrated material")
 		check(surface.get_shader_parameter("stellar_position") == star,"Translated star is used by the shader")
+		check(is_equal_approx(surface.get_shader_parameter("stellar_contrast"), settings.day_night_contrast),
+			"Planet detail preserves the authored day/night contrast")
 		check(surface.get_shader_parameter("noise") == preset.get_shader_parameter("noise"),"Existing noise and planetary variety are retained")
 		check(preset.get_shader_parameter("stellar_lighting_enabled") != true,"Other scenes' shared presets are not opted into map lighting")
 		check(surface.get_shader_parameter("minimum_roughness") == (0.72 if kind == "gas_giant" else 0.55),"Gas layers retain softer material response than rocky surfaces")

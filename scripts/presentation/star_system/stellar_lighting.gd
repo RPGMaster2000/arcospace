@@ -11,8 +11,10 @@ static func shader(material: ShaderMaterial, settings: Resource, star: Vector3 =
 	material.set_shader_parameter("stellar_lighting_enabled", true)
 	material.set_shader_parameter("stellar_position", star)
 	material.set_shader_parameter("stellar_dark_fill", settings.dark_side_fill)
+	var surface: bool = material.shader.resource_path in [SHADERS[0], SHADERS[3]]
+	var refined: bool = surface and settings.refined_world
 	material.set_shader_parameter("stellar_contrast", settings.day_night_contrast)
-	material.set_shader_parameter("stellar_rim_intensity", settings.directional_rim_intensity)
+	material.set_shader_parameter("stellar_rim_intensity", settings.directional_rim_intensity * (1.18 if refined else 1.0))
 
 static func calibrate(root: Node3D, settings: Resource, star: Vector3) -> void:
 	var cache: Dictionary = {}
@@ -51,7 +53,7 @@ static func _material(source: Material, settings: Resource, star: Vector3, cache
 	else: return null
 	# Authored shared resources must not leak map tuning into battle/menu scenes.
 	# Procedural and ship-owned duplicates retain references used by hull tinting.
-	var material: Material = source.duplicate() if not source.resource_path.is_empty() else source
+	var material: Material = source.duplicate() if not source.resource_path.is_empty() or source.has_meta("shared_structure_material") else source
 	cache[source] = material
 	if material is ShaderMaterial:
 		shader(material,settings,star)
