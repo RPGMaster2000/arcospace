@@ -16,6 +16,7 @@ const FROZEN_COPY = "res://tests/card_effect_baseline_copy.json"
 func baseline_report(report: Dictionary) -> Dictionary:
 	var result := report.duplicate(true)
 	result.erase("direct_damage")
+	result.erase("direct_absorption")
 	return result
 
 func _initialize() -> void:

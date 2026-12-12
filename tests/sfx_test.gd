@@ -301,7 +301,9 @@ func run() -> void:
 	reset_audio()
 	for n in range(5): board.refresh_display()
 	check(active() == 0, "Repeated escaped HUD refresh is silent")
-	board.free()
+	# Close rendered fixtures at frame cleanup before replacing them.
+	board.queue_free()
+	await process_frame
 	board = make_board()
 	reset_audio()
 	var motion = board.get_node("CardMotion")
@@ -342,7 +344,8 @@ func run() -> void:
 	reset_audio()
 	for n in range(5): board.refresh_display()
 	check(active() == 0, "Repeated result HUD is silent")
-	board.free()
+	board.queue_free()
+	await process_frame
 	board = make_board()
 	reset_audio()
 	board.winner = "enemy"
@@ -352,7 +355,8 @@ func run() -> void:
 	board.resolving_card = false
 	board.refresh_display()
 	check(heard(&"systems_failure_defeat"), "Critical shutdown on failure result")
-	board.free()
+	board.queue_free()
+	await process_frame
 	reset_audio()
 	var menu = load("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(menu)
@@ -368,7 +372,7 @@ func run() -> void:
 	await process_frame
 	check(heard(&"ui_confirm"), "Ship selection confirmation")
 	# Starting may create a save; isolated regression userdata is disposable.
-	menu.free()
+	menu.queue_free()
 	await process_frame
 	check(active() == 0, "Menu transition releases all owned voices")
 	var host = load("res://scenes/expedition.tscn").instantiate()
@@ -383,7 +387,8 @@ func run() -> void:
 	var candidate: Resource = host.state.upgrade_candidates()[0]
 	host._upgrade(candidate.identity_key())
 	check(heard(&"upgrade_acquired"), "Accepted upgrade plays progression cue")
-	host.free()
+	host.queue_free()
+	await process_frame
 	reset_audio()
 	# Test departure timing directly without advancing expedition state.
 	var cinematic = load("res://scenes/main_menu_3d.tscn").instantiate()
@@ -398,7 +403,8 @@ func run() -> void:
 	cinematic.depart()
 	await create_timer(0.3).timeout
 	check(heard(&"ship_departure"), "Departure cue follows bay clearance")
-	cinematic.free()
+	cinematic.queue_free()
+	await process_frame
 	reset_audio()
 	sfx.catalog = original_catalog
 	sfx.set_volume(original_sfx, false)
