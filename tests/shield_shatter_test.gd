@@ -156,17 +156,17 @@ func run() -> void:
 		board.set(side + "_shields", 5)
 		board.refresh_display()
 		var reactivate = ship.create_tween()
-		ship.shield_was_offline = true
 		ship.animate_shield(reactivate, 0.1, true)
+		check(ship.shield.visible, side + ": reactivation shows a formation sweep")
 		await reactivate.finished
 		check(
 			(
-				ship.shield.visible
+				not ship.shield.visible and ship.shield_strength == 5
 				and is_equal_approx(
 					float(ship.shield_material.get_shader_parameter("formation")), 1.0
 				)
 			),
-			side + ": original reactivation remains functional"
+			side + ": reactivated shield settles to invisible idle"
 		)
 		attack(board, actor, 5)
 		check(

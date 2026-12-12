@@ -117,6 +117,11 @@ func _disable_enemy() -> void:
 	_enemy_pose = _enemy.global_transform
 	_enemy_process = _enemy.is_processing()
 	_enemy.set_process(false)
+	if _enemy.has_method("clear_shield_effects"):
+		_enemy.clear_shield_effects()
+		_enemy.propulsion.stop_audio()
+		_visible[_enemy.propulsion] = _enemy.propulsion.visible
+		_enemy.propulsion.hide()
 	for node in _enemy.find_children("*", "", true, false):
 		if node is Light3D or node is GPUParticles3D or node is CPUParticles3D or node == _enemy.get_node_or_null("Shield"):
 			_visible[node] = node.visible

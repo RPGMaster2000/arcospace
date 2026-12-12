@@ -79,11 +79,14 @@ func refresh_display() -> void:
 	$BattleView/Viewport/Battlefield/EnemyShip.set_hull_strength(
 		mini(enemy_hull, enemy_hull_capacity)
 	)
+	var shields_available: bool = not modifier.shields_disabled()
+	$BattleView/Viewport/Battlefield/PlayerShip.set_shield_enabled(shields_available)
+	$BattleView/Viewport/Battlefield/EnemyShip.set_shield_enabled(shields_available)
 	$BattleView/Viewport/Battlefield/PlayerShip.set_shield_strength(
-		0 if modifier.shields_disabled() or (destruction_started and player_hull <= 0) else _visible_shields("player")
+		0 if not shields_available or (destruction_started and player_hull <= 0) else _visible_shields("player")
 	)
 	$BattleView/Viewport/Battlefield/EnemyShip.set_shield_strength(
-		0 if modifier.shields_disabled() or (destruction_started and enemy_hull <= 0) or (
+		0 if not shields_available or (destruction_started and enemy_hull <= 0) or (
 			is_instance_valid(cinematic_director) and is_instance_valid(cinematic_director.emp_effect)
 			and cinematic_director.emp_effect._disabled
 		) else _visible_shields("enemy")

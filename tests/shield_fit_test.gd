@@ -13,14 +13,14 @@ func check(value: bool, message: String):
   push_error(message)
 func inspect(model: Node3D, camera: Camera3D, viewport: SubViewport):
  var shield:MeshInstance3D=model.get_node("Shield")
- var body:Node3D=model.get_node("Body")
+ var recoil_axis:Vector3=model.global_basis * model.body.basis.y.normalized()
  var max_radius := 0.0
- for part in body.find_children("*","MeshInstance3D",true,false):
+ for part in model.hull_meshes():
   if part.mesh == null: continue
   for corner in range(8):
    var point:Vector3=part.to_global(part.mesh.get_aabb().get_endpoint(corner))
    for shake in [-0.08,0.08]:
-    var displaced:Vector3=point+model.global_basis*Vector3(0,shake,0)
+    var displaced:Vector3=point+recoil_axis*shake
     max_radius=maxf(max_radius,shield.to_local(displaced).length())
  check(max_radius<=0.901,"Geometry and hit movement remain inside shield: "+model.scene_file_path+" radius="+str(max_radius))
  var basis:Basis=shield.global_basis

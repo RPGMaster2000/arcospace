@@ -1,5 +1,7 @@
 extends Node3D
 
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
+const ReactiveShield = preload("res://scripts/effects/reactive_shield.gd")
 const SurfaceBinding = preload("res://scripts/presentation/surfaces/surface_binding.gd")
 @export_file("*.tres") var surface_set_path: String
 
@@ -11,8 +13,16 @@ signal hull_impact_started
 @onready var body: Node3D = $Body
 @onready var shield: MeshInstance3D = $Shield
 @export var visual_settings: Resource = preload("res://resources/visual/alpha_visual_settings.tres")
-var engine_materials: Array[StandardMaterial3D] = []
-var engine_colors: Array[Color] = []
+var propulsion: Propulsion
+var engine_materials: Array[StandardMaterial3D]:
+	get: return propulsion.materials
+var engine_colors: Array[Color]:
+	get: return propulsion.colors
+var _hull_meshes: Array[MeshInstance3D] = []
+var _rest_body_basis: Basis
+var _rest_shield_basis: Basis
+var _body_to_shield: Vector3
+var _motion_mass := 1.0
 const DESTRUCTION_BURST_SECONDS: float = 1.72
 const DESTRUCTION_BURSTS: int = 9
 var engine_boost: bool = false
@@ -33,7 +43,14 @@ var shield_strength: int = 10
 var shatter_effect: Node3D
 var shield_effect_revision: int = 0
 var shield_rest_tint: Color = Color(0.2, 0.65, 1.0)
-var shield_was_offline: bool = false
+var shield_contacts: ReactiveShield
+var _shield_restoring := false
+var _destroyed := false
+var _shield_enabled := true
+var persistent_shield_preview := false:
+	set(value):
+		persistent_shield_preview = value
+		if is_instance_valid(shield): refresh_shield_visibility()
 
 
 func _process(delta: float) -> void:
@@ -45,33 +62,34 @@ func _process(delta: float) -> void:
 		(
 			delta
 			* (visual_settings.engine_ftl_multiplier - 1.0)
-			/ visual_settings.engine_ftl_transition_duration
+			/ maxf(0.03, visual_settings.engine_ftl_transition_duration)
 		)
 	)
-	for index in range(engine_materials.size()):
-		var material = engine_materials[index]
-		material.emission = (
-			visual_settings.engine_glow_color
-			if visual_settings.override_engine_color
-			else engine_colors[index]
-		)
-		material.emission_energy_multiplier = (
-			visual_settings.engine_glow_intensity
-			* engine_multiplier
-			* (
-				1.0
-				+ (
-					sin(hover_time * TAU * visual_settings.engine_pulse_speed)
-					* visual_settings.engine_pulse_amplitude
-				)
-			)
-		)
-	var phase: float = 1.7 if name == "EnemyShip" else 0.0
-	# TUNE: 7.0 = seconds per hover loop; 0.07 = vertical travel in 3D units.
-	position = rest_position + Vector3(0, sin(hover_time * TAU / 7.0 + phase) * 0.07, 0)
-	# TUNE: Below 5 hull, add critical shaking; 0.012 below controls shake distance.
-	if hull_strength < 5 and hull_strength > 0:
-		position += Vector3(sin(hover_time * 43.0), sin(hover_time * 57.0), 0) * 0.012
+	propulsion.update_presentation(delta, engine_multiplier, engine_boost, hull_strength in [1, 2, 3, 4])
+	var reduced := Propulsion.Preferences.ui_motion() == 0
+	var phase := 1.7 if name == "EnemyShip" else 0.0
+	var t := hover_time / _motion_mass + phase
+	var drift := (sin(t * 0.91) * 0.029 + sin(t * 0.37) * 0.024) / sqrt(_motion_mass)
+	if not reduced and hull_strength > 0 and hull_strength < 5:
+		drift += sin(t * 51.0) * (0.008 / _motion_mass)
+	position = rest_position if reduced else rest_position + Vector3.UP * drift
+	# The departure director drives Body and Shield together during its boost.
+	if engine_boost: return
+	var pitch := (sin(t * 0.83) * 0.011 + sin(t * 0.46) * 0.004) / _motion_mass
+	var attitude := Basis(Vector3.BACK, 0.0 if reduced else pitch)
+	body.basis = attitude * _rest_body_basis
+	shield.basis = attitude * _rest_shield_basis
+	shield.position = body.position + attitude * _body_to_shield
+
+
+func set_propulsion(state: Propulsion.Mode, power := -1.0, sound := 0.0, immediate := false) -> void:
+	if _destroyed: return
+	propulsion.command(state, power, sound, immediate)
+	if immediate: propulsion.update_presentation(0.0, engine_multiplier, engine_boost)
+
+
+func hull_meshes() -> Array[MeshInstance3D]:
+	return _hull_meshes.duplicate()
 
 
 func set_hull_strength(value: int) -> void:
@@ -85,6 +103,12 @@ func set_hull_strength(value: int) -> void:
 # Duplicate per-instance materials so a hit/repair shader cannot change another ship's appearance.
 func _ready() -> void:
 	rest_position = position
+	_rest_body_basis = body.basis
+	_rest_shield_basis = shield.basis
+	_body_to_shield = shield.position - body.position
+	for part in body.find_children("*", "MeshInstance3D", true, false):
+		_hull_meshes.append(part)
+	_motion_mass = clampf(measure_hull().size.x / 3.2, 0.75, 2.4)
 	hull_material = $Body/Hull.material_override.duplicate()
 	base_color = hull_material.albedo_color
 	for part in body.get_children():
@@ -106,19 +130,16 @@ func _ready() -> void:
 		shield_rest_tint = authored_tint
 	shield_material.set_shader_parameter("formation", 1.0)
 	shield_material.set_shader_parameter("hit", 0.0)
-	_configure_engines()
+	shield.hide()
+	shield_contacts = ReactiveShield.new()
+	shield_contacts.name = "ReactiveShield"
+	shield_contacts.surface = shield
+	add_child(shield_contacts)
+	propulsion = Propulsion.new()
+	propulsion.name = "Propulsion"
+	body.add_child(propulsion)
+	propulsion.bind(body, visual_settings, _hull_meshes)
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree(body)
-
-
-func _configure_engines() -> void:
-	engine_materials.clear()
-	engine_colors.clear()
-	for part in body.find_children("Engine*", "MeshInstance3D", true, false):
-		if part.material_override is StandardMaterial3D:
-			part.material_override = part.material_override.duplicate()
-			part.material_override.emission_enabled = true
-			engine_materials.append(part.material_override)
-			engine_colors.append(part.material_override.emission)
 
 
 func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
@@ -131,14 +152,10 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 			var shake: float = minf(1.0, elapsed / visual_settings.hull_shake_duration)
 			body.position = (
 				origin
-				+ Vector3(
-					0,
-					(
+				+ body.basis.y.normalized() * (
 						sin(shake * TAU * 3) * visual_settings.hull_shake_strength * (1.0 - shake)
 						if hull_hit
 						else 0.0
-					),
-					0
 				)
 			)
 			if hull_hit:
@@ -162,7 +179,10 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 
 func begin_shield_shatter(settings: Resource) -> Callable:
 	shield_effect_revision += 1
+	_shield_restoring = false
+	shield_material.set_shader_parameter("keep_shell", false)
 	shield_material.set_shader_parameter("formation", 1.0)
+	shield_material.set_shader_parameter("reactive_formation", false)
 	if is_instance_valid(shatter_effect):
 		shatter_effect.cancel()
 	shatter_effect = preload("res://scenes/effects/shield_shatter_effect.tscn").instantiate()
@@ -175,11 +195,10 @@ func begin_shield_shatter(settings: Resource) -> Callable:
 
 
 func set_shield_strength(value: int) -> void:
+	if value == shield_strength: return
 	shield_strength = value
-	if value > 0 and is_instance_valid(shatter_effect) and shatter_effect.active:
-		shatter_effect.cancel()
 	var collapsing: bool = is_instance_valid(shatter_effect) and shatter_effect.active
-	shield.visible = value > 0 or (collapsing and shatter_effect.intact_visible)
+	refresh_shield_visibility()
 	# TUNE: 10.0 = shield strength required for full bubble opacity.
 	shield_material.set_shader_parameter(
 		"strength", 1.0 if collapsing else clampf(value / 10.0, 0.0, 1.0)
@@ -190,44 +209,67 @@ func set_shield_strength(value: int) -> void:
 		clampf((value - 10.0) / 90.0, 0.0, 1.0) * 0.16)
 
 
+func set_shield_enabled(enabled: bool) -> void:
+	if _shield_enabled == enabled: return
+	_shield_enabled = enabled
+	if not enabled: clear_shield_effects()
+	else: refresh_shield_visibility()
+
+
+func refresh_shield_visibility() -> void:
+	var collapsing: bool = is_instance_valid(shatter_effect) and shatter_effect.active
+	shield.visible = _shield_enabled and not _destroyed and (shatter_effect.intact_visible if collapsing
+		else _shield_restoring or (persistent_shield_preview and shield_strength > 0))
+
+
+func shield_contact_from(origin: Vector3, aim: Vector3) -> Vector3:
+	return ReactiveShield.intercept(shield, origin, aim)
+
+
+func flash_shield(tween: Tween, contact: Vector3, incoming: Vector3, magnitude := 1,
+		seconds := -1.0, tint := Color.TRANSPARENT, gain := 1.0, reduced := false) -> void:
+	if _destroyed or not _shield_enabled: return
+	var intensity := lerpf(0.95, 2.35, smoothstep(2.0, 18.0, float(magnitude))) * gain
+	var duration: float = visual_settings.shield_flash_duration if seconds < 0.0 else seconds
+	shield_contacts.flash(tween, contact, incoming, shield_rest_tint if tint.a == 0.0 else tint,
+		intensity, duration, reduced or OS.has_feature("android"))
+
+
 func animate_shield(tween: Tween, seconds: float, increase: bool = false) -> void:
+	if _destroyed or not _shield_enabled: return
+	if not increase:
+		var origin := shield.to_global(Vector3.RIGHT * 4.0)
+		flash_shield(tween, shield_contact_from(origin, shield.global_position), -shield.global_basis.x,
+			1, minf(seconds, visual_settings.shield_flash_duration))
+		return
+	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()
 	shield_effect_revision += 1
-	var revision: int = shield_effect_revision
-	var resting_tint: Color = shield_rest_tint
-	if increase:
-		shield_material.set_shader_parameter("keep_shell", not shield_was_offline)
-		shield_material.set_shader_parameter("formation", 0.0)
-		tween.tween_method(
-			func(p: float):
-				if revision == shield_effect_revision:
-					shield_material.set_shader_parameter("formation", p),
-			0.0,
-			1.0,
-			seconds
-		)
-	else:
-		shield_material.set_shader_parameter("tint", visual_settings.shield_impact_color)
-		shield_material.set_shader_parameter(
-			"ripple_strength", visual_settings.shield_ripple_strength
-		)
-		shield_material.set_shader_parameter("ripple_speed", visual_settings.shield_ripple_speed)
-		shield_material.set_shader_parameter("impact_opacity", visual_settings.shield_flash_opacity)
-		tween.tween_method(
-			func(p: float):
-				if revision == shield_effect_revision:
-					shield_material.set_shader_parameter("hit", p),
-			0.001,
-			1.0,
-			minf(seconds, visual_settings.shield_flash_duration)
-		)
-	tween.tween_callback(
-		func():
-			if revision != shield_effect_revision:
-				return
-			shield_material.set_shader_parameter("formation", 1.0)
-			shield_material.set_shader_parameter("hit", 0.0)
-			shield_material.set_shader_parameter("tint", resting_tint)
-	)
+	var revision := shield_effect_revision
+	_shield_restoring = true
+	refresh_shield_visibility()
+	shield_material.set_shader_parameter("tint", shield_rest_tint)
+	shield_material.set_shader_parameter("keep_shell", false)
+	shield_material.set_shader_parameter("reactive_formation", true)
+	shield_material.set_shader_parameter("formation", 0.01)
+	tween.tween_method(func(p: float):
+		if revision == shield_effect_revision:
+			shield_material.set_shader_parameter("formation", p), 0.01, 1.0, seconds)
+	tween.tween_callback(func():
+		if revision == shield_effect_revision: _end_shield_restoration())
+
+
+func _end_shield_restoration() -> void:
+	_shield_restoring = false
+	shield_material.set_shader_parameter("formation", 1.0)
+	shield_material.set_shader_parameter("reactive_formation", false)
+	refresh_shield_visibility()
+
+
+func clear_shield_effects() -> void:
+	shield_effect_revision += 1
+	shield_contacts.clear()
+	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()
+	_end_shield_restoration()
 
 
 func animate_repair(tween: Tween, seconds: float) -> void:
@@ -318,7 +360,7 @@ func apply_surface_set(profile: SurfaceBinding.SurfaceSet) -> void:
 		if profile != null: _surface_binding = SurfaceBinding.new(body)
 	if _surface_binding != null:
 		_surface_binding.apply(profile)
-		_configure_engines()
+		propulsion.rebind_materials()
 	_record_hull_materials()
 	_paint_hull(base_color)
 
@@ -344,7 +386,7 @@ func edit_hull_surface(property: StringName, value: Variant) -> void:
 func measure_hull() -> AABB:
 	var bounds := AABB()
 	var first := true
-	for part in body.find_children("*", "MeshInstance3D", true, false):
+	for part in _hull_meshes:
 		if part.mesh == null:
 			continue
 		var part_bounds: AABB = (global_transform.affine_inverse() * part.global_transform) * part.get_aabb()
@@ -365,7 +407,7 @@ func add_visibility_light(hull_layer: int) -> OmniLight3D:
 	light.omni_attenuation = 1.35
 	var hull_scale := global_basis.get_scale().abs()
 	light.omni_range = clampf((bounds.size * hull_scale).length() * .85, 2.0, 5.5)
-	for part in body.find_children("*", "MeshInstance3D", true, false):
+	for part in _hull_meshes:
 		part.layers |= hull_layer
 	body.add_child(light)
 	# Offset toward the nose and camera-facing flank so the hull keeps a dark side.
@@ -406,13 +448,17 @@ func add_hull_accent_lights(hull_layer: int) -> Array[SpotLight3D]:
 
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.
 func animate_destruction(sequence: Tween, audible := true) -> void:
-	$Shield.hide()
+	_destroyed = true
+	clear_shield_effects()
+	propulsion.stop_audio()
+	propulsion.command(Propulsion.Mode.OFFLINE, 0.0, 0.0, true)
+	propulsion.update_presentation(0.0, engine_multiplier, false)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 419
 	var world := get_parent()
 	var fragments: Array[MeshInstance3D] = []
 	var directions: Array[Vector3] = []
-	for node in $Body.find_children("*", "MeshInstance3D", true, false):
+	for node in _hull_meshes:
 		var fragment := MeshInstance3D.new()
 		fragment.mesh = node.mesh
 		fragment.material_override = node.material_override

@@ -45,8 +45,8 @@ var launch_shortened := false
 var atmospheric_shot := false
 var _departure_committed := false
 var _elapsed := 0.0
-var _engine: AudioStreamPlayer
-var _exhaust: Array[MeshInstance3D] = []
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
+var _launch_audio := false
 @onready var camera: Camera3D = $Camera3D
 @onready var logo: Control = $Title/Logo
 @onready var prompt: Label = $Title/Prompt
@@ -173,6 +173,7 @@ func populate(profiles: Array) -> void:
 		model.set_hull_strength(profile.hull_capacity)
 		model.get_node("Shield").hide()
 		model.set_process(false)
+		model.set_propulsion(Propulsion.Mode.STANDBY, 0.04, 0.0, true)
 		for light in model.find_children("*", "Light3D", true, false): light.hide()
 		models.append(mount)
 
@@ -201,18 +202,11 @@ func select_ship(index: int, immediate: bool = false) -> void:
 
 func _set_thrust(power: float) -> void:
 	var model = selected_model.get_child(0)
-	for material in model.engine_materials:
-		material.emission_energy_multiplier = lerpf(0.28, 4.1, power)
-	var show_exhaust := phase == Phase.LAUNCHING and power > 0.34
-	for jet in _exhaust:
-		jet.visible = show_exhaust
-		if show_exhaust:
-			jet.scale.y = lerpf(0.32, 1.85, power)
-			jet.position.x = float(jet.get_meta("nozzle_rear_x")) - 0.44 * jet.scale.y
-			jet.material_override.set_shader_parameter("power", power)
-	if _engine != null:
-		_engine.volume_db = lerpf(-44.0, -6.0, power)
-		_engine.pitch_scale = lerpf(0.68, 1.18, power)
+	var state := Propulsion.Mode.STANDBY
+	if phase == Phase.LAUNCHING:
+		state = Propulsion.Mode.DECELERATE if atmospheric_shot else Propulsion.Mode.ACCELERATE
+	model.propulsion.audio_gain_db = 15.0
+	model.set_propulsion(state, power, 1.0 if _launch_audio else 0.0, true)
 
 
 func depart() -> void:
@@ -228,7 +222,6 @@ func depart() -> void:
 
 	var duration := launch_duration
 	var start := selected_model.global_position
-	_prepare_exhaust()
 	var camera_start := camera.position
 	phase_tween.tween_method(_swing_to_departure.bind(start, camera_start), 0.0, 1.0, duration * 0.143).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	phase_tween.parallel().tween_method(_set_thrust, 0.12, 0.48, duration * 0.143)
@@ -247,35 +240,6 @@ func depart() -> void:
 	phase_tween.tween_callback(_finish_departure)
 
 
-func _prepare_exhaust() -> void:
-	var model = selected_model.get_child(0)
-	for nozzle in model.get_node("Body").find_children("Engine*", "MeshInstance3D", true, false):
-		var caliber: float = minf(nozzle.get_aabb().size.y, nozzle.get_aabb().size.z) * 0.35
-		var plume := CylinderMesh.new()
-		plume.bottom_radius = 0.0
-		plume.top_radius = caliber
-		plume.height = 0.88
-		plume.radial_segments = 10
-		plume.rings = 1
-		var jet := MeshInstance3D.new()
-		jet.mesh = plume
-		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var material := ShaderMaterial.new()
-		material.shader = preload("res://shaders/opening_exhaust.gdshader")
-		jet.material_override = material
-		# Imported engine vertices are in ship-local coordinates, not centered at the node.
-		# Parent directly to each nozzle so enlargement and orbital restoration agree.
-		nozzle.add_child(jet)
-		var bounds: AABB = nozzle.get_aabb()
-		var rear := bounds.get_center()
-		rear.x = bounds.position.x
-		jet.set_meta("nozzle_rear_x", rear.x)
-		jet.position = rear - Vector3(0.44, 0, 0)
-		jet.rotate_z(-PI * 0.5)
-		jet.hide()
-		_exhaust.append(jet)
-
-
 func _swing_to_departure(amount: float, start: Vector3, camera_start: Vector3) -> void:
 	var rear := start + Vector3(2.42, 2.3, -6.8)
 	var at := camera_start.lerp(rear, amount) + Vector3(0.0, sin(amount * PI) * 0.55, 0.0)
@@ -285,12 +249,8 @@ func _swing_to_departure(amount: float, start: Vector3, camera_start: Vector3) -
 
 func _engage_engines() -> void:
 	Sound.play(&"map_arrival", self)
-	_engine = AudioStreamPlayer.new()
-	add_child(_engine)
-	if Sound.loop_event(&"map_engine", self, _engine) != null:
-		_engine.volume_db = -25.0
-		_engine.pitch_scale = 0.82
-		_engine.play()
+	_launch_audio = true
+	_set_thrust(0.48)
 
 
 func _lift_departure(amount: float, start: Vector3) -> void:
@@ -341,7 +301,10 @@ func skip_departure() -> void:
 func _finish_departure() -> void:
 	if _departure_committed: return
 	_departure_committed = true
-	if _engine != null: _engine.stop()
+	if is_instance_valid(selected_model):
+		var model = selected_model.get_child(0)
+		model.propulsion.stop_audio()
+		model.set_propulsion(Propulsion.Mode.STANDBY, 0.04, 0.0, true)
 	departure_finished.emit()
 
 

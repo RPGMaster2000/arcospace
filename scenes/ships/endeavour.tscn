@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://b5yk1n7wrnkhf"]
 
 [ext_resource type="Script" path="res://scripts/ships/endeavour_model.gd" id="Controller"]
+[ext_resource type="Script" path="res://scripts/presentation/propulsion_nozzle.gd" id="Nozzle"]
 [ext_resource type="Shader" uid="uid://c62ckt8wd4uit" path="res://shaders/shield_3d.gdshader" id="ShieldShader"]
 
 [ext_resource type="ArrayMesh" path="res://third_party/quaternius_endeavour/hull.obj" id="HullMesh"]
@@ -82,6 +83,22 @@ mesh = ExtResource("HullMesh")
 [node name="Engine" type="MeshInstance3D" parent="Body"]
 material_override = SubResource("EngineMaterial")
 mesh = ExtResource("PortEngineMesh")
+
+[node name="PortNozzle" type="Marker3D" parent="Body" node_paths=PackedStringArray("engine_mesh")]
+position = Vector3(-1.235, -0.128, -0.641)
+rotation = Vector3(-0.15, 1.570796, 0)
+script = ExtResource("Nozzle")
+engine_mesh = NodePath("../Engine")
+radius = 0.085
+exhaust_length = 1.25
+
+[node name="StarboardNozzle" type="Marker3D" parent="Body" node_paths=PackedStringArray("engine_mesh")]
+position = Vector3(-1.235, -0.128, 0.641)
+rotation = Vector3(-0.15, 1.570796, 0)
+script = ExtResource("Nozzle")
+engine_mesh = NodePath("../Details/EngineStarboard")
+radius = 0.085
+exhaust_length = 1.25
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=631417565]
 transform = Transform3D(2.39656297, 0, 0, 0, 1.09957039, 0, 0, 0, 1.81299794, -0.101161161, -0.00712085607, 0.00259931488)

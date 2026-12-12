@@ -26,6 +26,7 @@ func run() -> void:
 	check(not enemy.shield.visible, "Zero shields must be invisible")
 	for strength in [20, 10, 5, 1, 0]:
 		enemy.set_shield_strength(strength)
+		check(not enemy.shield.visible, "Idle shield visibility is independent of strength")
 		check(is_equal_approx(float(enemy.shield_material.get_shader_parameter("strength")), minf(strength / 10.0, 1.0)), "Shield opacity must follow strength below ten")
 	var previous := 0.0
 	for strength in [10, 50, 100, 200]:
@@ -33,7 +34,7 @@ func run() -> void:
 		var emphasis := float(enemy.shield_material.get_shader_parameter("shell_emphasis"))
 		check(emphasis >= previous and emphasis <= 0.160001, "Shield rim emphasis remains bounded")
 		previous = emphasis
-	check(previous > 0.0, "High Shields add visible rim emphasis")
+	check(previous > 0.0, "High Shields retain rim emphasis for persistent preview")
 	enemy.set_shield_strength(0)
 	var enemy_rest_position: Vector3 = enemy.body.position
 	var before: Dictionary = board._both_states()
@@ -55,6 +56,7 @@ func run() -> void:
 	await create_timer(0.06).timeout
 	check(enemy.shield.visible and float(enemy.shield_material.get_shader_parameter("formation")) < 1.0, "Shield gain must restore and pulse shell")
 	await fx.finished
+	check(not enemy.shield.visible and enemy.shield_strength == 5, "Restoration settles to hidden shield")
 	board.hand.cards[0] = Library.CARDS[2]
 	var hull_before: int = board.player_hull
 	board._on_card_pressed(0)
