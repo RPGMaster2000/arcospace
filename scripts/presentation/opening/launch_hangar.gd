@@ -4,14 +4,21 @@ const BAY_SPACING := 11.6
 const DOOR_Z := 14.0
 const DECK := preload("res://shaders/launch_deck.gdshader")
 const OPEN_SKY := preload("res://shaders/launch_sky.gdshader")
+const Assembly = preload("res://scripts/presentation/world/industrial_assembly.gd")
+const Station = preload("res://scripts/presentation/world/station_presentation.gd")
+const PANELS := preload("res://resources/presentation/materials/industrial_panels.tres")
 var dust: MultiMeshInstance3D
+@export var revised := true
+var compact := OS.has_feature("android")
 
 var doors: Array[Node3D] = []
 var carriages: Array[Node3D] = []
 var docking_lights: Array[StandardMaterial3D] = []
+var service_details: Array[Node3D] = []
 var pitch := 0.0
 var active_bay := 0
 var _meshes: Dictionary = {}
+var _static_batches: Dictionary = {}
 var _steel := _metal(Color("3f4c55"), 0.52)
 var _dark := _metal(Color("202b34"), 0.77)
 var _pale := _metal(Color("697985"), 0.46)
@@ -28,6 +35,7 @@ func build(count: int) -> void:
 	var center := (span - BAY_SPACING) * 0.5
 	var deck := ShaderMaterial.new()
 	deck.shader = DECK
+	deck.set_shader_parameter("service_lanes", revised)
 	_box(self, Vector3(center, -0.22, -1.5), Vector3(span, 0.42, 34), deck)
 	_box(self, Vector3(center, 10.1, -1.0), Vector3(span, 0.45, 33.5), _dark)
 	_box(self, Vector3(center, 8.18, DOOR_Z + 0.59), Vector3(span, 3.42, 0.72), _steel)
@@ -37,6 +45,10 @@ func build(count: int) -> void:
 	_box(self, Vector3(span - BAY_SPACING * 0.5, 4.8, -1), Vector3(0.55, 10, 32), _dark)
 	for bay in range(count):
 		_build_bay(bay)
+	for parent: Node3D in _static_batches:
+		_static_batches[parent].mount(parent, "StructuralSteel", true)
+	_static_batches.clear()
+	if revised: _fit_perimeter_walls(span)
 	var view := QuadMesh.new()
 	view.size = Vector2(span + 80.0, 40.0)
 	var panorama := MeshInstance3D.new()
@@ -49,18 +61,18 @@ func build(count: int) -> void:
 	add_child(panorama)
 	var fill := SpotLight3D.new()
 	fill.name = "ServiceKey"
-	fill.light_color = Color("f5e1c4")
-	fill.light_energy = 4.0
+	fill.light_color = Color("ffd4aa") if revised else Color("f5e1c4")
+	fill.light_energy = 5.1 if revised else 4.0
 	fill.spot_range = 18.0
 	fill.spot_angle = 52.0
-	fill.shadow_enabled = not OS.has_feature("android")
+	fill.shadow_enabled = not compact
 	fill.shadow_bias = 0.17
 	fill.shadow_normal_bias = 0.95
 	add_child(fill)
 	var cool := OmniLight3D.new()
 	cool.name = "OverheadFill"
-	cool.light_color = Color("aac9e0")
-	cool.light_energy = 1.65
+	cool.light_color = Color("a2c9f3") if revised else Color("aac9e0")
+	cool.light_energy = 2.15 if revised else 1.65
 	cool.omni_range = 20.0
 	add_child(cool)
 	_make_dust()
@@ -145,6 +157,53 @@ func _build_bay(index: int) -> void:
 	var indicator := _lit(Color("729caa"), 0.6)
 	_box(bay, Vector3(0, 5.92, DOOR_Z - 0.60), Vector3(2.8, 0.08, 0.06), indicator)
 	docking_lights.append(indicator)
+	if revised: _fit_service_bay(bay)
+
+
+func _fit_service_bay(bay: Node3D) -> void:
+	var structure := Assembly.new()
+	var paint := Station.materials(Station.preset(Station.Profile.Form.EXTRACTION))
+	var outboard := Assembly.new()
+	for side in [-1, 1]:
+		var x := float(side)
+		structure.between(Vector3(x * 5.0, 0.42, -7.5), Vector3(x * 4.8, 5.0, -6.9), 0.21, 0.37, paint.armour)
+		structure.between(Vector3(x * 4.9, 2.0, -7.43), Vector3(x * 3.2, 4.55, -8.55), 0.16, 0.23, paint.alloy)
+		structure.box(Vector3(x * 4.36, 1.9, -5.8), Vector3(0.075, 2.9, 0.08), paint.light)
+		structure.box(Vector3(x * 4.24, 0.14, 0.62), Vector3(0.08, 0.07, 6.7), paint.light)
+		structure.box(Vector3(x * 4.05, 0.31, -3.64), Vector3(0.61, 0.34, 1.15), paint.armour)
+		if not compact:
+			Station._add_kit(outboard, Station.PIPE, Vector3(x * 4.55, 1.0, -4.7), Vector3(1.4, 2.7, 1.4), paint.alloy, x * PI / 2.0)
+			Station._add_kit(outboard, Station.POD, Vector3(x * 3.67, 0.02, -6.15), Vector3(1.4, 1.4, 1.8), paint.armour)
+	for panel in range(5 if compact else 8):
+		var x := -4.55 + float(panel) * (2.25 if compact else 1.30)
+		structure.box(Vector3(x, 2.05, -8.75), Vector3(1.12, 1.85, 0.18), paint.inset)
+		structure.box(Vector3(x + 0.47, 1.94, -8.60), Vector3(0.065, 1.40, 0.06), paint.alloy)
+		if panel % 2 == 0:
+			structure.box(Vector3(x, 2.77, -8.58), Vector3(0.49, 0.045, 0.035), paint.light)
+		if not compact:
+			Station._add_kit(outboard, Station.PANEL, Vector3(x, 1.75, -8.57), Vector3.ONE * 0.75, paint.armour)
+	structure.mount(bay, "ServiceGantry")
+	service_details.append(outboard.mount(bay, "DetailFittings"))
+
+
+func _fit_perimeter_walls(span: float) -> void:
+	var walls := Assembly.new()
+	var panel: Material = _steel
+	if not compact:
+		panel = PANELS.duplicate()
+		panel.albedo_color = Color("84919e")
+	for side in [-1, 1]:
+		var x := 5.48 if side < 0 else span - 6.12
+		if side < 0: x = -x
+		for i in range(5 if compact else 7):
+			var z := -10.0 + float(i) * (4.4 if compact else 3.65)
+			# Leave the near camera aisle open on the service wall.
+			if side > 0 and z > 3.5: continue
+			walls.box(Vector3(x, 2.45, z), Vector3(0.13, 3.72, 2.82), panel)
+			walls.box(Vector3(x - side * 0.10, 2.8, z + 1.34), Vector3(0.15, 4.92, 0.125), _pale)
+			if i % 2 == 0:
+				walls.box(Vector3(x - side * 0.12, 1.21, z), Vector3(0.046, 0.06, 1.82), _lamp)
+	walls.mount(self, "PerimeterServiceWall")
 
 
 func select(index: int) -> void:
@@ -156,6 +215,7 @@ func select(index: int) -> void:
 	$OverheadFill.position = Vector3(x - 3.9, 4.6, -3.2)
 	dust.position = Vector3(x, 3.30, -0.5)
 	for i in docking_lights.size(): docking_lights[i].emission_energy_multiplier = 1.2 if i == index else 0.30
+	for i in service_details.size(): service_details[i].visible = absi(i - index) <= 1
 
 
 func idle(delta: float) -> void:
@@ -172,7 +232,7 @@ func launch_open(amount: float) -> void:
 	light.emission = light.albedo_color
 	light.emission_energy_multiplier = 1.0 + amount * 0.48
 	carriages[active_bay].position.z = lerpf(-4.1, -7.1, amount)
-	$ServiceKey.light_energy = lerpf(3.6, 4.8, amount)
+	$ServiceKey.light_energy = lerpf(4.65, 5.45, amount) if revised else lerpf(3.6, 4.8, amount)
 
 
 func _make_dust() -> void:
@@ -184,7 +244,7 @@ func _make_dust() -> void:
 	var motes := MultiMesh.new()
 	motes.transform_format = MultiMesh.TRANSFORM_3D
 	motes.mesh = grain
-	motes.instance_count = 18 if OS.has_feature("android") else 36
+	motes.instance_count = 18 if compact else 36
 	var scatter := RandomNumberGenerator.new()
 	scatter.seed = 92177
 	for index in motes.instance_count:
@@ -219,7 +279,11 @@ static func _lit(color: Color, energy: float) -> StandardMaterial3D:
 	return material
 
 
-func _box(parent: Node3D, at: Vector3, extent: Vector3, material: Material) -> MeshInstance3D:
+func _box(parent: Node3D, at: Vector3, extent: Vector3, material: Material) -> void:
+	if revised:
+		if not _static_batches.has(parent): _static_batches[parent] = Assembly.new()
+		_static_batches[parent].box(at, extent, material)
+		return
 	var mesh: BoxMesh = _meshes.get(extent)
 	if mesh == null:
 		mesh = BoxMesh.new()
@@ -230,4 +294,3 @@ func _box(parent: Node3D, at: Vector3, extent: Vector3, material: Material) -> M
 	instance.material_override = material
 	instance.position = at
 	parent.add_child(instance)
-	return instance

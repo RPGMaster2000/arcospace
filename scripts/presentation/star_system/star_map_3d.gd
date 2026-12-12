@@ -11,6 +11,7 @@ signal free_move_requested(point: Vector3)
 signal free_arrived
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
+const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
@@ -36,6 +37,7 @@ var sun_lens = SunLensEffects.new()
 var run_seed: int = 0
 var system_number: int = 1
 var system_profile: String = "industrial"
+var _station_activity := 0.0
 # Query-only world environment interface. Meshes are rebuilt from compact saved records.
 var environment_source: Callable
 var modifier_source: Callable
@@ -243,6 +245,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		motion.kill()
 	traveling = false
 	selected_index = -1
+	_station_activity = 0.0
 	configured_seed = visual_seed
 	travel_duration = duration * Layout.scale_factor(layout_expansion)
 	var cosmetic_seed: int = run_seed if run_seed != 0 else visual_seed
@@ -381,7 +384,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		var index: int = entry.index
 		if not objects.has(index):
 			var replacement: PackedScene = settings.destination_scenes.get(entry.get("model_kind", ""))
-			var model := Models.build(entry, VisualSystem.random_for(cosmetic_seed,system_number,"model-%d" % index), replacement)
+			var model := Models.build(entry, VisualSystem.random_for(cosmetic_seed,system_number,"model-%d" % index),
+				replacement, settings.refined_world, settings.compact_structures or OS.has_feature("android"))
 			if replacement == null and settings.imported_planets and entry.get("model_kind") == "gas_giant" and entry.get("profile") == null:
 				Planets.add_atmosphere(model, float(model.get_meta("radius")), "gas_giant", settings)
 			var phenomenon: bool = entry.get("profile") == null and entry.get("model_kind", "") in ["radiation_nebula", "spatial_anomaly", "unstable_wormhole", "gas_giant"]
@@ -524,6 +528,11 @@ func _process(delta: float) -> void:
 	sun_lens.update(is_visible_in_tree(), viewport, camera, objects.get(-100), visual_data.get("star_color", Color.WHITE))
 	if not is_instance_valid(ship):
 		return
+	if camera.viewing == &"destination" and MotionPreferences.ui_motion() > 0 and objects.has(selected_index):
+		var station := objects[selected_index].get_node_or_null("StationPresentation") as Models.Station
+		if station != null:
+			_station_activity += delta
+			station.pose_activity(_station_activity)
 	if warzone_view != null and is_instance_valid(warzone_presentation):
 		warzone_presentation.animate_movement(delta)
 		if not focused and not introducing and (strategic_time_active or (
@@ -754,7 +763,10 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 			if index == -3:
 				free_arrived.emit()
 			else:
-				feedback.acknowledge(objects[index].position,float(objects[index].get_meta("radius",0.65)),markers[index].accent)
+				var object: Node3D = objects[index]
+				var berth := object.get_node_or_null("StationPresentation/DockingPort") as Marker3D
+				var contact := berth.global_position if berth != null and camera.viewing == &"destination" else object.position
+				feedback.acknowledge(contact,float(object.get_meta("radius",0.65)),markers[index].accent)
 				orbit_index = index
 				orbit_angle = 0.0
 				arrived.emit(index))

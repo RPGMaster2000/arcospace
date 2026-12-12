@@ -1,6 +1,7 @@
 extends RefCounted
 # Replace these primitive assemblies later without changing navigation or encounter data.
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
+const Station = preload("res://scripts/presentation/world/station_presentation.gd")
 const TRADING_OUTPOST_PILOT := "res://third_party/viktor_stations/trading_outpost.tscn"
 static func part(parent: Node3D, mesh: Mesh, color: Color, at := Vector3.ZERO) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -82,7 +83,8 @@ static func ring(parent: Node3D, radius: float, tint: Color, at := Vector3.ZERO)
 	mesh.ring_segments = 8
 	return part(parent, mesh, tint, at)
 
-static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: PackedScene = null) -> Node3D:
+static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: PackedScene = null,
+		revised := true, compact := false) -> Node3D:
 	if entry.get("profile") != null:
 		var model := ship(entry.profile, entry.get("fleet", false))
 		model.set_meta("ship_profile", entry.profile)
@@ -90,16 +92,19 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		return model
 	if replacement != null:
 		return replacement.instantiate()
-	var key: String = entry.get("model_kind", "research_station")
+	var kind: String = entry.get("model_kind", "research_station")
+	var key := kind
 	# New prototype encounters reuse existing procedural geometry and scene effects.
 	key = {"fuel_depot":"trading_outpost","sensor_relay":"research_station","ancient_navigation_array":"spatial_anomaly","raider_cache":"pirate_debris_field"}.get(key,key)
 	var color = Color.from_hsv(rng.randf(),0.24,0.55)
 	# Only the actual Trading Outpost uses the pilot; fuel-depot aliases stay procedural.
 	# Preserve explicit scene overrides and the original cosmetic RNG draw.
-	if entry.get("model_kind", "") == "trading_outpost" and ResourceLoader.exists(TRADING_OUTPOST_PILOT):
+	if kind == "trading_outpost" and ResourceLoader.exists(TRADING_OUTPOST_PILOT):
 		var authored := load(TRADING_OUTPOST_PILOT) as PackedScene
 		if authored != null:
-			return authored.instantiate()
+			var pilot := authored.instantiate() as Node3D
+			if revised: _decorate_station(pilot, Station.Profile.Form.TRADE, compact, true)
+			return pilot
 	# The public experiment remains usable before the optional model is uploaded.
 	var root = Node3D.new()
 	var station_tint: Color = {
@@ -160,6 +165,9 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		material.set_shader_parameter("tint",Color("7e9cec") if key == "unstable_wormhole" else Color("c298f1"))
 		halo.material_override = material
 		return root
+	if revised and Station.FORMS.has(kind):
+		_decorate_station(root, Station.FORMS[kind], compact)
+		return root
 	# A hub, service ring, radial docks and small emissive windows; no dynamic lights.
 	var hub = CylinderMesh.new()
 	hub.top_radius = 0.42
@@ -196,3 +204,12 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		accent.material_override.albedo_color = glow
 		beacon(root,at*1.5+Vector3(0,0.35,0),glow,0.1)
 	return root
+
+
+static func _decorate_station(root: Node3D, form: Station.Profile.Form, compact: bool, fittings := false) -> void:
+	var appearance := Station.new()
+	appearance.name = "StationPresentation"
+	appearance.profile = Station.preset(form)
+	appearance.compact = compact
+	appearance.fittings_only = fittings
+	root.add_child(appearance)

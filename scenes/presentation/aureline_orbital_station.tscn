@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/world/station_presentation.gd" id="Station"]
+[ext_resource type="Script" path="res://scripts/presentation/world/structure_profile.gd" id="Profile"]
+
+[sub_resource type="Resource" id="Assembly"]
+script = ExtResource("Profile")
+form = 4
+armour = Color(0.30, 0.34, 0.37, 1)
+inset = Color(0.16, 0.20, 0.23, 1)
+alloy = Color(0.35, 0.38, 0.42, 1)
+navigation = Color(0.95, 0.55, 0.22, 1)
+ring_radius = 1.64
+spine_length = 1.15
+
+[node name="AurelineOrbitalStation" type="Node3D"]
+position = Vector3(18.4, 3.95, -30.7)
+rotation = Vector3(0.91, -0.42, 0.40)
+scale = Vector3(1.70, 1.70, 1.70)
+script = ExtResource("Station")
+profile = SubResource("Assembly")
