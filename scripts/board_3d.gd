@@ -423,33 +423,51 @@ func _apply_preview_camera() -> void:
 	var side := axis.cross(Vector3.UP)
 	# Keep both ships in the same left/right order as the classic camera.
 	if side.dot(_classic_pose.basis.z) < 0.0: side = -side
+	# Fit actual individual hull bounds instead of one large world-axis box
+	# around both shields. These are detail shots, so shield edges and some
+	# extremities may leave the frame; both ship centers must stay visible.
+	var points: Array[Vector3] = []
+	var centers: Array[Vector3] = []
 	var bounds: AABB = player.global_transform * player.measure_hull()
 	for ship in [player, enemy]:
-		bounds = bounds.merge(ship.global_transform * ship.measure_hull())
-		var shell: MeshInstance3D = ship.get_node("Shield")
-		bounds = bounds.merge(shell.global_transform * shell.get_aabb())
+		var hull: AABB = ship.measure_hull()
+		bounds = bounds.merge(ship.global_transform * hull)
+		centers.append(ship.to_global(hull.get_center()))
+		for i in range(8):
+			points.append(ship.to_global(hull.get_endpoint(i)))
 	var center := bounds.get_center()
-	var direction := (-axis * 0.35 + side + Vector3.UP * 0.48).normalized()
-	var fov := maxf(_classic_fov, 22.0)
+	# Elevated port-side detail, low opposite three-quarter telephoto,
+	# and a more intimate player-rear confrontation shot.
+	var direction := (-axis * 0.12 + side + Vector3.UP * 0.70).normalized()
+	var fov := maxf(_classic_fov, 23.0)
 	match camera_preview_index:
 		2:
-			direction = (_classic_pose.origin - center).normalized()
-			fov = maxf(7.0, _classic_fov * 0.65)
+			direction = (axis * 0.68 + side - Vector3.UP * 0.27).normalized()
+			fov = maxf(7.0, _classic_fov * 0.62)
 		3:
-			direction = (-axis + side * 0.72 + Vector3.UP * 0.23).normalized()
-			fov = maxf(_classic_fov, 24.0)
+			direction = (-axis * 1.45 + side * 0.65 + Vector3.UP * 0.28).normalized()
+			fov = maxf(_classic_fov, 26.0)
+			center = center.lerp(centers[0], 0.12)
 	var basis := Transform3D(Basis.IDENTITY, center + direction).looking_at(center, Vector3.UP).basis
 	var view_size: Vector2 = $BattleView/Viewport.get_visible_rect().size
 	var tan_v := tan(deg_to_rad(fov * 0.5))
 	var tan_h := tan_v * view_size.x / maxf(1.0, view_size.y)
-	var distance := 3.0
-	# Fit the complete hull and shield bounds inside the new perspective.
-	# Reserve a little breathing room for idle motion and interface overlays.
-	for i in range(8):
-		var point := bounds.get_endpoint(i) - center
-		var required := maxf(absf(point.dot(basis.x)) / maxf(0.001, tan_h * 0.80),
-			absf(point.dot(basis.y)) / maxf(0.001, tan_v * 0.85))
-		distance = maxf(distance, point.dot(basis.z) + maxf(0.5, required))
+	var fit_distance := 0.0
+	var nearest_safe := 0.0
+	for world_point in points:
+		var point := world_point - center
+		var required := maxf(absf(point.dot(basis.x)) / maxf(0.001, tan_h),
+			absf(point.dot(basis.y)) / maxf(0.001, tan_v))
+		fit_distance = maxf(fit_distance, point.dot(basis.z) + required)
+		nearest_safe = maxf(nearest_safe, point.dot(basis.z) + 1.0)
+	# Intentionally tighter than the full-hull fit. Keep the camera outside
+	# the hulls and reserve the inner 84% of the frame for both hull centers.
+	var distance := maxf(nearest_safe, fit_distance * 0.80)
+	for world_center in centers:
+		var point := world_center - center
+		var required := maxf(absf(point.dot(basis.x)) / maxf(0.001, tan_h * 0.84),
+			absf(point.dot(basis.y)) / maxf(0.001, tan_v * 0.84))
+		distance = maxf(distance, point.dot(basis.z) + maxf(1.0, required))
 	cinematic_director._set_camera(Transform3D(basis, center + direction * distance), fov)
 	_preview_applied = true
 
