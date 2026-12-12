@@ -62,6 +62,8 @@ func run() -> void:
 	for dimensions in [Vector2i(1280, 720), Vector2i(1560, 720), Vector2i(1680, 720), Vector2i(686, 384)]:
 		root.size = dimensions
 		var board = load("res://scenes/board_3d.tscn").instantiate()
+		# The original dock is still available in the Interface audition.
+		board.interface_design = preload("res://scripts/ui/battle_interface_profile.gd").legacy()
 		board.setup_settings = {"player_ship": 0, "enemy_data": preload("res://ships/enemy/siege_monitor.tres"), "seed": 2026}
 		root.add_child(board)
 		board.enemy_timer.stop()

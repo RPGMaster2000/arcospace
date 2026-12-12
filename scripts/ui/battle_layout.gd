@@ -43,6 +43,18 @@ static func safe_bounds(view_size: Vector2, inset: Vector4) -> Rect2:
 	return Rect2(mirrored.x, mirrored.y, view_size.x - mirrored.x * 2, view_size.y - mirrored.y - mirrored.w)
 
 
+static func hand_scale(bounds: Rect2, streamlined: bool) -> float:
+	var cap := 0.86 if streamlined else 1.0
+	return clampf((bounds.size.x - 82.0) / 1188.0, 0.25, cap)
+
+
+static func flight_frame(bounds: Rect2, streamlined: bool) -> Rect2:
+	var card_top := bounds.end.y - 12.0 - 294.0 * hand_scale(bounds, streamlined)
+	var top := bounds.position.y + minf(90.0, bounds.size.y * 0.21)
+	return Rect2(bounds.position.x + 14.0, top, maxf(1.0, bounds.size.x - 28.0),
+		maxf(1.0, card_top - top - 12.0))
+
+
 static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) -> void:
 	var tokens := Holo.DEFAULT
 	var edge := float(tokens.section_gap)
@@ -66,6 +78,8 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 	# allocation flyout (including its hold tooltip), not just its launcher.
 	var card_width := hand.size.x * hand.scale.x
 	var group_width := minf(258.0, card_width * 1.30)
+	if view.hud.design != null and view.hud.design.spatial and bounds.size.x >= 1000.0:
+		group_width = maxf(246.0, group_width)
 	var min_flank := (group_width + card_width) * 0.5 + gap * 2
 	var max_flank := midpoint - left - group_width * 0.5
 	var flank := clampf(view._defense_flank_offset(), min_flank, maxf(min_flank, max_flank))
@@ -83,13 +97,17 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 		_set_production_font(view, mini(fallback, 14 if rail >= 100.0 else 12))
 		rows = _measure_resource_rows(view)
 		min_height = rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
-	var horizontal := row_budget < min_height
+	var integrated: bool = view.hud.design != null and view.hud.design.telemetry and bounds.size.x >= 1000.0
+	view.hud.fit_telemetry(integrated)
+	var horizontal := integrated or row_budget < min_height
 	if horizontal:
 		rail = clampf((right - left - gap * 5) / 6.0, 64, 91)
 		_set_production_font(view, 12 if rail >= 82.0 else 11)
 		rows = _measure_resource_rows(view)
 		min_height = rows.x + rows.y + rows.z + 2 * (RESOURCE_VERTICAL_PAD + RESOURCE_ROW_GAP)
-	var height := min_height if horizontal else minf(row_budget, maxf(RESOURCE_TARGET_HEIGHT, min_height))
+	var height := 48.0 if integrated else (min_height if horizontal else minf(row_budget, maxf(RESOURCE_TARGET_HEIGHT, min_height)))
+	if integrated:
+		rail = clampf((right - left - 340.0) / 6.0, 66.0, 108.0)
 	for side in ["Player", "Enemy"]:
 		var x := left if side == "Player" else right - rail
 		var direction := 1.0 if side == "Player" else -1.0
@@ -97,14 +115,20 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 			var tile: Control = view.get_node("%sResource%d" % [side, i + 1])
 			tile.position = Vector2(x + i * (rail + gap) * direction, y) if horizontal else Vector2(x, y + i * (height + gap))
 			tile.size = Vector2(rail, height)
-			_fit_resource(tile, i, padding, rows, min_height)
+			if integrated: _fit_integrated_resource(tile, i)
+			else: _fit_resource(tile, i, padding, rows, min_height)
+		view.hud.fit_resource_backing(side)
 
 	var materials: Control = view.get_node("PlayerResource1")
 	var crew: Control = view.get_node("PlayerResource3")
 	var resources := materials.get_rect().merge(crew.get_rect())
 	var emp: Control = view.get_node("FTLPanel")
+	emp.set_integrated(integrated)
 	emp.position = Vector2(resources.end.x + tokens.related_gap, resources.position.y)
 	emp.size = Vector2(materials.size.x * 0.24, resources.size.y)
+	if integrated:
+		emp.position = Vector2(left, resources.end.y + tokens.related_gap)
+		emp.size = Vector2(32.0, 76.0)
 
 	var tile_width := (group_width - gap) * 0.5
 	for side in ["Player", "Enemy"]:
@@ -120,8 +144,12 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 			label.add_theme_font_size_override("font_size", 17 if tile_width < 122 else 20)
 		hull_bar.position = hull.position + Vector2(padding, hull.size.y - padding - 6)
 		hull_bar.size = Vector2(tile_width - 2 * padding, 6)
+	view.hud.record_status_origins()
 	allocation.size = Vector2(rail, BUTTON_SIZE.y)
 	allocation.position = Vector2(left, resources.end.y + tokens.related_gap)
+	if integrated:
+		allocation.position.x = emp.activation_bounds().end.x + gap
+	menu.popup_top = resources.end.y + gap if integrated else 0.0
 
 	var action_log: Control = view.get_node("LastActionLabel")
 	if action_log.visible:
@@ -131,6 +159,22 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 	var warning_edge: float = maxf(emp.get_rect().end.x, activation.end.x) + tokens.related_gap * 2 + view.hud.player_panel.HANDLE_WIDTH
 	view.get_node("SystemsFailureDisplay").fit(warning_edge,
 		right - rail - gap - view.hud.enemy_panel.HANDLE_WIDTH, allocation.position.y - gap)
+
+
+static func _fit_integrated_resource(tile: Control, index: int) -> void:
+	var family: Label = tile.get_node("FamilyLabel")
+	var reserve: Label = tile.get_node(FAMILIES[index])
+	var production: Label = tile.get_node(PRODUCTION[index])
+	var width := tile.size.x
+	family.position = Vector2(4, 2)
+	family.size = Vector2(width - 8.0, 13)
+	var icon: Control = tile.get_node("ResourceGlyph")
+	icon.position = Vector2(5, 20)
+	icon.size = Vector2.ONE * 16.0
+	reserve.position = Vector2(22, 15)
+	reserve.size = Vector2(width * 0.62 - reserve.position.x, 27)
+	production.position = Vector2(reserve.get_rect().end.x, 18)
+	production.size = Vector2(width - production.position.x - 1.0, 24)
 
 
 static func _set_production_font(view: Control, font_size: int) -> void:

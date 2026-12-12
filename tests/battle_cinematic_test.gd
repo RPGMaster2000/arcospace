@@ -156,7 +156,7 @@ func introduction_checks() -> void:
 		check(
 			(
 				director.camera.global_transform == camera_rest
-				and is_equal_approx(board.get_node("BattleView").offset_bottom, -325)
+				and is_zero_approx(board.get_node("BattleView").offset_bottom)
 			),
 			"Default pose and viewport restored"
 		)
@@ -302,7 +302,7 @@ func track_destruction_hud(board: Node) -> Dictionary:
 		if not is_instance_valid(board) or not board.destruction_pending:
 			return
 		audit.frames += 1
-		audit.intact = audit.intact and board.get_node("BattleView").offset_bottom == -325
+		audit.intact = audit.intact and is_zero_approx(board.get_node("BattleView").offset_bottom)
 		for i in controls.size():
 			audit.intact = (
 				audit.intact

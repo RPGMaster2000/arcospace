@@ -25,6 +25,15 @@ func _draw() -> void:
 	var zoom := minf(size.x, size.y) / 24.0
 	draw_set_transform((size - Vector2.ONE * 24 * zoom) * 0.5, 0.0, Vector2.ONE * zoom)
 	match kind:
+		"materials":
+			_path([Vector2(12, 2), Vector2(21, 7), Vector2(21, 17), Vector2(12, 22),
+				Vector2(3, 17), Vector2(3, 7), Vector2(12, 2)])
+			_path([Vector2(3, 7), Vector2(12, 12), Vector2(21, 7)])
+			_path([Vector2(12, 12), Vector2(12, 22)])
+		"crew":
+			for x in [5, 12, 19]:
+				draw_circle(Vector2(x, 7), 2.4, ink, true, -1.0, true)
+				draw_rect(Rect2(x - 2.5, 11, 5, 8), ink)
 		"offense":
 			_path([Vector2(5, 20), Vector2(18, 7), Vector2(20, 3), Vector2(16, 5), Vector2(4, 17)])
 			_path([Vector2(3, 14), Vector2(10, 21)])
@@ -40,7 +49,7 @@ func _draw() -> void:
 			for spoke in 8:
 				var ray := Vector2.from_angle(spoke * TAU / 8.0)
 				draw_line(Vector2(12, 12) + ray * 7, Vector2(12, 12) + ray * 10, ink, 2.0, true)
-		"emp":
+		"emp", "energy":
 			_path([Vector2(14, 2), Vector2(5, 13), Vector2(11, 13), Vector2(10, 22),
 				Vector2(19, 10), Vector2(13, 10), Vector2(14, 2)])
 		_:

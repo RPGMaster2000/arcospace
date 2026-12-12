@@ -15,6 +15,7 @@ const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
+const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Space = preload("res://scripts/presentation/star_system/space_environment.gd")
@@ -551,15 +552,19 @@ func _process(delta: float) -> void:
 		var next: Vector3 = center + Vector3(cos(orbit_angle), 0.15, sin(orbit_angle)) * _orbit_radius(orbit_index)
 		_face(next - ship.position, delta * 5)
 		ship.position = next
+	var projection := camera.get_viewport().get_visible_rect()
 	for index in markers:
 		var button = markers[index]
 		var point: Vector3 = objects[index].position
-		var center: Vector2 = camera.unproject_position(point)
+		var center := Spatial.project_world(camera, point, projection)
 		var opening_labels := opening_motion != null and opening_ink > 0.03
-		button.visible = not focused and (not introducing or opening_labels) and not camera.is_position_behind(point) and objects[index].visible
+		button.visible = not focused and (not introducing or opening_labels) and center.is_finite() and objects[index].visible
 		var blocked: bool = not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec()<gesture_block_until
 		button.set_state(button.completed,blocked,index==selected_index)
 		button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
+		if not center.is_finite():
+			selection_rings[index].sync(button, objects[index])
+			continue
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)

@@ -5,7 +5,7 @@ const Shot = preload("res://scripts/presentation/cameras/camera_shot.gd")
 
 static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 		primary: Transform3D, primary_bounds: AABB, secondary: Transform3D,
-		secondary_bounds: AABB) -> Transform3D:
+		secondary_bounds: AABB, region := Rect2(Vector2.ZERO, Vector2.ONE)) -> Transform3D:
 	if shot.framing == Shot.Framing.AUTHORED: return reference
 	var first := primary * primary_bounds.get_center()
 	var second := secondary * secondary_bounds.get_center()
@@ -25,8 +25,11 @@ static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 	var half_lens := tan(deg_to_rad(shot.fov * 0.5))
 	var tangents := Vector2(half_lens * aspect, half_lens) if camera.keep_aspect == Camera3D.KEEP_HEIGHT \
 		else Vector2(half_lens, half_lens / aspect)
-	var hull_edges := tangents * shot.hull_limit.abs().clamp(Vector2(0.15, 0.15), Vector2(2.0, 2.0))
-	var center_edges := tangents * shot.center_limit.abs().clamp(Vector2(0.15, 0.15), Vector2.ONE)
+	var hud_frame := region != Rect2(Vector2.ZERO, Vector2.ONE)
+	var limit := Vector2.ONE if hud_frame else Vector2(2.0, 2.0)
+	var hull_edges := tangents * region.size * shot.hull_limit.abs().clamp(Vector2(0.15, 0.15), limit)
+	var center_edges := tangents * region.size * shot.center_limit.abs().clamp(Vector2(0.15, 0.15), Vector2.ONE)
+	var frame_center := (region.get_center() * 2.0 - Vector2.ONE) * Vector2(1.0, -1.0) * tangents
 	var padding := maxf(0.34, camera.near * 2.0)
 	var radius := (primary_bounds.size * primary.basis.get_scale().abs()).length() * 0.5
 	var distance := padding if encounter else maxf(padding, radius * shot.offset.length())
@@ -44,12 +47,13 @@ static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 	for index in points.size():
 		var relative := camera_basis * (points[index] - target)
 		var edges := hull_edges if index < hull_points else center_edges
-		lateral.append(Vector3(relative.x, relative.z, edges.x))
-		vertical.append(Vector3(relative.y, relative.z, edges.y))
+		lateral.append(Vector3(relative.x + frame_center.x * relative.z, relative.z, edges.x))
+		vertical.append(Vector3(relative.y + frame_center.y * relative.z, relative.z, edges.y))
 		distance = maxf(distance, relative.z + padding)
 	distance = maxf(distance, maxf(fit_distance(lateral), fit_distance(vertical)))
 	# Fit the frame around both silhouettes while keeping the authored emphasis when it fits.
-	var correction := basis.x * frame_offset(lateral, distance) + basis.y * frame_offset(vertical, distance)
+	var correction := basis.x * (frame_offset(lateral, distance) - frame_center.x * distance)
+	correction += basis.y * (frame_offset(vertical, distance) - frame_center.y * distance)
 	return Transform3D(basis, target + correction + basis.z * distance)
 
 

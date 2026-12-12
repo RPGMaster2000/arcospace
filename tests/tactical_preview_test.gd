@@ -105,7 +105,7 @@ func run() -> void:
 		check(preview.source == null, "Another modal dismisses tactical preview")
 		board.settings_button.information.dismiss()
 		# Keyboard/gamepad inspection must use the same adapter and coordinator.
-		card.get_node("DiscardButton").grab_focus()
+		card.grab_focus()
 		var inspect_key := InputEventKey.new()
 		inspect_key.keycode = KEY_I
 		inspect_key.pressed = true
@@ -117,7 +117,7 @@ func run() -> void:
 		check(full.is_open(), "Second inspect key opens existing inspector")
 		full.dismiss(true)
 		preview.dismiss(true)
-		card.get_node("DiscardButton").grab_focus()
+		card.grab_focus()
 		var inspect_pad := InputEventJoypadButton.new()
 		inspect_pad.button_index = JOY_BUTTON_Y
 		inspect_pad.pressed = true

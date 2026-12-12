@@ -35,6 +35,7 @@ func activate(control: Control, touch: bool) -> void:
 func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	var board = BoardScene.instantiate()
+	board.interface_design = preload("res://scripts/ui/battle_interface_profile.gd").legacy()
 	board.setup_settings = {"player_ship": 1, "enemy_ship": 0}
 	root.add_child(board)
 	board.enemy_timer.stop()

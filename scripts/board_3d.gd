@@ -6,6 +6,12 @@ const CombatForecast = preload("res://scripts/combat/combat_forecast.gd")
 # DOES NOT: Redefine card rules, input or turn handling; these are inherited from board.gd.
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const CameraFraming = preload("res://scripts/presentation/cameras/camera_framing.gd")
+const Drift = preload("res://scripts/presentation/cameras/cinematic_drift.gd")
+const InterfaceDesign = preload("res://scripts/ui/battle_interface_profile.gd")
+const DEFAULT_INTERFACE = preload("res://resources/presentation/battle_interface.tres")
+const DEFAULT_DRIFT = preload("res://resources/presentation/cameras/cinematic_drift.tres")
+const DockLayout = preload("res://scripts/ui/battle_layout.gd")
+const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const CameraShots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
@@ -95,6 +101,7 @@ func refresh_display() -> void:
 	if _preview_applied and not winner.is_empty() and not cinematic_director.active:
 		_restore_classic_camera()
 	_update_camera_button()
+	_update_hand_face()
 
 
 func _visible_shields(side: String) -> int:
@@ -213,9 +220,34 @@ var _classic_backdrop: Transform3D
 var _classic_backdrop_scale: Vector3
 var _classic_fov: float
 var _preview_applied := false
+var _authored_pose: Transform3D
+var _gameplay_pose: Transform3D
+var _ship_bounds: Dictionary = {}
+var _spatial_positions: Dictionary = {}
+var _spatial_active := false
+var _drift_elapsed := 0.0
+var _drift_weight := 0.0
+var _drift_enabled := false
+var _motion_allowed := true
+var _layout_pending := false
+var _hand_backing: TextureRect
+var _discard_toggle: Button
+var discard_mode := false
+@export var interface_design: InterfaceDesign = DEFAULT_INTERFACE
+@export var drift_profile: Drift = DEFAULT_DRIFT
 
 
 func _ready() -> void:
+	interface_design = (interface_design if interface_design != null else DEFAULT_INTERFACE).duplicate()
+	drift_profile = (drift_profile if drift_profile != null else DEFAULT_DRIFT).duplicate()
+	_motion_allowed = CardPreferences.ui_motion() > 0
+	_drift_enabled = CardPreferences.cinematic_drift()
+	CardPreferences.events.cinematic_drift_changed.connect(func(enabled: bool): _drift_enabled = enabled)
+	CardPreferences.events.ui_motion_changed.connect(func(profile: int):
+		_motion_allowed = profile > 0
+		if not _motion_allowed: _stop_drift())
+	$BattleView.offset_bottom = 0.0 if interface_design.full_battlefield else -325.0
+	_install_hand_backing()
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
 	var camera: Camera3D = $BattleView/Viewport/Battlefield/Camera3D
 	var field := camera.get_parent()
@@ -235,6 +267,8 @@ func _ready() -> void:
 		set_environment_profile(environment_profile)
 	backdrop_scale = backdrop.scale
 	_classic_pose = camera.global_transform
+	_authored_pose = _classic_pose
+	_gameplay_pose = _classic_pose
 	_classic_backdrop = backdrop.transform
 	_classic_backdrop_scale = backdrop.scale
 	_classic_fov = camera.fov
@@ -263,6 +297,8 @@ func _ready() -> void:
 			interface_motion.input_skip_enabled = false
 			_start_hud_boot())
 	cinematic_director.started.connect(func():
+		_set_discard_mode(false)
+		_stop_drift()
 		if _preview_applied: _restore_classic_camera()
 		if is_instance_valid(_camera_button):
 			_camera_button.get_popup().hide()
@@ -280,6 +316,9 @@ func _ready() -> void:
 		if environment_look != null and not cinematic_director.active:
 			environment_look.transition(self, false, CardPreferences.ui_motion() > 0)
 		if is_inside_tree() and hud != null and not cinematic_director.exiting:
+			if _layout_pending and not cinematic_director.active and winner.is_empty():
+				_layout_pending = false
+				_fit_backdrop()
 			if not cinematic_director.active and winner.is_empty() and camera_preview_index != 0:
 				_apply_preview_camera()
 			refresh_display())
@@ -308,7 +347,11 @@ func _ready() -> void:
 		_hull_accent_lights = cinematic_director.player.add_hull_accent_lights(PLAYER_HULL_LIGHT_LAYER)
 		_update_visibility_lights()
 	_install_camera_button()
+	_install_discard_button()
+	for ship in [cinematic_director.player, cinematic_director.enemy]:
+		_ship_bounds[ship] = ship.measure_hull()
 	_fit_ftl()
+	_update_hand_face()
 
 
 # Environment changes stay inside the presentation owners.
@@ -345,6 +388,8 @@ func _fit_backdrop() -> void:
 	# Other platforms retain the existing display density policy.
 	var viewport: SubViewport = $BattleView/Viewport
 	var render_scale := DisplayPolicy.battle_render_scale(get_window(), OS.has_feature("android"))
+	if interface_design.compact and interface_design.full_battlefield and not OS.has_feature("android"):
+		render_scale = maxf(1.0, render_scale * sqrt(maxf(1.0, size.y - 325.0) / maxf(1.0, size.y)))
 	if not is_equal_approx(viewport.scaling_3d_scale, render_scale):
 		viewport.scaling_3d_scale = render_scale
 	# The flat starfield must cover the extra camera view as well as the viewport.
@@ -352,13 +397,27 @@ func _fit_backdrop() -> void:
 	var fitted_fov := rad_to_deg(2.0 * atan(tan(deg_to_rad(baseline_fov) * 0.5) * height_scale))
 	if DisplayPolicy.active(get_window()):
 		fitted_fov = DisplayPolicy.desktop_battle_fov(baseline_fov, size)
+	_classic_pose = _authored_pose
+	if interface_design.full_battlefield:
+		var reference_height := maxf(1.0, size.y - 325.0)
+		var camera_tangent := tan(deg_to_rad(fitted_fov) * 0.5) * size.y / reference_height
+		fitted_fov = rad_to_deg(2.0 * atan(camera_tangent))
+		var field := battle_camera.get_parent()
+		var focus: Vector3 = field.get_node("PlayerShip").global_position.lerp(field.get_node("EnemyShip").global_position, 0.5)
+		var at := _authored_pose.affine_inverse() * focus
+		var center := _flight_frame().get_center().y / maxf(1.0, size.y)
+		_classic_pose.origin += _authored_pose.basis.y * (at.y + at.z * (1.0 - 2.0 * center) * camera_tangent)
+		height_scale = maxf(height_scale, size.y / 395.0)
 	var fitted_scale := backdrop_scale
 	if not backdrop.get_meta("infinite_panorama", false):
 		fitted_scale *= maxf(height_scale, size.x / 1280.0)
 	if is_instance_valid(cinematic_director) and cinematic_director.active:
+		_layout_pending = true
 		cinematic_director.default_fov = fitted_fov
 		cinematic_director.default_backdrop_scale = fitted_scale
 	else:
+		_gameplay_pose = _classic_pose
+		battle_camera.global_transform = _classic_pose
 		battle_camera.fov = fitted_fov
 		backdrop.scale = fitted_scale
 	_classic_fov = fitted_fov
@@ -391,6 +450,10 @@ func _fit_camera_button() -> void:
 	var bounds := _battle_bounds()
 	_camera_button.size = _camera_button.custom_minimum_size
 	_camera_button.position = Vector2(bounds.get_center().x - _camera_button.size.x * 0.5, bounds.position.y + 76.0)
+	if _discard_available():
+		_camera_button.position.x -= 62.0
+		_discard_toggle.position = _camera_button.position + Vector2(_camera_button.size.x + 8.0, 0.0)
+		_discard_toggle.size = Vector2(116.0, 48.0)
 
 
 func _camera_switch_allowed() -> bool:
@@ -426,6 +489,8 @@ func _restore_classic_camera() -> void:
 	backdrop.transform = _classic_backdrop
 	backdrop.scale = _classic_backdrop_scale
 	_preview_applied = false
+	_gameplay_pose = _classic_pose
+	_drift_weight = 0.0
 
 
 func _apply_preview_camera() -> void:
@@ -433,9 +498,14 @@ func _apply_preview_camera() -> void:
 	var player = cinematic_director.player
 	var enemy = cinematic_director.enemy
 	var shot := CameraShots.gameplay[camera_preview_index]
+	var frame := Rect2(Vector2.ZERO, Vector2.ONE)
+	if interface_design.full_battlefield:
+		var available := _flight_frame()
+		frame = Rect2(available.position / size, available.size / size)
 	var pose := CameraFraming.solve(shot, _classic_pose, battle_camera,
-		player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull())
+		player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame)
 	cinematic_director._set_camera(pose, shot.fov)
+	_gameplay_pose = pose
 	_preview_applied = true
 
 
@@ -464,6 +534,8 @@ var engine_phase: float = 0.0
 
 
 func _process(delta: float) -> void:
+	_update_cinematic_drift(delta)
+	_update_spatial_defense(delta)
 	if not engine_light:
 		return
 	engine_phase += delta * engine_pulse_speed
@@ -477,6 +549,201 @@ func _fit_ftl() -> void:
 	# Shared HUD placement is independent of camera and idle motion.
 	_fit_allocation_button()
 	_fit_camera_button()
+	_fit_hand_backing()
+
+
+func _flight_frame() -> Rect2:
+	return DockLayout.flight_frame(_battle_bounds(), interface_design.streamlined_hand)
+
+
+func _install_hand_backing() -> void:
+	var gradient := Gradient.new()
+	gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	var ink: Color = BattleHUD.Holo.DEFAULT.surface_depth
+	gradient.colors = PackedColorArray([Color(ink, 0.0), Color(ink, 0.50), Color(ink, 0.96)])
+	var texture := GradientTexture2D.new()
+	texture.width = 4
+	texture.height = 96
+	texture.fill_to = Vector2(0.0, 1.0)
+	texture.gradient = gradient
+	_hand_backing = TextureRect.new()
+	_hand_backing.name = "HandBacking"
+	_hand_backing.texture = texture
+	_hand_backing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hand_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hand_backing)
+	move_child(_hand_backing, $BattleView.get_index() + 1)
+
+
+func _fit_hand_backing() -> void:
+	if not is_instance_valid(_hand_backing) or not is_instance_valid(hud): return
+	var top: float = hud.cards[0].position.y - 44.0
+	_hand_backing.position = Vector2(0.0, top)
+	_hand_backing.size = Vector2(size.x, size.y - top)
+	_hand_backing.self_modulate.a = interface_design.backing_opacity
+	if not cinematic_director.active: _hand_backing.visible = interface_design.full_battlefield
+	$HandRule.default_color.a = interface_design.accent * 0.52 if interface_design.full_battlefield else 0.58
+
+
+func _install_discard_button() -> void:
+	_discard_toggle = Button.new()
+	_discard_toggle.name = "DiscardMode"
+	_discard_toggle.tooltip_text = "Choose a card to recover its listed resources. Select Cancel discard to return."
+	preload("res://scripts/ui/encounter_presentation.gd").action(_discard_toggle)
+	_discard_toggle.pressed.connect(func(): _set_discard_mode(not discard_mode))
+	add_child(_discard_toggle)
+
+
+func _discard_available() -> bool:
+	return (is_instance_valid(_discard_toggle) and interface_design.streamlined_hand
+		and not (battle_setup != null and battle_setup.guided))
+
+
+func _set_discard_mode(enabled: bool) -> void:
+	if discard_mode == enabled or (enabled and (not _discard_available() or not card_input_ready())): return
+	discard_mode = enabled
+	if is_instance_valid(card_focus): card_focus.focus.dismiss(false)
+	if is_instance_valid(hud):
+		hud.tactical.dismiss(true)
+		if not cinematic_director.active: refresh_display()
+		else: _update_hand_face()
+
+
+func _update_hand_face() -> void:
+	if not is_instance_valid(_discard_toggle) or not is_instance_valid(hud): return
+	var supported := _discard_available()
+	var ready := supported and card_input_ready()
+	if not ready: discard_mode = false
+	_discard_toggle.visible = supported and winner.is_empty() and not cinematic_director.active
+	_discard_toggle.disabled = not ready
+	_discard_toggle.text = "Cancel discard" if discard_mode else "Discard"
+	for slot in hud.cards.size():
+		var card: Control = hud.cards[slot]
+		var definition: Resource = hand.cards[slot]
+		var refund := ""
+		if discard_mode and definition != null:
+			refund = "Disarm\nNo refund" if card.armed else "+%d\n%s" % [
+				floori(definition.cost / 3.0), definition.family.capitalize()]
+		card.set_hand_face(supported, discard_mode, refund, interface_design.streamlined_hand)
+		if discard_mode and definition != null:
+			card.disabled = false
+			card.tooltip_text = card.get_node("DiscardButton").tooltip_text
+
+
+func _hand_pressed(slot: int, discard: bool) -> void:
+	if discard_mode and card_input_ready():
+		_set_discard_mode(false)
+		_discard_card(slot)
+	elif discard and _discard_available() and card_input_ready():
+		card_focus.choose(slot)
+	else:
+		super._hand_pressed(slot, discard)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if discard_mode and event.is_action_pressed("ui_cancel"):
+		_set_discard_mode(false)
+		get_viewport().set_input_as_handled()
+
+
+func _stop_drift() -> void:
+	if _drift_weight <= 0.0: return
+	_drift_weight = 0.0
+	CameraFraming.apply(battle_camera, backdrop, _gameplay_pose, battle_camera.fov, $BattleView.size)
+
+
+func _update_cinematic_drift(delta: float) -> void:
+	if not is_instance_valid(cinematic_director) or cinematic_director.active or cinematic_director.exiting:
+		return
+	var enabled := _drift_enabled and _motion_allowed and winner.is_empty() and not checkpoint_exit
+	if not enabled and _drift_weight <= 0.0: return
+	_drift_weight = move_toward(_drift_weight, float(enabled), delta * 0.60)
+	if enabled: _drift_elapsed += delta
+	var player := cinematic_director.player as Node3D
+	var enemy := cinematic_director.enemy as Node3D
+	var focus := player.global_position.lerp(enemy.global_position, 0.5)
+	var pose := drift_profile.pose(_gameplay_pose, focus, _drift_elapsed, _drift_weight)
+	var framing: Rect2 = _flight_frame().grow(8.0) if interface_design.full_battlefield else $BattleView.get_rect()
+	var tangent := tan(deg_to_rad(battle_camera.fov * 0.5))
+	var height: float = $BattleView.size.y
+	var inverse := pose.affine_inverse()
+	var hulls_fit := true
+	for ship: Node3D in [player, enemy]:
+		var bounds: AABB = _ship_bounds.get(ship, AABB())
+		for i in 8:
+			var at := inverse * ship.to_global(bounds.get_endpoint(i))
+			if at.z >= -battle_camera.near:
+				hulls_fit = false
+				break
+			var screen: Vector2 = $BattleView.size * 0.5 + Vector2(at.x, -at.y) * height / (-2.0 * at.z * tangent)
+			hulls_fit = hulls_fit and framing.has_point(screen)
+	if not hulls_fit: pose = _gameplay_pose
+	CameraFraming.apply(battle_camera, backdrop, pose, battle_camera.fov, $BattleView.size)
+
+
+func _update_spatial_defense(delta: float) -> void:
+	if not is_instance_valid(hud) or hud.defense_origins.size() != 2 or _ship_bounds.size() != 2: return
+	# Terminal and scripted shots retain the last HUD composition through settlement.
+	if cinematic_director.active or not winner.is_empty(): return
+	var enabled: bool = (interface_design.spatial
+		and not hud.player_panel.open and not hud.enemy_panel.open and not allocation_popup.panel.visible
+		and size.x >= 820.0)
+	if not enabled and not _spatial_active: return
+	_spatial_active = enabled
+	var available := _battle_bounds()
+	available.position.y += 136.0
+	available.end.y = hud.cards[0].position.y - 10.0
+	var occupied: Array[Rect2] = []
+	var projected_frame: Rect2 = $BattleView.get_rect()
+	for side in ["player", "enemy"]:
+		var home: Rect2 = hud.defense_origins[side]
+		var ship: Node3D = cinematic_director.get(side)
+		var hull: AABB = _ship_bounds[ship]
+		var anchor := Spatial.project(battle_camera, ship,
+			hull.get_center() + Vector3.UP * hull.size.y * 0.42, projected_frame)
+		var other_side := "enemy" if side == "player" else "player"
+		var other: Node3D = cinematic_director.get(other_side)
+		var companion: Rect2 = hud.defense_origins[other_side]
+		var exclusions: Array[Rect2] = occupied.duplicate()
+		exclusions.append(companion.grow(5.0))
+		var behind: bool = not ship.is_visible_in_tree() or not ship.get_node("Body").visible
+		if enabled and not behind and anchor.is_finite():
+			var eye := battle_camera.global_position
+			if eye.distance_squared_to(other.global_position) < eye.distance_squared_to(ship.global_position):
+				var other_bounds: AABB = _ship_bounds[other]
+				behind = Spatial.projected_bounds(battle_camera, other, other_bounds, projected_frame).has_point(anchor)
+		var offset := Vector2(-home.size.x * 0.5, -home.size.y - 17.0)
+		var position := home.position
+		if enabled and projected_frame.has_point(anchor) and available.size.y >= home.size.y:
+			# Close shots can put the far hull beside the header. Slide its group
+			# inward along that edge so a small orbit doesn't swap HUD regions.
+			var top_weight := 1.0 - smoothstep(available.position.y + 14.0, available.position.y + 78.0, anchor.y)
+			offset.x += (home.size.x * 0.55 + 18.0) * top_weight * (1.0 if side == "player" else -1.0)
+			var label_point := anchor.clamp(available.position + Vector2.ONE, available.end - Vector2.ONE)
+			offset += anchor - label_point
+			position = Spatial.resolve(label_point, home.size, offset, available, home.position, exclusions,
+				_spatial_positions.get(side, Vector2.INF), delta if _motion_allowed else 0.0, behind)
+		_spatial_positions[side] = position
+		occupied.append(Rect2(position, home.size).grow(5.0))
+		hud.place_defense(side, position, anchor if enabled and position != home.position else Vector2.INF)
+
+
+func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
+	if cinematic_director.active or not winner.is_empty(): return false
+	interface_design = design.duplicate()
+	hud.design = interface_design
+	_drift_enabled = ambient
+	_motion_allowed = motion
+	_set_discard_mode(false)
+	$BattleView.offset_bottom = 0.0 if design.full_battlefield else -325.0
+	_restore_classic_camera()
+	_fit_backdrop()
+	if camera_preview_index != 0: _apply_preview_camera()
+	_fit_combat_controls()
+	_fit_ftl()
+	refresh_display()
+	return true
+
 
 func _begin_battle_presentation() -> void:
 	await cinematic_director.introduction(

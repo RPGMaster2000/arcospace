@@ -1,5 +1,9 @@
 # Holographic interface
 
+The current battle layout uses the Stage 09 full-height viewport, resource rows, spatial defenses and Discard Mode. The Presentation Lab keeps the original interface described below as a comparison. [Stage 09 architecture and captures](presentation/holographic_spatial_interface.md)
+
+## Original interface
+
 Angular panels and cyan telemetry now link ship selection, card combat, the expedition map, inspections, settings, deck views and battle results. Deep navy panels preserve contrast over the 3D scene. Warm red identifies Materials, blue identifies Energy, and green identifies Crew. Hull damage, shields, faction sides, warnings and rare rewards retain their own color cues. The battle HUD also labels the three resources so color is one cue among several.
 
 The battle header pairs the selected player ship and signature with the enemy’s name, faction and role. The centered indicator uses the current battle round and animates on a change of ownership. Tap the player identity to open Battle Systems, which includes ship information, active boons and temporary bonuses. Dark, translucent gradients fade from the left and right identities toward the middle. The round readout fades toward both sides. All three fade down into the battlefield. Salvage remains visible in progression screens and battle results.

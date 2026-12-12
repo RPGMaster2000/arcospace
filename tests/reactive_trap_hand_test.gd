@@ -214,6 +214,9 @@ func run() -> void:
 		await board._finish_turn("enemy")
 		var disarm_view = board.get_node(board.card_slots[4])
 		var before: int = board.player_crew
+		board.get_node("DiscardMode").pressed.emit()
+		check(board.discard_mode and disarm_view.get_node("DiscardButton").visible
+			and disarm_view.get_node("RecoveryValue").text.contains("No refund"), "Discard Mode identifies trap disarm without exposing its face")
 		disarm_view.get_node("DiscardButton").pressed.emit()
 		await process_frame
 		check(not board.ship_snapshot("player").has("armed_trap") and board.player_crew == before and board.current_actor == "enemy", "Footer disarms once without refund")

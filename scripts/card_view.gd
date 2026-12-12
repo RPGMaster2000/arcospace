@@ -57,6 +57,40 @@ var interaction_selected: bool = false
 var inspection_enabled: bool = true
 var hold_input: Node
 var discard_target_height: float = 44.0
+var streamlined_face := false
+var recovery_face := false
+var angular_face := true
+var _recovery_readout: Label
+
+
+func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular := true) -> void:
+	if streamlined_face == streamlined and recovery_face == recovering and angular_face == angular: return
+	streamlined_face = streamlined
+	recovery_face = recovering
+	angular_face = angular
+	$DiscardButton.visible = not streamlined or recovering
+	refresh_card()
+	set_armed(armed)
+	$DescriptionLabel.visible = not recovering
+	if recovering:
+		if not is_instance_valid(_recovery_readout):
+			_recovery_readout = Label.new()
+			_recovery_readout.name = "RecoveryValue"
+			_recovery_readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_recovery_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_recovery_readout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_recovery_readout.add_theme_font_size_override("font_size", 25)
+			_recovery_readout.position = Vector2(8, 77)
+			_recovery_readout.size = Vector2(182, 149)
+			add_child(_recovery_readout)
+		_recovery_readout.text = recovery
+		_recovery_readout.add_theme_color_override("font_color", DeckBack.TRAP_INK if armed else family_tint)
+		_recovery_readout.show()
+		if not armed:
+			$ArtPlaceholder.hide()
+			$FullCardArt.hide()
+	else:
+		if is_instance_valid(_recovery_readout): _recovery_readout.hide()
 
 @export var card_data: Resource:
 	set(value):
@@ -180,7 +214,7 @@ func refresh_card() -> void:
 	# footer grows. Keep body typography and the full discard hit target.
 	var art_reduction := clampf(discard_target_height - 45.0, 0.0, 35.0)
 	$DescriptionLabel.offset_top = BODY_TOP - art_reduction
-	$DescriptionLabel.offset_bottom = $DiscardButton.offset_top - Holo.DEFAULT.compact_padding
+	$DescriptionLabel.offset_bottom = (294.0 if streamlined_face and not recovery_face else $DiscardButton.offset_top) - Holo.DEFAULT.compact_padding
 	$DescriptionLabel.clip_text = false
 	$DescriptionLabel.max_lines_visible = -1
 	$DescriptionLabel.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -376,6 +410,9 @@ func apply_card_theme() -> void:
 			affordable,
 			storm_active,
 			storm_color,
+			streamlined_face,
+			recovery_face,
+			angular_face,
 			card_data.tier if card_data != null else 1,
 			card_data != null and card_data.effects.has("trap")
 		]
@@ -396,6 +433,13 @@ func apply_card_theme() -> void:
 		)
 		ThemeStyle.shade_affordability(box, presentation_settings.card_base_color, family_tint, _affordability_ink,
 			selected or interaction_hovered or state in ["hover", "pressed"])
+		if angular_face:
+			box.cut = 15.0
+			box.top_slant = 7.0
+			box.bg_color = Color(box.bg_color.lerp(family_tint.darkened(0.7), 0.19), 0.94)
+			box.depth_color = Holo.DEFAULT.surface_depth.darkened(0.30)
+			box.lower_edge = family_tint.darkened(0.18)
+			if recovery_face: box.border_width_top = maxf(2.4, box.border_width_top)
 		if card_data != null and card_data.effects.has("trap"):
 			box.lower_edge = DeckBack.TRAP_INK
 			box.lower_surface = DeckBack.TRAP_DEPTH
@@ -435,7 +479,7 @@ func set_armed(active: bool) -> void:
 		caption.offset_right = 78
 	if active:
 		trap_back.position = Vector2.ZERO
-		trap_back.size = Vector2(size.x, $DiscardButton.position.y)
+		trap_back.size = Vector2(size.x, size.y if streamlined_face and not recovery_face else $DiscardButton.position.y)
 		trap_back.pivot_offset = trap_back.size * 0.5
 		$DiscardButton.text = "Disarm Trap"
 		$DiscardButton.tooltip_text = "End turn. Draw a replacement. No refund."
