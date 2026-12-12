@@ -46,8 +46,8 @@ func set_volume(value: float, persist: bool = true) -> void:
 
 # Scope is the existing presentation node. Its exit stops all its voices immediately.
 # Missing events, empty variant lists and null streams fail silently without gameplay effects.
-func play_event(event_id: StringName, scope: Node) -> bool:
-	if volume <= 0.0 or not is_instance_valid(scope) or not scope.is_inside_tree():
+func play_event(event_id: StringName, scope: Node, gain := 1.0) -> bool:
+	if volume <= 0.0 or gain <= 0.0 or not is_instance_valid(scope) or not scope.is_inside_tree():
 		return false
 	var event: Resource = catalog.find_event(event_id) if catalog != null else null
 	if event == null or not event.enabled:
@@ -91,7 +91,7 @@ func play_event(event_id: StringName, scope: Node) -> bool:
 	# WAV/OGG/MP3 replacements to one-shot without mutating the catalog resource.
 	var stream := one_shot(streams[_rng.randi_range(0, streams.size() - 1)])
 	voice.stream = stream
-	voice.volume_db = event.volume_db
+	voice.volume_db = event.volume_db + linear_to_db(clampf(gain, 0.0001, 1.0))
 	voice.pitch_scale = event.pitch_scale * (1.0 + _rng.randf_range(-event.pitch_variation, event.pitch_variation))
 	voice.set_meta(&"event", event_id)
 	voice.set_meta(&"priority", event.priority)
@@ -189,11 +189,11 @@ func _play_ui(event_id: StringName, button: BaseButton) -> void:
 
 # Explicit gateway also works when SceneTree regression scripts preload presentation code
 # before autoload names are registered. No gameplay state or file paths cross this boundary.
-static func play(event_id: StringName, scope: Node) -> bool:
+static func play(event_id: StringName, scope: Node, gain := 1.0) -> bool:
 	if not is_instance_valid(scope) or not scope.is_inside_tree():
 		return false
 	var service: Node = scope.get_node_or_null("/root/Sfx")
-	return service.play_event(event_id, scope) if service != null else false
+	return service.play_event(event_id, scope, gain) if service != null else false
 
 
 static func bind_ui(button: BaseButton) -> void:

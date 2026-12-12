@@ -379,6 +379,7 @@ static func _opposing_hit(enemy: Dictionary, damage: int, pierce: float, report:
 	var actual := mini(before, hull_loss - prevented)
 	Persistent.record_hit(enemy, damage, maxi(0, blocked), actual, prevented)
 	report["direct_damage"] = int(report.get("direct_damage", 0)) + maxi(0, blocked) + actual
+	report["direct_absorption"] = int(report.get("direct_absorption", 0)) + maxi(0, blocked)
 	if not report.has("target_before"): report.target_before = enemy.hull
 	report.target += actual
 	enemy.hull = maxi(0, before - hull_loss + prevented)

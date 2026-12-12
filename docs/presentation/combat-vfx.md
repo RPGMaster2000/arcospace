@@ -1,5 +1,7 @@
 # Imported combat VFX experiment
 
+This records the imported baseline. [Stage 07 architecture and current playback](cinematic_combat_vfx.md).
+
 Source: user-provided `combat.zip` (29 October 2026). Runtime-ready Binbun3D
 Vol2 assets are grouped under `third_party/combat_vfx/binbun/`:
 

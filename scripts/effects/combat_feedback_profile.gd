@@ -10,6 +10,31 @@ extends Resource
 @export var durations: Dictionary[StringName, float] = {}
 @export var audio_events: Dictionary[StringName, StringName] = {}
 
+const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
+# CardData.identity_key preserves the resource identity across upgrades.
+const WEAPON_CARDS := {
+	Weapon.HEAVY: ["32_antimatter_lance", "38_cataclysm_protocol", "85_siege_lance", "95_execution_beam"],
+	Weapon.PLASMA: ["13_plasma_strike", "37_pulse_repeater", "57_emergency_discharge", "121_capacitor_breach"],
+	Weapon.MISSILE: ["16_missile_team", "20_torpedo_salvo", "27_missile_barrage", "42_overloaded_warhead",
+		"76_relentless_barrage", "124_fortress_salvo", "149_retaliation_salvo"],
+	Weapon.KINETIC: ["30_siege_driver", "70_fabrication_strike", "iron_counterbattery", "140_revenge_shot", "150_pursuit_fire"],
+	Weapon.ELECTRIC: ["21_phase_lance", "29_polaron_burst", "53_capacitor_overload", "88_reactor_gambit",
+		"98_reactor_cascade", "99_ion_interdictor", "111_overload_sequence", "145_reactor_blackout"],
+	Weapon.BOARDING: ["15_boarding_party", "17_shield_breachers", "23_cargo_raid", "28_breach_charge",
+		"34_sabotage_commandos", "47_siege_charges", "50_demolition_crew", "63_boarding_specialists",
+		"67_sabotage_operation", "74_command_infiltration", "80_boarding_operations", "83_boarding_raid",
+		"101_precision_boarding", "105_shield_boarding", "113_total_infiltration", "131_infiltration_strike",
+		"133_targeted_infiltration", "138_incendiary_breach"],
+}
+
+
+static func weapon_family(card: Resource) -> StringName:
+	var id: String = card.identity_key().get_file().get_basename()
+	for family: StringName in WEAPON_CARDS:
+		if id in WEAPON_CARDS[family]: return family
+	return Weapon.BEAM
+
+
 const CUES := {
 	&"charge": [Color("81c9ff"), 0.12, 0.75, &"weapon_charge"],
 	&"discharge": [Color("e5f7ff"), 0.16, 0.60, &"weapon_discharge"],

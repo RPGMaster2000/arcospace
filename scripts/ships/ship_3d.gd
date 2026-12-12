@@ -3,6 +3,7 @@ extends Node3D
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const ReactiveShield = preload("res://scripts/effects/reactive_shield.gd")
 const SurfaceBinding = preload("res://scripts/presentation/surfaces/surface_binding.gd")
+const WeaponPresentation = preload("res://scripts/effects/weapon_presentation.gd")
 @export_file("*.tres") var surface_set_path: String
 
 # DOES NOT: Decide damage or repair amounts; Board supplies the resulting strengths.
@@ -447,7 +448,7 @@ func add_hull_accent_lights(hull_layer: int) -> Array[SpotLight3D]:
 
 
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.
-func animate_destruction(sequence: Tween, audible := true) -> void:
+func animate_destruction(sequence: Tween, audible := true, legacy := false) -> void:
 	_destroyed = true
 	clear_shield_effects()
 	propulsion.stop_audio()
@@ -458,6 +459,9 @@ func animate_destruction(sequence: Tween, audible := true) -> void:
 	var world := get_parent()
 	var fragments: Array[MeshInstance3D] = []
 	var directions: Array[Vector3] = []
+	var bounds := measure_hull()
+	var wreck_scale := clampf(bounds.size.length() / 4.0, 0.65, 2.2)
+	var compact := OS.has_feature("android") or preload("res://scripts/ui/menu_preferences.gd").ui_motion() == 0
 	for node in _hull_meshes:
 		var fragment := MeshInstance3D.new()
 		fragment.mesh = node.mesh
@@ -467,9 +471,12 @@ func animate_destruction(sequence: Tween, audible := true) -> void:
 		fragment.global_transform = node.global_transform
 		fragment.hide()
 		fragments.append(fragment)
-		directions.append(Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1)).normalized())
+		var kick := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1))
+		var outward := (to_local(node.global_position) - bounds.get_center()) / maxf(wreck_scale, 0.1)
+		directions.append(kick.normalized() if legacy else (global_basis * outward + kick * 0.36).normalized())
 	for i in range(DESTRUCTION_BURSTS):
 		var flash := MeshInstance3D.new()
+		flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.22
 		sphere.height = 0.44
@@ -478,15 +485,30 @@ func animate_destruction(sequence: Tween, audible := true) -> void:
 		flash.mesh = sphere
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = Color(1, 0.65, 0.15)
+		material.albedo_color = Color(1.0, 0.72, 0.35)
 		flash.material_override = material
+		var plasma: ShaderMaterial
+		if not legacy and not compact:
+			flash.mesh = WeaponPresentation.quad
+			plasma = ShaderMaterial.new()
+			plasma.shader = WeaponPresentation.ORB
+			plasma.set_shader_parameter("noise_tex", WeaponPresentation.NOISE)
+			plasma.set_shader_parameter("swirl", 0.84)
+			plasma.set_shader_parameter("gain", 2.55 if i == 0 else 1.65)
+			plasma.set_shader_parameter("shot_seed", float(i) * 0.23)
+			flash.material_override = plasma
 		add_child(flash)
-		flash.position = Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(-0.2, 0.5), rng.randf_range(-0.5, 0.5))
+		var scatter := Vector3(rng.randf_range(-0.38, 0.38), rng.randf_range(-0.32, 0.32), rng.randf_range(-0.38, 0.38))
+		flash.position = bounds.get_center() + bounds.size * scatter
 		flash.hide()
 		sequence.tween_callback(func():
 			flash.show()
 			if audible: preload("res://scripts/audio/sfx.gd").play(&"destruction_burst", self))
-		sequence.tween_property(flash, "scale", Vector3.ONE * 3.0, DESTRUCTION_BURST_SECONDS / DESTRUCTION_BURSTS)
+		var span := DESTRUCTION_BURST_SECONDS / DESTRUCTION_BURSTS
+		var radius := 3.0 if legacy else wreck_scale * lerpf(1.55, 2.65, float(i) / (DESTRUCTION_BURSTS - 1))
+		sequence.tween_property(flash, "scale", Vector3.ONE * radius, span).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if plasma != null:
+			sequence.parallel().tween_method(func(alpha: float): plasma.set_shader_parameter("fade", alpha), 1.0, 0.0, span)
 		sequence.tween_callback(flash.queue_free)
 	sequence.tween_callback(func():
 		for light in $Body.find_children("*", "Light3D", true, false):
@@ -498,7 +520,7 @@ func animate_destruction(sequence: Tween, audible := true) -> void:
 			fragment.show())
 	for i in range(fragments.size()):
 		var fragment := fragments[i]
-		sequence.parallel().tween_property(fragment, "position", fragment.position + directions[i] * 5.0, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		sequence.parallel().tween_property(fragment, "position", fragment.position + directions[i] * (5.0 if legacy else 4.0 * wreck_scale), 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		sequence.parallel().tween_property(fragment, "rotation", fragment.rotation + directions[i] * 5.0, 0.85)
 		sequence.parallel().tween_property(fragment, "scale", Vector3.ONE * 0.01, 0.85)
 	sequence.chain().tween_callback(func():

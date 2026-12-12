@@ -9,8 +9,17 @@ const EXPECTED = [
 	"hull_hit", "hull_repair", "ship_destroyed", "destruction_burst", "systems_failure_warning",
 	"systems_failure_defeat", "emp_charge", "emp_ready", "emp_fire", "ship_departure",
 	"ui_select", "ui_confirm", "upgrade_acquired", "result_reveal",
-	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger"
+	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger",
+	"weapon_heavy", "weapon_plasma", "weapon_missile", "weapon_kinetic", "weapon_electric", "weapon_boarding"
 ]
+const WEAPON_STREAMS := {
+	"weapon_heavy": ["weapon_discharge_02.wav"],
+	"weapon_plasma": ["weapon_discharge_01.wav", "weapon_discharge_03.wav"],
+	"weapon_missile": ["ship_destroyed_01.wav"],
+	"weapon_kinetic": ["hull_hit_02.wav", "hull_hit_03.wav"],
+	"weapon_electric": ["emp_fire_01.wav"],
+	"weapon_boarding": ["card_play_02.wav"],
+}
 var checks: int = 0
 var failures: int = 0
 var sfx: Node
@@ -85,15 +94,26 @@ func run() -> void:
 		ids[id] = true
 		if event == null: continue
 		check(event.enabled and not event.streams.is_empty(), "Enabled catalog mapping: " + id)
+		var authored: Array = WEAPON_STREAMS.get(id, [])
+		if not authored.is_empty():
+			check(event.replay_group == &"weapon_discharge" and event.streams.size() == authored.size(),
+				"Weapon variants share the discharge rate limit and keep their authored streams: " + id)
 		for stream in event.streams:
 			check(stream is AudioStreamWAV and stream.get_length() > 0.0 and ResourceLoader.exists(stream.resource_path), "Imported WAV: " + id)
 			var asset_id: String = {"destruction_burst":"ship_destroyed","map_departure":"ship_departure","map_arrival":"ui_confirm"}.get(id,id)
 			var filename: String = stream.resource_path.get_file()
-			check(filename == "engine_loop.wav" if id == "map_engine" else filename.begins_with(asset_id + "_"),
+			var correct := filename == "engine_loop.wav" if id == "map_engine" else filename.begins_with(asset_id + "_")
+			if not authored.is_empty(): correct = filename in authored
+			check(correct,
 				"Correct authored mapping: " + id)
 			files[stream.resource_path] = true
 	check(files.size() == 45, "Original 44 files and a dedicated engine loop")
 	check(sfx.players.size() == 12, "Fixed twelve-player pool")
+	check(not sfx.play_event(&"weapon_heavy", root, 0.0), "A muted audition allocates no voice")
+	check(sfx.play_event(&"weapon_heavy", root, 0.5) and active(&"weapon_heavy") == 1,
+		"An attenuated weapon audition uses one scoped voice")
+	check(not sfx.play_event(&"weapon_missile", root), "Simultaneous weapon families share replay protection")
+	reset_audio()
 	var burst_plays: int = 0
 	for i in range(9):
 		burst_plays += int(sfx.play_event(&"destruction_burst", root))
@@ -281,7 +301,9 @@ func run() -> void:
 	reset_audio()
 	for n in range(5): board.refresh_display()
 	check(active() == 0, "Repeated escaped HUD refresh is silent")
-	board.free()
+	# Close rendered fixtures at frame cleanup before replacing them.
+	board.queue_free()
+	await process_frame
 	board = make_board()
 	reset_audio()
 	var motion = board.get_node("CardMotion")
@@ -322,7 +344,8 @@ func run() -> void:
 	reset_audio()
 	for n in range(5): board.refresh_display()
 	check(active() == 0, "Repeated result HUD is silent")
-	board.free()
+	board.queue_free()
+	await process_frame
 	board = make_board()
 	reset_audio()
 	board.winner = "enemy"
@@ -332,7 +355,8 @@ func run() -> void:
 	board.resolving_card = false
 	board.refresh_display()
 	check(heard(&"systems_failure_defeat"), "Critical shutdown on failure result")
-	board.free()
+	board.queue_free()
+	await process_frame
 	reset_audio()
 	var menu = load("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(menu)
@@ -348,7 +372,7 @@ func run() -> void:
 	await process_frame
 	check(heard(&"ui_confirm"), "Ship selection confirmation")
 	# Starting may create a save; isolated regression userdata is disposable.
-	menu.free()
+	menu.queue_free()
 	await process_frame
 	check(active() == 0, "Menu transition releases all owned voices")
 	var host = load("res://scenes/expedition.tscn").instantiate()
@@ -363,7 +387,8 @@ func run() -> void:
 	var candidate: Resource = host.state.upgrade_candidates()[0]
 	host._upgrade(candidate.identity_key())
 	check(heard(&"upgrade_acquired"), "Accepted upgrade plays progression cue")
-	host.free()
+	host.queue_free()
+	await process_frame
 	reset_audio()
 	# Test departure timing directly without advancing expedition state.
 	var cinematic = load("res://scenes/main_menu_3d.tscn").instantiate()
@@ -378,7 +403,8 @@ func run() -> void:
 	cinematic.depart()
 	await create_timer(0.3).timeout
 	check(heard(&"ship_departure"), "Departure cue follows bay clearance")
-	cinematic.free()
+	cinematic.queue_free()
+	await process_frame
 	reset_audio()
 	sfx.catalog = original_catalog
 	sfx.set_volume(original_sfx, false)
