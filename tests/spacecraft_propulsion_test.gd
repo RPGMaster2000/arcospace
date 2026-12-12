@@ -75,7 +75,10 @@ func run() -> void:
 	await create_timer(0.1).timeout
 	check(is_instance_valid(engine.audio) and engine.audio.playing, "Thrust engages one dedicated voice")
 	var player := engine.audio
-	var stream := player.stream
+	var stream := player.stream as AudioStreamWAV
+	check(stream.format == AudioStreamWAV.FORMAT_16_BITS and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+		and stream.loop_begin == 0 and stream.loop_end == 48000,
+		"The engine loops across both seconds of the lossless source")
 	ship.set_propulsion(Propulsion.Mode.SUSTAINED, 0.46, 1.0, true)
 	await create_timer(0.05).timeout
 	check(engine.audio == player and player.stream == stream and player.playing, "Sustained thrust reuses the voice")

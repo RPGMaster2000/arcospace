@@ -218,9 +218,9 @@ static func loop_event(event_id: StringName, scope: Node, player: AudioStreamPla
 		return null
 	var stream: AudioStream = event.streams[0].duplicate()
 	if stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_begin = 0
-		stream.loop_end = stream.data.size() / (4 if stream.stereo else 2)
+		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	elif stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
 		stream.loop = true
 	player.stream = stream
