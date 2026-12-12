@@ -12,6 +12,14 @@ const EXPECTED = [
 	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger",
 	"weapon_heavy", "weapon_plasma", "weapon_missile", "weapon_kinetic", "weapon_electric", "weapon_boarding"
 ]
+const WEAPON_STREAMS := {
+	"weapon_heavy": ["weapon_discharge_02.wav"],
+	"weapon_plasma": ["weapon_discharge_01.wav", "weapon_discharge_03.wav"],
+	"weapon_missile": ["ship_destroyed_01.wav"],
+	"weapon_kinetic": ["hull_hit_02.wav", "hull_hit_03.wav"],
+	"weapon_electric": ["emp_fire_01.wav"],
+	"weapon_boarding": ["card_play_02.wav"],
+}
 var checks: int = 0
 var failures: int = 0
 var sfx: Node
@@ -86,15 +94,26 @@ func run() -> void:
 		ids[id] = true
 		if event == null: continue
 		check(event.enabled and not event.streams.is_empty(), "Enabled catalog mapping: " + id)
+		var authored: Array = WEAPON_STREAMS.get(id, [])
+		if not authored.is_empty():
+			check(event.replay_group == &"weapon_discharge" and event.streams.size() == authored.size(),
+				"Weapon variants share the discharge rate limit and keep their authored streams: " + id)
 		for stream in event.streams:
 			check(stream is AudioStreamWAV and stream.get_length() > 0.0 and ResourceLoader.exists(stream.resource_path), "Imported WAV: " + id)
 			var asset_id: String = {"destruction_burst":"ship_destroyed","map_departure":"ship_departure","map_arrival":"ui_confirm"}.get(id,id)
 			var filename: String = stream.resource_path.get_file()
-			check(filename == "engine_loop.wav" if id == "map_engine" else filename.begins_with(asset_id + "_"),
+			var correct := filename == "engine_loop.wav" if id == "map_engine" else filename.begins_with(asset_id + "_")
+			if not authored.is_empty(): correct = filename in authored
+			check(correct,
 				"Correct authored mapping: " + id)
 			files[stream.resource_path] = true
 	check(files.size() == 45, "Original 44 files and a dedicated engine loop")
 	check(sfx.players.size() == 12, "Fixed twelve-player pool")
+	check(not sfx.play_event(&"weapon_heavy", root, 0.0), "A muted audition allocates no voice")
+	check(sfx.play_event(&"weapon_heavy", root, 0.5) and active(&"weapon_heavy") == 1,
+		"An attenuated weapon audition uses one scoped voice")
+	check(not sfx.play_event(&"weapon_missile", root), "Simultaneous weapon families share replay protection")
+	reset_audio()
 	var burst_plays: int = 0
 	for i in range(9):
 		burst_plays += int(sfx.play_event(&"destruction_burst", root))

@@ -78,3 +78,7 @@ Godot 4.7.2 on Windows and NVIDIA RTX 3080. The battle viewport was 1280 × 395.
 The revised beam retained the same draw counts with 4 adapter nodes and 3 geometry material overrides, down from 9 and 7. Both idle passes retained their respective draw counts and had zero active weapon nodes. A localized shield contact added one draw in each renderer. The heavy beam with shield contact added four draws. The repeated Vulkan frame intervals varied by more than the A/B difference, so the results do not establish a frame-time improvement. Lab view samples for EMP and breakup are separate from the battle viewport. The counter reports active imported/weapon nodes, active shield patches and playing one-shot voices. Audition samples ran muted for capture. [Raw timing, CPU/GPU, allocation and draw counters](stage07_evidence/benchmark.csv)
 
 Physical Android input responsiveness, sustained 60 FPS and in-game audio balance remain device acceptance checks.
+
+## Verification
+
+The headless action, combat parity, trace, modifier, trap, shield shatter, propulsion, expedition resume and SFX checks passed locally. The Windows desktop export started successfully, the Web export emitted its pack and HTML, and the Godot Android export signed and verified its APK. The complete CI matrix runs on the pull request.
