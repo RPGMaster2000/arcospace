@@ -26,14 +26,22 @@ func check(ok: bool, message: String) -> void:
 
 
 func run() -> void:
+	await run_cases(["stations", "environment", "preview"])
+
+
+# Separate processes on software Vulkan isolate resource teardown between fixtures.
+func run_cases(cases: Array[String]) -> void:
 	var view := SubViewport.new()
 	view.size = Vector2i(320, 180)
 	view.own_world_3d = true
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
-	await check_stations(view)
-	await check_environment(view)
-	await check_preview(view)
+	if "stations" in cases:
+		await check_stations(view)
+	if "environment" in cases:
+		await check_environment(view)
+	if "preview" in cases:
+		await check_preview(view)
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	view.queue_free()
 	# Let rendered frames retire the viewport and its images before engine exit.
