@@ -194,6 +194,7 @@ func run() -> void:
 	for ship_index in range(preload("res://scripts/ships/ship_library.gd").PLAYERS.size()):
 		root.size = Vector2i(1280,720)
 		var board = load("res://scenes/board_3d.tscn").instantiate()
+		board.interface_design = preload("res://scripts/ui/battle_interface_profile.gd").legacy()
 		board.setup_settings = {"player_ship":ship_index,"enemy_ship":ship_index}
 		board.allocation_settings = board.allocation_settings.duplicate()
 		board.get_node("BattleEffects").enabled = false

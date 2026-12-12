@@ -252,8 +252,11 @@ func run() -> void:
 			var held: Control = board.get_node(path)
 			check(root.get_visible_rect().encloses(held.get_global_rect()), "Hand inside screen " + str(dimensions))
 			check(absf(held.get_global_rect().end.y - (root.get_visible_rect().end.y - 12)) < 2, "Combat card bottom anchored")
-			check(held.get_node("DiscardButton").get_global_rect().size.y >= 32.9, "Compact discard footer remains 33 pixels")
-		check(is_equal_approx(board.get_node("FTLPanel").size.x, board.get_node("PlayerResource1").size.x * 0.24) and board.get_node("FTLPanel").size.y > 48, "EMP is a slim vertical extension of the resource rail")
+			check(not held.get_node("DiscardButton").visible, "Ordinary play keeps the discard controls in Discard Mode")
+		check(board.get_node("DiscardMode").get_global_rect().size.y >= 48.0, "Compact discard mode retains a full touch target")
+		var emp: Control = board.get_node("FTLPanel")
+		check(emp.size.y > 48 and emp.size.y > emp.size.x * 2.0
+			and root.get_visible_rect().encloses(emp.get_global_rect()), "Vertical EMP remains visible and clear of the screen edges")
 		board.ftl.charge = board.ftl.charge_target
 		board._record_result()
 		board.refresh_display()

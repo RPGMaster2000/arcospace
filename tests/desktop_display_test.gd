@@ -82,6 +82,8 @@ func run() -> void:
 	host.free()
 
 	var board = load("res://scenes/board_3d.tscn").instantiate()
+	# Check the original profile kept for the Lab's matched comparison.
+	board.interface_design = preload("res://scripts/ui/battle_interface_profile.gd").legacy()
 	board.get_node("BattleEffects").enabled = false
 	root.add_child(board)
 	if board._presentation_locked():

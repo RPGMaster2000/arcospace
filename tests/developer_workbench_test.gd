@@ -97,7 +97,6 @@ func run() -> void:
 	check(console.board.player_ship_data.ship_name == "Endeavour"
 		and console.board.enemy_ship_data.ship_name == "Rustjack", "Benchmark uses two authored ship models")
 	var combat := Checkpoint.capture(console.board)
-	var transform: Transform3D = console.board.battle_camera.transform
 	var combat_player = console.board.cinematic_director.player
 	check(combat_player.hull_material is ORMMaterial3D
 		and console.board.backdrop.material_override.get_shader_parameter("panorama") == Tarantula.resolve_panorama(false)
@@ -109,8 +108,6 @@ func run() -> void:
 	console.board.set_revised_materials(true)
 	var preview_board = console.board
 	var classic_pose: Transform3D = preview_board.battle_camera.global_transform
-	var classic_fov: float = preview_board.battle_camera.fov
-	var classic_backdrop: Transform3D = preview_board.backdrop.transform
 	var preview_button: MenuButton = preview_board.get_node("PreviewCamera")
 	var menu := preview_button.get_popup()
 	check(not preview_button.disabled and preview_button.visible and preview_button.size.y >= 48.0
@@ -139,7 +136,7 @@ func run() -> void:
 		for option in menu.item_count:
 			if menu.is_item_checked(option): selected_shots += 1
 		check(menu.is_item_checked(index) and selected_shots == 1, "The camera menu marks only the active shot")
-		var coverage := (high - low) / frame.size
+		var coverage: Vector2 = (high - low) / preview_board._flight_frame().size
 		check(maxf(coverage.x, coverage.y) >= 0.90, "Detail angle %d fills the frame with hulls rather than distant shield bounds" % index)
 		if index == 2:
 			check(lens.global_basis.z.dot(classic_pose.basis.z) < cos(deg_to_rad(30.0)),
@@ -173,9 +170,10 @@ func run() -> void:
 		"Resizing to a wide viewport reframes both ship centers and retains the selected angle")
 	root.size = Vector2i(686, 384)
 	for frame in 6: await process_frame
-	check(preview_board.set_preview_camera(0) and preview_board.battle_camera.global_transform.is_equal_approx(classic_pose)
-		and is_equal_approx(preview_board.battle_camera.fov, classic_fov)
-		and preview_board.backdrop.transform.is_equal_approx(classic_backdrop)
+	check(preview_board.set_preview_camera(0) and preview_board.battle_camera.global_transform.is_equal_approx(preview_board._classic_pose)
+		and preview_board.battle_camera.global_basis.is_equal_approx(classic_pose.basis)
+		and is_equal_approx(preview_board.battle_camera.fov, preview_board._classic_fov)
+		and preview_board.backdrop.scale.is_equal_approx(preview_board._classic_backdrop_scale)
 		and Checkpoint.capture(preview_board) == combat, "Classic restores camera, backdrop and combat snapshot")
 	var port: SpotLight3D = combat_player.body.get_node("HullAccentPort")
 	var starboard: SpotLight3D = combat_player.body.get_node("HullAccentStarboard")
@@ -189,6 +187,7 @@ func run() -> void:
 		and is_equal_approx((port_local.z + starboard_local.z) * 0.5, hull_center.z),
 		"Hull accents mirror across the ship centerline")
 	var hull_fill: OmniLight3D = console.board.cinematic_director.player.body.get_node("HullVisibilityLight")
+	var transform: Transform3D = console.board.battle_camera.transform
 	check(console.board.set_lighting_profile(null) and console.board.lighting_rig.world.environment.sky == null
 		and is_equal_approx(hull_fill.light_energy, 1.65) and not port.visible and not starboard.visible,
 		"The live Board can restore its authored light without replacing the scene")

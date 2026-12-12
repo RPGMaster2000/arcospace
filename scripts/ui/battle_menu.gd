@@ -20,6 +20,7 @@ var settings_option: Button
 var info_option: Button
 var close_button: Button
 var information: CanvasLayer
+var popup_top := 0.0
 
 
 func _ready() -> void:
@@ -82,6 +83,7 @@ func _ready() -> void:
 			if is_instance_valid(_lethal_hit): _lethal_hit.visible = BuildProfile.developer_tools()
 			focus_demo.visible = BuildProfile.developer_tools()
 			panel.position = global_position + Vector2(popup_indent, size.y + 8)
+			panel.position.y = maxf(panel.position.y, popup_top)
 			panel.size.x = menu_width
 			Motion.open_window(popup)
 			settings_option.grab_focus()

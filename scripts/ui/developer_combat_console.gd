@@ -9,6 +9,8 @@ const BoardScene = preload("res://scenes/board_3d.tscn")
 const ClearField = preload("res://scenes/battlefield_3d.tscn")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
+const Design = preload("res://scripts/ui/battle_interface_profile.gd")
+const Shots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
 const BENCHMARK_SEED := 4702
 const BENCHMARK_ENEMY = preload("res://ships/enemy/rustjack.tres")
 const STATS := ["hull", "shields", "materials", "energy", "crew"]
@@ -34,6 +36,9 @@ var card_details: Label
 var _focus: WeakRef
 var _prior_back := true
 var _owns_back := false
+var _aspect_frame: AspectRatioContainer
+var _aspect := 0.0
+var _interface_preview: Dictionary = {}
 
 
 func _ready() -> void:
@@ -48,8 +53,15 @@ func _ready() -> void:
 	_owns_back = true
 	var view := SubViewportContainer.new()
 	view.stretch = true
-	add_child(view)
-	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_aspect_frame = AspectRatioContainer.new()
+	_aspect_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_aspect_frame)
+	_aspect_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_aspect_frame.resized.connect(_fit_aspect)
+	_aspect_frame.add_child(view)
+	_fit_aspect()
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	view.add_child(viewport)
@@ -118,6 +130,7 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	result.get_node("Continue").pressed.disconnect(board._continue_encounter)
 	result.get_node("Continue").pressed.connect(func(): _restart.call_deferred())
 	board.enemy_timer.paused = manual.button_pressed
+	if not _interface_preview.is_empty(): _apply_interface_preview()
 	status.text = "Seed %d · %s vs %s" % [seed, board.player_ship_data.ship_name, board.enemy_ship_data.ship_name]
 	read_stats()
 	return true
@@ -372,6 +385,75 @@ func _build_controls() -> void:
 	var side_here := _picker(cards, "Action side", ["Player", "Enemy"])
 	side_here.item_selected.connect(func(index): side.select(index); read_stats())
 	side.item_selected.connect(func(index): side_here.select(index))
+	_build_interface_tab(tabs)
+
+
+func _fit_aspect() -> void:
+	_aspect_frame.ratio = _aspect if _aspect > 0.0 else maxf(1.0, _aspect_frame.size.x) / maxf(1.0, _aspect_frame.size.y)
+
+
+func _build_interface_tab(tabs: TabContainer) -> void:
+	var panel := _container("Interface", tabs)
+	var composition := _picker(panel, "Battlefield composition", ["Full battlefield", "Original split"])
+	var telemetry := _picker(panel, "Resource telemetry", ["Integrated telemetry", "Original resources"])
+	var defense := _picker(panel, "Ship indicators", ["Spatial defense", "Conventional defense"])
+	var hand_style := _picker(panel, "Hand presentation", ["Compact combat hand", "Original hand"])
+	var quality := _picker(panel, "Geometry quality", ["Full quality", "Compact quality"])
+	var cameras := _picker(panel, "Battle camera", Shots.gameplay.map(func(shot): return shot.title))
+	var size_picker := _picker(panel, "Viewport aspect", ["Window aspect", "16:9", "21:9", "18:9 mobile"])
+	var opacity := _spin(panel, "Backing % ", 100, 84)
+	var accent := _spin(panel, "Accent % ", 100, 76)
+	var choices := HBoxContainer.new()
+	panel.add_child(choices)
+	var drift := CheckButton.new()
+	drift.text = "Cinematic Drift"
+	choices.add_child(drift)
+	var reduced := CheckButton.new()
+	reduced.text = "Reduced motion"
+	choices.add_child(reduced)
+	var motion := HBoxContainer.new()
+	panel.add_child(motion)
+	var amplitude := _spin(motion, "Orbit ° ", 15, 5)
+	var seconds := _spin(motion, "Cycle s ", 120, 60, 20)
+	var actions := HFlowContainer.new()
+	panel.add_child(actions)
+	_button(actions, "Apply audition", func():
+		var design := Design.new()
+		design.full_battlefield = composition.selected == 0
+		design.telemetry = telemetry.selected == 0
+		design.spatial = defense.selected == 0
+		design.streamlined_hand = hand_style.selected == 0
+		design.compact = quality.selected == 1
+		design.backing_opacity = opacity.value * 0.01
+		design.accent = accent.value * 0.01
+		_aspect = [0.0, 16.0 / 9.0, 21.0 / 9.0, 2.0][size_picker.selected]
+		_interface_preview = {"design": design, "camera": cameras.selected, "drift": drift.button_pressed,
+			"motion": not reduced.button_pressed, "orbit": amplitude.value, "cycle": seconds.value}
+		_fit_aspect()
+		_apply_interface_preview())
+	_button(actions, "Restore authored", func():
+		_interface_preview.clear()
+		_aspect = 0.0
+		_fit_aspect()
+		for picker in [composition, telemetry, defense, hand_style, quality, cameras, size_picker]: picker.select(0)
+		opacity.value = 84
+		accent.value = 76
+		amplitude.value = 5
+		seconds.value = 60
+		drift.set_pressed_no_signal(false)
+		reduced.set_pressed_no_signal(false)
+		board.drift_profile = board.Drift.new()
+		board.audition_interface(Design.new(), board.CardPreferences.cinematic_drift(), board.CardPreferences.ui_motion() > 0)
+		board.set_preview_camera(0))
+
+
+func _apply_interface_preview() -> void:
+	if not is_instance_valid(board): return
+	if not board.audition_interface(_interface_preview.design, _interface_preview.drift, _interface_preview.motion):
+		return
+	board.drift_profile.horizontal_degrees = _interface_preview.orbit
+	board.drift_profile.cycle_seconds = _interface_preview.cycle
+	board.set_preview_camera(_interface_preview.camera)
 
 
 func _button(parent: Control, title: String, action: Callable) -> void:

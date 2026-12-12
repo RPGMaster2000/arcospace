@@ -16,6 +16,7 @@ extends StyleBox
 		emit_changed()
 @export var border_width_top := 1.0
 @export var cut := 11.0
+@export var top_slant := 0.0
 @export var draw_center := true
 @export var details := 1
 @export var shadow_color := Color.TRANSPARENT
@@ -38,6 +39,10 @@ func _draw(canvas: RID, rect: Rect2) -> void:
 	var area := rect.grow(-maxf(0.5, border_width_top * 0.5))
 	var clipped := minf(cut, minf(area.size.x, area.size.y) * 0.35)
 	var path := outline(area, clipped)
+	if top_slant > 0.0:
+		for i in path.size():
+			var slide := top_slant * (1.0 - (path[i].y - area.position.y) / area.size.y)
+			path[i].x = minf(area.end.x, path[i].x + slide)
 	if draw_center and bg_color.a > 0.0 and background_texture == null:
 		var dim := Color(bg_color.lerp(depth_color, 0.54), bg_color.a)
 		if lower_surface.a > 0.0: dim = Color(lower_surface, bg_color.a)

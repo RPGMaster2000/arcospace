@@ -63,6 +63,7 @@ func run() -> void:
 	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	seed(7331)  # Reproducible production arena and presentation captures.
 	board = load("res://scenes/board_3d.tscn").instantiate()
+	board.interface_design = preload("res://scripts/ui/battle_interface_profile.gd").legacy()
 	board.get_node("BattleEffects").enabled = false
 	board.get_node("CardHand").rng.seed = 1042
 	board.get_node("EnemyHand").rng.seed = 1043

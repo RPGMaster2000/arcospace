@@ -138,6 +138,9 @@ func style_tag(color: Color) -> void:
 		var box := Holo.frame("focus" if state == "focus" else "marker", accent, state, Holo.STRATEGIC)
 		box.draw_center = state!="focus" # Focus overlays the normal box: no second half-alpha fill.
 		box.bg_color = Color(accent.r*0.12,accent.g*0.12,accent.b*0.12,0.5)
+		box.depth_color = Holo.STRATEGIC.surface_depth
+		box.cut = 7.0 if lattice_tag else 9.0
+		box.lower_edge = Color(accent.darkened(0.35), 1.0)
 		box.border_color = accent * Color(1, 1, 1, 0.65)
 		box.content_margin_left = 7
 		box.content_margin_right = 7

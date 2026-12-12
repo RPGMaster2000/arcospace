@@ -209,7 +209,7 @@ func run() -> void:
 		check(board.aftermath_before > board.aftermath_after, "Count is taken from real strategic force reduction")
 		board.refresh_display()
 		if director.kind == "destruction" and director.active:
-			check(board.get_node("BattleView").offset_bottom == -325, "Destruction stays in normal viewport")
+			check(is_zero_approx(board.get_node("BattleView").offset_bottom), "Destruction stays in the full gameplay viewport")
 			for i in board.card_slots.size():
 				check(board.get_node(board.card_slots[i]).visible
 					and board.get_node(board.card_slots[i]).get_global_rect() == rectangles[i],

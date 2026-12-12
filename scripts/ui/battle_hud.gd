@@ -7,6 +7,8 @@ const EffectRows = preload("res://scripts/ui/battle_effect_rows.gd")
 const TrapPresentation = preload("res://scripts/ui/trap_presentation.gd")
 const DeckBack = preload("res://scripts/ui/battle_deck_visual.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Layout = preload("res://scripts/ui/battle_layout.gd")
+const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
 # RESPONSIBILITY: Render combat HUD/results and fit generic 2D controls.
@@ -41,9 +43,16 @@ var _shield_stacks: Dictionary = {}
 var _hull_frames: Dictionary = {}
 var _card_identities: Dictionary = {}
 var _failure_systems: Dictionary = {"player": [], "enemy": []}
+var design: Resource
+var integrated_resources := false
+var defense_origins: Dictionary = {}
+var _resource_plates: Array[Panel] = []
+var _resource_backings: Dictionary = {}
+var _defense_leaders: Dictionary = {}
 
 
 func _init(board_view: Control) -> void:
+	design = board_view.get("interface_design")
 	# Bind existing scene controls once. Do not retain the gameplay controller.
 	for path in [
 		"EnemyHullBar",
@@ -99,6 +108,14 @@ func _init(board_view: Control) -> void:
 			var path := "%sResource%d" % [prefix, i]
 			nodes[path] = board_view.get_node(path)
 	_style_telemetry(board_view)
+	for side in ["player", "enemy"]:
+		var line := Line2D.new()
+		line.width = 1.0
+		line.antialiased = true
+		line.hide()
+		board_view.add_child(line)
+		board_view.move_child(line, nodes[side + "_hull_label"].get_index())
+		_defense_leaders[side] = line
 	card_slots.assign(board_view.card_slots)
 	for path in card_slots:
 		cards.append(board_view.get_node(path))
@@ -179,7 +196,7 @@ func _style_telemetry(board_view: Control) -> void:
 			var panel := Holo.frame("status." + key, tint)
 			panel.bg_color = background
 			panel.depth_color = background.darkened(0.27)
-			Holo.plate(widget, panel)
+			_resource_plates.append(Holo.plate(widget, panel))
 			var production := Holo.frame("status." + PRODUCTION[i], tint)
 			production.bg_color = background.lightened(0.10)
 			production.depth_color = background
@@ -201,8 +218,86 @@ func _style_telemetry(board_view: Control) -> void:
 			family.add_theme_font_size_override("font_size", 11)
 			family.add_theme_color_override("font_color", tint)
 			widget.add_child(family)
+			var icon := Glyph.new()
+			icon.name = "ResourceGlyph"
+			icon.kind = key
+			icon.ink = tint
+			icon.hide()
+			widget.add_child(icon)
+			if i == 0:
+				var backing := Holo.frame("compact", skin.friendly if side == "player" else skin.hostile)
+				backing.details = 0
+				backing.cut = 6.0
+				backing.bg_color = Color(skin.surface_depth, 0.90)
+				backing.border_color.a = 0.20
+				var plate := Holo.plate(widget, backing)
+				_resource_backings[prefix] = plate
+				plate.hide()
 	nodes["ModeRule"].hide()
 	nodes["HandRule"].default_color = Color(skin.edge, 0.58)
+
+
+func fit_telemetry(enabled: bool) -> void:
+	integrated_resources = enabled
+	var i := 0
+	for prefix in ["Player", "Enemy"]:
+		for index in RESERVES.size():
+			var tile: Control = nodes["%sResource%d" % [prefix, index + 1]]
+			_resource_plates[i].visible = not enabled
+			tile.get_node("ProductionBadge").visible = not enabled
+			tile.get_node("ResourceGlyph").visible = enabled
+			var reserve: Label = tile.get_node(RESERVES[index])
+			var production: Label = tile.get_node(PRODUCTION[index])
+			reserve.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if enabled else HORIZONTAL_ALIGNMENT_CENTER
+			reserve.add_theme_color_override("font_color", Holo.family(RESERVES[index]) if enabled else Holo.DEFAULT.text)
+			reserve.add_theme_font_size_override("font_size", 23 if enabled else 22)
+			production.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enabled else HORIZONTAL_ALIGNMENT_CENTER
+			if production.has_meta("income"):
+				_format_production(production, index, production.get_meta("income"))
+			i += 1
+
+
+func record_status_origins() -> void:
+	for side in ["player", "enemy"]:
+		var hull: Control = nodes[side + "_hull_label"]
+		var shield: Control = nodes[side + "_shields_label"]
+		defense_origins[side] = hull.get_rect().merge(shield.get_rect())
+		_defense_leaders[side].hide()
+
+
+func fit_resource_backing(prefix: String) -> void:
+	var backing: Panel = _resource_backings[prefix]
+	backing.visible = integrated_resources
+	if not integrated_resources: return
+	var first: Control = nodes[prefix + "Resource1"]
+	var last: Control = nodes[prefix + "Resource3"]
+	var area := first.get_rect().merge(last.get_rect()).grow(3.0)
+	backing.set_anchors_preset(Control.PRESET_TOP_LEFT, false)
+	backing.position = area.position - first.position
+	backing.size = area.size
+	backing.modulate.a = design.backing_opacity
+
+
+func _format_production(label: Label, index: int, amount: int) -> void:
+	label.text = "/%+d" % amount if integrated_resources else "%s %+d" % [PRODUCTION_TAGS[index], amount]
+
+
+func place_defense(side: String, origin: Vector2, anchor: Vector2 = Vector2.INF) -> void:
+	var hull: Control = nodes[side + "_hull_label"]
+	var shield: Control = nodes[side + "_shields_label"]
+	var change := origin - hull.get_rect().merge(shield.get_rect()).position
+	if not change.is_zero_approx():
+		hull.position += change
+		shield.position += change
+		nodes[side.capitalize() + "HullBar"].position += change
+	var line: Line2D = _defense_leaders[side]
+	var center := hull.get_rect().merge(shield.get_rect()).get_center()
+	line.visible = anchor.is_finite() and hull.is_visible_in_tree() and anchor.distance_to(center) < 154.0
+	if line.visible:
+		line.default_color = Color(Holo.DEFAULT.edge if side == "player" else Holo.DEFAULT.hostile, 0.66 * design.accent)
+		var points := PackedVector2Array([anchor, Vector2(lerpf(anchor.x, center.x, 0.64), center.y + 22.0),
+			Vector2(center.x, center.y + 22.0)])
+		if line.points != points: line.points = points
 
 
 func add_overdrive(button: MenuButton) -> void:
@@ -240,7 +335,8 @@ func fit_side_panels(view: Control) -> void:
 			view.get_node(side + "Resource3").get_rect(),
 			minf(cards[0].position.y, nodes[side.to_lower() + "_hull_label"].position.y),
 			view.size.x,
-			nodes["FTLPanel"].get_rect() if side == "Player" else Rect2(),
+			(view.get_node("PlayerResource1").get_rect().merge(view.get_node("PlayerResource3").get_rect())
+				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
 			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2()
 		)
 
@@ -416,7 +512,8 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 			var production: String = PRODUCTION[i]
 			nodes["battle_effects"].set_number(nodes[side + "_" + reserve + "_label"], ship[reserve])
 			var label: Label = nodes[side + "_" + production + "_label"]
-			label.text = "%s %+d" % [PRODUCTION_TAGS[i], ship[production]]
+			label.set_meta("income", ship[production])
+			_format_production(label, i, ship[production])
 			label.tooltip_text = "%s %+d per turn" % [production.capitalize(), ship[production]]
 			label.accessibility_name = label.tooltip_text
 	for slot in range(cards.size()):
@@ -535,7 +632,7 @@ func fit_board_lines(
 func fit_combat_controls(bounds: Rect2) -> void:
 	if is_instance_valid(tactical): tactical.dismiss(true)
 	var gap: float = 10.0
-	var card_scale: float = minf(1.0, (bounds.size.x - 32 - gap * 5) / (198 * 6))
+	var card_scale := Layout.hand_scale(bounds, design != null and design.streamlined_hand)
 	var hand_width: float = 198 * card_scale * 6 + gap * 5
 	for index in range(cards.size()):
 		var card: Control = cards[index]

@@ -20,6 +20,13 @@ var _icon: Control
 var _frame: Holo.Frame
 var activation_tab: Button
 var _tab_requested := false
+var _integrated := false
+
+
+func set_integrated(enabled: bool) -> void:
+	if _integrated == enabled: return
+	_integrated = enabled
+	_update_ink()
 
 
 func _ready() -> void:
@@ -188,7 +195,8 @@ func discharge() -> void:
 
 func _update_ink() -> void:
 	var tint := _tint()
-	$Charge.text = {"ready": "RDY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, "EMP")
+	var idle := "%d%%" % roundi(ratio * 100.0) if _integrated else "EMP"
+	$Charge.text = {"ready": "RDY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, idle)
 	_fit_label()
 	$Charge.accessibility_name = $Charge.tooltip_text
 	$Charge.add_theme_color_override("font_color", tint.lightened(0.16))

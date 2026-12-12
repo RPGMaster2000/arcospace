@@ -25,6 +25,7 @@ var sfx_volume: HSlider
 var music_toggle: CheckButton
 var cinematics_toggle: CheckButton
 var battle_vfx_toggle: CheckButton
+var cinematic_drift_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var card_interaction: OptionButton
@@ -175,6 +176,16 @@ func _ready() -> void:
 	ui_motion.item_selected.connect(func(profile: int):
 		if Preferences.set_ui_motion(profile) != OK: ui_motion.select(Preferences.ui_motion()))
 	extra_settings.add_child(ui_motion)
+	cinematic_drift_toggle = CheckButton.new()
+	cinematic_drift_toggle.name = "CinematicDrift"
+	cinematic_drift_toggle.text = "Cinematic Drift"
+	cinematic_drift_toggle.tooltip_text = "Slow battlefield camera motion. Minimal Interface Motion pauses it."
+	cinematic_drift_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
+	cinematic_drift_toggle.toggled.connect(func(enabled: bool):
+		if Preferences.set_cinematic_drift(enabled) != OK:
+			cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift()))
+	extra_settings.add_child(cinematic_drift_toggle)
 	var card_heading := Label.new()
 	card_heading.text = "Card Interaction"
 	card_heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
@@ -349,6 +360,7 @@ func present() -> void:
 	_sync_music(_music.enabled)
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
+	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	card_interaction.select(Preferences.card_interaction())
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
