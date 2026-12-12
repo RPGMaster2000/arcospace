@@ -79,7 +79,10 @@ TIMEOUTS = {"developer_workbench_test": 300, "playtest_readiness_ii_test": 300, 
             "result_upgrade_input_test": 240, "result_animation_test": 180, "guided_expedition_test": 300, "guided_context_test": 180,
             # Five viewport sizes, three hulls each, plus title/launch PNG readbacks.
             # Allow software-renderer overhead without changing completion checks.
-            "cinematic_visual_test": 300}
+            "cinematic_visual_test": 300,
+            # World fixtures pass assertions but can spend longer retiring resources on software Vulkan.
+            # Preserve the process-exit, completion and diagnostic checks.
+            "world_presentation_test": 300}
 
 
 def command(godot, project, renderer, name):
