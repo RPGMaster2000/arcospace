@@ -24,9 +24,14 @@ var _arc_sample := -1
 var _hit_at: float
 var _max_radius: float
 var _disabled := false
+var _audible := true
+var _compact := false
 
 
-func setup(origin: Vector3, radius: float, victim: Node3D, enemy_center: Vector3, enemy_radius: float, seed_value: int) -> void:
+func setup(origin: Vector3, radius: float, victim: Node3D, enemy_center: Vector3, enemy_radius: float,
+		seed_value: int, audible := true, compact := false) -> void:
+	_audible = audible
+	_compact = compact or OS.has_feature("android")
 	_center = origin
 	_radius = radius
 	_enemy = victim
@@ -53,8 +58,8 @@ func setup(origin: Vector3, radius: float, victim: Node3D, enemy_center: Vector3
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
-	sphere.radial_segments = 32
-	sphere.rings = 16
+	sphere.radial_segments = 20 if _compact else 32
+	sphere.rings = 10 if _compact else 16
 	_wave.mesh = sphere
 	_wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wave_material.shader = preload("res://shaders/emp_wave.gdshader")
@@ -63,7 +68,7 @@ func setup(origin: Vector3, radius: float, victim: Node3D, enemy_center: Vector3
 	_wave.global_position = origin
 	_wave.scale = Vector3.ONE * (_radius * 0.60)
 	_wave_material.set_shader_parameter("intensity", 0.10)
-	Sound.play(&"emp_charge", self)
+	if _audible: Sound.play(&"emp_charge", self)
 
 
 func charge(progress: float, camera: Camera3D) -> void:
@@ -75,7 +80,7 @@ func charge(progress: float, camera: Camera3D) -> void:
 	_arc_sample = sample
 	_mesh.clear_surfaces()
 	_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for arc in roundi(lerpf(3.0, ARC_COUNT, progress)):
+	for arc in roundi(lerpf(3.0, 5 if _compact else ARC_COUNT, progress)):
 		var direction := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.7, 0.7), _rng.randf_range(-1.0, 1.0)).normalized()
 		var sideways := direction.cross(Vector3.UP).normalized()
 		var point := direction * _radius * _rng.randf_range(0.20, 0.52)
@@ -85,8 +90,8 @@ func charge(progress: float, camera: Camera3D) -> void:
 			var next := direction * (_radius * 0.35 + reach * fraction) + sideways * _rng.randf_range(-0.20, 0.20) * _radius
 			var width := maxf(0.009, _radius * 0.016) * lerpf(0.65, 1.3, progress) * (1.0 - fraction * 0.45)
 			var ribbon := (next - point).cross(camera.global_position - _center).normalized()
-			_strip(point, next, ribbon * width * 2.5, Color(0.11, 0.50, 1.0, lerpf(0.2, 0.5, progress)))
-			_strip(point, next, ribbon * width, Color(0.70, 0.91, 1.0, lerpf(0.4, 0.95, progress)))
+			_strip(point, next, ribbon * width * 2.5, Color(0.46, 0.27, 1.0, lerpf(0.2, 0.5, progress)))
+			_strip(point, next, ribbon * width, Color(0.86, 0.82, 1.0, lerpf(0.4, 0.95, progress)))
 			point = next
 	_mesh.surface_end()
 
@@ -102,7 +107,7 @@ func discharge() -> void:
 	_wave.show()
 	_wave.scale = Vector3.ONE * _radius
 	_wave_material.set_shader_parameter("intensity", 1.0)
-	Sound.play(&"emp_fire", self)
+	if _audible: Sound.play(&"emp_fire", self)
 
 
 func expand(progress: float) -> void:

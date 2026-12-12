@@ -37,6 +37,14 @@ var _refresh_surface_controls: Callable
 var _refresh_lighting_controls: Callable
 var _camera_picker: OptionButton
 var _reset_audition_controls: Callable
+var _weapon_variant: OptionButton
+var _weapon_target: OptionButton
+var _weapon_tint: ColorPickerButton
+var _weapon_scale: SpinBox
+var _weapon_budget: SpinBox
+var _weapon_compact: CheckButton
+var _weapon_audio: OptionButton
+var _weapon_gain: SpinBox
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
 var effect_picker: OptionButton
@@ -125,6 +133,7 @@ func _ready() -> void:
 	_build_environment_controls()
 	_build_camera_controls()
 	_build_audio_controls()
+	_build_combat_controls()
 	_build_propulsion_controls()
 	_build_shield_controls()
 	_settings.hide()
@@ -243,8 +252,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _options(side: String) -> Dictionary:
-	return {"side": side, "magnitude": int(magnitude.value), "seconds": preview_seconds.value,
-		"speed": effects.feedback_speed, "reduced": effects.reduced_override, "audio": audio.button_pressed}
+	var result := {"side": side, "magnitude": int(magnitude.value), "seconds": preview_seconds.value,
+		"speed": effects.feedback_speed, "reduced": effects.reduced_override, "audio": audio.button_pressed,
+		"variant": ["default", "legacy", "original"][_weapon_variant.selected],
+		"intercept": _weapon_target.selected == 0, "scale": _weapon_scale.value,
+		"budget": int(_weapon_budget.value), "compact": _weapon_compact.button_pressed, "gain": _weapon_gain.value}
+	if _weapon_tint.color.a > 0.0: result.color = _weapon_tint.color
+	if _weapon_audio.selected > 0: result.audio_event = _weapon_audio.get_selected_metadata()
+	return result
 
 
 func open_console() -> void:
@@ -270,6 +285,34 @@ func _tab(title: String) -> VBoxContainer:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	return list
+
+
+func _build_combat_controls() -> void:
+	var panel := _tab("Combat VFX")
+	_weapon_variant = OptionButton.new()
+	for label in ["Current effects", "Stage 06 comparison", "Original plasma core"]: _weapon_variant.add_item(label)
+	_setup_control(panel, _weapon_variant, "Effect variant")
+	_weapon_target = OptionButton.new()
+	_weapon_target.add_item("Shield contact")
+	_weapon_target.add_item("Hull contact")
+	_setup_control(panel, _weapon_target, "Defender contact")
+	_weapon_tint = ColorPickerButton.new()
+	_weapon_tint.color = Color.TRANSPARENT
+	_setup_control(panel, _weapon_tint, "Tint override, zero alpha uses family colour")
+	_weapon_scale = _number(panel, "Discharge scale", 1.0, 2.0, 0.05)
+	_weapon_scale.min_value = 0.35
+	_weapon_budget = _number(panel, "Electrical branches", 6.0, 6.0, 1.0)
+	_weapon_compact = CheckButton.new()
+	_weapon_compact.text = "Compact effects"
+	_weapon_compact.button_pressed = OS.has_feature("android")
+	_setup_control(panel, _weapon_compact, _weapon_compact.text)
+	_weapon_audio = OptionButton.new()
+	_weapon_audio.add_item("Family sound")
+	for family: StringName in Effects.Weapon.FAMILIES:
+		_weapon_audio.add_item(String(family).replace("_", " ").capitalize())
+		_weapon_audio.set_item_metadata(_weapon_audio.item_count - 1, Effects.Weapon.projectile_sound(family))
+	_setup_control(panel, _weapon_audio, "Discharge audio")
+	_weapon_gain = _number(panel, "Discharge volume", 1.0, 1.0, 0.05)
 
 
 func _number(parent: Control, caption: String, value: float, maximum: float, step: float) -> SpinBox:

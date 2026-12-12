@@ -448,7 +448,7 @@ func _card_resolution_presented(_side: String, _damage: int, _discard: bool) -> 
 func _committed_damage_presented() -> void:
 	pass
 
-func _prepare_beam_presentation(_side: String, _card: Resource) -> float:
+func _prepare_beam_presentation(_side: String, _card: Resource, _exchange: Dictionary = {}) -> float:
 	return 0.0
 
 func _beam_reached_target() -> void:
@@ -859,8 +859,8 @@ func _receive_seek_reward(side: String, active_hand: Node) -> void:
 		apply_ship_snapshot(side, values)
 
 
-# Ordinary shots resolve at contact. A potential trap determines the same
-# exchange early so a confirmed reaction can interrupt before impact.
+# Potential attacks and trap reactions preview a copied exchange. The board
+# commits it at contact and presents deferred hand actions only once.
 static func _may_fire_beam(effects: Dictionary) -> bool:
 	if int(effects.get("damage", 0)) > 0: return true
 	var conditional: Dictionary = effects.get("conditional", {})
@@ -873,9 +873,14 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 	var other := "enemy" if side == "player" else "player"
 	var exchange: Dictionary = {}
 	var reacting := Execution.Traps.occupied(ship_snapshot(other)) >= 0
-	if reacting:
+	var can_show_shot: bool = (
+		not discard and battle_effects.enabled and battle_effects.Preferences.battle_vfx()
+		and _may_fire_beam(card.effects)
+	)
+	if reacting or can_show_shot:
 		exchange = _determine_card_resolution(side, slot, discard, card, selected, true)
 		if exchange.is_empty(): return
+	if reacting:
 		var report: Dictionary = exchange.resolution.hull_damage
 		if report.has("trap"):
 			var defending_hand = hand if other == "player" else enemy_hand
@@ -905,25 +910,30 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 				refresh_display()
 				await get_tree().create_timer(0.38, false).timeout
 				if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
-	var shot: bool = (
-		not discard and battle_effects.enabled
-		and battle_effects.Preferences.battle_vfx()
-		and _may_fire_beam(card.effects)
-	)
+	var shot: bool = can_show_shot and exchange.resolution.direct_damage > 0
 	if shot:
-		var minimum_travel: float = await _prepare_beam_presentation(side, card)
+		var minimum_travel: float = await _prepare_beam_presentation(side, card, exchange)
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		battle_effects.anticipate_payment(side, card.family)
-		await battle_effects.fire_before_impact(side, minimum_travel, float(card.effects.get("pierce", 0.0)) >= 1.0)
+		await battle_effects.fire_before_impact(side, minimum_travel, false, _weapon_context(card, exchange.resolution))
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		_beam_reached_target()
 	_trap_shield_preview.clear()
-	if reacting:
-		_commit_card_resolution(side, slot, discard, card, exchange, false, shot, true)
-		if exchange.resolution.hull_damage.has("trap"):
+	if not exchange.is_empty():
+		_commit_card_resolution(side, slot, discard, card, exchange, false, shot, reacting)
+		if reacting and exchange.resolution.hull_damage.has("trap"):
 			await get_tree().create_timer(0.42, false).timeout
 	else:
 		_resolve_card(side, slot, discard, card, false, shot, selected)
+
+
+func _weapon_context(card: Resource, resolution: RefCounted) -> Dictionary:
+	return {
+		"family": battle_effects.FeedbackProfile.weapon_family(card),
+		"magnitude": resolution.direct_damage,
+		"intercept": int(resolution.hull_damage.get("direct_absorption", 0)) > 0,
+		"hull_hit": int(resolution.hull_damage.get("target", 0)) > 0,
+	}
 
 
 # Determine once, stage shield-break Hull loss, replace the slot, then present deltas.
@@ -945,10 +955,18 @@ func _determine_card_resolution(side: String, slot: int, discard: bool, card: Re
 		and BuildProfile.developer_tools() and expedition != null and not expedition.developer_test.is_empty()
 	var advantage: String = battle_environment.get("mothership_advantage", "") if side == "player" else ""
 	var action := _hand_action(side, selected)
+	var rng_before: int = modifier.rng.state
+	var last_report: Dictionary = modifier.last_hull_damage.duplicate(true) if defer_hand_result else {}
 	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit,
 		slot, turn_number, action, defer_hand_result)
-	return {} if resolution == null else {"before": before, "actor": actor, "target": target, "resolution": resolution,
+	var exchange := {"before": before, "actor": actor, "target": target, "resolution": resolution,
 		"deferred_hand": action if defer_hand_result else {}}
+	if defer_hand_result:
+		exchange.modifier_rng = modifier.rng.state
+		exchange.modifier_report = modifier.last_hull_damage
+		modifier.rng.state = rng_before
+		modifier.last_hull_damage = last_report
+	return {} if resolution == null else exchange
 
 
 func _refill_trap(side: String, slot: int) -> void:
@@ -967,6 +985,9 @@ func _commit_card_resolution(
 	var resolution = exchange.resolution
 	var other := "enemy" if side == "player" else "player"
 	var active_hand = hand if side == "player" else enemy_hand
+	if exchange.has("modifier_rng"):
+		modifier.rng.state = exchange.modifier_rng
+		modifier.last_hull_damage = exchange.modifier_report
 	if not exchange.deferred_hand.is_empty():
 		Execution.presented_hand_result(resolution, card, slot, actor, target, exchange.deferred_hand)
 	$ModifierDisplay.announce(resolution.announcement, modifier.storm_color(modifier.kind) if modifier.kind in [6,7] else Color.WHITE)
@@ -1030,7 +1051,7 @@ func _commit_card_resolution(
 			int(report.get("trap_damage", 0)) > 0
 			or not discard
 			and (
-				card.effects.get("damage", 0) > 0
+				resolution.direct_damage > 0
 				or card.effects.get("break_shields", 0) > 0
 				or card.effects.has("shield_collapse_below")
 				or card.effects.has("shield_collapse")
@@ -1040,8 +1061,7 @@ func _commit_card_resolution(
 	)
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
-		var plasma := float(card.effects.get("pierce", 0.0)) >= 1.0
-		battle_effects.play_direct_damage(side, plasma, int(not plasma and before[other].shields > 0))
+		battle_effects.play_direct_damage(side, false, -1, _weapon_context(card, resolution))
 	if report.get("trap_damage", 0) > 0:
 		if battle_effects.Preferences.battle_vfx(): battle_effects.play_direct_damage(other)
 	if not pending.is_empty():

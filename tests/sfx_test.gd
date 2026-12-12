@@ -9,7 +9,8 @@ const EXPECTED = [
 	"hull_hit", "hull_repair", "ship_destroyed", "destruction_burst", "systems_failure_warning",
 	"systems_failure_defeat", "emp_charge", "emp_ready", "emp_fire", "ship_departure",
 	"ui_select", "ui_confirm", "upgrade_acquired", "result_reveal",
-	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger"
+	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger",
+	"weapon_heavy", "weapon_plasma", "weapon_missile", "weapon_kinetic", "weapon_electric", "weapon_boarding"
 ]
 var checks: int = 0
 var failures: int = 0

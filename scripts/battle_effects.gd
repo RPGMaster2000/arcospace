@@ -5,6 +5,7 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const ImportedVFX = preload("res://scripts/effects/imported_combat_vfx.gd")
+const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
 const BEAM_SECONDS: float = 0.45
 const Accent = preload("res://scripts/ui/battle_signal.gd")
 const Cue = preload("res://scripts/effects/combat_feedback_cue.gd")
@@ -15,6 +16,7 @@ var feedback_speed := 1.0
 var preview_vfx := false
 var weapon_generation := 0
 var _shield_contacts := {}
+var _hull_contacts := {}
 var reduced_override := -1
 signal feedback_started(kind: StringName, side: String, magnitude: int)
 var imported_nodes: Array[Node] = []
@@ -189,15 +191,20 @@ func cancel_preview() -> void:
 	jobs = 0
 	busy = false
 	clear_cosmetic_cues()
-	if is_instance_valid(active_beam):
-		active_beam.hide()
-		_remove(active_beam)
+	for restore in restorations:
+		if restore.is_valid(): restore.call()
+	restorations.clear()
+	for node in temporary_nodes.duplicate():
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
+			if node is Node3D: node.hide()
+			_remove(node)
 	var audio := get_node_or_null("/root/Sfx")
 	if audio != null: audio.stop_scope(get_instance_id())
 
 
 func _clear_ships_shields() -> void:
 	_shield_contacts.clear()
+	_hull_contacts.clear()
 	for path in [player_ship_path, enemy_ship_path]:
 		var ship := get_parent().get_node_or_null(path)
 		if is_instance_valid(ship) and ship.has_method("clear_shield_effects"): ship.clear_shield_effects()
@@ -217,11 +224,11 @@ func clear_cosmetic_cues() -> void:
 
 ## Common entry point for resolved combat feedback and the developer lab.
 func present_feedback(kind: StringName, side: String, magnitude := 1, audible := true, span := 0.0,
-		projectile_intercept := false, physical_shield := false) -> void:
+		projectile_intercept := false, physical_shield := false, weapon_options: Dictionary = {}) -> void:
 	if not enabled or cancelling or not FeedbackProfile.CUES.has(kind): return
 	var preset: Array = FeedbackProfile.CUES[kind]
 	feedback_started.emit(kind, side, magnitude)
-	if audible: Sound.play(feedback_profile.audio_events.get(kind, preset[3]), self)
+	if audible: Sound.play(feedback_profile.audio_events.get(kind, preset[3]), self, float(weapon_options.get("gain", 1.0)))
 	if not _show_feedback(): return
 	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
 	var other := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
@@ -243,6 +250,8 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	if normal.is_zero_approx(): normal = forward
 	if anchor != null:
 		point = anchor.global_position
+	elif launch and not weapon_options.is_empty():
+		point = ImportedVFX.muzzle_origin(ship, other)
 	else:
 		point += forward * (0.72 if launch else 0.35)
 		if camera != null: point += point.direction_to(camera.global_position) * 0.29
@@ -259,37 +268,39 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 			_record_shield_contact("enemy" if side == "player" else "player", other, endpoint, flight)
 	if kind == &"transfer" and not reduced: flight = forward * 0.48
 	var length: float = feedback_profile.durations.get(kind, preset[1])
-	cue.animate(kind, feedback_profile.colors.get(kind, preset[0]), feedback_profile.envelope(kind, magnitude, reduced),
+	cue.animate(kind, weapon_options.get("color", feedback_profile.colors.get(kind, preset[0])), feedback_profile.envelope(kind, magnitude, reduced),
 		(span if span > 0 else maxf(0.04, length)) / maxf(feedback_speed, 0.1), reduced, flight, feedback_profile.artwork.get(kind))
 
 
-func play_direct_damage(side: String, plasma := false, shield_override := -1) -> void:
-	if _defer_presentation(_play_direct_damage.bind(side, BEAM_SECONDS, plasma, true, shield_override)): return
-	_play_direct_damage(side, BEAM_SECONDS, plasma, true, shield_override)
+func play_direct_damage(side: String, plasma := false, shield_override := -1, context: Dictionary = {}) -> void:
+	if _defer_presentation(_play_direct_damage.bind(side, BEAM_SECONDS, plasma, true, shield_override, context)): return
+	_play_direct_damage(side, BEAM_SECONDS, plasma, true, shield_override, context)
 
-func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := false) -> void:
+func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := false, context: Dictionary = {}) -> void:
 	# Await the single weapon cue; the caller commits combat state at contact.
-	var shot: Tween = _play_direct_damage(side, maxf(BEAM_SECONDS, minimum_travel), plasma)
+	var shot: Tween = _play_direct_damage(side, maxf(BEAM_SECONDS, minimum_travel), plasma, true, -1, context)
 	if shot != null:
 		await shot.finished
 
 
-func preview_weapon(side: String, duration: float, plasma: bool, audible: bool) -> void:
+func preview_weapon(side: String, duration: float, plasma: bool, audible: bool, context: Dictionary = {}) -> void:
 	if not preview_vfx: return
-	var timeline := _play_direct_damage(side, duration, plasma, audible)
+	var timeline := _play_direct_damage(side, duration, plasma, audible, -1, context)
 	if timeline != null: timeline.set_speed_scale(feedback_speed)
 
 
 func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma := false, audio := true,
-		shield_override := -1) -> Tween:
+		shield_override := -1, context: Dictionary = {}) -> Tween:
 	if not enabled or cancelling: return null
 	var actor = get_parent().get_node(player_ship_path if side == "player" else enemy_ship_path)
 	var target = get_parent().get_node(enemy_ship_path if side == "player" else player_ship_path)
 	if not actor is Node3D or not target is Node3D: return null
 	var defending := "enemy" if side == "player" else "player"
 	_shield_contacts.erase(defending)
+	_hull_contacts.erase(defending)
 	var intercept: bool = target.has_method("shield_contact_from") and (
 		shield_override == 1 if shield_override >= 0 else not plasma and target.shield_strength > 0)
+	intercept = target.has_method("shield_contact_from") and bool(context.get("intercept", intercept))
 	# Same timeline with VFX on/off; normally shorter than existing hit feedback.
 	var timeline := _job()
 	if not _show_feedback():
@@ -301,6 +312,9 @@ func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma :=
 	weapon_generation += 1
 	var generation := weapon_generation
 	var anticipation := minf(feedback_profile.weapon_charge_seconds, duration * 0.25)
+	if not context.is_empty() and context.get("variant") != "legacy":
+		_discharge(timeline, actor, target, side, defending, intercept, duration, anticipation, audio, generation, context)
+		return timeline
 	present_feedback(&"charge", side, 1, audio)
 	if anticipation > 0.0: timeline.tween_interval(anticipation)
 	if plasma:
@@ -332,6 +346,61 @@ func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma :=
 			if current != null and not current.is_queued_for_deletion(): _remove(current))
 	weapon_presented.emit(side, "beam")
 	return timeline
+
+
+func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, defending: String,
+		intercept: bool, duration: float, anticipation: float, audio: bool, generation: int, context: Dictionary) -> void:
+	var effect := Weapon.new()
+	effect.name = "WeaponDischarge"
+	var family := StringName(context.get("family", Weapon.BEAM))
+	var compact := bool(context.get("compact", OS.has_feature("android"))) or (
+		Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1)
+	var magnitude := int(context.get("magnitude", 5))
+	effect.configure(context, compact)
+	actor.get_parent().add_child(effect)
+	effect.hide()
+	active_beam = effect
+	temporary_nodes.append(effect)
+	imported_nodes.append(effect)
+	var reference: WeakRef = weakref(effect)
+	var place := func(progress: float):
+		var current := reference.get_ref() as Node3D
+		if generation != weapon_generation or current == null or current.is_queued_for_deletion(): return
+		if not _show_feedback() or not is_instance_valid(actor) or not is_instance_valid(target):
+			current.hide()
+			return
+		var origin := ImportedVFX.muzzle_origin(actor, target)
+		var endpoint := ImportedVFX.weapon_endpoint(origin, target, intercept, true)
+		current.update_discharge(origin, endpoint, progress)
+		var hull := target.get_node_or_null("Body/Hull") as Node3D
+		if hull != null and context.get("hull_hit", not intercept):
+			var hull_contact := ImportedVFX.weapon_endpoint(origin, target, false, true) if intercept else endpoint
+			_hull_contacts[defending] = {"point": hull.to_local(hull_contact),
+				"direction": hull.global_basis.inverse() * (hull_contact - origin)}
+		if intercept:
+			_record_shield_contact(defending, target, endpoint, endpoint - origin)
+	place.call(0.0)
+	if family != Weapon.BOARDING:
+		present_feedback(&"charge", side, magnitude, audio, 0.0, false, false,
+			{"color": effect.tint, "gain": context.get("gain", 1.0)})
+	if anticipation > 0.0: timeline.tween_interval(anticipation)
+	timeline.tween_callback(func():
+		var current = reference.get_ref()
+		if generation != weapon_generation or current == null or current.is_queued_for_deletion() or not _show_feedback(): return
+		current.show()
+		if family != Weapon.BOARDING:
+			feedback_started.emit(&"discharge", side, magnitude)
+			if audio: Sound.play(StringName(context.get("audio_event", Weapon.projectile_sound(family))),
+				self, float(context.get("gain", 1.0))))
+	timeline.tween_method(place, 0.0, 1.0, maxf(0.01, duration - anticipation))
+	timeline.tween_callback(func():
+		var current = reference.get_ref()
+		if current == null or current.is_queued_for_deletion(): return
+		if generation == weapon_generation and family == Weapon.BOARDING and audio and _show_feedback():
+			Sound.play(StringName(context.get("audio_event", Weapon.projectile_sound(family))), self, float(context.get("gain", 1.0)))
+		current.hide()
+		_remove(current))
+	weapon_presented.emit(side, str(family))
 
 
 func _record_shield_contact(side: String, ship: Node3D, point: Vector3, incoming: Vector3) -> void:
@@ -379,6 +448,9 @@ func play_changes(
 		if after[side].shields < before[side].shields and _shield_contacts.has(side):
 			if impact: contacts[side] = _shield_contacts[side]
 			_shield_contacts.erase(side)
+		if after[side].hull < before[side].hull and _hull_contacts.has(side):
+			contacts[side + "_hull"] = _hull_contacts[side]
+			_hull_contacts.erase(side)
 	if _defer_presentation(_play_changes.bind(before.duplicate(true), after.duplicate(true), paid_side, paid_family, paid_cost, impact, false, contacts)):
 		# The existing damage timeline continues committing overflow on its original cue.
 		# Buffered shatter visuals use their own existing BattleEffects tween afterwards.
@@ -442,9 +514,9 @@ func _play_changes(
 					visual_settings.shield_shatter.shatter_shake_duration
 				)
 			if hull_delta < 0:
-				_hit(ship, true, false, side)
+				_hit(ship, true, false, side, false, contacts.get(side + "_hull", {}), -hull_delta)
 		elif hull_delta < 0 or (shield_delta < 0 and impact):
-			_hit(ship, hull_delta < 0, shield_delta < 0, side, localized)
+			_hit(ship, hull_delta < 0, shield_delta < 0, side, localized, contacts.get(side + "_hull", {}), -hull_delta)
 		elif shield_delta < 0 and not localized:
 			_pulse_shield(ship, false)
 		if hull_delta > 0:
@@ -636,7 +708,8 @@ func _localized_shield_hit(ship: Node3D, side: String, magnitude: int, contact: 
 	ship.flash_shield(_job(), point, direction, magnitude, minf(shield_seconds, visual_settings.shield_flash_duration), Color.TRANSPARENT, 1.0, reduced)
 
 
-func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized := false) -> void:
+func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized := false,
+		contact: Dictionary = {}, magnitude := 4) -> void:
 	if shield_hit and Preferences.ui_motion() > 0:
 		var feedback = get_parent().get_node_or_null("ModifierDisplay")
 		if feedback != null:
@@ -645,14 +718,27 @@ func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized 
 				visual_settings.shield_screen_shake_duration
 			)
 	if ship.has_method("animate_hit"):
-		if hull_hit and imported_hits_enabled and Preferences.battle_vfx() and ship is Node3D:
-			var effect: Node3D = preload("res://scripts/effects/imported_combat_vfx.gd").hull_hit(ship, hit_seconds)
+		if hull_hit and imported_hits_enabled and _show_feedback() and ship is Node3D:
+			var hull := ship.get_node_or_null("Body/Hull") as Node3D
+			var point := Vector3.INF
+			var direction := Vector3.ZERO
+			if hull != null and not contact.is_empty():
+				point = hull.to_global(contact.point)
+				direction = hull.global_basis * contact.direction
+			var compact := OS.has_feature("android") or Preferences.ui_motion() == 0
+			var effect := ImportedVFX.hull_hit(ship, hit_seconds, point, direction, magnitude, compact)
 			temporary_nodes.append(effect)
 			imported_nodes.append(effect)
 			var reference: WeakRef = weakref(effect)
 			_job().tween_interval(hit_seconds).finished.connect(func():
 				var current = reference.get_ref()
 				if current != null: _remove(current))
+		var origin_3d: Vector3 = ship.body.position
+		if preview_vfx:
+			restorations.append(func():
+				if is_instance_valid(ship):
+					ship.body.position = origin_3d
+					ship.set_hull_color(ship.base_color))
 		ship.animate_hit(_job(), hull_hit, hit_seconds)
 		if shield_hit and not localized:
 			_pulse_shield(ship, false)

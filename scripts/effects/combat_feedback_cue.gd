@@ -25,7 +25,7 @@ func animate(kind: StringName, color: Color, extent: float, seconds: float, redu
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = Color(ink, 0.0)
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if kind not in [&"plasma", &"crew"]:
+	if kind not in [&"plasma", &"crew", &"hull_hit", &"destroyed", &"disruption", &"failure", &"transfer"]:
 		ring = _part(hex_mesh if kind in [&"materials", &"production", &"command"] else ring_mesh)
 	core = _part(core_mesh)
 	if not reduced and kind in [&"hull_hit", &"shield_break", &"destroyed", &"disruption", &"failure", &"trap"]:

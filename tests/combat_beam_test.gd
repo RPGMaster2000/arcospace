@@ -4,6 +4,8 @@ const Execution = preload("res://scripts/combat/combat_execution.gd")
 const State = preload("res://scripts/combat/ship_combat_state.gd")
 const Card = preload("res://scripts/cards/card_data.gd")
 const Lens = preload("res://scripts/presentation/star_system/sun_lens_effects.gd")
+const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
+const Geometry = preload("res://scripts/effects/imported_combat_vfx.gd")
 var failures := 0
 var checks := 0
 
@@ -61,30 +63,40 @@ func run() -> void:
 	var conditional = card({"conditional": {"target": "enemy", "attribute": "shields", "comparison": "above", "threshold": 10, "then": {"damage": 5}, "else": {"energy": 1}}})
 	var upgraded = load("res://cards/28_breach_charge.tres").with_upgrade(1)
 	for side in ["player", "enemy"]:
-		for attack in [direct, conditional, upgraded, load("res://cards/16_missile_team.tres")]:
+		var attacks := [direct, conditional, upgraded, load("res://cards/16_missile_team.tres"),
+			load("res://cards/13_plasma_strike.tres"), load("res://cards/30_siege_driver.tres"),
+			load("res://cards/21_phase_lance.tres"), load("res://cards/32_antimatter_lance.tres")]
+		var families := [Weapon.BEAM, Weapon.BEAM, Weapon.BOARDING, Weapon.MISSILE,
+			Weapon.PLASMA, Weapon.KINETIC, Weapon.ELECTRIC, Weapon.HEAVY]
+		for i in range(attacks.size()):
+			var attack: Resource = attacks[i]
 			reset(board)
 			var actor := initial()
 			var target := initial()
 			var expected = Execution.resolve(attack, false, actor, target)
 			board._resolve_card(side, 0, false, attack)
 			var beam = board.battle_effects.active_beam
-			check(is_instance_valid(beam) and not beam.is_queued_for_deletion(), "Resolved opposing damage creates one beam")
+			check(is_instance_valid(beam) and not beam.is_queued_for_deletion(), "Resolved opposing damage creates one discharge")
 			var other: String = "enemy" if side == "player" else "player"
 			check(board.ship_snapshot(side) == actor and board.ship_snapshot(other) == target, "VFX leaves resolved state unchanged")
 			check(expected.direct_damage > 0, "Actual shield absorption qualifies")
 			if is_instance_valid(beam):
 				var source_ship = board.get_node(board.battle_effects.player_ship_path if side == "player" else board.battle_effects.enemy_ship_path)
 				var target_ship = board.get_node(board.battle_effects.enemy_ship_path if side == "player" else board.battle_effects.player_ship_path)
-				var origin: Vector3 = source_ship.get_node("Body/Hull").global_position
-				var endpoint: Vector3 = target_ship.get_node("Body/Hull").global_position
-				check(beam.global_position.is_equal_approx(origin), "Beam starts on acting ship: " + side)
-				var pivot = beam.get_node("BeamPivot")
-				var length: float = beam.get_node("BeamPivot/BeamScalor").scale.z
-				var contact: Vector3 = beam.global_position - pivot.global_basis.z * length
+				var origin: Vector3 = Geometry.muzzle_origin(source_ship, target_ship)
+				var endpoint: Vector3 = Geometry.beam_origin(target_ship)
+				check(beam.family == families[i], "Stable weapon family dispatch: " + str(families[i]))
+				check(beam.global_position.is_equal_approx(origin) and origin.distance_to(Geometry.beam_origin(source_ship)) > 0.02,
+					"Discharge starts on the acting hull surface: " + side)
+				var contact: Vector3 = beam.contact
 				var surface: MeshInstance3D = target_ship.get_node("Shield")
 				var normalized := (surface.to_local(contact) - surface.get_aabb().get_center()) / (surface.get_aabb().size * 0.5)
-				check(absf(normalized.length() - 1.0) < 0.001 and contact.distance_to(origin) < endpoint.distance_to(origin),
-					"Beam ends on the opposing shield surface before reaching the hull: " + side)
+				if expected.hull_damage.get("direct_absorption", 0) > 0:
+					check(absf(normalized.length() - 1.0) < 0.001 and contact.distance_to(origin) < endpoint.distance_to(origin),
+						"Discharge ends on the opposing shield surface before reaching the hull: " + side)
+				else:
+					check(contact.is_equal_approx(Geometry.weapon_endpoint(origin, target_ship, false, true)) and not contact.is_equal_approx(endpoint),
+						"Piercing discharge reaches the facing hull surface: " + side)
 				for particle in beam.find_children("*", "GPUParticles3D", true, false):
 					check(not particle.emitting and not particle.visible, "Beam particles disabled")
 				for sound in beam.find_children("*", "AudioStreamPlayer3D", true, false):
@@ -111,6 +123,39 @@ func run() -> void:
 	check(not is_instance_valid(board.battle_effects.active_beam), "Resolved miss creates no beam")
 	await finish(board)
 	board.modifier.configure(0)
+	reset(board)
+	var missed := card({"conditional": {"target": "enemy", "attribute": "shields", "comparison": "below",
+		"threshold": 10, "then": {"damage": 5}, "else": {"energy": 2}}})
+	var launched := [0]
+	var shields_during_launch := [-1]
+	var rng_during_launch := [0]
+	var count_launch := func(_side, _weapon):
+		launched[0] += 1
+		shields_during_launch[0] = board.enemy_shields
+		rng_during_launch[0] = board.modifier.rng.state
+	board.battle_effects.weapon_presented.connect(count_launch)
+	var before_energy: int = board.player_energy
+	await board._resolve_after_activation("player", 0, false, missed)
+	check(launched[0] == 0 and board.player_energy == before_energy + 2 and board.enemy_shields == 40,
+		"Failed conditional commits only its utility branch and produces no pre-contact shot")
+	await finish(board)
+	reset(board)
+	board.modifier.configure(4)
+	board.modifier.miss_rate = 100.0
+	await board._resolve_after_activation("player", 0, false, direct)
+	check(launched[0] == 0 and board.enemy_shields == 40, "Resolved nebula miss produces no pre-contact shot")
+	await finish(board)
+	board.modifier.configure(0)
+	reset(board)
+	var before_contact: int = board.enemy_shields
+	var rng_before: int = board.modifier.rng.state
+	await board._resolve_after_activation("player", 0, false, direct)
+	check(launched[0] == 1 and shields_during_launch[0] == before_contact, "Discharge starts before authoritative contact")
+	check(launched[0] == 1 and board.enemy_shields == before_contact - 4, "Resolved damage commits once at contact")
+	check(rng_during_launch[0] == rng_before and board.modifier.rng.state != rng_before,
+		"Checkpoint RNG remains at its prior state through launch and advances at commit")
+	board.battle_effects.weapon_presented.disconnect(count_launch)
+	await finish(board)
 	reset(board)
 	board._resolve_card("player", 0, false, direct)
 	var live = board.battle_effects.active_beam

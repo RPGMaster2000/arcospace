@@ -1,5 +1,7 @@
 extends "res://scripts/board.gd"
 
+const CombatForecast = preload("res://scripts/combat/combat_forecast.gd")
+
 # RESPONSIBILITY: Connect the optional 3D presentation to the existing board.
 # DOES NOT: Redefine card rules, input or turn handling; these are inherited from board.gd.
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
@@ -19,7 +21,6 @@ var destruction_started: bool = false
 var destruction_pending: bool = false
 @export var cinematic_settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
 var cinematic_director: Node
-const CombatForecast = preload("res://scripts/combat/combat_forecast.gd")
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 var _beam_choreographed := false
 var _skip_destruction_camera := false
@@ -273,8 +274,8 @@ func _ready() -> void:
 				environment_look.transition(self, true, true)
 		if hud != null:
 			hud.set_panels_locked(true, true))
-	battle_effects.weapon_presented.connect(func(_side, weapon):
-		if weapon == "beam" and _beam_choreographed: cinematic_director.beam_launched())
+	battle_effects.weapon_presented.connect(func(_side, _weapon):
+		if _beam_choreographed: cinematic_director.beam_launched())
 	cinematic_director.settled.connect(func():
 		if environment_look != null and not cinematic_director.active:
 			environment_look.transition(self, false, CardPreferences.ui_motion() > 0)
@@ -506,13 +507,18 @@ func _begin_emp_presentation() -> void:
 func _presentation_locked() -> bool:
 	return super._presentation_locked() or victory_pending or emp_pending or (is_instance_valid(cinematic_director) and cinematic_director.active)
 
-func _prepare_beam_presentation(side: String, card: Resource) -> float:
+func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictionary = {}) -> float:
 	if not cinematic_director.allowed(): return 0.0
-	var other := "enemy" if side == "player" else "player"
-	var forecast := CombatForecast.predict(card, ship_snapshot(side), ship_snapshot(other), modifier.forecast_context())
-	var cinematic: bool = forecast.outcomes.any(func(outcome):
-		var damage: int = outcome.damage.get("direct_damage", 0)
-		return damage >= cinematic_settings.heavy_beam_threshold or (damage > 0 and outcome.target.hull <= 0))
+	var cinematic := false
+	if exchange.is_empty():
+		var other := "enemy" if side == "player" else "player"
+		var forecast := CombatForecast.predict(card, ship_snapshot(side), ship_snapshot(other), modifier.forecast_context())
+		cinematic = forecast.outcomes.any(func(outcome):
+			var damage: int = outcome.damage.get("direct_damage", 0)
+			return damage >= cinematic_settings.heavy_beam_threshold or (damage > 0 and outcome.target.hull <= 0))
+	else:
+		var damage: int = exchange.resolution.direct_damage
+		cinematic = damage >= cinematic_settings.heavy_beam_threshold or (damage > 0 and exchange.target.hull <= 0)
 	if not cinematic: return 0.0
 	_beam_choreographed = true
 	var actor: Node3D = cinematic_director.player if side == "player" else cinematic_director.enemy

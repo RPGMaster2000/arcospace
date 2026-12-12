@@ -2,7 +2,8 @@ extends RefCounted
 # Presentation-only adapter. BattleEffects owns duration and cancellation.
 const HIT = preload("res://third_party/combat_vfx/binbun/StylizedHitFX/effects/hit/vfx_hit_01.tscn")
 
-static func hull_hit(ship: Node3D, seconds: float) -> Node3D:
+static func hull_hit(ship: Node3D, seconds: float, point := Vector3.INF,
+		incoming := Vector3.ZERO, magnitude := 4, compact := false) -> Node3D:
 	var effect: Node3D = HIT.instantiate()
 	effect.name = "ImportedHullHit"
 	effect.set("autoplay", false)
@@ -16,15 +17,18 @@ static func hull_hit(ship: Node3D, seconds: float) -> Node3D:
 	if hull != null:
 		radius = hull.get_aabb().size.length() * hull.global_basis.get_scale().length() / sqrt(3.0) * 0.25
 	var direction: Vector3 = (camera.global_position - center).normalized() if camera != null else Vector3.FORWARD
-	effect.global_position = center + direction * radius
-	effect.scale = Vector3.ONE * 0.3
-	if camera != null: effect.look_at(camera.global_position, Vector3.UP)
+	effect.global_position = center + direction * radius if not point.is_finite() else point
+	var response := clampf(0.61 + sqrt(float(maxi(magnitude, 0))) * 0.17, 0.62, 1.65)
+	effect.scale = Vector3.ONE * clampf(radius * 0.58, 0.17, 0.62) * response
+	var outward := -incoming.normalized() if not incoming.is_zero_approx() else direction
+	var up := Vector3.RIGHT if absf(outward.dot(Vector3.UP)) > 0.99 else Vector3.UP
+	effect.look_at(effect.global_position + outward, up)
 	for node in effect.find_children("*", "Node", true, false):
 		if node is Light3D: node.visible = false
 		if node is AudioStreamPlayer3D: node.stream = null
 		if node is GeometryInstance3D: node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if node is GPUParticles3D:
-			node.amount = mini(node.amount, 8)
+			node.amount = mini(node.amount, 3 if compact else mini(10, 4 + magnitude / 3))
 			node.one_shot = true
 	effect.set("proximity_fade", false)
 	effect.set("light_energy", 0.0)
@@ -38,7 +42,7 @@ static func hull_hit(ship: Node3D, seconds: float) -> Node3D:
 
 const BEAM = preload("res://third_party/combat_vfx/binbun/BeamFX/effects/base/base_beam_vfx.tscn")
 
-static func beam(actor: Node3D, target: Node3D, intercept := -1) -> Node3D:
+static func beam(actor: Node3D, target: Node3D, intercept := -1, authored_muzzle := false) -> Node3D:
 	var effect: Node3D = BEAM.instantiate()
 	effect.name = "ImportedBeam"
 	actor.get_parent().add_child(effect)
@@ -71,7 +75,7 @@ static func beam(actor: Node3D, target: Node3D, intercept := -1) -> Node3D:
 	for path in ["BeamPivot/BeamFlare1", "BeamPivot/BeamFlare2", "BeamEndPivot"]:
 		effect.get_node(path).hide()
 	effect.get_node("BeamStart").scale = Vector3.ONE * 0.42
-	update_beam(effect, actor, target, 0.0, intercept)
+	update_beam(effect, actor, target, 0.0, intercept, authored_muzzle)
 	return effect
 
 
@@ -80,20 +84,52 @@ static func beam_origin(ship: Node3D) -> Vector3:
 	return hull.global_position if hull != null else ship.global_position
 
 
-static func weapon_endpoint(origin: Vector3, target: Node3D, intercept := true) -> Vector3:
+## Markers can be placed under the moving Body. Choose the most target-facing marker.
+static func muzzle_origin(ship: Node3D, target: Node3D) -> Vector3:
+	var center := beam_origin(ship)
+	var aim := beam_origin(target)
+	var weapons := ship.get_node_or_null("Body/WeaponMuzzles")
+	if weapons != null:
+		var mark := center
+		var best := -INF
+		for node in weapons.get_children():
+			if node is Marker3D:
+				var score: float = (node.global_position - center).dot(center.direction_to(aim))
+				if score > best:
+					mark = node.global_position
+					best = score
+		if best > -INF: return mark
+	var hull := ship.get_node_or_null("Body/Hull") as MeshInstance3D
+	if hull == null or hull.mesh == null: return center
+	var bounds := hull.get_aabb()
+	var outside := hull.to_local(aim)
+	var contact: Variant = bounds.intersects_segment(outside, bounds.get_center())
+	if contact is Vector3:
+		var point := hull.to_global(contact)
+		return point + point.direction_to(aim) * 0.023
+	return center
+
+
+static func weapon_endpoint(origin: Vector3, target: Node3D, intercept := true, hull_surface := false) -> Vector3:
 	var aim := beam_origin(target)
 	if intercept and target.has_method("shield_contact_from"):
 		return target.shield_contact_from(origin, aim)
+	if hull_surface:
+		var hull := target.get_node_or_null("Body/Hull") as MeshInstance3D
+		if hull != null and hull.mesh != null:
+			var bounds := hull.get_aabb()
+			var contact: Variant = bounds.intersects_segment(hull.to_local(origin), bounds.get_center())
+			if contact is Vector3: return hull.to_global(contact)
 	return aim
 
 
 static func update_beam(effect: Node3D, actor: Node3D, target: Node3D, progress: float,
-		intercept := -1) -> Vector3:
+		intercept := -1, authored_muzzle := false) -> Vector3:
 	if not is_instance_valid(actor) or not is_instance_valid(target): return Vector3.ZERO
-	effect.global_position = beam_origin(actor)
+	effect.global_position = muzzle_origin(actor, target) if authored_muzzle else beam_origin(actor)
 	var shield_active: bool = intercept == 1 if intercept >= 0 else (
 		target.has_method("shield_contact_from") and target.get("shield_strength") > 0)
-	var endpoint := weapon_endpoint(effect.global_position, target, shield_active)
+	var endpoint := weapon_endpoint(effect.global_position, target, shield_active, authored_muzzle)
 	if effect.global_position.distance_squared_to(endpoint) < 0.0001:
 		effect.hide()
 		return endpoint

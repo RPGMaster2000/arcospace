@@ -2,6 +2,7 @@ extends Node3D
 ## Standalone presentation host. Callers supply ship profiles and preview parameters.
 const Arena = preload("res://scenes/battlefield_3d.tscn")
 const Effects = preload("res://scripts/battle_effects.gd")
+const EMP = preload("res://scripts/presentation/emp_cinematic_effect.gd")
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const SurfaceSet = preload("res://scripts/presentation/surfaces/surface_set.gd")
 const CameraFraming = preload("res://scripts/presentation/cameras/camera_framing.gd")
@@ -55,17 +56,22 @@ var _changed_ship := false
 
 func _ready() -> void:
 	for kind: StringName in Effects.FeedbackProfile.CUES:
-		if kind not in [&"shield_hit", &"shield_restore", &"shield_break"]:
+		if kind not in [&"shield_hit", &"shield_restore", &"shield_break", &"emp"]:
 			register(kind, _feedback.bind(kind))
 	register(&"shield_hit", _shield_audition.bind(0))
 	register(&"shield_heavy_impact", _shield_audition.bind(1))
 	register(&"shield_repeated_impacts", _shield_audition.bind(2))
 	register(&"shield_restore", _shield_restore)
 	register(&"shield_break", _collapse)
-	register(&"beam", _weapon.bind(false))
-	register(&"projectile", _weapon.bind(true))
+	register(&"beam", _weapon.bind(Effects.Weapon.BEAM))
+	register(&"projectile", _weapon.bind(Effects.Weapon.PLASMA))
+	for family: StringName in Effects.Weapon.FAMILIES:
+		if family not in [Effects.Weapon.BEAM, Effects.Weapon.PLASMA]:
+			register(family, _weapon.bind(family))
 	register(&"destruction", _destroy)
 	register(&"shield_collapse", _collapse)
+	register(&"shield_overflow", _collapse.bind(true))
+	register(&"emp", _emp_audition)
 	register(&"ship_shield_impact", _shield_audition.bind(0))
 	register(&"ship_hull_impact", _physical.bind(&"hull_hit"))
 	register(&"ship_hull_repair", _physical.bind(&"repair"))
@@ -326,12 +332,12 @@ func play(id: StringName, options: Dictionary = {}) -> bool:
 		prepare_playback()
 	effects.feedback_speed = clampf(float(options.get("speed", 1.0)), 0.25, 4.0)
 	effects.reduced_override = clampi(int(options.get("reduced", -1)), -1, 1)
-	registry[id].call({
-		"side": "enemy" if options.get("side") == "enemy" else "player",
-		"magnitude": clampi(int(options.get("magnitude", 12)), 1, 99),
-		"seconds": clampf(float(options.get("seconds", 0.0)), 0.0, 5.0),
-		"audio": bool(options.get("audio", true)),
-	})
+	var playback := options.duplicate()
+	playback.side = "enemy" if options.get("side") == "enemy" else "player"
+	playback.magnitude = clampi(int(options.get("magnitude", 12)), 1, 99)
+	playback.seconds = clampf(float(options.get("seconds", 0.0)), 0.0, 5.0)
+	playback.audio = bool(options.get("audio", true))
+	registry[id].call(playback)
 	return true
 
 
@@ -362,9 +368,37 @@ func _feedback(options: Dictionary, kind: StringName) -> void:
 	effects.present_feedback(kind, options.side, options.magnitude, options.audio, options.seconds)
 
 
-func _weapon(options: Dictionary, plasma: bool) -> void:
+func _weapon(options: Dictionary, family: StringName) -> void:
+	options.family = family
+	var target := ship_for("enemy" if options.side == "player" else "player")
+	if not options.has("intercept"): options.intercept = target.shield_strength > 0
 	effects.preview_weapon(options.side, options.seconds if options.seconds > 0 else Effects.BEAM_SECONDS,
-		plasma, options.audio)
+		family == Effects.Weapon.PLASMA and options.get("variant") == "legacy", options.audio, options)
+
+
+func _emp_audition(options: Dictionary) -> void:
+	if _reduced() or options.get("variant") == "legacy":
+		_feedback(options, &"emp")
+		return
+	var source := ship_for(options.side)
+	var target := ship_for("enemy" if options.side == "player" else "player")
+	var pulse := EMP.new()
+	field.add_child(pulse)
+	var radius: float = source.measure_hull().size.length() * 0.5
+	var target_radius: float = target.measure_hull().size.length() * 0.5
+	pulse.setup(Effects.ImportedVFX.beam_origin(source), radius, target, Effects.ImportedVFX.beam_origin(target),
+		target_radius, 4702, options.audio, options.get("compact", OS.has_feature("android")))
+	var span: float = options.seconds if options.seconds > 0 else 1.1
+	_restore_motion = func():
+		if is_instance_valid(pulse):
+			pulse.restore_power()
+			pulse.hide()
+			pulse.queue_free()
+	_motion = create_tween().set_speed_scale(effects.feedback_speed)
+	_motion.tween_method(func(t: float): pulse.charge(t, camera), 0.0, 1.0, span * 0.42)
+	_motion.tween_callback(pulse.discharge)
+	_motion.tween_method(pulse.expand, 0.0, 1.0, span * 0.58)
+	_motion.tween_callback(_restore_motion)
 
 
 func _destroy(options: Dictionary) -> void:
@@ -373,7 +407,7 @@ func _destroy(options: Dictionary) -> void:
 		return
 	_changed_ship = true
 	_motion = create_tween().set_speed_scale(effects.feedback_speed)
-	ship_for(options.side).animate_destruction(_motion, options.audio)
+	ship_for(options.side).animate_destruction(_motion, options.audio, options.get("variant") == "legacy")
 
 
 func _stop_engine_preview() -> void:
@@ -410,20 +444,20 @@ func _reduced() -> bool:
 
 func _physical(options: Dictionary, kind: StringName) -> void:
 	_feedback(options, kind)
-	if _reduced(): return
 	var ship = ship_for(options.side)
 	var duration: float = options.seconds if options.seconds > 0 else 0.45
+	if kind == &"hull_hit":
+		var target := ship_for("enemy" if options.side == "player" else "player")
+		var source := Effects.ImportedVFX.muzzle_origin(target, ship)
+		var point := Effects.ImportedVFX.weapon_endpoint(source, ship, false, true)
+		var hull: Node3D = ship.get_node("Body/Hull")
+		effects._hit(ship, true, false, options.side, false,
+			{"point": hull.to_local(point), "direction": hull.global_basis.inverse() * (point - source)}, options.magnitude)
+		return
+	if _reduced(): return
 	_motion = create_tween().set_speed_scale(effects.feedback_speed)
-	match kind:
-		&"hull_hit":
-			var origin: Vector3 = ship.body.position
-			_restore_motion = func():
-				ship.body.position = origin
-				ship.set_hull_color(ship.base_color)
-			ship.animate_hit(_motion, true, duration)
-		&"repair":
-			_restore_motion = func(): ship.repair_material.set_shader_parameter("progress", -1.0)
-			ship.animate_repair(_motion, duration)
+	_restore_motion = func(): ship.repair_material.set_shader_parameter("progress", -1.0)
+	ship.animate_repair(_motion, duration)
 
 
 func _shield_animation() -> Tween:
@@ -460,7 +494,7 @@ func _shield_restore(options: Dictionary) -> void:
 	ship.animate_shield(_shield_animation(), duration, true)
 
 
-func _collapse(options: Dictionary) -> void:
+func _collapse(options: Dictionary, overflow := false) -> void:
 	_shield_feedback(options, &"shield_break")
 	var ship = ship_for(options.side)
 	var shatter: Resource = ship.visual_settings.shield_shatter
@@ -472,6 +506,10 @@ func _collapse(options: Dictionary) -> void:
 	var seconds: float = options.seconds if options.seconds > 0 else total
 	_motion = create_tween().set_speed_scale(effects.feedback_speed)
 	_motion.tween_method(seek, 0.0, total, seconds)
+	if overflow:
+		var overflow_tween := _shield_animation()
+		overflow_tween.tween_interval(seconds * shatter.shatter_burst_start / total)
+		overflow_tween.tween_callback(_physical.bind(options, &"hull_hit"))
 	_restore_motion = func():
 		if is_instance_valid(ship.shatter_effect): ship.shatter_effect.cancel()
 		ship.set_shield_strength(strength)
