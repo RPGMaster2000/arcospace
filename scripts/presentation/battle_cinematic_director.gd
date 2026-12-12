@@ -1,6 +1,9 @@
 extends Node
 ## One camera owner; no combat, reward, RNG or expedition-state references.
 ## Existing scene nodes are borrowed, never cloned. All edits are restored on exit.
+const CameraFraming = preload("res://scripts/presentation/cameras/camera_framing.gd")
+const CameraShots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
+
 signal settled
 signal started
 signal stage_changed(stage: String)
@@ -146,15 +149,8 @@ func _center(ship: Node3D) -> Vector3:
 
 
 func _pose(ship: Node3D, offset: Vector3) -> Transform3D:
-	var radius: float = _bounds[ship].radius
-	var distance := maxf(
-		radius * offset.length(),
-		radius / sin(deg_to_rad(settings.cinematic_fov) * .5) * settings.framing_margin
-	)
-	var direction: Vector3 = ship.global_basis.orthonormalized() * offset.normalized()
-	return Transform3D(Basis.IDENTITY, _center(ship) + direction * distance).looking_at(
-		_center(ship), Vector3.UP
-	)
+	return CameraFraming.radius_pose(_center(ship), ship.global_basis, _bounds[ship].radius, offset,
+		settings.cinematic_fov, settings.framing_margin)
 
 
 func _begin(mode: String, fullscreen: bool) -> int:
@@ -211,21 +207,7 @@ func mask_ui() -> void:
 
 
 func _set_camera(pose: Transform3D, fov: float) -> void:
-	camera.global_transform = pose
-	camera.fov = fov
-	if backdrop.get_meta("infinite_panorama", false):
-		return
-	# Reorient the existing panorama quad; preserve its material/environment.
-	var depth := 100.0
-	var mesh_size: Vector3 = backdrop.mesh.get_aabb().size
-	var aspect := float(view.size.x) / maxf(1, view.size.y)
-	var height := depth * tan(deg_to_rad(fov) * .5) * 2.4
-	var scale_factor := maxf(
-		height / maxf(.1, mesh_size.y), height * aspect / maxf(.1, mesh_size.x)
-	)
-	backdrop.global_transform = Transform3D(
-		pose.basis.scaled(Vector3.ONE * scale_factor), pose.origin - pose.basis.z * depth
-	)
+	CameraFraming.apply(camera, backdrop, pose, fov, view.size)
 
 
 func _stage(label: String) -> void:
@@ -469,22 +451,39 @@ func attack(actor: Node3D, victim: Node3D, destruction: bool, hold_for_vfx: bool
 		return
 	var a := _pose(actor if actor != null else victim, settings.attacker_offset)
 	var b := _pose(victim, settings.victim_offset)
+	var impact_fov: float = settings.cinematic_fov
+	if destruction:
+		var shot := CameraShots.terminal_reaction
+		b = CameraFraming.solve(shot, _camera_rest, camera, victim.global_transform, victim.measure_hull(),
+			Transform3D.IDENTITY, AABB())
+		impact_fov = shot.fov
 	_set_camera(a, settings.cinematic_fov)
 	_stage("impact_pan")
 	if token != revision or not active:
 		return
-	await _move(a, b, settings.attack_seconds * .65, settings.cinematic_fov, settings.cinematic_fov)
+	var cut := destruction and _crosses_hull(a.origin, b.origin)
+	await _move(a, a if cut else b, settings.attack_seconds * .65, settings.cinematic_fov,
+		settings.cinematic_fov if cut else impact_fov)
 	if token != revision or not active:
 		return
 	if skipped:
 		_finish()
 		return
+	if cut: _set_camera(b, impact_fov)
 	_stage("impact_hold")
 	if external_destruction:
 		return
-	await _move(b, b, settings.attack_seconds * .35, settings.cinematic_fov, settings.cinematic_fov)
+	await _move(b, b, settings.attack_seconds * .35, impact_fov, impact_fov)
 	if token == revision:
 		_finish()
+
+
+func _crosses_hull(from: Vector3, to: Vector3) -> bool:
+	for ship in [player, enemy]:
+		var bounds: AABB = ship.measure_hull()
+		if bounds.grow(0.15).intersects_segment(ship.to_local(from), ship.to_local(to)) != null:
+			return true
+	return false
 
 
 func release_destruction() -> void:

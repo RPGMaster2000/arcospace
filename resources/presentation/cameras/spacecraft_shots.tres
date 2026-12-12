@@ -1,0 +1,91 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/cameras/camera_shot_library.gd" id="Library"]
+[ext_resource type="Script" path="res://scripts/presentation/cameras/camera_shot.gd" id="Shot"]
+
+[sub_resource type="Resource" id="Classic"]
+script = ExtResource("Shot")
+title = "Classic tactical"
+framing = 0
+
+[sub_resource type="Resource" id="Elevated"]
+script = ExtResource("Shot")
+title = "Elevated close-up"
+offset = Vector3(-0.71, 0.69, 0.90)
+fov = 27.0
+hull_limit = Vector2(0.96, 0.96)
+center_limit = Vector2(0.74, 0.82)
+
+[sub_resource type="Resource" id="Telephoto"]
+script = ExtResource("Shot")
+title = "Low telephoto"
+offset = Vector3(1.13, -0.37, 1.02)
+fov = 10.4
+hull_limit = Vector2(0.96, 0.96)
+center_limit = Vector2(0.74, 0.82)
+
+[sub_resource type="Resource" id="Shoulder"]
+script = ExtResource("Shot")
+title = "Over the shoulder"
+offset = Vector3(-1.52, 0.39, 0.96)
+fov = 19.0
+primary_weight = 0.58
+hull_limit = Vector2(0.96, 0.94)
+center_limit = Vector2(0.76, 0.84)
+
+[sub_resource type="Resource" id="Establishing"]
+script = ExtResource("Shot")
+title = "Wide establishing"
+offset = Vector3(-0.24, 0.38, 1.0)
+fov = 28.0
+hull_limit = Vector2(0.62, 0.58)
+transition_seconds = 0.75
+scenic = true
+
+[sub_resource type="Resource" id="Beauty"]
+script = ExtResource("Shot")
+title = "Three-quarter beauty"
+framing = 2
+offset = Vector3(1.0, 0.68, 0.85)
+fov = 36.0
+hull_limit = Vector2(0.86, 0.84)
+transition_seconds = 0.65
+scenic = true
+
+[sub_resource type="Resource" id="Rear"]
+script = ExtResource("Shot")
+title = "Rear-quarter detail"
+framing = 2
+offset = Vector3(-0.9, 0.25, 1.1)
+fov = 34.0
+hull_limit = Vector2(0.88, 0.83)
+transition_seconds = 0.55
+scenic = true
+
+[sub_resource type="Resource" id="Launch"]
+script = ExtResource("Shot")
+title = "Weapon launch"
+offset = Vector3(-1.48, 0.34, 0.65)
+fov = 30.0
+primary_weight = 0.72
+hull_limit = Vector2(1.02, 1.14)
+center_limit = Vector2(0.94, 0.78)
+transition_seconds = 0.3
+
+[sub_resource type="Resource" id="Reaction"]
+script = ExtResource("Shot")
+title = "Defender reaction"
+framing = 2
+offset = Vector3(-1.5, 0.61, 1.62)
+fov = 38.0
+hull_limit = Vector2(0.88, 0.74)
+transition_seconds = 0.4
+scenic = true
+
+[resource]
+script = ExtResource("Library")
+gameplay = Array[ExtResource("Shot")]([SubResource("Classic"), SubResource("Elevated"), SubResource("Telephoto"), SubResource("Shoulder")])
+cinematic = Array[ExtResource("Shot")]([SubResource("Establishing"), SubResource("Beauty"), SubResource("Rear"), SubResource("Launch"), SubResource("Reaction")])
+establishing = SubResource("Establishing")
+launch = SubResource("Launch")
+terminal_reaction = SubResource("Reaction")

@@ -4,6 +4,8 @@ const Arena = preload("res://scenes/battlefield_3d.tscn")
 const Effects = preload("res://scripts/battle_effects.gd")
 const LightingRig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const SurfaceSet = preload("res://scripts/presentation/surfaces/surface_set.gd")
+const CameraFraming = preload("res://scripts/presentation/cameras/camera_framing.gd")
+const CameraShots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
@@ -29,6 +31,13 @@ var profiles: Array[Resource] = []
 var environment: Environment:
 	get: return lighting.world.environment
 var camera: Camera3D
+var _camera_rest: Transform3D
+var _camera_rest_fov: float
+var _camera_rest_axis: Camera3D.KeepAspect
+var _backdrop_rest: Transform3D
+var _camera_tween: Tween
+var _audition_shot: CameraFraming.Shot
+var _audition_enemy := false
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
 var registry := {}
@@ -49,6 +58,7 @@ func _ready() -> void:
 	register(&"ship_hull_impact", _physical.bind(&"hull_hit"))
 	register(&"ship_hull_repair", _physical.bind(&"repair"))
 	register(&"engine_burn", _engine)
+	get_viewport().size_changed.connect(_refit_audition)
 	rebuild()
 
 
@@ -62,8 +72,10 @@ func rebuild(preserve_look := false) -> void:
 	var look := {}
 	if preserve_look and is_instance_valid(field):
 		var landmark := environment_look.planet()
-		look = {"camera": camera.transform, "fov": camera.fov, "lighting": lighting.capture(),
+		look = {"camera": camera.transform, "fov": camera.fov, "axis": camera.keep_aspect, "lighting": lighting.capture(),
+			"backdrop": field.get_node("MeshInstance3D").transform, "shot": _audition_shot, "enemy_focus": _audition_enemy,
 			"scenic": environment_look.amount, "planet": landmark.position if landmark != null else null}
+	_stop_camera_tween()
 	if is_instance_valid(field): environment_look.apply(null, compact_backdrop)
 	cancel()
 	if is_instance_valid(field):
@@ -90,6 +102,10 @@ func rebuild(preserve_look := false) -> void:
 		ship.set_hull_strength(profile.hull_capacity)
 		ship.set_shield_strength(profile.shields)
 	camera = field.get_node("Camera3D")
+	_camera_rest = camera.global_transform
+	_camera_rest_fov = camera.fov
+	_camera_rest_axis = camera.keep_aspect
+	_backdrop_rest = field.get_node("MeshInstance3D").transform
 	sun = field.get_node("Sun")
 	fill = field.get_node("RimLight")
 	lighting = LightingRig.new(world, sun, fill)
@@ -109,8 +125,12 @@ func rebuild(preserve_look := false) -> void:
 	field.add_child(effects)
 	view_from(0)
 	if not look.is_empty():
+		camera.keep_aspect = look.axis
 		camera.transform = look.camera
 		camera.fov = look.fov
+		field.get_node("MeshInstance3D").transform = look.backdrop
+		_audition_shot = look.shot
+		_audition_enemy = look.enemy_focus
 		lighting.restore(look.lighting)
 		environment_look.set_treatment(look.scenic)
 		if look.planet != null and environment_look.planet() != null:
@@ -184,6 +204,10 @@ func ship_for(side: String) -> Node3D:
 
 
 func view_from(angle: int) -> void:
+	_audition_shot = null
+	_stop_camera_tween()
+	camera.keep_aspect = _camera_rest_axis
+	field.get_node("MeshInstance3D").transform = _backdrop_rest
 	var player := ship_for("player").global_position
 	var enemy := ship_for("enemy").global_position
 	var aim := Vector3(0.5, 0.0, 0.0)
@@ -213,6 +237,75 @@ func view_from(angle: int) -> void:
 	camera.global_position = eye
 	camera.look_at(aim)
 	camera.fov = lens
+
+
+func restore_authored_camera() -> void:
+	_audition_shot = null
+	_stop_camera_tween()
+	camera.keep_aspect = _camera_rest_axis
+	camera.global_transform = _camera_rest
+	camera.fov = _camera_rest_fov
+	field.get_node("MeshInstance3D").transform = _backdrop_rest
+	environment_look.set_treatment(0.0)
+
+
+func audition_camera(shot: CameraFraming.Shot, enemy_focus: bool, animate: bool, apply_grade := true) -> void:
+	if shot.framing == CameraFraming.Shot.Framing.AUTHORED:
+		restore_authored_camera()
+		if apply_grade and shot.scenic: environment_look.transition(self, true, animate)
+		return
+	_stop_camera_tween()
+	_audition_shot = shot
+	_audition_enemy = enemy_focus
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	var pose := _audition_pose(shot, enemy_focus)
+	if apply_grade: environment_look.transition(self, shot.scenic, animate)
+	if not animate or shot.transition_seconds <= 0.0:
+		_set_camera(pose, shot.fov)
+		return
+	var start := camera.global_transform
+	var lens := camera.fov
+	_camera_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_camera_tween.tween_method(func(amount: float):
+		_set_camera(start.interpolate_with(pose, amount), lerpf(lens, shot.fov, amount)),
+		0.0, 1.0, shot.transition_seconds)
+
+
+func audition_cut_pair(enemy_focus: bool, animate: bool) -> void:
+	var launch := CameraShots.launch
+	var impact := CameraShots.terminal_reaction
+	if not animate:
+		audition_camera(impact, not enemy_focus, false)
+		return
+	audition_camera(launch, enemy_focus, false)
+	_camera_tween = create_tween()
+	_camera_tween.tween_interval(0.42)
+	_camera_tween.tween_callback(func():
+		_audition_shot = impact
+		_audition_enemy = not enemy_focus
+		_set_camera(_audition_pose(impact, _audition_enemy), impact.fov)
+		environment_look.transition(self, impact.scenic, true))
+
+
+func _refit_audition() -> void:
+	if _audition_shot != null and is_instance_valid(camera):
+		audition_camera(_audition_shot, _audition_enemy, false, false)
+
+
+func _audition_pose(shot: CameraFraming.Shot, enemy_focus: bool) -> Transform3D:
+	var primary = ship_for("enemy" if enemy_focus else "player")
+	var secondary = ship_for("player" if enemy_focus else "enemy")
+	return CameraFraming.solve(shot, _camera_rest, camera, primary.global_transform, primary.measure_hull(),
+		secondary.global_transform, secondary.measure_hull())
+
+
+func _set_camera(pose: Transform3D, lens: float) -> void:
+	CameraFraming.apply(camera, field.get_node("MeshInstance3D"), pose, lens)
+
+
+func _stop_camera_tween() -> void:
+	if _camera_tween != null and _camera_tween.is_valid(): _camera_tween.kill()
+	_camera_tween = null
 
 
 func play(id: StringName, options: Dictionary = {}) -> bool:
