@@ -2,6 +2,7 @@ extends Node3D
 
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const ReactiveShield = preload("res://scripts/effects/reactive_shield.gd")
+const ShieldIdentity = preload("res://scripts/effects/shield_identity.gd")
 const SurfaceBinding = preload("res://scripts/presentation/surfaces/surface_binding.gd")
 const WeaponPresentation = preload("res://scripts/effects/weapon_presentation.gd")
 @export_file("*.tres") var surface_set_path: String
@@ -45,6 +46,7 @@ var shatter_effect: Node3D
 var shield_effect_revision: int = 0
 var shield_rest_tint: Color = Color(0.2, 0.65, 1.0)
 var shield_contacts: ReactiveShield
+var shield_identity: ShieldIdentity
 var _shield_restoring := false
 var _destroyed := false
 var _shield_enabled := true
@@ -91,6 +93,53 @@ func set_propulsion(state: Propulsion.Mode, power := -1.0, sound := 0.0, immedia
 
 func hull_meshes() -> Array[MeshInstance3D]:
 	return _hull_meshes.duplicate()
+
+
+func configure_shield_identity(enabled: bool, motion: bool, cadence: float, intensity: float, stagger := 0.0) -> void:
+	if enabled and not _destroyed and not is_instance_valid(shield_identity):
+		var mounts: Array[Transform3D] = []
+		for marker in body.find_children("ShieldEmitter*", "Marker3D", true, false):
+			mounts.append(body.global_transform.affine_inverse() * marker.global_transform)
+		if mounts.is_empty():
+			var hull := $Body/Hull as MeshInstance3D
+			var bounds := hull.get_aabb()
+			var shell := body.global_transform.affine_inverse() * hull.global_transform
+			var width := clampf(measure_hull().size.x * 0.10, 0.15, 0.37)
+			for side in [-1.0, 1.0]:
+				for lateral in [0.26, 0.15, 0.05]:
+					var probe := bounds.get_center() + Vector3(-0.14, 0.75, side * lateral) * bounds.size
+					var location := _shield_mount_surface(shell * probe)
+					if location.is_finite():
+						var module := Basis.from_scale(Vector3(width, width * 0.36, width * 0.85))
+						mounts.append(Transform3D(module, location - Vector3.UP * width * 0.09))
+						break
+		shield_identity = ShieldIdentity.new()
+		shield_identity.name = "ShieldIdentity"
+		body.add_child(shield_identity)
+		shield_identity.bind(shield, mounts, stagger)
+		shield_identity.set_operational(_shield_enabled and shield_strength > 0)
+	if is_instance_valid(shield_identity):
+		shield_identity.configure(enabled and not _destroyed, motion, cadence, intensity)
+
+
+func _shield_mount_surface(probe: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var top := -INF
+	for part in _hull_meshes:
+		if part.mesh == null: continue
+		var from_body := part.global_transform.affine_inverse() * body.global_transform
+		var to_body := from_body.affine_inverse()
+		var origin := from_body * (probe + Vector3.UP * 4.0)
+		var direction := (from_body.basis * Vector3.DOWN).normalized()
+		var points := part.mesh.get_faces()
+		for i in range(0, points.size(), 3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(origin, direction, points[i], points[i + 1], points[i + 2])
+			if hit is Vector3:
+				var local: Vector3 = to_body * hit
+				if local.y > top:
+					top = local.y
+					best = local
+	return best
 
 
 func set_hull_strength(value: int) -> void:
@@ -198,6 +247,7 @@ func begin_shield_shatter(settings: Resource) -> Callable:
 func set_shield_strength(value: int) -> void:
 	if value == shield_strength: return
 	shield_strength = value
+	if is_instance_valid(shield_identity): shield_identity.set_operational(_shield_enabled and value > 0)
 	var collapsing: bool = is_instance_valid(shatter_effect) and shatter_effect.active
 	refresh_shield_visibility()
 	# TUNE: 10.0 = shield strength required for full bubble opacity.
@@ -213,6 +263,7 @@ func set_shield_strength(value: int) -> void:
 func set_shield_enabled(enabled: bool) -> void:
 	if _shield_enabled == enabled: return
 	_shield_enabled = enabled
+	if is_instance_valid(shield_identity): shield_identity.set_operational(enabled and shield_strength > 0)
 	if not enabled: clear_shield_effects()
 	else: refresh_shield_visibility()
 
@@ -232,6 +283,7 @@ func flash_shield(tween: Tween, contact: Vector3, incoming: Vector3, magnitude :
 	if _destroyed or not _shield_enabled: return
 	var intensity := lerpf(0.95, 2.35, smoothstep(2.0, 18.0, float(magnitude))) * gain
 	var duration: float = visual_settings.shield_flash_duration if seconds < 0.0 else seconds
+	if is_instance_valid(shield_identity): shield_identity.contact(intensity * 0.42)
 	shield_contacts.flash(tween, contact, incoming, shield_rest_tint if tint.a == 0.0 else tint,
 		intensity, duration, reduced or OS.has_feature("android"))
 
@@ -244,6 +296,7 @@ func animate_shield(tween: Tween, seconds: float, increase: bool = false) -> voi
 			1, minf(seconds, visual_settings.shield_flash_duration))
 		return
 	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()
+	if is_instance_valid(shield_identity): shield_identity.restoration()
 	shield_effect_revision += 1
 	var revision := shield_effect_revision
 	_shield_restoring = true
@@ -269,6 +322,7 @@ func _end_shield_restoration() -> void:
 func clear_shield_effects() -> void:
 	shield_effect_revision += 1
 	shield_contacts.clear()
+	if is_instance_valid(shield_identity): shield_identity.cancel_transient()
 	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()
 	_end_shield_restoration()
 
@@ -450,6 +504,7 @@ func add_hull_accent_lights(hull_layer: int) -> Array[SpotLight3D]:
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.
 func animate_destruction(sequence: Tween, audible := true, legacy := false) -> void:
 	_destroyed = true
+	if is_instance_valid(shield_identity): shield_identity.configure(false, false, 8.0, 0.0)
 	clear_shield_effects()
 	propulsion.stop_audio()
 	propulsion.command(Propulsion.Mode.OFFLINE, 0.0, 0.0, true)

@@ -6,6 +6,7 @@ const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const ACTIVATION_SIZE := Vector2(48, 48)
 const ACTIVATION_JOIN := 4.0
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
 
 var state := ""
 var ratio := 0.0
@@ -23,6 +24,7 @@ var activation_tab: Button
 var _tab_requested := false
 var _integrated := false
 var _radial := false
+var _polished_type := false
 var _plate: Panel
 var _tab_styles: Dictionary = {}
 
@@ -33,15 +35,16 @@ func set_integrated(enabled: bool) -> void:
 	_update_ink()
 
 
-func set_round_gauge(enabled: bool) -> void:
-	if _radial == enabled: return
+func set_round_gauge(enabled: bool, polish := false) -> void:
+	if _radial == enabled and _polished_type == polish: return
 	_radial = enabled
+	_polished_type = polish
 	_plate.visible = not enabled
 	var blank := StyleBoxEmpty.new()
 	for key in _tab_styles:
 		activation_tab.add_theme_stylebox_override(key, blank if enabled and key != "focus" else _tab_styles[key])
 	for child in activation_tab.get_children(): child.visible = not enabled
-	if enabled: $Charge.add_theme_font_override("font", Display)
+	if enabled: $Charge.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
 	else: $Charge.remove_theme_font_override("font")
 	_fit()
 	_update_ink()

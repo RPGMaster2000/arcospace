@@ -1,5 +1,7 @@
 # Stage 09B — Visual interface convergence
 
+Stage 09C builds upon this layout with authored typography, a perspective hand, compact defense telemetry and shield identity. [Stage 09C interface guide](tactical_interface_polish.md)
+
 The battle now opens on the revised aerospace HUD. The resource strips and corner commands clear the center for the encounter. Bold ship identities, a framed turn indicator, green segmented Hull readouts, a violet EMP ring and family-colored cards give the major information groups different emphasis. The original reference informed the placement and visual hierarchy. The existing fleet and environment provide the visible geometry. [ARCOspace render target](https://drive.google.com/file/d/1_x44I_CljDzRJcK9FNgAQBdk8LxpcRsm/view)
 
 ## Play and audition

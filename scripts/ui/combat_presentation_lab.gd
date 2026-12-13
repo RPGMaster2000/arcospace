@@ -519,6 +519,41 @@ func _build_shield_controls() -> void:
 	var elevation := _number(list, "Impact elevation", stage.shield_elevation, 89, 1)
 	elevation.min_value = -89
 	elevation.value_changed.connect(func(value): stage.shield_elevation = value)
+	var modules := CheckButton.new()
+	modules.text = "Physical shield emitters"
+	list.add_child(modules)
+	var interval := _number(list, "Sweep interval", 8.0, 15.0, 0.5)
+	interval.min_value = 6.0
+	var sweep := _number(list, "Sweep intensity", 0.56, 1.0, 0.05)
+	var height := _number(list, "Emitter height", 0.0, 0.24, 0.01)
+	height.min_value = -0.24
+	var working_color := ColorPickerButton.new()
+	working_color.color = Color("#3d9fff")
+	_setup_control(list, working_color, "Online emitter color")
+	var warning_color := ColorPickerButton.new()
+	warning_color.color = Color("#f14939")
+	_setup_control(list, warning_color, "Offline emitter color")
+	var apply_identity := func():
+		var ship = stage.ship_for(_selected_side())
+		ship.configure_shield_identity(modules.button_pressed, not stage._reduced(), interval.value, sweep.value)
+		if is_instance_valid(ship.shield_identity):
+			ship.shield_identity.position.y = height.value
+			ship.shield_identity.set_colors(working_color.color, warning_color.color)
+	modules.toggled.connect(func(_value): apply_identity.call())
+	for picker in [working_color, warning_color]:
+		picker.color_changed.connect(func(_value): apply_identity.call())
+	for field in [interval, sweep, height]:
+		field.value_changed.connect(func(_value): apply_identity.call())
+	for state in [["Online", 12], ["Depleted", 0], ["Restore", 12]]:
+		var button := Button.new()
+		button.text = state[0]
+		_setup_control(list, button, "")
+		button.pressed.connect(func():
+			modules.set_pressed_no_signal(true)
+			apply_identity.call()
+			var ship = stage.ship_for(_selected_side())
+			ship.set_shield_strength(state[1])
+			if state[0] == "Restore": ship.animate_shield(stage._shield_animation(), 0.72, true))
 	var tint := ColorPickerButton.new()
 	tint.color = Color.TRANSPARENT
 	_setup_control(list, tint, "Impact color · zero alpha uses shield tint")

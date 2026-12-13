@@ -6,4 +6,7 @@
 [resource]
 shader = ExtResource("Shader")
 shader_parameter/clouds = ExtResource("Clouds")
-shader_parameter/sun_direction = Vector3(-0.49, 0.67, 0.55)
+shader_parameter/sun_direction = Vector3(0.39, 0.58, -0.71)
+shader_parameter/terminator = Vector2(-0.03, 0.37)
+shader_parameter/night_fill = Color(0.05, 0.095, 0.19, 1)
+shader_parameter/night_rim = 0.09

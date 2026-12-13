@@ -102,6 +102,9 @@ func refresh_display() -> void:
 		_restore_classic_camera()
 	_update_camera_button()
 	_update_hand_face()
+	var boons: Dictionary = expedition.boons.owned if expedition != null else {}
+	hud.update_boons(boons, is_instance_valid(overdrive_button) and not overdrive_button.disabled,
+		not winner.is_empty() or _presentation_locked())
 
 
 func _visible_shields(side: String) -> int:
@@ -247,7 +250,12 @@ func _ready() -> void:
 	CardPreferences.events.cinematic_drift_changed.connect(func(enabled: bool): _drift_enabled = enabled)
 	CardPreferences.events.ui_motion_changed.connect(func(profile: int):
 		_motion_allowed = profile > 0
-		if not _motion_allowed: _stop_drift())
+		if not _motion_allowed: _stop_drift()
+		if _ship_bounds.size() == 2:
+			_configure_shield_identity()
+			_update_hand_face())
+	CardPreferences.events.battle_vfx_changed.connect(func(_value: bool):
+		_configure_shield_identity())
 	$BattleView.offset_bottom = 0.0 if interface_design.full_battlefield else -325.0
 	_install_hand_backing()
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
@@ -355,6 +363,7 @@ func _ready() -> void:
 		_hud_mounts[ship] = _mount_ship_readout(ship, _ship_bounds[ship], "HUDHullAnchor", Vector3(0.0, 0.07, 0.12))
 	_hud_mounts["emp"] = _mount_ship_readout(cinematic_director.player, _ship_bounds[cinematic_director.player],
 		"HUDEMPAnchor", Vector3(0.12, -0.09, 0.18))
+	_configure_shield_identity()
 	_fit_ftl()
 	_update_hand_face()
 
@@ -475,10 +484,15 @@ func _fit_corner_commands(bounds: Rect2) -> void:
 	_camera_button.custom_minimum_size = Vector2(width, 48.0)
 	_camera_button.size = _camera_button.custom_minimum_size
 	_camera_button.position = Vector2(right - width, y)
+	var typography := preload("res://scripts/ui/holographic/typography.gd")
+	if interface_design.tactical_polish: _camera_button.add_theme_font_override("font", typography.face(typography.Heading))
+	else: _camera_button.remove_theme_font_override("font")
 	if _discard_available():
 		var recovery_width := clampf(room, 68.0, 138.0)
 		_discard_toggle.clip_text = true
 		_discard_toggle.size = Vector2(recovery_width, 48.0)
+		if interface_design.tactical_polish: _discard_toggle.add_theme_font_override("font", typography.face(typography.Heading))
+		else: _discard_toggle.remove_theme_font_override("font")
 		var paired := room >= width + recovery_width + 10.0
 		_discard_toggle.position = Vector2(right - width - recovery_width - 10.0, y) if paired else Vector2(right - recovery_width, y - 53.0)
 		_fit_discard_caption()
@@ -711,7 +725,9 @@ func _update_hand_face() -> void:
 			refund = "Disarm\nNo refund" if card.armed else "+%d\n%s" % [
 				floori(definition.cost / 3.0), definition.family.capitalize()]
 		card.set_hand_face(supported, discard_mode, refund, interface_design.streamlined_hand,
-			interface_design.aerospace, interface_design.card_depth, interface_design.card_edge)
+			interface_design.aerospace, interface_design.card_depth, interface_design.card_edge,
+			interface_design.tactical_polish, interface_design.card_padding, interface_design.hand_lean if _motion_allowed else 0.0,
+			interface_design.exo_card_titles)
 		if discard_mode and definition != null:
 			card.disabled = false
 			card.tooltip_text = card.get_node("DiscardButton").tooltip_text
@@ -914,7 +930,7 @@ func _update_callouts(delta: float) -> void:
 	var draw_emp := (interface_design.round_emp and interface_design.spatial and canvas.has_point(emp_point)
 		and emp_rect.get_center().distance_to(emp_point) < 280.0)
 	hud.emp_leader.trace(emp_point if draw_emp else Vector2.INF, emp_rect, BattleHUD.Holo.DEFAULT.emp_bright,
-		interface_design.callout_ink * 0.7, true)
+		interface_design.callout_ink * 0.7, true, interface_design.tactical_polish, _motion_allowed)
 
 
 func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
@@ -926,6 +942,7 @@ func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) ->
 	_callout_slots.clear()
 	_drift_enabled = ambient
 	_motion_allowed = motion
+	_configure_shield_identity()
 	_set_discard_mode(false)
 	$BattleView.offset_bottom = 0.0 if design.full_battlefield else -325.0
 	_restore_classic_camera()
@@ -935,6 +952,14 @@ func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) ->
 	_fit_ftl()
 	refresh_display()
 	return true
+
+
+func _configure_shield_identity() -> void:
+	if not is_instance_valid(cinematic_director) or _ship_bounds.size() != 2: return
+	var enable := interface_design.shield_identity and CardPreferences.battle_vfx()
+	var gain := interface_design.sweep_intensity * (0.72 if interface_design.compact or OS.has_feature("android") else 1.0)
+	cinematic_director.player.configure_shield_identity(enable, _motion_allowed, interface_design.sweep_interval, gain, 2.7)
+	cinematic_director.enemy.configure_shield_identity(enable, _motion_allowed, interface_design.sweep_interval, gain, 6.1)
 
 
 func _begin_battle_presentation() -> void:

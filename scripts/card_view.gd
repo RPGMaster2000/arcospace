@@ -6,6 +6,9 @@ const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
 const TITLE_PRICE_CLEARANCE := 120.0
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
+const PerspectiveShader = preload("res://shaders/card_perspective.gdshader")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
 
@@ -70,12 +73,22 @@ var _stock_cost_font: Font
 var _stock_cost_size: int
 var _stock_cost_rect: Rect2
 var _recovery_readout: Label
+var _stock_body_font: Font
+var _compact_finish := false
+var _exo_card_titles := false
+var _inner_margin := 15.0
+var _pose_angle := 0.0
+var _lens := Vector2(0, 1)
+var _projected_material: ShaderMaterial
 
 
 func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular := true,
-		aerospace := true, depth := 0.78, edge := 0.88) -> void:
+		aerospace := true, depth := 0.78, edge := 0.88, polish := false, padding := 15.0,
+		angle := 0.0, exo_titles := false) -> void:
+	var compact_finish := streamlined and polish
 	if (streamlined_face == streamlined and recovery_face == recovering and angular_face == angular
-		and aerospace_face == aerospace and is_equal_approx(aerospace_depth, depth) and is_equal_approx(aerospace_edge, edge)):
+		and aerospace_face == aerospace and is_equal_approx(aerospace_depth, depth) and is_equal_approx(aerospace_edge, edge)
+		and _compact_finish == compact_finish and _inner_margin == padding and _pose_angle == angle and _exo_card_titles == exo_titles):
 		return
 	streamlined_face = streamlined
 	recovery_face = recovering
@@ -83,6 +96,10 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 	aerospace_face = aerospace
 	aerospace_depth = depth
 	aerospace_edge = edge
+	_compact_finish = compact_finish
+	_exo_card_titles = exo_titles
+	_inner_margin = padding
+	_pose_angle = angle if compact_finish else 0.0
 	$DiscardButton.visible = not streamlined or recovering
 	refresh_card()
 	set_armed(armed)
@@ -106,6 +123,7 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 			$FullCardArt.hide()
 	else:
 		if is_instance_valid(_recovery_readout): _recovery_readout.hide()
+	_fit_perspective()
 
 @export var card_data: Resource:
 	set(value):
@@ -125,6 +143,8 @@ func _ready() -> void:
 	_stock_cost_font = $CostLabel.get_theme_font("font")
 	_stock_cost_size = $CostLabel.get_theme_font_size("font_size")
 	_stock_cost_rect = $CostLabel.get_rect()
+	_stock_body_font = $DescriptionLabel.get_theme_font("font")
+	set_notify_transform(true)
 	$DiscardButton.pressed.connect(_on_discard_pressed)
 	# The whole hand fades on turn changes; avoid an instant disabled-text jump.
 	$DiscardButton.add_theme_color_override(
@@ -199,7 +219,7 @@ func _gui_input(event: InputEvent) -> void:
 func title_text(name: String) -> String:
 	var title := name.trim_suffix("++").trim_suffix("+")
 	var font: Font = $TitleLabel.get_theme_font("font")
-	var font_size: int = presentation_settings.card_title_font_size
+	var font_size: int = $TitleLabel.get_theme_font_size("font_size")
 	var words := title.split(" ")
 	var opening := font.get_string_size(words[0].to_upper() if aerospace_face else words[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var width := minf(1.0, TITLE_PRICE_CLEARANCE / maxf(opening, 1.0))
@@ -217,24 +237,27 @@ func title_text(name: String) -> String:
 func refresh_card() -> void:
 	queue_redraw()
 	set_process(false)  # No continuous rarity animation across the whole hand.
-	$TitleLabel.add_theme_font_override("font", Display if aerospace_face else _stock_title_font)
+	var heading_font := Typography.face(Typography.Reserve if _exo_card_titles else Typography.Heading) if _compact_finish else (Display if aerospace_face else _stock_title_font)
+	$TitleLabel.add_theme_font_override("font", heading_font)
 	$TitleLabel.uppercase = aerospace_face
-	$CostLabel.add_theme_font_override("font", Display if aerospace_face else _stock_cost_font)
-	$CostLabel.add_theme_font_size_override("font_size", 26 if aerospace_face else _stock_cost_size)
+	var cost_font := Typography.face(Typography.Price) if _compact_finish else (Display if aerospace_face else _stock_cost_font)
+	var cost_size := 27 if _compact_finish else (26 if aerospace_face else _stock_cost_size)
+	$CostLabel.add_theme_font_override("font", cost_font)
+	$CostLabel.add_theme_font_size_override("font_size", cost_size)
 	$TitleLabel.add_theme_font_size_override(
-		"font_size", presentation_settings.card_title_font_size
+		"font_size", (20 if _exo_card_titles else 22) if _compact_finish else presentation_settings.card_title_font_size
 	)
 	$CostLabel.position = _stock_cost_rect.position
 	$CostLabel.size = _stock_cost_rect.size
 	if aerospace_face:
-		var second_line: float = ($TitleLabel.position.y + Display.get_height(presentation_settings.card_title_font_size)
+		var second_line: float = ($TitleLabel.position.y + heading_font.get_height($TitleLabel.get_theme_font_size("font_size"))
 			+ $TitleLabel.get_theme_constant("line_spacing"))
-		var cost_height := ceilf(Display.get_height(26))
+		var cost_height := ceilf(cost_font.get_height(cost_size))
 		$CostLabel.position.y = minf(_stock_cost_rect.position.y, second_line - cost_height)
 		$CostLabel.size.y = cost_height
-	$DescriptionLabel.add_theme_font_size_override(
-		"font_size", presentation_settings.compact_description_font_size + (2 if aerospace_face and streamlined_face else 0)
-	)
+	$DescriptionLabel.add_theme_font_override("font", Typography.face(Typography.Body) if _compact_finish else _stock_body_font)
+	$DescriptionLabel.add_theme_font_size_override("font_size", 22 if _compact_finish
+		else presentation_settings.compact_description_font_size + (2 if aerospace_face and streamlined_face else 0))
 	$DiscardButton.add_theme_font_size_override(
 		"font_size", presentation_settings.discard_button_font_size
 	)
@@ -255,6 +278,7 @@ func refresh_card() -> void:
 	for art in [$ArtPlaceholder, $FullCardArt]:
 		art.position = Vector2(12, ART_TOP)
 		art.size = Vector2(174, 56 - art_reduction)
+	_fit_compact_face()
 	fit_placeholder_art()
 	$TierLabel.position.y = ART_TOP + 56 - art_reduction - 19.0
 	if card_data == null:
@@ -318,7 +342,7 @@ func refresh_card() -> void:
 	$ArtPlaceholder/EffectMotif.visible = motif != null and not $FullCardArt.visible
 	$ArtPlaceholder/EffectMotif.modulate = family_tint
 	$ArtPlaceholder/EffectMotif.pivot_offset = $ArtPlaceholder/EffectMotif.size * 0.5
-	$ArtPlaceholder/EffectMotif.scale = Vector2.ONE * (1.14 if aerospace_face else 1.0)
+	$ArtPlaceholder/EffectMotif.scale = Vector2.ONE * (1.34 if _compact_finish else (1.14 if aerospace_face else 1.0))
 	$ArtPlaceholder/Ship.visible = motif == null
 	$ArtPlaceholder/Accent.visible = motif == null
 	for icon in $ResourceIcon.get_children():
@@ -373,6 +397,62 @@ func refresh_card() -> void:
 		+ preload("res://scripts/cards/card_data.gd").describe_effects(card_data.effects)
 	)
 	tooltip_text += "\nHold / I / middle-click: inspect · Right-click: discard"
+	if _projected_material != null: _inherit_projection(self)
+
+
+func _fit_compact_face() -> void:
+	var pad := _inner_margin if _compact_finish else 14.0
+	$TitleLabel.offset_left = pad
+	$TitleLabel.offset_right = 198.0 - pad
+	$DescriptionLabel.offset_left = pad
+	$DescriptionLabel.offset_right = 198.0 - pad
+	$ArtPlaceholder/Backdrop.visible = not _compact_finish
+	$CostRule.visible = not _compact_finish
+	$ResourceIcon.scale = Vector2.ONE * (0.50 if _compact_finish else 0.46)
+	if _compact_finish:
+		$DescriptionLabel.offset_top = 132.0
+		$DescriptionLabel.offset_bottom = 294.0 - pad
+		$ArtPlaceholder.offset_bottom = 124.0
+
+
+func _has_point(point: Vector2) -> bool:
+	var flat := CardProjection.unproject(point, size, _lens) if material == _projected_material and _projected_material != null else point
+	return Rect2(Vector2.ZERO, size).has_point(flat)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and _projected_material != null and material == _projected_material:
+		_update_projection_transform()
+
+
+func _fit_perspective() -> void:
+	var angle := 0.0 if preview_selected or interaction_selected or recovery_face else _pose_angle
+	_lens = CardProjection.coefficients(angle)
+	if is_zero_approx(angle):
+		if _projected_material != null and material == _projected_material: material = null
+		return
+	if _projected_material == null:
+		_projected_material = ShaderMaterial.new()
+		_projected_material.shader = PerspectiveShader
+	_inherit_projection(self)
+	_projected_material.set_shader_parameter("lean", _lens)
+	_projected_material.set_shader_parameter("card_size", size)
+	_update_projection_transform()
+	material = _projected_material
+
+
+func _inherit_projection(item: CanvasItem) -> void:
+	for child in item.get_children(true):
+		if child is CanvasItem and child.material == null:
+			child.use_parent_material = true
+			_inherit_projection(child)
+
+
+func _update_projection_transform() -> void:
+	var pose := get_global_transform()
+	_projected_material.set_shader_parameter("card_origin", pose.origin)
+	_projected_material.set_shader_parameter("card_x", pose.x)
+	_projected_material.set_shader_parameter("card_y", pose.y)
 
 
 func set_playable(playable: bool, can_afford: int = -1, feedback: bool = false) -> void:
@@ -427,6 +507,7 @@ func fit_placeholder_art() -> void:
 func set_preview_selected(active: bool) -> void:
 	# The existing tactical preview owns raising, z-order and restoration.
 	preview_selected = active
+	_fit_perspective()
 	if not active:
 		set_interaction_emphasis(is_hovered(), false)
 	apply_card_theme()
@@ -588,6 +669,7 @@ func _draw() -> void:
 		var point := lerpf(14, 143, _sweep)
 		draw_line(Vector2(point, 4), Vector2(point + 34, 4),
 			Color(TIER_THREE_INK, sin(_sweep * PI) * (0.8 if affordable else 0.42)), 2.0, true)
+	if _compact_finish and not recovery_face: return
 	# Slim visible footer; the existing full-width Button retains its larger hitbox.
 	draw_rect(Rect2(7, 294 - footer_visual_height, 184, footer_visual_height - 3), Color("0b121c"))
 	draw_line(
