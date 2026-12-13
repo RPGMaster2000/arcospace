@@ -25,6 +25,9 @@ func _draw() -> void:
 	var zoom := minf(size.x, size.y) / 24.0
 	draw_set_transform((size - Vector2.ONE * 24 * zoom) * 0.5, 0.0, Vector2.ONE * zoom)
 	match kind:
+		"boons":
+			for y in [4.0, 10.0, 16.0]:
+				_path([Vector2(4, y + 4), Vector2(12, y), Vector2(20, y + 4)])
 		"materials":
 			_path([Vector2(12, 2), Vector2(21, 7), Vector2(21, 17), Vector2(12, 22),
 				Vector2(3, 17), Vector2(3, 7), Vector2(12, 2)])

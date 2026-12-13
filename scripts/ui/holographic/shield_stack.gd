@@ -16,6 +16,7 @@ var displayed_points := 0.0:
 		displayed_points = value
 		queue_redraw()
 var _readout: Label
+var _short_readout := false
 var _surge := 0.0:
 	set(value):
 		_surge = value
@@ -35,10 +36,9 @@ func update_shields(amount: int, offline: bool) -> void:
 	var restoring := amount > points
 	points = amount
 	disabled = offline
-	_readout.text = "Shields OFF" if disabled else "Shields %d" % points
+	_update_readout()
 	_readout.tooltip_text = "Shield systems disabled" if disabled else (
 		"No active Shields" if points == 0 else "%d Shields · 5 points per segment" % points)
-	_readout.accessibility_name = _readout.text
 	_readout.add_theme_color_override("font_color", ThemeSkin.DEFAULT.muted if disabled else ThemeSkin.DEFAULT.shield)
 	var seconds := Motion.duration(ThemeSkin.DEFAULT.meter_seconds)
 	if animate and seconds > 0.0:
@@ -52,6 +52,17 @@ func update_shields(amount: int, offline: bool) -> void:
 		tween.tween_property(self, "_surge", 0.0, seconds)
 	else:
 		settle_display()
+
+
+func set_short_readout(short: bool) -> void:
+	if _short_readout == short: return
+	_short_readout = short
+	if points >= 0: _update_readout()
+
+
+func _update_readout() -> void:
+	_readout.accessibility_name = "Shields offline" if disabled else "Shields %d" % points
+	_readout.text = ("OFF" if disabled else str(points)) if _short_readout else ("Shields OFF" if disabled else "Shields %d" % points)
 
 
 func _motion_changed(profile: int) -> void:

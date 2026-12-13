@@ -397,11 +397,11 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	panel.add_child(grid)
-	var treatment := _picker(grid, "Visual treatment", ["Stage 09B", "Stage 09"])
+	var treatment := _picker(grid, "Visual treatment", ["Stage 09C", "Stage 09B", "Stage 09"])
 	var composition := _picker(grid, "Battlefield composition", ["Full battlefield", "Original split"])
 	var identity := _picker(grid, "Ship identity typography", ["Aerospace identity", "Stage 09 identity"])
 	var telemetry := _picker(grid, "Resource telemetry", ["Icon resource strip", "Stage 09 resources"])
-	var defense := _picker(grid, "Ship indicators", ["Spatial defense callouts", "Conventional defense"])
+	var defense := _picker(grid, "Ship indicators", ["Integrated callout", "Compact strip", "Conventional defense"])
 	var gauge := _picker(grid, "EMP meter", ["Segmented EMP ring", "Vertical EMP strip"])
 	var hand_style := _picker(grid, "Hand presentation", ["Compact combat hand", "Original hand"])
 	var quality := _picker(grid, "Geometry quality", ["Full quality", "Compact quality"])
@@ -417,6 +417,11 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 	var card_depth := _spin(grid, "Card gradient % ", 100, 78)
 	var card_edge := _spin(grid, "Card edge % ", 100, 88)
 	var focal_scale := _spin(grid, "Hull width % ", 130, 100, 85)
+	var contrast := _spin(grid, "Header ink % ", 100, 86)
+	var padding := _spin(grid, "Card pad ", 19, 15, 10)
+	var typeface := _picker(grid, "Card typography", ["Barlow headings", "Exo headings"])
+	var hand_lean := _picker(grid, "Perspective Hand", ["Flat", "6°", "8° authored", "10°", "15°"])
+	hand_lean.select(2)
 	var choices := HBoxContainer.new()
 	panel.add_child(choices)
 	var drift := CheckButton.new()
@@ -432,11 +437,16 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 	var actions := HFlowContainer.new()
 	panel.add_child(actions)
 	_button(actions, "Apply audition", func():
-		var design := Design.new() if treatment.selected == 0 else Design.stage09()
+		var design: Resource
+		match treatment.selected:
+			0: design = Design.new()
+			1: design = Design.stage09b()
+			_: design = Design.stage09()
 		design.full_battlefield = composition.selected == 0
 		design.aircraft_identity = identity.selected == 0
 		design.telemetry = telemetry.selected == 0
-		design.spatial = defense.selected == 0
+		design.spatial = defense.selected != 2
+		design.compact_callouts = defense.selected == 1
 		design.round_emp = gauge.selected == 0
 		design.streamlined_hand = hand_style.selected == 0
 		design.compact = quality.selected == 1
@@ -448,6 +458,10 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 		design.card_depth = card_depth.value * 0.01
 		design.card_edge = card_edge.value * 0.01
 		design.focal_scale = focal_scale.value * 0.01
+		design.header_contrast = contrast.value * 0.01
+		design.card_padding = padding.value
+		design.exo_card_titles = typeface.selected == 1
+		design.hand_lean = [0.0, 6.0, 8.0, 10.0, 15.0][hand_lean.selected]
 		_aspect = [0.0, 16.0 / 9.0, 1536.0 / 688.0, 1560.0 / 720.0, 21.0 / 9.0, 2.0][size_picker.selected]
 		_interface_preview = {"design": design, "camera": cameras.selected, "drift": drift.button_pressed,
 			"motion": not reduced.button_pressed, "orbit": amplitude.value, "cycle": seconds.value}
@@ -468,6 +482,10 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 		card_depth.value = 78
 		card_edge.value = 88
 		focal_scale.value = 100
+		contrast.value = 86
+		padding.value = 15
+		typeface.select(0)
+		hand_lean.select(2)
 		drift.set_pressed_no_signal(false)
 		reduced.set_pressed_no_signal(false)
 		board.drift_profile = board.Drift.new()

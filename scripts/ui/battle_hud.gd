@@ -11,6 +11,8 @@ const Layout = preload("res://scripts/ui/battle_layout.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const CalloutLine = preload("res://scripts/ui/holographic/callout_line.gd")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const MajorBoons = preload("res://scripts/expedition/major_boons.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
 # RESPONSIBILITY: Render combat HUD/results and fit generic 2D controls.
@@ -58,6 +60,11 @@ var _callout_plates: Dictionary = {}
 var _shield_icons: Dictionary = {}
 var _aerospace_telemetry := false
 var _callout_style := false
+var _callout_format := -1
+var boon_button: Button
+var _boon_glyph: Glyph
+var _subtitle_rows: Dictionary = {}
+var _boon_row: Label
 
 
 func _init(board_view: Control) -> void:
@@ -167,6 +174,11 @@ func _init(board_view: Control) -> void:
 	header = Header.new(board_view, _toggle_panel.bind(player_panel, enemy_panel))
 	for side in ["player", "enemy"]:
 		var panel: Control = player_panel if side == "player" else enemy_panel
+		var subtitle := SidePanel._label("", 16, Holo.DEFAULT.text)
+		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		subtitle.add_theme_font_override("font", Typography.face(Typography.Body))
+		panel.content.add_child(subtitle)
+		_subtitle_rows[side] = subtitle
 		card_effects[side] = panel.add_effect_section("ACTIVE CARD EFFECTS")
 		if side == "player":
 			skill_effects = panel.add_effect_section("SKILL EFFECTS")
@@ -174,6 +186,33 @@ func _init(board_view: Control) -> void:
 		var empty := SidePanel._label("No active effects", 14, Holo.DEFAULT.muted)
 		_empty_effects[side] = empty
 		panel.content.add_child(empty)
+	_boon_row = SidePanel._label("", 15, Holo.DEFAULT.text)
+	_boon_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	player_panel.content.add_child(_boon_row)
+	player_panel.content.move_child(_boon_row, 1)
+	boon_button = Button.new()
+	boon_button.name = "BoonsControl"
+	boon_button.accessibility_name = "Major Boons"
+	boon_button.custom_minimum_size = Vector2(62, 48)
+	ResultPresentation.action(boon_button)
+	boon_button.add_theme_font_override("font", Typography.face(Typography.Heading))
+	boon_button.add_theme_font_size_override("font_size", 12)
+	boon_button.add_theme_constant_override("outline_size", 0)
+	boon_button.hide()
+	board_view.add_child(boon_button)
+	_boon_glyph = Glyph.new()
+	_boon_glyph.kind = "boons"
+	_boon_glyph.position = Vector2(18, 5)
+	_boon_glyph.size = Vector2(26, 22)
+	boon_button.add_child(_boon_glyph)
+	var caption := SidePanel._label("BOONS", 12, Holo.DEFAULT.text)
+	caption.add_theme_font_override("font", Typography.face(Typography.Heading))
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caption.position = Vector2(0, 26)
+	caption.size = Vector2(62, 18)
+	boon_button.add_child(caption)
+	boon_button.pressed.connect(_toggle_panel.bind(player_panel, enemy_panel))
 
 
 
@@ -288,23 +327,40 @@ func fit_telemetry(enabled: bool, styled := false) -> void:
 			reserve.add_theme_color_override("font_color", Holo.family(RESERVES[index]) if enabled else Holo.DEFAULT.text)
 			reserve.add_theme_font_size_override("font_size", 30 if styled else (23 if enabled else 22))
 			production.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enabled else HORIZONTAL_ALIGNMENT_CENTER
+			var polish: bool = styled and design.tactical_polish
 			if styled:
-				reserve.add_theme_font_override("font", Display)
+				reserve.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
 				reserve.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-				production.add_theme_font_override("font", Display)
+				production.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
 				production.add_theme_font_size_override("font_size", 17)
 				tile.get_node("FamilyLabel").horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			else:
 				reserve.remove_theme_font_override("font")
 				production.remove_theme_font_override("font")
 				tile.get_node("FamilyLabel").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var family: Label = tile.get_node("FamilyLabel")
+			for readout: Label in [reserve, production, family]:
+				if polish:
+					readout.add_theme_color_override("font_outline_color", Color("#030912"))
+					readout.add_theme_constant_override("outline_size", 3)
+				else:
+					readout.remove_theme_constant_override("outline_size")
+			if polish:
+				family.add_theme_font_override("font", Typography.face(Typography.Heading))
+				family.add_theme_color_override("font_color", Holo.family(RESERVES[index]).lightened(0.38))
+			else:
+				family.remove_theme_font_override("font")
+				family.add_theme_color_override("font_color", Holo.family(RESERVES[index]))
 			if production.has_meta("income"):
 				_format_production(production, index, production.get_meta("income"))
 			i += 1
 
 
-func fit_callout_style(styled: bool) -> void:
-	if _callout_style == styled: return
+func fit_callout_style(styled: bool, strip := false) -> void:
+	var polish: bool = styled and design.tactical_polish
+	var format := 0 if not styled else (1 if not polish else (3 if strip else 2))
+	if _callout_format == format: return
+	_callout_format = format
 	_callout_style = styled
 	for side in ["player", "enemy"]:
 		for kind in ["hull", "shields"]:
@@ -313,20 +369,27 @@ func fit_callout_style(styled: bool) -> void:
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if styled else HORIZONTAL_ALIGNMENT_CENTER
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if styled else VERTICAL_ALIGNMENT_TOP
 			var margins := label.get_theme_stylebox("normal") as StyleBoxEmpty
-			margins.content_margin_left = (31.0 if kind == "shields" else 6.0) if styled else 0.0
+			margins.content_margin_left = ((23.0 if polish else 31.0) if kind == "shields" else 4.0) if styled else 0.0
 			margins.content_margin_top = 0.0 if styled else Holo.DEFAULT.related_gap
 			if styled:
-				label.add_theme_font_override("font", Display)
-				label.add_theme_font_size_override("font_size", 21)
+				label.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
+				label.add_theme_font_size_override("font_size", 18 if strip else (20 if polish else 21))
 				label.add_theme_color_override("font_outline_color", Holo.DEFAULT.surface_depth)
-				label.add_theme_constant_override("outline_size", 3)
+				label.add_theme_constant_override("outline_size", 5 if polish else 3)
 			else:
 				label.remove_theme_font_override("font")
 				label.remove_theme_constant_override("outline_size")
 			_defense_plates[side + kind].visible = not styled
 		_shield_icons[side].visible = styled
+		_shield_icons[side].position = Vector2(3, 4) if polish else Vector2(4, 6)
+		_shield_icons[side].size = Vector2.ONE * (17.0 if polish else 22.0)
 		_shield_stacks[side].visible = not styled
+		_shield_stacks[side].set_short_readout(strip)
 		_callout_plates[side].visible = styled
+		_callout_plates[side].offset_bottom = 12.0 if strip else (32.0 if polish else 47.0)
+		_callout_plates[side].offset_right = 64.0 if strip else 5.0
+		var support: Holo.Frame = _callout_plates[side].get_theme_stylebox("panel")
+		support.bg_color = Color(Holo.DEFAULT.surface_depth, 0.61 if strip else (0.13 if polish else 0.50))
 		callout_lines[side].hide()
 	if not styled: emp_leader.hide()
 
@@ -370,7 +433,8 @@ func place_defense(side: String, origin: Vector2, anchor: Vector2 = Vector2.INF)
 	if _callout_style:
 		line.hide()
 		var tone := Holo.DEFAULT.friendly if side == "player" else Holo.DEFAULT.hostile.lightened(0.43)
-		callout_lines[side].trace(anchor, group, tone.lightened(0.45), design.callout_ink, true)
+		callout_lines[side].trace(anchor, group, tone.lightened(0.45), design.callout_ink, true,
+			design.tactical_polish, _motion_enabled())
 		return
 	var center := group.get_center()
 	line.visible = anchor.is_finite() and hull.is_visible_in_tree() and anchor.distance_to(center) < 154.0
@@ -379,6 +443,10 @@ func place_defense(side: String, origin: Vector2, anchor: Vector2 = Vector2.INF)
 		var points := PackedVector2Array([anchor, Vector2(lerpf(anchor.x, center.x, 0.64), center.y + 22.0),
 			Vector2(center.x, center.y + 22.0)])
 		if line.points != points: line.points = points
+
+
+func _motion_enabled() -> bool:
+	return preload("res://scripts/ui/menu_preferences.gd").ui_motion() > 0
 
 
 func add_overdrive(button: MenuButton) -> void:
@@ -428,6 +496,8 @@ func refresh_panels(data: Dictionary) -> void:
 	for side in ["player", "enemy"]:
 		var panel: Control = player_panel if side == "player" else enemy_panel
 		panel.heading.text = data[side + "_name"]
+		_subtitle_rows[side].text = data[side + "_subtitle"]
+		_subtitle_rows[side].visible = not _subtitle_rows[side].text.is_empty()
 		var active := [] if not data.winner.is_empty() else EffectRows.cards(data, side)
 		var other: Array = [] if not data.winner.is_empty() else data.combat_other[side]
 		var skills: Array = EffectRows.skills(data.player) if side == "player" and data.winner.is_empty() else []
@@ -438,6 +508,33 @@ func refresh_panels(data: Dictionary) -> void:
 		panel.show_effects(card_effects[side], active)
 		panel.show_effects(other_effects[side], other)
 		_empty_effects[side].visible = active.is_empty() and other.is_empty() and skills.is_empty()
+
+
+func fit_boons(bounds: Rect2, allocation: Button) -> void:
+	if not is_instance_valid(boon_button): return
+	var x := allocation.get_rect().end.x + 5.0
+	var y := allocation.position.y
+	if cards[0].position.x < x + 65.0:
+		x = bounds.position.x + 22.0
+		y -= 54.0
+	boon_button.position = Vector2(x, y)
+	boon_button.size = Vector2(62, 48)
+
+
+func update_boons(owned: Dictionary, ready: bool, locked: bool) -> void:
+	var labels: PackedStringArray = []
+	for id in owned:
+		if MajorBoons.DEFINITIONS.has(id):
+			labels.append(MajorBoons.DEFINITIONS[id].name)
+	_boon_row.text = ("Boons · " + " / ".join(labels)) if not labels.is_empty() else ""
+	_boon_row.visible = not labels.is_empty()
+	var acquired := not labels.is_empty()
+	boon_button.visible = design != null and design.tactical_polish
+	boon_button.disabled = not acquired or locked
+	_boon_glyph.ink = Holo.DEFAULT.muted.darkened(0.30) if not acquired else (Holo.DEFAULT.reward if ready else Holo.DEFAULT.friendly)
+	boon_button.get_child(1).modulate = Color.WHITE if acquired else Holo.DEFAULT.muted
+	boon_button.tooltip_text = ("Open owned Boons and their status" if acquired else
+		"Major Boons unlock during expedition progression")
 
 
 static func modifier_status(modifier: Node, round_number: int) -> String:

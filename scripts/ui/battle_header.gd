@@ -6,6 +6,8 @@ const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const GradientShader = preload("res://shaders/battle_header_gradient.gdshader")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const CornerShader = preload("res://shaders/tactical_corner.gdshader")
 
 var player: Label
 var enemy: Label
@@ -21,6 +23,7 @@ var _identity_fins: Dictionary = {}
 var _turn_plate: Panel
 var _turn_frame: SkinTheme.Frame
 var _turn_ink := Color.WHITE
+var _corners: Array[ColorRect] = []
 
 
 func _init(board: Control, open_player: Callable) -> void:
@@ -29,6 +32,18 @@ func _init(board: Control, open_player: Callable) -> void:
 	turn = board.get_node("TurnLabel")
 	round_label = turn.get_node("Round")
 	var palette := SkinTheme.DEFAULT
+	for mirrored in [false, true]:
+		var corner := ColorRect.new()
+		corner.name = "EnemyHeaderContrast" if mirrored else "PlayerHeaderContrast"
+		corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var material := ShaderMaterial.new()
+		material.shader = CornerShader
+		material.set_shader_parameter("mirrored", mirrored)
+		corner.material = material
+		corner.hide()
+		board.add_child(corner)
+		board.move_child(corner, board.get_node("BattleView").get_index() + 1 if board.has_node("BattleView") else 0)
+		_corners.append(corner)
 	for label in [player, enemy, turn]:
 		var tint := palette.friendly if label == player else (palette.hostile if label == enemy else palette.edge)
 		_backdrops[label] = _backdrop(label, -1.0 if label == player else (1.0 if label == enemy else 0.0))
@@ -139,17 +154,28 @@ func clear_extra_action() -> void:
 	SignalAccent.clear(turn)
 
 
-func fit(width: float, left: float, right: float, top: float, aerospace := false, accent := 0.76) -> void:
+func fit(width: float, left: float, right: float, top: float, aerospace := false, accent := 0.76,
+		polish := false, contrast := 0.86, resource_width := 380.0) -> void:
 	for label: Label in [player, enemy, turn]:
-		if aerospace: label.add_theme_font_override("font", Display)
+		if polish: label.add_theme_font_override("font", Typography.face(Typography.Command if label == turn else Typography.Identity))
+		elif aerospace: label.add_theme_font_override("font", Display)
 		else: label.remove_theme_font_override("font")
 		label.uppercase = aerospace
 	for label in [player, enemy]:
 		_identity_rails[label].visible = aerospace
 		_identity_fins[label].visible = aerospace
+		label.get_node("Subtitle").visible = not polish
+		_backdrops[label].visible = not polish
+	for index in _corners.size():
+		var corner := _corners[index]
+		var span := minf(width * 0.48, resource_width + 146.0)
+		corner.position = Vector2(width - span if index == 1 else 0.0, 0.0)
+		corner.size = Vector2(span, top + 162.0)
+		corner.material.set_shader_parameter("shade", Color("#030912", contrast))
+		corner.visible = polish
 	_turn_plate.visible = aerospace
 	if aerospace:
-		_fit_aerospace(width, left, right, top, accent)
+		_fit_aerospace(width, left, right, top, accent, polish)
 		return
 	var skin := SkinTheme.DEFAULT
 	player.add_theme_color_override("font_color", skin.friendly.lightened(0.22))
@@ -192,7 +218,7 @@ func fit(width: float, left: float, right: float, top: float, aerospace := false
 	round_label.size = Vector2(turn_width, 15)
 
 
-func _fit_aerospace(width: float, left: float, right: float, top: float, accent: float) -> void:
+func _fit_aerospace(width: float, left: float, right: float, top: float, accent: float, polish: bool) -> void:
 	var palette := SkinTheme.DEFAULT
 	var center := width * 0.5
 	var turn_width := clampf(width * 0.20, 156.0, 256.0)
@@ -203,7 +229,7 @@ func _fit_aerospace(width: float, left: float, right: float, top: float, accent:
 		label.position = Vector2(left if friendly else right - side_width, top)
 		label.size = Vector2(side_width, 36)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 31 if side_width >= 285.0 else 25)
+		label.add_theme_font_size_override("font_size", (33 if polish else 31) if side_width >= 285.0 else 25)
 		label.add_theme_color_override("font_color", Color("#f0f8ff"))
 		var subtitle: Label = label.get_node("Subtitle")
 		subtitle.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -217,13 +243,14 @@ func _fit_aerospace(width: float, left: float, right: float, top: float, accent:
 		plate.offset_bottom = 83.0
 		var rail: Line2D = _identity_rails[label]
 		rail.default_color = Color(tint, accent)
-		rail.points = PackedVector2Array([Vector2(0.0, 65.0), Vector2(side_width, 65.0)])
+		var rail_y := 42.0 if polish else 65.0
+		rail.points = PackedVector2Array([Vector2(0.0, rail_y), Vector2(side_width, rail_y)])
 		var fin: Polygon2D = _identity_fins[label]
 		fin.position = Vector2(-24.0 if friendly else side_width + 7.0, 7.0)
 		fin.polygon = PackedVector2Array([Vector2(10, 0), Vector2(17, 0), Vector2(4, 33), Vector2(-3, 33)])
 		fin.color = Color(tint, accent)
 	player_info.position = Vector2(-8, 0)
-	player_info.size = Vector2(side_width + 16, 62)
+	player_info.size = Vector2(side_width + 16, 48 if polish else 62)
 	enemy_trap.position = Vector2(-37, 39)
 	turn.position = Vector2(center - turn_width * 0.5, top + 23.0)
 	turn.size = Vector2(turn_width, 43)

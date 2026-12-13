@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared safe bounds for the hand and mirrored battlefield HUD.
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const FAMILIES = ["materials", "energy", "crew"]
 const PRODUCTION = ["synthesizer", "reactor", "quarters"]
 const BUTTON_SIZE = Vector2(48, 48)
@@ -181,15 +182,19 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var footer := bounds.end.y - 59.0
 	var rail := clampf((bounds.size.x - 218.0) / 6.0, 62.0, 136.0)
 	var gap := 5.0
-	var strip_y := bounds.position.y + 79.0
+	var polish: bool = design.tactical_polish
+	var strip_y := bounds.position.y + (61.0 if polish else 79.0)
 	var strip_width := 3.0 * rail + 2.0 * gap
 	menu.position = Vector2(left, footer)
 	menu.size = BUTTON_SIZE
 	menu.opens_upwards = true
 	menu.popup_top = bounds.position.y + 128.0
 	view.hud.header.fit(view.size.x, bounds.position.x + 43.0, bounds.end.x - 43.0,
-		bounds.position.y + 12.0, design.aircraft_identity, design.accent)
+		bounds.position.y + 12.0, design.aircraft_identity, design.accent, polish, design.header_contrast, strip_width)
 	view.hud.fit_telemetry(true, design.telemetry)
+	for button in [menu, allocation]:
+		if polish: button.add_theme_font_override("font", Typography.face(Typography.Heading))
+		else: button.remove_theme_font_override("font")
 	for side in ["Player", "Enemy"]:
 		var origin := left if side == "Player" else right - strip_width
 		for i in FAMILIES.size():
@@ -201,6 +206,9 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 		view.hud.fit_resource_backing(side)
 
 	var callout_width := clampf(bounds.size.x * 0.145, 130.0, 186.0)
+	var strip: bool = polish and (design.compact_callouts or bounds.size.x < 1040.0)
+	if polish: callout_width = clampf(bounds.size.x * 0.135, 140.0, 172.0)
+	if strip: callout_width = 170.0
 	for side in ["Player", "Enemy"]:
 		var direction := -1.0 if side == "Player" else 1.0
 		var hull: Control = view.get_node(side + "HullLabel")
@@ -209,23 +217,24 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 		var x := center + direction * bounds.size.x * 0.24 - callout_width * 0.5
 		var y := hand.position.y - 88.0
 		hull.position = Vector2(x, y)
-		hull.size = Vector2(callout_width, 29.0)
-		shield.position = Vector2(x, y + 42.0)
-		shield.size = Vector2(callout_width, 34.0)
-		bar.position = Vector2(x + 6.0, y + 32.0)
-		bar.size = Vector2(callout_width - 12.0, 8.0)
-	view.hud.fit_callout_style(true)
+		hull.size = Vector2(108.0 if strip else callout_width, 25.0 if polish else 29.0)
+		shield.position = Vector2(x + 108.0, y) if strip else Vector2(x, y + (33.0 if polish else 42.0))
+		shield.size = Vector2(62.0 if strip else callout_width, 25.0 if polish else 34.0)
+		bar.position = Vector2(x + 4.0, y + (26.0 if polish else 32.0))
+		bar.size = Vector2(callout_width - 12.0, 6.0 if polish else 8.0)
+	view.hud.fit_callout_style(true, strip)
 	view.hud.record_status_origins()
 
 	var emp: Control = view.get_node("FTLPanel")
 	emp.set_integrated(true)
-	emp.set_round_gauge(design.round_emp)
+	emp.set_round_gauge(design.round_emp, polish)
 	emp.size = Vector2(136, 58) if design.round_emp else Vector2(32, 75)
 	var player_home: Rect2 = view.hud.defense_origins.player
 	var emp_x := clampf(left + bounds.size.x * 0.10, left, maxf(left, player_home.position.x - emp.size.x - 12.0))
 	emp.position = Vector2(emp_x, hand.position.y - emp.size.y - 12.0)
 	allocation.position = Vector2(left + 54.0, footer)
 	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
+	view.hud.fit_boons(bounds, allocation)
 	view.allocation_popup.dock_floor = emp.position.y - 9.0
 	var log: Control = view.get_node("LastActionLabel")
 	if log.visible:

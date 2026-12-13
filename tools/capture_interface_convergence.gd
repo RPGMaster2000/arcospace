@@ -4,6 +4,7 @@ const Board := preload("res://scenes/board_3d.tscn")
 const Design := preload("res://scripts/ui/battle_interface_profile.gd")
 const Preferences := preload("res://scripts/ui/menu_preferences.gd")
 const Spatial := preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const CameraFraming := preload("res://scripts/presentation/cameras/camera_framing.gd")
 const SIZES := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1536, 688),
 	Vector2i(1560, 720), Vector2i(1680, 720), Vector2i(2560, 1080), Vector2i(686, 384)]
 var board: Control
@@ -20,6 +21,7 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	output = args[0] if not args.is_empty() else "user://interface-convergence"
 	var thunderbolt := "thunderbolt" in args
+	var planet := "--planet" in args
 	var revised := "revised" in args
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
@@ -34,12 +36,15 @@ func run() -> void:
 		quit(int(failed))
 		return
 	board = Board.instantiate()
-	board.setup_settings = {"player_ship": 1 if thunderbolt else 4,
-		"enemy_data": preload("res://ships/enemy/rustjack.tres") if thunderbolt else preload("res://ships/enemy/marauder.tres")}
-	board.normal_battlefield = preload("res://scenes/battlefield_3d.tscn")
+	board.setup_settings = {"player_ship": 0 if planet else (1 if thunderbolt else 4),
+		"enemy_data": preload("res://ships/enemy/rustjack.tres") if (thunderbolt or planet) else preload("res://ships/enemy/marauder.tres")}
+	board.normal_battlefield = (preload("res://scenes/battlefield_planetary_orbit.tscn") if planet
+		else preload("res://scenes/battlefield_3d.tscn"))
 	board.battle_setup = preload("res://scripts/combat/battle_setup.gd").new()
 	board.battle_setup.battle_seed = 4702
-	var profile := Design.new()
+	var profile := Design.stage09b() if "--stage09b" in args else Design.new()
+	profile.exo_card_titles = "--exo-titles" in args
+	profile.compact_callouts = "--strip" in args
 	if "aerospace" in profile: profile.set("aerospace", revised)
 	board.interface_design = profile
 	root.add_child(board)
@@ -51,13 +56,19 @@ func run() -> void:
 		quit(1)
 		return
 	print(board.player_ship_data.ship_name, " vs ", board.enemy_ship_data.ship_name)
+	if planet and "--bright" in args: restore_bright_planet()
 	var view := board.get_node("BattleView/Viewport") as SubViewport
 	var rid := view.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
 	if "--benchmark" in args:
 		await benchmark(view)
+	elif "--polish-benchmark" in args:
+		await polish_benchmark(view)
+	elif "--polish-motion" in args:
+		await polish_motion(profile)
 	elif "--states" in args:
 		await capture_states(revised)
+		if profile.tactical_polish: await shield_states()
 	elif "--record" in args:
 		board.audition_interface(profile, true, true)
 		board.set_preview_camera(4 if revised else 3)
@@ -83,7 +94,9 @@ func run() -> void:
 				var stem := "%dx%d-cam%d" % [dimensions.x, dimensions.y, shot + 1]
 				await capture(stem)
 				await measure(view, shot)
-		if "--quick" not in args: await capture_states(revised)
+		if "--quick" not in args:
+			await capture_states(revised)
+			if profile.tactical_polish: await shield_states()
 		samples.close()
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	board.queue_free()
@@ -105,7 +118,7 @@ func capture(stem: String) -> void:
 
 
 func write_header() -> void:
-	samples.store_line("renderer,width,height,shot,player_width,enemy_width,median_ms,p95_ms,gpu_ms,draws,treatment,cpu_ms,scale_3d")
+	samples.store_line("renderer,width,height,shot,player_width,enemy_width,median_ms,p95_ms,gpu_ms,draws,treatment,cpu_ms,scale_3d,peak_draws,texture_mib")
 
 
 func benchmark(view: SubViewport) -> void:
@@ -125,11 +138,43 @@ func benchmark(view: SubViewport) -> void:
 	samples.close()
 
 
+func polish_benchmark(view: SubViewport) -> void:
+	samples = FileAccess.open(output.path_join("benchmark.csv"), FileAccess.WRITE)
+	write_header()
+	for dimensions in [SIZES[0], SIZES[5]]:
+		root.size = dimensions
+		await settle(12)
+		for treatment in ["09B", "09C", "09C", "09B", "09C sweep"]:
+			var profile := Design.stage09b() if treatment == "09B" else Design.new()
+			board.audition_interface(profile, false, true)
+			board.set_preview_camera(4)
+			var emitter: Node3D = board.cinematic_director.player.shield_identity
+			if is_instance_valid(emitter):
+				emitter.cancel_transient()
+				emitter._age = 0.0
+				if treatment == "09C sweep": emitter._remaining = emitter.SWEEP_SECONDS
+			await settle(8)
+			await measure(view, 4, treatment, 48)
+	samples.close()
+
+
+func restore_bright_planet() -> void:
+	var planet: MeshInstance3D = board.environment_look.planet()
+	if not is_instance_valid(planet): return
+	var material := planet.material_override.duplicate() as ShaderMaterial
+	material.set_shader_parameter("sun_direction", Vector3(-0.49, 0.67, 0.55))
+	material.set_shader_parameter("terminator", Vector2(-0.23, 0.78))
+	material.set_shader_parameter("night_fill", Color(0.12, 0.19, 0.35))
+	material.set_shader_parameter("night_rim", 0.17)
+	planet.material_override = material
+
+
 func measure(view: SubViewport, shot: int, treatment := "", frames := 36) -> void:
 	var rid := view.get_viewport_rid()
 	var frame_ms: Array[float] = []
 	var gpu_ms: Array[float] = []
 	var cpu_ms: Array[float] = []
+	var peak_draws := 0
 	var start := Time.get_ticks_usec()
 	for index in frames:
 		await process_frame
@@ -138,6 +183,8 @@ func measure(view: SubViewport, shot: int, treatment := "", frames := 36) -> voi
 		start = now
 		gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
 		cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+		peak_draws = maxi(peak_draws, RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
+			RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
 	frame_ms.sort()
 	gpu_ms.sort()
 	cpu_ms.sort()
@@ -151,10 +198,11 @@ func measure(view: SubViewport, shot: int, treatment := "", frames := 36) -> voi
 		occupancy.append(hull.size.x / viewport_rect.size.x)
 	var draws := RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
 		RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
-	samples.store_line("%s,%d,%d,%d,%.4f,%.4f,%.3f,%.3f,%.3f,%d,%s,%.3f,%.2f" % [
+	var texture_mib := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) / 1048576.0
+	samples.store_line("%s,%d,%d,%d,%.4f,%.4f,%.3f,%.3f,%.3f,%d,%s,%.3f,%.2f,%d,%.2f" % [
 		RenderingServer.get_current_rendering_method(), root.size.x, root.size.y, shot + 1,
 		occupancy[0], occupancy[1], frame_ms[middle], frame_ms[p95], gpu_ms[middle], draws,
-		treatment, cpu_ms[middle], view.scaling_3d_scale])
+		treatment, cpu_ms[middle], view.scaling_3d_scale, peak_draws, texture_mib])
 	samples.flush()
 
 
@@ -204,13 +252,14 @@ func capture_states(revised: bool) -> void:
 
 
 func capture_workbench() -> void:
+	root.size = Vector2i(1560, 900)
 	var build := preload("res://scripts/build_profile.gd")
 	build.unlock(build.DEVELOPER_PIN)
 	var lab := preload("res://scripts/ui/combat_presentation_lab.gd").new()
 	root.add_child(lab)
 	lab.open_console()
 	var console = lab.console
-	console.inspector.custom_minimum_size.y = 610
+	console.inspector.custom_minimum_size.y = 768
 	for node in console.inspector.find_children("*", "TabContainer", true, false):
 		for index in node.get_tab_count():
 			if node.get_tab_title(index) == "Interface": node.current_tab = index
@@ -218,3 +267,62 @@ func capture_workbench() -> void:
 	await capture("interface-lab")
 	lab.queue_free()
 	await settle(5)
+
+
+func shield_states() -> void:
+	var player: Node3D = board.cinematic_director.player
+	var emitter: Node3D = player.shield_identity
+	if not is_instance_valid(emitter): return
+	await capture("boons-unavailable")
+	board.hud.update_boons({"resource_overdrive": "energy"}, true, false)
+	await capture("boons-available")
+	board.hud.update_boons({}, false, false)
+	emitter._remaining = 0.52
+	await capture("shield-sweep")
+	var shield_points: int = board.player_shields
+	board.player_shields = 0
+	board.refresh_display()
+	await settle(5)
+	await capture("shield-depleted")
+	board.player_shields = shield_points
+	board.refresh_display()
+	player.animate_shield(board.create_tween(), 0.62, true)
+	await settle(8)
+	await capture("shield-restored")
+	var long_card := preload("res://cards/53_capacitor_overload.tres")
+	board.hand.cards[0] = long_card
+	board.refresh_display()
+	await settle(8)
+	await capture("long-card")
+
+
+func polish_motion(profile: Resource) -> void:
+	board.audition_interface(profile, true, true)
+	board.set_preview_camera(4)
+	var ship: Node3D = board.cinematic_director.player
+	var setup_time := create_timer(2.0)
+	await setup_time.timeout
+	board.card_focus.choose(0)
+	await create_timer(2.0).timeout
+	board.card_focus.focus.dismiss(false)
+	var emitter: Node3D = ship.shield_identity
+	emitter._age = 7.8
+	await create_timer(1.7).timeout
+	var director: Node = board.cinematic_director
+	director._begin("shield_identity_detail", false)
+	var bounds: AABB = ship.measure_hull()
+	var pose := CameraFraming.radius_pose(ship.to_global(bounds.get_center()),
+		ship.global_basis.orthonormalized(), bounds.size.length() * 0.5,
+		Vector3(-0.57, 0.82, 1.0), 33.0, 0.89)
+	director._set_camera(pose, 33.0)
+	await create_timer(1.2).timeout
+	var points: int = board.player_shields
+	board.player_shields = 0
+	board.refresh_display()
+	await create_timer(2.4).timeout
+	board.player_shields = points
+	board.refresh_display()
+	ship.animate_shield(board.create_tween(), 0.7, true)
+	await create_timer(2.0).timeout
+	director.cancel()
+	await create_timer(2.0).timeout
