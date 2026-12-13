@@ -1,6 +1,6 @@
 # Stage 09D · Strategic UI convergence
 
-The Starfront overview now uses the battle HUD’s Exo 2 identity and command faces, Barlow Semi Condensed supporting text, resource glyphs, hull meter and state colors, chamfered actions, and spatial leader lines. The baseline is main at `1761ca5`, which includes merged PR #210.
+The Starfront overview now uses the battle HUD’s Exo 2 identity and command faces, Barlow Semi Condensed supporting text, resource glyphs, hull meter and state colors, chamfered actions, and spatial leader lines. Local captures and focused regressions used main at `1761ca5`, which includes merged PR #210. The review branch also integrates PR #211 at `545da7c`. Both glyph changes are present in the shared script, and GitHub CI covers the combined branch.
 
 ## Production changes
 
