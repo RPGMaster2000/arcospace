@@ -217,6 +217,11 @@ func run() -> void:
 		board.get_node("DiscardMode").pressed.emit()
 		check(board.discard_mode and disarm_view.get_node("DiscardButton").visible
 			and disarm_view.get_node("RecoveryValue").text.contains("No refund"), "Discard Mode identifies trap disarm without exposing its face")
+		if disarm_view._compact_finish:
+			check(not disarm_view.trap_back.visible and not disarm_view.get_node("TitleLabel").visible
+				and not disarm_view.get_node("CostLabel").visible and not disarm_view.get_node("TierLabel").visible
+				and disarm_view.get_node("RecoveryCaption").text == "ARMED TRAP",
+				"Compact disarm has a private violet recovery face without overlapping back artwork")
 		disarm_view.get_node("DiscardButton").pressed.emit()
 		await process_frame
 		check(not board.ship_snapshot("player").has("armed_trap") and board.player_crew == before and board.current_actor == "enemy", "Footer disarms once without refund")

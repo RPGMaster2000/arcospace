@@ -73,6 +73,8 @@ var _stock_cost_font: Font
 var _stock_cost_size: int
 var _stock_cost_rect: Rect2
 var _recovery_readout: Label
+var _recovery_caption: Label
+var _recovery_text := ""
 var _stock_body_font: Font
 var _compact_finish := false
 var _exo_card_titles := false
@@ -115,7 +117,17 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 	if (streamlined_face == streamlined and recovery_face == recovering and angular_face == angular
 		and aerospace_face == aerospace and is_equal_approx(aerospace_depth, depth) and is_equal_approx(aerospace_edge, edge)
 		and _compact_finish == compact_finish and _inner_margin == padding and _pose_angle == angle and _exo_card_titles == exo_titles):
+		if compact_finish and recovering and _recovery_text != recovery:
+			_recovery_text = recovery
+			_sync_compact_recovery()
 		return
+	if _compact_finish and recovery_face and (not compact_finish or not recovering):
+		# Restore visibility before refresh_card rebuilds the ordinary face.
+		for child in [$TitleLabel, $CostLabel, $ResourceIcon, $TierLabel]:
+			child.show()
+		$DiscardButton.remove_theme_font_override("font")
+		if is_instance_valid(_recovery_caption): _recovery_caption.hide()
+	_recovery_text = recovery
 	streamlined_face = streamlined
 	recovery_face = recovering
 	angular_face = angular
@@ -130,7 +142,9 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 	refresh_card()
 	set_armed(armed)
 	$DescriptionLabel.visible = not recovering
-	if recovering:
+	if compact_finish and recovering:
+		_sync_compact_recovery()
+	elif recovering:
 		if not is_instance_valid(_recovery_readout):
 			_recovery_readout = Label.new()
 			_recovery_readout.name = "RecoveryValue"
@@ -142,6 +156,10 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 			_recovery_readout.size = Vector2(182, 149)
 			add_child(_recovery_readout)
 		_recovery_readout.text = recovery
+		_recovery_readout.remove_theme_font_override("font")
+		_recovery_readout.add_theme_font_size_override("font_size", 25)
+		_recovery_readout.position = Vector2(8, 77)
+		_recovery_readout.size = Vector2(182, 149)
 		_recovery_readout.add_theme_color_override("font_color", DeckBack.TRAP_INK if armed else family_tint)
 		_recovery_readout.show()
 		if not armed:
@@ -150,6 +168,65 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 	else:
 		if is_instance_valid(_recovery_readout): _recovery_readout.hide()
 	_fit_perspective()
+
+
+## A recovery face is a mode of the same card, not a second legacy card.
+## The existing Button retains its hit target; the refund appears exactly once.
+func _sync_compact_recovery() -> void:
+	if not _compact_finish or not recovery_face or not is_node_ready(): return
+	if not is_instance_valid(_recovery_readout):
+		_recovery_readout = Label.new()
+		_recovery_readout.name = "RecoveryValue"
+		_recovery_readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_recovery_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_recovery_readout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(_recovery_readout)
+	if not is_instance_valid(_recovery_caption):
+		_recovery_caption = Label.new()
+		_recovery_caption.name = "RecoveryCaption"
+		_recovery_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_recovery_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_recovery_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_child(_recovery_caption)
+	var present: bool = card_data != null
+	var ink: Color = DeckBack.TRAP_INK if armed else family_tint
+	$TitleLabel.visible = present and not armed
+	$ResourceIcon.visible = present and not armed
+	$CostLabel.hide()
+	$TierLabel.hide()
+	$DescriptionLabel.hide()
+	$ArtPlaceholder.hide()
+	$FullCardArt.hide()
+	if is_instance_valid(_rarity_plate): _rarity_plate.hide()
+	if is_instance_valid(trap_back):
+		# The opaque legacy back and its lightning glyph must not sit behind
+		# the recovery readout. Keep the trap identity private in this mode.
+		trap_back.hide()
+	_recovery_caption.text = "ARMED TRAP" if armed else "RECOVER"
+	_recovery_caption.position = Vector2(_inner_margin, 12.0 if armed else 82.0)
+	_recovery_caption.size = Vector2(198.0 - 2.0 * _inner_margin, 44.0 if armed else 27.0)
+	_recovery_caption.add_theme_font_override("font", Typography.face(Typography.Heading))
+	_recovery_caption.add_theme_font_size_override("font_size", 21 if armed else 17)
+	_recovery_caption.add_theme_color_override("font_color", ink.lerp(Color.WHITE, 0.48))
+	_recovery_caption.visible = present
+	_recovery_readout.text = "Disarm\nNo refund" if armed else _recovery_text
+	_recovery_readout.position = Vector2(_inner_margin, 112.0)
+	_recovery_readout.size = Vector2(198.0 - 2.0 * _inner_margin, 112.0)
+	_recovery_readout.add_theme_font_override("font", Typography.face(Typography.Price))
+	_recovery_readout.add_theme_font_size_override("font_size", 28)
+	_recovery_readout.add_theme_color_override("font_color", ink.lerp(Color.WHITE, 0.40))
+	_recovery_readout.visible = present
+	$DiscardButton.text = "Disarm Trap" if armed else "Discard"
+	$DiscardButton.add_theme_font_override("font", Typography.face(Typography.Heading))
+	$DiscardButton.add_theme_font_size_override("font_size", 18)
+	$DiscardButton.add_theme_color_override("font_color", INK)
+	$DiscardButton.add_theme_color_override("font_disabled_color", INK.darkened(0.25))
+	if armed:
+		tooltip_text = "End turn. Draw a replacement. No refund."
+		$DiscardButton.tooltip_text = tooltip_text
+	apply_card_theme()
+	queue_redraw()
+
 
 @export var card_data: Resource:
 	set(value):
@@ -333,6 +410,7 @@ func refresh_card() -> void:
 		tooltip_text = ""
 		$DiscardButton.disabled = true
 		$DiscardButton.text = "Discard"
+		_sync_compact_recovery()
 		return
 	$TitleLabel.text = title_text(display_title if not display_title.is_empty() else card_data.card_name)
 	$TierLabel.text = (
@@ -439,6 +517,7 @@ func refresh_card() -> void:
 		+ preload("res://scripts/cards/card_data.gd").describe_effects(card_data.effects)
 	)
 	tooltip_text += "\nHold / I / middle-click: inspect · Right-click: discard"
+	_sync_compact_recovery()
 	if _projected_material != null: _inherit_projection(self)
 
 
@@ -592,6 +671,7 @@ func apply_card_theme() -> void:
 			storm_color,
 			streamlined_face,
 			recovery_face,
+			armed if recovery_face and _compact_finish else false,
 			angular_face,
 			aerospace_face,
 			aerospace_depth,
@@ -642,15 +722,18 @@ func apply_card_theme() -> void:
 
 func _ink_aerospace(box: Holo.Frame) -> void:
 	if _compact_finish:
-		var vivid := Color.from_hsv(family_tint.h, maxf(0.72, family_tint.s), family_tint.v)
-		var energy := lerpf(0.52, 1.0, _affordability_ink)
+		var face_ink := DeckBack.TRAP_INK if recovery_face and armed else family_tint
+		var vivid := Color.from_hsv(face_ink.h, maxf(0.72, face_ink.s), face_ink.v)
+		# Recovery is available regardless of the resources needed to play.
+		var strength := 1.0 if recovery_face else _affordability_ink
+		var energy := lerpf(0.52, 1.0, strength)
 		box.bg_color = Color(Color("#06101a").lerp(vivid, (0.19 + 0.12 * aerospace_depth) * energy), 1.0)
 		box.depth_color = Color("#02060d")
 		box.lower_surface = Color("#02060d").lerp(vivid, 0.055 * energy)
-		box.border_color = Color(vivid.lerp(Color.WHITE, 0.35), lerpf(0.76, 1.0, _affordability_ink))
+		box.border_color = Color(vivid.lerp(Color.WHITE, 0.35), lerpf(0.76, 1.0, strength))
 		box.lower_edge = vivid.lerp(Color.WHITE, 0.46 * aerospace_edge)
 		box.border_width_top = maxf(box.border_width_top, 2.2)
-		if card_data != null and card_data.effects.has("trap"):
+		if card_data != null and card_data.effects.has("trap") and not (recovery_face and armed):
 			# Retain the canonical resource-family border for unarmed traps.
 			box.border_color = Color(family_tint, box.border_color.a)
 			box.lower_edge = DeckBack.TRAP_INK
@@ -703,11 +786,17 @@ func set_armed(active: bool) -> void:
 		$DiscardButton.tooltip_text = "End turn. Draw a replacement. No refund."
 		$DiscardButton.add_theme_color_override("font_color", DeckBack.TRAP_INK)
 		$DiscardButton.add_theme_color_override("font_disabled_color", DeckBack.TRAP_INK.darkened(0.22))
-	if armed == active: return
+	if armed == active:
+		if active and is_instance_valid(trap_back):
+			trap_back.visible = not (_compact_finish and recovery_face)
+		_sync_compact_recovery()
+		return
 	armed = active
-	trap_back.visible = active
+	trap_back.visible = active and not (_compact_finish and recovery_face)
 	if not active:
 		refresh_card()
+	elif _compact_finish and recovery_face:
+		_sync_compact_recovery()
 	elif HoloMotion.duration(0.16) > 0:
 		trap_back.scale.x = 0.05
 		HoloMotion.start(trap_back, &"flip").tween_property(trap_back, "scale:x", 1.0, 0.16)
@@ -751,7 +840,12 @@ func _draw() -> void:
 		var point := lerpf(14, 143, _sweep)
 		draw_line(Vector2(point, 4), Vector2(point + 34, 4),
 			Color(TIER_THREE_INK, sin(_sweep * PI) * (0.8 if affordable else 0.42)), 2.0, true)
-	if _compact_finish and not recovery_face: return
+	if _compact_finish:
+		if recovery_face and card_data != null:
+			var recovery_ink := DeckBack.TRAP_INK if armed else family_tint
+			draw_line(Vector2(15, 73), Vector2(183, 73), Color(recovery_ink, 0.48), 1.0)
+			draw_line(Vector2(15, 238), Vector2(183, 238), Color(recovery_ink, 0.48), 1.0)
+		return
 	# Slim visible footer; the existing full-width Button retains its larger hitbox.
 	draw_rect(Rect2(7, 294 - footer_visual_height, 184, footer_visual_height - 3), Color("0b121c"))
 	draw_line(
