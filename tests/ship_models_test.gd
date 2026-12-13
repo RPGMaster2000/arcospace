@@ -1,6 +1,15 @@
 extends SceneTree
 # Run headless for assignments/isolation; with a rendering driver also save comparisons.
+const MechanicalDetail = preload("res://scripts/presentation/mechanical_detail.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
+const ImportedVFX = preload("res://scripts/effects/imported_combat_vfx.gd")
+const ProductionPilots = [
+	preload("res://ships/player/endeavour.tres"),
+	preload("res://ships/enemy/rustjack.tres"),
+	preload("res://ships/enemy/reclaimer.tres"),
+	preload("res://ships/enemy/marauder.tres"),
+	preload("res://ships/enemy/sentinel.tres")
+]
 const CAPITALS = [
 	preload("res://ships/enemy/marauder_vanguard.tres"),
 	preload("res://ships/enemy/sentinel_dreadnought.tres")
@@ -55,10 +64,13 @@ func check_authored_alignment() -> void:
 		"res://scenes/ships/endeavour.tscn",
 		"res://scenes/ships/ganymede.tscn",
 		"res://scenes/ships/hollow_choir.tscn",
+		"res://scenes/ships/marauder.tscn",
 		"res://scenes/ships/marauder_vanguard.tscn",
 		"res://scenes/ships/orion.tscn",
+		"res://scenes/ships/reclaimer.tscn",
 		"res://scenes/ships/rustjack.tscn",
 		"res://scenes/ships/scrap_skiff.tscn",
+		"res://scenes/ships/sentinel.tscn",
 		"res://scenes/ships/sentinel_dreadnought.tscn",
 		"res://scenes/ships/siege_monitor.tscn",
 		"res://scenes/ships/thunderbolt.tscn",
@@ -77,12 +89,94 @@ func check_authored_alignment() -> void:
 			check(model.transform.basis.y.normalized().is_equal_approx(Vector3.UP), "Battlefield ship root remains upright")
 		battlefield.free()
 
+func check_mechanical_quality() -> void:
+	var scene: PackedScene = Ships.PLAYERS[0].model_scene
+	var original = scene.instantiate()
+	var upgraded = scene.instantiate()
+	var shared_material := StandardMaterial3D.new()
+	var full := BoxMesh.new()
+	var simplified := BoxMesh.new()
+	full.size = Vector3(0.12, 0.06, 0.10)
+	simplified.size = Vector3(0.09, 0.04, 0.07)
+	var panel := MechanicalDetail.new()
+	panel.mesh = full
+	panel.compact_mesh = simplified
+	panel.material_override = shared_material
+	upgraded.get_node("Body").add_child(panel)
+	var fasteners := MechanicalDetail.new()
+	fasteners.mesh = full
+	fasteners.omit_in_compact = true
+	fasteners.material_override = shared_material
+	upgraded.get_node("Body/Details").add_child(fasteners)
+	root.add_child(original)
+	root.add_child(upgraded)
+	var bound: AABB = original.measure_hull()
+	check(upgraded.measure_hull().is_equal_approx(bound), "Detail meshes leave measured hull geometry stable")
+	check(panel.material_override == fasteners.material_override and panel.material_override != shared_material
+		and shared_material.next_pass == null and panel.material_override.next_pass == upgraded.damage_material,
+		"Detail copies share an instance-local material and receive hull effects")
+	check(panel.material_overlay == null and fasteners.material_overlay == null, "Internal fittings leave the silhouette rim to structural meshes")
+	upgraded.set_compact_details(true)
+	check(panel.mesh == simplified and not fasteners.visible and upgraded.measure_hull().is_equal_approx(bound),
+		"Compact swaps or hides detail while keeping the hull envelope")
+	upgraded.set_compact_details(false)
+	check(panel.mesh == full and fasteners.visible, "Restoring Full brings back authored meshes and visibility")
+	var tint: Color = panel.material_override.albedo_color
+	upgraded.set_hull_color(Color.MAGENTA)
+	check(panel.material_override.albedo_color == tint, "Hull tint preserves the mechanical material palette")
+	original.free()
+	upgraded.free()
+
+
+func check_production_assembly(first, second, profile) -> void:
+	var name: String = profile.ship_name
+	var fittings: MechanicalDetail = first.get_node("Body/Details/Machinery")
+	var full_mesh := fittings.mesh
+	var hull: MeshInstance3D = first.get_node("Body/Hull")
+	var bounds: AABB = first.measure_hull()
+	var fittings_bounds: AABB = (first.global_transform.affine_inverse() * fittings.global_transform) * fittings.get_aabb()
+	check(bounds.grow(.001).encloses(fittings_bounds) and fittings.mesh.get_faces().size() > 900,
+		name + " real fittings stay inside the measured structure")
+	first.apply_surface_set(first.authored_surface_set())
+	second.apply_surface_set(second.authored_surface_set())
+	check(fittings.material_override == hull.material_override
+		and fittings.material_override != second.get_node("Body/Details/Machinery").material_override
+		and fittings.material_override.next_pass == first.damage_material, name + " grouped atlas preserves local damage and repair")
+	first.set_compact_details(true)
+	check(not fittings.visible and first.measure_hull().is_equal_approx(bounds)
+		and first.propulsion.nozzles.size() == 2, name + " Compact removes tertiary geometry only")
+	first.set_compact_details(false)
+	check(fittings.visible and fittings.mesh == full_mesh, name + " Full restores the real fitting batch")
+	var max_radius := 0.0
+	for part in first.hull_meshes() + [fittings]:
+		for vertex in part.mesh.get_faces():
+			max_radius = maxf(max_radius, first.shield.to_local(part.to_global(vertex)).length())
+	check(max_radius <= 1.001, name + " shield contains all assembled geometry")
+	for nozzle in first.propulsion.nozzles:
+		var anchor: Marker3D = nozzle.anchor
+		check(anchor != null and anchor.transform.basis.z.dot(Vector3.RIGHT) > .999
+			and anchor.position.x < nozzle.mount.get_aabb().get_center().x
+			and Vector2(anchor.position.y, anchor.position.z).distance_to(Vector2(
+				nozzle.mount.get_aabb().get_center().y, nozzle.mount.get_aabb().get_center().z)) < .002,
+			name + " exhaust points out of its own drive throat")
+	var origin: Vector3 = first.to_global(Vector3(5, .15, .16))
+	var contact: Vector3 = ImportedVFX.weapon_endpoint(origin, first, false, true)
+	var intercepted: Vector3 = ImportedVFX.weapon_endpoint(origin, first, true, true)
+	check(first.authored_hull_contact(origin, ImportedVFX.beam_origin(first)).is_equal_approx(contact)
+		and intercepted.distance_to(origin) < contact.distance_to(origin), name + " hull and shield receive distinct contact points")
+	check(first.get_node("Body/WeaponMuzzles").get_child_count() >= 2
+		and first.body.find_children("ShieldEmitter*", "Marker3D", true, false).size() == 2,
+		name + " has authored weapons and shield mounts")
+
+
 func run() -> void:
 	check_authored_alignment()
+	check_mechanical_quality()
 	var paths: Dictionary = {}
 	var profiles: Array = []
 	profiles.append_array(Ships.PLAYERS)
 	profiles.append_array(CAPITALS)
+	profiles.append_array(ProductionPilots.slice(1))
 	for profile in profiles:
 		check(profile.model_scene != null, profile.ship_name + " model assigned")
 		var path: String = profile.model_scene.resource_path
@@ -95,21 +189,25 @@ func run() -> void:
 		check(first.has_node("Body/Hull") and first.has_node("Body/Engine") and first.has_node("Shield"), "Animation node contract")
 		var mesh_a: MeshInstance3D = first.get_node("Body/Hull")
 		var mesh_b: MeshInstance3D = second.get_node("Body/Hull")
-		check(mesh_a.mesh != mesh_b.mesh, "Geometry isolated between instances")
+		if profile in ProductionPilots:
+			check(mesh_a.mesh == mesh_b.mesh, "Production ships instance one immutable authored hull")
+			check_production_assembly(first, second, profile)
+		else:
+			check(mesh_a.mesh != mesh_b.mesh, "Geometry isolated between instances")
 		if profile in Ships.PLAYERS:
 			var player_name: String = profile.ship_name
 			var expected_engines: int = 5 if player_name == "Ganymede" else 2
 			check(mesh_a.mesh is ArrayMesh and mesh_a.mesh.get_surface_count() > 0, player_name + " uses imported hull geometry")
 			check(first.hull_material.albedo_texture != null, player_name + " uses original texture")
 			if first.hull_material.albedo_texture != null:
-				var expected_texture: String = "res://third_party/quaternius_endeavour/Insurgent_Blue.png" if player_name == "Endeavour" else "res://third_party/quaternius_player_fleet/%s/hull.png" % player_name.to_lower()
+				var expected_texture: String = "res://assets/spacecraft/stage11/naval_colour.webp" if player_name == "Endeavour" else "res://third_party/quaternius_player_fleet/%s/hull.png" % player_name.to_lower()
 				check(first.hull_material.albedo_texture.resource_path == expected_texture, player_name + " distinct texture assignment")
 			check(first.engine_materials.size() == expected_engines and second.engine_materials.size() == expected_engines, player_name + " animated engine groups")
 			for i in range(mini(first.engine_materials.size(), second.engine_materials.size())):
 				check(first.engine_materials[i] != second.engine_materials[i] and first.engine_materials[i].emission_enabled, player_name + " isolated emissive engine")
 			var expected_parts: Array[String] = ["PortAssembly", "StarboardAssembly"]
 			if player_name == "Endeavour":
-				expected_parts.append("EngineStarboard")
+				expected_parts = ["Armour", "Machinery", "EngineStarboard"]
 			else:
 				expected_parts.append("Engine2")
 			if player_name == "Callisto":

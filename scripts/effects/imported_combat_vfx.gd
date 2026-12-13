@@ -128,6 +128,9 @@ static func weapon_endpoint(origin: Vector3, target: Node3D, intercept := true, 
 	if intercept and target.has_method("shield_contact_from"):
 		return target.shield_contact_from(origin, aim)
 	if hull_surface:
+		if target.has_method("authored_hull_contact"):
+			var authored: Vector3 = target.authored_hull_contact(origin, aim)
+			if authored.is_finite(): return authored
 		var hull := target.get_node_or_null("Body/Hull") as MeshInstance3D
 		if hull != null and hull.mesh != null:
 			var bounds := hull.get_aabb()

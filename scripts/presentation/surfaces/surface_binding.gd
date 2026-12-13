@@ -22,6 +22,8 @@ func apply(profile: SurfaceSet) -> void:
 		if is_instance_valid(mesh): mesh.material_override = _original[mesh]
 	_original.clear()
 	if profile == null: return
+	# Split hull pieces can share one local atlas and the ship's effect chain.
+	var local_materials := {}
 	for path: NodePath in profile.materials:
 		if path.is_empty() or path.is_absolute(): continue
 		var mesh := _root.get_node_or_null(path) as MeshInstance3D
@@ -29,9 +31,13 @@ func apply(profile: SurfaceSet) -> void:
 		if mesh == null or template == null or not _root.is_ancestor_of(mesh): continue
 		var previous := mesh.material_override
 		_original[mesh] = previous
-		var local := template.duplicate() as BaseMaterial3D
-		if previous != null: local.next_pass = previous.next_pass
-		mesh.material_override = local
+		var pass_material: Material = previous.next_pass if previous != null else null
+		var key := [template, pass_material]
+		if not local_materials.has(key):
+			var local := template.duplicate() as BaseMaterial3D
+			local.next_pass = pass_material
+			local_materials[key] = local
+		mesh.material_override = local_materials[key]
 
 
 ## StandardMaterial3D lets authoring previews scale the channels of a packed surface.

@@ -55,6 +55,9 @@ func run() -> void:
 		other.free()
 
 	var ship := preload("res://scenes/ships/rustjack.tscn").instantiate() as Ship
+	# Recreate a mixed authored and discovered fixture now that Rustjack mounts both nozzles.
+	for child in ship.get_node("Body").get_children():
+		if child is Nozzle: child.free()
 	var marker := Nozzle.new()
 	marker.position = Vector3(-1.75, 0.17, 0.42)
 	marker.rotate_y(PI / 2.0)

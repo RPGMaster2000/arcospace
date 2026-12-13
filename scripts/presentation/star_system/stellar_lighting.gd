@@ -23,13 +23,13 @@ static func calibrate(root: Node3D, settings: Resource, star: Vector3) -> void:
 			var material: Material = _material(node.material_override, settings, star, cache)
 			if material != null:
 				node.material_override = material
-				if material is StandardMaterial3D: node.layers |= SOLID_LIGHT_LAYER
+				if material is BaseMaterial3D: node.layers |= SOLID_LIGHT_LAYER
 		elif node.mesh != null:
 			for index in range(node.mesh.get_surface_count()):
 				var material: Material = _material(node.get_active_material(index), settings, star, cache)
 				if material != null:
 					node.set_surface_override_material(index, material)
-					if material is StandardMaterial3D: node.layers |= SOLID_LIGHT_LAYER
+					if material is BaseMaterial3D: node.layers |= SOLID_LIGHT_LAYER
 		Rim.apply(node, settings.directional_rim_intensity > 0.0)
 	# Asteroids share a mesh across instances; retain batching with one material override.
 	for node in root.find_children("*", "MultiMeshInstance3D", true, false):
@@ -37,7 +37,7 @@ static func calibrate(root: Node3D, settings: Resource, star: Vector3) -> void:
 		var source: Material = node.material_override
 		if source == null: source = node.multimesh.mesh.surface_get_material(0)
 		var material: Material = _material(source, settings, star, cache)
-		if material is StandardMaterial3D:
+		if material is BaseMaterial3D:
 			node.material_override = material
 			node.layers |= SOLID_LIGHT_LAYER
 		Rim.apply(node, settings.directional_rim_intensity > 0.0)
@@ -47,7 +47,7 @@ static func _material(source: Material, settings: Resource, star: Vector3, cache
 	if cache.has(source): return cache[source]
 	if source is ShaderMaterial:
 		if source.shader == null or source.shader.resource_path not in SHADERS: return null
-	elif source is StandardMaterial3D:
+	elif source is BaseMaterial3D:
 		# Preserve unshaded effects; lit emissive hulls and stations still need a rim.
 		if source.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: return null
 	else: return null

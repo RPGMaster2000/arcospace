@@ -1,9 +1,11 @@
 [gd_resource type="Resource" script_class="ShipData" format=3]
 
 [ext_resource type="Script" path="res://scripts/ships/ship_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/ships/reclaimer.tscn" id="Model"]
 
 [resource]
 script = ExtResource("1")
+model_scene = ExtResource("Model")
 ship_name = "Reclaimer"
 subtitle = "Iron Directorate · Harvester"
 role = "Economic"

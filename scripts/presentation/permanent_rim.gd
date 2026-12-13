@@ -1,5 +1,6 @@
 extends RefCounted
 ## Shared, immutable overlay. Base textures, PBR, engine emission and hit passes stay intact.
+const MechanicalDetail = preload("res://scripts/presentation/mechanical_detail.gd")
 const MATERIAL = preload("res://resources/presentation/permanent_blue_rim.tres")
 const PLANET_MATERIAL = preload("res://resources/presentation/permanent_planet_rim.tres")
 
@@ -11,6 +12,7 @@ static func eligible(material: Material) -> bool:
 	return false
 
 static func apply(node: GeometryInstance3D, enabled: bool = true) -> void:
+	if node is MechanicalDetail: return
 	if not enabled:
 		if node.material_overlay in [MATERIAL, PLANET_MATERIAL]: node.material_overlay = null
 		return

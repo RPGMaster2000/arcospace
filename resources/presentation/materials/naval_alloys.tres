@@ -1,0 +1,16 @@
+[gd_resource type="ORMMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/spacecraft/stage11/naval_colour.webp" id="Colour"]
+[ext_resource type="Texture2D" path="res://assets/spacecraft/stage11/naval_normal.webp" id="Normal"]
+[ext_resource type="Texture2D" path="res://assets/spacecraft/stage11/naval_orm.webp" id="ORM"]
+
+[resource]
+resource_name = "Naval alloy, thermal ceramic and painted plates"
+albedo_texture = ExtResource("Colour")
+normal_enabled = true
+normal_texture = ExtResource("Normal")
+normal_scale = 0.81
+orm_texture = ExtResource("ORM")
+ao_enabled = true
+metallic_specular = 0.55
+texture_repeat = false

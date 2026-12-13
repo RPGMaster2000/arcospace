@@ -1,59 +1,23 @@
 [gd_scene format=3 uid="uid://djn7j7p5ofgc4"]
 
-[ext_resource type="Script" uid="uid://4y6jwga0gchv" path="res://scripts/ships/enemy_ship_model.gd" id="1"]
-[ext_resource type="Shader" uid="uid://c62ckt8wd4uit" path="res://shaders/shield_3d.gdshader" id="ShieldShader"]
+[ext_resource type="Script" path="res://scripts/ships/enemy_ship_model.gd" id="Controller"]
+[ext_resource type="Script" path="res://scripts/presentation/mechanical_detail.gd" id="Fitting"]
+[ext_resource type="Script" path="res://scripts/presentation/propulsion_nozzle.gd" id="Nozzle"]
+[ext_resource type="Shader" path="res://shaders/shield_3d.gdshader" id="ShieldShader"]
+[ext_resource type="Material" path="res://resources/presentation/materials/naval_base.tres" id="Alloys"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/rustjack_hull.obj" id="HullMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/rustjack_armour.obj" id="ArmourMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/rustjack_mechanical.obj" id="MachineryMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/rustjack_port_core.obj" id="PortEngineMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/rustjack_starboard_core.obj" id="StarboardEngineMesh"]
 
-[sub_resource type="StandardMaterial3D" id="Dark"]
-albedo_color = Color(0.055, 0.085, 0.09, 1)
-metallic = 0.65
-roughness = 0.65
-
-[sub_resource type="BoxMesh" id="M4"]
-size = Vector3(1.2, 0.12, 0.9)
-
-[sub_resource type="StandardMaterial3D" id="Accent"]
-albedo_color = Color(0.36, 0.14, 0.045, 1)
+[sub_resource type="StandardMaterial3D" id="EngineMaterial"]
+albedo_color = Color(1, 0.34, 0.12, 1)
 emission_enabled = true
-emission = Color(0.36, 0.14, 0.045, 1)
-emission_energy_multiplier = 0.6
-
-[sub_resource type="BoxMesh" id="M6"]
-size = Vector3(0.2, 0.32, 0.35)
-
-[sub_resource type="BoxMesh" id="M7"]
-size = Vector3(0.12, 0.28, 0.7)
-
-[sub_resource type="BoxMesh" id="M8"]
-size = Vector3(0.12, 0.28, 0.7)
-
-[sub_resource type="BoxMesh" id="M9"]
-size = Vector3(0.12, 0.28, 0.7)
-
-[sub_resource type="BoxMesh" id="M10"]
-size = Vector3(0.12, 0.28, 0.7)
-
-[sub_resource type="StandardMaterial3D" id="HullMaterial"]
-albedo_color = Color(0.5, 0.6, 0.65, 1)
-metallic = 0.45
-roughness = 0.55
-
-[sub_resource type="BoxMesh" id="M0"]
-size = Vector3(2.8, 0.65, 0.9)
-
-[sub_resource type="BoxMesh" id="M1"]
-size = Vector3(1.6, 0.65, 0.65)
-
-[sub_resource type="BoxMesh" id="M2"]
-size = Vector3(2.2, 0.25, 0.45)
-
-[sub_resource type="BoxMesh" id="M3"]
-size = Vector3(0.7, 0.85, 1.1)
-
-[sub_resource type="BoxMesh" id="M5"]
-size = Vector3(0.25, 0.42, 0.6)
+emission = Color(1, 0.34, 0.12, 1)
+emission_energy_multiplier = 1.0
 
 [sub_resource type="ShaderMaterial" id="ShieldMaterial"]
-render_priority = 0
 shader = ExtResource("ShieldShader")
 shader_parameter/tint = Color(0.2, 0.65, 1, 1)
 shader_parameter/strength = 1.0
@@ -73,72 +37,76 @@ height = 2.0
 radial_segments = 32
 rings = 16
 
-[node name="Ship" type="Node3D" unique_id=1533693685]
+[node name="Ship" type="Node3D"]
 transform = Transform3D(0.950841129, 0, 0, 0, 0.950841129, 0, 0, 0, 0.950841129, 0, 0, 0)
-script = ExtResource("1")
-surface_set_path = "res://resources/presentation/materials/rustjack_surfaces.tres"
+script = ExtResource("Controller")
+surface_set_path = "res://resources/presentation/materials/naval_surfaces.tres"
+authored_hull_contacts = true
 
-[node name="Body" type="Node3D" parent="." unique_id=1355455345]
-transform = Transform3D(0.893153741, 0, 0, 0, 0.893153739, 0, 0, 0, 0.893153711, 0, 0.0169801265, 0.00751174241)
+[node name="Body" type="Node3D" parent="."]
+transform = Transform3D(0.89315374, 0, 0, 0, 0.89315374, 0, 0, 0, 0.89315374, 0, 0.0169801265, 0.00751174241)
 
-[node name="Details" type="Node3D" parent="Body" unique_id=2111810936]
+[node name="Details" type="Node3D" parent="Body"]
 
-[node name="Armor" type="MeshInstance3D" parent="Body/Details" unique_id=695202165]
-transform = Transform3D(0.9788418, -0.048982915, 0.19866933, 0.04997917, 0.99875027, 0, -0.19842105, 0.009929328, 0.9800666, -0.6, 0.43, 0.7)
-material_override = SubResource("Dark")
-mesh = SubResource("M4")
+[node name="Armour" type="MeshInstance3D" parent="Body/Details"]
+material_override = ExtResource("Alloys")
+mesh = ExtResource("ArmourMesh")
 
-[node name="AuxEngine" type="MeshInstance3D" parent="Body/Details" unique_id=1849893080]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.48, 0.1, 1)
-material_override = SubResource("Accent")
-mesh = SubResource("M6")
+[node name="Machinery" type="MeshInstance3D" parent="Body/Details"]
+material_override = ExtResource("Alloys")
+mesh = ExtResource("MachineryMesh")
+script = ExtResource("Fitting")
+omit_in_compact = true
 
-[node name="ExposedRib0" type="MeshInstance3D" parent="Body/Details" unique_id=314769217]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0.43, -0.12)
-material_override = SubResource("Dark")
-mesh = SubResource("M7")
+[node name="EngineAuxiliary" type="MeshInstance3D" parent="Body/Details"]
+material_override = SubResource("EngineMaterial")
+mesh = ExtResource("StarboardEngineMesh")
 
-[node name="ExposedRib1" type="MeshInstance3D" parent="Body/Details" unique_id=392832578]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.43, -0.12)
-material_override = SubResource("Dark")
-mesh = SubResource("M8")
+[node name="Hull" type="MeshInstance3D" parent="Body"]
+material_override = ExtResource("Alloys")
+mesh = ExtResource("HullMesh")
 
-[node name="ExposedRib2" type="MeshInstance3D" parent="Body/Details" unique_id=89997951]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0.43, -0.12)
-material_override = SubResource("Dark")
-mesh = SubResource("M9")
+[node name="Engine" type="MeshInstance3D" parent="Body"]
+material_override = SubResource("EngineMaterial")
+mesh = ExtResource("PortEngineMesh")
 
-[node name="ExposedRib3" type="MeshInstance3D" parent="Body/Details" unique_id=1588957952]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.43, -0.12)
-material_override = SubResource("Dark")
-mesh = SubResource("M10")
+[node name="MainNozzle" type="Marker3D" parent="Body" node_paths=PackedStringArray("engine_mesh")]
+position = Vector3(-1.653, -0.048, 0.073)
+rotation = Vector3(0, 1.570796, 0)
+script = ExtResource("Nozzle")
+engine_mesh = NodePath("../Engine")
+radius = 0.151
+exhaust_length = 1.52
 
-[node name="Hull" type="MeshInstance3D" parent="Body" unique_id=1796117632]
-material_override = SubResource("HullMaterial")
-mesh = SubResource("M0")
+[node name="AuxiliaryNozzle" type="Marker3D" parent="Body" node_paths=PackedStringArray("engine_mesh")]
+position = Vector3(-1.624, 0.117, 0.866)
+rotation = Vector3(0, 1.570796, 0)
+script = ExtResource("Nozzle")
+engine_mesh = NodePath("../Details/EngineAuxiliary")
+radius = 0.1
+exhaust_length = 1.03
 
-[node name="PortBlock" type="MeshInstance3D" parent="Body" unique_id=45075371]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.12, 1)
-material_override = SubResource("HullMaterial")
-mesh = SubResource("M1")
+[node name="WeaponMuzzles" type="Node3D" parent="Body"]
 
-[node name="StarboardSpar" type="MeshInstance3D" parent="Body" unique_id=43126170]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, -0.15, -0.9)
-material_override = SubResource("HullMaterial")
-mesh = SubResource("M2")
+[node name="Battery1" type="Marker3D" parent="Body/WeaponMuzzles"]
+position = Vector3(1.412, 0.095, -0.231)
 
-[node name="FrontPlate" type="MeshInstance3D" parent="Body" unique_id=1303947654]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.05, 0.05, 0.1)
-material_override = SubResource("HullMaterial")
-mesh = SubResource("M3")
+[node name="Battery2" type="Marker3D" parent="Body/WeaponMuzzles"]
+position = Vector3(1.512, 0.095, 0.379)
 
-[node name="Engine" type="MeshInstance3D" parent="Body" unique_id=54204408]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.55, 0, 0.1)
-material_override = SubResource("Accent")
-mesh = SubResource("M5")
+[node name="Battery3" type="Marker3D" parent="Body/WeaponMuzzles"]
+position = Vector3(1.21, -0.035, -0.595)
 
-[node name="Shield" type="MeshInstance3D" parent="." unique_id=1076262309]
-transform = Transform3D(2.5076735, 0, 0, 0, 1.21687883, 0, 0, 0, 1.918672, -0.0113431698, 0.171420577, 0.0179816844)
+[node name="ShieldEmitter1" type="Marker3D" parent="Body"]
+position = Vector3(0.39, 0.244, 0.105)
+scale = Vector3(0.16, 0.054, 0.116)
+
+[node name="ShieldEmitter2" type="Marker3D" parent="Body"]
+position = Vector3(-0.31, 0.298, 0.697)
+scale = Vector3(0.16, 0.054, 0.116)
+
+[node name="Shield" type="MeshInstance3D" parent="."]
+transform = Transform3D(2.5076735, 0, 0, 0, 1.21687883, 0, 0, 0, 1.918672, -0.01134317, 0.17142058, 0.01798168)
 material_override = SubResource("ShieldMaterial")
 cast_shadow = 0
 mesh = SubResource("ShieldMesh")

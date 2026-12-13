@@ -22,7 +22,10 @@ var selected_lighting: LightingRig.Profile
 var backdrop: BackdropBinding
 var selected_backdrop: BackdropBinding.Profile
 var environment_look: EnvironmentBinding
-var compact_backdrop := OS.has_feature("android")
+var compact_backdrop := OS.has_feature("android"):
+	set(value):
+		compact_backdrop = value
+		if is_instance_valid(field): _apply_ship_detail_quality()
 var objects_visible := true
 var revised_surfaces: Array[bool] = [true, true]
 var material_previews: Array[BaseMaterial3D] = [null, null]
@@ -113,6 +116,7 @@ func rebuild(preserve_look := false) -> void:
 		field.add_child(ship)
 	var world := field.get_node("WorldEnvironment") as WorldEnvironment
 	add_child(field)
+	_apply_ship_detail_quality()
 	Rims.apply_tree(field)
 	for index in mini(profiles.size(), 2):
 		var profile := profiles[index]
@@ -156,6 +160,11 @@ func rebuild(preserve_look := false) -> void:
 		if look.planet != null and environment_look.planet() != null:
 			environment_look.planet().position = look.planet
 	_changed_ship = false
+
+
+func _apply_ship_detail_quality() -> void:
+	for side in ["player", "enemy"]:
+		ship_for(side).set_compact_details(compact_backdrop)
 
 
 func select_lighting(profile: LightingRig.Profile) -> void:

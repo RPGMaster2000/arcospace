@@ -91,6 +91,7 @@ func _vessel(index: int, at: Vector3, size: float) -> Node3D:
 	model.position = at
 	model.scale = Vector3.ONE * size
 	model.rotation_degrees = Vector3(0, 47, -9)
+	model.apply_surface_set(model.authored_surface_set())
 	model.set_hull_color(profile.hull_color.darkened(0.19))
 	model.get_node("Shield").hide()
 	model.set_process(false)

@@ -181,6 +181,7 @@ func populate(profiles: Array) -> void:
 		# Keep even the lowest imported hull clear of the tallest docking cradle.
 		var bounds: AABB = model.transform * model.measure_hull()
 		mount.position.y = maxf(0.86, HANGAR_HULL_FLOOR - bounds.position.y)
+		model.apply_surface_set(model.authored_surface_set())
 		model.set_hull_color(profile.hull_color)
 		model.set_hull_strength(profile.hull_capacity)
 		model.get_node("Shield").hide()
