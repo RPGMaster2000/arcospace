@@ -378,12 +378,12 @@ func refresh_card() -> void:
 	var motif: Texture2D = Motifs.texture_for(card_data)
 	$ArtPlaceholder/EffectMotif.texture = motif
 	$ArtPlaceholder/EffectMotif.visible = motif != null and not $FullCardArt.visible
-	var icon: TextureRect = $ArtPlaceholder/EffectMotif
-	icon.modulate = family_tint.lerp(Color.WHITE, 0.34) if _compact_finish else family_tint
-	icon.pivot_offset = icon.size * 0.5
+	var motif_view: TextureRect = $ArtPlaceholder/EffectMotif
+	motif_view.modulate = family_tint.lerp(Color.WHITE, 0.34) if _compact_finish else family_tint
+	motif_view.pivot_offset = motif_view.size * 0.5
 	# The old 1.34x enlargement was larger than the clipped 56px art area.
-	var fit := minf(1.0, maxf(0.1, ($ArtPlaceholder.size.y - 6.0) / maxf(1.0, icon.size.y)))
-	icon.scale = Vector2.ONE * (fit if _compact_finish else (1.14 if aerospace_face else 1.0))
+	var fit := minf(1.0, maxf(0.1, ($ArtPlaceholder.size.y - 6.0) / maxf(1.0, motif_view.size.y)))
+	motif_view.scale = Vector2.ONE * (fit if _compact_finish else (1.14 if aerospace_face else 1.0))
 	$ArtPlaceholder/Ship.visible = motif == null
 	$ArtPlaceholder/Accent.visible = motif == null
 	for icon in $ResourceIcon.get_children():
