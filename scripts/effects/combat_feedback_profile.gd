@@ -11,6 +11,7 @@ extends Resource
 @export var audio_events: Dictionary[StringName, StringName] = {}
 
 const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
+const Weapons = preload("res://resources/presentation/combat_weapons.tres")
 # CardData.identity_key preserves the resource identity across upgrades.
 const WEAPON_CARDS := {
 	Weapon.HEAVY: ["32_antimatter_lance", "38_cataclysm_protocol", "85_siege_lance", "95_execution_beam"],

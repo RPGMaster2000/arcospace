@@ -1,0 +1,151 @@
+frame,event,detail,music,one_shots
+59,capture,01-title,title,0
+91,capture,02-hangar,shipselect,0
+139,capture,03-launch,shipselect,0
+250,capture,04-ascent,starsystem,0
+294,capture,05-arrival,starsystem,0
+451,capture,06-overview,starsystem,0
+459,capture,07-pursuit,starsystem,1
+459,capture,08-approach,starsystem,1
+472,approach,phase 3 contact 0 eligible true paused false,starsystem,1
+495,arena,res://scenes/battlefield_3d.tscn,battle3,1
+495,combat,Reclaimer seed 1077239821,battle3,1
+519,capture,09-intro,battle3,0
+531,camera,flyby,battle3,0
+565,camera,confrontation,battle3,0
+636,feedback,materials player 2,battle3,0
+636,feedback,energy player 2,battle3,1
+636,feedback,crew player 2,battle3,1
+651,capture,10-confrontation,battle3,0
+651,play,1 Hull Overhaul,battle3,0
+658,feedback,repair player 8,battle3,1
+677,feedback,materials enemy 4,battle3,0
+677,feedback,energy enemy 1,battle3,1
+677,feedback,crew enemy 2,battle3,1
+719,feedback,energy enemy 8,battle3,1
+719,feedback,production enemy 1,battle3,2
+733,feedback,materials player 2,battle3,0
+733,feedback,energy player 2,battle3,1
+733,feedback,crew player 2,battle3,1
+748,play,2 Laser Burst,battle3,0
+754,feedback,charge player 6,battle3,1
+757,weapon,player beam,battle3,1
+757,feedback,discharge player 6,battle3,1
+765,feedback,shield_hit enemy 6,battle3,0
+768,capture,effect-shield_hit,battle3,1
+780,feedback,materials enemy 4,battle3,0
+780,feedback,energy enemy 2,battle3,1
+780,feedback,crew enemy 2,battle3,1
+822,feedback,charge enemy 8,battle3,1
+824,weapon,enemy beam,battle3,2
+824,feedback,discharge enemy 8,battle3,2
+833,feedback,hull_hit player 8,battle3,0
+833,feedback,shield_hit player 10,battle3,1
+833,feedback,energy enemy 5,battle3,2
+836,capture,effect-hull_hit,battle3,3
+848,feedback,materials player 2,battle3,0
+848,feedback,energy player 2,battle3,1
+848,feedback,crew player 2,battle3,1
+848,feedback,hull_hit enemy 4,battle3,1
+848,feedback,shield_break enemy 5,battle3,2
+851,capture,effect-shield_break,battle3,4
+868,play,3 Threat Response,battle3,0
+868,feedback,materials enemy 4,battle3,0
+868,feedback,energy enemy 2,battle3,1
+868,feedback,crew enemy 2,battle3,1
+984,feedback,shield_restore player 5,battle3,0
+987,capture,effect-shield_restore,battle3,1
+996,weapon,enemy boarding,battle3,0
+1004,feedback,trap player 5,battle3,1
+1004,feedback,shield_hit player 4,battle3,2
+1004,feedback,hull_hit enemy 7,battle3,3
+1004,feedback,charge player 7,battle3,4
+1007,weapon,player missile,battle3,4
+1007,feedback,discharge player 7,battle3,4
+1019,feedback,materials player 2,battle3,2
+1019,feedback,energy player 2,battle3,3
+1019,feedback,crew player 2,battle3,3
+1034,play,4 Phase Lance,battle3,1
+1040,feedback,charge player 10,battle3,1
+1043,weapon,player electric,battle3,1
+1043,feedback,discharge player 10,battle3,1
+1051,feedback,hull_hit enemy 10,battle3,1
+1066,feedback,materials enemy 4,battle3,0
+1066,feedback,energy enemy 2,battle3,1
+1066,feedback,crew enemy 2,battle3,1
+1108,feedback,repair enemy 5,battle3,1
+1108,feedback,materials enemy 3,battle3,2
+1127,feedback,materials player 2,battle3,0
+1127,feedback,energy player 2,battle3,1
+1127,feedback,crew player 2,battle3,1
+1127,feedback,hull_hit enemy 9,battle3,1
+1143,play,5 Adaptive Command,battle3,0
+1149,feedback,shield_restore player 4,battle3,1
+1149,feedback,materials player 3,battle3,2
+1163,feedback,materials enemy 4,battle3,0
+1163,feedback,energy enemy 2,battle3,1
+1163,feedback,crew enemy 2,battle3,1
+1205,feedback,repair enemy 8,battle3,1
+1224,feedback,materials player 2,battle3,0
+1224,feedback,energy player 2,battle3,1
+1224,feedback,crew player 2,battle3,1
+1239,play,6 Breach Charge,battle3,0
+1248,weapon,player boarding,battle3,1
+1256,feedback,hull_hit enemy 4,battle3,1
+1271,feedback,materials enemy 4,battle3,1
+1271,feedback,energy enemy 2,battle3,2
+1271,feedback,crew enemy 2,battle3,2
+1307,feedback,materials player 2,battle3,0
+1307,feedback,energy player 2,battle3,1
+1307,feedback,crew player 2,battle3,1
+1307,feedback,hull_hit enemy 9,battle3,1
+1322,play,7 Missile Barrage,battle3,0
+1399,feedback,charge player 8,battle3,0
+1402,weapon,player missile,battle3,0
+1402,feedback,discharge player 8,battle3,0
+1410,feedback,trap enemy 5,battle3,1
+1410,feedback,shield_break player 5,battle3,2
+1410,feedback,hull_hit enemy 8,battle3,3
+1410,feedback,charge enemy 8,battle3,4
+1413,weapon,enemy missile,battle3,4
+1413,feedback,discharge enemy 8,battle3,4
+1415,feedback,hull_hit player 3,battle3,4
+1429,feedback,materials enemy 4,battle3,3
+1429,feedback,energy enemy 2,battle3,4
+1429,feedback,crew enemy 2,battle3,4
+1471,feedback,repair enemy 5,battle3,1
+1471,feedback,shield_restore enemy 5,battle3,2
+1471,feedback,materials enemy 3,battle3,3
+1490,feedback,materials player 2,battle3,0
+1490,feedback,energy player 2,battle3,1
+1490,feedback,crew player 2,battle3,1
+1505,play,8 Adaptive Command,battle3,0
+1511,feedback,shield_restore player 4,battle3,1
+1511,feedback,materials player 3,battle3,2
+1525,feedback,materials enemy 4,battle3,0
+1525,feedback,energy enemy 2,battle3,1
+1525,feedback,crew enemy 2,battle3,1
+1567,feedback,transfer player 3,battle3,1
+1567,feedback,crew enemy 3,battle3,2
+1581,feedback,materials player 2,battle3,0
+1581,feedback,energy player 2,battle3,1
+1581,feedback,crew player 2,battle3,1
+1581,feedback,hull_hit enemy 4,battle3,1
+1581,feedback,shield_break enemy 5,battle3,2
+1601,play,9 Phase Lance,battle3,0
+1607,camera,beam_charge,battle3,2
+1627,feedback,charge player 6,battle3,0
+1630,camera,beam_turn,battle3,0
+1630,weapon,player electric,battle3,0
+1630,feedback,discharge player 6,battle3,0
+1638,camera,impact_hold,battle3,1
+1638,feedback,destroyed enemy 6,battle3,1
+1638,camera,destruction_hold,,2
+1641,capture,effect-destroyed,,2
+1737,capture,11-rewards,victory_special,2
+1737,camera,victory_orbit,victory_special,2
+1768,camera,engine_charge,victory_special,0
+1792,camera,engine_boost,victory_special,1
+1803,camera,fade_to_white,victory_special,1
+1942,capture,13-return,starsystem,0
+1942,result,wins 3 hull 32 salvage 24,starsystem,0

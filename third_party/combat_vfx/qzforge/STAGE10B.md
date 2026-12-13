@@ -1,0 +1,12 @@
+# Stage 10B QZForge components
+
+The author grants CC0 for each listed pack. CC0 permits commercial use, modification and public source redistribution. This integration retains attribution and publishes only the selected shaders. [CC0 legal text](https://creativecommons.org/publicdomain/zero/1.0/legalcode)
+
+| Runtime file | Source within archive | Archive SHA-256 | Original file SHA-256 |
+| --- | --- | --- | --- |
+| `muzzle_wave.gdshader` | `addons/QZVFX/muzzle_flash/muzzle_realistic/core/muzzle_wave.gdshader` [Archive](https://drive.google.com/file/d/1kD_WUIJWtaxxENLZyBCGlHvaFWHWXzpF/view) · [License](https://qzforge.itch.io/realistic-muzzle-flashes) | `94aef0ecf5719985f95622cc1e74739f01986c81c4cfa43c826d805cf3f8e371` | `45d73530b6fda32cbb550c8a582cc7925178e517ae59d552699e80a646d0d8ed` |
+| `lightning_flash.gdshader` | `addons/QZVFX/lightning/lightning_particles/core/lightning_flash.gdshader` [Archive](https://drive.google.com/file/d/1DQfIZo2AMCJ337MLa3QmDqcY-aNPGqUU/view) · [License](https://qzforge.itch.io/58-godot-3d-lightning-vfx) | `ea817ef2ceb9bdd43a68c77d0b66b055aad48f4e96f6b9ee8198ffe630a1e3d6` | `df4bb74ac5cb46bba9155eab60143a5dcefc958784b929ee281cfe8829e32e02` |
+| `explosion_radiant.gdshader` | `addons/QZVFX/explosion/explosions_real/core/explosion_radiant.gdshader` [Archive](https://drive.google.com/file/d/1GbQcJJyghra3tlx4h3qBZzBsLUNHV1fh/view) · [License](https://qzforge.itch.io/godot-3d-realistic-explosions) | `2b12092a98104f4c42494d92c1ed7547a308e60dda40290daef9d472983bdd54` | `d10d4383cfb658e21b8ccc409b1a54c7e034c7ae69fa1d68024c0bfeb078b4cb` |
+| `projectile_trail.gdshader` | `addons/QZVFX/projectile/projectile_smooth/core/projectile_trail.gdshader` [Archive](https://drive.google.com/file/d/1RAVhPP6nt5PLcZikHVDWtc4pJK_8EGCc/view) · [License](https://qzforge.itch.io/godot-3d-complete-projectiles-vfx-pack) | `b98fbc76e51abdccf046d80c164fcbc981faf03d9420eacb5612e839b22f063b` | `0fe48dc93c91a79ac23aa73bc7af5aec354db22f602b97b2ea4c581943116eab` |
+
+Muzzle wave, Lightning flash and Radiant use local material age uniforms instead of vendor particle vertex colour and instance uniforms. ARCOspace drives them from existing scoped cue timelines. The Projectile Trail retains the source colour ramp and erosion. A short mesh supplies axial age and tapers toward the tail. Standard depth testing replaces the depth-texture sample. The existing Projectile Orb and noise texture are shared across the new styles.

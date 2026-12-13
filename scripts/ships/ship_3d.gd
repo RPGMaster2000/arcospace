@@ -502,7 +502,7 @@ func add_hull_accent_lights(hull_layer: int) -> Array[SpotLight3D]:
 
 
 # Terminal presentation only: deterministic visual fragments, no physics or combat mutations.
-func animate_destruction(sequence: Tween, audible := true, legacy := false) -> void:
+func animate_destruction(sequence: Tween, audible := true, legacy := false, stage10 := false) -> void:
 	_destroyed = true
 	if is_instance_valid(shield_identity): shield_identity.configure(false, false, 8.0, 0.0)
 	clear_shield_effects()
@@ -543,7 +543,15 @@ func animate_destruction(sequence: Tween, audible := true, legacy := false) -> v
 		material.albedo_color = Color(1.0, 0.72, 0.35)
 		flash.material_override = material
 		var plasma: ShaderMaterial
-		if not legacy and not compact:
+		var radiant: ShaderMaterial
+		if not legacy and not stage10 and i in [0, 4, 8]:
+			flash.mesh = WeaponPresentation.Optics.QUAD
+			radiant = WeaponPresentation.Optics.layer(WeaponPresentation.Optics.RADIANT,
+				Color("ff9646"), Color("fff5cb"))
+			radiant.set_shader_parameter("power", 2.1 if i == 8 else 1.52)
+			radiant.set_shader_parameter("shot_seed", float(i) * 0.23)
+			flash.material_override = radiant
+		elif not legacy and not compact:
 			flash.mesh = WeaponPresentation.quad
 			plasma = ShaderMaterial.new()
 			plasma.shader = WeaponPresentation.ORB
@@ -562,7 +570,9 @@ func animate_destruction(sequence: Tween, audible := true, legacy := false) -> v
 		var span := DESTRUCTION_BURST_SECONDS / DESTRUCTION_BURSTS
 		var radius := 3.0 if legacy else wreck_scale * lerpf(1.55, 2.65, float(i) / (DESTRUCTION_BURSTS - 1))
 		sequence.tween_property(flash, "scale", Vector3.ONE * radius, span).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if plasma != null:
+		if radiant != null:
+			sequence.parallel().tween_method(func(t: float): radiant.set_shader_parameter("age", t), 0.0, 1.0, span)
+		elif plasma != null:
 			sequence.parallel().tween_method(func(alpha: float): plasma.set_shader_parameter("fade", alpha), 1.0, 0.0, span)
 		sequence.tween_callback(flash.queue_free)
 	sequence.tween_callback(func():

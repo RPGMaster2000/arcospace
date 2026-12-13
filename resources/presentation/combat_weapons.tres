@@ -1,0 +1,924 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/effects/weapon_catalog.gd" id="Catalog"]
+[ext_resource type="Script" path="res://scripts/effects/weapon_style.gd" id="Style"]
+
+[sub_resource type="Resource" id="laser_pulse"]
+script = ExtResource("Style")
+title = "Laser pulses"
+family = &"beam"
+delivery = "pulse"
+tint = Color(0.4588, 0.8000, 1.0000, 1)
+secondary = Color(0.9490, 0.9882, 1.0000, 1)
+width = 0.049
+count = 3
+compact_count = 2
+trail_length = 0.65
+arc_height = 0
+thrust_curve = 1.1
+core = "plain"
+muzzle = "pin"
+impact = "flash"
+sound = &"weapon_laser_pulse"
+source = "QZForge Lightning flash; Kenney Sci-Fi Sounds"
+
+[sub_resource type="Resource" id="laser_single"]
+script = ExtResource("Style")
+title = "Focused laser"
+family = &"beam"
+delivery = "pulse"
+tint = Color(0.9373, 0.4235, 0.6000, 1)
+secondary = Color(1.0000, 0.9412, 0.9098, 1)
+width = 0.053
+count = 1
+compact_count = 1
+trail_length = 1.25
+arc_height = 0
+thrust_curve = 1.15
+core = "plain"
+muzzle = "pin"
+impact = "flash"
+sound = &"weapon_laser_pulse"
+source = "QZForge Lightning flash; Kenney Sci-Fi Sounds"
+charge_seconds = 0.045
+
+[sub_resource type="Resource" id="laser_rapid"]
+script = ExtResource("Style")
+title = "Laser repeater"
+family = &"beam"
+delivery = "pulse"
+tint = Color(0.3490, 0.9765, 0.7961, 1)
+secondary = Color(0.9176, 1.0000, 0.8588, 1)
+width = 0.03
+count = 5
+compact_count = 3
+trail_length = 0.4
+arc_height = 0.07
+thrust_curve = 1.02
+core = "plain"
+muzzle = "pin"
+impact = "flash"
+sound = &"weapon_laser_pulse"
+source = "QZForge Lightning flash; Kenney Sci-Fi Sounds"
+charge_seconds = 0.045
+
+[sub_resource type="Resource" id="cutting_beam"]
+script = ExtResource("Style")
+title = "Sustained cutting beam"
+family = &"heavy_beam"
+delivery = "beam"
+tint = Color(1.0000, 0.6039, 0.2706, 1)
+secondary = Color(1.0000, 0.9255, 0.8275, 1)
+width = 0.094
+count = 1
+compact_count = 1
+trail_length = 1
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "cone"
+impact = "shock"
+sound = &"weapon_heavy"
+source = "ARCOspace beam envelope; QZForge Lightning flash"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="execution_beam"]
+script = ExtResource("Style")
+title = "Execution beam"
+family = &"heavy_beam"
+delivery = "beam"
+tint = Color(1.0000, 0.3490, 0.2667, 1)
+secondary = Color(1.0000, 0.9373, 0.7412, 1)
+width = 0.119
+count = 1
+compact_count = 1
+trail_length = 1
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "ring"
+impact = "blast"
+sound = &"weapon_heavy"
+source = "QZForge Muzzle wave and Radiant"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="antimatter"]
+script = ExtResource("Style")
+title = "Antimatter lance"
+family = &"heavy_beam"
+delivery = "beam"
+tint = Color(0.6824, 0.4588, 1.0000, 1)
+secondary = Color(1.0000, 0.9882, 1.0000, 1)
+width = 0.108
+count = 1
+compact_count = 1
+trail_length = 1
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "ring"
+impact = "exotic"
+sound = &"weapon_heavy"
+source = "QZForge Muzzle wave; Binbun Void Ball"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="phase"]
+script = ExtResource("Style")
+title = "Segmented phase lance"
+family = &"electric"
+delivery = "phase"
+tint = Color(0.6706, 0.4078, 1.0000, 1)
+secondary = Color(0.9686, 0.8824, 1.0000, 1)
+width = 0.064
+count = 4
+compact_count = 3
+trail_length = 0.38
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "ring"
+impact = "exotic"
+sound = &"weapon_electric"
+source = "QZForge Muzzle wave; Binbun Void Ball"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="plasma_bolt"]
+script = ExtResource("Style")
+title = "Turbulent plasma bolt"
+family = &"plasma"
+delivery = "orb"
+tint = Color(0.3333, 0.9765, 0.7333, 1)
+secondary = Color(0.8824, 1.0000, 0.5412, 1)
+width = 0.1
+count = 1
+compact_count = 1
+trail_length = 0.62
+arc_height = 0
+thrust_curve = 1.05
+core = "plasma"
+muzzle = "pin"
+impact = "plasma"
+sound = &"weapon_plasma"
+source = "QZForge Projectile Orb"
+
+[sub_resource type="Resource" id="plasma_packets"]
+script = ExtResource("Style")
+title = "Rapid plasma packets"
+family = &"plasma"
+delivery = "orb"
+tint = Color(0.2980, 0.8118, 1.0000, 1)
+secondary = Color(0.7725, 1.0000, 1.0000, 1)
+width = 0.063
+count = 4
+compact_count = 3
+trail_length = 0.33
+arc_height = 0.13
+thrust_curve = 0.9
+core = "plasma"
+muzzle = "pin"
+impact = "plasma"
+sound = &"weapon_plasma"
+source = "QZForge Projectile Orb"
+
+[sub_resource type="Resource" id="plasma_orb"]
+script = ExtResource("Style")
+title = "Charged plasma orb"
+family = &"plasma"
+delivery = "orb"
+tint = Color(0.6588, 0.9294, 0.3137, 1)
+secondary = Color(0.9490, 1.0000, 0.7647, 1)
+width = 0.15
+count = 1
+compact_count = 1
+trail_length = 1.1
+arc_height = 0.14
+thrust_curve = 0.8
+core = "plasma"
+muzzle = "ring"
+impact = "plasma"
+sound = &"weapon_plasma"
+source = "QZForge Projectile Orb"
+
+[sub_resource type="Resource" id="ion_orb"]
+script = ExtResource("Style")
+title = "Electrical orb"
+family = &"plasma"
+delivery = "orb"
+tint = Color(0.5098, 0.4157, 1.0000, 1)
+secondary = Color(0.9216, 0.8745, 1.0000, 1)
+width = 0.156
+count = 1
+compact_count = 1
+trail_length = 0.7
+arc_height = 0.22
+thrust_curve = 1.1
+core = "ion"
+muzzle = "ring"
+impact = "arc"
+sound = &"weapon_electric"
+source = "QZForge Projectile Orb and Lightning flash"
+cue = &"disruption"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="lightning"]
+script = ExtResource("Style")
+title = "Directed lightning"
+family = &"electric"
+delivery = "arc"
+tint = Color(0.5529, 0.5529, 1.0000, 1)
+secondary = Color(0.9490, 0.9412, 1.0000, 1)
+width = 0.038
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "pin"
+impact = "arc"
+sound = &"weapon_electric"
+source = "QZForge Lightning flash"
+cue = &"disruption"
+branches = 4
+
+[sub_resource type="Resource" id="branch_lightning"]
+script = ExtResource("Style")
+title = "Branching ion interdictor"
+family = &"electric"
+delivery = "arc"
+tint = Color(0.3176, 0.8000, 1.0000, 1)
+secondary = Color(0.8941, 0.8824, 1.0000, 1)
+width = 0.054
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "ring"
+impact = "arc"
+sound = &"weapon_electric"
+source = "QZForge Lightning flash"
+cue = &"disruption"
+branches = 6
+
+[sub_resource type="Resource" id="disruption_wave"]
+script = ExtResource("Style")
+title = "Polaron disruption wave"
+family = &"electric"
+delivery = "field"
+tint = Color(0.3490, 0.5451, 1.0000, 1)
+secondary = Color(0.8275, 0.9020, 1.0000, 1)
+width = 0.077
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "ring"
+impact = "arc"
+sound = &"weapon_electric"
+source = "QZForge Muzzle wave and Lightning flash"
+cue = &"shield_hit"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="guided_missile"]
+script = ExtResource("Style")
+title = "Guided missile"
+family = &"missile"
+delivery = "guided"
+tint = Color(1.0000, 0.6784, 0.3373, 1)
+secondary = Color(1.0000, 0.9451, 0.7373, 1)
+width = 0.067
+count = 1
+compact_count = 1
+trail_length = 0.72
+arc_height = 0.36
+thrust_curve = 1.45
+core = "metal"
+muzzle = "cone"
+impact = "blast"
+sound = &"weapon_missile"
+source = "QZForge Lightning flash and Radiant"
+stagger = 0.13
+
+[sub_resource type="Resource" id="missile_swarm"]
+script = ExtResource("Style")
+title = "Staggered missile swarm"
+family = &"missile"
+delivery = "guided"
+tint = Color(1.0000, 0.7216, 0.3294, 1)
+secondary = Color(1.0000, 0.9608, 0.8667, 1)
+width = 0.057
+count = 4
+compact_count = 2
+trail_length = 0.6
+arc_height = 0.48
+thrust_curve = 1.35
+core = "metal"
+muzzle = "cone"
+impact = "blast"
+sound = &"weapon_missile"
+source = "QZForge Lightning flash and Radiant"
+stagger = 0.13
+
+[sub_resource type="Resource" id="torpedoes"]
+script = ExtResource("Style")
+title = "Heavy torpedo salvo"
+family = &"missile"
+delivery = "guided"
+tint = Color(1.0000, 0.4745, 0.2353, 1)
+secondary = Color(1.0000, 0.9216, 0.7373, 1)
+width = 0.108
+count = 3
+compact_count = 2
+trail_length = 1.3
+arc_height = 0.53
+thrust_curve = 1.65
+core = "metal"
+muzzle = "ring"
+impact = "torpedo"
+sound = &"weapon_torpedo"
+source = "QZForge Muzzle wave and Radiant"
+stagger = 0.13
+
+[sub_resource type="Resource" id="warhead"]
+script = ExtResource("Style")
+title = "Unstable heavy warhead"
+family = &"missile"
+delivery = "guided"
+tint = Color(0.9373, 0.3255, 0.2353, 1)
+secondary = Color(1.0000, 0.9020, 0.6118, 1)
+width = 0.145
+count = 1
+compact_count = 1
+trail_length = 1.08
+arc_height = 0.38
+thrust_curve = 1.2
+core = "ion"
+muzzle = "ring"
+impact = "torpedo"
+sound = &"weapon_torpedo"
+source = "QZForge Projectile Orb, Muzzle wave and Radiant"
+stagger = 0.13
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="railgun"]
+script = ExtResource("Style")
+title = "Railgun sabot"
+family = &"kinetic"
+delivery = "rail"
+tint = Color(1.0000, 0.8667, 0.6784, 1)
+secondary = Color(1.0000, 1.0000, 1.0000, 1)
+width = 0.044
+count = 1
+compact_count = 1
+trail_length = 1.65
+arc_height = 0
+thrust_curve = 0.62
+core = "metal"
+muzzle = "ring"
+impact = "shock"
+sound = &"weapon_railgun"
+source = "QZForge Muzzle wave and Radiant"
+stagger = 0.13
+
+[sub_resource type="Resource" id="kinetic_rapid"]
+script = ExtResource("Style")
+title = "Rapid kinetic fire"
+family = &"kinetic"
+delivery = "rail"
+tint = Color(1.0000, 0.6824, 0.4392, 1)
+secondary = Color(1.0000, 0.9725, 0.8353, 1)
+width = 0.033
+count = 5
+compact_count = 3
+trail_length = 0.55
+arc_height = 0.09
+thrust_curve = 0.82
+core = "metal"
+muzzle = "cone"
+impact = "shock"
+sound = &"weapon_kinetic"
+source = "QZForge Lightning flash and Radiant"
+stagger = 0.13
+charge_seconds = 0.045
+
+[sub_resource type="Resource" id="counter_salvo"]
+script = ExtResource("Style")
+title = "Retaliatory salvo"
+family = &"missile"
+delivery = "guided"
+tint = Color(1.0000, 0.6275, 0.3843, 1)
+secondary = Color(1.0000, 0.8471, 0.6706, 1)
+width = 0.078
+count = 3
+compact_count = 2
+trail_length = 0.83
+arc_height = 0.57
+thrust_curve = 1.25
+core = "metal"
+muzzle = "cone"
+impact = "blast"
+sound = &"weapon_missile"
+source = "QZForge Lightning flash and Radiant"
+cue = &"trap"
+stagger = 0.13
+
+[sub_resource type="Resource" id="exotic_orb"]
+script = ExtResource("Style")
+title = "Unstable spatial projectile"
+family = &"plasma"
+delivery = "orb"
+tint = Color(0.8510, 0.3137, 1.0000, 1)
+secondary = Color(0.7216, 0.7725, 1.0000, 1)
+width = 0.156
+count = 1
+compact_count = 1
+trail_length = 0.72
+arc_height = 0.28
+thrust_curve = 1.2
+core = "exotic"
+muzzle = "ring"
+impact = "exotic"
+sound = &"weapon_plasma"
+source = "Binbun Void Ball; QZForge Muzzle wave"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="exotic_detonation"]
+script = ExtResource("Style")
+title = "Spatial detonation"
+family = &"heavy_beam"
+delivery = "orb"
+tint = Color(0.8902, 0.3686, 1.0000, 1)
+secondary = Color(0.8353, 0.8784, 1.0000, 1)
+width = 0.172
+count = 1
+compact_count = 1
+trail_length = 1.04
+arc_height = 0.24
+thrust_curve = 1.1
+core = "exotic"
+muzzle = "ring"
+impact = "exotic"
+sound = &"weapon_heavy"
+source = "Binbun Void Ball; QZForge Muzzle wave"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="shield_discharge"]
+script = ExtResource("Style")
+title = "Shield-fed discharge"
+family = &"heavy_beam"
+delivery = "phase"
+tint = Color(0.3843, 0.8902, 1.0000, 1)
+secondary = Color(0.8510, 1.0000, 1.0000, 1)
+width = 0.092
+count = 3
+compact_count = 2
+trail_length = 0.58
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "ring"
+impact = "shock"
+sound = &"weapon_electric"
+source = "QZForge Muzzle wave"
+charge_seconds = 0.12
+shield_fed = true
+
+[sub_resource type="Resource" id="boarding"]
+script = ExtResource("Style")
+title = "Boarding pods"
+family = &"boarding"
+delivery = "pod"
+tint = Color(1.0000, 0.7137, 0.4000, 1)
+secondary = Color(0.9020, 0.9529, 1.0000, 1)
+width = 0.086
+count = 2
+compact_count = 1
+trail_length = 0.26
+arc_height = 0.45
+thrust_curve = 0.9
+core = "metal"
+muzzle = "none"
+impact = "breach"
+sound = &"weapon_boarding"
+source = "QZForge Radiant"
+cue = &"disruption"
+
+[sub_resource type="Resource" id="demolition"]
+script = ExtResource("Style")
+title = "Demolition charges"
+family = &"boarding"
+delivery = "breach"
+tint = Color(0.9451, 0.5569, 0.3804, 1)
+secondary = Color(1.0000, 0.9412, 0.7843, 1)
+width = 0.098
+count = 3
+compact_count = 2
+trail_length = 0.44
+arc_height = 0.28
+thrust_curve = 1.2
+core = "metal"
+muzzle = "none"
+impact = "breach"
+sound = &"weapon_boarding"
+source = "QZForge Radiant"
+cue = &"shield_hit"
+
+[sub_resource type="Resource" id="incendiary"]
+script = ExtResource("Style")
+title = "Incendiary breach"
+family = &"boarding"
+delivery = "breach"
+tint = Color(1.0000, 0.3922, 0.1765, 1)
+secondary = Color(1.0000, 0.8000, 0.3882, 1)
+width = 0.112
+count = 2
+compact_count = 1
+trail_length = 0.58
+arc_height = 0.2
+thrust_curve = 1.15
+core = "metal"
+muzzle = "none"
+impact = "embers"
+sound = &"weapon_boarding"
+source = "QZForge Radiant"
+
+[sub_resource type="Resource" id="siphon"]
+script = ExtResource("Style")
+title = "Energy siphon"
+family = &"electric"
+delivery = "transfer"
+tint = Color(0.7176, 0.5412, 1.0000, 1)
+secondary = Color(0.8980, 0.8039, 1.0000, 1)
+width = 0.056
+count = 3
+compact_count = 2
+trail_length = 0.45
+arc_height = 0.25
+thrust_curve = 0.9
+core = "ion"
+muzzle = "none"
+impact = "arc"
+sound = &"resource_drain"
+source = "QZForge Projectile Orb"
+cue = &"transfer"
+charge_seconds = 0.12
+
+[sub_resource type="Resource" id="nanobots"]
+script = ExtResource("Style")
+title = "Hull nanobot repair"
+family = &"plasma"
+delivery = "local"
+tint = Color(0.4392, 1.0000, 0.7412, 1)
+secondary = Color(0.8431, 1.0000, 0.9255, 1)
+width = 0.082
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "plasma"
+sound = &"hull_repair"
+source = "QZForge Muzzle wave"
+cue = &"repair"
+
+[sub_resource type="Resource" id="reinforce"]
+script = ExtResource("Style")
+title = "Shield reinforcement"
+family = &"electric"
+delivery = "local"
+tint = Color(0.3255, 0.8784, 1.0000, 1)
+secondary = Color(0.8078, 0.9922, 1.0000, 1)
+width = 0.096
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "shock"
+sound = &"shield_restore"
+source = "Stage 06 reactive shield; QZForge Muzzle wave"
+cue = &"shield_restore"
+
+[sub_resource type="Resource" id="short_circuit"]
+script = ExtResource("Style")
+title = "Localized system short circuit"
+family = &"electric"
+delivery = "local"
+tint = Color(0.7294, 0.4392, 1.0000, 1)
+secondary = Color(0.9333, 0.8627, 1.0000, 1)
+width = 0.072
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "arc"
+sound = &"production_loss"
+source = "QZForge Lightning flash"
+cue = &"disruption"
+
+[sub_resource type="Resource" id="overcharge"]
+script = ExtResource("Style")
+title = "System overcharge"
+family = &"electric"
+delivery = "local"
+tint = Color(1.0000, 0.6706, 0.3765, 1)
+secondary = Color(1.0000, 0.9059, 0.7529, 1)
+width = 0.091
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "shock"
+sound = &"production_gain"
+source = "QZForge Muzzle wave"
+cue = &"production"
+
+[sub_resource type="Resource" id="recovery"]
+script = ExtResource("Style")
+title = "Material recovery"
+family = &"plasma"
+delivery = "local"
+tint = Color(1.0000, 0.6431, 0.3412, 1)
+secondary = Color(1.0000, 0.9294, 0.6980, 1)
+width = 0.064
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "plasma"
+sound = &"materials_gain"
+source = "QZForge Muzzle wave"
+cue = &"materials"
+
+[sub_resource type="Resource" id="command"]
+script = ExtResource("Style")
+title = "Tactical command pulse"
+family = &"beam"
+delivery = "local"
+tint = Color(0.3804, 0.9176, 0.7725, 1)
+secondary = Color(0.8078, 1.0000, 0.9373, 1)
+width = 0.068
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "shock"
+sound = &"ui_confirm"
+source = "QZForge Muzzle wave"
+cue = &"command"
+
+[sub_resource type="Resource" id="shatter"]
+script = ExtResource("Style")
+title = "Shield destabilization"
+family = &"electric"
+delivery = "field"
+tint = Color(0.4353, 0.5961, 1.0000, 1)
+secondary = Color(0.8392, 0.9608, 1.0000, 1)
+width = 0.112
+count = 1
+compact_count = 1
+trail_length = 0.5
+arc_height = 0
+thrust_curve = 1
+core = "plain"
+muzzle = "none"
+impact = "shatter"
+sound = &"shield_break"
+source = "Stage 06 shatter; QZForge Lightning flash"
+cue = &"shield_hit"
+charge_seconds = 0.12
+
+[resource]
+script = ExtResource("Catalog")
+styles = Dictionary[StringName, ExtResource("Style")]({
+&"laser_pulse": SubResource("laser_pulse"),
+&"laser_single": SubResource("laser_single"),
+&"laser_rapid": SubResource("laser_rapid"),
+&"cutting_beam": SubResource("cutting_beam"),
+&"execution_beam": SubResource("execution_beam"),
+&"antimatter": SubResource("antimatter"),
+&"phase": SubResource("phase"),
+&"plasma_bolt": SubResource("plasma_bolt"),
+&"plasma_packets": SubResource("plasma_packets"),
+&"plasma_orb": SubResource("plasma_orb"),
+&"ion_orb": SubResource("ion_orb"),
+&"lightning": SubResource("lightning"),
+&"branch_lightning": SubResource("branch_lightning"),
+&"disruption_wave": SubResource("disruption_wave"),
+&"guided_missile": SubResource("guided_missile"),
+&"missile_swarm": SubResource("missile_swarm"),
+&"torpedoes": SubResource("torpedoes"),
+&"warhead": SubResource("warhead"),
+&"railgun": SubResource("railgun"),
+&"kinetic_rapid": SubResource("kinetic_rapid"),
+&"counter_salvo": SubResource("counter_salvo"),
+&"exotic_orb": SubResource("exotic_orb"),
+&"exotic_detonation": SubResource("exotic_detonation"),
+&"shield_discharge": SubResource("shield_discharge"),
+&"boarding": SubResource("boarding"),
+&"demolition": SubResource("demolition"),
+&"incendiary": SubResource("incendiary"),
+&"siphon": SubResource("siphon"),
+&"nanobots": SubResource("nanobots"),
+&"reinforce": SubResource("reinforce"),
+&"short_circuit": SubResource("short_circuit"),
+&"overcharge": SubResource("overcharge"),
+&"recovery": SubResource("recovery"),
+&"command": SubResource("command"),
+&"shatter": SubResource("shatter"),
+})
+cards = Dictionary[String, StringName]({
+"01_shield_plating": &"reinforce",
+"02_shield_array": &"reinforce",
+"03_hull_patch": &"nanobots",
+"04_synthesizer_upgrade": &"overcharge",
+"05_structural_reinforcement": &"nanobots",
+"06_shield_disruptor": &"disruption_wave",
+"07_hull_overhaul": &"nanobots",
+"08_energy_cell": &"overcharge",
+"09_hull_nanobots": &"nanobots",
+"100_reserve_equalizer": &"nanobots",
+"101_precision_boarding": &"boarding",
+"102_deep_cover": &"siphon",
+"103_recovery_specialists": &"nanobots",
+"104_logistics_officers": &"nanobots",
+"105_shield_boarding": &"boarding",
+"106_counterintelligence_cell": &"siphon",
+"107_industrial_supremacy": &"overcharge",
+"108_bastion_foundry": &"nanobots",
+"109_siege_assembly": &"execution_beam",
+"10_shield_recharge": &"reinforce",
+"110_aegis_protocol": &"reinforce",
+"111_overload_sequence": &"phase",
+"112_tri_vector_reactor": &"plasma_orb",
+"113_total_infiltration": &"boarding",
+"114_fleet_quartermaster": &"overcharge",
+"115_last_stand_command": &"execution_beam",
+"116_adaptive_maneuver": &"laser_pulse",
+"117_tactical_resupply": &"recovery",
+"118_crossfeed": &"siphon",
+"119_flanking_strike": &"laser_single",
+"11_reactor_upgrade": &"overcharge",
+"120_assault_orders": &"laser_pulse",
+"121_capacitor_breach": &"ion_orb",
+"122_damage_control_drill": &"nanobots",
+"123_armor_conversion": &"nanobots",
+"124_fortress_salvo": &"torpedoes",
+"125_fabrication_orders": &"recovery",
+"126_kinetic_salvage": &"railgun",
+"127_production_dividend": &"overcharge",
+"128_shield_relay": &"recovery",
+"129_shield_discharge": &"shield_discharge",
+"12_laser_burst": &"laser_pulse",
+"130_shield_dividend_array": &"laser_single",
+"131_infiltration_strike": &"boarding",
+"132_supply_intercept": &"siphon",
+"133_targeted_infiltration": &"boarding",
+"134_emergency_orders": &"command",
+"135_contingency_screen": &"reinforce",
+"136_target_lock": &"command",
+"137_flanking_orders": &"command",
+"138_incendiary_breach": &"incendiary",
+"139_armored_systems": &"reinforce",
+"13_plasma_strike": &"plasma_bolt",
+"140_revenge_shot": &"railgun",
+"141_mass_production": &"overcharge",
+"142_automated_turret": &"kinetic_rapid",
+"143_field_recalibration": &"nanobots",
+"144_capacitor_routing": &"overcharge",
+"145_reactor_blackout": &"short_circuit",
+"146_field_scrambler": &"disruption_wave",
+"147_threat_response": &"counter_salvo",
+"148_contingency_reserve": &"counter_salvo",
+"149_retaliation_salvo": &"counter_salvo",
+"14_energy_surge": &"overcharge",
+"150_pursuit_fire": &"kinetic_rapid",
+"151_reactive_plating": &"counter_salvo",
+"152_emergency_reserve": &"counter_salvo",
+"153_salvage_crew": &"counter_salvo",
+"154_reclamation_matrix": &"counter_salvo",
+"155_energy_absorption": &"counter_salvo",
+"156_shield_reflection": &"counter_salvo",
+"157_double_agent": &"boarding",
+"158_counterintelligence": &"boarding",
+"159_adaptive_planning": &"command",
+"15_boarding_party": &"boarding",
+"160_tactical_requisition": &"command",
+"161_assault_preparation": &"command",
+"162_weapons_requisition": &"command",
+"163_damage_control_orders": &"laser_rapid",
+"164_defensive_mobilization": &"reinforce",
+"165_industrial_requisition": &"overcharge",
+"166_logistics_network": &"recovery",
+"167_capacitor_routing": &"overcharge",
+"168_shield_frequency_scan": &"reinforce",
+"169_signal_intercept": &"command",
+"16_missile_team": &"guided_missile",
+"170_communications_jam": &"short_circuit",
+"171_supply_embargo": &"short_circuit",
+"172_electronic_infiltration": &"short_circuit",
+"17_shield_breachers": &"boarding",
+"18_quarters_upgrade": &"overcharge",
+"19_system_disruption": &"lightning",
+"20_torpedo_salvo": &"torpedoes",
+"21_phase_lance": &"phase",
+"22_energy_siphon": &"siphon",
+"23_cargo_raid": &"boarding",
+"24_crew_capture": &"siphon",
+"25_emp_pulse": &"lightning",
+"26_shield_exchange": &"siphon",
+"27_missile_barrage": &"missile_swarm",
+"28_breach_charge": &"demolition",
+"29_polaron_burst": &"disruption_wave",
+"30_siege_driver": &"railgun",
+"31_emergency_refit": &"nanobots",
+"32_antimatter_lance": &"antimatter",
+"33_omega_overcharge": &"nanobots",
+"34_sabotage_commandos": &"boarding",
+"35_damage_control": &"nanobots",
+"36_salvage_strike": &"laser_single",
+"37_pulse_repeater": &"plasma_packets",
+"38_cataclysm_protocol": &"exotic_detonation",
+"39_reactor_salvage": &"overcharge",
+"40_supply_diversion": &"recovery",
+"41_shield_collapse": &"shatter",
+"42_overloaded_warhead": &"warhead",
+"43_emergency_reserves": &"recovery",
+"44_desperate_conversion": &"recovery",
+"45_emergency_bulkheads": &"reinforce",
+"46_structural_reclamation": &"nanobots",
+"47_siege_charges": &"demolition",
+"48_industrial_sabotage": &"lightning",
+"49_salvage_cannibalization": &"nanobots",
+"50_demolition_crew": &"demolition",
+"51_reinforced_foundations": &"nanobots",
+"52_resource_seizure": &"boarding",
+"53_capacitor_overload": &"ion_orb",
+"54_power_grid_reroute": &"reinforce",
+"55_reactor_synchronization": &"laser_single",
+"56_phase_inverter": &"phase",
+"57_emergency_discharge": &"plasma_orb",
+"58_energy_equalizer": &"siphon",
+"59_feedback_loop": &"disruption_wave",
+"60_auxiliary_power_link": &"overcharge",
+"61_tactical_assessment": &"laser_pulse",
+"62_emergency_medical_team": &"nanobots",
+"63_boarding_specialists": &"boarding",
+"64_personnel_exchange": &"siphon",
+"65_scientific_breakthrough": &"laser_single",
+"66_damage_control_teams": &"nanobots",
+"67_sabotage_operation": &"boarding",
+"68_coordinated_assault": &"laser_rapid",
+"69_industrial_interference": &"short_circuit",
+"70_fabrication_strike": &"railgun",
+"71_reactor_interference": &"short_circuit",
+"72_core_destabilization": &"short_circuit",
+"73_personnel_disruption": &"short_circuit",
+"74_command_infiltration": &"boarding",
+"75_adaptive_command": &"reinforce",
+"76_relentless_barrage": &"laser_rapid",
+"77_reactive_armor": &"nanobots",
+"78_industrial_repurposing": &"overcharge",
+"79_shield_capacitor": &"reinforce",
+"80_boarding_operations": &"boarding",
+"81_emergency_refit_mkii": &"nanobots",
+"82_power_siphon": &"exotic_orb",
+"83_boarding_raid": &"boarding",
+"84_fortified_reactor": &"reinforce",
+"85_siege_lance": &"cutting_beam",
+"86_salvage_blitz": &"railgun",
+"87_fortress_protocol": &"nanobots",
+"88_reactor_gambit": &"overcharge",
+"89_industrial_conversion": &"recovery",
+"90_reactive_foundry": &"reinforce",
+"91_emergency_fabrication": &"nanobots",
+"92_kinetic_reclamation": &"railgun",
+"93_automated_assembly_line": &"overcharge",
+"94_supply_chain_relay": &"recovery",
+"95_execution_beam": &"execution_beam",
+"96_shield_dividend": &"reinforce",
+"97_capacitor_transfer": &"recovery",
+"98_reactor_cascade": &"overcharge",
+"99_ion_interdictor": &"branch_lightning",
+"iron_counterbattery": &"railgun",
+})

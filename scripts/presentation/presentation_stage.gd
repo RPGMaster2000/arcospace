@@ -65,6 +65,8 @@ func _ready() -> void:
 	register(&"shield_break", _collapse)
 	register(&"beam", _weapon.bind(Effects.Weapon.BEAM))
 	register(&"projectile", _weapon.bind(Effects.Weapon.PLASMA))
+	register(&"weapon_profile", _weapon.bind(Effects.Weapon.BEAM))
+	register(&"weapon_utility", _utility_profile)
 	for family: StringName in Effects.Weapon.FAMILIES:
 		if family not in [Effects.Weapon.BEAM, Effects.Weapon.PLASMA]:
 			register(family, _weapon.bind(family))
@@ -342,7 +344,7 @@ func play(id: StringName, options: Dictionary = {}) -> bool:
 
 
 func prepare_playback() -> void:
-	if _changed_ship: rebuild(true)
+	if _changed_ship or not is_instance_valid(field): rebuild(true)
 	else: cancel()
 
 
@@ -369,11 +371,27 @@ func _feedback(options: Dictionary, kind: StringName) -> void:
 
 
 func _weapon(options: Dictionary, family: StringName) -> void:
-	options.family = family
+	options.family = options.get("family", family)
 	var target := ship_for("enemy" if options.side == "player" else "player")
 	if not options.has("intercept"): options.intercept = target.shield_strength > 0
 	effects.preview_weapon(options.side, options.seconds if options.seconds > 0 else Effects.BEAM_SECONDS,
 		family == Effects.Weapon.PLASMA and options.get("variant") == "legacy", options.audio, options)
+
+
+func _utility_profile(options: Dictionary) -> void:
+	var cue: StringName = options.get("cue", &"command")
+	if cue == &"shield_restore":
+		_shield_restore(options)
+	elif cue == &"shield_hit":
+		if options.style != null and options.style.impact == "shatter":
+			_collapse(options)
+		else:
+			_shield_audition(options, 0)
+	elif cue == &"repair":
+		_physical(options, cue)
+	else:
+		effects.present_feedback(cue, options.side, options.magnitude, options.audio, options.seconds,
+			false, false, options)
 
 
 func _emp_audition(options: Dictionary) -> void:
@@ -387,7 +405,8 @@ func _emp_audition(options: Dictionary) -> void:
 	var radius: float = source.measure_hull().size.length() * 0.5
 	var target_radius: float = target.measure_hull().size.length() * 0.5
 	pulse.setup(Effects.ImportedVFX.beam_origin(source), radius, target, Effects.ImportedVFX.beam_origin(target),
-		target_radius, 4702, options.audio, options.get("compact", OS.has_feature("android")))
+		target_radius, 4702, options.audio, options.get("compact", OS.has_feature("android")),
+		options.get("variant") != "stage10")
 	var span: float = options.seconds if options.seconds > 0 else 1.1
 	_restore_motion = func():
 		if is_instance_valid(pulse):
@@ -407,7 +426,8 @@ func _destroy(options: Dictionary) -> void:
 		return
 	_changed_ship = true
 	_motion = create_tween().set_speed_scale(effects.feedback_speed)
-	ship_for(options.side).animate_destruction(_motion, options.audio, options.get("variant") == "legacy")
+	ship_for(options.side).animate_destruction(_motion, options.audio, options.get("variant") == "legacy",
+		options.get("variant") == "stage10")
 
 
 func _stop_engine_preview() -> void:
@@ -516,4 +536,4 @@ func _collapse(options: Dictionary, overflow := false) -> void:
 
 
 func _shield_feedback(options: Dictionary, kind: StringName) -> void:
-	effects.present_feedback(kind, options.side, options.magnitude, options.audio, options.seconds, false, true)
+	effects.present_feedback(kind, options.side, options.magnitude, options.audio, options.seconds, false, true, options)

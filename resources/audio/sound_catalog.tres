@@ -49,6 +49,10 @@
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/shield_restore_01.wav" id="shield_restore_1"]
 [ext_resource type="AudioStream" path="res://assets/sound/sfx/trap_trigger_01.wav" id="trap_trigger_1"]
 
+[ext_resource type="AudioStream" path="res://third_party/combat_vfx/kenney/laser_pulse.ogg" id="laser_pulse"]
+[ext_resource type="AudioStream" path="res://third_party/combat_vfx/kenney/torpedo_impact.ogg" id="torpedo_impact"]
+[ext_resource type="AudioStream" path="res://third_party/combat_vfx/kenney/rail_contact.ogg" id="rail_contact"]
+
 [sub_resource type="Resource" id="card_select"]
 script = ExtResource("event")
 resource_name = "card_select"
@@ -470,6 +474,54 @@ replay_interval = 0.07
 concurrency_limit = 2
 priority = 2
 
+[sub_resource type="Resource" id="weapon_torpedo"]
+script = ExtResource("event")
+event_id = &"weapon_torpedo"
+streams = Array[AudioStream]([ExtResource("ship_destroyed_1")])
+volume_db = -8.0
+pitch_scale = 1.04
+pitch_variation = 0.02
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_railgun"]
+script = ExtResource("event")
+event_id = &"weapon_railgun"
+streams = Array[AudioStream]([ExtResource("rail_contact")])
+volume_db = -7.5
+pitch_scale = 1.81
+pitch_variation = 0.015
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="ordnance_impact"]
+script = ExtResource("event")
+event_id = &"ordnance_impact"
+streams = Array[AudioStream]([ExtResource("torpedo_impact")])
+volume_db = -4.5
+pitch_scale = 0.77
+pitch_variation = 0.05
+replay_group = &"hull_hit"
+replay_interval = 0.08
+concurrency_limit = 2
+priority = 3
+
+[sub_resource type="Resource" id="weapon_laser_pulse"]
+script = ExtResource("event")
+event_id = &"weapon_laser_pulse"
+streams = Array[AudioStream]([ExtResource("laser_pulse")])
+volume_db = -10.0
+pitch_scale = 1.27
+pitch_variation = 0.04
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
 [resource]
 script = ExtResource("catalog")
-events = Array[Resource]([SubResource("map_departure"), SubResource("map_engine"), SubResource("map_arrival"), SubResource("card_select"), SubResource("card_play"), SubResource("card_discard"), SubResource("materials_gain"), SubResource("energy_gain"), SubResource("crew_gain"), SubResource("resource_drain"), SubResource("production_gain"), SubResource("production_loss"), SubResource("shield_hit"), SubResource("shield_break"), SubResource("hull_hit"), SubResource("hull_repair"), SubResource("ship_destroyed"), SubResource("destruction_burst"), SubResource("systems_failure_warning"), SubResource("systems_failure_defeat"), SubResource("emp_charge"), SubResource("emp_ready"), SubResource("emp_fire"), SubResource("ship_departure"), SubResource("ui_select"), SubResource("ui_confirm"), SubResource("upgrade_acquired"), SubResource("result_reveal"), SubResource("weapon_charge"), SubResource("weapon_discharge"), SubResource("shield_restore"), SubResource("trap_trigger"), SubResource("weapon_heavy"), SubResource("weapon_plasma"), SubResource("weapon_missile"), SubResource("weapon_kinetic"), SubResource("weapon_electric"), SubResource("weapon_boarding")])
+events = Array[Resource]([SubResource("map_departure"), SubResource("map_engine"), SubResource("map_arrival"), SubResource("card_select"), SubResource("card_play"), SubResource("card_discard"), SubResource("materials_gain"), SubResource("energy_gain"), SubResource("crew_gain"), SubResource("resource_drain"), SubResource("production_gain"), SubResource("production_loss"), SubResource("shield_hit"), SubResource("shield_break"), SubResource("hull_hit"), SubResource("hull_repair"), SubResource("ship_destroyed"), SubResource("destruction_burst"), SubResource("systems_failure_warning"), SubResource("systems_failure_defeat"), SubResource("emp_charge"), SubResource("emp_ready"), SubResource("emp_fire"), SubResource("ship_departure"), SubResource("ui_select"), SubResource("ui_confirm"), SubResource("upgrade_acquired"), SubResource("result_reveal"), SubResource("weapon_charge"), SubResource("weapon_discharge"), SubResource("shield_restore"), SubResource("trap_trigger"), SubResource("weapon_heavy"), SubResource("weapon_plasma"), SubResource("weapon_missile"), SubResource("weapon_kinetic"), SubResource("weapon_electric"), SubResource("weapon_boarding"), SubResource("weapon_torpedo"), SubResource("weapon_railgun"), SubResource("ordnance_impact"), SubResource("weapon_laser_pulse")])

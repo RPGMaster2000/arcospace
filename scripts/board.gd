@@ -39,6 +39,9 @@ var hud: BattleHUD
 const BattleCardFocus = preload("res://scripts/ui/battle_card_focus.gd")
 const GuidedBattle = preload("res://scripts/tutorial/guided_battle.gd")
 const CardPreferences = preload("res://scripts/ui/menu_preferences.gd")
+const CombatWeapons = preload("res://resources/presentation/combat_weapons.tres")
+const CombatWeaponStyle = preload("res://scripts/effects/weapon_style.gd")
+const WeaponFactions = preload("res://scripts/expedition/faction_doctrines.gd")
 var card_focus: BattleCardFocus
 var _ui_turn_ready := false
 
@@ -915,7 +918,7 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		var minimum_travel: float = await _prepare_beam_presentation(side, card, exchange)
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		battle_effects.anticipate_payment(side, card.family)
-		await battle_effects.fire_before_impact(side, minimum_travel, false, _weapon_context(card, exchange.resolution))
+		await battle_effects.fire_before_impact(side, minimum_travel, false, _weapon_context(card, exchange.resolution, side))
 		if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
 		_beam_reached_target()
 	_trap_shield_preview.clear()
@@ -927,13 +930,21 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		_resolve_card(side, slot, discard, card, false, shot, selected)
 
 
-func _weapon_context(card: Resource, resolution: RefCounted) -> Dictionary:
+func _weapon_context(card: Resource, resolution: RefCounted, side := "") -> Dictionary:
+	var style := CombatWeapons.for_card(card)
 	return {
-		"family": battle_effects.FeedbackProfile.weapon_family(card),
+		"family": (battle_effects.FeedbackProfile.weapon_family(card) if style.delivery == "local" else style.family),
+		"style": style if style.delivery != "local" else null,
+		"faction": WeaponFactions.faction_for(enemy_ship_data, "") if side == "enemy" and enemy_ship_data != null else "",
+		"compact": _compact_combat_effects(),
 		"magnitude": resolution.direct_damage,
 		"intercept": int(resolution.hull_damage.get("direct_absorption", 0)) > 0,
 		"hull_hit": int(resolution.hull_damage.get("target", 0)) > 0,
 	}
+
+
+func _compact_combat_effects() -> bool:
+	return OS.has_feature("android")
 
 
 # Determine once, stage shield-break Hull loss, replace the slot, then present deltas.
@@ -1025,9 +1036,12 @@ func _commit_card_resolution(
 	if not resolution.tactic.is_empty():
 		if resolution.tactic.kind != "empty": battle_effects.present_feedback(&"command", side, 1, false)
 		_notify_tactic(side, resolution.tactic)
+	var reaction_style: CombatWeaponStyle
 	if report.has("trap"):
 		var triggered: Dictionary = report.trap
-		battle_effects.present_feedback(&"trap", other, maxi(1, int(report.get("trap_value", 1))))
+		reaction_style = CombatWeapons.for_identity(triggered.get("card", ""))
+		battle_effects.present_feedback(&"trap", other, maxi(1, int(report.get("trap_value", 1))), true,
+			0.0, false, false, {"style": reaction_style, "compact": _compact_combat_effects()})
 		var defending_slot := int(triggered.slot)
 		var reaction := Execution.Traps.reaction_text(triggered, report)
 		$LastActionLabel.text += " · " + reaction.replace("\n", " · ")
@@ -1041,6 +1055,10 @@ func _commit_card_resolution(
 				defending_hand.cards[defending_slot] = null
 			else:
 				_refill_trap(other, defending_slot)
+	var presentation := {"actor": side, "direct": resolution.direct_damage > 0, "trap_style": reaction_style,
+		"compact": _compact_combat_effects()}
+	if not discard and not resolution.armed and not resolution.disarmed:
+		presentation.style = CombatWeapons.for_card(card)
 	battle_effects.play_changes(
 		before,
 		_both_states(),
@@ -1057,15 +1075,19 @@ func _commit_card_resolution(
 				or card.effects.has("shield_collapse")
 			)
 		),
-		not pending.is_empty()
+		not pending.is_empty(),
+		presentation
 	)
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
-		battle_effects.play_direct_damage(side, false, -1, _weapon_context(card, resolution))
+		battle_effects.play_direct_damage(side, false, -1, _weapon_context(card, resolution, side))
 	if report.get("trap_damage", 0) > 0:
-		if battle_effects.Preferences.battle_vfx(): battle_effects.play_direct_damage(other)
+		if battle_effects.Preferences.battle_vfx():
+			battle_effects.play_direct_damage(other, false, -1, {"family": reaction_style.family, "style": reaction_style,
+				"magnitude": report.trap_damage, "intercept": int(report.get("trap_shields", 0)) > int(report.get("trap_strip", 0)),
+				"hull_hit": int(report.get("trap_hull", 0)) > 0, "compact": _compact_combat_effects()})
 	if not pending.is_empty():
-		_arm_pending_damage(pending, report, side)
+		_arm_pending_damage(pending, report, side, true, presentation)
 	_check_winner()
 	_card_resolution_presented(side, resolution.direct_damage, discard)
 	refresh_display()
@@ -1390,13 +1412,14 @@ func _stage_overflow(
 	return events
 
 
-func _arm_pending_damage(events: Array[Dictionary], report: Dictionary, side: String, can_interrupt: bool = true) -> void:
+func _arm_pending_damage(events: Array[Dictionary], report: Dictionary, side: String, can_interrupt: bool = true,
+		presentation: Dictionary = {}) -> void:
 	var settings: Resource = battle_effects.visual_settings.shield_shatter
 	damage_timeline.arm(
 		events,
 		settings.shatter_burst_start,
 		settings.shatter_total_duration,
-		_apply_pending_hull.bind(report, side, can_interrupt),
+		_apply_pending_hull.bind(report, side, can_interrupt, presentation),
 		battle_effects.shatter_updates,
 		func():
 			return (
@@ -1421,7 +1444,7 @@ func _apply_hull_report(report: Dictionary, side: String, visuals: bool, can_int
 
 
 func _apply_pending_hull(
-	events: Array[Dictionary], visuals: bool, report: Dictionary, side: String, can_interrupt: bool
+	events: Array[Dictionary], visuals: bool, report: Dictionary, side: String, can_interrupt: bool, presentation: Dictionary
 ) -> void:
 	visuals = visuals and is_instance_valid(battle_effects) and not battle_effects.cancelling
 	var before: Dictionary = _both_states()
@@ -1429,7 +1452,7 @@ func _apply_pending_hull(
 		set(event.side + "_hull", maxi(0, int(get(event.side + "_hull")) - event.amount))
 	_apply_hull_report(report, side, visuals, can_interrupt)
 	if visuals and battle_effects.enabled and not battle_effects.cancelling:
-		battle_effects.play_changes(before, _both_states())
+		battle_effects.play_changes(before, _both_states(), "", "", 0, false, false, presentation)
 	_check_winner()
 	_committed_damage_presented()
 	if visuals and not is_queued_for_deletion():

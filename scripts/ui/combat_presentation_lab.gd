@@ -9,6 +9,10 @@ const Style = preload("res://scripts/ui/encounter_presentation.gd")
 const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 const WorldPreview = preload("res://scripts/presentation/world/world_preview.gd")
+const CardSources = preload("res://scripts/expedition/faction_doctrines.gd")
+const Forecast = preload("res://scripts/combat/combat_forecast.gd")
+const ShipState = preload("res://scripts/combat/ship_combat_state.gd")
+const Weapons = preload("res://resources/presentation/combat_weapons.tres")
 
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
 const Stage02Lighting = preload("res://resources/presentation/lighting/deep_space.tres")
@@ -46,6 +50,12 @@ var _weapon_budget: SpinBox
 var _weapon_compact: CheckButton
 var _weapon_audio: OptionButton
 var _weapon_gain: SpinBox
+var _weapon_card: OptionButton
+var _weapon_upgrade: OptionButton
+var _weapon_style: OptionButton
+var _weapon_readout: Label
+var _weapon_stats: Label
+var _stats_age := 0.0
 var world_preview: WorldPreview
 var effects: Node:
 	get: return stage.effects if is_instance_valid(stage) else null
@@ -206,8 +216,78 @@ func _start() -> String:
 
 func _preview() -> void:
 	var side := _start()
+	if _weapon_card.selected > 0 or _weapon_style.selected > 0:
+		_preview_profile(side)
+		return
 	var kind: StringName = effect_picker.get_selected_metadata()
 	stage.play(kind, _options(side))
+
+
+func _preview_profile(side: String) -> void:
+	var card := _weapon_card.get_selected_metadata() as Resource
+	if card != null: card = card.with_upgrade(_weapon_upgrade.selected)
+	var style := Weapons.styles.get(_weapon_style.get_selected_metadata()) as Effects.Weapon.Style
+	if style == null: style = Weapons.for_card(card)
+	var options := _options(side)
+	options.style = style
+	options.family = style.family
+	options.preview_contact = true
+	var target_side := "enemy" if side == "player" else "player"
+	var cue: StringName = style.cue
+	var utility := style.delivery in ["local", "field", "transfer"]
+	if card != null:
+		var result := _sample_card(card, side, options.intercept)
+		utility = not result.get("damage", {}).get("direct_damage", 0) > 0
+		if not utility:
+			options.intercept = result.damage.get("direct_absorption", 0) > 0
+			if options.variant == "stage10" or style.delivery == "local":
+				options.family = Effects.FeedbackProfile.weapon_family(card)
+				options.style = null
+		elif not result.is_empty():
+			var source: Dictionary = result.actor
+			var target: Dictionary = result.target
+			if target.shields < result.target_shields:
+				cue = &"shield_hit"
+			elif source.hull > result.source_hull:
+				cue = &"repair"
+			elif source.shields > result.source_shields:
+				cue = &"shield_restore"
+	_weapon_readout.text = "%s · %s\n%s" % [card.card_name if card != null else style.title,
+		"Resolved feedback" if utility else "Discharge and contact", style.source]
+	if utility:
+		options.cue = cue if cue != &"" else &"command"
+		if options.cue in [&"shield_hit", &"disruption", &"transfer"]: options.side = target_side
+		if options.variant == "stage10": options.style = null
+		stage.play(&"weapon_utility", options)
+	else:
+		stage.play(&"weapon_profile", options)
+
+
+func _sample_card(card: Resource, side: String, intercept: bool) -> Dictionary:
+	var actor := ShipState.new()
+	var target := ShipState.new()
+	var index := 0 if side == "player" else 1
+	actor.configure_profile(stage.profiles[index])
+	target.configure_profile(stage.profiles[1 - index])
+	actor.hull = maxi(1, actor.hull_capacity * 2 / 3)
+	actor.set(card.family, maxi(int(actor.get(card.family)), card.payable_cost()))
+	if not intercept: target.shields = 0
+	var possibilities := Forecast.predict(card, actor.snapshot(), target.snapshot())
+	if possibilities.outcomes.is_empty(): return {}
+	var sample: Dictionary = possibilities.outcomes[0]
+	sample.source_hull = actor.hull
+	sample.source_shields = actor.shields
+	sample.target_shields = target.shields
+	return sample
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_weapon_stats) or not _weapon_stats.is_visible_in_tree() or not is_instance_valid(effects): return
+	_stats_age += delta
+	if _stats_age < 0.25: return
+	_stats_age = 0.0
+	var draws: int = _stage_viewport.get_render_info(SubViewport.RENDER_INFO_TYPE_VISIBLE, SubViewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+	_weapon_stats.text = "%d draws   ·   %d live weapon/impact roots" % [draws, effects.imported_nodes.size()]
 
 
 func _weapon(side: String) -> void:
@@ -258,7 +338,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _options(side: String) -> Dictionary:
 	var result := {"side": side, "magnitude": int(magnitude.value), "seconds": preview_seconds.value,
 		"speed": effects.feedback_speed, "reduced": effects.reduced_override, "audio": audio.button_pressed,
-		"variant": ["default", "legacy", "original"][_weapon_variant.selected],
+		"variant": ["default", "stage10", "original"][_weapon_variant.selected],
 		"intercept": _weapon_target.selected == 0, "scale": _weapon_scale.value,
 		"budget": int(_weapon_budget.value), "compact": _weapon_compact.button_pressed, "gain": _weapon_gain.value}
 	if _weapon_tint.color.a > 0.0: result.color = _weapon_tint.color
@@ -293,8 +373,39 @@ func _tab(title: String) -> VBoxContainer:
 
 func _build_combat_controls() -> void:
 	var panel := _tab("Combat VFX")
+	_weapon_card = _choice(panel, "Card", ["Choose a card"])
+	var cards: Array = CardSources.card_catalog().values()
+	cards.sort_custom(func(a, b): return a.card_name.naturalnocasecmp_to(b.card_name) < 0)
+	for card in cards:
+		_weapon_card.add_item(card.card_name)
+		_weapon_card.set_item_metadata(_weapon_card.item_count - 1, card)
+		_weapon_card.set_item_tooltip(_weapon_card.item_count - 1, card.identity_key().get_file().get_basename())
+	_weapon_upgrade = _choice(panel, "Card upgrade", ["Base card", "Upgrade +1", "Upgrade +2"])
+	_weapon_card.item_selected.connect(func(index):
+		var card := _weapon_card.get_item_metadata(index) as Resource
+		for level in [1, 2]:
+			_weapon_upgrade.set_item_disabled(level, card == null or level > mini(card.max_upgrades, card.upgrade_effects.size()))
+		_weapon_upgrade.select(0)
+		_weapon_style.select(0))
+	_weapon_style = _choice(panel, "Weapon profile", ["Auto profile / selected effect"])
+	for id in Weapons.styles:
+		_weapon_style.add_item(Weapons.styles[id].title)
+		_weapon_style.set_item_metadata(_weapon_style.item_count - 1, id)
+	var buttons := HFlowContainer.new()
+	panel.add_child(buttons)
+	for title in ["Play selection", "Next profile", "Cancel playback"]:
+		var button := Button.new()
+		button.text = title
+		_setup_control(buttons, button, title)
+		match title:
+			"Play selection": button.pressed.connect(_preview)
+			"Next profile": button.pressed.connect(func():
+				_weapon_card.select(0)
+				_weapon_style.select(1 + _weapon_style.selected % (_weapon_style.item_count - 1))
+				_preview())
+			_: button.pressed.connect(func(): _start())
 	_weapon_variant = OptionButton.new()
-	for label in ["Current effects", "Stage 06 comparison", "Original plasma core"]: _weapon_variant.add_item(label)
+	for label in ["Expanded effects", "Stage 10 comparison", "Geometry-only plasma"]: _weapon_variant.add_item(label)
 	_setup_control(panel, _weapon_variant, "Effect variant")
 	_weapon_target = OptionButton.new()
 	_weapon_target.add_item("Shield contact")
@@ -317,6 +428,18 @@ func _build_combat_controls() -> void:
 		_weapon_audio.set_item_metadata(_weapon_audio.item_count - 1, Effects.Weapon.projectile_sound(family))
 	_setup_control(panel, _weapon_audio, "Discharge audio")
 	_weapon_gain = _number(panel, "Discharge volume", 1.0, 1.0, 0.05)
+	var glow := CheckButton.new()
+	glow.text = "Highlight glow"
+	_setup_control(panel, glow, glow.text)
+	var apply_glow := func(_value: bool):
+		stage.LightingRig.apply_highlight_glow(stage.environment, glow.button_pressed, _weapon_compact.button_pressed)
+	glow.toggled.connect(apply_glow)
+	_weapon_compact.toggled.connect(apply_glow)
+	_weapon_readout = Label.new()
+	_weapon_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(_weapon_readout)
+	_weapon_stats = Label.new()
+	panel.add_child(_weapon_stats)
 
 
 func _number(parent: Control, caption: String, value: float, maximum: float, step: float) -> SpinBox:
