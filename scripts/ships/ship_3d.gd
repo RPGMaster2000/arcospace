@@ -1,5 +1,6 @@
 extends Node3D
 
+const MechanicalDetail = preload("res://scripts/presentation/mechanical_detail.gd")
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const ReactiveShield = preload("res://scripts/effects/reactive_shield.gd")
 const ShieldIdentity = preload("res://scripts/effects/shield_identity.gd")
@@ -21,6 +22,7 @@ var engine_materials: Array[StandardMaterial3D]:
 var engine_colors: Array[Color]:
 	get: return propulsion.colors
 var _hull_meshes: Array[MeshInstance3D] = []
+var _mechanical_details: Array[MechanicalDetail] = []
 var _rest_body_basis: Basis
 var _rest_shield_basis: Basis
 var _body_to_shield: Vector3
@@ -95,6 +97,11 @@ func hull_meshes() -> Array[MeshInstance3D]:
 	return _hull_meshes.duplicate()
 
 
+func set_compact_details(compact: bool) -> void:
+	for detail in _mechanical_details:
+		detail.set_compact(compact)
+
+
 func configure_shield_identity(enabled: bool, motion: bool, cadence: float, intensity: float, stagger := 0.0) -> void:
 	if enabled and not _destroyed and not is_instance_valid(shield_identity):
 		var mounts: Array[Transform3D] = []
@@ -157,12 +164,13 @@ func _ready() -> void:
 	_rest_shield_basis = shield.basis
 	_body_to_shield = shield.position - body.position
 	for part in body.find_children("*", "MeshInstance3D", true, false):
-		_hull_meshes.append(part)
+		if part is MechanicalDetail: _mechanical_details.append(part)
+		else: _hull_meshes.append(part)
 	_motion_mass = clampf(measure_hull().size.x / 3.2, 0.75, 2.4)
 	hull_material = $Body/Hull.material_override.duplicate()
 	base_color = hull_material.albedo_color
 	for part in body.get_children():
-		if part is MeshInstance3D and part.name != "Engine":
+		if part is MeshInstance3D and not part is MechanicalDetail and part.name != "Engine":
 			part.material_override = hull_material
 			_hull_panels.append(part)
 	_painted_materials.append(hull_material)
@@ -173,6 +181,16 @@ func _ready() -> void:
 	damage_material.shader = preload("res://shaders/hull_damage_3d.gdshader")
 	hull_material.next_pass = damage_material
 	damage_material.next_pass = repair_material
+	var detail_materials := {}
+	for detail in _mechanical_details:
+		var authored := detail.material_override as BaseMaterial3D
+		if authored == null: continue
+		if not detail_materials.has(authored):
+			var local := authored.duplicate() as BaseMaterial3D
+			local.next_pass = damage_material
+			detail_materials[authored] = local
+		detail.material_override = detail_materials[authored]
+	set_compact_details(OS.has_feature("android"))
 	shield_material = shield.material_override.duplicate()
 	shield.material_override = shield_material
 	var authored_tint = shield_material.get_shader_parameter("tint")
@@ -462,7 +480,7 @@ func add_visibility_light(hull_layer: int) -> OmniLight3D:
 	light.omni_attenuation = 1.35
 	var hull_scale := global_basis.get_scale().abs()
 	light.omni_range = clampf((bounds.size * hull_scale).length() * .85, 2.0, 5.5)
-	for part in _hull_meshes:
+	for part in _hull_meshes + _mechanical_details:
 		part.layers |= hull_layer
 	body.add_child(light)
 	# Offset toward the nose and camera-facing flank so the hull keeps a dark side.
@@ -517,7 +535,10 @@ func animate_destruction(sequence: Tween, audible := true, legacy := false, stag
 	var bounds := measure_hull()
 	var wreck_scale := clampf(bounds.size.length() / 4.0, 0.65, 2.2)
 	var compact := OS.has_feature("android") or preload("res://scripts/ui/menu_preferences.gd").ui_motion() == 0
-	for node in _hull_meshes:
+	var breakup_parts := _hull_meshes.duplicate()
+	for detail in _mechanical_details:
+		if detail.is_visible_in_tree() and detail.mesh != null: breakup_parts.append(detail)
+	for node in breakup_parts:
 		var fragment := MeshInstance3D.new()
 		fragment.mesh = node.mesh
 		fragment.material_override = node.material_override

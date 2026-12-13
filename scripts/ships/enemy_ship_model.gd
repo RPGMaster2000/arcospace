@@ -11,7 +11,7 @@ func _ready() -> void:
 		$Body/Hull.rotation = Vector3.ZERO
 	super._ready()
 	for part in $Body/Details.get_children():
-		if part is MeshInstance3D:
+		if part is MeshInstance3D and not part is MechanicalDetail:
 			part.material_override = part.material_override.duplicate()
 			part.material_override.next_pass = damage_material
 

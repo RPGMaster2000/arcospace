@@ -1,5 +1,6 @@
 extends SceneTree
 # Run headless for assignments/isolation; with a rendering driver also save comparisons.
+const MechanicalDetail = preload("res://scripts/presentation/mechanical_detail.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const CAPITALS = [
 	preload("res://ships/enemy/marauder_vanguard.tres"),
@@ -77,8 +78,48 @@ func check_authored_alignment() -> void:
 			check(model.transform.basis.y.normalized().is_equal_approx(Vector3.UP), "Battlefield ship root remains upright")
 		battlefield.free()
 
+func check_mechanical_quality() -> void:
+	var scene: PackedScene = Ships.PLAYERS[0].model_scene
+	var original = scene.instantiate()
+	var upgraded = scene.instantiate()
+	var shared_material := StandardMaterial3D.new()
+	var full := BoxMesh.new()
+	var simplified := BoxMesh.new()
+	full.size = Vector3(0.12, 0.06, 0.10)
+	simplified.size = Vector3(0.09, 0.04, 0.07)
+	var panel := MechanicalDetail.new()
+	panel.mesh = full
+	panel.compact_mesh = simplified
+	panel.material_override = shared_material
+	upgraded.get_node("Body").add_child(panel)
+	var fasteners := MechanicalDetail.new()
+	fasteners.mesh = full
+	fasteners.omit_in_compact = true
+	fasteners.material_override = shared_material
+	upgraded.get_node("Body/Details").add_child(fasteners)
+	root.add_child(original)
+	root.add_child(upgraded)
+	var bound: AABB = original.measure_hull()
+	check(upgraded.measure_hull().is_equal_approx(bound), "Detail meshes leave measured hull geometry stable")
+	check(panel.material_override == fasteners.material_override and panel.material_override != shared_material
+		and shared_material.next_pass == null and panel.material_override.next_pass == upgraded.damage_material,
+		"Detail copies share an instance-local material and receive hull effects")
+	check(panel.material_overlay == null and fasteners.material_overlay == null, "Internal fittings leave the silhouette rim to structural meshes")
+	upgraded.set_compact_details(true)
+	check(panel.mesh == simplified and not fasteners.visible and upgraded.measure_hull().is_equal_approx(bound),
+		"Compact swaps or hides detail while keeping the hull envelope")
+	upgraded.set_compact_details(false)
+	check(panel.mesh == full and fasteners.visible, "Restoring Full brings back authored meshes and visibility")
+	var tint: Color = panel.material_override.albedo_color
+	upgraded.set_hull_color(Color.MAGENTA)
+	check(panel.material_override.albedo_color == tint, "Hull tint preserves the mechanical material palette")
+	original.free()
+	upgraded.free()
+
+
 func run() -> void:
 	check_authored_alignment()
+	check_mechanical_quality()
 	var paths: Dictionary = {}
 	var profiles: Array = []
 	profiles.append_array(Ships.PLAYERS)

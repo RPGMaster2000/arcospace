@@ -364,6 +364,7 @@ func _ready() -> void:
 		_update_visibility_lights()
 	_install_camera_button()
 	_install_discard_button()
+	_apply_ship_detail_quality()
 	for ship in [cinematic_director.player, cinematic_director.enemy]:
 		_ship_bounds[ship] = ship.measure_hull()
 		_hud_mounts[ship] = _mount_ship_readout(ship, _ship_bounds[ship], "HUDHullAnchor", Vector3(0.0, 0.07, 0.12))
@@ -996,6 +997,7 @@ func _update_callouts(delta: float) -> void:
 func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
 	if cinematic_director.active or not winner.is_empty(): return false
 	interface_design = design.duplicate()
+	_apply_ship_detail_quality()
 	if environment_look != null:
 		environment_look.set_compact(OS.has_feature("android") or interface_design.compact)
 	_apply_highlight_glow(CardPreferences.highlight_glow())
@@ -1015,6 +1017,12 @@ func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) ->
 	_fit_ftl()
 	refresh_display()
 	return true
+
+
+func _apply_ship_detail_quality() -> void:
+	var compact := OS.has_feature("android") or interface_design.compact
+	for ship in [cinematic_director.player, cinematic_director.enemy]:
+		ship.set_compact_details(compact)
 
 
 func _configure_shield_identity() -> void:
