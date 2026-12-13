@@ -11,7 +11,7 @@ The Starfront overview now uses the battle HUD’s Exo 2 identity and command fa
 - Resting tactical markers use compact corner brackets and category glyphs. Focus and selection reveal the name. The mothership retains its priority label when visible. World models, hit tests, touch confirmation, long-press inspection, and target eligibility use the existing paths.
 - The Starfront encounter briefing, PoI heading and actions, and turret dialog use the shared tactical styles. The overview keeps the upper center open. System introduction titles remain transient.
 
-The battle reference informed the slash, numeric emphasis, semantic colors, and anchored telemetry. The second strategic render could not be located in the shared Drive folder or current attachments. The strategic composition follows the written description of that reference. Planetary assets, orbit paths, environment lighting, ship models, and strategic state are the existing production implementations.
+The original battle reference and the Endeavour–Marauder battle reference supplied during review informed the slash, numeric emphasis, semantic colors, and anchored telemetry. The second strategic render could not be located in the shared Drive folder or current attachments. The strategic composition follows the written description of that reference. Planetary assets, orbit paths, environment lighting, ship models, and strategic state are the existing production implementations.
 
 ## Reproducing the evidence
 
@@ -48,7 +48,7 @@ The [Mobile Vulkan captures](stage09d_evidence/mobile/after/) and the [686 × 38
 
 The new regression checks identity typography, family accents, starting reserves and production, marker focus, selection and hit area, counter bounds, edge-group separation, Homeworld integrity, the Defenses hit area, the locked and available FTL states, and idle save parity. The pressure and enemy marker tests now assert the visible pressure readout and focused marker identity.
 
-Godot 4.7.2 headless runs passed the new convergence test and the Starfront presentation, inspection, touch, pressure/turret, persistence, and interception tests. Some runs emitted ObjectDB shutdown warnings. The full GitHub regression matrix and export checks run on the draft pull request.
+Godot 4.7.2 headless runs passed the new convergence test and the Starfront presentation, inspection, touch, pressure/turret, persistence, and interception tests. The convergence test also passed natively on GL Compatibility and Mobile Vulkan. The Mobile Vulkan run reported two leaked ObjectDB instances at shutdown. Some headless runs reported shutdown warnings as well. The full GitHub regression matrix and export checks run on the draft pull request.
 
 The interface reuses the map viewport, existing lighting, and existing marker nodes. Marker paths are built when each tag is configured. The idle map had 176 visible viewport draws under GL Compatibility and 90 under Mobile Vulkan at 1280 × 720 both before and after the change. Mesa software rendering showed variable frame times across passes and does not establish a frame-time change or physical Android performance.
 
