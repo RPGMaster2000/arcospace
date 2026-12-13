@@ -946,7 +946,15 @@ func _update_callouts(delta: float) -> void:
 			if envelope.has_area(): hull_exclusions.append(envelope.grow(5.0))
 		var preference := point if on_ship else Vector2.INF
 		if joined and on_ship: preference = Vector2(point.x - pad * 0.5, rect.end.y - extent.y * 0.5)
-		var selection := Spatial.stable_slot(preference, extent, rect, slots, reserved,
+		if interface_design.tactical_polish:
+			var subject: Rect2 = hull_areas[ship]
+			# Preserve the original home as a deterministic first candidate, then
+			# search the entire available negative space around both ships.
+			slots = Spatial.negative_slots(rect, extent, home.position - inset)
+			preference = subject.get_center() if subject.has_area() else point
+			if joined and subject.has_area(): preference = Vector2(subject.get_center().x - pad * 0.35, subject.end.y + extent.y * 0.5 + 12.0)
+		var selection := Spatial.negative_slot(preference, extent, rect, slots, reserved, hull_exclusions,
+			_callout_slots.get(side, -1), interface_design.callout_dead_zone, joined, hull_areas[ship]) if interface_design.tactical_polish else Spatial.stable_slot(preference, extent, rect, slots, reserved,
 			_callout_slots.get(side, -1), interface_design.callout_dead_zone, hull_exclusions)
 		var destination := (home.position - inset).clamp(rect.position, (rect.end - extent).max(rect.position)) + inset
 		if interface_design.spatial and selection >= 0:
@@ -956,7 +964,8 @@ func _update_callouts(delta: float) -> void:
 		if _motion_allowed and previous.is_finite() and destination.distance_to(previous) > 0.4:
 			var intermediate := previous.lerp(destination, 1.0 - exp(-13.0 * delta))
 			var moving := Rect2(intermediate - inset, extent)
-			if rect.encloses(moving) and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
+			var clear_hull := not interface_design.tactical_polish or not hull_exclusions.any(func(exclusion): return moving.intersects(exclusion))
+			if rect.encloses(moving) and clear_hull and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
 				destination = intermediate
 		_spatial_positions[side] = destination
 		reserved.append(Rect2(destination - inset, extent).grow(10.0))

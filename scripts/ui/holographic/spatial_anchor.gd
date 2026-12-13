@@ -70,3 +70,39 @@ static func resolve(point: Vector2, extent: Vector2, offset: Vector2, safe: Rect
 			if Rect2(eased, extent).intersects(block): return goal
 		return eased
 	return goal
+
+
+## Fixed candidate identities make retention stable while the silhouettes move.
+## A full grid supplies side, above and below negative-space alternatives.
+static func negative_slots(safe: Rect2, extent: Vector2, preferred: Vector2) -> Array[Vector2]:
+	var limit := (safe.end - extent).max(safe.position)
+	var slots: Array[Vector2] = [preferred.clamp(safe.position, limit)]
+	for row in 7:
+		for column in 13:
+			slots.append(Vector2(lerpf(safe.position.x, limit.x, column / 12.0),
+				lerpf(safe.position.y, limit.y, row / 6.0)))
+	return slots
+
+
+## True negative space always wins over a silhouette overlap. Only use the
+## least-overlapping fallback when no unobstructed candidate can fit.
+static func negative_slot(point: Vector2, extent: Vector2, safe: Rect2, slots: Array[Vector2],
+		exclusions: Array[Rect2], subjects: Array[Rect2], retained: int, dead_zone: float,
+		prefer_below := false, subject := Rect2()) -> int:
+	var best := -1
+	var best_cost := INF
+	var incumbent := INF
+	for index in slots.size():
+		var area := Rect2(slots[index], extent)
+		if not safe.encloses(area) or exclusions.any(func(block): return area.intersects(block)): continue
+		var overlap := 0.0
+		for hull in subjects: overlap += area.intersection(hull).get_area()
+		var cost := (10000.0 + 1000.0 * overlap / maxf(1.0, area.get_area())) if overlap > 0.0 else 0.0
+		if point.is_finite(): cost += area.get_center().distance_to(point)
+		if prefer_below and subject.has_area() and area.position.y < subject.end.y: cost += 75.0
+		if index == retained: incumbent = cost
+		if cost < best_cost:
+			best = index
+			best_cost = cost
+	if is_finite(incumbent) and incumbent <= best_cost + dead_zone: return retained
+	return best

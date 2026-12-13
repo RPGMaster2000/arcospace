@@ -60,6 +60,7 @@ func animate_action(
 	add_child(clipper)
 	action_card = clipper
 	var visual = card_scene.instantiate()
+	visual.adopt_face(source if is_instance_valid(source) and source.has_method("set_hand_face") else get_parent().hud.cards[0])
 	if side == "enemy":
 		visual.display_title = Flavor.title(card, get_parent().get("enemy_ship_data"))
 	visual.card_data = card

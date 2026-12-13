@@ -83,11 +83,26 @@ static func compose_encounter(shot: Shot, reference: Transform3D, camera: Camera
 			var widths := Vector2(bounds_a.size.x, bounds_b.size.x)
 			var cost := (widths - width_goal).abs().dot(Vector2(1.15, 1.0))
 			cost += maxf(0.0, 0.055 - clearance) * 5.0
+			# Compose against thirds of the usable flight frame, not the full
+			# display including cards. Allow either diagonal and preserve width.
+			cost += thirds_cost(bounds_a, bounds_b, region) * 0.30
 			cost += absf(axial) * 0.033 + absf(lens - 1.0) * 0.027
 			if cost < best:
 				best = cost
 				result = {"pose": pose, "fov": recipe.fov}
 	return result
+
+
+## Prefer opposing horizontal thirds and a balanced upper/lower diagonal.
+## A level encounter is also valid; never force a tilt just to hit a grid point.
+static func thirds_cost(a: Rect2, b: Rect2, region: Rect2) -> float:
+	var first := (a.get_center() - region.position) / region.size.max(Vector2(0.01, 0.01))
+	var second := (b.get_center() - region.position) / region.size.max(Vector2(0.01, 0.01))
+	var horizontal := absf(first.x - 1.0 / 3.0) + absf(second.x - 2.0 / 3.0)
+	var diagonal := minf(absf(first.y - 1.0 / 3.0) + absf(second.y - 2.0 / 3.0),
+		absf(first.y - 2.0 / 3.0) + absf(second.y - 1.0 / 3.0))
+	var level := absf(first.y - 0.5) + absf(second.y - 0.5) + 0.06
+	return horizontal + minf(diagonal, level) * 0.65
 
 
 static func screen_bounds(pose: Transform3D, fov: float, aspect: float,

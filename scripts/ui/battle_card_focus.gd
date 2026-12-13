@@ -109,8 +109,7 @@ func choose(slot: int) -> void:
 		actions.append({"text":"Settings", "run":guide.settings})
 		actions.append({"text":"Skip Tutorial", "run":guide.skip})
 	var visual = Card.instantiate()
-	visual.inspection_enabled = false
-	visual.presentation_settings = source.presentation_settings
+	visual.adopt_face(source)
 	visual.card_data = source.card_data
 	visual.focus_mode = Control.FOCUS_NONE
 	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE

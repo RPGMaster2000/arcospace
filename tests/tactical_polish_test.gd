@@ -61,6 +61,19 @@ func run() -> void:
 	check(card.get_node("DescriptionLabel").horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER
 		and card.get_node("DescriptionLabel").vertical_alignment == VERTICAL_ALIGNMENT_CENTER,
 		"Card copy is centered in its reserved region")
+	var clone = preload("res://scenes/card.tscn").instantiate()
+	clone.adopt_face(card)
+	clone.card_data = card.card_data
+	board.add_child(clone)
+	check(clone._compact_finish == card._compact_finish and clone.get_node("DescriptionLabel").get_theme_font("font").base_font == Typography.Body
+		and clone.get_node("DescriptionLabel").horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER
+		and not clone.get_node("DiscardButton").visible and clone.material == null,
+		"Animated face inherits the exact hand design without its resting perspective")
+	var art: Control = card.get_node("ArtPlaceholder")
+	var motif: Control = art.get_node("EffectMotif")
+	check(motif.size.y * motif.scale.y <= art.size.y - 5.0,
+		"Compact card motif fits inside its clipped illustration region")
+	clone.queue_free()
 	var last: Control = board.hud.cards[-1]
 	var hinge: Vector2 = card.get_transform() * Vector2(card._projection_hinge_x(), card.size.y)
 	var last_hinge: Vector2 = last.get_transform() * Vector2(last._projection_hinge_x(), last.size.y)

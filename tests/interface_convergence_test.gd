@@ -29,6 +29,7 @@ func settle() -> void:
 
 func run() -> void:
 	check_hysteresis()
+	check_negative_space()
 	Preferences.set_ui_motion(0)
 	root.size = SIZES[0]
 	var board := Board.instantiate()
@@ -152,3 +153,22 @@ func check_hysteresis() -> void:
 	exclusions.append(Rect2(slots[0], size))
 	check(Spatial.stable_slot(Vector2.INF, size, area, slots, exclusions, 0, 46.0) == 1,
 		"Drawer collisions override retention and make fallback deterministic")
+
+
+func check_negative_space() -> void:
+	var area := Rect2(0, 0, 600, 400)
+	var extent := Vector2(100, 60)
+	var ship := Rect2(180, 90, 240, 180)
+	var hulls: Array[Rect2] = [ship]
+	var reserved: Array[Rect2] = [Rect2(0, 0, 600, 60)]
+	var slots := Spatial.negative_slots(area, extent, ship.position)
+	var selected := Spatial.negative_slot(ship.get_center(), extent, area, slots, reserved, hulls, 0, 46.0, true, ship)
+	check(selected >= 0 and not Rect2(slots[selected], extent).intersects(ship),
+		"A free negative-space slot always wins over the previous overlapping position")
+	check(Rect2(slots[selected], extent).position.y >= ship.end.y,
+		"Player telemetry prefers a free lower lane")
+	var Framing := preload("res://scripts/presentation/cameras/camera_framing.gd")
+	var frame := Rect2(0, 0, 1, 1)
+	check(Framing.thirds_cost(Rect2(0.23, 0.56, 0.2, 0.2), Rect2(0.57, 0.23, 0.2, 0.2), frame)
+		< Framing.thirds_cost(Rect2(0.02, 0.02, 0.2, 0.2), Rect2(0.78, 0.02, 0.2, 0.2), frame),
+		"Composition favours opposing thirds over edge-crowded silhouettes")

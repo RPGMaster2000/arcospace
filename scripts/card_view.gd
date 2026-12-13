@@ -81,6 +81,31 @@ var _pose_angle := 0.0
 var _lens := Vector2(0, 1)
 var _projected_material: ShaderMaterial
 var _hand_center_x := INF
+var _read_only_face := false
+
+
+## Animated and revealed cards use the exact same face recipe as the hand.
+## Copy the presentation only, never input state, armed secrecy or perspective.
+func adopt_face(source: Control) -> void:
+	if not is_instance_valid(source): return
+	_read_only_face = true
+	inspection_enabled = false
+	presentation_settings = source.presentation_settings
+	visual_settings = source.visual_settings
+	streamlined_face = source.streamlined_face
+	angular_face = source.angular_face
+	aerospace_face = source.aerospace_face
+	aerospace_depth = source.aerospace_depth
+	aerospace_edge = source.aerospace_edge
+	_compact_finish = source._compact_finish
+	_exo_card_titles = source._exo_card_titles
+	_inner_margin = source._inner_margin
+	discard_target_height = source.discard_target_height
+	_pose_angle = 0.0
+	if is_node_ready():
+		refresh_card()
+		$DiscardButton.hide()
+		_fit_perspective()
 
 
 func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular := true,
@@ -152,6 +177,7 @@ func _ready() -> void:
 		"font_disabled_color", $DiscardButton.get_theme_color("font_color")
 	)
 	refresh_card()
+	if _read_only_face: $DiscardButton.hide()
 	if not Engine.is_editor_hint():
 		mouse_entered.connect(func(): set_interaction_emphasis(true, false))
 		mouse_exited.connect(func(): set_interaction_emphasis(false, false))
@@ -184,6 +210,10 @@ func set_interaction_emphasis(hovered: bool, selected: bool) -> void:
 		else (visual_settings.card_hover_scale if interaction_hovered else 1.0)
 	)
 	var elevation: float = visual_settings.card_hover_elevation if interaction_hovered else 0.0
+	# A compact icon has its own fixed reserved region. Do not zoom it into the title.
+	if _compact_finish:
+		zoom = 1.0
+		elevation = 0.0
 	var duration := HoloMotion.duration(
 		visual_settings.card_selected_duration if selected else visual_settings.card_hover_duration)
 	if duration == 0.0:
@@ -348,9 +378,12 @@ func refresh_card() -> void:
 	var motif: Texture2D = Motifs.texture_for(card_data)
 	$ArtPlaceholder/EffectMotif.texture = motif
 	$ArtPlaceholder/EffectMotif.visible = motif != null and not $FullCardArt.visible
-	$ArtPlaceholder/EffectMotif.modulate = family_tint
-	$ArtPlaceholder/EffectMotif.pivot_offset = $ArtPlaceholder/EffectMotif.size * 0.5
-	$ArtPlaceholder/EffectMotif.scale = Vector2.ONE * (1.34 if _compact_finish else (1.14 if aerospace_face else 1.0))
+	var icon: TextureRect = $ArtPlaceholder/EffectMotif
+	icon.modulate = family_tint.lerp(Color.WHITE, 0.34) if _compact_finish else family_tint
+	icon.pivot_offset = icon.size * 0.5
+	# The old 1.34x enlargement was larger than the clipped 56px art area.
+	var fit := minf(1.0, maxf(0.1, ($ArtPlaceholder.size.y - 6.0) / maxf(1.0, icon.size.y)))
+	icon.scale = Vector2.ONE * (fit if _compact_finish else (1.14 if aerospace_face else 1.0))
 	$ArtPlaceholder/Ship.visible = motif == null
 	$ArtPlaceholder/Accent.visible = motif == null
 	for icon in $ResourceIcon.get_children():
@@ -359,7 +392,7 @@ func refresh_card() -> void:
 	$ThemeWash.texture = ThemeStyle.wash(family_tint)
 	$ArtPlaceholder/Backdrop.color = Color("060d15").lerp(family_tint, 0.045)
 	if aerospace_face:
-		$ArtPlaceholder/Backdrop.color = Color("07131b").lerp(family_tint, 0.12 * aerospace_depth)
+		$ArtPlaceholder/Backdrop.color = Color("07131b").lerp(family_tint, 0.045 if _compact_finish else 0.12 * aerospace_depth)
 	$ArtPlaceholder/Accent.default_color = Color(family_tint, 0.6)
 	$CostRule.default_color = Color(family_tint, 0.9)
 	$CostLabel.add_theme_color_override("font_color", family_tint if affordable else Holo.DEFAULT.warning)
@@ -420,7 +453,9 @@ func _fit_compact_face() -> void:
 	$DescriptionLabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if _compact_finish else VERTICAL_ALIGNMENT_TOP
 	$DescriptionLabel.offset_left = pad
 	$DescriptionLabel.offset_right = 198.0 - pad
-	$ArtPlaceholder/Backdrop.visible = not _compact_finish
+	$ArtPlaceholder/Backdrop.visible = true
+	for line in ["Grid0", "Grid1", "Grid2", "Grid3"]:
+		$ArtPlaceholder.get_node(line).visible = not _compact_finish
 	$CostRule.visible = not _compact_finish
 	$ResourceIcon.scale = Vector2.ONE * (0.50 if _compact_finish else 0.46)
 	if _compact_finish:
@@ -494,7 +529,7 @@ func set_playable(playable: bool, can_afford: int = -1, feedback: bool = false) 
 	$CostLabel.add_theme_color_override("font_color", family_tint if affordable else Holo.DEFAULT.warning)
 	var seconds := HoloMotion.duration(Holo.DEFAULT.selection_seconds)
 	var wash := Color.WHITE if affordable else Color(1, 1, 1, 0.35)
-	var art := Color.WHITE if affordable else Color(0.42, 0.42, 0.42)
+	var art := Color.WHITE if affordable else (Color(0.76, 0.76, 0.76) if _compact_finish else Color(0.42, 0.42, 0.42))
 	if feedback and previous != affordable and seconds > 0.0:
 		var tween := HoloMotion.start(self, &"affordability").set_parallel()
 		tween.tween_property(self, "_affordability_ink", float(affordable), seconds)
@@ -606,11 +641,11 @@ func _ink_aerospace(box: Holo.Frame) -> void:
 	if _compact_finish:
 		var vivid := Color.from_hsv(family_tint.h, maxf(0.72, family_tint.s), family_tint.v)
 		var energy := lerpf(0.52, 1.0, _affordability_ink)
-		box.bg_color = Color(Color("#07131e").lerp(vivid, (0.32 + 0.22 * aerospace_depth) * energy), 0.99)
-		box.depth_color = Color("#020810")
-		box.lower_surface = Color("#030912").lerp(vivid, 0.11 * energy)
-		box.border_color = Color(vivid.lerp(Color.WHITE, 0.20), lerpf(0.60, 1.0, _affordability_ink))
-		box.lower_edge = vivid.lerp(Color.WHITE, 0.35 * aerospace_edge)
+		box.bg_color = Color(Color("#06101a").lerp(vivid, (0.19 + 0.12 * aerospace_depth) * energy), 1.0)
+		box.depth_color = Color("#02060d")
+		box.lower_surface = Color("#02060d").lerp(vivid, 0.055 * energy)
+		box.border_color = Color(vivid.lerp(Color.WHITE, 0.35), lerpf(0.76, 1.0, _affordability_ink))
+		box.lower_edge = vivid.lerp(Color.WHITE, 0.46 * aerospace_edge)
 		box.border_width_top = maxf(box.border_width_top, 2.2)
 		if card_data != null and card_data.effects.has("trap"):
 			# Retain the canonical resource-family border for unarmed traps.
