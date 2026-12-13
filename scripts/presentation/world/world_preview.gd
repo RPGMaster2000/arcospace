@@ -167,12 +167,25 @@ func _process(delta: float) -> void:
 
 func _clear() -> void:
 	if _playback != null and _playback.is_valid(): _playback.kill()
+	_playback = null
+	# Retire the camera override before its content and viewport are destroyed.
+	# A replacement camera should never inherit a retiring preview environment.
+	if is_instance_valid(camera):
+		if camera.is_current(): camera.clear_current(false)
+		camera.environment = null
+	camera = null
 	if is_instance_valid(content):
 		content.hide()
 		content.process_mode = Node.PROCESS_MODE_DISABLED
 		content.queue_free()
+	content = null
 	station = null
 	planet = null
 	hangar = null
 	craft = null
 	_elapsed = 0.0
+
+
+func _exit_tree() -> void:
+	if _playback != null and _playback.is_valid(): _playback.kill()
+	_playback = null
