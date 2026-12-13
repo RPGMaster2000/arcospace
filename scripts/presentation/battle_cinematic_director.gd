@@ -350,16 +350,16 @@ func beam_charge(actor: Node3D, victim: Node3D, ease_from_gameplay: bool) -> voi
 	if normal.dot(_camera_rest.origin - midpoint) < 0.0: normal = -normal
 	var aspect := maxf(.1, view.size.x / maxf(1, view.size.y))
 	# Pull back partway on tighter lenses, keeping the hit readable on large hulls.
-	var half_angle := deg_to_rad(lerpf(settings.beam_fov, settings.cinematic_fov, .5) * .5)
+	var half_angle := deg_to_rad(settings.beam_fov * .5)
 	var horizontal := half_angle if camera.keep_aspect == Camera3D.KEEP_WIDTH else atan(tan(half_angle) * aspect)
 	var vertical := atan(tan(half_angle) / aspect) if camera.keep_aspect == Camera3D.KEEP_WIDTH else half_angle
 	var radius: float = maxf(_bounds[actor].radius, _bounds[victim].radius)
 	var half_gap := attacker_center.distance_to(victim_center) * .5
 	# Fit the focused hull. The opposing hull can fall off the edge during the turn.
 	var focus_distance: float = radius * settings.framing_margin / sin(minf(horizontal, vertical))
-	var distance := maxf(half_gap * .95, sqrt(maxf(0.0, focus_distance * focus_distance - half_gap * half_gap)))
+	var distance: float = maxf(half_gap * .95, sqrt(maxf(0.0, focus_distance * focus_distance - half_gap * half_gap))) * settings.weapon_pullback
 	var lift := Vector3.UP.slide(axis)
-	var position := midpoint + (normal + lift * .18).normalized() * distance
+	var position: Vector3 = midpoint + (normal + lift * .18).normalized() * distance
 	var pose := Transform3D(Basis.IDENTITY, position)
 	_beam_victim_pose = pose.looking_at(midpoint.lerp(victim_center, .94), Vector3.UP)
 	var firing_pose := pose.looking_at(midpoint.lerp(attacker_center, .94), Vector3.UP)
@@ -472,11 +472,13 @@ func attack(actor: Node3D, victim: Node3D, destruction: bool, hold_for_vfx: bool
 	_stage("attacker")
 	if token != revision or not active:
 		return
-	var a := _pose(actor if actor != null else victim, settings.attacker_offset)
-	var b := _pose(victim, settings.victim_offset)
+	var a := _pose(actor if actor != null else victim, settings.attacker_offset * settings.weapon_pullback)
+	var b := _pose(victim, settings.victim_offset * settings.weapon_pullback)
 	var impact_fov: float = settings.cinematic_fov
 	if destruction:
-		var shot := CameraShots.terminal_reaction
+		var shot = CameraShots.terminal_reaction.duplicate()
+		shot.hull_limit /= settings.weapon_pullback
+		shot.offset *= settings.weapon_pullback
 		b = CameraFraming.solve(shot, _camera_rest, camera, victim.global_transform, victim.measure_hull(),
 			Transform3D.IDENTITY, AABB())
 		impact_fov = shot.fov

@@ -138,7 +138,12 @@ func run() -> void:
 			if menu.is_item_checked(option): selected_shots += 1
 		check(menu.is_item_checked(index) and selected_shots == 1, "The camera menu marks only the active shot")
 		var coverage: Vector2 = (high - low) / preview_board._flight_frame().size
-		check(maxf(coverage.x, coverage.y) >= 0.90, "Detail angle %d fills the frame with hulls rather than distant shield bounds" % index)
+		# Tactical polish deliberately widens the non-shoulder lens by 8%.
+		# Keep the original hull-fill floor for the unchanged shoulder and legacy shots.
+		var widened: bool = preview_board.interface_design.aerospace and preview_board.interface_design.tactical_polish and preview_board.gameplay_shots()[index].title != "Over the shoulder"
+		var minimum_coverage: float = 0.90 / 1.08 if widened else 0.90
+		check(maxf(coverage.x, coverage.y) >= minimum_coverage,
+			"Detail angle %d fills the frame with hulls rather than distant shield bounds (coverage %.3f, minimum %.3f)" % [index, maxf(coverage.x, coverage.y), minimum_coverage])
 		if index == 2:
 			check(lens.global_basis.z.dot(classic_pose.basis.z) < cos(deg_to_rad(30.0)),
 				"Telephoto shot is at least 30 degrees from the classic angle")

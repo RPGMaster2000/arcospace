@@ -136,9 +136,11 @@ func check_composition(board: Control, dimensions: Vector2i, shot: int) -> void:
 			and envelope.end.x <= field.end.x + field.size.x * 0.045, "Hull clears camera safety limits at " + str(dimensions))
 		results.append(envelope)
 	if shot == 4:
-		check(results[0].size.x / field.size.x >= 0.31 and results[1].size.x / field.size.x >= 0.24
+		# The requested 8% wider tangent reduces the prior minimum projected
+		# widths by exactly the reciprocal; clearance and safety limits are unchanged.
+		check(results[0].size.x / field.size.x >= 0.31 / 1.08 and results[1].size.x / field.size.x >= 0.24 / 1.08
 			and results[0].end.x + 0.03 * field.size.x < results[1].position.x,
-			"Confrontation spends the wide frame on two separated hulls")
+			"Widened Confrontation retains its proportional hull coverage and separation")
 
 
 func check_hysteresis() -> void:
