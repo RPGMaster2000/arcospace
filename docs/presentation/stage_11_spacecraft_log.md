@@ -6,10 +6,10 @@ Baseline `fa61749` includes the Stage 10B effect expansion and the card composit
 |---|---|---|
 | 11A asset audit | Complete | Source assessments, hashes and license gates are recorded. |
 | 11B construction foundation | Complete | The Godot 4.7.2 import and focused ship model regression passed. The first production opt-in is 11C. |
-| 11C Endeavour | Pending | Use the approved Kenney fittings and existing atlas in a separate audition first. |
-| 11D Rustjack | Pending | Reuse the foundation with offset, amber scavenger hardware after Endeavour clears its visual gate. |
-| 11E fleet | Pending | Start after both pilots clear the matched battle comparison. |
-| 11F integration | Pending | Use Standard and ultrawide captures, both renderers, export CI and the Stage 10 baseline. |
+| 11C Endeavour | Implemented | Seed 4702 auditions compared the original, the 344-triangle Kenney fitting pass and the reconstructed hull. The reconstructed hull is the production selection. |
+| 11D Rustjack and Reclaimer | Implemented | Rustjack has an asymmetrical salvage hull with an exposed coil bank. Reclaimer has an explicit service hull with a cargo cradle and offset drive. |
+| 11E fleet | Priority replacements | Marauder and Sentinel have explicit visual assemblies. The other roster entries retain their current production models. |
+| 11F integration | Validated locally | The full headless matrix, targeted reruns, native renderer fixtures and export results are recorded in the [production guide](stage_11_spacecraft_production.md). |
 
 ## Construction convention
 

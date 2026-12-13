@@ -49,7 +49,13 @@ func run() -> void:
 	root.add_child(original)
 	var map_ship: Node3D = Models.ship(preload("res://ships/player/endeavour.tres"))
 	root.add_child(map_ship)
-	var hull: StandardMaterial3D = map_ship.get_child(0).hull_material
+	var hull: ORMMaterial3D = map_ship.get_child(0).hull_material as ORMMaterial3D
+	check(hull != null and hull.orm_texture != null, "Map inspection uses the authored packed alloy")
+	if hull == null:
+		map_ship.free()
+		original.free()
+		quit(1)
+		return
 	var color: Color = hull.albedo_color
 	var damage_pass: Material = hull.next_pass
 	Lighting.calibrate(map_ship,settings,star)

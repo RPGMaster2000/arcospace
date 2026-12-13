@@ -330,10 +330,6 @@ func audition_glb(path: String, turn_sideways: bool) -> void:
 	root.add_child(lab)
 	var stage := lab.stage
 	lab._settings.hide()
-	var partner := stage.ship_for("player")
-	partner.hide()
-	var other := stage.ship_for("enemy")
-	other.hide()
 	var frame := Node3D.new()
 	stage.add_child(frame)
 	frame.add_child(subject)
@@ -354,12 +350,14 @@ func audition_glb(path: String, turn_sideways: bool) -> void:
 	print("Audition source ", path.get_file(), " triangles ", triangles, " original bounds ", bounds)
 	subject.position = -bounds.get_center()
 	frame.scale = Vector3.ONE * (2.78 / bounds.size.x)
-	var lens: Camera3D = stage.camera
-	lens.position = Vector3(-3.1, 2.0, 4.7)
-	lens.look_at(Vector3.ZERO)
-	lens.fov = 28.0
 	for scene_index in [0, 1]:
 		stage.select_environment(scene_index)
+		stage.ship_for("player").hide()
+		stage.ship_for("enemy").hide()
+		var lens: Camera3D = stage.camera
+		lens.position = Vector3(-3.1, 2.0, 4.7)
+		lens.look_at(Vector3.ZERO)
+		lens.fov = 28.0
 		for frame_index in 12: await process_frame
 		await capture_view(lab._stage_viewport, ["tarantula", "aureline"][scene_index])
 	lab.free()
@@ -384,7 +382,9 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 		push_error("Unsupported spacecraft benchmark enemy: " + enemy_name)
 		quit(1)
 		return
+	var setup_started := Time.get_ticks_usec()
 	console.start_scenario(specification, {}, load(lab.stage.EnvironmentCatalog.SCENES[scene_index]))
+	print("Synchronous battle creation %.2f ms" % ((Time.get_ticks_usec() - setup_started) / 1000.0))
 	var board = console.board
 	var deadline := Time.get_ticks_msec() + 90000
 	while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
@@ -429,11 +429,75 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 	board.cinematic_director._set_camera(pose, beauty.fov)
 	for frame in 7: await process_frame
 	await capture_view(view, "mechanical")
-	console._close()
-	await process_frame
-	lab.free()
-	await process_frame
+	if "--fixed-details" in arguments:
+		for i in models.size():
+			var ship: Node3D = models[i]
+			var lens: Camera3D = board.battle_camera
+			var offset := ship.global_basis.orthonormalized() * Vector3(-2.8, 1.65, 3.96)
+			lens.global_position = ship.global_position + offset
+			lens.look_at(ship.global_position)
+			lens.fov = 33.0
+			for frame in 7: await process_frame
+			await capture_view(view, "fixed-detail-" + str(i + 1))
+	if "--actions" in arguments: await capture_spacecraft_actions(board, models)
+	# Retire the rendered battle before the console restores the laboratory viewport.
+	board.checkpoint_exit = true
+	board.battle_effects.cancel_preview()
+	board.cinematic_director.cancel()
+	board.process_mode = Node.PROCESS_MODE_DISABLED
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	console.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	lab._stage_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for frame in 3: await process_frame
+	lab.queue_free()
+	for frame in 3: await process_frame
+	print("Spacecraft capture: %d failures" % int(failed))
 	quit(int(failed))
+
+
+func capture_spacecraft_actions(board: Node, models: Array) -> void:
+	const Catalog = preload("res://resources/presentation/combat_weapons.tres")
+	board.set_preview_camera(4)
+	var effects = board.battle_effects
+	effects.preview_vfx = true
+	var pulse: Tween = effects._play_direct_damage("player", 0.9, false, false, 1, {
+		"style": Catalog.for_identity("32_antimatter_lance"), "intercept": true, "magnitude": 8
+	})
+	pulse.pause()
+	pulse.custom_step(.55)
+	await capture("weapon-discharge")
+	await time_lighting("weapon-discharge", board.battle_camera.get_viewport())
+	effects.cancel_preview()
+	for model in models: model.set_process(true)
+	var shield: Tween = models[1].create_tween()
+	var origin: Vector3 = models[0].global_position
+	var contact: Vector3 = models[1].shield_contact_from(origin, models[1].global_position)
+	models[1].flash_shield(shield, contact, origin.direction_to(contact), 10)
+	shield.pause()
+	shield.custom_step(.09)
+	await capture("shield-contact")
+	await time_lighting("shield-contact", board.battle_camera.get_viewport())
+	shield.kill()
+	models[1].clear_shield_effects()
+	var shield_strength: int = models[1].shield_strength
+	models[1].set_shield_strength(0)
+	await lighting_frame("shield-offline")
+	models[1].set_shield_strength(shield_strength)
+	var restore: Tween = models[1].create_tween()
+	models[1].animate_shield(restore, .4, true)
+	restore.pause()
+	restore.custom_step(.17)
+	await capture("shield-restored")
+	restore.custom_step(1.0)
+	models[0].set_propulsion(models[0].Propulsion.Mode.ACCELERATE, 1.0, 0.0, true)
+	await lighting_frame("propulsion")
+	var destruction: Tween = models[1].create_tween()
+	models[1].animate_destruction(destruction, false)
+	destruction.pause()
+	destruction.custom_step(1.21)
+	await capture("destruction")
+	await time_lighting("destruction", board.battle_camera.get_viewport())
+	destruction.custom_step(4.0)
 
 
 func run_camera_shots(short: bool) -> void:
@@ -558,6 +622,10 @@ func time_lighting(pass_name: String, viewport: SubViewport) -> void:
 	gpu.sort()
 	var draws := RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
 		RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
-	print("Lighting metrics %s %s %.2f ms median %.2f ms p95 %.2f ms CPU %.2f ms GPU %d draws %s × %.1f" % [
+	var primitives := RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
+		RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+	print("Lighting metrics %s %s %.2f ms median %.2f ms p95 %.2f ms CPU %.2f ms GPU %d draws %s × %.2f" % [
 		RenderingServer.get_current_rendering_method(), pass_name, frames[16], frames[30],
 		cpu[16], gpu[16], draws, str(viewport.size), viewport.scaling_3d_scale])
+	print("Viewport workload %s %d primitives %.2f MiB allocated textures" % [pass_name, primitives,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0])
