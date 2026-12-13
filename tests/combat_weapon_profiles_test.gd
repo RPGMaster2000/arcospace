@@ -43,6 +43,10 @@ func run() -> void:
 	check(base.outcomes.size() > 0 and base.outcomes.all(func(value): return value.damage.get("direct_damage", 0) == 0),
 		"Ordinary Polaron feedback has no damaging discharge")
 	check(Catalog.for_card(polaron).cue == &"shield_hit", "Polaron carries its field identity into resolved shield feedback")
+	check(Catalog.for_card(preload("res://cards/129_shield_discharge.tres")).shield_fed,
+		"Shield Discharge draws its charge from the fitted shield surface")
+	check(not Catalog.for_card(preload("res://cards/12_laser_burst.tres")).shield_fed,
+		"Ordinary lasers retain the normal muzzle charge")
 
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	Preferences.set_skip_cinematics(true)
@@ -60,6 +64,24 @@ func run() -> void:
 	fx.preview_vfx = true
 	fx.reduced_override = 0
 	var snapshot := Checkpoint.capture(board)
+	# Exercise every authored delivery and both quality budgets, not only missiles.
+	for key: StringName in Catalog.styles:
+		var profile := Catalog.styles[key]
+		for compact in [false, true]:
+			var effect := Weapon.new()
+			effect.configure({"style": profile, "family": profile.family}, compact)
+			board.cinematic_director.player.get_parent().add_child(effect)
+			var origin := Vector3.ZERO
+			var contact := Vector3(3.0, 0.4, -2.0)
+			for progress: float in [0.0, 0.35, 0.8, 1.0]:
+				effect.update_discharge(origin, contact, progress)
+				check(effect.contact.is_equal_approx(contact) and effect.global_position.is_equal_approx(origin),
+					"Shared contact for %s / compact %s" % [key, compact])
+			check(effect.packets.size() == (profile.compact_count if compact else profile.count),
+				"Authored packet budget for %s / compact %s" % [key, compact])
+			effect.hide()
+			effect.queue_free()
+	await process_frame
 	var events: Array = []
 	fx.weapon_presented.connect(func(side, family): events.append([side, family]))
 	for side in ["player", "enemy"]:

@@ -22,3 +22,5 @@ extends Resource
 @export var source := ""
 @export var cue: StringName
 @export var faction_tints: Dictionary[String, Color] = {}
+## Gather the cosmetic charge from the fitted shield surface before firing.
+@export var shield_fed := false

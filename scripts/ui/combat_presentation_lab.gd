@@ -240,11 +240,13 @@ func _preview_profile(side: String) -> void:
 		utility = not result.get("damage", {}).get("direct_damage", 0) > 0
 		if not utility:
 			options.intercept = result.damage.get("direct_absorption", 0) > 0
-			if options.variant == "stage10": options.family = Effects.FeedbackProfile.weapon_family(card)
+			if options.variant == "stage10" or style.delivery == "local":
+				options.family = Effects.FeedbackProfile.weapon_family(card)
+				options.style = null
 		elif not result.is_empty():
 			var source: Dictionary = result.actor
 			var target: Dictionary = result.target
-			if target.shields < (stage.profiles[1 if side == "player" else 0].shields if options.intercept else 0):
+			if target.shields < result.target_shields:
 				cue = &"shield_hit"
 			elif source.hull > result.source_hull:
 				cue = &"repair"
@@ -275,6 +277,7 @@ func _sample_card(card: Resource, side: String, intercept: bool) -> Dictionary:
 	var sample: Dictionary = possibilities.outcomes[0]
 	sample.source_hull = actor.hull
 	sample.source_shields = actor.shields
+	sample.target_shields = target.shields
 	return sample
 
 

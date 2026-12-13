@@ -10,7 +10,8 @@ const EXPECTED = [
 	"systems_failure_defeat", "emp_charge", "emp_ready", "emp_fire", "ship_departure",
 	"ui_select", "ui_confirm", "upgrade_acquired", "result_reveal",
 	"map_departure", "map_engine", "map_arrival", "weapon_charge", "weapon_discharge", "shield_restore", "trap_trigger",
-	"weapon_heavy", "weapon_plasma", "weapon_missile", "weapon_kinetic", "weapon_electric", "weapon_boarding"
+	"weapon_heavy", "weapon_plasma", "weapon_missile", "weapon_kinetic", "weapon_electric", "weapon_boarding",
+	"weapon_torpedo", "weapon_railgun", "weapon_laser_pulse", "ordnance_impact"
 ]
 const WEAPON_STREAMS := {
 	"weapon_heavy": ["weapon_discharge_02.wav"],
@@ -19,6 +20,15 @@ const WEAPON_STREAMS := {
 	"weapon_kinetic": ["hull_hit_02.wav", "hull_hit_03.wav"],
 	"weapon_electric": ["emp_fire_01.wav"],
 	"weapon_boarding": ["card_play_02.wav"],
+	"weapon_torpedo": ["ship_destroyed_01.wav"],
+	"weapon_railgun": ["rail_contact.ogg"],
+	"weapon_laser_pulse": ["laser_pulse.ogg"],
+	"ordnance_impact": ["torpedo_impact.ogg"],
+}
+const KENNEY_STREAMS := {
+	"weapon_railgun": "rail_contact.ogg",
+	"weapon_laser_pulse": "laser_pulse.ogg",
+	"ordnance_impact": "torpedo_impact.ogg",
 }
 var checks: int = 0
 var failures: int = 0
@@ -96,10 +106,18 @@ func run() -> void:
 		check(event.enabled and not event.streams.is_empty(), "Enabled catalog mapping: " + id)
 		var authored: Array = WEAPON_STREAMS.get(id, [])
 		if not authored.is_empty():
-			check(event.replay_group == &"weapon_discharge" and event.streams.size() == authored.size(),
-				"Weapon variants share the discharge rate limit and keep their authored streams: " + id)
+			var group := &"hull_hit" if id == "ordnance_impact" else &"weapon_discharge"
+			check(event.replay_group == group and event.streams.size() == authored.size(),
+				"Weapon variants share their authored replay group and streams: " + id)
+			check(event.concurrency_limit == 2 and event.replay_interval > 0.0,
+				"Weapon variant retains bounded playback: " + id)
 		for stream in event.streams:
-			check(stream is AudioStreamWAV and stream.get_length() > 0.0 and ResourceLoader.exists(stream.resource_path), "Imported WAV: " + id)
+			var is_kenney: bool = KENNEY_STREAMS.has(id)
+			var format_ok: bool = stream is AudioStreamOggVorbis if is_kenney else stream is AudioStreamWAV
+			check(format_ok and stream.get_length() > 0.0 and ResourceLoader.exists(stream.resource_path), "Imported authored audio: " + id)
+			if is_kenney:
+				check(stream.resource_path == "res://third_party/combat_vfx/kenney/" + KENNEY_STREAMS[id],
+					"Exact licensed Kenney source: " + id)
 			var asset_id: String = {"destruction_burst":"ship_destroyed","map_departure":"ship_departure","map_arrival":"ui_confirm"}.get(id,id)
 			var filename: String = stream.resource_path.get_file()
 			var correct := filename == "engine_loop.wav" if id == "map_engine" else filename.begins_with(asset_id + "_")
@@ -107,12 +125,20 @@ func run() -> void:
 			check(correct,
 				"Correct authored mapping: " + id)
 			files[stream.resource_path] = true
-	check(files.size() == 45, "Original 44 files and a dedicated engine loop")
+	check(files.size() == 48, "Original 44 files, dedicated engine loop and three Kenney additions")
 	check(sfx.players.size() == 12, "Fixed twelve-player pool")
 	check(not sfx.play_event(&"weapon_heavy", root, 0.0), "A muted audition allocates no voice")
 	check(sfx.play_event(&"weapon_heavy", root, 0.5) and active(&"weapon_heavy") == 1,
 		"An attenuated weapon audition uses one scoped voice")
 	check(not sfx.play_event(&"weapon_missile", root), "Simultaneous weapon families share replay protection")
+	reset_audio()
+	check(sfx.play_event(&"weapon_laser_pulse", root) and active(&"weapon_laser_pulse") == 1,
+		"Imported OGG laser plays through the scoped pool")
+	check(not sfx.play_event(&"weapon_railgun", root) and not sfx.play_event(&"weapon_torpedo", root),
+		"New discharges share the existing weapon replay limit")
+	reset_audio()
+	check(sfx.play_event(&"ordnance_impact", root) and not sfx.play_event(&"hull_hit", root),
+		"Ordnance and generic impacts share replay protection")
 	reset_audio()
 	var burst_plays: int = 0
 	for i in range(9):

@@ -536,4 +536,4 @@ func _collapse(options: Dictionary, overflow := false) -> void:
 
 
 func _shield_feedback(options: Dictionary, kind: StringName) -> void:
-	effects.present_feedback(kind, options.side, options.magnitude, options.audio, options.seconds, false, true)
+	effects.present_feedback(kind, options.side, options.magnitude, options.audio, options.seconds, false, true, options)

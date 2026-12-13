@@ -82,3 +82,7 @@ The larger Full salvos add visible draws while active. Compatibility holds near 
 ## Checkpoint validation
 
 The focused headless set passed ten fixtures covering the catalog, combat feedback, beam endpoints, card timing, reactive traps, shield shatter, cinematic lifecycle and timing, startup and the workbench. The full seeded production route completed. The selected native suites and export checks are recorded in the pull request as they finish.
+
+## Checkpoint follow-up
+
+The audio regression now explicitly covers the four added sound events and three licensed OGG streams, including their shared replay groups. Shield Discharge has an authored shield-fed charge that moves toward the existing muzzle inside the original anticipation window. Shield reinforcement adds a bounded profile accent alongside the physical shield response. Incoming shield accents retain direct/trap provenance, rather than styling ordinary self-paid Shield loss as a hostile projectile. The workbench uses the sampled target's actual initial Shields and the production fallback for damage upgrades with local profiles. Superseded weapon auditions cannot create a stale contact. The profile regression exercises every authored style in both quality treatments. Native visual tuning, faction palettes, extended listening, higher-cost vendor scene experiments and physical Android measurements remain follow-up work.

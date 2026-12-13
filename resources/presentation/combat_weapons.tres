@@ -485,6 +485,7 @@ impact = "shock"
 sound = &"weapon_electric"
 source = "QZForge Muzzle wave"
 charge_seconds = 0.12
+shield_fed = true
 
 [sub_resource type="Resource" id="boarding"]
 script = ExtResource("Style")

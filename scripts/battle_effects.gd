@@ -234,7 +234,11 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
 	var other := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
 	if ship == null or other == null or not ship.is_inside_tree() or not other.is_inside_tree(): return
-	if physical_shield and ship.has_method("flash_shield"): return
+	var style := weapon_options.get("style") as Weapon.Style
+	# The physical shield keeps its own animation. Only an explicitly authored
+	# reinforcement profile adds a small secondary accent.
+	if physical_shield and ship.has_method("flash_shield") and not (
+		kind == &"shield_restore" and style != null and style.cue == kind): return
 	for index in range(cosmetic_cues.size() - 1, -1, -1):
 		if not is_instance_valid(cosmetic_cues[index]): cosmetic_cues.remove_at(index)
 	if cosmetic_cues.size() >= feedback_profile.maximum_cues:
@@ -256,18 +260,22 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	else:
 		point += forward * (0.72 if launch else 0.35)
 		if camera != null: point += point.direction_to(camera.global_position) * 0.29
+	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
+	var shield_feed := kind == &"charge" and bool(weapon_options.get("shield_feed", false)) and not reduced and ship.has_method("shield_contact_from")
+	var aperture := point
+	if shield_feed:
+		aperture = ImportedVFX.muzzle_origin(ship, other)
+		point = ship.shield_contact_from(ImportedVFX.beam_origin(other), ImportedVFX.beam_origin(ship))
 	var cue := Cue.new()
 	ship.get_parent().add_child(cue)
 	cue.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, normal)), point)
 	cosmetic_cues.append(cue)
-	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
-	var flight := Vector3.ZERO
+	var flight := aperture - point if shield_feed else Vector3.ZERO
 	if kind == &"plasma":
 		var endpoint := ImportedVFX.weapon_endpoint(point, other, projectile_intercept)
 		flight = endpoint - point
 		if projectile_intercept:
 			_record_shield_contact("enemy" if side == "player" else "player", other, endpoint, flight)
-	var style := weapon_options.get("style") as Weapon.Style
 	if kind == &"transfer" and not reduced:
 		flight = ImportedVFX.beam_origin(other) - point if style != null and style.delivery == "transfer" else forward * 0.48
 	var length: float = feedback_profile.durations.get(kind, preset[1])
@@ -307,8 +315,9 @@ func preview_weapon(side: String, duration: float, plasma: bool, audible: bool, 
 	var defending := "enemy" if side == "player" else "player"
 	var target := get_parent().get_node(enemy_ship_path if defending == "enemy" else player_ship_path)
 	var style := context.get("style") as Weapon.Style if context.get("variant") != "stage10" else null
+	var generation := weapon_generation
 	timeline.finished.connect(func():
-		if not is_instance_valid(target): return
+		if generation != weapon_generation or cancelling or not _show_feedback() or not is_instance_valid(target): return
 		var strength := int(context.get("magnitude", 5))
 		if context.get("intercept", false):
 			_localized_shield_hit(target, defending, strength, _shield_contacts.get(defending, {}), style)
@@ -417,6 +426,7 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 	if family != Weapon.BOARDING:
 		present_feedback(&"charge", side, magnitude, audio, anticipation if profile != null else 0.0, false, false,
 			{"color": effect.tint, "gain": context.get("gain", 1.0),
+				"shield_feed": profile != null and profile.shield_fed,
 				"extent_gain": clampf(effect.size * 3.4, 0.24, 0.50) if profile != null else 1.0})
 	if anticipation > 0.0: timeline.tween_interval(anticipation)
 	timeline.tween_callback(func():
@@ -514,6 +524,11 @@ func _play_changes(
 		var hit_style: Weapon.Style
 		if side != presentation.get("actor") and presentation.get("direct", false): hit_style = style
 		elif side == presentation.get("actor"): hit_style = presentation.get("trap_style")
+		# Do not colour a self-paid shield sacrifice as an incoming shot. A trap
+		# retaliation keeps the defending card identity rather than the attacker’s.
+		var shield_style: Weapon.Style = hit_style
+		if shield_style == null and side != presentation.get("actor") and style != null and style.cue == &"shield_hit":
+			shield_style = style
 		var cue_options := {"style": style, "compact": presentation.get("compact", OS.has_feature("android"))}
 		var compact: bool = cue_options.compact
 		if style != null and style.cue in [&"command", &"production", &"disruption"] and (
@@ -558,7 +573,7 @@ func _play_changes(
 		)
 		var localized: bool = shield_delta < 0 and ship.has_method("flash_shield") and not get_parent().modifier.shields_disabled()
 		if localized:
-			_localized_shield_hit(ship, side, -shield_delta, contacts.get(side, {}), hit_style if hit_style != null else style)
+			_localized_shield_hit(ship, side, -shield_delta, contacts.get(side, {}), shield_style)
 		if collapse:
 			if ship.has_method("begin_shield_shatter"):
 				shatter_updates.append(ship.begin_shield_shatter(visual_settings.shield_shatter))
@@ -577,7 +592,7 @@ func _play_changes(
 		if hull_delta > 0:
 			_repair(ship)
 		if shield_delta > 0:
-			present_feedback(&"shield_restore", side, shield_delta, true, 0.0, false, true)
+			present_feedback(&"shield_restore", side, shield_delta, true, 0.0, false, true, cue_options)
 			_pulse_shield(ship, true)
 		for index in range(3):
 			var key: String = RESOURCES[index]
