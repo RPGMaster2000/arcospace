@@ -82,10 +82,10 @@ func run() -> void:
 			check(
 				(
 					icon.modulate == view.family_tint
-					and icon.scale == Vector2.ONE
+					and icon.scale.is_equal_approx(Vector2.ONE * 1.14)
 					and icon.size == Vector2(72, 56)
 				),
-				"Native motif size and existing family tint"
+				"Revised motif gains emphasis while retaining native geometry and family tint"
 			)
 			check(
 				(

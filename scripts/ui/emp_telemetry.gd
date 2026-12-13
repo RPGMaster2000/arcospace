@@ -5,6 +5,7 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const ACTIVATION_SIZE := Vector2(48, 48)
 const ACTIVATION_JOIN := 4.0
+const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 
 var state := ""
 var ratio := 0.0
@@ -21,6 +22,9 @@ var _frame: Holo.Frame
 var activation_tab: Button
 var _tab_requested := false
 var _integrated := false
+var _radial := false
+var _plate: Panel
+var _tab_styles: Dictionary = {}
 
 
 func set_integrated(enabled: bool) -> void:
@@ -29,11 +33,25 @@ func set_integrated(enabled: bool) -> void:
 	_update_ink()
 
 
+func set_round_gauge(enabled: bool) -> void:
+	if _radial == enabled: return
+	_radial = enabled
+	_plate.visible = not enabled
+	var blank := StyleBoxEmpty.new()
+	for key in _tab_styles:
+		activation_tab.add_theme_stylebox_override(key, blank if enabled and key != "focus" else _tab_styles[key])
+	for child in activation_tab.get_children(): child.visible = not enabled
+	if enabled: $Charge.add_theme_font_override("font", Display)
+	else: $Charge.remove_theme_font_override("font")
+	_fit()
+	_update_ink()
+
+
 func _ready() -> void:
 	_frame = Holo.frame("status", Holo.DEFAULT.emp_color)
 	_frame.details = 0
 	_frame.cut = 6
-	Holo.plate(self, _frame)
+	_plate = Holo.plate(self, _frame)
 	$Charge.clip_text = true
 	_icon = Glyph.new()
 	_icon.kind = "emp"
@@ -56,15 +74,22 @@ func _fit() -> void:
 	_icon.position = Vector2((size.x - _icon.size.x) * 0.5, 5)
 	$Charge.position = Vector2(0, size.y - 18)
 	$Charge.size = Vector2(size.x, 14)
-	_fit_label()
 	$WarpButton.size = size
-	activation_tab.position = Vector2(size.x - ACTIVATION_JOIN, 0)
-	activation_tab.size = ACTIVATION_SIZE
+	activation_tab.position = Vector2.ZERO if _radial else Vector2(size.x - ACTIVATION_JOIN, 0)
+	activation_tab.size = Vector2(58, 58) if _radial else ACTIVATION_SIZE
+	$Charge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _radial else HORIZONTAL_ALIGNMENT_CENTER
+	if _radial:
+		_icon.size = Vector2(24, 24)
+		_icon.position = Vector2(16, 17)
+		$Charge.position = Vector2(59, 15)
+		$Charge.size = Vector2(maxf(2.0, size.x - 59), 29.0)
+	_fit_label()
 	queue_redraw()
 
 
 ## Final tab footprint in board coordinates, reserved even while retracted.
 func activation_bounds() -> Rect2:
+	if _radial: return Rect2(position, Vector2(58, 58))
 	return Rect2(position + Vector2(size.x - ACTIVATION_JOIN, 0), ACTIVATION_SIZE)
 
 
@@ -82,6 +107,7 @@ func _make_activation_tab() -> void:
 		if key == "normal":
 			frame.bg_color = Holo.DEFAULT.surface_depth.lerp(Holo.DEFAULT.emp_color, 0.30)
 		activation_tab.add_theme_stylebox_override(key, frame)
+		_tab_styles[key] = frame
 	add_child(activation_tab)
 	var bolt := Glyph.new()
 	bolt.kind = "emp"
@@ -197,6 +223,8 @@ func _update_ink() -> void:
 	var tint := _tint()
 	var idle := "%d%%" % roundi(ratio * 100.0) if _integrated else "EMP"
 	$Charge.text = {"ready": "RDY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, idle)
+	if _radial:
+		$Charge.text = "EMP " + {"ready": "READY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, idle)
 	_fit_label()
 	$Charge.accessibility_name = $Charge.tooltip_text
 	$Charge.add_theme_color_override("font_color", tint.lightened(0.16))
@@ -208,8 +236,8 @@ func _update_ink() -> void:
 func _fit_label() -> void:
 	var label: Label = $Charge
 	var font := label.get_theme_font("font")
-	var font_size := 10
-	while font_size > 6 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > size.x - 2:
+	var font_size := 17 if _radial else 10
+	while font_size > 6 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > label.size.x - 2:
 		font_size -= 1
 	label.add_theme_font_size_override("font_size", font_size)
 
@@ -246,6 +274,9 @@ func _tint() -> Color:
 
 func _draw() -> void:
 	var skin := Holo.DEFAULT
+	if _radial:
+		_draw_ring()
+		return
 	var top := 25.0
 	var bottom := size.y - 18.0
 	if bottom <= top: return
@@ -264,3 +295,24 @@ func _draw() -> void:
 		var energy := sin(sweep * PI) * skin.emp_glow
 		draw_rect(Rect2(left - 5, wave_y - 3, width + 10, 6), Color(skin.emp_bright, energy * 0.48))
 		draw_rect(Rect2(left - 2, wave_y - 1, width + 4, 2), Color(Color.WHITE, energy))
+
+
+func _draw_ring() -> void:
+	var center := Vector2(28.0, 29.0)
+	var tint := _tint()
+	draw_circle(center, 26.0, Color(0.06, 0.04, 0.11, 0.83), true, -1.0, true)
+	draw_arc(center, 25.0, 0.0, TAU, 48, Color(tint, 0.28), 1.0, true)
+	const SEGMENTS := 14
+	var step := TAU / SEGMENTS
+	for index in SEGMENTS:
+		var start := -PI * 0.5 + step * index + 0.04
+		var finish := start + step - 0.09
+		var fraction := clampf(fill * SEGMENTS - float(index), 0.0, 1.0)
+		draw_arc(center, 20.0, start, finish, 4, Color(tint, 0.22), 4.0, true)
+		if fraction > 0.0:
+			draw_arc(center, 20.0, start, lerpf(start, finish, fraction), 4,
+				tint.lightened(0.22 if state == "ready" else 0.04), 4.0, true)
+	if sweep < 1.0:
+		var phase := -PI * 0.5 + sweep * TAU
+		draw_arc(center, 25.0, phase - 0.24, phase + 0.24, 6, Color(tint.lightened(0.45), sin(sweep * PI)), 1.8, true)
+	draw_line(Vector2(60.0, 44.0), Vector2(size.x - 5.0, 44.0), Color(tint, 0.70), 1.0, true)

@@ -26,6 +26,35 @@ static func projected_bounds(camera: Camera3D, target: Node3D, bounds: AABB, des
 	return Rect2(low, high - low)
 
 
+## Select among authored screen slots. A retained slot owns a dead zone
+## around its score, so small projection changes update just the line.
+static func stable_slot(point: Vector2, extent: Vector2, safe: Rect2, slots: Array[Vector2],
+		exclusions: Array[Rect2], retained: int, dead_zone: float, subjects: Array[Rect2] = []) -> int:
+	var best := -1
+	var score := INF
+	var incumbent := INF
+	for index in slots.size():
+		var area := Rect2(slots[index], extent)
+		if not safe.encloses(area): continue
+		var blocked := false
+		for exclusion in exclusions:
+			if area.intersects(exclusion):
+				blocked = true
+				break
+		if blocked: continue
+		var cost := index * 18.0
+		if point.is_finite(): cost += area.get_center().distance_to(point)
+		for subject in subjects:
+			cost += 240.0 * area.intersection(subject).get_area() / area.get_area()
+		if index == retained: incumbent = cost
+		if cost < score:
+			best = index
+			score = cost
+	if retained >= 0 and is_finite(incumbent) and incumbent <= score + dead_zone:
+		return retained
+	return best
+
+
 static func resolve(point: Vector2, extent: Vector2, offset: Vector2, safe: Rect2,
 		fallback: Vector2, exclusions: Array[Rect2], previous := Vector2.INF,
 		delta := 0.0, occluded := false) -> Vector2:

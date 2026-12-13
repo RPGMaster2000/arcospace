@@ -145,7 +145,8 @@ func check_discard(board: Node) -> void:
 	var current: Resource = board.hand.cards[0]
 	var before := Checkpoint.capture(board)
 	await tap(toggle, true)
-	check(board.discard_mode and toggle.text == "Cancel discard" and card.get_node("RecoveryValue").visible,
+	check(board.discard_mode and toggle.text == "Cancel" and toggle.accessibility_name == "Cancel discard"
+		and card.get_node("RecoveryValue").visible,
 		"Touch opens an explicit resource recovery state")
 	await tap(toggle)
 	check(not board.discard_mode and not card.get_node("RecoveryValue").visible and Checkpoint.capture(board) == before,

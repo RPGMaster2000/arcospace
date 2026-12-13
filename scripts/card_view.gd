@@ -5,6 +5,7 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
 const TITLE_PRICE_CLEARANCE := 120.0
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
 
@@ -36,6 +37,7 @@ var _affordability_ink := 1.0:
 			if box != null:
 				ThemeStyle.shade_affordability(box, presentation_settings.card_base_color, family_tint, value,
 					interaction_selected or preview_selected or interaction_hovered or state in ["hover", "pressed"])
+				if aerospace_face: _ink_aerospace(box)
 var trap_back: Control
 var compact_effect_copy := false
 var armed := false
@@ -60,14 +62,27 @@ var discard_target_height: float = 44.0
 var streamlined_face := false
 var recovery_face := false
 var angular_face := true
+var aerospace_face := true
+var aerospace_depth := 0.78
+var aerospace_edge := 0.88
+var _stock_title_font: Font
+var _stock_cost_font: Font
+var _stock_cost_size: int
+var _stock_cost_rect: Rect2
 var _recovery_readout: Label
 
 
-func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular := true) -> void:
-	if streamlined_face == streamlined and recovery_face == recovering and angular_face == angular: return
+func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular := true,
+		aerospace := true, depth := 0.78, edge := 0.88) -> void:
+	if (streamlined_face == streamlined and recovery_face == recovering and angular_face == angular
+		and aerospace_face == aerospace and is_equal_approx(aerospace_depth, depth) and is_equal_approx(aerospace_edge, edge)):
+		return
 	streamlined_face = streamlined
 	recovery_face = recovering
 	angular_face = angular
+	aerospace_face = aerospace
+	aerospace_depth = depth
+	aerospace_edge = edge
 	$DiscardButton.visible = not streamlined or recovering
 	refresh_card()
 	set_armed(armed)
@@ -106,6 +121,10 @@ func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular 
 
 
 func _ready() -> void:
+	_stock_title_font = $TitleLabel.get_theme_font("font")
+	_stock_cost_font = $CostLabel.get_theme_font("font")
+	_stock_cost_size = $CostLabel.get_theme_font_size("font_size")
+	_stock_cost_rect = $CostLabel.get_rect()
 	$DiscardButton.pressed.connect(_on_discard_pressed)
 	# The whole hand fades on turn changes; avoid an instant disabled-text jump.
 	$DiscardButton.add_theme_color_override(
@@ -182,13 +201,13 @@ func title_text(name: String) -> String:
 	var font: Font = $TitleLabel.get_theme_font("font")
 	var font_size: int = presentation_settings.card_title_font_size
 	var words := title.split(" ")
-	var opening := font.get_string_size(words[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var opening := font.get_string_size(words[0].to_upper() if aerospace_face else words[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var width := minf(1.0, TITLE_PRICE_CLEARANCE / maxf(opening, 1.0))
 	$TitleLabel.scale = Vector2(width, 1.0)
 	var first := ""
 	while not words.is_empty():
 		var next: String = first + (" " if not first.is_empty() else "") + words[0]
-		if not first.is_empty() and font.get_string_size(next, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * width > TITLE_PRICE_CLEARANCE:
+		if not first.is_empty() and font.get_string_size(next.to_upper() if aerospace_face else next, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * width > TITLE_PRICE_CLEARANCE:
 			break
 		first = next
 		words.remove_at(0)
@@ -198,11 +217,23 @@ func title_text(name: String) -> String:
 func refresh_card() -> void:
 	queue_redraw()
 	set_process(false)  # No continuous rarity animation across the whole hand.
+	$TitleLabel.add_theme_font_override("font", Display if aerospace_face else _stock_title_font)
+	$TitleLabel.uppercase = aerospace_face
+	$CostLabel.add_theme_font_override("font", Display if aerospace_face else _stock_cost_font)
+	$CostLabel.add_theme_font_size_override("font_size", 26 if aerospace_face else _stock_cost_size)
 	$TitleLabel.add_theme_font_size_override(
 		"font_size", presentation_settings.card_title_font_size
 	)
+	$CostLabel.position = _stock_cost_rect.position
+	$CostLabel.size = _stock_cost_rect.size
+	if aerospace_face:
+		var second_line: float = ($TitleLabel.position.y + Display.get_height(presentation_settings.card_title_font_size)
+			+ $TitleLabel.get_theme_constant("line_spacing"))
+		var cost_height := ceilf(Display.get_height(26))
+		$CostLabel.position.y = minf(_stock_cost_rect.position.y, second_line - cost_height)
+		$CostLabel.size.y = cost_height
 	$DescriptionLabel.add_theme_font_size_override(
-		"font_size", presentation_settings.compact_description_font_size
+		"font_size", presentation_settings.compact_description_font_size + (2 if aerospace_face and streamlined_face else 0)
 	)
 	$DiscardButton.add_theme_font_size_override(
 		"font_size", presentation_settings.discard_button_font_size
@@ -286,6 +317,8 @@ func refresh_card() -> void:
 	$ArtPlaceholder/EffectMotif.texture = motif
 	$ArtPlaceholder/EffectMotif.visible = motif != null and not $FullCardArt.visible
 	$ArtPlaceholder/EffectMotif.modulate = family_tint
+	$ArtPlaceholder/EffectMotif.pivot_offset = $ArtPlaceholder/EffectMotif.size * 0.5
+	$ArtPlaceholder/EffectMotif.scale = Vector2.ONE * (1.14 if aerospace_face else 1.0)
 	$ArtPlaceholder/Ship.visible = motif == null
 	$ArtPlaceholder/Accent.visible = motif == null
 	for icon in $ResourceIcon.get_children():
@@ -293,6 +326,8 @@ func refresh_card() -> void:
 		icon.color = family_tint
 	$ThemeWash.texture = ThemeStyle.wash(family_tint)
 	$ArtPlaceholder/Backdrop.color = Color("060d15").lerp(family_tint, 0.045)
+	if aerospace_face:
+		$ArtPlaceholder/Backdrop.color = Color("07131b").lerp(family_tint, 0.12 * aerospace_depth)
 	$ArtPlaceholder/Accent.default_color = Color(family_tint, 0.6)
 	$CostRule.default_color = Color(family_tint, 0.9)
 	$CostLabel.add_theme_color_override("font_color", family_tint if affordable else Holo.DEFAULT.warning)
@@ -413,6 +448,9 @@ func apply_card_theme() -> void:
 			streamlined_face,
 			recovery_face,
 			angular_face,
+			aerospace_face,
+			aerospace_depth,
+			aerospace_edge,
 			card_data.tier if card_data != null else 1,
 			card_data != null and card_data.effects.has("trap")
 		]
@@ -440,6 +478,10 @@ func apply_card_theme() -> void:
 			box.depth_color = Holo.DEFAULT.surface_depth.darkened(0.30)
 			box.lower_edge = family_tint.darkened(0.18)
 			if recovery_face: box.border_width_top = maxf(2.4, box.border_width_top)
+		if aerospace_face:
+			box.cut = 19.0
+			box.top_slant = 12.0
+			_ink_aerospace(box)
 		if card_data != null and card_data.effects.has("trap"):
 			box.lower_edge = DeckBack.TRAP_INK
 			box.lower_surface = DeckBack.TRAP_DEPTH
@@ -450,6 +492,19 @@ func apply_card_theme() -> void:
 	focus.set_content_margin_all(0)
 	add_theme_stylebox_override("focus", focus)
 	queue_redraw()
+
+
+func _ink_aerospace(box: Holo.Frame) -> void:
+	var saturation := lerpf(0.28, 1.0, _affordability_ink)
+	var tint := family_tint * saturation
+	box.bg_color = Color(Color("#0c1a29").lerp(tint, 0.28 * aerospace_depth), 0.96)
+	box.depth_color = Color("#031019")
+	box.lower_surface = Color("#020b12").lerp(tint, 0.075 * aerospace_depth)
+	box.lower_edge = family_tint.lerp(Color.WHITE, 0.22 * aerospace_edge)
+	box.border_color.a *= lerpf(0.64, 1.0, aerospace_edge)
+	if card_data != null and card_data.effects.has("trap"):
+		box.lower_edge = DeckBack.TRAP_INK
+		box.lower_surface = DeckBack.TRAP_DEPTH
 
 
 func set_armed(active: bool) -> void:

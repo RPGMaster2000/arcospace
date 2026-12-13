@@ -111,7 +111,8 @@ func run() -> void:
 	var preview_button: MenuButton = preview_board.get_node("PreviewCamera")
 	var menu := preview_button.get_popup()
 	check(not preview_button.disabled and preview_button.visible and preview_button.size.y >= 48.0
-		and menu.item_count == 4 and menu.is_item_checked(0), "The touch camera menu exposes all four views and current selection")
+		and menu.item_count == 5 and menu.is_item_checked(0)
+		and menu.get_item_text(4) == "Cinematic Confrontation", "The touch camera menu exposes the new shot and current selection")
 	for index in range(1, 4):
 		check(preview_board.set_preview_camera(index) and not preview_board.battle_camera.global_transform.is_equal_approx(classic_pose),
 			"Preview angle %d changes the camera" % index)

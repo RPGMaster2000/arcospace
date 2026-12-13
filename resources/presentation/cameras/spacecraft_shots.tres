@@ -42,6 +42,17 @@ hull_limit = Vector2(0.62, 0.58)
 transition_seconds = 0.75
 scenic = true
 
+[sub_resource type="Resource" id="Confrontation"]
+script = ExtResource("Shot")
+title = "Cinematic Confrontation"
+offset = Vector3(-1.32, 0.13, 1.0)
+fov = 27.0
+primary_weight = 0.55
+hull_limit = Vector2(1.05, 0.98)
+center_limit = Vector2(0.90, 0.88)
+preferred_widths = Vector2(0.37, 0.30)
+edge_crop = 0.06
+
 [sub_resource type="Resource" id="Beauty"]
 script = ExtResource("Shot")
 title = "Three-quarter beauty"
@@ -89,3 +100,4 @@ cinematic = Array[ExtResource("Shot")]([SubResource("Establishing"), SubResource
 establishing = SubResource("Establishing")
 launch = SubResource("Launch")
 terminal_reaction = SubResource("Reaction")
+confrontation = SubResource("Confrontation")

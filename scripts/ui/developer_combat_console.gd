@@ -394,15 +394,29 @@ func _fit_aspect() -> void:
 
 func _build_interface_tab(tabs: TabContainer) -> void:
 	var panel := _container("Interface", tabs)
-	var composition := _picker(panel, "Battlefield composition", ["Full battlefield", "Original split"])
-	var telemetry := _picker(panel, "Resource telemetry", ["Integrated telemetry", "Original resources"])
-	var defense := _picker(panel, "Ship indicators", ["Spatial defense", "Conventional defense"])
-	var hand_style := _picker(panel, "Hand presentation", ["Compact combat hand", "Original hand"])
-	var quality := _picker(panel, "Geometry quality", ["Full quality", "Compact quality"])
-	var cameras := _picker(panel, "Battle camera", Shots.gameplay.map(func(shot): return shot.title))
-	var size_picker := _picker(panel, "Viewport aspect", ["Window aspect", "16:9", "21:9", "18:9 mobile"])
-	var opacity := _spin(panel, "Backing % ", 100, 84)
-	var accent := _spin(panel, "Accent % ", 100, 76)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	panel.add_child(grid)
+	var treatment := _picker(grid, "Visual treatment", ["Stage 09B", "Stage 09"])
+	var composition := _picker(grid, "Battlefield composition", ["Full battlefield", "Original split"])
+	var identity := _picker(grid, "Ship identity typography", ["Aerospace identity", "Stage 09 identity"])
+	var telemetry := _picker(grid, "Resource telemetry", ["Icon resource strip", "Stage 09 resources"])
+	var defense := _picker(grid, "Ship indicators", ["Spatial defense callouts", "Conventional defense"])
+	var gauge := _picker(grid, "EMP meter", ["Segmented EMP ring", "Vertical EMP strip"])
+	var hand_style := _picker(grid, "Hand presentation", ["Compact combat hand", "Original hand"])
+	var quality := _picker(grid, "Geometry quality", ["Full quality", "Compact quality"])
+	var titles := Shots.gameplay.map(func(shot): return shot.title)
+	titles.append(Shots.confrontation.title)
+	var cameras := _picker(grid, "Battle camera", titles)
+	var size_picker := _picker(grid, "Viewport aspect", ["Window aspect", "16:9", "1536:688", "1560:720", "21:9", "18:9 mobile"])
+	var opacity := _spin(grid, "Backing % ", 100, 84)
+	var accent := _spin(grid, "Accent % ", 100, 76)
+	var leaders := _spin(grid, "Leader ink % ", 100, 84)
+	var dead_zone := _spin(grid, "Callout dead zone ", 100, 46)
+	var hand_height := _spin(grid, "Hand height % ", 39, 31, 25)
+	var card_depth := _spin(grid, "Card gradient % ", 100, 78)
+	var card_edge := _spin(grid, "Card edge % ", 100, 88)
+	var focal_scale := _spin(grid, "Hull width % ", 130, 100, 85)
 	var choices := HBoxContainer.new()
 	panel.add_child(choices)
 	var drift := CheckButton.new()
@@ -414,19 +428,27 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 	var motion := HBoxContainer.new()
 	panel.add_child(motion)
 	var amplitude := _spin(motion, "Orbit ° ", 15, 5)
-	var seconds := _spin(motion, "Cycle s ", 120, 60, 20)
+	var seconds := _spin(motion, "Sec ", 120, 60, 20)
 	var actions := HFlowContainer.new()
 	panel.add_child(actions)
 	_button(actions, "Apply audition", func():
-		var design := Design.new()
+		var design := Design.new() if treatment.selected == 0 else Design.stage09()
 		design.full_battlefield = composition.selected == 0
+		design.aircraft_identity = identity.selected == 0
 		design.telemetry = telemetry.selected == 0
 		design.spatial = defense.selected == 0
+		design.round_emp = gauge.selected == 0
 		design.streamlined_hand = hand_style.selected == 0
 		design.compact = quality.selected == 1
 		design.backing_opacity = opacity.value * 0.01
 		design.accent = accent.value * 0.01
-		_aspect = [0.0, 16.0 / 9.0, 21.0 / 9.0, 2.0][size_picker.selected]
+		design.callout_ink = leaders.value * 0.01
+		design.callout_dead_zone = dead_zone.value
+		design.hand_height = hand_height.value * 0.01
+		design.card_depth = card_depth.value * 0.01
+		design.card_edge = card_edge.value * 0.01
+		design.focal_scale = focal_scale.value * 0.01
+		_aspect = [0.0, 16.0 / 9.0, 1536.0 / 688.0, 1560.0 / 720.0, 21.0 / 9.0, 2.0][size_picker.selected]
 		_interface_preview = {"design": design, "camera": cameras.selected, "drift": drift.button_pressed,
 			"motion": not reduced.button_pressed, "orbit": amplitude.value, "cycle": seconds.value}
 		_fit_aspect()
@@ -435,11 +457,17 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 		_interface_preview.clear()
 		_aspect = 0.0
 		_fit_aspect()
-		for picker in [composition, telemetry, defense, hand_style, quality, cameras, size_picker]: picker.select(0)
+		for picker in [treatment, composition, identity, telemetry, defense, gauge, hand_style, quality, cameras, size_picker]: picker.select(0)
 		opacity.value = 84
 		accent.value = 76
 		amplitude.value = 5
 		seconds.value = 60
+		leaders.value = 84
+		dead_zone.value = 46
+		hand_height.value = 31
+		card_depth.value = 78
+		card_edge.value = 88
+		focal_scale.value = 100
 		drift.set_pressed_no_signal(false)
 		reduced.set_pressed_no_signal(false)
 		board.drift_profile = board.Drift.new()
@@ -453,7 +481,7 @@ func _apply_interface_preview() -> void:
 		return
 	board.drift_profile.horizontal_degrees = _interface_preview.orbit
 	board.drift_profile.cycle_seconds = _interface_preview.cycle
-	board.set_preview_camera(_interface_preview.camera)
+	board.set_preview_camera(mini(_interface_preview.camera, board.gameplay_shots().size() - 1))
 
 
 func _button(parent: Control, title: String, action: Callable) -> void:

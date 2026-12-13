@@ -1,5 +1,7 @@
 # Stage 09 — Holographic interface and spatial UI
 
+The production layout now uses the Stage 09B aerospace treatment. [Visual interface convergence, authoring and native comparisons](visual_interface_convergence.md)
+
 Stage 09 starts from `82747ea`, the Stage 08 merge. The reference directs the layout through a continuous battlefield, compact telemetry and a restrained card dock. Ship models, lighting, propulsion, reactive shields and encounter state retain their existing owners. [ARCOspace visual reference](https://drive.google.com/file/d/1_x44I_CljDzRJcK9FNgAQBdk8LxpcRsm/view)
 
 ## Battlefield and telemetry

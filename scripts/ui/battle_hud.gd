@@ -9,6 +9,8 @@ const DeckBack = preload("res://scripts/ui/battle_deck_visual.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
+const CalloutLine = preload("res://scripts/ui/holographic/callout_line.gd")
+const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
 # RESPONSIBILITY: Render combat HUD/results and fit generic 2D controls.
@@ -49,6 +51,13 @@ var defense_origins: Dictionary = {}
 var _resource_plates: Array[Panel] = []
 var _resource_backings: Dictionary = {}
 var _defense_leaders: Dictionary = {}
+var callout_lines: Dictionary = {}
+var emp_leader: CalloutLine
+var _defense_plates: Dictionary = {}
+var _callout_plates: Dictionary = {}
+var _shield_icons: Dictionary = {}
+var _aerospace_telemetry := false
+var _callout_style := false
 
 
 func _init(board_view: Control) -> void:
@@ -116,6 +125,15 @@ func _init(board_view: Control) -> void:
 		board_view.add_child(line)
 		board_view.move_child(line, nodes[side + "_hull_label"].get_index())
 		_defense_leaders[side] = line
+		var callout := CalloutLine.new()
+		callout.hide()
+		board_view.add_child(callout)
+		board_view.move_child(callout, line.get_index())
+		callout_lines[side] = callout
+	emp_leader = CalloutLine.new()
+	emp_leader.hide()
+	board_view.add_child(emp_leader)
+	board_view.move_child(emp_leader, nodes["FTLPanel"].get_index())
 	card_slots.assign(board_view.card_slots)
 	for path in card_slots:
 		cards.append(board_view.get_node(path))
@@ -168,7 +186,7 @@ func _style_telemetry(board_view: Control) -> void:
 			var label: Label = nodes[side + "_" + kind + "_label"]
 			var tint := Holo.family(kind)
 			var style := Holo.frame("status", tint)
-			Holo.plate(label, style)
+			_defense_plates[side + kind] = Holo.plate(label, style)
 			if kind == "hull": _hull_frames[side] = style
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -184,6 +202,23 @@ func _style_telemetry(board_view: Control) -> void:
 				stack.offset_left = skin.compact_padding
 				stack.offset_right = -skin.compact_padding
 				_shield_stacks[side] = stack
+				var glyph := Glyph.new()
+				glyph.kind = "defense"
+				glyph.ink = skin.shield
+				glyph.position = Vector2(4, 6)
+				glyph.size = Vector2.ONE * 22.0
+				glyph.hide()
+				label.add_child(glyph)
+				_shield_icons[side] = glyph
+		var support := Holo.frame("compact", skin.edge)
+		support.details = 0
+		support.cut = 8.0
+		support.bg_color = Color(skin.surface_depth, 0.50)
+		support.border_color = Color(skin.edge, 0.0)
+		var callout_backing := Holo.plate(nodes[side + "_hull_label"], support, Vector2(5, 0))
+		callout_backing.offset_bottom = 47.0
+		callout_backing.hide()
+		_callout_plates[side] = callout_backing
 		for i in range(RESERVES.size()):
 			var key: String = RESERVES[i]
 			var widget: Control = board_view.get_node("%sResource%d" % [prefix, i + 1])
@@ -237,8 +272,9 @@ func _style_telemetry(board_view: Control) -> void:
 	nodes["HandRule"].default_color = Color(skin.edge, 0.58)
 
 
-func fit_telemetry(enabled: bool) -> void:
+func fit_telemetry(enabled: bool, styled := false) -> void:
 	integrated_resources = enabled
+	_aerospace_telemetry = styled
 	var i := 0
 	for prefix in ["Player", "Enemy"]:
 		for index in RESERVES.size():
@@ -250,11 +286,49 @@ func fit_telemetry(enabled: bool) -> void:
 			var production: Label = tile.get_node(PRODUCTION[index])
 			reserve.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if enabled else HORIZONTAL_ALIGNMENT_CENTER
 			reserve.add_theme_color_override("font_color", Holo.family(RESERVES[index]) if enabled else Holo.DEFAULT.text)
-			reserve.add_theme_font_size_override("font_size", 23 if enabled else 22)
+			reserve.add_theme_font_size_override("font_size", 30 if styled else (23 if enabled else 22))
 			production.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enabled else HORIZONTAL_ALIGNMENT_CENTER
+			if styled:
+				reserve.add_theme_font_override("font", Display)
+				reserve.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				production.add_theme_font_override("font", Display)
+				production.add_theme_font_size_override("font_size", 17)
+				tile.get_node("FamilyLabel").horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			else:
+				reserve.remove_theme_font_override("font")
+				production.remove_theme_font_override("font")
+				tile.get_node("FamilyLabel").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			if production.has_meta("income"):
 				_format_production(production, index, production.get_meta("income"))
 			i += 1
+
+
+func fit_callout_style(styled: bool) -> void:
+	if _callout_style == styled: return
+	_callout_style = styled
+	for side in ["player", "enemy"]:
+		for kind in ["hull", "shields"]:
+			var label: Label = nodes[side + "_" + kind + "_label"]
+			label.uppercase = styled
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if styled else HORIZONTAL_ALIGNMENT_CENTER
+			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if styled else VERTICAL_ALIGNMENT_TOP
+			var margins := label.get_theme_stylebox("normal") as StyleBoxEmpty
+			margins.content_margin_left = (31.0 if kind == "shields" else 6.0) if styled else 0.0
+			margins.content_margin_top = 0.0 if styled else Holo.DEFAULT.related_gap
+			if styled:
+				label.add_theme_font_override("font", Display)
+				label.add_theme_font_size_override("font_size", 21)
+				label.add_theme_color_override("font_outline_color", Holo.DEFAULT.surface_depth)
+				label.add_theme_constant_override("outline_size", 3)
+			else:
+				label.remove_theme_font_override("font")
+				label.remove_theme_constant_override("outline_size")
+			_defense_plates[side + kind].visible = not styled
+		_shield_icons[side].visible = styled
+		_shield_stacks[side].visible = not styled
+		_callout_plates[side].visible = styled
+		callout_lines[side].hide()
+	if not styled: emp_leader.hide()
 
 
 func record_status_origins() -> void:
@@ -263,12 +337,13 @@ func record_status_origins() -> void:
 		var shield: Control = nodes[side + "_shields_label"]
 		defense_origins[side] = hull.get_rect().merge(shield.get_rect())
 		_defense_leaders[side].hide()
+		callout_lines[side].hide()
 
 
 func fit_resource_backing(prefix: String) -> void:
 	var backing: Panel = _resource_backings[prefix]
-	backing.visible = integrated_resources
-	if not integrated_resources: return
+	backing.visible = integrated_resources and not _aerospace_telemetry
+	if not backing.visible: return
 	var first: Control = nodes[prefix + "Resource1"]
 	var last: Control = nodes[prefix + "Resource3"]
 	var area := first.get_rect().merge(last.get_rect()).grow(3.0)
@@ -291,7 +366,13 @@ func place_defense(side: String, origin: Vector2, anchor: Vector2 = Vector2.INF)
 		shield.position += change
 		nodes[side.capitalize() + "HullBar"].position += change
 	var line: Line2D = _defense_leaders[side]
-	var center := hull.get_rect().merge(shield.get_rect()).get_center()
+	var group := hull.get_rect().merge(shield.get_rect())
+	if _callout_style:
+		line.hide()
+		var tone := Holo.DEFAULT.friendly if side == "player" else Holo.DEFAULT.hostile.lightened(0.43)
+		callout_lines[side].trace(anchor, group, tone.lightened(0.45), design.callout_ink, true)
+		return
+	var center := group.get_center()
 	line.visible = anchor.is_finite() and hull.is_visible_in_tree() and anchor.distance_to(center) < 154.0
 	if line.visible:
 		line.default_color = Color(Holo.DEFAULT.edge if side == "player" else Holo.DEFAULT.hostile, 0.66 * design.accent)
@@ -333,11 +414,11 @@ func fit_side_panels(view: Control) -> void:
 		panel.fit(
 			view.get_node(side + "Resource1").get_rect(),
 			view.get_node(side + "Resource3").get_rect(),
-			minf(cards[0].position.y, nodes[side.to_lower() + "_hull_label"].position.y),
+			cards[0].position.y if _callout_style else minf(cards[0].position.y, nodes[side.to_lower() + "_hull_label"].position.y),
 			view.size.x,
 			(view.get_node("PlayerResource1").get_rect().merge(view.get_node("PlayerResource3").get_rect())
 				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
-			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2()
+			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style
 		)
 
 
@@ -632,7 +713,7 @@ func fit_board_lines(
 func fit_combat_controls(bounds: Rect2) -> void:
 	if is_instance_valid(tactical): tactical.dismiss(true)
 	var gap: float = 10.0
-	var card_scale := Layout.hand_scale(bounds, design != null and design.streamlined_hand)
+	var card_scale := Layout.hand_scale(bounds, design != null and design.streamlined_hand, design)
 	var hand_width: float = 198 * card_scale * 6 + gap * 5
 	for index in range(cards.size()):
 		var card: Control = cards[index]

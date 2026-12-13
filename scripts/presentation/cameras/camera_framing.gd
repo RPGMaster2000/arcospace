@@ -26,7 +26,7 @@ static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 	var tangents := Vector2(half_lens * aspect, half_lens) if camera.keep_aspect == Camera3D.KEEP_HEIGHT \
 		else Vector2(half_lens, half_lens / aspect)
 	var hud_frame := region != Rect2(Vector2.ZERO, Vector2.ONE)
-	var limit := Vector2.ONE if hud_frame else Vector2(2.0, 2.0)
+	var limit := Vector2(1.0 + shot.edge_crop, 1.0) if hud_frame else Vector2(2.0, 2.0)
 	var hull_edges := tangents * region.size * shot.hull_limit.abs().clamp(Vector2(0.15, 0.15), limit)
 	var center_edges := tangents * region.size * shot.center_limit.abs().clamp(Vector2(0.15, 0.15), Vector2.ONE)
 	var frame_center := (region.get_center() * 2.0 - Vector2.ONE) * Vector2(1.0, -1.0) * tangents
@@ -55,6 +55,64 @@ static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 	var correction := basis.x * (frame_offset(lateral, distance) - frame_center.x * distance)
 	correction += basis.y * (frame_offset(vertical, distance) - frame_center.y * distance)
 	return Transform3D(basis, target + correction + basis.z * distance)
+
+
+## Evaluate a small set of viewpoints against actual projected hull size.
+## Holding horizontal lens coverage across aspect ratios spends the wider
+## rectangle on the encounter rather than on extra background.
+static func compose_encounter(shot: Shot, reference: Transform3D, camera: Camera3D,
+		primary: Transform3D, primary_bounds: AABB, secondary: Transform3D, secondary_bounds: AABB,
+		region: Rect2, magnification := 1.0) -> Dictionary:
+	var viewport := camera.get_viewport().get_visible_rect().size
+	var aspect := maxf(0.05, viewport.x / maxf(1.0, viewport.y))
+	var width_goal := shot.preferred_widths * magnification
+	var nominal := tan(deg_to_rad(shot.fov * 0.5)) * (16.0 / 9.0) / aspect
+	var recipe := shot.duplicate() as Shot
+	var best := INF
+	var result := {"pose": reference, "fov": shot.fov}
+	for axial: float in [0.0, -0.36, 0.36, -0.72, 0.65, -1.02]:
+		recipe.offset = shot.offset + Vector3(axial, 0.0, 0.0)
+		recipe.offset.x = minf(-0.15, recipe.offset.x)
+		for lens: float in [1.0, 0.76, 1.25, 0.57]:
+			recipe.fov = clampf(rad_to_deg(2.0 * atan(nominal * lens)), 6.0, 68.0)
+			var pose := solve(recipe, reference, camera, primary, primary_bounds, secondary, secondary_bounds, region)
+			var bounds_a := screen_bounds(pose, recipe.fov, aspect, primary, primary_bounds)
+			var bounds_b := screen_bounds(pose, recipe.fov, aspect, secondary, secondary_bounds)
+			if not bounds_a.has_area() or not bounds_b.has_area(): continue
+			var clearance := bounds_b.position.x - bounds_a.end.x
+			var widths := Vector2(bounds_a.size.x, bounds_b.size.x)
+			var cost := (widths - width_goal).abs().dot(Vector2(1.15, 1.0))
+			cost += maxf(0.0, 0.055 - clearance) * 5.0
+			cost += absf(axial) * 0.033 + absf(lens - 1.0) * 0.027
+			if cost < best:
+				best = cost
+				result = {"pose": pose, "fov": recipe.fov}
+	return result
+
+
+static func screen_bounds(pose: Transform3D, fov: float, aspect: float,
+		hull_pose: Transform3D, hull_bounds: AABB) -> Rect2:
+	var relative := pose.affine_inverse() * hull_pose
+	var tangent := tan(deg_to_rad(fov * 0.5))
+	var low := Vector2.INF
+	var high := -Vector2.INF
+	for i in 8:
+		var point := relative * hull_bounds.get_endpoint(i)
+		if point.z >= -0.001: return Rect2()
+		var position := Vector2(0.5, 0.5) + Vector2(point.x / aspect, -point.y) / (-2.0 * point.z * tangent)
+		low = low.min(position)
+		high = high.max(position)
+	return Rect2(low, high - low)
+
+
+## Lens tangent of the outer plane touching a projected ellipsoid.
+## The support axes are rows of the ellipsoid transform in camera space.
+static func ellipsoid_tangent(axis: float, depth: float, support: Vector3, depth_support: Vector3) -> float:
+	var a := depth * depth - depth_support.length_squared()
+	if a <= 0.0: return 0.0
+	var b := axis * depth - support.dot(depth_support)
+	var c := axis * axis - support.length_squared()
+	return maxf(0.0, (-b + sqrt(maxf(0.0, b * b - a * c))) / a)
 
 
 # Each constraint contains the screen axis coordinate, depth toward camera, and tangent limit.

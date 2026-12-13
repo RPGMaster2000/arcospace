@@ -12,5 +12,9 @@ enum Framing { AUTHORED, ENCOUNTER, SUBJECT }
 ## Limits are fractions of the viewport half-width and half-height. Above 1 permits cropping.
 @export var hull_limit := Vector2(0.96, 0.96)
 @export var center_limit := Vector2(0.74, 0.75)
+## Preferred projected hull widths as fractions of the complete screen.
+@export var preferred_widths := Vector2.ZERO
+## Extra width at the outer edges of a gameplay composition.
+@export_range(0.0, 0.10, 0.01) var edge_crop := 0.0
 @export_range(0.0, 3.0, 0.01) var transition_seconds := 0.0
 @export var scenic := false
