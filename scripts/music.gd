@@ -44,25 +44,32 @@ func _make_player() -> AudioStreamPlayer:
 	return voice
 
 
-func crossfade_to(track: String, seconds: float) -> void:
-	if track == current_track: return
+func crossfade_to(track: String, seconds: float, restart := false) -> void:
+	if track == current_track and not restart: return
 	if seconds <= 0.0 or not player.playing:
-		play_track(track)
+		play_track(track, restart)
 		return
-	_cancel_fade()
+	if fade_tween != null: fade_tween.kill()
 	player.finished.disconnect(_finished)
 	if outgoing == null: outgoing = _make_player()
-	var previous := player
-	player = outgoing
-	outgoing = previous
+	# On interruption, keep whichever voice still carries the mix.
+	if not outgoing.playing or player.volume_db >= outgoing.volume_db:
+		var previous := player
+		player = outgoing
+		outgoing = previous
 	player.finished.connect(_finished)
 	_start_track(track)
-	var gain := player.volume_db
-	player.volume_db = -42.0
-	fade_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
-	fade_tween.tween_property(player, "volume_db", gain, seconds)
-	fade_tween.tween_property(outgoing, "volume_db", -48.0, seconds)
-	fade_tween.chain().tween_callback(func():
+	var incoming_gain := db_to_linear(player.volume_db)
+	var outgoing_gain := db_to_linear(outgoing.volume_db)
+	player.volume_db = -80.0
+	fade_tween = create_tween()
+	# Equal-power blending avoids the audible dip of interpolating decibels.
+	fade_tween.tween_method(func(progress: float):
+		var phase := progress * PI * 0.5
+		player.volume_db = linear_to_db(maxf(0.0001, incoming_gain * sin(phase)))
+		outgoing.volume_db = linear_to_db(maxf(0.0001, outgoing_gain * cos(phase))),
+		0.0, 1.0, seconds)
+	fade_tween.tween_callback(func():
 		outgoing.stop()
 		outgoing.stream = null
 		fade_tween = null)
@@ -72,8 +79,9 @@ func play_starmap() -> void:
 	play_track("starsystem")
 
 
-func play_battle() -> void:
-	play_track(BATTLE_TRACKS[randi_range(0, BATTLE_TRACKS.size() - 1)], true)
+func play_battle(fade_seconds := 0.0) -> void:
+	var track: String = BATTLE_TRACKS[randi_range(0, BATTLE_TRACKS.size() - 1)]
+	crossfade_to(track, fade_seconds, true)
 
 
 func play_title() -> void:

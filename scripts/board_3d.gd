@@ -18,6 +18,7 @@ const EnvironmentCatalog = preload("res://scripts/presentation/environments/envi
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
 const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
 var lighting_rig: LightingRig
+var _highlight_glow_audition: Variant = null
 var backdrop_binding: BackdropBinding
 var environment_look: EnvironmentBinding
 var _lighting_profile: LightingRig.Profile
@@ -309,8 +310,12 @@ func _ready() -> void:
 			_start_hud_boot())
 	cinematic_director.started.connect(func():
 		_set_discard_mode(false)
-		_stop_drift()
-		if _preview_applied: _restore_classic_camera()
+		# The director saves the pose immediately after this signal. For ordinary
+		# scripted combat, hand over the visible composition including its drift.
+		# Its saved rest pose and the frozen drift phase then agree at settlement.
+		if cinematic_director.kind != "heavy_beam":
+			_stop_drift()
+			if _preview_applied: _restore_classic_camera()
 		if is_instance_valid(_camera_button):
 			_camera_button.get_popup().hide()
 			_camera_button.hide()
@@ -330,7 +335,7 @@ func _ready() -> void:
 			if _layout_pending and not cinematic_director.active and winner.is_empty():
 				_layout_pending = false
 				_fit_backdrop()
-			if not cinematic_director.active and winner.is_empty() and camera_preview_index != 0:
+			if not cinematic_director.active and winner.is_empty() and camera_preview_index != 0 and not _preview_applied:
 				_apply_preview_camera()
 			refresh_display())
 	engine_light = get_node_or_null("BattleView/Viewport/Battlefield/PlayerShip/Body/OmniLight3D")
@@ -373,7 +378,7 @@ func _ready() -> void:
 func set_environment_profile(profile: EnvironmentBinding.Profile) -> bool:
 	if environment_look == null or not set_lighting_profile(profile.lighting if profile != null else null):
 		return false
-	environment_look.apply(profile, OS.has_feature("android"))
+	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact)
 	return true
 
 
@@ -382,7 +387,7 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 		return false
 	_lighting_profile = profile
 	lighting_rig.apply(profile)
-	if CardPreferences.highlight_glow(): _apply_highlight_glow(true)
+	_apply_highlight_glow(CardPreferences.highlight_glow())
 	_update_visibility_lights()
 	return true
 
@@ -390,8 +395,14 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 func _apply_highlight_glow(enabled: bool) -> void:
 	# Only the already isolated, profile-driven battlefield environment is edited.
 	if lighting_rig == null: return
-	LightingRig.apply_highlight_glow(lighting_rig.world.environment, enabled,
+	var active: bool = enabled if _highlight_glow_audition == null else bool(_highlight_glow_audition)
+	LightingRig.apply_highlight_glow(lighting_rig.world.environment, active,
 		OS.has_feature("android") or interface_design.compact)
+
+
+func audition_highlight_glow(enabled: Variant = null) -> void:
+	_highlight_glow_audition = enabled
+	_apply_highlight_glow(CardPreferences.highlight_glow())
 
 
 func _update_visibility_lights() -> void:
@@ -945,7 +956,9 @@ func _update_callouts(delta: float) -> void:
 func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
 	if cinematic_director.active or not winner.is_empty(): return false
 	interface_design = design.duplicate()
-	if CardPreferences.highlight_glow(): _apply_highlight_glow(true)
+	if environment_look != null:
+		environment_look.set_compact(OS.has_feature("android") or interface_design.compact)
+	_apply_highlight_glow(CardPreferences.highlight_glow())
 	hud.design = interface_design
 	camera_preview_index = mini(camera_preview_index, gameplay_shots().size() - 1)
 	_load_camera_choices()
@@ -1017,7 +1030,7 @@ func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictiona
 	_beam_choreographed = true
 	var actor: Node3D = cinematic_director.player if side == "player" else cinematic_director.enemy
 	var victim: Node3D = cinematic_director.enemy if side == "player" else cinematic_director.player
-	await cinematic_director.beam_charge(actor, victim)
+	await cinematic_director.beam_charge(actor, victim, camera_preview_index != 0 or _drift_weight > 0.001)
 	return cinematic_settings.duration(cinematic_settings.beam_turn_seconds) if cinematic_director.active and not cinematic_director.skipped else 0.0
 
 func _beam_reached_target() -> void:

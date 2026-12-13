@@ -339,7 +339,7 @@ func introduction(enemy_name: String = "", enemy_class: String = "") -> void:
 		_finish()
 
 
-func beam_charge(actor: Node3D, victim: Node3D) -> void:
+func beam_charge(actor: Node3D, victim: Node3D, ease_from_gameplay: bool) -> void:
 	var token := _begin("heavy_beam", false)
 	var attacker_center := _center(actor)
 	var victim_center := _center(victim)
@@ -362,7 +362,11 @@ func beam_charge(actor: Node3D, victim: Node3D) -> void:
 	var position := midpoint + (normal + lift * .18).normalized() * distance
 	var pose := Transform3D(Basis.IDENTITY, position)
 	_beam_victim_pose = pose.looking_at(midpoint.lerp(victim_center, .94), Vector3.UP)
-	_set_camera(pose.looking_at(midpoint.lerp(attacker_center, .94), Vector3.UP), settings.beam_fov)
+	var firing_pose := pose.looking_at(midpoint.lerp(attacker_center, .94), Vector3.UP)
+	var approach := 0.0
+	if ease_from_gameplay and not _crosses_hull(_camera_rest.origin, firing_pose.origin):
+		approach = minf(0.18, settings.beam_charge_seconds * 0.35)
+	if approach <= 0.0: _set_camera(firing_pose, settings.beam_fov)
 	_charge_glow = MeshInstance3D.new()
 	_charge_glow.mesh = QuadMesh.new()
 	_charge_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -388,12 +392,16 @@ func beam_charge(actor: Node3D, victim: Node3D) -> void:
 	_charge_glow.global_position = ImportedVFX.beam_origin(actor)
 	var size: float = clampf(_bounds[actor].radius * .72, .36, 1.2)
 	_charge_glow.scale = Vector3.ONE * size * .15
-	motion = create_tween()
+	motion = create_tween().set_parallel()
 	motion.tween_method(func(progress: float):
 		_charge_glow.scale = Vector3.ONE * size * lerpf(.15, 1.0, progress)
 		material.albedo_color = Color(.06, .40, .95, .30).lerp(Color(.65, .90, 1, .85), progress),
 		0.0, 1.0, settings.duration(settings.beam_charge_seconds))
-	motion.tween_callback(settled.emit)
+	if approach > 0.0:
+		motion.tween_method(func(p: float):
+			_set_camera(_camera_rest.interpolate_with(firing_pose, p), lerpf(default_fov, settings.beam_fov, p)),
+			0.0, 1.0, settings.duration(approach)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.chain().tween_callback(settled.emit)
 	Sound.play(&"emp_charge", self)
 	_stage("beam_charge")
 	if active and token == revision:
@@ -435,6 +443,16 @@ func finish_beam(destruction: bool) -> void:
 		return
 	var token := revision
 	if _impact_hold and _impact_hold.is_running():
+		var remaining: float = settings.duration(settings.beam_impact_hold) - _impact_hold.get_total_elapsed_time()
+		if remaining > 0.04 and not _crosses_hull(camera.global_position, _camera_rest.origin):
+			var impact_pose := camera.global_transform
+			var impact_fov := camera.fov
+			var ease := minf(0.18, remaining * 0.78)
+			motion = create_tween()
+			motion.tween_interval(remaining - ease)
+			motion.tween_method(func(p: float):
+				_set_camera(impact_pose.interpolate_with(_camera_rest, p), lerpf(impact_fov, default_fov, p)),
+				0.0, 1.0, ease).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		await settled
 	if token == revision: _finish()
 
@@ -462,12 +480,21 @@ func attack(actor: Node3D, victim: Node3D, destruction: bool, hold_for_vfx: bool
 		b = CameraFraming.solve(shot, _camera_rest, camera, victim.global_transform, victim.measure_hull(),
 			Transform3D.IDENTITY, AABB())
 		impact_fov = shot.fov
-	_set_camera(a, settings.cinematic_fov)
 	_stage("impact_pan")
 	if token != revision or not active:
 		return
+	var approach := 0.0
+	if not destruction and not _crosses_hull(camera.global_position, a.origin):
+		approach = minf(0.14, settings.attack_seconds * 0.20)
+		await _move(camera.global_transform, a, approach, camera.fov, settings.cinematic_fov)
+		if token != revision or not active: return
+		if skipped:
+			_finish()
+			return
+	else:
+		_set_camera(a, settings.cinematic_fov)
 	var cut := destruction and _crosses_hull(a.origin, b.origin)
-	await _move(a, a if cut else b, settings.attack_seconds * .65, settings.cinematic_fov,
+	await _move(a, a if cut else b, settings.attack_seconds * .65 - approach, settings.cinematic_fov,
 		settings.cinematic_fov if cut else impact_fov)
 	if token != revision or not active:
 		return
@@ -478,7 +505,9 @@ func attack(actor: Node3D, victim: Node3D, destruction: bool, hold_for_vfx: bool
 	_stage("impact_hold")
 	if external_destruction:
 		return
-	await _move(b, b, settings.attack_seconds * .35, impact_fov, impact_fov)
+	var can_reframe := not destruction and not _crosses_hull(b.origin, _camera_rest.origin)
+	await _move(b, _camera_rest if can_reframe else b, settings.attack_seconds * .35, impact_fov,
+		default_fov if can_reframe else impact_fov)
 	if token == revision:
 		_finish()
 

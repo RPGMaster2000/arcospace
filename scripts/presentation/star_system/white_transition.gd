@@ -33,6 +33,7 @@ func fade(opacity: float, duration: float) -> bool:
 		return false
 	if opacity == 0:
 		curtain.hide()
+		curtain.color = Color(1, 1, 1, 0)
 	return true
 
 
@@ -51,7 +52,7 @@ func cancel(clear: bool = true) -> void:
 	if motion and motion.is_valid():
 		motion.kill()
 	if clear and is_instance_valid(curtain):
-		curtain.color.a = 0
+		curtain.color = Color(1, 1, 1, 0)
 		curtain.hide()
 	settled.emit()
 

@@ -58,8 +58,16 @@ func _run() -> void:
 	check(music.enabled and first.menu.music_toggle.button_pressed and second.menu.music_toggle.button_pressed, "Toggle synchronizes both controls")
 	music.play_starmap()
 	check(music.enabled and music.current_track == "starsystem", "Music returns to exploration")
-	music.crossfade_to("title", 0.12)
+	music.crossfade_to("title", 0.30)
 	check(music.current_track == "title" and music.player.playing and music.outgoing.playing, "Crossfade overlaps both active tracks")
+	music.fade_tween.custom_step(0.04)
+	var interrupted_player: AudioStreamPlayer = music.outgoing
+	var interrupted_gain: float = interrupted_player.volume_db
+	music.play_battle(0.1)
+	check(music.current_track in music.BATTLE_TRACKS and music.outgoing == interrupted_player,
+		"Battle handoff reuses the two existing voices")
+	check(is_equal_approx(music.outgoing.volume_db, interrupted_gain),
+		"An interrupted crossfade preserves the previous voice's current gain")
 	music.set_enabled(false)
 	check(music.player.stream_paused and music.outgoing.stream_paused, "Mute applies to both sides of the crossfade")
 	music.set_enabled(true)

@@ -10,6 +10,7 @@ var _backdrop: Backdrop
 var _scenery: Node3D
 var _original := {}
 var _transition: Tween
+var _compact := false
 
 
 func _init(root_node: Node3D, backdrop_binding: Backdrop) -> void:
@@ -30,6 +31,7 @@ func apply(next: Profile, compact: bool) -> void:
 		if node is GeometryInstance3D: node.material_override = state.material
 	_original.clear()
 	profile = next
+	_compact = compact
 	amount = 0.0
 	_backdrop.apply(profile.backdrop if profile != null else null, compact)
 	if profile == null: return
@@ -50,6 +52,14 @@ func apply(next: Profile, compact: bool) -> void:
 			_scenery = profile.scenery.instantiate() as Node3D
 			if _scenery.has_method("set_world_quality"): _scenery.set_world_quality(compact)
 			mount.add_child(_scenery)
+
+
+func set_compact(compact: bool) -> void:
+	if _compact == compact: return
+	_compact = compact
+	_backdrop.set_compact(compact)
+	if is_instance_valid(_scenery) and _scenery.has_method("set_world_quality"):
+		_scenery.set_world_quality(compact)
 
 
 func _remember(path: NodePath) -> Node3D:

@@ -405,6 +405,7 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 	var gauge := _picker(grid, "EMP meter", ["Segmented EMP ring", "Vertical EMP strip"])
 	var hand_style := _picker(grid, "Hand presentation", ["Compact combat hand", "Original hand"])
 	var quality := _picker(grid, "Geometry quality", ["Full quality", "Compact quality"])
+	var glow := _picker(grid, "Highlight glow", ["Glow follows settings", "Glow off", "Glow on"])
 	var titles := Shots.gameplay.map(func(shot): return shot.title)
 	titles.append(Shots.confrontation.title)
 	var cameras := _picker(grid, "Battle camera", titles)
@@ -464,14 +465,15 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 		design.hand_lean = [0.0, 6.0, 8.0, 10.0, 15.0][hand_lean.selected]
 		_aspect = [0.0, 16.0 / 9.0, 1536.0 / 688.0, 1560.0 / 720.0, 21.0 / 9.0, 2.0][size_picker.selected]
 		_interface_preview = {"design": design, "camera": cameras.selected, "drift": drift.button_pressed,
-			"motion": not reduced.button_pressed, "orbit": amplitude.value, "cycle": seconds.value}
+			"motion": not reduced.button_pressed, "orbit": amplitude.value, "cycle": seconds.value,
+			"glow": null if glow.selected == 0 else glow.selected == 2}
 		_fit_aspect()
 		_apply_interface_preview())
 	_button(actions, "Restore authored", func():
 		_interface_preview.clear()
 		_aspect = 0.0
 		_fit_aspect()
-		for picker in [treatment, composition, identity, telemetry, defense, gauge, hand_style, quality, cameras, size_picker]: picker.select(0)
+		for picker in [treatment, composition, identity, telemetry, defense, gauge, hand_style, quality, glow, cameras, size_picker]: picker.select(0)
 		opacity.value = 84
 		accent.value = 76
 		amplitude.value = 5
@@ -489,6 +491,7 @@ func _build_interface_tab(tabs: TabContainer) -> void:
 		drift.set_pressed_no_signal(false)
 		reduced.set_pressed_no_signal(false)
 		board.drift_profile = board.Drift.new()
+		board.audition_highlight_glow()
 		board.audition_interface(Design.new(), board.CardPreferences.cinematic_drift(), board.CardPreferences.ui_motion() > 0)
 		board.set_preview_camera(0))
 
@@ -499,6 +502,7 @@ func _apply_interface_preview() -> void:
 		return
 	board.drift_profile.horizontal_degrees = _interface_preview.orbit
 	board.drift_profile.cycle_seconds = _interface_preview.cycle
+	board.audition_highlight_glow(_interface_preview.glow)
 	board.set_preview_camera(mini(_interface_preview.camera, board.gameplay_shots().size() - 1))
 
 
