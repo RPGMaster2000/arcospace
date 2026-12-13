@@ -330,7 +330,7 @@ func fit_telemetry(enabled: bool, styled := false) -> void:
 			production.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if enabled else HORIZONTAL_ALIGNMENT_CENTER
 			var polish: bool = styled and design.tactical_polish
 			if styled:
-				reserve.add_theme_font_override("font", Typography.face(Typography.Price) if polish else Display)
+				reserve.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
 				reserve.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				production.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
 				production.add_theme_font_size_override("font_size", 17)
@@ -373,7 +373,7 @@ func fit_callout_style(styled: bool, strip := false) -> void:
 			margins.content_margin_left = ((23.0 if polish else 31.0) if kind == "shields" else 4.0) if styled else 0.0
 			margins.content_margin_top = 0.0 if styled else Holo.DEFAULT.related_gap
 			if styled:
-				label.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
+				label.add_theme_font_override("font", Typography.face(Typography.Price) if polish else Display)
 				label.add_theme_font_size_override("font_size", 19 if strip else (22 if polish else 21))
 				label.add_theme_color_override("font_outline_color", Holo.DEFAULT.surface_depth)
 				label.add_theme_constant_override("outline_size", 2 if polish else 3)

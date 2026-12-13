@@ -896,7 +896,7 @@ func _update_callouts(delta: float) -> void:
 	for panel: Control in [hud.player_panel.drawer, hud.enemy_panel.drawer, allocation_popup.panel]:
 		if panel.visible: reserved.append(panel.get_rect().grow(8.0))
 	var emp: Control = $FTLPanel
-	var joined_emp := interface_design.tactical_polish and interface_design.round_emp
+	var joined_emp: bool = interface_design.tactical_polish and interface_design.round_emp
 	if not joined_emp: reserved.append(emp.get_rect().grow(7.0))
 	var hull_areas: Dictionary[Node3D, Rect2] = {}
 	for ship: Node3D in [cinematic_director.player, cinematic_director.enemy]:
@@ -905,7 +905,7 @@ func _update_callouts(delta: float) -> void:
 		var home: Rect2 = hud.defense_origins[side]
 		var x := 0.36 if side == "player" else 0.64
 		var y := rect.position.y + (18.0 if side == "player" else 5.0)
-		var joined := joined_emp and side == "player"
+		var joined: bool = joined_emp and side == "player"
 		var pad := emp.size.x + 16.0 if joined else 0.0
 		var extent := Vector2(home.size.x + pad, maxf(home.size.y, emp.size.y) if joined else home.size.y)
 		var inset := Vector2(pad, (extent.y - home.size.y) * 0.5)
