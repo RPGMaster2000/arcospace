@@ -613,6 +613,8 @@ func _ink_aerospace(box: Holo.Frame) -> void:
 		box.lower_edge = vivid.lerp(Color.WHITE, 0.35 * aerospace_edge)
 		box.border_width_top = maxf(box.border_width_top, 2.2)
 		if card_data != null and card_data.effects.has("trap"):
+			# Retain the canonical resource-family border for unarmed traps.
+			box.border_color = Color(family_tint, box.border_color.a)
 			box.lower_edge = DeckBack.TRAP_INK
 			box.lower_surface = DeckBack.TRAP_DEPTH
 		return

@@ -692,7 +692,7 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 		hull_label.text = "Hull %d/%d" % [ship.hull, ship.hull_capacity]
 		hull_bar.update_hull(ship.hull, ship.hull_capacity)
 		var hull_tint: Color = hull_bar.plating_color if ship.hull > ship.hull_capacity else hull_bar.condition_color()
-		hull_label.add_theme_color_override("font_color", Color.WHITE if _callout_style and design.tactical_polish else hull_tint)
+		hull_label.add_theme_color_override("font_color", Color.WHITE if _callout_style and design.tactical_polish and ship.hull <= ship.hull_capacity else hull_tint)
 		var hull_frame: Holo.Frame = _hull_frames[side]
 		var border := Color(hull_tint, hull_frame.border_color.a)
 		if hull_frame.border_color != border: hull_frame.border_color = border
