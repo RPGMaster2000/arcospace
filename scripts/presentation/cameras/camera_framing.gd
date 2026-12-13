@@ -87,7 +87,11 @@ static func compose_encounter(shot: Shot, reference: Transform3D, camera: Camera
 				cost += maxf(0.0, 0.055 - clearance) * 5.0
 				# Compose against thirds of the usable flight frame, not the full
 				# display including cards. Allow either diagonal and preserve width.
-				cost += thirds_cost(bounds_a, bounds_b, region) * 0.30
+				cost += thirds_cost(bounds_a, bounds_b, region) * 0.10
+				# Confrontation must retain its established close-up coverage and
+				# clear weapon lane; thirds refine composition within that envelope.
+				if shot.edge_crop >= 0.06 and (widths.x < 0.31 or widths.y < 0.24 or clearance <= 0.03):
+					cost += 10.0
 				cost += absf(axial) * 0.033 + absf(lens - 1.0) * 0.027 + absf(elevation) * 0.15
 				if cost < best:
 					best = cost
