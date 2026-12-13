@@ -964,7 +964,7 @@ func _update_callouts(delta: float) -> void:
 		if _motion_allowed and previous.is_finite() and destination.distance_to(previous) > 0.4:
 			var intermediate := previous.lerp(destination, 1.0 - exp(-13.0 * delta))
 			var moving := Rect2(intermediate - inset, extent)
-			var clear_hull := not interface_design.tactical_polish or not hull_exclusions.any(func(exclusion): return moving.intersects(exclusion))
+			var clear_hull: bool = not interface_design.tactical_polish or not hull_exclusions.any(func(exclusion): return moving.intersects(exclusion))
 			if rect.encloses(moving) and clear_hull and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
 				destination = intermediate
 		_spatial_positions[side] = destination

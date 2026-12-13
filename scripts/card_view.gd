@@ -558,7 +558,9 @@ func pulse_draw() -> void:
 
 func fit_placeholder_art() -> void:
 	# Retain main's original primitive placeholder on its 174×74 design surface.
-	$ArtPlaceholder.clip_contents = true
+	# Canvas clipping is axis-aligned and does not follow the common hand
+	# perspective shader. Compact art already fits its local region explicitly.
+	$ArtPlaceholder.clip_contents = not _compact_finish
 	for child in $ArtPlaceholder.get_children():
 		if child == $ArtPlaceholder/EffectMotif:
 			continue
