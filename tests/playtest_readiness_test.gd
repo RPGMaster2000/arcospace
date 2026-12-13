@@ -92,6 +92,7 @@ func verify_playtest_profile() -> void:
 	settings.present()
 	check(not settings.main_menu_button.visible, "Playtest title has no developer launch or disabled menu button")
 	check(settings.extra_settings.get_children().all(func(control): return not control is CheckButton or not control.visible or not control.text.to_lower().contains("experimental")), "Settings hide experimental controls")
+	check(not settings.highlight_glow_toggle.visible, "Experimental battle glow is hidden before developer unlock")
 	check(settings.build_label.text == "Build " + Build.identification(), "Visible build ID matches the release identifier")
 	title._open_developer_testing()
 	check(not is_instance_valid(title.developer_menu), "Direct launch opener is also gated")
@@ -110,12 +111,14 @@ func verify_playtest_profile() -> void:
 	settings._pin.submit()
 	check(Build.developer_tools() and settings.main_menu_button.is_visible_in_tree(),
 		"Correct PIN, including any leading zero, reveals developer controls")
+	check(settings.highlight_glow_toggle.is_visible_in_tree(), "Developer unlock exposes experimental battle glow")
 	check(not Build.overdrive_enabled(), "Unlock does not enable Overdrive")
 	settings._overdrive_toggle.set_pressed(true)
 	check(Build.overdrive_enabled(), "Overdrive is a separate opt-in")
 	settings._developer_button.pressed.emit()
 	check(not Build.developer_tools() and not Build.overdrive_enabled() and not settings.main_menu_button.visible,
 		"Relock immediately removes developer controls and resets Overdrive")
+	check(not settings.highlight_glow_toggle.visible, "Relock hides experimental battle glow")
 
 	settings.dismiss()
 	title.free()

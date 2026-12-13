@@ -435,6 +435,8 @@ func configure_feedback(details: Callable) -> void:
 
 func _refresh_developer_controls() -> void:
 	var enabled := BuildProfile.developer_tools()
+	highlight_glow_toggle.visible = enabled
+	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
 	_lens_toggle.visible = enabled
 	_lens_toggle.set_pressed_no_signal(SunLensEffects.requested and not _lens_toggle.disabled)
 	_overdrive_toggle.visible = enabled
