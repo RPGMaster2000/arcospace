@@ -895,7 +895,9 @@ func _update_callouts(delta: float) -> void:
 	var reserved: Array[Rect2] = []
 	for panel: Control in [hud.player_panel.drawer, hud.enemy_panel.drawer, allocation_popup.panel]:
 		if panel.visible: reserved.append(panel.get_rect().grow(8.0))
-	reserved.append($FTLPanel.get_rect().grow(7.0))
+	var emp: Control = $FTLPanel
+	var joined_emp := interface_design.tactical_polish and interface_design.round_emp
+	if not joined_emp: reserved.append(emp.get_rect().grow(7.0))
 	var hull_areas: Dictionary[Node3D, Rect2] = {}
 	for ship: Node3D in [cinematic_director.player, cinematic_director.enemy]:
 		hull_areas[ship] = Spatial.projected_bounds(battle_camera, ship, _ship_bounds[ship], canvas)
@@ -903,10 +905,22 @@ func _update_callouts(delta: float) -> void:
 		var home: Rect2 = hud.defense_origins[side]
 		var x := 0.36 if side == "player" else 0.64
 		var y := rect.position.y + (18.0 if side == "player" else 5.0)
+		var joined := joined_emp and side == "player"
+		var pad := emp.size.x + 16.0 if joined else 0.0
+		var extent := Vector2(home.size.x + pad, maxf(home.size.y, emp.size.y) if joined else home.size.y)
+		var inset := Vector2(pad, (extent.y - home.size.y) * 0.5)
 		var slots: Array[Vector2] = []
-		for lane: float in [x, 0.50]:
-			for drop: float in [0.0, 48.0]:
-				slots.append(Vector2(rect.position.x + rect.size.x * lane - home.size.x * 0.5, y + drop))
+		if joined:
+			# Fixed lower lanes keep the readout below the hull when space permits.
+			# Reserve EMP and defense as one unit so neither can collide with the hand.
+			for lane: float in [0.34, 0.42, 0.24, 0.50]:
+				for rise: float in [0.0, 35.0]:
+					var left := rect.position.x + rect.size.x * lane - home.size.x * 0.5 - pad
+					slots.append(Vector2(clampf(left, rect.position.x, maxf(rect.position.x, rect.end.x - extent.x)), rect.end.y - extent.y - 5.0 - rise))
+		else:
+			for lane: float in [x, 0.50]:
+				for drop: float in [0.0, 48.0]:
+					slots.append(Vector2(rect.position.x + rect.size.x * lane - home.size.x * 0.5, y + drop))
 		var ship: Node3D = cinematic_director.get(side)
 		var mount: Node3D = _hud_mounts.get(ship)
 		var point := Spatial.project(battle_camera, mount, Vector3.ZERO, canvas)
@@ -919,21 +933,29 @@ func _update_callouts(delta: float) -> void:
 		var hull_exclusions: Array[Rect2] = []
 		for envelope: Rect2 in hull_areas.values():
 			if envelope.has_area(): hull_exclusions.append(envelope.grow(5.0))
-		var selection := Spatial.stable_slot(point if on_ship else Vector2.INF, home.size, rect, slots, reserved,
+		var preference := point if on_ship else Vector2.INF
+		if joined and on_ship: preference = Vector2(point.x - pad * 0.5, rect.end.y - extent.y * 0.5)
+		var selection := Spatial.stable_slot(preference, extent, rect, slots, reserved,
 			_callout_slots.get(side, -1), interface_design.callout_dead_zone, hull_exclusions)
-		var destination := home.position
+		var destination := (home.position - inset).clamp(rect.position, (rect.end - extent).max(rect.position)) + inset
 		if interface_design.spatial and selection >= 0:
 			_callout_slots[side] = selection
-			destination = slots[selection]
+			destination = slots[selection] + inset
 		var previous: Vector2 = _spatial_positions.get(side, Vector2.INF)
 		if _motion_allowed and previous.is_finite() and destination.distance_to(previous) > 0.4:
 			var intermediate := previous.lerp(destination, 1.0 - exp(-13.0 * delta))
-			var moving := Rect2(intermediate, home.size)
+			var moving := Rect2(intermediate - inset, extent)
 			if rect.encloses(moving) and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
 				destination = intermediate
 		_spatial_positions[side] = destination
-		reserved.append(Rect2(destination, home.size).grow(10.0))
+		reserved.append(Rect2(destination - inset, extent).grow(10.0))
 		hud.place_defense(side, destination, point if on_ship and interface_design.spatial else Vector2.INF)
+		if joined:
+			emp.position = destination + Vector2(-pad, (home.size.y - emp.size.y) * 0.5)
+			var join := destination + Vector2(0.0, home.size.y * 0.5)
+			hud.emp_leader.trace(join if interface_design.spatial else Vector2.INF, emp.get_rect(),
+				BattleHUD.Holo.DEFAULT.emp_bright, interface_design.callout_ink, true, true, _motion_allowed)
+	if joined_emp: return
 	var emp_point := Spatial.project(battle_camera, _hud_mounts.get("emp"), Vector3.ZERO, canvas)
 	var emp_rect: Rect2 = $FTLPanel.get_rect()
 	var draw_emp := (interface_design.round_emp and interface_design.spatial and canvas.has_point(emp_point)

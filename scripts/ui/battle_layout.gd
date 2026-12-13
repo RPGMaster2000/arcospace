@@ -215,6 +215,8 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 		var shield: Control = view.get_node(side + "ShieldsLabel")
 		var bar: Control = view.get_node(side + "HullBar")
 		var x := center + direction * bounds.size.x * 0.24 - callout_width * 0.5
+		if polish and design.round_emp and side == "Player":
+			x = maxf(x, left + 136.0 + 16.0)
 		var y := hand.position.y - 88.0
 		hull.position = Vector2(x, y)
 		hull.size = Vector2(108.0 if strip else callout_width, 25.0 if polish else 29.0)
@@ -232,6 +234,8 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var player_home: Rect2 = view.hud.defense_origins.player
 	var emp_x := clampf(left + bounds.size.x * 0.10, left, maxf(left, player_home.position.x - emp.size.x - 12.0))
 	emp.position = Vector2(emp_x, hand.position.y - emp.size.y - 12.0)
+	if polish and design.round_emp:
+		emp.position = Vector2(player_home.position.x - emp.size.x - 16.0, player_home.get_center().y - emp.size.y * 0.5)
 	allocation.position = Vector2(left + 54.0, footer)
 	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
 	view.hud.fit_boons(bounds, allocation)
