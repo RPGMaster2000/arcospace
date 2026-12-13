@@ -10,6 +10,10 @@ var ink := Color.WHITE:
 		queue_redraw()
 
 var launcher := false
+var vertical_launcher := false:
+	set(value):
+		vertical_launcher = value
+		queue_redraw()
 var expanded := false:
 	set(value):
 		expanded = value
@@ -78,8 +82,12 @@ func _draw() -> void:
 		var edge := Vector2(size.x - 6.0, size.y * 0.5)
 		var direction := -1.0 if expanded else 1.0
 		draw_set_transform(Vector2.ZERO)
-		draw_polyline(PackedVector2Array([edge + Vector2(-2.5 * direction, -4), edge + Vector2(1.5 * direction, 0),
-			edge + Vector2(-2.5 * direction, 4)]), ink, 1.25, true)
+		if vertical_launcher:
+			draw_polyline(PackedVector2Array([edge + Vector2(-4, 2.5 * direction), edge + Vector2(0, -1.5 * direction),
+				edge + Vector2(4, 2.5 * direction)]), ink, 1.25, true)
+		else:
+			draw_polyline(PackedVector2Array([edge + Vector2(-2.5 * direction, -4), edge + Vector2(1.5 * direction, 0),
+				edge + Vector2(-2.5 * direction, 4)]), ink, 1.25, true)
 
 
 func _path(points: PackedVector2Array) -> void:

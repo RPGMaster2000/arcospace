@@ -438,6 +438,7 @@ func _fit_backdrop() -> void:
 		var camera_tangent := tan(deg_to_rad(fitted_fov) * 0.5) * size.y / reference_height
 		if interface_design.aerospace:
 			camera_tangent = _classic_tangent(camera_tangent)
+			if interface_design.tactical_polish: camera_tangent *= 1.08
 		fitted_fov = rad_to_deg(2.0 * atan(camera_tangent))
 		var field := battle_camera.get_parent()
 		var focus: Vector3 = field.get_node("PlayerShip").global_position.lerp(field.get_node("EnemyShip").global_position, 0.5)
@@ -591,6 +592,10 @@ func _apply_preview_camera() -> void:
 			player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame, interface_design.focal_scale)
 		pose = shot_pose.pose
 		lens = shot_pose.fov
+		if interface_design.tactical_polish and shot.title != "Over the shoulder":
+			var widened := CameraFraming.widen_encounter(pose, lens, player, enemy, 1.08)
+			pose = widened.pose
+			lens = widened.fov
 	else:
 		pose = CameraFraming.solve(shot, _classic_pose, battle_camera,
 			player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame)
@@ -909,6 +914,8 @@ func _update_callouts(delta: float) -> void:
 		# Reserve the allocation flyout before it opens: moving EMP must not
 		# cover an existing control target or cause a jump on opening.
 		if panel.visible or panel == allocation_popup.panel: reserved.append(panel.get_rect().grow(8.0))
+	if allocation_popup.vertical and allocation_popup.detail.visible:
+		reserved.append(allocation_popup.detail.get_global_rect().grow(6.0))
 	var emp: Control = $FTLPanel
 	var joined_emp: bool = interface_design.tactical_polish and interface_design.round_emp
 	if not joined_emp: reserved.append(emp.get_rect().grow(7.0))
@@ -982,8 +989,10 @@ func _update_callouts(delta: float) -> void:
 		hud.place_defense(side, destination, point if on_ship and interface_design.spatial else Vector2.INF)
 		if joined:
 			emp.position = destination + Vector2(-pad, (home.size.y - emp.size.y) * 0.5)
-			var join := destination + Vector2(0.0, home.size.y * 0.5)
-			hud.emp_leader.trace(join if interface_design.spatial else Vector2.INF, emp.get_rect(),
+			var emp_mount: Node3D = _hud_mounts.get("emp")
+			var emp_anchor := Spatial.project(battle_camera, emp_mount, Vector3.ZERO, canvas)
+			var emp_visible := on_ship and emp_anchor.is_finite() and canvas.has_point(emp_anchor)
+			hud.emp_leader.trace(emp_anchor if interface_design.spatial and emp_visible else Vector2.INF, emp.get_rect(),
 				BattleHUD.Holo.DEFAULT.emp_bright, interface_design.callout_ink, true, true, _motion_allowed)
 	if joined_emp: return
 	var emp_point := Spatial.project(battle_camera, _hud_mounts.get("emp"), Vector3.ZERO, canvas)

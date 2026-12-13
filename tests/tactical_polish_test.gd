@@ -92,9 +92,18 @@ func run() -> void:
 		"Hull uses high contrast white and authored extra bold")
 	check(board.player_shields_label.get_theme_color("font_color") == board.hud.SHIELD_READOUT,
 		"Shield readout retains strong blue after refresh")
+	board._update_spatial_defense(0.0)
 	var emp: Control = board.get_node("FTLPanel")
 	check(emp.get_rect().end.x < board.player_hull_label.position.x and board.hud.emp_leader.visible,
-		"EMP is joined to the left of player defense")
+		"EMP remains grouped to the left of player defense")
+	var emp_anchor: Vector2 = board.Spatial.project(board.battle_camera, board._hud_mounts["emp"], Vector3.ZERO, board.get_node("BattleView").get_rect())
+	check(board.hud.emp_leader._points[2].is_equal_approx(emp_anchor), "EMP traces its own physical ship mount")
+	var allocation: Control = board.allocation_button
+	var flyout: Control = board.allocation_popup.panel
+	check(board.allocation_popup.vertical and flyout.get_rect().end.y < allocation.position.y
+		and board.allocation_popup.choices[0].position.x == board.allocation_popup.choices[3].position.x
+		and board.allocation_popup.choices[0].position.y > board.allocation_popup.choices[3].position.y,
+		"Allocation choices unfold vertically from the dock launcher")
 	var lean := CardProjection.coefficients(15.0)
 	check(CardProjection.unproject(Vector2(99, 294), Vector2(198, 294), lean) == Vector2(99, 294),
 		"The physical bottom hinge stays fixed at the strongest audition angle")

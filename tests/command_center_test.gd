@@ -198,6 +198,13 @@ func run() -> void:
 	check(archive.gallery.grid.get_children().any(func(portrait):
 		return portrait.card_data.identity_key() == card.identity_key() and portrait.rendering != null),
 		"Restoring scroll after a purchase materializes the upgraded card")
+	for portrait in archive.gallery.grid.get_children():
+		if portrait.rendering == null: continue
+		var face: Control = portrait.rendering
+		check(face._compact_finish and face.material == null and not face.get_node("DiscardButton").visible
+			and face.get_node("DescriptionLabel").offset_bottom < portrait.badge.position.y,
+			"Archive uses the flat tactical face with a reserved metadata footer")
+		break
 	for id in State.SkillGraph.Catalog.MERCHANT:
 		state._deck.grant(State.SkillGraph.cards()[id], state.ship(), state.rules)
 	archive.close_workspace()
