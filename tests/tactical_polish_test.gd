@@ -92,6 +92,7 @@ func run() -> void:
 		"Hull uses high contrast white and authored extra bold")
 	check(board.player_shields_label.get_theme_color("font_color") == board.hud.SHIELD_READOUT,
 		"Shield readout retains strong blue after refresh")
+	board._update_spatial_defense(0.0)
 	var emp: Control = board.get_node("FTLPanel")
 	check(emp.get_rect().end.x < board.player_hull_label.position.x and board.hud.emp_leader.visible,
 		"EMP remains grouped to the left of player defense")

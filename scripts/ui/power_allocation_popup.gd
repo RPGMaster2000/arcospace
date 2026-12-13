@@ -244,6 +244,7 @@ func _show_detail() -> void:
 	_held = true
 	_title.text = NAMES[_pressed]
 	_hint.text = HINTS[_pressed] if _pressed == 0 else HINTS[_pressed] % str(_multiplier)
+	if vertical: detail.position.y = choices[_pressed].position.y
 	detail.show()
 	Motion.reveal(detail, Holo.DEFAULT.selection_seconds)
 

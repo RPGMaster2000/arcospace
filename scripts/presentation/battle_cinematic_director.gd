@@ -357,9 +357,9 @@ func beam_charge(actor: Node3D, victim: Node3D, ease_from_gameplay: bool) -> voi
 	var half_gap := attacker_center.distance_to(victim_center) * .5
 	# Fit the focused hull. The opposing hull can fall off the edge during the turn.
 	var focus_distance: float = radius * settings.framing_margin / sin(minf(horizontal, vertical))
-	var distance := maxf(half_gap * .95, sqrt(maxf(0.0, focus_distance * focus_distance - half_gap * half_gap))) * settings.weapon_pullback
+	var distance: float = maxf(half_gap * .95, sqrt(maxf(0.0, focus_distance * focus_distance - half_gap * half_gap))) * settings.weapon_pullback
 	var lift := Vector3.UP.slide(axis)
-	var position := midpoint + (normal + lift * .18).normalized() * distance
+	var position: Vector3 = midpoint + (normal + lift * .18).normalized() * distance
 	var pose := Transform3D(Basis.IDENTITY, position)
 	_beam_victim_pose = pose.looking_at(midpoint.lerp(victim_center, .94), Vector3.UP)
 	var firing_pose := pose.looking_at(midpoint.lerp(attacker_center, .94), Vector3.UP)
