@@ -772,7 +772,7 @@ func show_system(preserve_transition: bool = false) -> void:
 	if not (state.is_defense() and state.run_ended) and not state.pending_choice.is_empty():
 		show_outcome()
 		return
-	if not is_instance_valid(_return_board): get_node("/root/Music").play_starmap()
+	if not is_instance_valid(_return_board): get_node("/root/Music").crossfade_to("starsystem", 0.46)
 	return_to_outpost = false
 	_clear("system", preserve_transition)
 	if state.hull <= 0 or state.run_ended:

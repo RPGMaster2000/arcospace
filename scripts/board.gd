@@ -265,7 +265,7 @@ func _apply_ship(side: String, data: Resource) -> void:
 
 # Initialize ship stats and expedition overrides before dealing hands and starting turn income.
 func _ready() -> void:
-	get_node("/root/Music").play_battle()
+	get_node("/root/Music").play_battle(0.36)
 	settings_button = preload("res://scripts/ui/battle_menu.gd").new()
 	if expedition != null and not expedition.developer_test.is_empty():
 		settings_button.developer_one_hit_kill_available = true

@@ -6,4 +6,4 @@ This is luminance selection, not an emissive-object mask: bright planets, hull r
 
 ## Validation
 
-Compare glow off/on at identical camera, resolution, quality and encounter state. Use Endeavour/Rustjack, a dark arena and Aureline Orbit. Compare engine idle, shield sweep and impacts; confirm UI remains unaffected. Record GPU frame time (median and p95 where available) with the same render scale. The effect remains opt-in pending visual evaluation and actual Android performance. The developer workbench regression checks scene-local state, Full/Compact and disable behavior. Native captures and device benchmarks are not yet available.
+Compare glow off/on at identical camera, resolution, quality and encounter state. Use a dark arena and Aureline Orbit to check engine idle, shield sweeps, impacts and the separate HUD. The Stage 10 production slice includes alternating off/on native samples and scene-local audition controls. Glow remains opt-in. The workbench regression checks scene-local state, Full/Compact and disable behavior. [Stage 10 captures and measurements](presentation_cohesion.md#performance-and-quality)

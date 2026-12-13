@@ -5,6 +5,7 @@ var _surface: MeshInstance3D
 var _original: ShaderMaterial
 var _override: ShaderMaterial
 var _profile: Profile
+var _compact := false
 
 
 func _init(surface: MeshInstance3D) -> void:
@@ -20,9 +21,8 @@ func apply(profile: Profile, compact := false) -> void:
 		_override = null
 		return
 	if _override == null: _override = _original.duplicate()
-	var texture := profile.resolve_panorama(compact)
-	_override.set_shader_parameter("panorama", texture if texture != null
-		else _original.get_shader_parameter("panorama"))
+	_compact = compact
+	_bind_panorama()
 	_override.set_shader_parameter("panorama_center", profile.panorama_center)
 	_override.set_shader_parameter("panorama_brightness", profile.panorama_energy)
 	_override.set_shader_parameter("angular_focus", profile.angular_focus.clamp(
@@ -35,6 +35,18 @@ func apply(profile: Profile, compact := false) -> void:
 	_override.set_shader_parameter("panorama_orientation", Basis.from_euler(profile.orientation * (PI / 180.0)))
 	_surface.material_override = _override
 	set_treatment(0.0)
+
+
+func set_compact(compact: bool) -> void:
+	if _compact == compact: return
+	_compact = compact
+	if _profile != null and _override != null: _bind_panorama()
+
+
+func _bind_panorama() -> void:
+	var texture := _profile.resolve_panorama(_compact)
+	_override.set_shader_parameter("panorama", texture if texture != null
+		else _original.get_shader_parameter("panorama"))
 
 
 func set_treatment(amount: float) -> void:

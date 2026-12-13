@@ -125,11 +125,14 @@ func run() -> void:
 	check(enemy >= 0, "Generated system supplies enemy")
 	host._enter_battle(enemy)
 	host._enter_battle(enemy)
+	check(Color(host.transition.curtain.color, 1.0) == Color("#152638"),
+		"Battle entry starts with the dark encounter cover")
 	await create_timer(1.0).timeout
-	await capture("battle-white")
+	await capture("battle-cover")
 	await create_timer(0.7).timeout
 	check(host.battle != null and state.active_battle == enemy, "Battle initialized with correct encounter")
 	check(not host.transition.curtain.visible and not host.star_map.visible, "Curtain clears after battle initializes; map viewport sleeps")
+	check(host.transition.curtain.color == Color(1, 1, 1, 0), "Reveal restores the curtain for the next FTL transition")
 	await capture("battle-revealed")
 	# The existing serialization remains sufficient: no camera or animation state is saved.
 	var data: Dictionary = Save.encode(state)

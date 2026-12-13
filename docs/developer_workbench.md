@@ -2,6 +2,8 @@
 
 Use **Combat Bench → Interface** to compare Stage 09 and Stage 09B, tune stabilized leader lines and aerospace cards, and audition the Confrontation camera, aspect ratios and Cinematic Drift. [Interface workbench and native evidence](presentation/visual_interface_convergence.md)
 
+The same Interface tab auditions Full and Compact with scene-local glow overrides. [Stage 10 production route, commands and measurements](presentation/presentation_cohesion.md)
+
 Open **Settings → Developer Testing → Presentation Lab**. The editor and the
 `arcospace_dev` export feature enable the existing developer gate. In other
 builds, use **Settings → Developer Access** to unlock the existing tools.

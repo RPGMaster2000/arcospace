@@ -41,6 +41,23 @@ func run() -> void:
 	board.enemy_timer.paused = true
 	await settle()
 	var start := Checkpoint.capture(board)
+	var backdrop_material: ShaderMaterial = board.backdrop_binding._override
+	var backdrop: Resource = board.environment_look.profile.backdrop
+	var compact := Design.new()
+	compact.compact = true
+	check(board.audition_interface(compact, false, false), "Compact treatment can be applied to a live board")
+	check(board.backdrop_binding._override == backdrop_material
+		and backdrop_material.get_shader_parameter("panorama") == backdrop.resolve_panorama(true),
+		"Compact treatment selects the compact panorama in the existing scene-local material")
+	check(board.audition_interface(Design.new(), false, false), "Full treatment can be restored")
+	check(board.backdrop_binding._override == backdrop_material
+		and backdrop_material.get_shader_parameter("panorama") == backdrop.resolve_panorama(false),
+		"Restoring Full rebinds the authored panorama without recreating the material")
+	var saved_glow := Preferences.highlight_glow()
+	board.audition_highlight_glow(not saved_glow)
+	check(board._highlight_glow_audition == (not saved_glow) and Preferences.highlight_glow() == saved_glow,
+		"Glow audition leaves the player preference untouched")
+	board.audition_highlight_glow()
 	for dimensions in SIZES:
 		root.size = dimensions
 		await settle()
@@ -76,6 +93,15 @@ func run() -> void:
 		check(board.player_hull_label.position.distance_to(fixed) <= 1.0, "Minor orbit leaves the label in its slot")
 	check(not board.battle_camera.global_transform.is_equal_approx(camera)
 		and first.distance_to(line._points[2]) > 1.0, "The camera and attachment actually moved")
+	var visible_pose: Transform3D = board.battle_camera.global_transform
+	var visible_fov: float = board.battle_camera.fov
+	board.cinematic_director._begin("heavy_beam", false)
+	check(board.battle_camera.global_transform.is_equal_approx(visible_pose) and board.battle_camera.fov == visible_fov,
+		"A normal combat shot takes ownership of the currently visible composition")
+	board.battle_camera.position += Vector3.ONE
+	board.cinematic_director.cancel()
+	check(board.battle_camera.global_transform.is_equal_approx(visible_pose) and board.battle_camera.fov == visible_fov,
+		"Cancellation restores the exact camera pose and lens captured at handoff")
 	board.cinematic_director._begin("convergence_fixture", true)
 	board._update_spatial_defense(0.1)
 	check(not line.visible and board.player_hull_label.position == fixed, "Scripted ownership retires the line and keeps the HUD")

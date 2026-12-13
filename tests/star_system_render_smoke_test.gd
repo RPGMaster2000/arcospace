@@ -72,6 +72,19 @@ func run():
 	root.add_child(host)
 	await settle()
 	await frame("overview")
+	var map: Control = host.star_map
+	var world: Node3D = map.visual_root
+	var position: Vector3 = map.ship.position
+	map.set_active(false)
+	check(map.viewport.process_mode == Node.PROCESS_MODE_DISABLED
+		and map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"An inactive strategic viewport renders and processes no visual updates")
+	await process_frame
+	map.set_active(true)
+	check(map.viewport.process_mode == Node.PROCESS_MODE_INHERIT
+		and map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS
+		and map.visual_root == world and map.ship.position.is_equal_approx(position),
+		"Returning restores the same strategic world and ship position")
 	var battle := -1
 	var poi := -1
 	for i in range(host.state.encounters.size()):

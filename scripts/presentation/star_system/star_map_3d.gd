@@ -862,6 +862,9 @@ func set_active(active: bool) -> void:
 		feedback.set_process(active)
 		if not active: feedback.cancel()
 	set_process(active)
+	# Keeping the map mounted preserves its camera and strategic visuals. Park
+	# the entire 3D presentation while another scene owns the screen.
+	viewport.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
 
 
@@ -1191,6 +1194,7 @@ func _end_pinch() -> void:
 # Cinematic execution stays with the map/camera; the controller owns legality/checkpoints.
 func battle_entry(curtain: CanvasLayer) -> bool:
 	curtain.block()
+	curtain.curtain.color = Color(Color("#152638"), curtain.curtain.color.a)
 	interactive = false
 	traveling = true
 	camera.close_ship(ship.position, settings.battle_zoom_duration, &"battle")
