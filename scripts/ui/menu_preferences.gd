@@ -63,6 +63,7 @@ class Events extends RefCounted:
 	signal ui_motion_changed(profile: int)
 	signal card_interaction_changed(mode: int)
 	signal cinematic_drift_changed(enabled: bool)
+	signal highlight_glow_changed(enabled: bool)
 static var events := Events.new()
 
 
@@ -78,6 +79,21 @@ static func set_cinematic_drift(enabled: bool) -> Error:
 	settings.set_value("presentation", "cinematic_drift", enabled)
 	var error := settings.save(PATH)
 	if error == OK: events.cinematic_drift_changed.emit(enabled)
+	return error
+
+
+static func highlight_glow() -> bool:
+	var settings := ConfigFile.new()
+	settings.load(PATH)
+	return bool(settings.get_value("presentation", "highlight_glow", false))
+
+
+static func set_highlight_glow(enabled: bool) -> Error:
+	var settings := ConfigFile.new()
+	settings.load(PATH)
+	settings.set_value("presentation", "highlight_glow", enabled)
+	var error := settings.save(PATH)
+	if error == OK: events.highlight_glow_changed.emit(enabled)
 	return error
 
 

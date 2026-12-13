@@ -299,7 +299,17 @@ func check_lighting(stage: Node3D) -> void:
 	check(world.environment.sky == null and world.environment.reflected_light_source == Environment.REFLECTION_SOURCE_DISABLED,
 		"An absent HDRI falls back to directional and ambient lighting")
 	rig.set_glow(true)
-	check(world.environment.glow_enabled == Rig.supports_hdr_post(), "Glow respects renderer capability")
+	check(world.environment.glow_enabled, "Glow is available independently of HDR tonemap support")
+	var original_tone := world.environment.tonemap_mode
+	Rig.apply_highlight_glow(world.environment, true)
+	var full_intensity := world.environment.glow_intensity
+	check(world.environment.glow_enabled and is_zero_approx(world.environment.glow_bloom)
+		and world.environment.tonemap_mode == original_tone, "Highlight treatment preserves tone and excludes broad bloom")
+	Rig.apply_highlight_glow(world.environment, true, true)
+	check(world.environment.glow_intensity < full_intensity and not shared.glow_enabled,
+		"Compact glow is restrained and scene-local")
+	Rig.apply_highlight_glow(world.environment, false)
+	check(not world.environment.glow_enabled, "Disabling highlight glow removes the optical pass")
 	await process_frame
 	rig.restore(authored)
 	check(world.environment.sky == owned_sky and world.environment.sky.sky_material.panorama == DeepSpace.panorama,

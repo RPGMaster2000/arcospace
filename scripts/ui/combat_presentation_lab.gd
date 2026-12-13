@@ -614,13 +614,18 @@ func _build_lighting_controls() -> void:
 	tone.item_selected.connect(func(index): stage.environment.tonemap_mode = index)
 	var glow := CheckButton.new()
 	glow.text = "Highlight glow"
-	glow.disabled = not stage.LightingRig.supports_hdr_post()
-	glow.toggled.connect(func(enabled): stage.lighting.set_glow(enabled))
 	_setup_control(list, glow, glow.text)
-	var glow_strength: SpinBox
-	if stage.LightingRig.supports_hdr_post():
-		glow_strength = _number(list, "Highlight glow intensity", 0, 1, 0.05)
-		glow_strength.value_changed.connect(func(value): stage.environment.glow_intensity = value)
+	var glow_quality := _choice(list, "Glow treatment", ["Full", "Compact"])
+	var glow_strength := _number(list, "Highlight glow intensity", 0, 2, 0.05)
+	var glow_threshold := _number(list, "Highlight threshold", 0.9, 2, 0.05)
+	var apply_glow := func(enabled: bool):
+		stage.LightingRig.apply_highlight_glow(stage.environment, enabled, glow_quality.selected == 1)
+		glow_strength.set_value_no_signal(stage.environment.glow_intensity)
+		glow_threshold.set_value_no_signal(stage.environment.glow_hdr_threshold)
+	glow.toggled.connect(apply_glow)
+	glow_quality.item_selected.connect(func(_index): apply_glow.call(glow.button_pressed))
+	glow_strength.value_changed.connect(func(value): stage.environment.glow_intensity = value)
+	glow_threshold.value_changed.connect(func(value): stage.environment.glow_hdr_threshold = value)
 	var refresh := func():
 		preset.select(maxi(0, profiles.find(stage.selected_lighting)))
 		var environment: Environment = stage.environment
@@ -636,7 +641,8 @@ func _build_lighting_controls() -> void:
 		exposure.set_value_no_signal(environment.tonemap_exposure)
 		tone.select(environment.tonemap_mode)
 		glow.set_pressed_no_signal(environment.glow_enabled)
-		if glow_strength != null: glow_strength.set_value_no_signal(environment.glow_intensity)
+		glow_strength.set_value_no_signal(environment.glow_intensity)
+		glow_threshold.set_value_no_signal(environment.glow_hdr_threshold)
 	_refresh_lighting_controls = refresh
 	preset.item_selected.connect(func(index):
 		stage.select_lighting(profiles[index])

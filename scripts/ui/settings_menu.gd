@@ -26,6 +26,7 @@ var music_toggle: CheckButton
 var cinematics_toggle: CheckButton
 var battle_vfx_toggle: CheckButton
 var cinematic_drift_toggle: CheckButton
+var highlight_glow_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var card_interaction: OptionButton
@@ -186,6 +187,16 @@ func _ready() -> void:
 		if Preferences.set_cinematic_drift(enabled) != OK:
 			cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift()))
 	extra_settings.add_child(cinematic_drift_toggle)
+	highlight_glow_toggle = CheckButton.new()
+	highlight_glow_toggle.name = "HighlightGlow"
+	highlight_glow_toggle.text = "Experimental battle glow"
+	highlight_glow_toggle.tooltip_text = "Optical glow around bright battlefield highlights. Android uses a restrained preset."
+	highlight_glow_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
+	highlight_glow_toggle.toggled.connect(func(enabled: bool):
+		if Preferences.set_highlight_glow(enabled) != OK:
+			highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow()))
+	extra_settings.add_child(highlight_glow_toggle)
 	var card_heading := Label.new()
 	card_heading.text = "Card Interaction"
 	card_heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
@@ -361,6 +372,7 @@ func present() -> void:
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
+	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	card_interaction.select(Preferences.card_interaction())
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())

@@ -247,6 +247,7 @@ func _ready() -> void:
 	drift_profile = (drift_profile if drift_profile != null else DEFAULT_DRIFT).duplicate()
 	_motion_allowed = CardPreferences.ui_motion() > 0
 	_drift_enabled = CardPreferences.cinematic_drift()
+	CardPreferences.events.highlight_glow_changed.connect(_apply_highlight_glow)
 	CardPreferences.events.cinematic_drift_changed.connect(func(enabled: bool): _drift_enabled = enabled)
 	CardPreferences.events.ui_motion_changed.connect(func(profile: int):
 		_motion_allowed = profile > 0
@@ -381,8 +382,16 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 		return false
 	_lighting_profile = profile
 	lighting_rig.apply(profile)
+	if CardPreferences.highlight_glow(): _apply_highlight_glow(true)
 	_update_visibility_lights()
 	return true
+
+
+func _apply_highlight_glow(enabled: bool) -> void:
+	# Only the already isolated, profile-driven battlefield environment is edited.
+	if lighting_rig == null: return
+	LightingRig.apply_highlight_glow(lighting_rig.world.environment, enabled,
+		OS.has_feature("android") or interface_design.compact)
 
 
 func _update_visibility_lights() -> void:
@@ -936,6 +945,7 @@ func _update_callouts(delta: float) -> void:
 func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
 	if cinematic_director.active or not winner.is_empty(): return false
 	interface_design = design.duplicate()
+	if CardPreferences.highlight_glow(): _apply_highlight_glow(true)
 	hud.design = interface_design
 	camera_preview_index = mini(camera_preview_index, gameplay_shots().size() - 1)
 	_load_camera_choices()

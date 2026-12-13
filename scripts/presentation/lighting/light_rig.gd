@@ -116,7 +116,28 @@ func _owned_sky() -> Sky:
 
 
 func set_glow(enabled: bool) -> void:
-	world.environment.glow_enabled = enabled and supports_hdr_post()
+	world.environment.glow_enabled = enabled
+
+
+## Brightness-selective optical glow, not an object mask. No extra light nodes.
+## Leave tonemapping and other environment settings untouched.
+static func apply_highlight_glow(environment: Environment, enabled: bool, compact := false) -> void:
+	if environment == null: return
+	if not enabled:
+		environment.glow_enabled = false
+		return
+	var method := RenderingServer.get_current_rendering_method()
+	environment.glow_bloom = 0.0
+	environment.glow_hdr_threshold = 1.6 if method == "forward_plus" else 0.9
+	environment.glow_hdr_scale = 1.0
+	environment.glow_intensity = (0.65 if compact else 1.15) if method == "mobile" else (0.18 if compact else 0.30)
+	if method != "gl_compatibility":
+		environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+		environment.glow_normalized = false
+		environment.glow_strength = 1.0
+		var levels := [0.0, 0.8, 0.0 if compact else 0.3, 0.0, 0.0, 0.0, 0.0]
+		for index in levels.size(): environment.set_glow_level(index, levels[index])
+	environment.glow_enabled = true
 
 
 static func supports_hdr_post() -> bool:
