@@ -6,6 +6,7 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const CARD = preload("res://scenes/card.tscn")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
 var card_data: Resource
 var deferred_face := false
 var archive_markers := false
@@ -36,6 +37,7 @@ func _ready() -> void:
 func materialize() -> void:
 	if rendering != null: return
 	rendering = CARD.instantiate()
+	rendering.use_collection_face(32.0)
 	rendering.inspection_enabled = false
 	rendering.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rendering.focus_mode = Control.FOCUS_NONE
@@ -50,7 +52,8 @@ func materialize() -> void:
 	badge.position = Vector2(8, 259)
 	badge.size = Vector2(182, 26)
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge.add_theme_font_size_override("font_size", 15)
+	badge.add_theme_font_override("font", Typography.face(Typography.Heading))
+	badge.add_theme_font_size_override("font_size", 16)
 	badge.text = ["BASE", "UPGRADE I +", "UPGRADE II ++ · MAX"][clampi(
 		card_data.upgrade_level, 0, 2
 	)]
@@ -58,17 +61,18 @@ func materialize() -> void:
 	if archive_markers:
 		var level: int = card_data.upgrade_level
 		var stage := StyleBoxFlat.new()
-		stage.bg_color = [Color("101c28"), Color("173441"), Color("244656")][level]
-		stage.border_color = Color("99dfec")
+		stage.bg_color = Color("08121c").lerp(rendering.family_tint, 0.06 + level * 0.06)
+		stage.border_color = rendering.family_tint.lerp(Color.WHITE, 0.35)
 		stage.border_width_top = level
 		stage.content_margin_left = 5
 		stage.content_margin_right = 5
 		badge.add_theme_stylebox_override("normal", stage)
 		badge.text = ["BASE", "›  +1", "››  +2"][level]
-		badge.add_theme_font_size_override("font_size", 18)
+		badge.add_theme_font_size_override("font_size", 17)
 		if collection_status in ["Equipped", "Unequipped"]:
 			var marker := Label.new()
 			marker.text = "◆" if collection_status == "Equipped" else "◇"
+			marker.add_theme_font_override("font", Typography.face(Typography.Heading))
 			marker.add_theme_color_override("font_color", Color("9ce9d6"))
 			marker.add_theme_font_size_override("font_size", 16)
 			marker.position = Vector2(16, 261)
@@ -83,6 +87,7 @@ func materialize() -> void:
 		price_label = Label.new()
 		price_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		price_label.add_theme_font_override("font", Typography.face(Typography.Heading))
 		price_label.add_theme_font_size_override("font_size", 15)
 		price_label.add_theme_color_override("font_color", Holo.DEFAULT.reward if price <= purchase_balance else Holo.DEFAULT.warning)
 		if unavailable_offer:

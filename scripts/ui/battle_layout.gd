@@ -66,6 +66,8 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 		return
 	menu.opens_upwards = false
 	view.allocation_popup.dock_floor = -1.0
+	view.allocation_popup.vertical = false
+	view.allocation_popup._main_icon.vertical_launcher = false
 	view.hud.fit_callout_style(false)
 	view.get_node("FTLPanel").set_round_gauge(false)
 	var tokens := Holo.DEFAULT
@@ -240,6 +242,10 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
 	view.hud.fit_boons(bounds, allocation)
 	view.allocation_popup.dock_floor = emp.position.y - 9.0
+	view.allocation_popup.vertical = polish
+	view.allocation_popup.vertical_left = left
+	view.allocation_popup.vertical_right = hand.position.x - 6.0
+	view.allocation_popup._main_icon.vertical_launcher = polish
 	var log: Control = view.get_node("LastActionLabel")
 	if log.visible:
 		log.position = Vector2(center - 205.0, hand.position.y - 36.0)

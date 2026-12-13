@@ -104,6 +104,9 @@ func expanded_width() -> float:
 
 
 var dock_floor := -1.0
+var vertical := false
+var vertical_left := 0.0
+var vertical_right := INF
 
 
 func fit() -> void:
@@ -112,6 +115,16 @@ func fit() -> void:
 	panel.position = Vector2(launcher.end.x + Holo.DEFAULT.related_gap, launcher.position.y)
 	if dock_floor >= 0.0:
 		panel.position = Vector2(launcher.position.x, minf(launcher.position.y - TARGET - 8.0, dock_floor - TARGET))
+	if vertical:
+		var height := _step * choices.size() - Holo.DEFAULT.related_gap
+		var left := clampf(launcher.get_center().x - TARGET * 0.5, vertical_left, maxf(vertical_left, vertical_right - TARGET))
+		panel.position = Vector2(left, launcher.position.y - Holo.DEFAULT.related_gap - height)
+		panel.size = Vector2(TARGET, height)
+		for index in choices.size():
+			choices[index].position = Vector2(0, (choices.size() - 1 - index) * _step)
+		detail.position = Vector2(TARGET + Holo.DEFAULT.spacing, 0)
+		detail.size = Vector2(DETAIL_WIDTH, TARGET)
+		return
 	panel.size = Vector2(_step * choices.size() - Holo.DEFAULT.related_gap, TARGET)
 	for index in choices.size():
 		choices[index].position = Vector2(index * _step, 0)
@@ -128,6 +141,7 @@ func toggle(mode: String, multiplier: float) -> void:
 	shade.show()
 	panel.show()
 	_anchor.set_pressed_no_signal(true)
+	_main_icon.vertical_launcher = vertical
 	_main_icon.expanded = true
 	for index in choices.size(): _paint(index)
 	_slide(true)
@@ -160,7 +174,8 @@ func _slide(opening: bool) -> void:
 		var button := choices[index]
 		button.disabled = not opening
 		var plate := _plates[index]
-		var folded := Vector2(_anchor.get_global_rect().get_center().x - button.get_global_rect().get_center().x, 0)
+		var offset := _anchor.get_global_rect().get_center() - button.get_global_rect().get_center()
+		var folded := offset if vertical else Vector2(offset.x, 0)
 		var target := Vector2.ZERO if opening else folded
 		if tween == null:
 			plate.position = target

@@ -630,6 +630,7 @@ func _open_card(origin := Rect2()) -> void:
 	focus_origin = origin
 	workspace.set_custom_surface(dossier)
 	var visual = CardScene.instantiate()
+	visual.use_collection_face()
 	visual.card_data = current_card
 	visual.inspection_enabled = false
 	visual.focus_mode = Control.FOCUS_NONE

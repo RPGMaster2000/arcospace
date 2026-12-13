@@ -79,7 +79,7 @@ title = "Weapon launch"
 offset = Vector3(-1.48, 0.34, 0.65)
 fov = 30.0
 primary_weight = 0.72
-hull_limit = Vector2(1.02, 1.14)
+hull_limit = Vector2(0.91, 0.98)
 center_limit = Vector2(0.94, 0.78)
 transition_seconds = 0.3
 

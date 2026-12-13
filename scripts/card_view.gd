@@ -84,6 +84,29 @@ var _lens := Vector2(0, 1)
 var _projected_material: ShaderMaterial
 var _hand_center_x := INF
 var _read_only_face := false
+var _collection_footer := 0.0
+
+
+## Static collection/inspection faces use the same production recipe as the hand.
+## Set before entering the tree to avoid a transient legacy face.
+func use_collection_face(footer := 0.0) -> void:
+	var design = preload("res://resources/presentation/battle_interface.tres")
+	_read_only_face = true
+	inspection_enabled = false
+	streamlined_face = design.streamlined_hand
+	angular_face = design.streamlined_hand
+	aerospace_face = design.aerospace
+	aerospace_depth = design.card_depth
+	aerospace_edge = design.card_edge
+	_compact_finish = streamlined_face and design.tactical_polish
+	_exo_card_titles = design.exo_card_titles
+	_inner_margin = design.card_padding
+	_collection_footer = footer
+	_pose_angle = 0.0
+	if is_node_ready():
+		refresh_card()
+		$DiscardButton.hide()
+		_fit_perspective()
 
 
 ## Animated and revealed cards use the exact same face recipe as the hand.
@@ -441,7 +464,14 @@ func refresh_card() -> void:
 	var payable: int = card_data.payable_cost()
 	$CostLabel.text = str(payable) + ("↓" if payable < card_data.cost else ("↑" if payable > card_data.cost else ""))
 	$CostLabel.tooltip_text = "Pay %d (printed %d)" % [payable, card_data.cost] if payable != card_data.cost else ""
-	var copy := Summary.fit(card_data, $DescriptionLabel, $DescriptionLabel.offset_bottom - $DescriptionLabel.offset_top)
+	var available: float = $DescriptionLabel.offset_bottom - $DescriptionLabel.offset_top
+	var copy := Summary.fit(card_data, $DescriptionLabel, available)
+	if _collection_footer > 0.0:
+		# Preserve effect copy above the collection metadata, even on dense cards.
+		for font_size in range($DescriptionLabel.get_theme_font_size("font_size") - 1, 13, -1):
+			if Summary._height(copy.text, $DescriptionLabel) <= available: break
+			$DescriptionLabel.add_theme_font_size_override("font_size", font_size)
+			copy = Summary.fit(card_data, $DescriptionLabel, available)
 	$DescriptionLabel.text = copy.text
 	compact_effect_copy = copy.compact
 	var artwork: Variant = (
@@ -541,7 +571,7 @@ func _fit_compact_face() -> void:
 	if _compact_finish:
 		$TitleLabel.offset_right = pad + TITLE_PRICE_CLEARANCE
 		$DescriptionLabel.offset_top = 132.0
-		$DescriptionLabel.offset_bottom = 294.0 - pad
+		$DescriptionLabel.offset_bottom = 294.0 - pad - _collection_footer
 		$ArtPlaceholder.offset_bottom = 124.0
 
 

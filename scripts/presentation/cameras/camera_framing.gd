@@ -99,6 +99,17 @@ static func compose_encounter(shot: Shot, reference: Transform3D, camera: Camera
 	return result
 
 
+## Widen the lens around the encounter's projected midpoint, preserving its
+## position in the HUD-safe composition rather than zooming about screen center.
+static func widen_encounter(pose: Transform3D, fov: float,
+		player: Node3D, enemy: Node3D, factor: float) -> Dictionary:
+	var midpoint: Vector3 = (player.to_global(player.measure_hull().get_center()) + enemy.to_global(enemy.measure_hull().get_center())) * 0.5
+	var at := pose.affine_inverse() * midpoint
+	var next_fov := rad_to_deg(2.0 * atan(tan(deg_to_rad(fov * 0.5)) * factor))
+	pose.origin += pose.basis.x * at.x * (1.0 - factor) + pose.basis.y * at.y * (1.0 - factor)
+	return {"pose": pose, "fov": next_fov}
+
+
 ## Prefer opposing horizontal thirds and a balanced upper/lower diagonal.
 ## A level encounter is also valid; never force a tilt just to hit a grid point.
 static func thirds_cost(a: Rect2, b: Rect2, region: Rect2) -> float:
