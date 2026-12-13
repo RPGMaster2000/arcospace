@@ -1,0 +1,220 @@
+extends SceneTree
+## Native matched encounters, HUD states and projected hull occupancy.
+const Board := preload("res://scenes/board_3d.tscn")
+const Design := preload("res://scripts/ui/battle_interface_profile.gd")
+const Preferences := preload("res://scripts/ui/menu_preferences.gd")
+const Spatial := preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const SIZES := [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1536, 688),
+	Vector2i(1560, 720), Vector2i(1680, 720), Vector2i(2560, 1080), Vector2i(686, 384)]
+var board: Control
+var output: String
+var samples: FileAccess
+var failed := false
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	output = args[0] if not args.is_empty() else "user://interface-convergence"
+	var thunderbolt := "thunderbolt" in args
+	var revised := "revised" in args
+	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
+	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
+	Preferences.set_battle_vfx(true)
+	Preferences.set_skip_cinematics(false)
+	Preferences.set_ui_motion(1)
+	DirAccess.make_dir_recursive_absolute(output)
+	root.size = SIZES[0]
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if "--lab" in args:
+		await capture_workbench()
+		quit(int(failed))
+		return
+	board = Board.instantiate()
+	board.setup_settings = {"player_ship": 1 if thunderbolt else 4,
+		"enemy_data": preload("res://ships/enemy/rustjack.tres") if thunderbolt else preload("res://ships/enemy/marauder.tres")}
+	board.normal_battlefield = preload("res://scenes/battlefield_3d.tscn")
+	board.battle_setup = preload("res://scripts/combat/battle_setup.gd").new()
+	board.battle_setup.battle_seed = 4702
+	var profile := Design.new()
+	if "aerospace" in profile: profile.set("aerospace", revised)
+	board.interface_design = profile
+	root.add_child(board)
+	board.enemy_timer.paused = true
+	var deadline := Time.get_ticks_msec() + 20000
+	while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
+	if not board.card_input_ready():
+		push_error("The matched encounter failed to settle")
+		quit(1)
+		return
+	print(board.player_ship_data.ship_name, " vs ", board.enemy_ship_data.ship_name)
+	var view := board.get_node("BattleView/Viewport") as SubViewport
+	var rid := view.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	if "--benchmark" in args:
+		await benchmark(view)
+	elif "--states" in args:
+		await capture_states(revised)
+	elif "--record" in args:
+		board.audition_interface(profile, true, true)
+		board.set_preview_camera(4 if revised else 3)
+		board.drift_profile.horizontal_degrees = 7.0
+		board.drift_profile.cycle_seconds = 34.0
+		await create_timer(6.0).timeout
+		OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
+		await board.cinematic_director.attack(board.cinematic_director.player, board.cinematic_director.enemy, false, false)
+		await create_timer(4.0).timeout
+	else:
+		samples = FileAccess.open(output.path_join("measurements.csv"), FileAccess.WRITE)
+		write_header()
+		for dimensions in SIZES:
+			if "--quick" in args and dimensions not in [SIZES[0], SIZES[2]]: continue
+			root.size = dimensions
+			await settle(8)
+			for shot in ([0, 3, 4] if revised else [0, 3]):
+				if not board.set_preview_camera(shot):
+					push_error("Camera unavailable " + str(shot))
+					failed = true
+					continue
+				await settle(14)
+				var stem := "%dx%d-cam%d" % [dimensions.x, dimensions.y, shot + 1]
+				await capture(stem)
+				await measure(view, shot)
+		if "--quick" not in args: await capture_states(revised)
+		samples.close()
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	board.queue_free()
+	await settle(5)
+	quit(int(failed))
+
+
+func settle(frames: int) -> void:
+	for index in frames: await process_frame
+
+
+func capture(stem: String) -> void:
+	await RenderingServer.frame_post_draw
+	var frame := root.get_texture().get_image()
+	if frame == null or frame.save_webp(output.path_join(stem + ".webp"), true, 0.88) != OK:
+		failed = true
+		push_error("Could not save " + stem)
+	await process_frame
+
+
+func write_header() -> void:
+	samples.store_line("renderer,width,height,shot,player_width,enemy_width,median_ms,p95_ms,gpu_ms,draws,treatment,cpu_ms,scale_3d")
+
+
+func benchmark(view: SubViewport) -> void:
+	samples = FileAccess.open(output.path_join("benchmark.csv"), FileAccess.WRITE)
+	write_header()
+	for dimensions in [SIZES[0], SIZES[5]]:
+		root.size = dimensions
+		await settle(12)
+		for shot in [0, 3]:
+			for treatment in ["09", "09B", "09B", "09", "09B drift"]:
+				var profile := Design.new()
+				profile.aerospace = treatment != "09"
+				board.audition_interface(profile, treatment == "09B drift", treatment == "09B drift")
+				board.set_preview_camera(shot)
+				await settle(12)
+				await measure(view, shot, treatment, 60)
+	samples.close()
+
+
+func measure(view: SubViewport, shot: int, treatment := "", frames := 36) -> void:
+	var rid := view.get_viewport_rid()
+	var frame_ms: Array[float] = []
+	var gpu_ms: Array[float] = []
+	var cpu_ms: Array[float] = []
+	var start := Time.get_ticks_usec()
+	for index in frames:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		frame_ms.append((now - start) * 0.001)
+		start = now
+		gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+	frame_ms.sort()
+	gpu_ms.sort()
+	cpu_ms.sort()
+	var middle := floori(frames * 0.5)
+	var p95 := ceili(frames * 0.95) - 1
+	var lens: Camera3D = board.battle_camera
+	var viewport_rect := Rect2(Vector2.ZERO, Vector2(view.size))
+	var occupancy: Array[float] = []
+	for ship: Node3D in [board.cinematic_director.player, board.cinematic_director.enemy]:
+		var hull := Spatial.projected_bounds(lens, ship, ship.measure_hull(), viewport_rect)
+		occupancy.append(hull.size.x / viewport_rect.size.x)
+	var draws := RenderingServer.viewport_get_render_info(rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE,
+		RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+	samples.store_line("%s,%d,%d,%d,%.4f,%.4f,%.3f,%.3f,%.3f,%d,%s,%.3f,%.2f" % [
+		RenderingServer.get_current_rendering_method(), root.size.x, root.size.y, shot + 1,
+		occupancy[0], occupancy[1], frame_ms[middle], frame_ms[p95], gpu_ms[middle], draws,
+		treatment, cpu_ms[middle], view.scaling_3d_scale])
+	samples.flush()
+
+
+func capture_states(revised: bool) -> void:
+	root.size = SIZES[2]
+	await settle(12)
+	board.set_preview_camera(4 if revised else 3)
+	board.ftl.charge = maxi(1, roundi(float(board.ftl.charge_target) * 0.40))
+	board.refresh_display()
+	await settle(30)
+	await capture("emp")
+	board.ftl.charge = board.ftl.charge_target
+	board.refresh_display()
+	await settle(35)
+	await capture("emp-ready")
+	board.ftl.charge = maxi(1, roundi(float(board.ftl.charge_target) * 0.40))
+	board.refresh_display()
+	board.card_focus.choose(0)
+	await settle(15)
+	await capture("card")
+	board.card_focus.focus.dismiss(false)
+	board._set_discard_mode(true)
+	await capture("discard")
+	board._set_discard_mode(false)
+	board.allocation_popup.toggle(board.hand.allocation_mode, 2.0)
+	await settle(20)
+	await capture("allocation")
+	board.allocation_popup.dismiss()
+	var shot: Tween = board.battle_effects._play_direct_damage("player", 0.90, false, false, 1,
+		{"family": &"beam", "intercept": true, "magnitude": 14})
+	if shot == null: return
+	shot.pause()
+	shot.custom_step(0.30)
+	await capture("combat")
+	board.battle_effects.cancel_preview()
+	var player: Node3D = board.cinematic_director.player
+	var enemy: Node3D = board.cinematic_director.enemy
+	var muzzle := player.global_position
+	var contact: Vector3 = enemy.shield_contact_from(muzzle, enemy.global_position)
+	var flash := board.create_tween()
+	enemy.flash_shield(flash, contact, contact - muzzle, 16, 0.44)
+	flash.pause()
+	flash.custom_step(0.10)
+	await capture("shield")
+	flash.kill()
+	enemy.clear_shield_effects()
+
+
+func capture_workbench() -> void:
+	var build := preload("res://scripts/build_profile.gd")
+	build.unlock(build.DEVELOPER_PIN)
+	var lab := preload("res://scripts/ui/combat_presentation_lab.gd").new()
+	root.add_child(lab)
+	lab.open_console()
+	var console = lab.console
+	console.inspector.custom_minimum_size.y = 610
+	for node in console.inspector.find_children("*", "TabContainer", true, false):
+		for index in node.get_tab_count():
+			if node.get_tab_title(index) == "Interface": node.current_tab = index
+	await settle(20)
+	await capture("interface-lab")
+	lab.queue_free()
+	await settle(5)

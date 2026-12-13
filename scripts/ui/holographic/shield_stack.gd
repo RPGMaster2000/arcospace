@@ -31,7 +31,7 @@ func _init(readout: Label) -> void:
 
 func update_shields(amount: int, offline: bool) -> void:
 	if amount == points and offline == disabled: return
-	var animate := points >= 0 and not offline and not disabled and is_visible_in_tree()
+	var animate := points >= 0 and not offline and not disabled and _readout.is_visible_in_tree()
 	var restoring := amount > points
 	points = amount
 	disabled = offline

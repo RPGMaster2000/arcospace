@@ -43,19 +43,30 @@ static func safe_bounds(view_size: Vector2, inset: Vector4) -> Rect2:
 	return Rect2(mirrored.x, mirrored.y, view_size.x - mirrored.x * 2, view_size.y - mirrored.y - mirrored.w)
 
 
-static func hand_scale(bounds: Rect2, streamlined: bool) -> float:
+static func hand_scale(bounds: Rect2, streamlined: bool, design: Resource = null) -> float:
 	var cap := 0.86 if streamlined else 1.0
+	if design != null and design.aerospace and streamlined:
+		var gutter := clampf(bounds.size.x * 0.115, 66.0, 152.0)
+		cap = clampf(bounds.size.y * design.hand_height / 294.0, 0.58, 0.94)
+		return clampf((bounds.size.x - gutter * 2.0 - 50.0) / 1188.0, 0.25, cap)
 	return clampf((bounds.size.x - 82.0) / 1188.0, 0.25, cap)
 
 
-static func flight_frame(bounds: Rect2, streamlined: bool) -> Rect2:
-	var card_top := bounds.end.y - 12.0 - 294.0 * hand_scale(bounds, streamlined)
+static func flight_frame(bounds: Rect2, streamlined: bool, design: Resource = null) -> Rect2:
+	var card_top := bounds.end.y - 12.0 - 294.0 * hand_scale(bounds, streamlined, design)
 	var top := bounds.position.y + minf(90.0, bounds.size.y * 0.21)
 	return Rect2(bounds.position.x + 14.0, top, maxf(1.0, bounds.size.x - 28.0),
 		maxf(1.0, card_top - top - 12.0))
 
 
 static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) -> void:
+	if view.hud.design != null and view.hud.design.aerospace and bounds.size.x >= 650.0:
+		_fit_aerospace(view, menu, allocation, bounds)
+		return
+	menu.opens_upwards = false
+	view.allocation_popup.dock_floor = -1.0
+	view.hud.fit_callout_style(false)
+	view.get_node("FTLPanel").set_round_gauge(false)
 	var tokens := Holo.DEFAULT
 	var edge := float(tokens.section_gap)
 	var padding := float(tokens.compact_padding)
@@ -159,6 +170,87 @@ static func fit(view: Control, menu: Button, allocation: Button, bounds: Rect2) 
 	var warning_edge: float = maxf(emp.get_rect().end.x, activation.end.x) + tokens.related_gap * 2 + view.hud.player_panel.HANDLE_WIDTH
 	view.get_node("SystemsFailureDisplay").fit(warning_edge,
 		right - rail - gap - view.hud.enemy_panel.HANDLE_WIDTH, allocation.position.y - gap)
+
+
+static func _fit_aerospace(view: Control, menu: Button, allocation: Button, bounds: Rect2) -> void:
+	var left := bounds.position.x + 22.0
+	var right := bounds.end.x - 22.0
+	var center := bounds.get_center().x
+	var design: Resource = view.hud.design
+	var hand: Control = view.hud.cards[0]
+	var footer := bounds.end.y - 59.0
+	var rail := clampf((bounds.size.x - 218.0) / 6.0, 62.0, 136.0)
+	var gap := 5.0
+	var strip_y := bounds.position.y + 79.0
+	var strip_width := 3.0 * rail + 2.0 * gap
+	menu.position = Vector2(left, footer)
+	menu.size = BUTTON_SIZE
+	menu.opens_upwards = true
+	menu.popup_top = bounds.position.y + 128.0
+	view.hud.header.fit(view.size.x, bounds.position.x + 43.0, bounds.end.x - 43.0,
+		bounds.position.y + 12.0, design.aircraft_identity, design.accent)
+	view.hud.fit_telemetry(true, design.telemetry)
+	for side in ["Player", "Enemy"]:
+		var origin := left if side == "Player" else right - strip_width
+		for i in FAMILIES.size():
+			var tile: Control = view.get_node("%sResource%d" % [side, i + 1])
+			tile.position = Vector2(origin + i * (rail + gap), strip_y)
+			tile.size = Vector2(rail, 48.0)
+			if design.telemetry: _fit_aerospace_resource(tile, i)
+			else: _fit_integrated_resource(tile, i)
+		view.hud.fit_resource_backing(side)
+
+	var callout_width := clampf(bounds.size.x * 0.145, 130.0, 186.0)
+	for side in ["Player", "Enemy"]:
+		var direction := -1.0 if side == "Player" else 1.0
+		var hull: Control = view.get_node(side + "HullLabel")
+		var shield: Control = view.get_node(side + "ShieldsLabel")
+		var bar: Control = view.get_node(side + "HullBar")
+		var x := center + direction * bounds.size.x * 0.24 - callout_width * 0.5
+		var y := hand.position.y - 88.0
+		hull.position = Vector2(x, y)
+		hull.size = Vector2(callout_width, 29.0)
+		shield.position = Vector2(x, y + 42.0)
+		shield.size = Vector2(callout_width, 34.0)
+		bar.position = Vector2(x + 6.0, y + 32.0)
+		bar.size = Vector2(callout_width - 12.0, 8.0)
+	view.hud.fit_callout_style(true)
+	view.hud.record_status_origins()
+
+	var emp: Control = view.get_node("FTLPanel")
+	emp.set_integrated(true)
+	emp.set_round_gauge(design.round_emp)
+	emp.size = Vector2(136, 58) if design.round_emp else Vector2(32, 75)
+	var player_home: Rect2 = view.hud.defense_origins.player
+	var emp_x := clampf(left + bounds.size.x * 0.10, left, maxf(left, player_home.position.x - emp.size.x - 12.0))
+	emp.position = Vector2(emp_x, hand.position.y - emp.size.y - 12.0)
+	allocation.position = Vector2(left + 54.0, footer)
+	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
+	view.allocation_popup.dock_floor = emp.position.y - 9.0
+	var log: Control = view.get_node("LastActionLabel")
+	if log.visible:
+		log.position = Vector2(center - 205.0, hand.position.y - 36.0)
+		log.size.x = 410.0
+	view.get_node("SystemsFailureDisplay").fit(left, right, strip_y + 47.0)
+
+
+static func _fit_aerospace_resource(tile: Control, index: int) -> void:
+	var family: Label = tile.get_node("FamilyLabel")
+	var reserve: Label = tile.get_node(FAMILIES[index])
+	var production: Label = tile.get_node(PRODUCTION[index])
+	var icon: Control = tile.get_node("ResourceGlyph")
+	var width := tile.size.x
+	var small := width < 104.0
+	icon.size = Vector2.ONE * (21.0 if small else 28.0)
+	icon.position = Vector2(2.0, 11.0)
+	var ink_start := icon.get_rect().end.x + 4.0
+	var income_width := 34.0 if small else 45.0
+	family.position = Vector2(ink_start, 0.0)
+	family.size = Vector2(width - ink_start, 14.0)
+	reserve.position = Vector2(ink_start, 10.0)
+	reserve.size = Vector2(width - ink_start - income_width, 35.0)
+	production.position = Vector2(reserve.get_rect().end.x + 1.0, 16.0)
+	production.size = Vector2(income_width - 1.0, 28.0)
 
 
 static func _fit_integrated_resource(tile: Control, index: int) -> void:

@@ -1,6 +1,6 @@
 # Stage 01 developer workbench
 
-Use **Combat Bench → Interface** for the Stage 09 composition, telemetry, hand, aspect-ratio and Cinematic Drift auditions. [Interface workbench and native evidence](presentation/holographic_spatial_interface.md)
+Use **Combat Bench → Interface** to compare Stage 09 and Stage 09B, tune stabilized leader lines and aerospace cards, and audition the Confrontation camera, aspect ratios and Cinematic Drift. [Interface workbench and native evidence](presentation/visual_interface_convergence.md)
 
 Open **Settings → Developer Testing → Presentation Lab**. The editor and the
 `arcospace_dev` export feature enable the existing developer gate. In other

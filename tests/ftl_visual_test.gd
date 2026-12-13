@@ -37,14 +37,14 @@ func run() -> void:
 		board.ftl.charge = charge
 		board.refresh_display()
 		check(is_equal_approx(panel.fill, float(charge) / board.ftl.charge_target),
-			"Idle strip displays the exact vertical fill")
+			"Idle gauge displays the exact charge")
 		check(panel.state == ("near" if charge == board.ftl.charge_target - 1 else "charging") and not jump.visible and not tab.visible,
 			"Uncharged EMP stays passive")
 	Preferences.set_ui_motion(1)
 	board.ftl.charge = board.ftl.charge_target
 	board.refresh_display()
-	check(jump.visible and not jump.disabled and panel.get_node("Charge").text == "RDY",
-		"Full EMP retains vertical telemetry and enables the action")
+	check(jump.visible and not jump.disabled and panel.get_node("Charge").text == "EMP READY",
+		"Full EMP retains charge telemetry and enables the action")
 	check(jump.position == Vector2.ZERO and jump.size.is_equal_approx(panel.size),
 		"EMP button has the complete telemetry tile as a touch target")
 	var expansion: Tween = panel.get_meta("holo_activation")
@@ -54,7 +54,7 @@ func run() -> void:
 	board.refresh_display()
 	check(panel.get_meta("holo_activation") == expansion, "Repeated refresh does not restart tab expansion")
 	expansion.custom_step(1.0)
-	check(tab.get_global_rect().size.is_equal_approx(Vector2(48, 48))
+	check(tab.get_global_rect().size.is_equal_approx(Vector2(58, 58))
 		and tab.get_global_rect().position.is_equal_approx(panel.activation_bounds().position),
 		"Top tab settles with a full-size touch target")
 	var ready: Tween = panel.get_meta("holo_charge")
@@ -74,7 +74,7 @@ func run() -> void:
 	check(board.get_node("ModifierDisplay").get_index() < board.get_node("FTLPanel").get_index() and board.get_node("ModifierDisplay").get_index() < board.get_node("MatchResult").get_index(), "Modifier sits behind EMP and victory controls")
 	board.ftl.disabled_turns = 2
 	board.refresh_display()
-	check(jump.visible and jump.disabled and panel.state == "offline" and panel.get_node("Charge").text == "OFF",
+	check(jump.visible and jump.disabled and panel.state == "offline" and panel.get_node("Charge").text == "EMP OFF",
 		"Charged offline EMP remains visible and disabled")
 	check(tab.disabled, "Offline EMP disables the activation tab immediately")
 	var retraction: Tween = panel.get_meta("holo_activation")
@@ -102,18 +102,18 @@ func run() -> void:
 	check(board.get_node("ModifierDisplay/FTLFlash").text == "EMP PULSE ONLINE", "Fully charged repaired FTL announces online")
 	board._fit_ftl() # Refit after screenshot frames have advanced the ship's idle motion.
 	var resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
-	check(panel.size.y > panel.size.x * 2.0
-		and panel.position.is_equal_approx(Vector2(resources.position.x, resources.end.y + SkinTheme.DEFAULT.related_gap)),
-		"The slim EMP gauge anchors below the integrated resources")
+	check(panel._radial and resources.end.y < panel.position.y
+		and panel.position.x > resources.position.x and panel.get_rect().end.x < board.size.x * 0.5,
+		"The round EMP gauge is positioned beside the player's ship lane")
 	for tile in [board.player_hull_label, board.player_shields_label, board.get_node("PlayerResource3"), board.allocation_button]:
 		check(not panel.get_global_rect().intersects(tile.get_global_rect()), "EMP keeps clear of other combat controls")
 	check(jump.get_global_rect().end.y < board.get_node(board.card_slots[0]).position.y, "Charged EMP button clears card hand")
 	check(board.player_shields_label.get_theme_font_size("font_size") == board.player_hull_label.get_theme_font_size("font_size"), "Matching status font sizes")
 	board.hud.enemy_panel.handle.pressed.emit()
 	panel._settle_activation_tab()
-	# Tap the outward portion of the tab, beyond the old narrow strip.
+	# Tap the visible core of the round gauge.
 	var touch_point := tab.get_global_rect().get_center()
-	check(touch_point.x > panel.get_global_rect().end.x, "The new touch target extends beyond the strip")
+	check(panel.get_global_rect().has_point(touch_point), "The centered touch target lies on the round gauge")
 	for down in [true, false]:
 		var tap := InputEventScreenTouch.new()
 		tap.index = 0

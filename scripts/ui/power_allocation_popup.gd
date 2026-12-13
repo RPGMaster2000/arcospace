@@ -103,10 +103,15 @@ func expanded_width() -> float:
 	return (TARGET + Holo.DEFAULT.related_gap) * MODES.size() - Holo.DEFAULT.related_gap + Holo.DEFAULT.spacing + DETAIL_WIDTH
 
 
+var dock_floor := -1.0
+
+
 func fit() -> void:
 	_step = TARGET + Holo.DEFAULT.related_gap
 	var launcher := _anchor.get_global_rect()
 	panel.position = Vector2(launcher.end.x + Holo.DEFAULT.related_gap, launcher.position.y)
+	if dock_floor >= 0.0:
+		panel.position = Vector2(launcher.position.x, minf(launcher.position.y - TARGET - 8.0, dock_floor - TARGET))
 	panel.size = Vector2(_step * choices.size() - Holo.DEFAULT.related_gap, TARGET)
 	for index in choices.size():
 		choices[index].position = Vector2(index * _step, 0)

@@ -5,6 +5,7 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const GradientShader = preload("res://shaders/battle_header_gradient.gdshader")
+const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 
 var player: Label
 var enemy: Label
@@ -15,6 +16,11 @@ var _backdrops: Dictionary = {}
 var enemy_trap: Control
 var _owner := ""
 var _extra_action: Tween
+var _identity_rails: Dictionary = {}
+var _identity_fins: Dictionary = {}
+var _turn_plate: Panel
+var _turn_frame: SkinTheme.Frame
+var _turn_ink := Color.WHITE
 
 
 func _init(board: Control, open_player: Callable) -> void:
@@ -40,6 +46,24 @@ func _init(board: Control, open_player: Callable) -> void:
 		subtitle.add_theme_color_override("font_color", palette.text)
 		subtitle.add_theme_font_size_override("font_size", 14)
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if label == player else HORIZONTAL_ALIGNMENT_RIGHT
+		var rail := Line2D.new()
+		rail.width = 1.0
+		rail.antialiased = true
+		rail.hide()
+		label.add_child(rail)
+		_identity_rails[label] = rail
+		var fin := Polygon2D.new()
+		fin.hide()
+		label.add_child(fin)
+		_identity_fins[label] = fin
+	_turn_frame = SkinTheme.frame("status", palette.friendly)
+	_turn_frame.details = 1
+	_turn_frame.cut = 17.0
+	_turn_frame.border_width_top = 1.6
+	_turn_frame.shadow_size = 4
+	_turn_frame.set_content_margin_all(0)
+	_turn_plate = SkinTheme.plate(turn, _turn_frame)
+	_turn_plate.hide()
 	enemy_trap = preload("res://scripts/ui/battle_deck_visual.gd").new()
 	enemy_trap.name = "UnknownTrap"
 	enemy_trap.stack = false
@@ -87,6 +111,10 @@ func update(data: Dictionary) -> void:
 	var tint: Color = {"player":palette.friendly,"enemy":palette.hostile,"emp":palette.shield,
 		"player_result":palette.reward,"enemy_result":palette.hostile,"draw_result":palette.muted}.get(state, palette.edge)
 	turn.add_theme_color_override("font_color", tint.lightened(0.24))
+	_turn_ink = tint
+	_turn_frame.border_color = Color(tint, _turn_frame.border_color.a)
+	_turn_frame.shadow_color = Color(tint, _turn_frame.shadow_color.a)
+	_turn_plate.queue_redraw()
 	if not _owner.is_empty(): Motion.reveal(turn, palette.selection_seconds)
 	_owner = state
 
@@ -111,8 +139,23 @@ func clear_extra_action() -> void:
 	SignalAccent.clear(turn)
 
 
-func fit(width: float, left: float, right: float, top: float) -> void:
+func fit(width: float, left: float, right: float, top: float, aerospace := false, accent := 0.76) -> void:
+	for label: Label in [player, enemy, turn]:
+		if aerospace: label.add_theme_font_override("font", Display)
+		else: label.remove_theme_font_override("font")
+		label.uppercase = aerospace
+	for label in [player, enemy]:
+		_identity_rails[label].visible = aerospace
+		_identity_fins[label].visible = aerospace
+	_turn_plate.visible = aerospace
+	if aerospace:
+		_fit_aerospace(width, left, right, top, accent)
+		return
 	var skin := SkinTheme.DEFAULT
+	player.add_theme_color_override("font_color", skin.friendly.lightened(0.22))
+	enemy.add_theme_color_override("font_color", skin.hostile.lightened(0.22))
+	for side in [player, enemy]:
+		side.get_node("Subtitle").add_theme_font_size_override("font_size", 14)
 	var turn_width := clampf(width * 0.17, 115, 166)
 	var center := width * 0.5
 	var side_width := maxf(104, minf(325, minf(center - left, right - center) - turn_width * 0.5 - skin.section_gap))
@@ -147,6 +190,57 @@ func fit(width: float, left: float, right: float, top: float) -> void:
 	turn_backdrop.offset_bottom = 3 * pad
 	round_label.position = Vector2(0, -17)
 	round_label.size = Vector2(turn_width, 15)
+
+
+func _fit_aerospace(width: float, left: float, right: float, top: float, accent: float) -> void:
+	var palette := SkinTheme.DEFAULT
+	var center := width * 0.5
+	var turn_width := clampf(width * 0.20, 156.0, 256.0)
+	var side_width := maxf(110.0, minf(428.0, (right - left - turn_width - 44.0) * 0.5))
+	for label: Label in [player, enemy]:
+		var friendly := label == player
+		var tint := palette.friendly if friendly else palette.hostile
+		label.position = Vector2(left if friendly else right - side_width, top)
+		label.size = Vector2(side_width, 36)
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 31 if side_width >= 285.0 else 25)
+		label.add_theme_color_override("font_color", Color("#f0f8ff"))
+		var subtitle: Label = label.get_node("Subtitle")
+		subtitle.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		subtitle.position = Vector2(0, 39)
+		subtitle.size = Vector2(side_width, 22)
+		subtitle.add_theme_font_size_override("font_size", 16)
+		var plate: ColorRect = _backdrops[label]
+		plate.offset_left = -40.0
+		plate.offset_right = 40.0
+		plate.offset_top = -top
+		plate.offset_bottom = 83.0
+		var rail: Line2D = _identity_rails[label]
+		rail.default_color = Color(tint, accent)
+		rail.points = PackedVector2Array([Vector2(0.0, 65.0), Vector2(side_width, 65.0)])
+		var fin: Polygon2D = _identity_fins[label]
+		fin.position = Vector2(-24.0 if friendly else side_width + 7.0, 7.0)
+		fin.polygon = PackedVector2Array([Vector2(10, 0), Vector2(17, 0), Vector2(4, 33), Vector2(-3, 33)])
+		fin.color = Color(tint, accent)
+	player_info.position = Vector2(-8, 0)
+	player_info.size = Vector2(side_width + 16, 62)
+	enemy_trap.position = Vector2(-37, 39)
+	turn.position = Vector2(center - turn_width * 0.5, top + 23.0)
+	turn.size = Vector2(turn_width, 43)
+	turn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	turn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	turn.add_theme_font_size_override("font_size", 24 if turn_width >= 190.0 else 20)
+	round_label.position = Vector2(0, -22)
+	round_label.size = Vector2(turn_width, 20)
+	var turn_backdrop: ColorRect = _backdrops[turn]
+	turn_backdrop.offset_left = -30.0
+	turn_backdrop.offset_right = 30.0
+	turn_backdrop.offset_top = -top - 23.0
+	turn_backdrop.offset_bottom = 8.0
+	_turn_frame.bg_color = Color(palette.surface_depth.lerp(_turn_ink, 0.10), 0.78)
+	_turn_frame.border_color = Color(_turn_ink, accent)
+	_turn_frame.shadow_color = Color(_turn_ink, accent * 0.19)
+	_turn_plate.queue_redraw()
 
 
 func _backdrop(host: Label, direction: float) -> ColorRect:

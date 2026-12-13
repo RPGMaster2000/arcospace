@@ -223,6 +223,8 @@ var _preview_applied := false
 var _authored_pose: Transform3D
 var _gameplay_pose: Transform3D
 var _ship_bounds: Dictionary = {}
+var _hud_mounts: Dictionary = {}
+var _callout_slots: Dictionary = {}
 var _spatial_positions: Dictionary = {}
 var _spatial_active := false
 var _drift_elapsed := 0.0
@@ -350,6 +352,9 @@ func _ready() -> void:
 	_install_discard_button()
 	for ship in [cinematic_director.player, cinematic_director.enemy]:
 		_ship_bounds[ship] = ship.measure_hull()
+		_hud_mounts[ship] = _mount_ship_readout(ship, _ship_bounds[ship], "HUDHullAnchor", Vector3(0.0, 0.07, 0.12))
+	_hud_mounts["emp"] = _mount_ship_readout(cinematic_director.player, _ship_bounds[cinematic_director.player],
+		"HUDEMPAnchor", Vector3(0.12, -0.09, 0.18))
 	_fit_ftl()
 	_update_hand_face()
 
@@ -401,6 +406,8 @@ func _fit_backdrop() -> void:
 	if interface_design.full_battlefield:
 		var reference_height := maxf(1.0, size.y - 325.0)
 		var camera_tangent := tan(deg_to_rad(fitted_fov) * 0.5) * size.y / reference_height
+		if interface_design.aerospace:
+			camera_tangent = _classic_tangent(camera_tangent)
 		fitted_fov = rad_to_deg(2.0 * atan(camera_tangent))
 		var field := battle_camera.get_parent()
 		var focus: Vector3 = field.get_node("PlayerShip").global_position.lerp(field.get_node("EnemyShip").global_position, 0.5)
@@ -438,8 +445,7 @@ func _install_camera_button() -> void:
 	add_child(_camera_button)
 	var menu := _camera_button.get_popup()
 	menu.add_theme_constant_override("v_separation", 20)
-	for shot in CameraShots.gameplay:
-		menu.add_radio_check_item(shot.title)
+	_load_camera_choices()
 	menu.id_pressed.connect(set_preview_camera)
 	_fit_camera_button()
 	_update_camera_button()
@@ -448,12 +454,46 @@ func _install_camera_button() -> void:
 func _fit_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
 	var bounds := _battle_bounds()
+	if interface_design.aerospace and bounds.size.x >= 650.0:
+		_fit_corner_commands(bounds)
+		return
+	_camera_button.custom_minimum_size = Vector2(108, 48)
 	_camera_button.size = _camera_button.custom_minimum_size
 	_camera_button.position = Vector2(bounds.get_center().x - _camera_button.size.x * 0.5, bounds.position.y + 76.0)
 	if _discard_available():
 		_camera_button.position.x -= 62.0
 		_discard_toggle.position = _camera_button.position + Vector2(_camera_button.size.x + 8.0, 0.0)
 		_discard_toggle.size = Vector2(116.0, 48.0)
+
+
+func _fit_corner_commands(bounds: Rect2) -> void:
+	var right := bounds.end.x - 22.0
+	var y := bounds.end.y - 59.0
+	var hand: Control = hud.cards.back()
+	var room := right - hand.position.x - hand.size.x * hand.scale.x
+	var width := clampf(room, 68.0, 104.0)
+	_camera_button.custom_minimum_size = Vector2(width, 48.0)
+	_camera_button.size = _camera_button.custom_minimum_size
+	_camera_button.position = Vector2(right - width, y)
+	if _discard_available():
+		var recovery_width := clampf(room, 68.0, 138.0)
+		_discard_toggle.clip_text = true
+		_discard_toggle.size = Vector2(recovery_width, 48.0)
+		var paired := room >= width + recovery_width + 10.0
+		_discard_toggle.position = Vector2(right - width - recovery_width - 10.0, y) if paired else Vector2(right - recovery_width, y - 53.0)
+		_fit_discard_caption()
+
+
+func gameplay_shots() -> Array:
+	var shots := CameraShots.gameplay.duplicate()
+	if interface_design.aerospace: shots.append(CameraShots.confrontation)
+	return shots
+
+
+func _load_camera_choices() -> void:
+	var popup := _camera_button.get_popup()
+	popup.clear()
+	for shot in gameplay_shots(): popup.add_radio_check_item(shot.title)
 
 
 func _camera_switch_allowed() -> bool:
@@ -464,7 +504,7 @@ func _camera_switch_allowed() -> bool:
 func _update_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
 	_camera_button.text = "CAM %d ▾" % (camera_preview_index + 1)
-	_camera_button.tooltip_text = CameraShots.gameplay[camera_preview_index].title
+	_camera_button.tooltip_text = gameplay_shots()[camera_preview_index].title
 	_camera_button.get_popup().set_item_checked(camera_preview_index, true)
 	_camera_button.visible = winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
 	_camera_button.disabled = not _camera_switch_allowed()
@@ -472,12 +512,13 @@ func _update_camera_button() -> void:
 
 
 func set_preview_camera(index: int) -> bool:
-	if not _camera_switch_allowed() or index < 0 or index >= CameraShots.gameplay.size(): return false
+	if not _camera_switch_allowed() or index < 0 or index >= gameplay_shots().size(): return false
 	_restore_classic_camera()
 	# Cache the classic ship spacing for the HUD before the angle changes.
 	_defense_flank_offset()
 	_camera_button.get_popup().set_item_checked(camera_preview_index, false)
 	camera_preview_index = index
+	_callout_slots.clear()
 	if index != 0: _apply_preview_camera()
 	_update_camera_button()
 	return true
@@ -497,14 +538,28 @@ func _apply_preview_camera() -> void:
 	if camera_preview_index == 0 or cinematic_director.active or not winner.is_empty(): return
 	var player = cinematic_director.player
 	var enemy = cinematic_director.enemy
-	var shot := CameraShots.gameplay[camera_preview_index]
+	var shot = gameplay_shots()[camera_preview_index]
 	var frame := Rect2(Vector2.ZERO, Vector2.ONE)
 	if interface_design.full_battlefield:
 		var available := _flight_frame()
 		frame = Rect2(available.position / size, available.size / size)
-	var pose := CameraFraming.solve(shot, _classic_pose, battle_camera,
-		player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame)
-	cinematic_director._set_camera(pose, shot.fov)
+	var pose: Transform3D
+	var lens: float = shot.fov
+	if interface_design.aerospace:
+		var recipe = shot.duplicate()
+		if recipe.preferred_widths.is_zero_approx():
+			recipe.preferred_widths = [Vector2.ZERO, Vector2(0.33, 0.31), Vector2(0.32, 0.30), Vector2(0.36, 0.26)][camera_preview_index]
+			recipe.center_limit = Vector2(0.88, 0.90)
+			recipe.hull_limit.x = 1.02
+			recipe.edge_crop = 0.04
+		var shot_pose := CameraFraming.compose_encounter(recipe, _classic_pose, battle_camera,
+			player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame, interface_design.focal_scale)
+		pose = shot_pose.pose
+		lens = shot_pose.fov
+	else:
+		pose = CameraFraming.solve(shot, _classic_pose, battle_camera,
+			player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame)
+	cinematic_director._set_camera(pose, lens)
 	_gameplay_pose = pose
 	_preview_applied = true
 
@@ -553,7 +608,38 @@ func _fit_ftl() -> void:
 
 
 func _flight_frame() -> Rect2:
-	return DockLayout.flight_frame(_battle_bounds(), interface_design.streamlined_hand)
+	return DockLayout.flight_frame(_battle_bounds(), interface_design.streamlined_hand, interface_design)
+
+
+func _classic_tangent(original: float) -> float:
+	var aspect := maxf(0.2, size.x / maxf(1.0, size.y))
+	var desired := original * 0.85 * minf(1.0, (16.0 / 9.0) / maxf(0.2, aspect))
+	var field := battle_camera.get_parent()
+	var inverse := _authored_pose.affine_inverse()
+	var room := maxf(0.2, (_flight_frame().size.x / maxf(1.0, size.x)) * 0.94)
+	var focus := Vector3.ZERO
+	for anchor in ["PlayerShip", "EnemyShip"]:
+		focus += inverse * field.get_node(anchor).global_position * 0.5
+	var center := 1.0 - 2.0 * _flight_frame().get_center().y / maxf(1.0, size.y)
+	for anchor in ["PlayerShip", "EnemyShip"]:
+		var ship: Node3D = field.get_node(anchor)
+		var bounds: AABB = ship.measure_hull()
+		var relative := inverse * ship.global_transform
+		for i in 8:
+			var point := relative * bounds.get_endpoint(i)
+			if point.z < -0.05:
+				desired = maxf(desired, absf(point.x) / (-point.z * aspect * room))
+		# Classic also keeps the fitted shield contact envelope on screen.
+		var shield: Node3D = ship.get_node("Shield")
+		var volume := inverse * shield.global_transform
+		var rows := volume.basis.transposed()
+		for sign: float in [-1.0, 1.0]:
+			var horizontal := CameraFraming.ellipsoid_tangent(sign * volume.origin.x, volume.origin.z,
+				sign * rows.x, rows.z)
+			var vertical := CameraFraming.ellipsoid_tangent(sign * (volume.origin.y - focus.y),
+				volume.origin.z - sign * focus.z * center, sign * rows.y, rows.z)
+			desired = maxf(desired, maxf(horizontal / aspect, vertical) * 1.012)
+	return desired
 
 
 func _install_hand_backing() -> void:
@@ -588,7 +674,7 @@ func _fit_hand_backing() -> void:
 func _install_discard_button() -> void:
 	_discard_toggle = Button.new()
 	_discard_toggle.name = "DiscardMode"
-	_discard_toggle.tooltip_text = "Choose a card to recover its listed resources. Select Cancel discard to return."
+	_discard_toggle.tooltip_text = "Choose a card to recover its listed resources. Press Escape or the Cancel control to return."
 	preload("res://scripts/ui/encounter_presentation.gd").action(_discard_toggle)
 	_discard_toggle.pressed.connect(func(): _set_discard_mode(not discard_mode))
 	add_child(_discard_toggle)
@@ -616,7 +702,7 @@ func _update_hand_face() -> void:
 	if not ready: discard_mode = false
 	_discard_toggle.visible = supported and winner.is_empty() and not cinematic_director.active
 	_discard_toggle.disabled = not ready
-	_discard_toggle.text = "Cancel discard" if discard_mode else "Discard"
+	_fit_discard_caption()
 	for slot in hud.cards.size():
 		var card: Control = hud.cards[slot]
 		var definition: Resource = hand.cards[slot]
@@ -624,10 +710,18 @@ func _update_hand_face() -> void:
 		if discard_mode and definition != null:
 			refund = "Disarm\nNo refund" if card.armed else "+%d\n%s" % [
 				floori(definition.cost / 3.0), definition.family.capitalize()]
-		card.set_hand_face(supported, discard_mode, refund, interface_design.streamlined_hand)
+		card.set_hand_face(supported, discard_mode, refund, interface_design.streamlined_hand,
+			interface_design.aerospace, interface_design.card_depth, interface_design.card_edge)
 		if discard_mode and definition != null:
 			card.disabled = false
 			card.tooltip_text = card.get_node("DiscardButton").tooltip_text
+
+
+func _fit_discard_caption() -> void:
+	_discard_toggle.text = "Discard"
+	if discard_mode:
+		_discard_toggle.text = "Cancel" if interface_design.aerospace else "Cancel discard"
+	_discard_toggle.accessibility_name = "Cancel discard" if discard_mode else "Discard mode"
 
 
 func _hand_pressed(slot: int, discard: bool) -> void:
@@ -662,29 +756,58 @@ func _update_cinematic_drift(delta: float) -> void:
 	var player := cinematic_director.player as Node3D
 	var enemy := cinematic_director.enemy as Node3D
 	var focus := player.global_position.lerp(enemy.global_position, 0.5)
-	var pose := drift_profile.pose(_gameplay_pose, focus, _drift_elapsed, _drift_weight)
 	var framing: Rect2 = _flight_frame().grow(8.0) if interface_design.full_battlefield else $BattleView.get_rect()
+	if interface_design.aerospace:
+		framing = framing.grow_individual(size.x * 0.025, 0.0, size.x * 0.025, 0.0)
+		# A deliberately composed shot may already use its authored edge margin.
+		# Give the orbit that same envelope instead of snapping back at the edge.
+		for ship: Node3D in [player, enemy]:
+			var aspect: float = $BattleView.size.x / $BattleView.size.y
+			var projected := CameraFraming.screen_bounds(_gameplay_pose, battle_camera.fov, aspect,
+				ship.global_transform, _ship_bounds[ship])
+			if projected.has_area():
+				framing = framing.merge(Rect2(projected.position * $BattleView.size,
+					projected.size * $BattleView.size).grow(8.0))
+	var pose := drift_profile.pose(_gameplay_pose, focus, _drift_elapsed, _drift_weight)
+	if not _drift_fits(pose, framing, player, enemy):
+		var low := 0.0
+		var high := _drift_weight
+		pose = _gameplay_pose
+		for iteration in 5:
+			var margin := (low + high) * 0.5
+			var trial := drift_profile.pose(_gameplay_pose, focus, _drift_elapsed, margin)
+			if _drift_fits(trial, framing, player, enemy):
+				pose = trial
+				low = margin
+			else:
+				high = margin
+	CameraFraming.apply(battle_camera, backdrop, pose, battle_camera.fov, $BattleView.size)
+
+
+func _drift_fits(pose: Transform3D, framing: Rect2, player: Node3D, enemy: Node3D) -> bool:
 	var tangent := tan(deg_to_rad(battle_camera.fov * 0.5))
 	var height: float = $BattleView.size.y
 	var inverse := pose.affine_inverse()
-	var hulls_fit := true
 	for ship: Node3D in [player, enemy]:
 		var bounds: AABB = _ship_bounds.get(ship, AABB())
 		for i in 8:
 			var at := inverse * ship.to_global(bounds.get_endpoint(i))
-			if at.z >= -battle_camera.near:
-				hulls_fit = false
-				break
+			if at.z >= -battle_camera.near: return false
 			var screen: Vector2 = $BattleView.size * 0.5 + Vector2(at.x, -at.y) * height / (-2.0 * at.z * tangent)
-			hulls_fit = hulls_fit and framing.has_point(screen)
-	if not hulls_fit: pose = _gameplay_pose
-	CameraFraming.apply(battle_camera, backdrop, pose, battle_camera.fov, $BattleView.size)
+			if not framing.has_point(screen): return false
+	return true
 
 
 func _update_spatial_defense(delta: float) -> void:
 	if not is_instance_valid(hud) or hud.defense_origins.size() != 2 or _ship_bounds.size() != 2: return
 	# Terminal and scripted shots retain the last HUD composition through settlement.
-	if cinematic_director.active or not winner.is_empty(): return
+	if cinematic_director.active or not winner.is_empty():
+		for line: Node2D in hud.callout_lines.values(): line.hide()
+		hud.emp_leader.hide()
+		return
+	if interface_design.aerospace and hud._callout_style:
+		_update_callouts(delta)
+		return
 	var enabled: bool = (interface_design.spatial
 		and not hud.player_panel.open and not hud.enemy_panel.open and not allocation_popup.panel.visible
 		and size.x >= 820.0)
@@ -728,10 +851,79 @@ func _update_spatial_defense(delta: float) -> void:
 		hud.place_defense(side, position, anchor if enabled and position != home.position else Vector2.INF)
 
 
+func _mount_ship_readout(ship: Node3D, bounds: AABB, title: String, bias: Vector3) -> Node3D:
+	var authored := ship.find_child(title, true, false) as Node3D
+	if authored != null: return authored
+	var body := ship.get_node("Body") as Node3D
+	var anchor := Marker3D.new()
+	anchor.name = title
+	anchor.position = body.to_local(ship.to_global(bounds.get_center() + bounds.size * bias))
+	body.add_child(anchor)
+	return anchor
+
+
+func _update_callouts(delta: float) -> void:
+	var rect := _battle_bounds()
+	rect.position.y += 134.0
+	rect.end.y = hud.cards[0].position.y - 10.0
+	var canvas: Rect2 = $BattleView.get_rect()
+	var reserved: Array[Rect2] = []
+	for panel: Control in [hud.player_panel.drawer, hud.enemy_panel.drawer, allocation_popup.panel]:
+		if panel.visible: reserved.append(panel.get_rect().grow(8.0))
+	reserved.append($FTLPanel.get_rect().grow(7.0))
+	var hull_areas: Dictionary[Node3D, Rect2] = {}
+	for ship: Node3D in [cinematic_director.player, cinematic_director.enemy]:
+		hull_areas[ship] = Spatial.projected_bounds(battle_camera, ship, _ship_bounds[ship], canvas)
+	for side in ["player", "enemy"]:
+		var home: Rect2 = hud.defense_origins[side]
+		var x := 0.36 if side == "player" else 0.64
+		var y := rect.position.y + (18.0 if side == "player" else 5.0)
+		var slots: Array[Vector2] = []
+		for lane: float in [x, 0.50]:
+			for drop: float in [0.0, 48.0]:
+				slots.append(Vector2(rect.position.x + rect.size.x * lane - home.size.x * 0.5, y + drop))
+		var ship: Node3D = cinematic_director.get(side)
+		var mount: Node3D = _hud_mounts.get(ship)
+		var point := Spatial.project(battle_camera, mount, Vector3.ZERO, canvas)
+		var on_ship: bool = point.is_finite() and canvas.has_point(point) and ship.get_node("Body").visible
+		if on_ship:
+			var other: Node3D = cinematic_director.enemy if side == "player" else cinematic_director.player
+			var eye := battle_camera.global_position
+			if eye.distance_squared_to(other.global_position) < eye.distance_squared_to(mount.global_position):
+				on_ship = not hull_areas[other].has_point(point)
+		var hull_exclusions: Array[Rect2] = []
+		for envelope: Rect2 in hull_areas.values():
+			if envelope.has_area(): hull_exclusions.append(envelope.grow(5.0))
+		var selection := Spatial.stable_slot(point if on_ship else Vector2.INF, home.size, rect, slots, reserved,
+			_callout_slots.get(side, -1), interface_design.callout_dead_zone, hull_exclusions)
+		var destination := home.position
+		if interface_design.spatial and selection >= 0:
+			_callout_slots[side] = selection
+			destination = slots[selection]
+		var previous: Vector2 = _spatial_positions.get(side, Vector2.INF)
+		if _motion_allowed and previous.is_finite() and destination.distance_to(previous) > 0.4:
+			var intermediate := previous.lerp(destination, 1.0 - exp(-13.0 * delta))
+			var moving := Rect2(intermediate, home.size)
+			if rect.encloses(moving) and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
+				destination = intermediate
+		_spatial_positions[side] = destination
+		reserved.append(Rect2(destination, home.size).grow(10.0))
+		hud.place_defense(side, destination, point if on_ship and interface_design.spatial else Vector2.INF)
+	var emp_point := Spatial.project(battle_camera, _hud_mounts.get("emp"), Vector3.ZERO, canvas)
+	var emp_rect: Rect2 = $FTLPanel.get_rect()
+	var draw_emp := (interface_design.round_emp and interface_design.spatial and canvas.has_point(emp_point)
+		and emp_rect.get_center().distance_to(emp_point) < 280.0)
+	hud.emp_leader.trace(emp_point if draw_emp else Vector2.INF, emp_rect, BattleHUD.Holo.DEFAULT.emp_bright,
+		interface_design.callout_ink * 0.7, true)
+
+
 func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
 	if cinematic_director.active or not winner.is_empty(): return false
 	interface_design = design.duplicate()
 	hud.design = interface_design
+	camera_preview_index = mini(camera_preview_index, gameplay_shots().size() - 1)
+	_load_camera_choices()
+	_callout_slots.clear()
 	_drift_enabled = ambient
 	_motion_allowed = motion
 	_set_discard_mode(false)

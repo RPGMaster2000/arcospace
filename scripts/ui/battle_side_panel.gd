@@ -121,7 +121,7 @@ func _init(left: bool) -> void:
 	_update_handle()
 
 
-func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2, activation := Rect2()) -> void:
+func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2, activation := Rect2(), docked := false) -> void:
 	var area := first.merge(last)
 	var row := is_equal_approx(first.position.y, last.position.y)
 	var width := minf(WIDTH, view_width * 0.43)
@@ -146,6 +146,8 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 	if row and expanded_compact:
 		drawer_top = minf(drawer_top, maxf(48.0, hand_top - 136.0))
 	drawer.position = Vector2(drawer_left if _left else x - width - gap, drawer_top)
+	if docked:
+		drawer.position = Vector2(area.position.x if _left else area.end.x - width, area.end.y + 8.0)
 	drawer.size = Vector2(width, maxf(48, hand_top - drawer.position.y - 12))
 	surface.size = drawer.size
 	if _motion and _motion.is_running():

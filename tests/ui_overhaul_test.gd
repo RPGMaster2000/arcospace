@@ -255,8 +255,8 @@ func run() -> void:
 			check(not held.get_node("DiscardButton").visible, "Ordinary play keeps the discard controls in Discard Mode")
 		check(board.get_node("DiscardMode").get_global_rect().size.y >= 48.0, "Compact discard mode retains a full touch target")
 		var emp: Control = board.get_node("FTLPanel")
-		check(emp.size.y > 48 and emp.size.y > emp.size.x * 2.0
-			and root.get_visible_rect().encloses(emp.get_global_rect()), "Vertical EMP remains visible and clear of the screen edges")
+		check(emp._radial and emp.activation_bounds().size >= Vector2(48, 48)
+			and root.get_visible_rect().encloses(emp.get_global_rect()), "Round EMP fits the screen and reserves a full touch target")
 		board.ftl.charge = board.ftl.charge_target
 		board._record_result()
 		board.refresh_display()
