@@ -17,9 +17,21 @@ func wait_until(condition: Callable, message: String) -> bool:
 	return ready
 
 
+func emp_input_ready(board: Node) -> bool:
+	return is_instance_valid(board) and board.card_input_ready(false)
+
+
+func emp_result_ready(board: Node) -> bool:
+	return (is_instance_valid(board) and not board._presentation_locked()
+		and not board.resolving_card and not board.battle_effects.busy)
+
+
+func overview_ready(host: Node) -> bool:
+	return is_instance_valid(host) and host.battle == null and host.phase == host.Phase.OVERVIEW
+
+
 func resolve_emp(board: Node, context: String) -> bool:
-	if not await wait_until(func(): return is_instance_valid(board) and board.card_input_ready(false),
-			context + ": first turn reaches the normal input-ready boundary"):
+	if not await wait_until(emp_input_ready.bind(board), context + ": first turn reaches the normal input-ready boundary"):
 		return false
 	board.ftl.disabled_turns = 0
 	board.ftl.charge = board.ftl.charge_target
@@ -28,9 +40,7 @@ func resolve_emp(board: Node, context: String) -> bool:
 	var committed: bool = board.result_recorded and board.escaped_by_ftl and board.expedition_result_committed
 	check(committed, context + ": EMP commits the actual expedition result")
 	if not committed: return false
-	return await wait_until(func(): return is_instance_valid(board) and not board._presentation_locked()
-		and not board.resolving_card and not board.battle_effects.busy,
-		context + ": committed result reaches its continuation boundary")
+	return await wait_until(emp_result_ready.bind(board), context + ": committed result reaches its continuation boundary")
 
 
 func abort_fixture(host: Node) -> void:
@@ -167,8 +177,7 @@ func run() -> void:
 				await abort_fixture(host)
 				return
 			board._continue_encounter()
-			if not await wait_until(func(): return host.battle == null and host.phase == host.Phase.OVERVIEW,
-					"Intercepting attacker returns to overview"):
+			if not await wait_until(overview_ready.bind(host), "Intercepting attacker returns to overview"):
 				await abort_fixture(host)
 				return
 			map.travel(2)
@@ -190,8 +199,7 @@ func run() -> void:
 				await abort_fixture(host)
 				return
 			board._continue_encounter()
-			if not await wait_until(func(): return host.battle == null and host.phase == host.Phase.OVERVIEW,
-					"Mothership returns to overview"):
+			if not await wait_until(overview_ready.bind(host), "Mothership returns to overview"):
 				await abort_fixture(host)
 				return
 			check(not host.state.can_jump() and host.state.defense.mothership_destroyed(), "Mothership EMP leaves remaining forces and FTL locked")
