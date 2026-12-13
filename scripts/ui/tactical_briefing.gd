@@ -1,5 +1,7 @@
 extends VBoxContainer
 
+const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
+const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 # Read-only encounter facts. Build controls once; resize and content updates preserve identity.
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
@@ -9,6 +11,7 @@ const Text = preload("res://scripts/ui/expedition_text.gd")
 const COMPACT_HEIGHT := 600.0
 
 var compact := false
+var tactical := false
 var _enemy: Resource
 var _level := 1
 var _modifier := 0
@@ -46,7 +49,7 @@ func _label(value: String, small: int, large: int, color := Color("c6d7e3")) -> 
 	var node := Label.new()
 	node.text = value
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	node.add_theme_font_override("font", Presentation.UI_FONT)
+	node.add_theme_font_override("font", Type.face(Type.Body) if tactical else Presentation.UI_FONT)
 	node.add_theme_color_override("font_color", color)
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fonts.append([node, small, large])
@@ -57,6 +60,11 @@ func _section(caption: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	var style := Presentation.style(Color("59869a"))
 	style.bg_color = Color("132b3c")
+	if tactical:
+		style.bg_color = Color(Holo.DEFAULT.surface_depth, 0.4)
+		style.border_color.a = 0.28
+		style.details = 0
+		style.shadow_size = 0
 	panel.add_theme_stylebox_override("panel", style)
 	_section_styles.append(style)
 	add_child(panel)
@@ -95,6 +103,7 @@ func configure(enemy: Resource, level: int, modifier: int, pending: String, purs
 
 func _build() -> void:
 	_name_label = _label("", 28, 34, Color("f0f4f7"))
+	if tactical: _name_label.add_theme_font_override("font", Type.face(Type.Identity))
 	add_child(_name_label)
 	_contact = _label("", 16, 20, Color("ff9da9"))
 	add_child(_contact)
@@ -122,9 +131,22 @@ func _build() -> void:
 	reserves.add_theme_constant_override("separation", 10)
 	systems.add_child(reserves)
 	for pair in [["materials", Color("ef9da8")], ["energy", Color("8fc5ff")], ["crew", Color("98ddb0")]]:
-		var item := _label("", 18, 18, pair[1])
+		var item := _label("", 18, 18, Holo.family(pair[0]) if tactical else pair[1])
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		reserves.add_child(item)
+		if tactical:
+			var group := HBoxContainer.new()
+			group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var icon := Glyph.new()
+			icon.kind = pair[0]
+			icon.ink = Holo.family(pair[0])
+			icon.custom_minimum_size = Vector2(19, 19)
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			group.add_child(icon)
+			group.add_child(item)
+			reserves.add_child(group)
+		else:
+			reserves.add_child(item)
 		_reserves[pair[0]] = item
 	var profile := _section("TACTICAL PROFILE")
 	_profile_caption = profile.get_child(0)
@@ -140,6 +162,7 @@ func _build() -> void:
 	_conditions.add_theme_font_override("font", Presentation.UI_FONT)
 	_conditions.tooltip_text = "Tap for modifier description"
 	Presentation.action(_conditions)
+	if tactical: Holo.tactical_action(_conditions)
 	_conditions.pressed.connect(_show_modifier_rules)
 	add_child(_conditions)
 	_abilities = Button.new()
@@ -148,6 +171,7 @@ func _build() -> void:
 	_abilities.text = "Enemy abilities"
 	_abilities.custom_minimum_size.y = 48
 	Presentation.action(_abilities)
+	if tactical: Holo.tactical_action(_abilities)
 	_abilities.pressed.connect(func(): _overlay.show_text("[b]Enemy abilities[/b]\n\n" + "\n\n".join(_ability_text)))
 	add_child(_abilities)
 	_mechanical_summary = _label("", 18, 18)
@@ -184,7 +208,9 @@ func _refresh_content() -> void:
 		_defenses[key][1].value = value
 		_defenses[key][1].visible = key == "hull_capacity"
 	for pair in [["materials", "synthesizer"], ["energy", "reactor"], ["crew", "quarters"]]:
-		_reserves[pair[0]].text = "%s %d · +%d/turn" % [Presentation.icon(pair[0], Presentation.UI_FONT), _enemy.get(pair[0]), _enemy.get(pair[1])]
+		var values := "%d · +%d/turn" % [_enemy.get(pair[0]), _enemy.get(pair[1])]
+		_reserves[pair[0]].text = values if tactical else Presentation.icon(pair[0], Presentation.UI_FONT) + " " + values
+		_reserves[pair[0]].accessibility_name = pair[0].capitalize() + " " + values
 	_role.text = _enemy.role if _doctrine.is_empty() else "%s · %s" % [_enemy.role, _doctrine.name]
 	_profile.text = _enemy.summary if _doctrine.is_empty() else _doctrine.description
 	_profile.visible = not _profile.text.is_empty()

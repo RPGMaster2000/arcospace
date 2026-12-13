@@ -2,6 +2,9 @@ extends Control
 
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
+const Type = preload("res://scripts/ui/holographic/typography.gd")
+const HullMeter = preload("res://scripts/hull_bar.gd")
 const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
 # Shared edge HUD layout and introduction typography. Reuses the screen's actual controls.
 signal settled
@@ -56,7 +59,7 @@ var pressure_gap: Control
 var status_actions: VBoxContainer
 var details_button: Button
 var turret_count: Label
-var hull_bar: ProgressBar
+var hull_bar: Control
 var identifier: Label
 var title: Label
 var subtitle: Label
@@ -64,7 +67,14 @@ var active: bool:
 	get: return mode != Mode.HIDDEN
 var focused: bool:
 	get: return mode == Mode.FOCUS
-var economy: HBoxContainer
+var economy: BoxContainer
+var identity_rule: HSeparator
+var identity_slash: Label
+var pressure_value: Label
+var tactical := false
+var _ftl_available := false
+var _action_styles: Dictionary = {}
+var _legacy_panel: StyleBox
 var originals: Dictionary = {}
 var blocked_buttons: Dictionary = {}
 var motion: Tween
@@ -88,13 +98,25 @@ func _ready() -> void:
 	identifier.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	identifier.add_theme_color_override("font_color", Holo.STRATEGIC.text)
 	identifier.add_theme_font_size_override("font_size",30)
-	economy = HBoxContainer.new()
+	economy = BoxContainer.new()
 	economy.add_theme_constant_override("separation",4)
 	panels[0].add_child(economy)
+	_legacy_panel = panels[0].get_theme_stylebox("panel")
 	var names := VBoxContainer.new()
 	names.add_theme_constant_override("separation",0)
 	economy.add_child(names)
-	names.add_child(identifier)
+	var identity_row := HBoxContainer.new()
+	identity_row.mouse_filter = MOUSE_FILTER_IGNORE
+	names.add_child(identity_row)
+	identity_slash = Label.new()
+	identity_slash.text = "/"
+	identity_slash.mouse_filter = MOUSE_FILTER_IGNORE
+	identity_slash.add_theme_font_override("font", Type.face(Type.Identity))
+	identity_slash.add_theme_color_override("font_color", Holo.DEFAULT.friendly)
+	identity_slash.add_theme_font_size_override("font_size", 26)
+	identity_row.add_child(identity_slash)
+	identity_slash.hide()
+	identity_row.add_child(identifier)
 	faction_label = Label.new()
 	faction_label.name = "ControllingFaction"
 	faction_label.add_theme_font_size_override("font_size",14)
@@ -102,6 +124,13 @@ func _ready() -> void:
 	faction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	faction_label.hide()
 	names.add_child(faction_label)
+	identity_rule = HSeparator.new()
+	var rule := StyleBoxLine.new()
+	rule.color = Color(Holo.DEFAULT.friendly, 0.46)
+	identity_rule.add_theme_stylebox_override("separator", rule)
+	identity_rule.mouse_filter = MOUSE_FILTER_IGNORE
+	names.add_child(identity_rule)
+	identity_rule.hide()
 	resources = HBoxContainer.new()
 	resources.add_theme_constant_override("separation",2)
 	economy.add_child(resources)
@@ -160,6 +189,12 @@ func _ready() -> void:
 	warzone_warning.add_child(warzone_warning_text)
 	status.add_child(warzone_warning)
 	for control in [war_effort_bar, warzone_summary, territory_bar, warzone_warning]: control.hide()
+	pressure_value = Label.new()
+	pressure_value.mouse_filter = MOUSE_FILTER_IGNORE
+	pressure_value.add_theme_font_override("font", Type.face(Type.Heading))
+	pressure_value.add_theme_font_size_override("font_size", 15)
+	status.add_child(pressure_value)
+	pressure_value.hide()
 	pressure_bar = ProgressBar.new()
 	pressure_bar.name = "StrategicPressure"
 	pressure_bar.custom_minimum_size = Vector2(210,6)
@@ -219,10 +254,10 @@ func _ready() -> void:
 	lattice_button.hide()
 	wait_button.hide()
 	for node in [pressure_bar,pressure_gap,details_button,turret_count]: node.hide()
-	hull_bar = ProgressBar.new()
-	hull_bar.custom_minimum_size.y = 4
-	hull_bar.show_percentage = false
-	Meter.attach(hull_bar, Holo.DEFAULT.hull)
+	hull_bar = HullMeter.new()
+	hull_bar.custom_minimum_size.y = 5
+	hull_bar.hull_color = Holo.DEFAULT.hull
+	hull_bar.accessibility_name = "Ship Hull"
 	hull_bar.mouse_filter = MOUSE_FILTER_IGNORE
 	utilities = HBoxContainer.new()
 	utilities.add_theme_constant_override("separation",4)
@@ -311,7 +346,7 @@ func _mount_controls() -> void:
 	_borrow(_resource_bar, self)
 	_resource_bar.position = Vector2(-1000, -1000)
 	_resource_bar.show() # Its existing CanvasLayer modal and heartbeat retain their lifecycle.
-	for key in ["salvage", "materials", "energy", "crew"]:
+	for key in (["materials", "energy", "crew", "salvage"] if tactical else ["salvage", "materials", "energy", "crew"]):
 		_borrow(_resource_bar.entries[key], resources)
 	_borrow(_resource_bar.entries.hull, status)
 	status.add_child(hull_bar)
@@ -326,13 +361,15 @@ func _mount_controls() -> void:
 	for button in _utility_actions:
 		_borrow(button, utilities)
 	if _skill_button != null:
-		_borrow(_skill_button, status_actions)
+		_borrow(_skill_button, utilities if tactical else status_actions)
 		_sync_strategic_controls()
+	_update_action_styles()
 	refresh()
 
 
 func _unmount_controls() -> void:
 	cancel()
+	_restore_action_styles()
 	_style_resources(false)
 	_release_zoom()
 	_restore_controls()
@@ -344,7 +381,7 @@ func _unmount_controls() -> void:
 
 
 func _style_resources(map_style: bool) -> void:
-	var font_size := 17 if map_style else 20
+	var font_size := 20 if not map_style or tactical else 17
 	for button in _resource_actions:
 		button.custom_minimum_size.y = 44 if map_style else 48
 		var original: Dictionary = originals[button]
@@ -353,22 +390,96 @@ func _style_resources(map_style: bool) -> void:
 				button.add_theme_stylebox_override(state, original[state])
 				continue
 			var base: Holo.Frame = button.get_theme_stylebox(state)
-			original[state] = base
-			var box: Holo.Frame = base.duplicate()
-			var accent := base.border_color.lerp(Holo.STRATEGIC.edge, 0.53)
-			box.bg_color = Holo.STRATEGIC.surface.lerp(base.bg_color, 0.25)
+			if not original.has(state): original[state] = base
+			var authored: Holo.Frame = original[state]
+			var box: Holo.Frame = authored.duplicate()
+			var accent := authored.border_color.lerp(Holo.STRATEGIC.edge, 0.53)
+			box.bg_color = Holo.STRATEGIC.surface.lerp(authored.bg_color, 0.25)
 			box.border_color = Color(accent, 0.78 if state in ["hover", "pressed", "focus"] else 0.54)
+			if tactical:
+				box.bg_color = Color(Holo.DEFAULT.surface_depth, 0.88)
+				box.border_color = Color(authored.border_color, 0.8)
+				box.draw_center = state not in ["normal", "focus"]
+				if state == "normal": box.border_color.a = 0.0
 			box.details = 1 if state in ["pressed", "focus"] else 0
 			box.shadow_size = 0
 			button.add_theme_stylebox_override(state, box)
 		button.add_theme_font_size_override("font_size", font_size)
+		var value_font := Type.face(Type.Reserve) if map_style and tactical else (Holo.DISPLAY_FONT if map_style else Presentation.UI_FONT)
+		button.add_theme_font_override("font", value_font)
 		for label in button.get_node("Values").get_children():
+			if label is not Label: continue
 			label.add_theme_font_size_override("font_size", font_size)
-			label.add_theme_font_override("font", Holo.DISPLAY_FONT if map_style else Presentation.UI_FONT)
+			label.add_theme_font_override("font", value_font)
+
+
+func set_tactical(value: bool) -> void:
+	if tactical == value: return
+	tactical = value
+	_ftl_available = false
+	hull_bar.animate_changes = tactical
+	economy.vertical = tactical
+	identity_rule.visible = tactical
+	identity_slash.visible = tactical
+	identifier.add_theme_font_override("font", Type.face(Type.Identity) if tactical else Holo.DISPLAY_FONT)
+	faction_label.add_theme_font_override("font", Type.face(Type.Body) if tactical else Presentation.UI_FONT)
+	metagame.add_theme_font_override("font", Type.face(Type.Command) if tactical else Presentation.UI_FONT)
+	metagame.add_theme_font_size_override("font_size", 23 if tactical else 14)
+	var backing := Holo.frame("compact", Holo.DEFAULT.friendly)
+	backing.border_color.a = 0.0
+	backing.shadow_size = 0
+	backing.details = 0
+	backing.bg_color.a = 0.82
+	backing.set_content_margin_all(7)
+	for index in [0, 2, 3, 4]:
+		panels[index].add_theme_stylebox_override("panel", backing if tactical and index in [0, 2] else (
+			StyleBoxEmpty.new() if tactical else _legacy_panel))
+	if active:
+		_style_resources(true)
+		if _resource_bar.entries.has("salvage"):
+			resources.move_child(_resource_bar.entries.salvage, -1 if tactical else 0)
+		if _skill_button != null and originals.has(_skill_button):
+			_skill_button.reparent(utilities if tactical else status_actions)
+		if tactical: _update_action_styles()
+		else: _restore_action_styles()
+	refresh()
+
+
+func _update_action_styles() -> void:
+	if not tactical: return
+	for button in [_jump_button, _skill_button, details_button] + _utility_actions + _zoom_actions:
+		if not is_instance_valid(button) or _action_styles.has(button): continue
+		var saved := {"minimum": button.custom_minimum_size, "font": button.get_theme_font("font"),
+			"font_size": button.get_theme_font_size("font_size"), "boxes": {}, "colors": {}}
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			saved.boxes[state] = button.get_theme_stylebox(state)
+		for color in ["font_color", "font_hover_color", "font_pressed_color",
+				"font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
+			saved.colors[color] = button.get_theme_color(color)
+		_action_styles[button] = saved
+		var primary: bool = button in [_jump_button, _skill_button]
+		button.custom_minimum_size.x = 150 if primary else button.custom_minimum_size.x
+		Holo.tactical_action(button, primary, Color.TRANSPARENT, not primary)
+		if button in _zoom_actions: button.add_theme_font_size_override("font_size", 24)
+
+
+func _restore_action_styles() -> void:
+	for button in _action_styles.keys(): _restore_action_style(button)
+
+
+func _restore_action_style(button: Button) -> void:
+	if not is_instance_valid(button) or not _action_styles.has(button): return
+	var saved: Dictionary = _action_styles[button]
+	button.custom_minimum_size = saved.minimum
+	button.add_theme_font_override("font", saved.font)
+	button.add_theme_font_size_override("font_size", saved.font_size)
+	for key in saved.boxes: button.add_theme_stylebox_override(key, saved.boxes[key])
+	for key in saved.colors: button.add_theme_color_override(key, saved.colors[key])
+	_action_styles.erase(button)
 
 
 func refresh() -> void:
-	identifier.text = "%02d | %s" % [system_number,system_name]
+	identifier.text = ("%02d   %s" if tactical else "%02d | %s") % [system_number,system_name.to_upper() if tactical else system_name]
 	queue_layout()
 
 func queue_layout() -> void:
@@ -393,8 +504,9 @@ func layout() -> void:
 	if title.get_theme_font_size("font_size") != title_size:
 		title.add_theme_font_size_override("font_size", title_size)
 	var identifier_width: float = identifier.get_theme_font("font").get_string_size(identifier.text,HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
-	if identifier.get_theme_font_size("font_size") != 20:
-		identifier.add_theme_font_size_override("font_size", 20)
+	var heading_size := 27 if tactical else 20
+	if identifier.get_theme_font_size("font_size") != heading_size:
+		identifier.add_theme_font_size_override("font_size", heading_size)
 	identifier.clip_text = false
 	identifier.tooltip_text = identifier.text
 	identifier.custom_minimum_size.x = minf(identifier_width*20.0/30.0+8,size.x*0.24)
@@ -405,7 +517,11 @@ func layout() -> void:
 	panels[0].position = Vector2(inset.x,inset.y)
 	panels[2].position = Vector2(inset.x,size.y-panels[2].size.y-inset.w)
 	panels[3].position = Vector2(size.x-panels[3].size.x-inset.z,inset.y)
+	if tactical and not focused and panels[0].get_rect().grow(8).intersects(panels[3].get_rect()):
+		panels[3].position.y = panels[0].get_rect().end.y + 6
 	panels[4].position = size-panels[4].size-Vector2(inset.z,inset.w)
+	if tactical and panels[2].get_rect().grow(8).intersects(panels[4].get_rect()):
+		panels[4].position.y = panels[2].position.y - panels[4].size.y - 6
 	panels[1].position = Vector2(size.x-panels[1].size.x-inset.z,panels[4].position.y-panels[1].size.y-10)
 	title.position = Vector2(0,size.y*0.38)
 	title.size = Vector2(size.x,124)
@@ -517,6 +633,9 @@ func attach_zoom(map: Control) -> void:
 	for button in map.zoom_controls.get_children():
 		_zoom_actions.append(button)
 		_borrow(button, utilities)
+	if tactical and is_instance_valid(_skill_button) and _skill_button.get_parent() == utilities:
+		utilities.move_child(_skill_button, -1)
+	_update_action_styles()
 	queue_layout()
 
 
@@ -525,6 +644,7 @@ func _release_zoom() -> void:
 	if map != null: map.external_zoom_controls = false
 	for button in _zoom_actions:
 		if not is_instance_valid(button): continue
+		_restore_action_style(button)
 		var saved: Dictionary = originals[button]
 		var parent: Node = saved.parent.get_ref()
 		if parent != null:
@@ -552,19 +672,28 @@ func set_defense_status(state: Resource) -> void:
 	defense_mode = true
 	warzone_mode = false
 	var ratio := clampf(state.defense.pressure / maxf(1.0,state.defense.tuning.pressure_maximum),0,1)
-	metagame.text = "PRESSURE %d / %d" % [int(state.defense.pressure),int(state.defense.tuning.pressure_maximum)]
-	if state.can_jump():
-		metagame.text += "\nFTL available"
+	pressure_value.text = "PRESSURE    %d / %d" % [int(state.defense.pressure),int(state.defense.tuning.pressure_maximum)]
+	metagame.text = ""
+	var available: bool = state.can_jump()
+	if available and not _ftl_available and tactical and is_instance_valid(_jump_button) and _jump_button.is_visible_in_tree():
+		Motion.reveal(_jump_button, 0.24)
+	_ftl_available = available
+	if available:
+		metagame.text = "FTL available"
 	elif state.defense.mothership_destroyed():
-		metagame.text += "\nClear remaining threats"
+		metagame.text = "Clear remaining threats"
 	elif state.defense.mothership_advancing:
-		metagame.text += "\nIntercept the mothership"
+		metagame.text = "Intercept the mothership"
 	elif state.defense.revealed:
-		metagame.text += "\nNeutralize the mothership"
+		metagame.text = "Neutralize the mothership"
 	else:
-		metagame.text += "\nProtect the Homeworld"
+		metagame.text = "Protect the Homeworld"
 	pressure_bar.value = ratio*100
-	pressure_fill.set_tint(Holo.DEFAULT.friendly if ratio < 0.5 else (Holo.DEFAULT.warning if ratio < 0.8 else Holo.DEFAULT.hostile))
+	var pressure_tint := Holo.DEFAULT.friendly if ratio < 0.5 else (Holo.DEFAULT.warning if ratio < 0.8 else Holo.DEFAULT.hostile)
+	pressure_fill.set_tint(pressure_tint)
+	pressure_value.add_theme_color_override("font_color", pressure_tint)
+	metagame.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	if not tactical: metagame.text = pressure_value.text + "\n" + metagame.text
 	pressure_bar.tooltip_text = "Pressure %.1f / %.1f" % [state.defense.pressure,state.defense.tuning.pressure_maximum]
 	turret_count.text = "Turrets: %d%s" % [state.defense.turrets.size(), " · Travel +50%" if state.poi_effects.fuel > 0 else ""]
 	_sync_strategic_controls()
@@ -700,6 +829,8 @@ func _set_legacy_warzone_text(state: Resource, operation: RefCounted) -> void:
 func _sync_strategic_controls() -> void:
 	for node in [pressure_bar,pressure_gap,turret_count]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
+	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not tactical
+	pressure_value.visible = defense_mode and mode == Mode.OVERVIEW and tactical
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
 	panels[1].visible = show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible)
 	details_button.visible = show_actions

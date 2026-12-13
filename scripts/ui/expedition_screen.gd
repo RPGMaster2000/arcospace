@@ -1,5 +1,6 @@
 extends Control
 
+const TacticalType = preload("res://scripts/ui/holographic/typography.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 # RESPONSIBILITY: Own exploration controls and query-only encounter presentation.
@@ -386,11 +387,12 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	heading_row.show()
 	title.visible = true
 	title.text = state.system_name
+	overview_hud.set_tactical(state.is_defense())
+	resource_bar.tactical_glyphs = state.is_defense() and resource_bar.edge_compact
 	resource_bar.exploration(state)
-	if overview_hud.active: overview_hud.refresh()
 	overview_hud.system_number = state.system_number
-	overview_hud.hull_bar.max_value = state.hull_capacity()
-	overview_hud.hull_bar.value = state.hull
+	overview_hud.hull_bar.update_hull(state.hull, state.hull_capacity())
+	if overview_hud.active: overview_hud.refresh()
 	if state.is_defense():
 		set_defense_status(state)
 	elif state.is_warzone():
@@ -404,7 +406,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 		jump_button.tooltip_text = "Defeat the mandatory Boss or escape by EMP Pulse before leaving this system."
 	else:
 		jump_button.tooltip_text = "Jump to the next system. FTL Access resets on arrival." if state.can_jump() else "Complete an FTL objective to acquire access."
-	jump_button.modulate = Color("a3f3e5") if state.can_jump() else Color.WHITE
+	jump_button.modulate = Color("a3f3e5") if state.can_jump() and not state.is_defense() else Color.WHITE
 	jump_button.disabled = not state.can_jump()
 	jump_button.visible = kind == "system" and state.hull > 0
 	return_button.disabled = false
@@ -735,6 +737,9 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 
 
 func style_combat_entry(button: Button) -> void:
+	if overview_hud.tactical:
+		Holo.tactical_action(button, true, Holo.DEFAULT.hostile)
+		return
 	for key in ["normal","hover","pressed"]:
 		var style = Presentation.style(Color("ed7777"),key != "normal")
 		style.bg_color = Color("893846") if key == "normal" else Color("ac4c5d")
@@ -744,6 +749,7 @@ func style_combat_entry(button: Button) -> void:
 
 func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resource, pursuit: bool, index: int = -1) -> void:
 	var briefing = preload("res://scripts/ui/tactical_briefing.gd").new()
+	briefing.tactical = state.is_defense()
 	view.add_child(briefing)
 	var development: Dictionary = encounter.get("enemy_development", {})
 	var doctrine: Dictionary = state.Doctrines.DEFINITIONS.get(development.get("doctrine", ""), {})
@@ -770,6 +776,8 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	approach_note.text = ""
 	confirm_button.text = "Confirm Action"
 	header.configure(poi)
+	if state.is_defense(): header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
+	else: header.title.remove_theme_font_override("font")
 	if state.objective_locked(index):
 		var prerequisite: int = state.encounters[index].objective_prerequisite
 		add_tile(view, "Activate " + state.encounters[prerequisite].title + " first", "", Presentation.COLORS.special, Callable(), true)
@@ -793,6 +801,8 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 			select_approach.bind(slot),
 			requirement.is_locked()
 		)
+		if state.is_defense():
+			button.heading.add_theme_font_override("font", TacticalType.face(TacticalType.Command))
 		if map_3d and requirement.is_locked() and not approach.has_meta("strategic_reward"):
 			button.heading.text = approach.title
 			button.collapse_requirement(Text.requirement_text(requirement, state.LABELS))

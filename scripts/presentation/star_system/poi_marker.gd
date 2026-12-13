@@ -1,6 +1,7 @@
 extends Button
 
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 # Presentation-only destination tag; the map supplies its projected anchor each frame.
@@ -23,12 +24,17 @@ const CATEGORY := {
 	"gas_giant": "gas", "mining_operation": "mining", "research_station": "utility", "sensor_relay": "utility",
 	"derelict_starship": "wreck", "pirate_debris_field": "wreck", "raider_cache": "wreck",
 }
+const TACTICAL_CATEGORIES := {
+	"radiation_nebula": "hazard", "quarantined_colony": "hazard",
+	"elite": "contact", "boss": "contact", "unknown": "utility",
+}
 const CATEGORY_INK := {
-	"distress": Color("ff987d"), "anomaly": Color("bca5ff"), "trade": Color("6be2c0"),
+	"hazard": Color("ffd481"), "distress": Color("ff987d"), "anomaly": Color("bca5ff"), "trade": Color("6be2c0"),
 	"gas": Color("e4c9a1"), "mining": Color("ffcc83"), "utility": Color("81caff"), "wreck": Color("ccab99"),
 }
 # Strokes are pairs of x/y coordinates centered on the tag.
 const STROKES := {
+	"hazard": [[0,-13, 12,9, -12,9, 0,-13], [0,-5, 0,1], [-1,5, 1,5]],
 	"distress": [[0,-13, 13,0, 0,13, -13,0, 0,-13], [0,-5, 0,2], [-1,6, 1,6]],
 	"anomaly": [[-11,4, -7,9, 0,11, 8,7, 11,0, 7,-8, 0,-10, -6,-6, -7,0, -3,4, 3,3, 5,-1]],
 	"trade": [[-11,-5, 11,-5, 6,-10], [11,5, -11,5, -6,10], [-11,-5, -6,-10], [11,5, 6,10]],
@@ -44,7 +50,10 @@ static func icon_for(kind: String) -> String:
 	var glyph: String = ICONS.get(kind,ICONS.unknown)
 	return glyph if EMOJI_FONT.has_char(glyph.unicode_at(0)) else FALLBACKS.get(kind,"◇")
 
+var tactical := false
+var urgent := false
 var category := ""
+var _paths: Array[PackedVector2Array] = []
 var hit_allowed: Callable
 var nearest_hit: Callable
 var objective_badge: Label
@@ -204,14 +213,18 @@ func _refresh_state() -> void:
 		box.bg_color = Color(fill, 0.85 if contrast else 0.5)
 		box.border_color = foreground.lightened(0.18) if bright else foreground
 		box.border_color.a = 0.92 if bright else (0.24 if completed else 0.59)
+		if tactical:
+			box.draw_center = false
+			box.border_color.a = 0.0
 		if secondary and not bright: box.border_color.a *= 0.55
 		if lattice_tag and warzone_importance > 0 and not selected:
 			box.border_color = Color("ffe4a2") if warzone_importance == 2 else Color("d4aa66")
 			box.border_color.a = 0.97 if warzone_importance == 2 else 0.82
 		if selected: box.border_color = Holo.STRATEGIC.friendly
 		box.border_width_top = 3 if selected or (lattice_tag and warzone_importance == 2) else (2 if bright or (lattice_tag and warzone_importance == 1) else 1)
+		if tactical: box.border_color.a = 0.0
 		box.shadow_color = Color(Holo.STRATEGIC.friendly, 0.15 if selected else 0.0)
-		box.shadow_size = 3 if selected else 0
+		box.shadow_size = 3 if selected and not tactical else 0
 		box.details = 1 if bright else 0
 	begin_bulk_theme_override()
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color"]:
@@ -221,12 +234,22 @@ func _refresh_state() -> void:
 		planet_name.add_theme_color_override("font_color", Color("ffe4a2") if lattice_tag and warzone_importance == 2 else (Color.WHITE if contrast else foreground))
 		if lattice_tag:
 			planet_name.visible = not planet_name.text.is_empty() and (emphasis or (lattice_show_name and not lattice_name_occluded))
+		elif tactical:
+			planet_name.visible = (emphasis or urgent) and not secondary
 	z_index = priority()*10
 	queue_redraw()
 
 
 func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> void:
 	category = "" if lattice_tag else CATEGORY.get(kind, "")
+	if tactical and category.is_empty(): category = TACTICAL_CATEGORIES.get(kind, "utility")
+	_paths.clear()
+	if not category.is_empty():
+		for stroke: Array in STROKES[category]:
+			var points := PackedVector2Array()
+			for i in range(0, stroke.size(), 2):
+				points.append(Vector2(stroke[i], stroke[i + 1]))
+			_paths.append(points)
 	accessibility_name = value
 	text = symbol if category.is_empty() else ""
 	if planet_name == null:
@@ -243,15 +266,22 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 		completion_badge.size = Vector2(28,28)
 		completion_badge.draw.connect(_draw_completion_badge)
 		add_child(completion_badge)
-	planet_name.text = value if is_planet else ""
+	planet_name.text = value if is_planet or tactical else ""
 	planet_name.visible = is_planet
 	planet_name.add_theme_color_override("font_color", Color.WHITE if contrast else accent)
 	var width: float = Holo.STRATEGIC.font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+24 if is_planet else 48.0
 	custom_minimum_size = Vector2(44, 44) if lattice_tag else Vector2(maxf(48,width),78 if is_planet else 48)
+	if tactical: custom_minimum_size = Vector2(48, 48)
 	size = custom_minimum_size
-	icon_center = Vector2(size.x*0.5,(32+size.y-4)*0.5) if is_planet and not lattice_tag else size*0.5
+	icon_center = Vector2(size.x*0.5,(32+size.y-4)*0.5) if is_planet and not lattice_tag and not tactical else size*0.5
 	completion_badge.position = Vector2(size.x-4,-8)
-	if lattice_tag:
+	if tactical:
+		planet_name.add_theme_font_override("font", Type.face(Type.Heading))
+		planet_name.add_theme_font_size_override("font_size", 19)
+		var extent := planet_name.get_minimum_size()
+		planet_name.size = extent
+		planet_name.position = Vector2((size.x - extent.x) * 0.5, -extent.y + 3)
+	elif lattice_tag:
 		var name_width := planet_name.get_minimum_size().x
 		planet_name.position = Vector2((size.x - name_width) * 0.5, -20)
 		planet_name.size = Vector2(name_width, 20)
@@ -259,7 +289,7 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 		planet_name.position = Vector2(6,4)
 		planet_name.size = Vector2(size.x-12,24)
 	for state in ["normal","hover","pressed","disabled","focus"]:
-		get_theme_stylebox(state).content_margin_top = 32 if is_planet and not lattice_tag else 4
+		get_theme_stylebox(state).content_margin_top = 32 if is_planet and not lattice_tag and not tactical else 4
 	_refresh_state()
 
 
@@ -280,12 +310,21 @@ func _draw() -> void:
 		var ink: Color = CATEGORY_INK.get(category, accent.lightened(0.26))
 		if selected: ink = ink.lerp(Color.WHITE, 0.25)
 		elif completed: ink = ink.lerp(Holo.STRATEGIC.muted, 0.65)
-		draw_circle(icon_center, 17.0, Color(ink, 0.12), true, -1.0, true)
-		for stroke: Array in STROKES[category]:
-			var points := PackedVector2Array()
-			for i in range(0, stroke.size(), 2):
-				points.append(icon_center + Vector2(stroke[i], stroke[i + 1]))
-			draw_polyline(points, ink, 2.2, true)
+		if tactical:
+			var bright := highlighted() or urgent
+			var edge := Color(ink, 0.95 if bright else (0.28 if completed or secondary else 0.63))
+			draw_circle(icon_center, 17.0, Color("081321cc"), true, -1.0, true)
+			for x in [-1, 1]:
+				for y in [-1, 1]:
+					var corner := icon_center + Vector2(x, y) * 17.0
+					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 1.5, true)
+					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 1.5, true)
+		else:
+			draw_circle(icon_center, 17.0, Color(ink, 0.12), true, -1.0, true)
+		draw_set_transform(icon_center, 0.0, Vector2.ONE * (0.83 if tactical else 1.0))
+		for stroke in _paths: draw_polyline(stroke, ink, 2.2, true)
+		draw_set_transform(Vector2.ZERO)
+
 	if lattice_tag:
 		var ring := minf(size.x, size.y) * 0.5 - 4.0
 		if warzone_importance == 1:
@@ -333,6 +372,8 @@ func _draw() -> void:
 		color.a = 0.75 if highlighted() else (0.15 if completed else 0.34)
 		draw_line(anchor_point,edge,color,1.25 if highlighted() else 1.0,true)
 		draw_circle(anchor_point,1.8,color)
+		if tactical:
+			draw_arc(anchor_point, 5.0, 0.0, TAU, 16, color, 1.0, true)
 		if selected:
 			for side in 4:
 				var start := float(side) * TAU / 4.0 - 0.28
@@ -349,6 +390,8 @@ func _draw() -> void:
 func _draw_completion_badge() -> void:
 	# Geometry guarantees the completion check even without a platform check glyph.
 	var center := Vector2(14,14)
+	if tactical:
+		completion_badge.draw_set_transform(Vector2(4, 3), 0.0, Vector2.ONE * 0.65)
 	completion_badge.draw_circle(center,13,Color("021c17"))
 	completion_badge.draw_circle(center,11,Color("167b59"))
 	completion_badge.draw_arc(center,11,0,TAU,32,Color("78ffb3"),1.5,true)

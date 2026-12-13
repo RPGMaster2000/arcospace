@@ -233,7 +233,9 @@ func presentation_checks() -> void:
 	var map = host.star_map
 	var construction = map.defense_effects.construction
 	check(construction.button.is_visible_in_tree() and not construction.button.disabled, "Overview exposes construction")
-	check(host.screen.overview_hud.metagame.text.contains("PRESSURE 0 / 100"), "Defense HUD displays pressure")
+	var pressure: Label = host.screen.overview_hud.pressure_value
+	check(pressure.is_visible_in_tree() and " ".join(pressure.text.split(" ", false)) == "PRESSURE 0 / 100",
+		"Defense HUD displays pressure")
 	DirAccess.make_dir_recursive_absolute(SCREENSHOTS)
 	await capture("before")
 	construction.button.pressed.emit()
@@ -242,6 +244,9 @@ func presentation_checks() -> void:
 		and construction.detail.text.contains("40 Salvage"),
 		"Construction shows availability and a range preview")
 	await capture("construction")
+	var ship_marker: Vector2 = map.camera.unproject_position(map.ship.global_position)
+	check(not map.defense_effects.home_panel.get_rect().has_point(ship_marker),
+		"Homeworld telemetry clears the player locator in the construction view")
 	var id: String = construction.selected
 	construction.build.pressed.emit()
 	check(state.defense.turrets.has(id) and construction.rings.has(id) and construction.build.disabled,

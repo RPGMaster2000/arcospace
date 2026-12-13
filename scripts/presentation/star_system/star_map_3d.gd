@@ -402,11 +402,13 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			destination_root.add_child(model)
 			objects[index] = model
 		var button := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
-		button.tooltip_text = entry.tooltip
+		button.tooltip_text = entry.tooltip if defense_view.is_empty() else entry.get("name", "") + "\n" + entry.tooltip
 		button.flat = true
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.lattice_tag = starless and index >= 0 and not entry.get("independent_discovery", false)
 		button.contrast = warzone_view != null or (not defense_view.is_empty() and entry.get("profile") != null)
+		button.tactical = not defense_view.is_empty()
+		button.urgent = entry.get("mothership", false)
 		button.style_tag(entry.color)
 		if warzone_view != null:
 			var marker_font: Font = ThemeDB.fallback_font if button.lattice_tag else Holo.STRATEGIC.font
@@ -569,6 +571,7 @@ func _process(delta: float) -> void:
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
 		for rect in hud_regions:
+			if button.tactical: break
 			if rect.intersects(button.get_global_rect().grow(14)):
 				if button.contrast and rect.position.y < get_viewport_rect().size.y * 0.5:
 					button.position.y = rect.end.y + 15.0
@@ -599,7 +602,7 @@ func _process(delta: float) -> void:
 		placed_enemies.append(button)
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
-	elif system_variation.get("version") == 2:
+	elif system_variation.get("version") == 2 or not defense_view.is_empty():
 		_space_environment_markers()
 	if is_instance_valid(convoy_route_visual): convoy_route_visual.project_beacon(self)
 	# Fixed positions, bounded O(n²) border emphasis only; no layout reconstruction.
@@ -622,23 +625,31 @@ func _space_environment_markers() -> void:
 	var visible: Array = markers.keys().filter(func(index): return markers[index].visible)
 	if visible.is_empty(): return
 	visible.sort_custom(func(a, b): return markers[a].priority() > markers[b].priority())
-	var bounds := get_global_rect().grow(-3.0)
+	var bounds := get_global_rect().grow(-4.0)
+	if inspection_active and inspection_area.is_valid(): placed.append(inspection_area.call())
 	for index in visible:
 		var marker: Control = markers[index]
-		var anchor := camera.unproject_position(objects[index].position)
-		if not Rect2(Vector2.ZERO, size).has_point(anchor): continue
+		var anchor: Vector2 = marker.position + marker.anchor_point
+		if not Rect2(Vector2.ZERO, size).grow(12).has_point(anchor):
+			if marker.tactical: marker.visible = false
+			continue
 		var box := marker.get_global_rect()
-		var offsets := [Vector2.ZERO, Vector2(-box.size.x * 0.76, 0), Vector2(box.size.x * 0.76, 0),
-			Vector2(0, -box.size.y - 4), Vector2(0, box.size.y + 4), Vector2(-box.size.x * 0.76, box.size.y),
-			Vector2(box.size.x * 0.76, box.size.y)]
+		var occupied := box
+		if marker.tactical and marker.planet_name.visible:
+			occupied = occupied.merge(marker.planet_name.get_global_rect())
+		var step := box.size.x if marker.tactical else box.size.x * 0.76
+		var offsets := [Vector2.ZERO, Vector2(-step, 0), Vector2(step, 0),
+			Vector2(0, -occupied.size.y - 4), Vector2(0, box.size.y + 4), Vector2(-step, box.size.y),
+			Vector2(step, box.size.y)]
 		for offset in offsets:
-			var position: Vector2 = (box.position + offset).clamp(bounds.position, bounds.end - box.size)
-			var candidate := Rect2(position, box.size)
+			var position: Vector2 = (occupied.position + offset).clamp(bounds.position, bounds.end - occupied.size)
+			var candidate := Rect2(position, occupied.size)
 			if placed.any(func(other): return other.grow(3.0).intersects(candidate)): continue
-			marker.global_position = position
+			marker.global_position = position + box.position - occupied.position
 			marker.anchor_point = anchor - marker.position
 			placed.append(candidate)
 			break
+
 
 
 # The map keeps compact icons selectable when nearby labels would overlap.

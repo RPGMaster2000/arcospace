@@ -1,0 +1,101 @@
+extends SceneTree
+
+const Host = preload("res://scenes/expedition.tscn")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Type = preload("res://scripts/ui/holographic/typography.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Save = preload("res://scripts/persistence/expedition_save.gd")
+const Tutorials = preload("res://scripts/tutorial/tutorial_profile.gd")
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(condition: bool, message: String) -> void:
+	if condition: return
+	failures += 1
+	push_error(message)
+
+
+func run() -> void:
+	Preferences.set_skip_cinematics(true)
+	Preferences.set_ui_motion(0)
+	Tutorials.skip(true)
+	root.content_scale_size = Vector2i(1280, 720)
+	root.size = Vector2i(1280, 720)
+	var host := Host.instantiate()
+	host.persistence_enabled = false
+	host.play_system_intro = false
+	host.rules = host.rules.duplicate(true)
+	host.rules.debug_seed = 19
+	host.rules.log_rolls = false
+	root.add_child(host)
+	await create_timer(0.75).timeout
+	if not is_instance_valid(host.star_map):
+		check(false, "Starfront must mount its production map")
+		quit(1)
+		return
+	var map = host.star_map
+	var hud = host.screen.overview_hud
+	var before := Save.encode(host.state)
+	check(hud.tactical and hud.identifier.get_theme_font("font") == Type.face(Type.Identity),
+		"Starfront uses the tactical identity font")
+	check(not hud.title.visible and not hud.subtitle.visible and hud.metagame.text == "Protect the Homeworld",
+		"The resting UI leaves the central title area clear")
+	for row in [["materials", "synthesizer"], ["energy", "reactor"], ["crew", "quarters"]]:
+		var entry: Button = host.screen.resource_bar.entries[row[0]]
+		check(entry.get_node("Values/Glyph").ink == Holo.family(row[0]), "Correct family colour for " + row[0])
+		check(entry.get_node("Values/Base").text == str(host.state.ship().get(row[0])), "Reserve agrees with the ship")
+		var income: int = host.state.production(row[1]) + host.state.poi_effects.bonus(row[1])
+		check(entry.get_node("Values/Bonus").text.ends_with("+%d/t" % income), "Production agrees with the state")
+
+	var marker: Button
+	for control in map.markers.values():
+		if control.visible and control.tactical and not control.urgent and not control.completed:
+			marker = control
+			break
+	check(is_instance_valid(marker), "An ordinary map marker is reachable")
+	if is_instance_valid(marker):
+		check(not marker.planet_name.visible and marker.text.is_empty(), "A resting marker renders a glyph without a persistent label")
+		marker.grab_focus()
+		check(marker.planet_name.visible or marker.secondary, "Controller focus reveals the marker identity")
+		marker.release_focus()
+		marker.set_state(false, false, true)
+		check(marker.planet_name.visible or marker.secondary, "Selection reveals the marker identity")
+		marker.set_state(false, false, false)
+		check(marker.hit_distance(marker.icon_center) == 0.0, "Compact artwork retains its full input target")
+
+	for dimensions in [Vector2i(1280, 720), Vector2i(1536, 717), Vector2i(960, 540), Vector2i(800, 450), Vector2i(686, 384)]:
+		root.size = dimensions
+		await process_frame
+		await process_frame
+		await process_frame
+		var safe := root.get_visible_rect()
+		for panel: Control in hud.panels:
+			if not panel.is_visible_in_tree(): continue
+			check(safe.encloses(panel.get_global_rect()), "Persistent panel fits at %s" % dimensions)
+			for other: Control in hud.panels:
+				if panel.get_index() < other.get_index() and other.is_visible_in_tree():
+					check(not panel.get_global_rect().intersects(other.get_global_rect()), "Edge groups stay separate at %s" % dimensions)
+		for key in ["materials", "energy", "crew", "salvage"]:
+			var counter: Button = host.screen.resource_bar.entries[key]
+			for value: Control in counter.get_node("Values").get_children():
+				if value.visible: check(counter.get_global_rect().encloses(value.get_global_rect()),
+					"%s telemetry has room for %s at %s" % [key, value.name, dimensions])
+		var home = map.defense_effects
+		check(home.home_panel.visible and safe.encloses(home.home_panel.get_global_rect()), "Stable Homeworld telemetry at %s" % dimensions)
+		check(home.integrity_bar.value == host.state.defense.integrity, "Integrity matches the Homeworld")
+		check(home.construction.button.size.y >= 48.0, "Defenses retains its touch target")
+		check(hud._jump_button.disabled == not host.state.can_jump(), "FTL action follows the authoritative lock")
+	check(Save.encode(host.state) == before, "Presentation, selection feedback and resizing preserve expedition state")
+	host.state.defense.complete = true
+	host.show_system()
+	await process_frame
+	check(host.state.can_jump() and not hud._jump_button.disabled and hud._jump_button.text == "FTL READY",
+		"Completing the objective enables the original FTL action")
+	host.queue_free()
+	await process_frame
+	print("Strategic UI convergence: %d failures" % failures)
+	quit(1 if failures else 0)

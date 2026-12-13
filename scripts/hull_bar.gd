@@ -60,10 +60,7 @@ func update_hull(value: int, limit: int) -> void:
 
 func condition_color() -> Color:
 	if not animate_changes: return hull_color
-	var ratio := float(hull) / maxi(1, capacity)
-	if ratio <= 0.25: return ThemeSkin.DEFAULT.hull
-	if ratio <= 0.55: return ThemeSkin.DEFAULT.warning
-	return ThemeSkin.DEFAULT.crew
+	return ThemeSkin.integrity_color(float(hull) / maxi(1, capacity))
 
 
 func _draw() -> void:

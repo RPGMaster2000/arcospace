@@ -42,7 +42,18 @@ func _draw() -> void:
 			_path([Vector2(3, 14), Vector2(10, 21)])
 			_path([Vector2(8, 6), Vector2(4, 3), Vector2(6, 8), Vector2(19, 21)])
 			_path([Vector2(20, 15), Vector2(14, 21)])
-		"defense":
+		"salvage":
+			for angle in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
+				var direction := Vector2.from_angle(angle)
+				var side := direction.orthogonal()
+				var center := Vector2(12, 12)
+				_path([center + direction * 3 + side * 3, center + direction * 9 + side * 3,
+					center + direction * 9 - side * 3, center + direction * 3 - side * 3])
+		"hull":
+			_path([Vector2(12, 2), Vector2(21, 17), Vector2(17, 20), Vector2(7, 20),
+				Vector2(3, 17), Vector2(12, 2)])
+			_path([Vector2(7, 16), Vector2(17, 16)])
+		"shields", "defense":
 			_path([Vector2(12, 2), Vector2(20, 6), Vector2(19, 15), Vector2(12, 22),
 				Vector2(5, 15), Vector2(4, 6), Vector2(12, 2)])
 			_path([Vector2(12, 6), Vector2(12, 16)])
