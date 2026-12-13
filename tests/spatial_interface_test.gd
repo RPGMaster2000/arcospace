@@ -148,9 +148,20 @@ func check_discard(board: Node) -> void:
 	check(board.discard_mode and toggle.text == "Cancel" and toggle.accessibility_name == "Cancel discard"
 		and card.get_node("RecoveryValue").visible,
 		"Touch opens an explicit resource recovery state")
+	check(card.get_node("RecoveryCaption").visible and card.get_node("RecoveryValue").get_theme_font("font").base_font == card.Typography.Price,
+		"Recovery uses the same authored tactical type system")
+	check(not card.get_node("CostLabel").visible and not card.get_node("DescriptionLabel").visible
+		and card.get_node("DiscardButton").text == "Discard",
+		"Recovery has one refund readout and one action, without the irrelevant play cost")
+	var recovery_style = card.get_theme_stylebox("normal")
+	check(recovery_style.bg_color.a == 1.0 and recovery_style.border_color.a == 1.0,
+		"An available recovery is opaque and high contrast regardless of play affordability")
 	await tap(toggle)
 	check(not board.discard_mode and not card.get_node("RecoveryValue").visible and Checkpoint.capture(board) == before,
 		"Cancel restores the hand and spends nothing")
+	check(card.get_node("CostLabel").visible and card.get_node("DescriptionLabel").visible
+		and not card.get_node("RecoveryCaption").visible and not card.get_node("DiscardButton").visible,
+		"Cancel restores every normal face element without a leftover recovery footer")
 	var refund := floori(current.cost / 3.0)
 	var family: String = current.family
 	var resources: int = board.get("player_" + family)
