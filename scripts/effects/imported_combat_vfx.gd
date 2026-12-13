@@ -1,14 +1,11 @@
 extends RefCounted
 # Presentation-only adapter. BattleEffects owns duration and cancellation.
 const HIT = preload("res://third_party/combat_vfx/binbun/StylizedHitFX/effects/hit/vfx_hit_01.tscn")
+const Impact := preload("res://scripts/effects/weapon_impact.gd")
+const Style := preload("res://scripts/effects/weapon_style.gd")
 
 static func hull_hit(ship: Node3D, seconds: float, point := Vector3.INF,
-		incoming := Vector3.ZERO, magnitude := 4, compact := false) -> Node3D:
-	var effect: Node3D = HIT.instantiate()
-	effect.name = "ImportedHullHit"
-	effect.set("autoplay", false)
-	effect.set("one_shot", true)
-	ship.add_child(effect)
+		incoming := Vector3.ZERO, magnitude := 4, compact := false, style: Style = null) -> Node3D:
 	var camera: Camera3D = ship.get_viewport().get_camera_3d()
 	# Put a small flash on the camera-facing surface, rather than inside the hull.
 	var hull := ship.get_node_or_null("Body/Hull") as MeshInstance3D
@@ -17,11 +14,27 @@ static func hull_hit(ship: Node3D, seconds: float, point := Vector3.INF,
 	if hull != null:
 		radius = hull.get_aabb().size.length() * hull.global_basis.get_scale().length() / sqrt(3.0) * 0.25
 	var direction: Vector3 = (camera.global_position - center).normalized() if camera != null else Vector3.FORWARD
-	effect.global_position = center + direction * radius if not point.is_finite() else point
 	var response := clampf(0.61 + sqrt(float(maxi(magnitude, 0))) * 0.17, 0.62, 1.65)
-	effect.scale = Vector3.ONE * clampf(radius * 0.58, 0.17, 0.62) * response
+	var extent := clampf(radius * 0.58, 0.17, 0.62) * response
 	var outward := -incoming.normalized() if not incoming.is_zero_approx() else direction
 	var up := Vector3.RIGHT if absf(outward.dot(Vector3.UP)) > 0.99 else Vector3.UP
+	var contact := center + direction * radius if not point.is_finite() else point
+	if style != null:
+		var accent := Impact.new()
+		accent.name = "ProfileHullImpact"
+		ship.add_child(accent)
+		accent.global_position = contact + outward * 0.025
+		accent.look_at(accent.global_position + outward, up)
+		var scale_gain := 3.2 if style.impact == "torpedo" else 2.45
+		accent.configure(style.impact, style.tint, style.secondary, extent * scale_gain, compact)
+		return accent
+	var effect: Node3D = HIT.instantiate()
+	effect.name = "ImportedHullHit"
+	effect.set("autoplay", false)
+	effect.set("one_shot", true)
+	ship.add_child(effect)
+	effect.global_position = contact
+	effect.scale = Vector3.ONE * extent
 	effect.look_at(effect.global_position + outward, up)
 	for node in effect.find_children("*", "Node", true, false):
 		if node is Light3D: node.visible = false

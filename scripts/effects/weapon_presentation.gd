@@ -21,9 +21,12 @@ const PROFILES := {
 const ORB := preload("res://third_party/combat_vfx/qzforge/projectile_orb.gdshader")
 const NOISE := preload("res://third_party/combat_vfx/qzforge/noise.png")
 const ENVELOPE := preload("res://shaders/combat_beam_envelope.gdshader")
+const Style := preload("res://scripts/effects/weapon_style.gd")
+const Optics := preload("res://scripts/effects/weapon_optics.gd")
 static var rod := CylinderMesh.new()
 static var quad := QuadMesh.new()
 static var sphere := SphereMesh.new()
+static var dart := CylinderMesh.new()
 static var meshes_configured := false
 
 var family: StringName
@@ -36,6 +39,10 @@ var size: float
 var tint: Color
 var reach: float
 var budget: int
+var style: Style
+var packets: Array[MeshInstance3D] = []
+var wakes: Array[MeshInstance3D] = []
+var muzzle_material: ShaderMaterial
 
 
 func configure(options: Dictionary, compact: bool) -> void:
@@ -57,7 +64,19 @@ func configure(options: Dictionary, compact: bool) -> void:
 		rod.height = 1.0
 		rod.radial_segments = 8
 		rod.rings = 1
+		dart.top_radius = 0.045
+		dart.bottom_radius = 0.43
+		dart.height = 1.0
+		dart.radial_segments = 8
+		dart.rings = 1
 		meshes_configured = true
+	style = options.get("style") as Style if options.get("variant") != "stage10" else null
+	if style != null:
+		size *= style.width / float(profile[2])
+		var faction: String = options.get("faction", "")
+		tint = options.get("color", style.faction_tints.get(faction, style.tint))
+		_configure_style(compact)
+		return
 	var use_qz: bool = family == PLASMA and not compact and options.get("variant", "default") != "original"
 	var beam := family == BEAM or family == HEAVY or family == ELECTRIC
 	core = _part(quad if use_qz else rod if beam else sphere, tint.lerp(Color.WHITE, 0.70))
@@ -81,6 +100,69 @@ func configure(options: Dictionary, compact: bool) -> void:
 	if family == ELECTRIC:
 		for i in range(budget):
 			arcs.append(_part(rod, tint * (1.45 if i % 2 == 0 else 1.1), 0.68))
+
+
+func _configure_style(compact: bool) -> void:
+	var line := style.delivery in ["beam", "phase", "arc", "rail"]
+	var head_mesh: Mesh = rod if line else sphere
+	var head_material: Material
+	if style.core == "plasma" or style.core == "ion":
+		if not compact or style.core == "ion":
+			head_mesh = Optics.QUAD
+			head_material = Optics.layer(Optics.ORB, tint, style.secondary)
+	elif style.core == "exotic":
+		head_material = Optics.layer(Optics.VOID, tint, style.secondary)
+	if style.core == "metal" and style.delivery in ["guided", "pod", "breach"]:
+		head_mesh = dart
+		var alloy := StandardMaterial3D.new()
+		alloy.albedo_color = style.secondary.lerp(Color("445364"), 0.58)
+		alloy.metallic = 0.4
+		alloy.roughness = 0.36
+		alloy.emission_enabled = true
+		alloy.emission = tint.darkened(0.55)
+		alloy.emission_energy_multiplier = 0.3
+		head_material = alloy
+	var count: int = mini(style.compact_count, 3) if compact else mini(style.count, 5)
+	var shell: Material
+	if style.delivery == "beam" and not compact:
+		var envelope := ShaderMaterial.new()
+		envelope.shader = ENVELOPE
+		envelope.set_shader_parameter("ink", tint)
+		shell = envelope
+	elif style.delivery in ["guided", "orb", "pod"] and not compact:
+		shell = Optics.layer(Optics.TRAIL, tint, style.secondary)
+		shell.set_shader_parameter("gain", 1.25)
+		shell.set_shader_parameter("opacity", 0.63)
+	var has_wake := style.delivery not in ["arc", "breach"]
+	for index in count:
+		var part := _part(head_mesh, style.secondary.lerp(tint, 0.30) * 1.2)
+		if index == 0:
+			if head_material != null: part.material_override = head_material
+		else:
+			part.material_override = packets[0].material_override
+		packets.append(part)
+		if has_wake:
+			var wake := _part(rod, tint * 1.28, 0.60)
+			if shell != null: wake.material_override = shell
+			elif index > 0: wake.material_override = wakes[0].material_override
+			wakes.append(wake)
+	core = packets[0]
+	if style.delivery == "arc":
+		var segments := clampi(style.branches, 2, maxi(2, budget))
+		for i in segments * (2 if style.branches == 6 and not compact else 1):
+			var branch := _part(rod, tint * 1.45, 0.76)
+			if i > 0: branch.material_override = arcs[0].material_override
+			arcs.append(branch)
+	if style.muzzle != "none":
+		if compact and style.muzzle != "ring":
+			flash = Optics.quad(Optics.compact_flash(tint, style.muzzle == "cone"))
+		else:
+			muzzle_material = Optics.layer(Optics.WAVE if style.muzzle == "ring" else Optics.STAR, tint, style.secondary)
+			if style.muzzle != "ring":
+				muzzle_material.set_shader_parameter("rays", 6 if style.muzzle == "pin" else 10)
+				muzzle_material.set_shader_parameter("halo", 0.25)
+			flash = Optics.quad(muzzle_material)
+		add_child(flash)
 
 
 func _part(mesh: Mesh, color: Color, opacity := 1.0) -> MeshInstance3D:
@@ -107,6 +189,9 @@ func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> vo
 	var up := Vector3.RIGHT if absf(forward.dot(Vector3.UP)) > 0.98 else Vector3.UP
 	look_at(endpoint, up)
 	reach = origin.distance_to(endpoint)
+	if style != null:
+		_update_style(progress)
+		return
 	var pulse := clampf(1.0 - smoothstep(0.72, 1.0, progress), 0.04, 1.0)
 	if flash != null:
 		flash.position.z = -size
@@ -140,6 +225,81 @@ func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> vo
 			if family != PLASMA: core.scale.z *= 4.5 if family == KINETIC else 2.8
 			_line(trail, core.position + Vector3.BACK * minf(travel, 0.17 if family == PLASMA else 0.47),
 				core.position, size * (1.0 if family == PLASMA else 0.64))
+
+
+func _update_style(p: float) -> void:
+	var fade := 1.0 - smoothstep(0.78, 1.0, p)
+	if flash != null:
+		var age := clampf(p / 0.39, 0.0, 1.0)
+		flash.visible = age < 1.0
+		flash.position.z = -size * 0.7
+		flash.scale = Vector3.ONE * maxf(0.14, size * (9.5 if style.muzzle == "ring" else 7.0))
+		if muzzle_material != null:
+			muzzle_material.set_shader_parameter("age", age)
+		else:
+			flash.scale *= 1.0 - age * 0.84
+	match style.delivery:
+		"beam":
+			var width := size * (0.72 + sin(p * PI) * 0.38) * maxf(0.12, fade)
+			_line(core, Vector3.ZERO, Vector3.FORWARD * reach, width)
+			_line(wakes[0], Vector3.ZERO, Vector3.FORWARD * reach, width * (2.5 + 0.21 * sin(p * 29.0)))
+		"phase":
+			var length := reach / float(packets.size())
+			for i in packets.size():
+				var front := length * (i + 1)
+				var gap := length * (0.08 + 0.55 * pow(sin(p * 11.0 - i * 0.72), 2.0))
+				var start := Vector3.FORWARD * maxf(0.0, length * i + gap)
+				_line(packets[i], start, Vector3.FORWARD * front, size * fade)
+				_line(wakes[i], start, Vector3.FORWARD * front, size * fade * 2.22)
+		"arc":
+			_follow_arc(p, maxf(0.1, fade))
+		_:
+			_fly_packets(p)
+
+
+func _follow_arc(p: float, fade: float) -> void:
+	var layers := 2 if style.branches == 6 and arcs.size() > 6 else 1
+	var segments := arcs.size() / layers
+	var end := Vector3.FORWARD * reach
+	core.hide()
+	for layer in layers:
+		var start := Vector3.ZERO
+		for i in segments:
+			var f := float(i + 1) / float(segments)
+			var wiggle := sin(PI * f) * size * (6.0 + 5.0 * layer)
+			var landing := end * f + Vector3(sin(i * 3.8 + p * 29.0 + layer) * wiggle,
+				cos(i * 4.1 + p * 23.0 + layer) * wiggle, 0)
+			_line(arcs[layer * segments + i], start, landing, size * fade * (1.0 if layer == 0 else 0.57))
+			start = landing
+
+
+func _fly_packets(p: float) -> void:
+	for i in packets.size():
+		var delay := style.stagger * i
+		var visible_progress := clampf((p - delay) / (1.0 - delay), 0.0, 1.0)
+		var progress := pow(visible_progress, style.thrust_curve)
+		var distance := reach * progress
+		var lane := i - float(packets.size() - 1) * 0.5
+		var spread := sin(progress * PI)
+		var point := Vector3(lane * spread * style.arc_height * 0.92,
+			spread * style.arc_height * (0.7 + lane * 0.18), -distance)
+		var packet := packets[i]
+		if style.delivery in ["pulse", "rail"]:
+			var length := style.trail_length * (1.0 if style.delivery == "pulse" else 0.58)
+			var rear := Vector3(point.x, point.y, -maxf(0.0, distance - length))
+			_line(packet, rear, point, size)
+		else:
+			packet.position = point
+			var width := size * (3.4 if style.delivery == "orb" else 2.1)
+			packet.scale = Vector3(width, width, width * (1.0 if style.delivery == "orb" else 2.25))
+			if packet.mesh == dart:
+				packet.rotation.x = -PI * 0.5
+				packet.scale = Vector3(width, width * (3.4 if style.delivery == "guided" else 2.45), width)
+		packet.visible = p > delay and p < 1.0
+		if i >= wakes.size(): continue
+		var rear := point + Vector3.BACK * minf(distance, style.trail_length)
+		_line(wakes[i], rear, point, size * (2.25 if style.delivery in ["pulse", "rail"] else 0.92))
+		wakes[i].visible = packet.visible
 
 
 func _line(part: MeshInstance3D, start: Vector3, end: Vector3, width: float) -> void:

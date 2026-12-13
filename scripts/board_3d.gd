@@ -1036,6 +1036,11 @@ func _begin_emp_presentation() -> void:
 func _presentation_locked() -> bool:
 	return super._presentation_locked() or victory_pending or emp_pending or (is_instance_valid(cinematic_director) and cinematic_director.active)
 
+
+func _compact_combat_effects() -> bool:
+	return super._compact_combat_effects() or interface_design.compact
+
+
 func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictionary = {}) -> float:
 	if not cinematic_director.allowed(): return 0.0
 	var cinematic := false

@@ -1,0 +1,174 @@
+card_resource,canonical_name,profile,treatment
+cards/01_shield_plating.tres,Shield Plating,reinforce,Shield reinforcement
+cards/02_shield_array.tres,Shield Array,reinforce,Shield reinforcement
+cards/03_hull_patch.tres,Hull Patch,nanobots,Hull nanobot repair
+cards/04_synthesizer_upgrade.tres,Synthesizer Upgrade,overcharge,System overcharge
+cards/05_structural_reinforcement.tres,Structural Reinforcement,nanobots,Hull nanobot repair
+cards/06_shield_disruptor.tres,Shield Disruptor,disruption_wave,Polaron disruption wave
+cards/07_hull_overhaul.tres,Hull Overhaul,nanobots,Hull nanobot repair
+cards/08_energy_cell.tres,Emergency Power Cell,overcharge,System overcharge
+cards/09_hull_nanobots.tres,Hull Nanobots,nanobots,Hull nanobot repair
+cards/100_reserve_equalizer.tres,Reserve Equalizer,nanobots,Hull nanobot repair
+cards/101_precision_boarding.tres,Precision Boarding,boarding,Boarding pods
+cards/102_deep_cover.tres,Deep Cover,siphon,Energy siphon
+cards/103_recovery_specialists.tres,Recovery Specialists,nanobots,Hull nanobot repair
+cards/104_logistics_officers.tres,Logistics Officers,nanobots,Hull nanobot repair
+cards/105_shield_boarding.tres,Shield Boarding,boarding,Boarding pods
+cards/106_counterintelligence_cell.tres,Counterintelligence Cell,siphon,Energy siphon
+cards/107_industrial_supremacy.tres,Industrial Supremacy,overcharge,System overcharge
+cards/108_bastion_foundry.tres,Bastion Foundry,nanobots,Hull nanobot repair
+cards/109_siege_assembly.tres,Siege Assembly,execution_beam,Execution beam
+cards/10_shield_recharge.tres,Shield Recharge,reinforce,Shield reinforcement
+cards/110_aegis_protocol.tres,Aegis Protocol,reinforce,Shield reinforcement
+cards/111_overload_sequence.tres,Overload Sequence,phase,Segmented phase lance
+cards/112_tri_vector_reactor.tres,Tri-Vector Reactor,plasma_orb,Charged plasma orb
+cards/113_total_infiltration.tres,Total Infiltration,boarding,Boarding pods
+cards/114_fleet_quartermaster.tres,Fleet Quartermaster,overcharge,System overcharge
+cards/115_last_stand_command.tres,Last Stand Command,execution_beam,Execution beam
+cards/116_adaptive_maneuver.tres,Adaptive Maneuver,laser_pulse,Laser pulses
+cards/117_tactical_resupply.tres,Tactical Resupply,recovery,Material recovery
+cards/118_crossfeed.tres,Crossfeed,siphon,Energy siphon
+cards/119_flanking_strike.tres,Flanking Strike,laser_single,Focused laser
+cards/11_reactor_upgrade.tres,Reactor Upgrade,overcharge,System overcharge
+cards/120_assault_orders.tres,Assault Orders,laser_pulse,Laser pulses
+cards/121_capacitor_breach.tres,Capacitor Breach,ion_orb,Electrical orb
+cards/122_damage_control_drill.tres,Damage Control Drill,nanobots,Hull nanobot repair
+cards/123_armor_conversion.tres,Armor Conversion,nanobots,Hull nanobot repair
+cards/124_fortress_salvo.tres,Fortress Salvo,torpedoes,Heavy torpedo salvo
+cards/125_fabrication_orders.tres,Fabrication Orders,recovery,Material recovery
+cards/126_kinetic_salvage.tres,Kinetic Salvage,railgun,Railgun sabot
+cards/127_production_dividend.tres,Production Dividend,overcharge,System overcharge
+cards/128_shield_relay.tres,Shield Relay,recovery,Material recovery
+cards/129_shield_discharge.tres,Shield Discharge,shield_discharge,Shield-fed discharge
+cards/12_laser_burst.tres,Laser Burst,laser_pulse,Laser pulses
+cards/130_shield_dividend_array.tres,Shield Dividend Array,laser_single,Focused laser
+cards/131_infiltration_strike.tres,Infiltration Strike,boarding,Boarding pods
+cards/132_supply_intercept.tres,Supply Intercept,siphon,Energy siphon
+cards/133_targeted_infiltration.tres,Targeted Infiltration,boarding,Boarding pods
+cards/134_emergency_orders.tres,Emergency Orders,command,Tactical command pulse
+cards/135_contingency_screen.tres,Contingency Screen,reinforce,Shield reinforcement
+cards/136_target_lock.tres,Target Lock,command,Tactical command pulse
+cards/137_flanking_orders.tres,Flanking Orders,command,Tactical command pulse
+cards/138_incendiary_breach.tres,Incendiary Breach,incendiary,Incendiary breach
+cards/139_armored_systems.tres,Armored Systems,reinforce,Shield reinforcement
+cards/13_plasma_strike.tres,Plasma Strike,plasma_bolt,Turbulent plasma bolt
+cards/140_revenge_shot.tres,Revenge Shot,railgun,Railgun sabot
+cards/141_mass_production.tres,Mass Production,overcharge,System overcharge
+cards/142_automated_turret.tres,Automated Turret,kinetic_rapid,Rapid kinetic fire
+cards/143_field_recalibration.tres,Field Recalibration,nanobots,Hull nanobot repair
+cards/144_capacitor_routing.tres,Capacitor Routing,overcharge,System overcharge
+cards/145_reactor_blackout.tres,Reactor Blackout,short_circuit,Localized system short circuit
+cards/146_field_scrambler.tres,Field Scrambler,disruption_wave,Polaron disruption wave
+cards/147_threat_response.tres,Threat Response,counter_salvo,Retaliatory salvo
+cards/148_contingency_reserve.tres,Contingency Reserve,counter_salvo,Retaliatory salvo
+cards/149_retaliation_salvo.tres,Retaliation Salvo,counter_salvo,Retaliatory salvo
+cards/14_energy_surge.tres,Energy Surge,overcharge,System overcharge
+cards/150_pursuit_fire.tres,Pursuit Fire,kinetic_rapid,Rapid kinetic fire
+cards/151_reactive_plating.tres,Reactive Plating,counter_salvo,Retaliatory salvo
+cards/152_emergency_reserve.tres,Emergency Reserve,counter_salvo,Retaliatory salvo
+cards/153_salvage_crew.tres,Salvage Crew,counter_salvo,Retaliatory salvo
+cards/154_reclamation_matrix.tres,Reclamation Matrix,counter_salvo,Retaliatory salvo
+cards/155_energy_absorption.tres,Energy Absorption,counter_salvo,Retaliatory salvo
+cards/156_shield_reflection.tres,Shield Reflection,counter_salvo,Retaliatory salvo
+cards/157_double_agent.tres,Double Agent,boarding,Boarding pods
+cards/158_counterintelligence.tres,Counterintelligence,boarding,Boarding pods
+cards/159_adaptive_planning.tres,Adaptive Planning,command,Tactical command pulse
+cards/15_boarding_party.tres,Boarding Party,boarding,Boarding pods
+cards/160_tactical_requisition.tres,Tactical Requisition,command,Tactical command pulse
+cards/161_assault_preparation.tres,Assault Preparation,command,Tactical command pulse
+cards/162_weapons_requisition.tres,Weapons Requisition,command,Tactical command pulse
+cards/163_damage_control_orders.tres,Damage Control Orders,laser_rapid,Laser repeater
+cards/164_defensive_mobilization.tres,Defensive Mobilization,reinforce,Shield reinforcement
+cards/165_industrial_requisition.tres,Industrial Requisition,overcharge,System overcharge
+cards/166_logistics_network.tres,Logistics Network,recovery,Material recovery
+cards/167_capacitor_routing.tres,Capacitor Search,overcharge,System overcharge
+cards/168_shield_frequency_scan.tres,Shield Frequency Scan,reinforce,Shield reinforcement
+cards/169_signal_intercept.tres,Signal Intercept,command,Tactical command pulse
+cards/16_missile_team.tres,Missile Team,guided_missile,Guided missile
+cards/170_communications_jam.tres,Communications Jam,short_circuit,Localized system short circuit
+cards/171_supply_embargo.tres,Supply Embargo,short_circuit,Localized system short circuit
+cards/172_electronic_infiltration.tres,Electronic Infiltration,short_circuit,Localized system short circuit
+cards/17_shield_breachers.tres,Shield Breachers,boarding,Boarding pods
+cards/18_quarters_upgrade.tres,Quarters Upgrade,overcharge,System overcharge
+cards/19_system_disruption.tres,System Disruption,lightning,Directed lightning
+cards/20_torpedo_salvo.tres,Torpedo Salvo,torpedoes,Heavy torpedo salvo
+cards/21_phase_lance.tres,Phase Lance,phase,Segmented phase lance
+cards/22_energy_siphon.tres,Energy Siphon,siphon,Energy siphon
+cards/23_cargo_raid.tres,Cargo Raid,boarding,Boarding pods
+cards/24_crew_capture.tres,Crew Capture,siphon,Energy siphon
+cards/25_emp_pulse.tres,Drain Beam,lightning,Directed lightning
+cards/26_shield_exchange.tres,Shield Exchange,siphon,Energy siphon
+cards/27_missile_barrage.tres,Missile Barrage,missile_swarm,Staggered missile swarm
+cards/28_breach_charge.tres,Breach Charge,demolition,Demolition charges
+cards/29_polaron_burst.tres,Polaron Burst,disruption_wave,Polaron disruption wave
+cards/30_siege_driver.tres,Siege Driver,railgun,Railgun sabot
+cards/31_emergency_refit.tres,Emergency Refit,nanobots,Hull nanobot repair
+cards/32_antimatter_lance.tres,Antimatter Lance,antimatter,Antimatter lance
+cards/33_omega_overcharge.tres,Omega Overcharge,nanobots,Hull nanobot repair
+cards/34_sabotage_commandos.tres,Sabotage Commandos,boarding,Boarding pods
+cards/35_damage_control.tres,Damage Control,nanobots,Hull nanobot repair
+cards/36_salvage_strike.tres,Salvage Strike,laser_single,Focused laser
+cards/37_pulse_repeater.tres,Pulse Repeater,plasma_packets,Rapid plasma packets
+cards/38_cataclysm_protocol.tres,Cataclysm Protocol,exotic_detonation,Spatial detonation
+cards/39_reactor_salvage.tres,Reactor Salvage,overcharge,System overcharge
+cards/40_supply_diversion.tres,Supply Diversion,recovery,Material recovery
+cards/41_shield_collapse.tres,Shield Collapse,shatter,Shield destabilization
+cards/42_overloaded_warhead.tres,Overloaded Warhead,warhead,Unstable heavy warhead
+cards/43_emergency_reserves.tres,Emergency Reserves,recovery,Material recovery
+cards/44_desperate_conversion.tres,Desperate Conversion,recovery,Material recovery
+cards/45_emergency_bulkheads.tres,Emergency Bulkheads,reinforce,Shield reinforcement
+cards/46_structural_reclamation.tres,Structural Reclamation,nanobots,Hull nanobot repair
+cards/47_siege_charges.tres,Siege Charges,demolition,Demolition charges
+cards/48_industrial_sabotage.tres,Industrial Sabotage,lightning,Directed lightning
+cards/49_salvage_cannibalization.tres,Salvage Cannibalization,nanobots,Hull nanobot repair
+cards/50_demolition_crew.tres,Demolition Crew,demolition,Demolition charges
+cards/51_reinforced_foundations.tres,Reinforced Foundations,nanobots,Hull nanobot repair
+cards/52_resource_seizure.tres,Resource Seizure,boarding,Boarding pods
+cards/53_capacitor_overload.tres,Capacitor Overload,ion_orb,Electrical orb
+cards/54_power_grid_reroute.tres,Power Grid Reroute,reinforce,Shield reinforcement
+cards/55_reactor_synchronization.tres,Reactor Synchronization,laser_single,Focused laser
+cards/56_phase_inverter.tres,Phase Inverter,phase,Segmented phase lance
+cards/57_emergency_discharge.tres,Emergency Discharge,plasma_orb,Charged plasma orb
+cards/58_energy_equalizer.tres,Energy Equalizer,siphon,Energy siphon
+cards/59_feedback_loop.tres,Feedback Loop,disruption_wave,Polaron disruption wave
+cards/60_auxiliary_power_link.tres,Auxiliary Power Link,overcharge,System overcharge
+cards/61_tactical_assessment.tres,Tactical Assessment,laser_pulse,Laser pulses
+cards/62_emergency_medical_team.tres,Emergency Medical Team,nanobots,Hull nanobot repair
+cards/63_boarding_specialists.tres,Boarding Specialists,boarding,Boarding pods
+cards/64_personnel_exchange.tres,Personnel Exchange,siphon,Energy siphon
+cards/65_scientific_breakthrough.tres,Scientific Breakthrough,laser_single,Focused laser
+cards/66_damage_control_teams.tres,Damage Control Teams,nanobots,Hull nanobot repair
+cards/67_sabotage_operation.tres,Sabotage Operation,boarding,Boarding pods
+cards/68_coordinated_assault.tres,Coordinated Assault,laser_rapid,Laser repeater
+cards/69_industrial_interference.tres,Industrial Interference,short_circuit,Localized system short circuit
+cards/70_fabrication_strike.tres,Fabrication Strike,railgun,Railgun sabot
+cards/71_reactor_interference.tres,Reactor Interference,short_circuit,Localized system short circuit
+cards/72_core_destabilization.tres,Core Destabilization,short_circuit,Localized system short circuit
+cards/73_personnel_disruption.tres,Personnel Disruption,short_circuit,Localized system short circuit
+cards/74_command_infiltration.tres,Command Infiltration,boarding,Boarding pods
+cards/75_adaptive_command.tres,Adaptive Command,reinforce,Shield reinforcement
+cards/76_relentless_barrage.tres,Relentless Barrage,laser_rapid,Laser repeater
+cards/77_reactive_armor.tres,Reactive Armor,nanobots,Hull nanobot repair
+cards/78_industrial_repurposing.tres,Industrial Repurposing,overcharge,System overcharge
+cards/79_shield_capacitor.tres,Shield Capacitor,reinforce,Shield reinforcement
+cards/80_boarding_operations.tres,Boarding Operations,boarding,Boarding pods
+cards/81_emergency_refit_mkii.tres,Emergency Refit Mk II,nanobots,Hull nanobot repair
+cards/82_power_siphon.tres,Power Siphon,exotic_orb,Unstable spatial projectile
+cards/83_boarding_raid.tres,Boarding Raid,boarding,Boarding pods
+cards/84_fortified_reactor.tres,Fortified Reactor,reinforce,Shield reinforcement
+cards/85_siege_lance.tres,Siege Lance,cutting_beam,Sustained cutting beam
+cards/86_salvage_blitz.tres,Salvage Blitz,railgun,Railgun sabot
+cards/87_fortress_protocol.tres,Fortress Protocol,nanobots,Hull nanobot repair
+cards/88_reactor_gambit.tres,Reactor Gambit,overcharge,System overcharge
+cards/89_industrial_conversion.tres,Industrial Conversion,recovery,Material recovery
+cards/90_reactive_foundry.tres,Reactive Foundry,reinforce,Shield reinforcement
+cards/91_emergency_fabrication.tres,Emergency Fabrication,nanobots,Hull nanobot repair
+cards/92_kinetic_reclamation.tres,Kinetic Reclamation,railgun,Railgun sabot
+cards/93_automated_assembly_line.tres,Automated Assembly Line,overcharge,System overcharge
+cards/94_supply_chain_relay.tres,Supply Chain Relay,recovery,Material recovery
+cards/95_execution_beam.tres,Execution Beam,execution_beam,Execution beam
+cards/96_shield_dividend.tres,Shield Dividend,reinforce,Shield reinforcement
+cards/97_capacitor_transfer.tres,Capacitor Transfer,recovery,Material recovery
+cards/98_reactor_cascade.tres,Reactor Cascade,overcharge,System overcharge
+cards/99_ion_interdictor.tres,Ion Interdictor,branch_lightning,Branching ion interdictor
+cards/enemy/iron_counterbattery.tres,Counter Volley,railgun,Railgun sabot

@@ -2,6 +2,7 @@ extends Node3D
 ## Battle-local power and pose overrides. Battle rules and the result remain with Board.
 
 const Sound = preload("res://scripts/audio/sfx.gd")
+const Optics = preload("res://scripts/effects/weapon_optics.gd")
 const ARC_COUNT := 8
 const SEGMENTS := 5
 
@@ -26,12 +27,15 @@ var _max_radius: float
 var _disabled := false
 var _audible := true
 var _compact := false
+var _expanded := true
+var _flash: MeshInstance3D
 
 
 func setup(origin: Vector3, radius: float, victim: Node3D, enemy_center: Vector3, enemy_radius: float,
-		seed_value: int, audible := true, compact := false) -> void:
+		seed_value: int, audible := true, compact := false, expanded := true) -> void:
 	_audible = audible
 	_compact = compact or OS.has_feature("android")
+	_expanded = expanded
 	_center = origin
 	_radius = radius
 	_enemy = victim
@@ -107,6 +111,14 @@ func discharge() -> void:
 	_wave.show()
 	_wave.scale = Vector3.ONE * _radius
 	_wave_material.set_shader_parameter("intensity", 1.0)
+	if _expanded:
+		var glow := Optics.layer(Optics.STAR, Color("9f78ff"), Color("eee3ff"))
+		glow.set_shader_parameter("rays", 11)
+		glow.set_shader_parameter("halo", 0.36)
+		_flash = Optics.quad(glow)
+		add_child(_flash)
+		_flash.global_position = _center
+		_flash.scale = Vector3.ONE * clampf(_radius * 1.40, 0.7, 2.8)
 	if _audible: Sound.play(&"emp_fire", self)
 
 
@@ -114,6 +126,11 @@ func expand(progress: float) -> void:
 	var size := lerpf(_radius, _max_radius, progress)
 	_wave.scale = Vector3.ONE * size
 	_wave_material.set_shader_parameter("intensity", clampf(1.0 - smoothstep(0.84, 1.0, progress), 0.0, 1.0))
+	if is_instance_valid(_flash):
+		_flash.material_override.set_shader_parameter("age", minf(progress * 3.8, 1.0))
+		if progress >= 0.27:
+			_flash.queue_free()
+			_flash = null
 	if not _disabled and size >= _hit_at: _disable_enemy()
 
 
