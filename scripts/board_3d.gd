@@ -905,13 +905,22 @@ func _update_callouts(delta: float) -> void:
 	var canvas: Rect2 = $BattleView.get_rect()
 	var reserved: Array[Rect2] = []
 	for panel: Control in [hud.player_panel.drawer, hud.enemy_panel.drawer, allocation_popup.panel]:
-		if panel.visible: reserved.append(panel.get_rect().grow(8.0))
+		# Reserve the allocation flyout before it opens: moving EMP must not
+		# cover an existing control target or cause a jump on opening.
+		if panel.visible or panel == allocation_popup.panel: reserved.append(panel.get_rect().grow(8.0))
 	var emp: Control = $FTLPanel
 	var joined_emp: bool = interface_design.tactical_polish and interface_design.round_emp
 	if not joined_emp: reserved.append(emp.get_rect().grow(7.0))
 	var hull_areas: Dictionary[Node3D, Rect2] = {}
 	for ship: Node3D in [cinematic_director.player, cinematic_director.enemy]:
 		hull_areas[ship] = Spatial.projected_bounds(battle_camera, ship, _ship_bounds[ship], canvas)
+		if interface_design.tactical_polish:
+			# Rank stable screen slots against the resting camera, not the
+			# oscillating camera. Leave a small margin for ambient motion.
+			var aspect: float = canvas.size.x / maxf(1.0, canvas.size.y)
+			var rest := CameraFraming.screen_bounds(_gameplay_pose, battle_camera.fov, aspect, ship.global_transform, _ship_bounds[ship])
+			if rest.has_area():
+				hull_areas[ship] = Rect2(canvas.position + rest.position * canvas.size, rest.size * canvas.size).grow(18.0)
 	for side in ["player", "enemy"]:
 		var home: Rect2 = hud.defense_origins[side]
 		var x := 0.36 if side == "player" else 0.64
@@ -946,17 +955,26 @@ func _update_callouts(delta: float) -> void:
 			if envelope.has_area(): hull_exclusions.append(envelope.grow(5.0))
 		var preference := point if on_ship else Vector2.INF
 		if joined and on_ship: preference = Vector2(point.x - pad * 0.5, rect.end.y - extent.y * 0.5)
-		var selection := Spatial.stable_slot(preference, extent, rect, slots, reserved,
+		if interface_design.tactical_polish:
+			var subject: Rect2 = hull_areas[ship]
+			# Preserve the original home as a deterministic first candidate, then
+			# search the entire available negative space around both ships.
+			slots = Spatial.negative_slots(rect, extent, home.position - inset)
+			preference = subject.get_center() if subject.has_area() else point
+			if joined and subject.has_area(): preference = Vector2(subject.get_center().x - pad * 0.35, subject.end.y + extent.y * 0.5 + 12.0)
+		var selection := Spatial.negative_slot(preference, extent, rect, slots, reserved, hull_exclusions,
+			_callout_slots.get(side, -1), interface_design.callout_dead_zone, joined, hull_areas[ship]) if interface_design.tactical_polish else Spatial.stable_slot(preference, extent, rect, slots, reserved,
 			_callout_slots.get(side, -1), interface_design.callout_dead_zone, hull_exclusions)
 		var destination := (home.position - inset).clamp(rect.position, (rect.end - extent).max(rect.position)) + inset
 		if interface_design.spatial and selection >= 0:
 			_callout_slots[side] = selection
 			destination = slots[selection] + inset
 		var previous: Vector2 = _spatial_positions.get(side, Vector2.INF)
-		if _motion_allowed and previous.is_finite() and destination.distance_to(previous) > 0.4:
+		if _motion_allowed and not interface_design.tactical_polish and previous.is_finite() and destination.distance_to(previous) > 0.4:
 			var intermediate := previous.lerp(destination, 1.0 - exp(-13.0 * delta))
 			var moving := Rect2(intermediate - inset, extent)
-			if rect.encloses(moving) and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
+			var clear_hull: bool = not interface_design.tactical_polish or not hull_exclusions.any(func(exclusion): return moving.intersects(exclusion))
+			if rect.encloses(moving) and clear_hull and not reserved.any(func(exclusion): return moving.intersects(exclusion)):
 				destination = intermediate
 		_spatial_positions[side] = destination
 		reserved.append(Rect2(destination - inset, extent).grow(10.0))

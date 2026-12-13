@@ -5,6 +5,52 @@ func check(ok: bool, message: String) -> void:
 	if not ok:
 		failures += 1
 		push_error(message)
+
+# A fixed timer does not guarantee completion of the first-turn modifier,
+# income, damage and presentation jobs, especially under software rendering.
+func wait_until(condition: Callable, message: String) -> bool:
+	var deadline := Time.get_ticks_msec() + 20000
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var ready: bool = condition.call()
+	check(ready, message)
+	return ready
+
+
+func emp_input_ready(board: Node) -> bool:
+	return is_instance_valid(board) and board.card_input_ready(false)
+
+
+func emp_result_ready(board: Node) -> bool:
+	return (is_instance_valid(board) and not board._presentation_locked()
+		and not board.resolving_card and not board.battle_effects.busy)
+
+
+func overview_ready(host: Node) -> bool:
+	return is_instance_valid(host) and host.battle == null and host.phase == host.Phase.OVERVIEW
+
+
+func resolve_emp(board: Node, context: String) -> bool:
+	if not await wait_until(emp_input_ready.bind(board), context + ": first turn reaches the normal input-ready boundary"):
+		return false
+	board.ftl.disabled_turns = 0
+	board.ftl.charge = board.ftl.charge_target
+	board.current_actor = "player"
+	board._warp_out()
+	var committed: bool = board.result_recorded and board.escaped_by_ftl and board.expedition_result_committed
+	check(committed, context + ": EMP commits the actual expedition result")
+	if not committed: return false
+	return await wait_until(emp_result_ready.bind(board), context + ": committed result reaches its continuation boundary")
+
+
+func abort_fixture(host: Node) -> void:
+	host.queue_free()
+	await process_frame
+	await process_frame
+	print("Starfront presentation: %d failures" % failures)
+	quit(1)
+
+
 func run() -> void:
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
@@ -108,10 +154,9 @@ func run() -> void:
 		check(normal_threshold == host.state.ship().ftl_turns, "Ordinary encounter retains authored EMP threshold")
 		await create_timer(0.6).timeout
 		check(host.state.defense.snapshot() == battle_positions, "Card battle freezes every strategic unit")
-		board.ftl.disabled_turns = 0
-		board.ftl.charge = board.ftl.charge_target
-		board.current_actor = "player"
-		board._warp_out()
+		if not await resolve_emp(board, "Initial attacker"):
+			await abort_fixture(host)
+			return
 		var rank: int = host.state.enemy_profile(host.state.encounters[index]).enemy_rank
 		check(board.result_recorded and host.state.defense.revealed and host.state.salvage == host.state.defense.tuning.emp_recovery_salvage[rank], "Actual EMP combat result neutralizes attacker and pays recovery")
 		check(not map.defense_effects.histories.has(index) and not map.defense_effects.plumes.has(index), "EMP immediately releases hostile trail and exhaust")
@@ -126,14 +171,15 @@ func run() -> void:
 		# interception, then continue manually toward the stationary mothership.
 		if host.state.defense.contact >= 0 and host.state.defense.contact != 2:
 			host.start_battle(host.state.defense.contact, 125)
-			await create_timer(0.6).timeout
-			board = host.battle
-			board.ftl.disabled_turns = 0
-			board.ftl.charge = board.ftl.charge_target
-			board.current_actor = "player"
-			board._warp_out()
-			board._continue_encounter()
 			await process_frame
+			board = host.battle
+			if not await resolve_emp(board, "Intercepting attacker"):
+				await abort_fixture(host)
+				return
+			board._continue_encounter()
+			if not await wait_until(overview_ready.bind(host), "Intercepting attacker returns to overview"):
+				await abort_fixture(host)
+				return
 			map.travel(2)
 			for frame in range(400):
 				await create_timer(0.02).timeout
@@ -149,13 +195,13 @@ func run() -> void:
 			check(board.get_node("FTLPanel/Charge").tooltip_text.contains("/ %d" % board.ftl.charge_target), "Combat HUD displays adjusted EMP requirement")
 			board.ftl.charge = normal_threshold
 			check(not board.ftl.can_warp(), "Normal threshold cannot neutralize mothership")
-			await create_timer(0.6).timeout
-			board.ftl.disabled_turns = 0
-			board.ftl.charge = board.ftl.charge_target
-			board.current_actor = "player"
-			board._warp_out()
+			if not await resolve_emp(board, "Mothership"):
+				await abort_fixture(host)
+				return
 			board._continue_encounter()
-			await process_frame
+			if not await wait_until(overview_ready.bind(host), "Mothership returns to overview"):
+				await abort_fixture(host)
+				return
 			check(not host.state.can_jump() and host.state.defense.mothership_destroyed(), "Mothership EMP leaves remaining forces and FTL locked")
 			# Complete the remaining objective in this presentation fixture.
 			for unit in host.state.defense.units:

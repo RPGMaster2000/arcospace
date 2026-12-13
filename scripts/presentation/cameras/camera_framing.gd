@@ -73,21 +73,42 @@ static func compose_encounter(shot: Shot, reference: Transform3D, camera: Camera
 	for axial: float in [0.0, -0.36, 0.36, -0.72, 0.65, -1.02]:
 		recipe.offset = shot.offset + Vector3(axial, 0.0, 0.0)
 		recipe.offset.x = minf(-0.15, recipe.offset.x)
-		for lens: float in [1.0, 0.76, 1.25, 0.57]:
-			recipe.fov = clampf(rad_to_deg(2.0 * atan(nominal * lens)), 6.0, 68.0)
-			var pose := solve(recipe, reference, camera, primary, primary_bounds, secondary, secondary_bounds, region)
-			var bounds_a := screen_bounds(pose, recipe.fov, aspect, primary, primary_bounds)
-			var bounds_b := screen_bounds(pose, recipe.fov, aspect, secondary, secondary_bounds)
-			if not bounds_a.has_area() or not bounds_b.has_area(): continue
-			var clearance := bounds_b.position.x - bounds_a.end.x
-			var widths := Vector2(bounds_a.size.x, bounds_b.size.x)
-			var cost := (widths - width_goal).abs().dot(Vector2(1.15, 1.0))
-			cost += maxf(0.0, 0.055 - clearance) * 5.0
-			cost += absf(axial) * 0.033 + absf(lens - 1.0) * 0.027
-			if cost < best:
-				best = cost
-				result = {"pose": pose, "fov": recipe.fov}
+		for elevation: float in [0.0, -0.13, 0.13]:
+			recipe.offset.y = shot.offset.y + elevation
+			for lens: float in [1.0, 0.76, 1.25, 0.57]:
+				recipe.fov = clampf(rad_to_deg(2.0 * atan(nominal * lens)), 6.0, 68.0)
+				var pose := solve(recipe, reference, camera, primary, primary_bounds, secondary, secondary_bounds, region)
+				var bounds_a := screen_bounds(pose, recipe.fov, aspect, primary, primary_bounds)
+				var bounds_b := screen_bounds(pose, recipe.fov, aspect, secondary, secondary_bounds)
+				if not bounds_a.has_area() or not bounds_b.has_area(): continue
+				var clearance := bounds_b.position.x - bounds_a.end.x
+				var widths := Vector2(bounds_a.size.x, bounds_b.size.x)
+				var cost := (widths - width_goal).abs().dot(Vector2(1.15, 1.0))
+				cost += maxf(0.0, 0.055 - clearance) * 5.0
+				# Compose against thirds of the usable flight frame, not the full
+				# display including cards. Allow either diagonal and preserve width.
+				cost += thirds_cost(bounds_a, bounds_b, region) * 0.10
+				# Confrontation must retain its established close-up coverage and
+				# clear weapon lane; thirds refine composition within that envelope.
+				if shot.edge_crop >= 0.06 and (widths.x < 0.31 or widths.y < 0.24 or clearance <= 0.03):
+					cost += 10.0
+				cost += absf(axial) * 0.033 + absf(lens - 1.0) * 0.027 + absf(elevation) * 0.15
+				if cost < best:
+					best = cost
+					result = {"pose": pose, "fov": recipe.fov}
 	return result
+
+
+## Prefer opposing horizontal thirds and a balanced upper/lower diagonal.
+## A level encounter is also valid; never force a tilt just to hit a grid point.
+static func thirds_cost(a: Rect2, b: Rect2, region: Rect2) -> float:
+	var first := (a.get_center() - region.position) / region.size.max(Vector2(0.01, 0.01))
+	var second := (b.get_center() - region.position) / region.size.max(Vector2(0.01, 0.01))
+	var horizontal := absf(first.x - 1.0 / 3.0) + absf(second.x - 2.0 / 3.0)
+	var diagonal := minf(absf(first.y - 1.0 / 3.0) + absf(second.y - 2.0 / 3.0),
+		absf(first.y - 2.0 / 3.0) + absf(second.y - 1.0 / 3.0))
+	var level := absf(first.y - 0.5) + absf(second.y - 0.5) + 0.06
+	return horizontal + minf(diagonal, level) * 0.65
 
 
 static func screen_bounds(pose: Transform3D, fov: float, aspect: float,

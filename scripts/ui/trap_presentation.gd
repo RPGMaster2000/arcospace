@@ -62,7 +62,8 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 	back.size = UNIT
 	tray.add_child(back)
 	var face = Card.instantiate()
-	face.inspection_enabled = false
+	var template: Control = source if source.has_method("set_hand_face") else get_parent().hud.cards[0]
+	face.adopt_face(template)
 	face.display_title = display_title
 	face.card_data = card
 	face.mouse_filter = MOUSE_FILTER_IGNORE

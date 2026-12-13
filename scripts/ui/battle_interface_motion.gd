@@ -170,7 +170,7 @@ func _deal(slot: int, shown: Dictionary, delay: float, seconds: float, settle: f
 	back.premium = shown.preview.tier > 1
 	packet.add_child(back)
 	var face = CardScene.instantiate()
-	face.inspection_enabled = false
+	face.adopt_face(_hand[slot])
 	face.card_data = shown.preview
 	packet.add_child(face)
 	face.set_playable(false, int(shown.affordable))
