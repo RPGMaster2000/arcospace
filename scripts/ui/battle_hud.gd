@@ -12,6 +12,7 @@ const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const CalloutLine = preload("res://scripts/ui/holographic/callout_line.gd")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const SHIELD_READOUT := Color("#55bdff")
 const MajorBoons = preload("res://scripts/expedition/major_boons.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
@@ -372,14 +373,25 @@ func fit_callout_style(styled: bool, strip := false) -> void:
 			margins.content_margin_left = ((23.0 if polish else 31.0) if kind == "shields" else 4.0) if styled else 0.0
 			margins.content_margin_top = 0.0 if styled else Holo.DEFAULT.related_gap
 			if styled:
-				label.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
-				label.add_theme_font_size_override("font_size", 18 if strip else (20 if polish else 21))
+				label.add_theme_font_override("font", Typography.face(Typography.Price) if polish else Display)
+				label.add_theme_font_size_override("font_size", 19 if strip else (22 if polish else 21))
 				label.add_theme_color_override("font_outline_color", Holo.DEFAULT.surface_depth)
-				label.add_theme_constant_override("outline_size", 5 if polish else 3)
+				label.add_theme_constant_override("outline_size", 2 if polish else 3)
+				if polish:
+					label.add_theme_color_override("font_color", Color.WHITE if kind == "hull" else (Holo.DEFAULT.muted if _shield_stacks[side].disabled else SHIELD_READOUT))
+					label.add_theme_color_override("font_shadow_color", Color(0.01, 0.025, 0.05, 0.90))
+					label.add_theme_constant_override("shadow_offset_x", 1)
+					label.add_theme_constant_override("shadow_offset_y", 2)
+					label.add_theme_constant_override("shadow_outline_size", 2)
 			else:
 				label.remove_theme_font_override("font")
 				label.remove_theme_constant_override("outline_size")
+			if not polish:
+				label.remove_theme_color_override("font_shadow_color")
+				for key in ["shadow_offset_x", "shadow_offset_y", "shadow_outline_size"]: label.remove_theme_constant_override(key)
+				if kind == "shields": label.add_theme_color_override("font_color", Holo.DEFAULT.muted if _shield_stacks[side].disabled else Holo.DEFAULT.shield)
 			_defense_plates[side + kind].visible = not styled
+		_shield_icons[side].ink = SHIELD_READOUT if polish else Holo.DEFAULT.shield
 		_shield_icons[side].visible = styled
 		_shield_icons[side].position = Vector2(3, 4) if polish else Vector2(4, 6)
 		_shield_icons[side].size = Vector2.ONE * (17.0 if polish else 22.0)
@@ -389,7 +401,7 @@ func fit_callout_style(styled: bool, strip := false) -> void:
 		_callout_plates[side].offset_bottom = 12.0 if strip else (32.0 if polish else 47.0)
 		_callout_plates[side].offset_right = 64.0 if strip else 5.0
 		var support: Holo.Frame = _callout_plates[side].get_theme_stylebox("panel")
-		support.bg_color = Color(Holo.DEFAULT.surface_depth, 0.61 if strip else (0.13 if polish else 0.50))
+		support.bg_color = Color(Holo.DEFAULT.surface_depth, 0.61 if strip else (0.28 if polish else 0.50))
 		callout_lines[side].hide()
 	if not styled: emp_leader.hide()
 
@@ -680,11 +692,13 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 		hull_label.text = "Hull %d/%d" % [ship.hull, ship.hull_capacity]
 		hull_bar.update_hull(ship.hull, ship.hull_capacity)
 		var hull_tint: Color = hull_bar.plating_color if ship.hull > ship.hull_capacity else hull_bar.condition_color()
-		hull_label.add_theme_color_override("font_color", hull_tint)
+		hull_label.add_theme_color_override("font_color", Color.WHITE if _callout_style and design.tactical_polish and ship.hull <= ship.hull_capacity else hull_tint)
 		var hull_frame: Holo.Frame = _hull_frames[side]
 		var border := Color(hull_tint, hull_frame.border_color.a)
 		if hull_frame.border_color != border: hull_frame.border_color = border
 		_shield_stacks[side].update_shields(ship.shields, data.shields_disabled)
+		if _callout_style and design.tactical_polish:
+			nodes[side + "_shields_label"].add_theme_color_override("font_color", Holo.DEFAULT.muted if data.shields_disabled else SHIELD_READOUT)
 		for i in RESERVES.size():
 			var reserve: String = RESERVES[i]
 			var production: String = PRODUCTION[i]
@@ -819,6 +833,7 @@ func fit_combat_controls(bounds: Rect2) -> void:
 			bounds.get_center().x - hand_width / 2 + index * (198 * card_scale + gap),
 			bounds.end.y - 12 - 294 * card_scale
 		)
+		card.set_hand_hinge(bounds.get_center().x)
 		card.discard_target_height = card.presentation_settings.discard_button_height / card_scale
 		card.get_node("DiscardButton").add_theme_font_size_override(
 			"font_size", roundi(card.presentation_settings.discard_button_font_size / card_scale)

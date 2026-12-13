@@ -44,8 +44,16 @@ func set_round_gauge(enabled: bool, polish := false) -> void:
 	for key in _tab_styles:
 		activation_tab.add_theme_stylebox_override(key, blank if enabled and key != "focus" else _tab_styles[key])
 	for child in activation_tab.get_children(): child.visible = not enabled
-	if enabled: $Charge.add_theme_font_override("font", Typography.face(Typography.Reserve) if polish else Display)
+	if enabled: $Charge.add_theme_font_override("font", Typography.face(Typography.Price) if polish else Display)
 	else: $Charge.remove_theme_font_override("font")
+	if enabled and polish:
+		$Charge.add_theme_color_override("font_shadow_color", Color(0.01, 0.025, 0.05, 0.9))
+		$Charge.add_theme_constant_override("shadow_offset_y", 2)
+		$Charge.add_theme_constant_override("shadow_outline_size", 2)
+	else:
+		$Charge.remove_theme_color_override("font_shadow_color")
+		$Charge.remove_theme_constant_override("shadow_offset_y")
+		$Charge.remove_theme_constant_override("shadow_outline_size")
 	_fit()
 	_update_ink()
 

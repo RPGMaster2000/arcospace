@@ -58,6 +58,29 @@ func run() -> void:
 	check(card.material == null and card._has_point(Vector2(card.size.x * 0.5, 1)), "Selected card restores flat interaction coordinates")
 	card.set_preview_selected(false)
 	check(card.material == card._projected_material, "Dismissal restores the projected face")
+	check(card.get_node("DescriptionLabel").horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER
+		and card.get_node("DescriptionLabel").vertical_alignment == VERTICAL_ALIGNMENT_CENTER,
+		"Card copy is centered in its reserved region")
+	var last: Control = board.hud.cards[-1]
+	var hinge: Vector2 = card.get_transform() * Vector2(card._projection_hinge_x(), card.size.y)
+	var last_hinge: Vector2 = last.get_transform() * Vector2(last._projection_hinge_x(), last.size.y)
+	check(hinge.is_equal_approx(last_hinge), "All resting cards share one perspective hinge")
+	var sample := Vector2(17, 42)
+	var projected := CardProjection.project(sample, card.size, card._lens, card._projection_hinge_x())
+	check(CardProjection.unproject(projected, card.size, card._lens, card._projection_hinge_x()).is_equal_approx(sample)
+		and card._has_point(projected), "Shared perspective and hit testing use the same mapping")
+	var was_armed: bool = card.armed
+	card.set_armed(true)
+	check(card.trap_back.use_parent_material, "Armed trap inherits the common perspective")
+	card.set_armed(was_armed)
+	check(board.player_hull_label.get_theme_color("font_color") == Color.WHITE
+		and board.player_hull_label.get_theme_font("font").base_font == Typography.Price,
+		"Hull uses high contrast white and authored extra bold")
+	check(board.player_shields_label.get_theme_color("font_color") == board.hud.SHIELD_READOUT,
+		"Shield readout retains strong blue after refresh")
+	var emp: Control = board.get_node("FTLPanel")
+	check(emp.get_rect().end.x < board.player_hull_label.position.x and board.hud.emp_leader.visible,
+		"EMP is joined to the left of player defense")
 	var lean := CardProjection.coefficients(15.0)
 	check(CardProjection.unproject(Vector2(99, 294), Vector2(198, 294), lean) == Vector2(99, 294),
 		"The physical bottom hinge stays fixed at the strongest audition angle")

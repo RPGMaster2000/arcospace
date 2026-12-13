@@ -80,6 +80,7 @@ var _inner_margin := 15.0
 var _pose_angle := 0.0
 var _lens := Vector2(0, 1)
 var _projected_material: ShaderMaterial
+var _hand_center_x := INF
 
 
 func set_hand_face(streamlined: bool, recovering: bool, recovery := "", angular := true,
@@ -231,7 +232,14 @@ func title_text(name: String) -> String:
 			break
 		first = next
 		words.remove_at(0)
-	return first + ("\n" + " ".join(words) if not words.is_empty() else "")
+	var second := " ".join(words)
+	if _compact_finish:
+		# Center both title lines in a dedicated column to the left of the cost.
+		var second_width := font.get_string_size(second.to_upper() if aerospace_face else second, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		width = minf(width, TITLE_PRICE_CLEARANCE / maxf(1.0, second_width))
+		$TitleLabel.scale = Vector2(width, 1.0)
+		$TitleLabel.size.x = TITLE_PRICE_CLEARANCE / width
+	return first + ("\n" + second if not second.is_empty() else "")
 
 
 func refresh_card() -> void:
@@ -404,19 +412,36 @@ func _fit_compact_face() -> void:
 	var pad := _inner_margin if _compact_finish else 14.0
 	$TitleLabel.offset_left = pad
 	$TitleLabel.offset_right = 198.0 - pad
+	$TitleLabel.offset_top = 8.0 if _compact_finish else 11.0
+	$TitleLabel.offset_bottom = 64.0 if _compact_finish else 58.0
+	$TitleLabel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _compact_finish else HORIZONTAL_ALIGNMENT_LEFT
+	$TitleLabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if _compact_finish else VERTICAL_ALIGNMENT_TOP
+	$DescriptionLabel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _compact_finish else HORIZONTAL_ALIGNMENT_LEFT
+	$DescriptionLabel.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if _compact_finish else VERTICAL_ALIGNMENT_TOP
 	$DescriptionLabel.offset_left = pad
 	$DescriptionLabel.offset_right = 198.0 - pad
 	$ArtPlaceholder/Backdrop.visible = not _compact_finish
 	$CostRule.visible = not _compact_finish
 	$ResourceIcon.scale = Vector2.ONE * (0.50 if _compact_finish else 0.46)
 	if _compact_finish:
+		$TitleLabel.offset_right = pad + TITLE_PRICE_CLEARANCE
 		$DescriptionLabel.offset_top = 132.0
 		$DescriptionLabel.offset_bottom = 294.0 - pad
 		$ArtPlaceholder.offset_bottom = 124.0
 
 
+func set_hand_hinge(center_x: float) -> void:
+	_hand_center_x = center_x
+	if _projected_material != null: _update_projection_transform()
+
+
+func _projection_hinge_x() -> float:
+	if not is_finite(_hand_center_x): return size.x * 0.5
+	return (get_transform().affine_inverse() * Vector2(_hand_center_x, position.y)).x
+
+
 func _has_point(point: Vector2) -> bool:
-	var flat := CardProjection.unproject(point, size, _lens) if material == _projected_material and _projected_material != null else point
+	var flat := CardProjection.unproject(point, size, _lens, _projection_hinge_x()) if material == _projected_material and _projected_material != null else point
 	return Rect2(Vector2.ZERO, size).has_point(flat)
 
 
@@ -453,6 +478,7 @@ func _update_projection_transform() -> void:
 	_projected_material.set_shader_parameter("card_origin", pose.origin)
 	_projected_material.set_shader_parameter("card_x", pose.x)
 	_projected_material.set_shader_parameter("card_y", pose.y)
+	_projected_material.set_shader_parameter("hinge_x", _projection_hinge_x())
 
 
 func set_playable(playable: bool, can_afford: int = -1, feedback: bool = false) -> void:
@@ -462,7 +488,7 @@ func set_playable(playable: bool, can_afford: int = -1, feedback: bool = false) 
 	# Dim the surface and ink moderately; preserve readable rules and discard.
 	self_modulate = Color.WHITE
 	for path in ["TitleLabel", "TierLabel", "DescriptionLabel"]:
-		get_node(path).modulate = Color.WHITE if affordable else Color(0.87, 0.89, 0.93)
+		get_node(path).modulate = Color.WHITE if affordable or _compact_finish else Color(0.87, 0.89, 0.93)
 	for path in ["CostLabel", "ResourceIcon", "CostRule"]:
 		get_node(path).modulate = Color.WHITE if affordable else Color(0.71, 0.72, 0.74)
 	$CostLabel.add_theme_color_override("font_color", family_tint if affordable else Holo.DEFAULT.warning)
@@ -532,6 +558,7 @@ func apply_card_theme() -> void:
 			aerospace_face,
 			aerospace_depth,
 			aerospace_edge,
+			_compact_finish,
 			card_data.tier if card_data != null else 1,
 			card_data != null and card_data.effects.has("trap")
 		]
@@ -561,7 +588,7 @@ func apply_card_theme() -> void:
 			if recovery_face: box.border_width_top = maxf(2.4, box.border_width_top)
 		if aerospace_face:
 			box.cut = 19.0
-			box.top_slant = 12.0
+			box.top_slant = 0.0 if _compact_finish else 12.0
 			_ink_aerospace(box)
 		if card_data != null and card_data.effects.has("trap"):
 			box.lower_edge = DeckBack.TRAP_INK
@@ -576,6 +603,21 @@ func apply_card_theme() -> void:
 
 
 func _ink_aerospace(box: Holo.Frame) -> void:
+	if _compact_finish:
+		var vivid := Color.from_hsv(family_tint.h, maxf(0.72, family_tint.s), family_tint.v)
+		var energy := lerpf(0.52, 1.0, _affordability_ink)
+		box.bg_color = Color(Color("#07131e").lerp(vivid, (0.32 + 0.22 * aerospace_depth) * energy), 0.99)
+		box.depth_color = Color("#020810")
+		box.lower_surface = Color("#030912").lerp(vivid, 0.11 * energy)
+		box.border_color = Color(vivid.lerp(Color.WHITE, 0.20), lerpf(0.60, 1.0, _affordability_ink))
+		box.lower_edge = vivid.lerp(Color.WHITE, 0.35 * aerospace_edge)
+		box.border_width_top = maxf(box.border_width_top, 2.2)
+		if card_data != null and card_data.effects.has("trap"):
+			# Retain the canonical resource-family border for unarmed traps.
+			box.border_color = Color(family_tint, box.border_color.a)
+			box.lower_edge = DeckBack.TRAP_INK
+			box.lower_surface = DeckBack.TRAP_DEPTH
+		return
 	var saturation := lerpf(0.28, 1.0, _affordability_ink)
 	var tint := family_tint * saturation
 	box.bg_color = Color(Color("#0c1a29").lerp(tint, 0.28 * aerospace_depth), 0.96)
@@ -613,6 +655,8 @@ func set_armed(active: bool) -> void:
 		caption.offset_top = 18
 		caption.offset_left = -78
 		caption.offset_right = 78
+		# Trap backs are created after the resting face; inherit its hand projection too.
+		if _projected_material != null: _inherit_projection(self)
 	if active:
 		trap_back.position = Vector2.ZERO
 		trap_back.size = Vector2(size.x, size.y if streamlined_face and not recovery_face else $DiscardButton.position.y)
