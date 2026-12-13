@@ -9,3 +9,5 @@ Automated checks cover shared face appearance, motif clipping bounds, negative-s
 ## CI follow-up
 
 Thirds scoring is subordinate to the established Confrontation hull coverage and separation requirements. The tactical callouts rank stable slots using resting-camera hull projections with a motion margin, and reserve the allocation flyout even while closed. The line endpoints continue to track the live camera. Tactical slot changes settle immediately rather than drifting through intervening geometry; legacy interpolation is retained. The existing camera coverage, drift stability and allocation clearance assertions remain intact.
+
+The compact art fit reserves clearance for the configured hover and pressed scale and elevation. The original interaction feedback remains enabled, with no change to the card's input transform or shared animation assertions.

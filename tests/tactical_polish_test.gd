@@ -71,8 +71,9 @@ func run() -> void:
 		"Animated face inherits the exact hand design without its resting perspective")
 	var art: Control = card.get_node("ArtPlaceholder")
 	var motif: Control = art.get_node("EffectMotif")
-	check(motif.size.y * motif.scale.y <= art.size.y - 5.0,
-		"Compact card motif fits inside its clipped illustration region")
+	var maximum_zoom: float = maxf(1.0, maxf(card.visual_settings.card_hover_scale, card.visual_settings.card_selected_scale))
+	check(motif.size.y * motif.scale.y * maximum_zoom + 2.0 * card.visual_settings.card_hover_elevation <= art.size.y - 5.0,
+		"Compact card motif reserves space for the configured hover and press animation")
 	clone.queue_free()
 	var last: Control = board.hud.cards[-1]
 	var hinge: Vector2 = card.get_transform() * Vector2(card._projection_hinge_x(), card.size.y)

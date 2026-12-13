@@ -210,10 +210,8 @@ func set_interaction_emphasis(hovered: bool, selected: bool) -> void:
 		else (visual_settings.card_hover_scale if interaction_hovered else 1.0)
 	)
 	var elevation: float = visual_settings.card_hover_elevation if interaction_hovered else 0.0
-	# A compact icon has its own fixed reserved region. Do not zoom it into the title.
-	if _compact_finish:
-		zoom = 1.0
-		elevation = 0.0
+	# Retain shared hover/press zoom. Compact motifs reserve space for its
+	# maximum expansion and elevation when their resting size is fitted.
 	var duration := HoloMotion.duration(
 		visual_settings.card_selected_duration if selected else visual_settings.card_hover_duration)
 	if duration == 0.0:
@@ -382,7 +380,10 @@ func refresh_card() -> void:
 	motif_view.modulate = family_tint.lerp(Color.WHITE, 0.34) if _compact_finish else family_tint
 	motif_view.pivot_offset = motif_view.size * 0.5
 	# The old 1.34x enlargement was larger than the clipped 56px art area.
-	var fit := minf(1.0, maxf(0.1, ($ArtPlaceholder.size.y - 6.0) / maxf(1.0, motif_view.size.y)))
+	var max_zoom: float = maxf(1.0, maxf(visual_settings.card_hover_scale, visual_settings.card_selected_scale))
+	var max_lift: float = maxf(0.0, visual_settings.card_hover_elevation)
+	var room: float = maxf(1.0, $ArtPlaceholder.size.y - 6.0 - 2.0 * max_lift)
+	var fit := minf(1.0, room / (maxf(1.0, motif_view.size.y) * max_zoom))
 	motif_view.scale = Vector2.ONE * (fit if _compact_finish else (1.14 if aerospace_face else 1.0))
 	$ArtPlaceholder/Ship.visible = motif == null
 	$ArtPlaceholder/Accent.visible = motif == null
