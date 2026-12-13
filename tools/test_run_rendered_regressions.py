@@ -22,7 +22,7 @@ class RenderedSelectionTests(unittest.TestCase):
     def test_world_presentation_coverage(self):
         self.assertIn("world_presentation_test", COMPATIBILITY)
         self.assertNotIn("world_presentation_test", SUITES["mobile"])
-        for name in ("world_stations_test", "world_environment_test", "world_preview_test"):
+        for name in ("world_stations_test", "world_environment_test", "world_preview_test", "world_preview_hangar_test"):
             self.assertIn(name, SUITES["mobile"])
 
     def test_mobile_command_requests_mobile_not_compatibility(self):

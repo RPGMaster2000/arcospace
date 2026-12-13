@@ -41,7 +41,11 @@ func run_cases(cases: Array[String]) -> void:
 	if "environment" in cases:
 		await check_environment(view)
 	if "preview" in cases:
-		await check_preview(view)
+		await check_preview(view, true, true)
+	if "preview_hangar" in cases:
+		await check_preview(view, true, false)
+	if "preview_station" in cases:
+		await check_preview(view, false, true)
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	view.queue_free()
 	# Let rendered frames retire the viewport and its images before engine exit.
@@ -107,29 +111,35 @@ func check_environment(view: SubViewport) -> void:
 	await settle_frame()
 
 
-func check_preview(view: SubViewport) -> void:
+func check_preview(view: SubViewport, include_hangar: bool, include_station: bool) -> void:
 	var preview := Preview.new()
 	preview.ship_profile = preload("res://ships/player/endeavour.tres")
 	view.add_child(preview)
-	preview.show_case(0, {"compact": true, "motion": false})
-	check(preview.hangar.compact and not preview.hangar.get_node("ServiceKey").shadow_enabled,
-		"Compact hangar retains the warm key without an active shadow map")
-	check(preview.hangar.has_node("Bay01/ServiceGantry") and preview.hangar.carriages.size() == 1,
-		"Lab builds the production hangar and retains its carriage")
-	check(not preview.hangar.get_parent().has_node("OrbitalStage"),
-		"Hangar auditions skip the unused orbital title scene")
-	preview.play_travel(false)
-	check(preview._playback == null, "Reduced-motion audition remains stationary")
+	if include_hangar:
+		preview.show_case(0, {"compact": true, "motion": false})
+		check(preview.hangar.compact and not preview.hangar.get_node("ServiceKey").shadow_enabled,
+			"Compact hangar retains the warm key without an active shadow map")
+		check(preview.hangar.has_node("Bay01/ServiceGantry") and preview.hangar.carriages.size() == 1,
+			"Lab builds the production hangar and retains its carriage")
+		check(not preview.hangar.get_parent().has_node("OrbitalStage"),
+			"Hangar auditions skip the unused orbital title scene")
+		preview.play_travel(false)
+		check(preview._playback == null, "Reduced-motion audition remains stationary")
+		await settle_frame()
+	if include_station:
+		preview.show_case(2, {"motion": true})
+		preview.play_travel(false)
+		check(preview.station != null and preview.craft != null and preview._playback.is_valid(),
+			"Scoped docking preview uses the existing ship and station anchors")
+		preview._playback.pause()
+		await settle_frame()
+		preview.show_case(3, {"motion": false})
+		await settle_frame()
+		check(preview.craft == null and preview.get_child_count() == 1, "Rebuilding retires the previous effect and camera")
+	preview._clear()
 	await settle_frame()
-	preview.show_case(2, {"motion": true})
-	preview.play_travel(false)
-	check(preview.station != null and preview.craft != null and preview._playback.is_valid(),
-		"Scoped docking preview uses the existing ship and station anchors")
-	preview._playback.pause()
-	await settle_frame()
-	preview.show_case(3, {"motion": false})
-	await settle_frame()
-	check(preview.craft == null and preview.get_child_count() == 1, "Rebuilding retires the previous effect and camera")
+	check(preview.get_child_count() == 0 and preview.camera == null and preview._playback == null,
+		"Explicit retirement releases the preview content, camera and playback before viewport teardown")
 	preview.queue_free()
 	await settle_frame()
 
