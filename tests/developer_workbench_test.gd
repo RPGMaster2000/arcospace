@@ -8,7 +8,7 @@ const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Rig = preload("res://scripts/presentation/lighting/light_rig.gd")
 const DeepSpace = preload("res://resources/presentation/lighting/deep_space.tres")
 const ColdOrbit = preload("res://resources/presentation/lighting/cold_orbit.tres")
-const PaintedArmour = preload("res://resources/presentation/materials/painted_armour.tres")
+const PaintedArmour = preload("res://resources/presentation/materials/naval_alloys.tres")
 const Tarantula = preload("res://resources/presentation/backdrops/tarantula_playable.tres")
 const SlotCard = preload("res://cards/14_energy_surge.tres")
 var checks := 0
@@ -343,8 +343,8 @@ func check_surfaces(stage: Node3D) -> void:
 	check(revised != PaintedArmour and revised.orm_texture == PaintedArmour.orm_texture
 		and revised.normal_texture != null and revised.next_pass == player.damage_material,
 		"Revised armour shares texture data while keeping its own material and impact pass")
-	check(enemy.hull_material is ORMMaterial3D and enemy.hull_material.uv1_triplanar
-		and enemy.hull_material != revised, "Rustjack uses separately owned mapped plating")
+	check(enemy.hull_material is ORMMaterial3D and enemy.hull_material.orm_texture == revised.orm_texture
+		and enemy.hull_material != revised, "Rustjack shares the packed atlas with separately owned plating")
 	stage.edit_surface(0, &"roughness", 0.41)
 	check(player.hull_material is StandardMaterial3D
 		and player.hull_material.roughness_texture == revised.orm_texture
