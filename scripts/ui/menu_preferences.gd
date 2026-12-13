@@ -64,6 +64,7 @@ class Events extends RefCounted:
 	signal card_interaction_changed(mode: int)
 	signal cinematic_drift_changed(enabled: bool)
 	signal highlight_glow_changed(enabled: bool)
+	signal shield_fields_changed(enabled: bool)
 static var events := Events.new()
 
 
@@ -101,6 +102,21 @@ static func battle_vfx() -> bool:
 	var settings := ConfigFile.new()
 	settings.load(PATH)
 	return bool(settings.get_value("presentation", "battle_vfx", true))
+
+
+static func shield_fields() -> bool:
+	var settings := ConfigFile.new()
+	settings.load(PATH)
+	return bool(settings.get_value("presentation", "shield_fields", true))
+
+
+static func set_shield_fields(enabled: bool) -> Error:
+	var settings := ConfigFile.new()
+	settings.load(PATH)
+	settings.set_value("presentation", "shield_fields", enabled)
+	var error := settings.save(PATH)
+	if error == OK: events.shield_fields_changed.emit(enabled)
+	return error
 
 
 static func set_battle_vfx(enabled: bool) -> Error:

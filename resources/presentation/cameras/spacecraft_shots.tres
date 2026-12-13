@@ -53,6 +53,16 @@ center_limit = Vector2(0.90, 0.88)
 preferred_widths = Vector2(0.37, 0.30)
 edge_crop = 0.06
 
+[sub_resource type="Resource" id="ClosePursuit"]
+script = ExtResource("Shot")
+title = "Close Pursuit"
+framing = 3
+offset = Vector3(-1.28, 0.52, 0.99)
+fov = 49.0
+primary_weight = 0.59
+preferred_widths = Vector2(0.52, 0.16)
+edge_crop = 0.03
+
 [sub_resource type="Resource" id="Beauty"]
 script = ExtResource("Shot")
 title = "Three-quarter beauty"
@@ -101,3 +111,4 @@ establishing = SubResource("Establishing")
 launch = SubResource("Launch")
 terminal_reaction = SubResource("Reaction")
 confrontation = SubResource("Confrontation")
+close_pursuit = SubResource("ClosePursuit")

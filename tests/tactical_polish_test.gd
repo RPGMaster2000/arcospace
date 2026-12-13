@@ -29,6 +29,7 @@ func run() -> void:
 	Preferences.set_ui_motion(1)
 	root.size = Vector2i(1280, 720)
 	var board := Board.instantiate()
+	board.interface_design = Design.new()
 	board.setup_settings = {"player_ship": 0, "enemy_data": preload("res://ships/enemy/rustjack.tres")}
 	board.normal_battlefield = preload("res://scenes/battlefield_planetary_orbit.tscn")
 	board.battle_setup = preload("res://scripts/combat/battle_setup.gd").new()

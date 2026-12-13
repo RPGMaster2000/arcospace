@@ -47,6 +47,9 @@ func _bind_panorama() -> void:
 	var texture := _profile.resolve_panorama(_compact)
 	_override.set_shader_parameter("panorama", texture if texture != null
 		else _original.get_shader_parameter("panorama"))
+	var detail := _profile.angular_detail
+	if _compact: detail *= Vector3(0.80, 0.62, 0.0)
+	_override.set_shader_parameter("angular_detail", detail)
 
 
 func set_treatment(amount: float) -> void:

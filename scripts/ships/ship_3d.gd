@@ -55,6 +55,9 @@ var shield_identity: ShieldIdentity
 var _shield_restoring := false
 var _destroyed := false
 var _shield_enabled := true
+var _idle_field := false
+var _idle_fit := Vector3.ZERO
+var _field_pulse: Tween
 var persistent_shield_preview := false:
 	set(value):
 		persistent_shield_preview = value
@@ -274,6 +277,8 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 func begin_shield_shatter(settings: Resource) -> Callable:
 	shield_effect_revision += 1
 	_shield_restoring = false
+	_clear_field_pulse()
+	shield_material.set_shader_parameter("idle_field", false)
 	shield_material.set_shader_parameter("keep_shell", false)
 	shield_material.set_shader_parameter("formation", 1.0)
 	shield_material.set_shader_parameter("reactive_formation", false)
@@ -314,8 +319,45 @@ func set_shield_enabled(enabled: bool) -> void:
 
 func refresh_shield_visibility() -> void:
 	var collapsing: bool = is_instance_valid(shatter_effect) and shatter_effect.active
+	var resting := (_idle_field and _shield_enabled and shield_strength > 0 and not _destroyed
+		and not collapsing and not _shield_restoring and not persistent_shield_preview)
+	shield_material.set_shader_parameter("idle_field", resting)
 	shield.visible = _shield_enabled and not _destroyed and (shatter_effect.intact_visible if collapsing
-		else _shield_restoring or (persistent_shield_preview and shield_strength > 0))
+		else _shield_restoring or resting or (persistent_shield_preview and shield_strength > 0))
+
+
+func configure_idle_shield_field(enabled: bool) -> void:
+	if _idle_field == enabled: return
+	_idle_field = enabled
+	if enabled and _idle_fit.is_zero_approx():
+		var points := PackedVector3Array()
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for part in _hull_meshes:
+			if part.mesh == null: continue
+			var local := shield.global_transform.affine_inverse() * part.global_transform
+			for point in part.mesh.get_faces():
+				var vertex := local * point
+				points.append(vertex)
+				low = low.min(vertex)
+				high = high.max(vertex)
+		# Tighten only the painted surface. The original ellipsoid owns contact and recoil clearance.
+		var center := (low + high) * 0.5 if not points.is_empty() else Vector3.ZERO
+		var axis := (high - low) * 0.5 + Vector3(0.040, 0.065, 0.045) if not points.is_empty() else Vector3.ONE
+		var radius := 1.02
+		for point in points: radius = maxf(radius, ((point - center) / axis).length() + 0.034)
+		_idle_fit = (axis * radius).clamp(Vector3(0.55, 0.42, 0.52), Vector3.ONE)
+		shield_material.set_shader_parameter("idle_scale", _idle_fit)
+		shield_material.set_shader_parameter("idle_center", center)
+	elif not enabled:
+		_clear_field_pulse()
+	refresh_shield_visibility()
+
+
+func _clear_field_pulse() -> void:
+	if _field_pulse != null and _field_pulse.is_valid(): _field_pulse.kill()
+	_field_pulse = null
+	shield_material.set_shader_parameter("idle_flare", 0.0)
 
 
 func shield_contact_from(origin: Vector3, aim: Vector3) -> Vector3:
@@ -330,6 +372,12 @@ func flash_shield(tween: Tween, contact: Vector3, incoming: Vector3, magnitude :
 	if is_instance_valid(shield_identity): shield_identity.contact(intensity * 0.42)
 	shield_contacts.flash(tween, contact, incoming, shield_rest_tint if tint.a == 0.0 else tint,
 		intensity, duration, reduced or OS.has_feature("android"))
+	if _idle_field and shield_strength > 0 and not _shield_restoring and not reduced:
+		_clear_field_pulse()
+		_field_pulse = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_field_pulse.tween_method(func(level: float):
+			shield_material.set_shader_parameter("idle_flare", level),
+			clampf(intensity * 0.55, 0.35, 1.0), 0.0, duration)
 
 
 func animate_shield(tween: Tween, seconds: float, increase: bool = false) -> void:
@@ -365,6 +413,7 @@ func _end_shield_restoration() -> void:
 
 func clear_shield_effects() -> void:
 	shield_effect_revision += 1
+	_clear_field_pulse()
 	shield_contacts.clear()
 	if is_instance_valid(shield_identity): shield_identity.cancel_transient()
 	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()

@@ -7,6 +7,8 @@ static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 		primary: Transform3D, primary_bounds: AABB, secondary: Transform3D,
 		secondary_bounds: AABB, region := Rect2(Vector2.ZERO, Vector2.ONE)) -> Transform3D:
 	if shot.framing == Shot.Framing.AUTHORED: return reference
+	if shot.framing == Shot.Framing.PURSUIT:
+		return pursuit(shot, reference, camera, primary, primary_bounds, secondary, secondary_bounds, region)
 	var first := primary * primary_bounds.get_center()
 	var second := secondary * secondary_bounds.get_center()
 	var target := first
@@ -55,6 +57,53 @@ static func solve(shot: Shot, reference: Transform3D, camera: Camera3D,
 	var correction := basis.x * (frame_offset(lateral, distance) - frame_center.x * distance)
 	correction += basis.y * (frame_offset(vertical, distance) - frame_center.y * distance)
 	return Transform3D(basis, target + correction + basis.z * distance)
+
+
+## Work from a hull-relative rear-quarter rig. Keep the wide lens throughout the search.
+static func pursuit(shot: Shot, reference: Transform3D, camera: Camera3D,
+		primary: Transform3D, primary_bounds: AABB, secondary: Transform3D, secondary_bounds: AABB, region: Rect2) -> Transform3D:
+	var first := primary * primary_bounds.get_center()
+	var second := secondary * secondary_bounds.get_center()
+	var forward := primary.basis.x.normalized().slide(Vector3.UP).normalized()
+	if forward.is_zero_approx(): forward = first.direction_to(second).slide(Vector3.UP).normalized()
+	var flank := forward.cross(Vector3.UP)
+	if flank.dot(reference.basis.z) < 0: flank = -flank
+	var radius := maxf(0.16, (primary_bounds.size * primary.basis.get_scale().abs()).length() * 0.5)
+	var viewport := camera.get_viewport().get_visible_rect().size
+	var aspect := maxf(0.05, viewport.x / maxf(1.0, viewport.y))
+	var pitch := atan((1.0 - 2.0 * region.get_center().y) * tan(deg_to_rad(shot.fov * 0.5)))
+	var window := Rect2(Vector2(0, region.position.y - 0.02), Vector2(1.0, region.size.y + 0.027))
+	var best := INF
+	var chosen := reference
+	for distance: float in [1.0, 1.24, 1.53, 1.96, 2.48, 3.14]:
+		for lateral: float in [0.83, 1.0, 1.30]:
+			for elevation: float in [0.88, 1.36]:
+				var offset := forward * shot.offset.x + Vector3.UP * shot.offset.y * elevation + flank * shot.offset.z * lateral
+				var origin := first + offset * radius * distance
+				for emphasis: float in [shot.primary_weight - 0.12, shot.primary_weight, shot.primary_weight + 0.10]:
+					var direction := origin.direction_to(second).lerp(origin.direction_to(first), emphasis)
+					var basis := facing(-direction)
+					basis = basis.rotated(basis.x, -pitch)
+					var pose := Transform3D(basis, origin)
+					var front := screen_bounds(pose, shot.fov, aspect, primary, primary_bounds, camera.near * 2.0)
+					var rear := screen_bounds(pose, shot.fov, aspect, secondary, secondary_bounds, camera.near * 2.0)
+					if not front.has_area() or not rear.has_area(): continue
+					if not window.encloses(rear) or not window.has_point(front.get_center()): continue
+					if front.end.y > window.end.y or front.position.y < window.position.y - 0.035: continue
+					if front.position.x < -shot.edge_crop or front.end.x > 1.0 + shot.edge_crop: continue
+					var clearance := rear.position.x - front.end.x
+					var widths := Vector2(front.size.x, rear.size.x)
+					var cost := (widths - shot.preferred_widths).abs().dot(Vector2(1.5, 0.9))
+					cost += maxf(0.0, 0.018 - clearance) * 7.0
+					cost += thirds_cost(front, rear, region) * 0.12 + distance * 0.045
+					if cost < best:
+						best = cost
+						chosen = pose
+	if best < INF: return chosen
+	var safe := shot.duplicate() as Shot
+	safe.framing = Shot.Framing.ENCOUNTER
+	safe.hull_limit = Vector2(0.95, 0.95)
+	return solve(safe, reference, camera, primary, primary_bounds, secondary, secondary_bounds, region)
 
 
 ## Evaluate a small set of viewpoints against actual projected hull size.
@@ -123,14 +172,14 @@ static func thirds_cost(a: Rect2, b: Rect2, region: Rect2) -> float:
 
 
 static func screen_bounds(pose: Transform3D, fov: float, aspect: float,
-		hull_pose: Transform3D, hull_bounds: AABB) -> Rect2:
+		hull_pose: Transform3D, hull_bounds: AABB, clearance := 0.001) -> Rect2:
 	var relative := pose.affine_inverse() * hull_pose
 	var tangent := tan(deg_to_rad(fov * 0.5))
 	var low := Vector2.INF
 	var high := -Vector2.INF
 	for i in 8:
 		var point := relative * hull_bounds.get_endpoint(i)
-		if point.z >= -0.001: return Rect2()
+		if point.z >= -clearance: return Rect2()
 		var position := Vector2(0.5, 0.5) + Vector2(point.x / aspect, -point.y) / (-2.0 * point.z * tangent)
 		low = low.min(position)
 		high = high.max(position)

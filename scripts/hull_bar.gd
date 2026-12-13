@@ -13,6 +13,10 @@ var preview_hull: int = -1
 var hull := 30
 var capacity := 30
 var animate_changes := false
+var mirrored := false:
+	set(value):
+		mirrored = value
+		queue_redraw()
 var _initialized := false
 var displayed_hull := 30.0:
 	set(value):
@@ -67,6 +71,7 @@ func condition_color() -> Color:
 
 
 func _draw() -> void:
+	if mirrored: draw_set_transform(Vector2(size.x, 0.0), 0.0, Vector2(-1, 1))
 	var total := maxf(maxf(capacity, displayed_hull), preview_hull)
 	if _damage_fade > 0.0: total = maxf(total, _damage_from)
 	var boundary := size.x * capacity / total

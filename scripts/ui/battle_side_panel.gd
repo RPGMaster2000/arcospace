@@ -23,6 +23,7 @@ var open := false
 var _left: bool
 var _motion: Tween
 var _resource_target: Button
+var _mounted := false
 
 
 func _init(left: bool) -> void:
@@ -121,7 +122,9 @@ func _init(left: bool) -> void:
 	_update_handle()
 
 
-func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2, activation := Rect2(), docked := false) -> void:
+func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2,
+		activation := Rect2(), docked := false, mounted := false) -> void:
+	_mounted = mounted
 	var area := first.merge(last)
 	var row := is_equal_approx(first.position.y, last.position.y)
 	var width := minf(WIDTH, view_width * 0.43)
@@ -148,13 +151,21 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 	drawer.position = Vector2(drawer_left if _left else x - width - gap, drawer_top)
 	if docked:
 		drawer.position = Vector2(area.position.x if _left else area.end.x - width, area.end.y + 8.0)
+	if mounted:
+		handle.size = Vector2(48.0, 48.0)
+		handle.position = Vector2(area.end.x + 1.0 if _left else area.position.x - handle.size.x - 1.0,
+			area.get_center().y - handle.size.y * 0.5)
+		width = minf(WIDTH, view_width * 0.43)
+		drawer.position = Vector2(area.position.x if _left else area.end.x - width,
+			maxf(area.end.y + 32.0, activation.end.y + 3.0 if _left else 0.0))
 	drawer.size = Vector2(width, maxf(48, hand_top - drawer.position.y - 12))
 	surface.size = drawer.size
 	if _motion and _motion.is_running():
 		_motion.kill()
 		drawer.visible = open
-		surface.position.x = 0
-		surface.modulate.a = 1
+	surface.position = Vector2.ZERO
+	surface.modulate.a = 1
+	_update_handle()
 
 
 func set_open(value: bool, immediate: bool = false) -> void:
@@ -171,17 +182,17 @@ func set_open(value: bool, immediate: bool = false) -> void:
 		closing.emit()
 	if immediate or HoloMotion.duration(1.0) == 0.0:
 		drawer.visible = value
-		surface.position.x = 0
+		surface.position = Vector2.ZERO
 		surface.modulate.a = 1
 		return
-	var retracted := -drawer.size.x if _left else drawer.size.x
+	var retracted := Vector2(0.0, -drawer.size.y) if _mounted else Vector2(-drawer.size.x if _left else drawer.size.x, 0.0)
 	if value and not drawer.visible:
 		scroll.scroll_vertical = 0
-		surface.position.x = retracted
+		surface.position = retracted
 		surface.modulate.a = 0.0
 	drawer.show()
 	_motion = create_tween().set_parallel().set_trans(Holo.DEFAULT.transition).set_ease(Holo.DEFAULT.easing)
-	_motion.tween_property(surface, "position:x", 0.0 if value else retracted, 0.21)
+	_motion.tween_property(surface, "position", Vector2.ZERO if value else retracted, 0.21)
 	_motion.tween_property(surface, "modulate:a", 1.0 if value else 0.0, 0.17)
 	if not value:
 		_motion.chain().tween_callback(drawer.hide)
@@ -245,7 +256,7 @@ func show_effects(group: VBoxContainer, effects: Array) -> void:
 
 func _update_handle() -> void:
 	handle.set_pressed_no_signal(open)
-	handle.text = "›" if _left != open else "‹"
+	handle.text = ("⌃" if open else "⌄") if _mounted else ("›" if _left != open else "‹")
 
 
 static func _label(value: String, font_size: int, tint: Color) -> Label:

@@ -14,10 +14,12 @@ const DockLayout = preload("res://scripts/ui/battle_layout.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const CameraShots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
+const ShipEventReadouts = preload("res://scripts/ui/ship_event_readouts.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
 const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
 var lighting_rig: LightingRig
+var ship_events: ShipEventReadouts
 var _highlight_glow_audition: Variant = null
 var backdrop_binding: BackdropBinding
 var environment_look: EnvironmentBinding
@@ -238,6 +240,7 @@ var _motion_allowed := true
 var _layout_pending := false
 var _hand_backing: TextureRect
 var _discard_toggle: Button
+var _discard_glyph: BattleHUD.Glyph
 var discard_mode := false
 @export var interface_design: InterfaceDesign = DEFAULT_INTERFACE
 @export var drift_profile: Drift = DEFAULT_DRIFT
@@ -258,6 +261,7 @@ func _ready() -> void:
 			_update_hand_face())
 	CardPreferences.events.battle_vfx_changed.connect(func(_value: bool):
 		_configure_shield_identity())
+	CardPreferences.events.shield_fields_changed.connect(func(_value: bool): _configure_shield_identity())
 	$BattleView.offset_bottom = 0.0 if interface_design.full_battlefield else -325.0
 	_install_hand_backing()
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
@@ -302,7 +306,8 @@ func _ready() -> void:
 	cinematic_director.stage_changed.connect(func(stage: String):
 		if stage == "emp_discharge":
 			$FTLPanel.discharge()
-			hud.emp_interference())
+			hud.emp_interference()
+			present_ship_event(cinematic_director.enemy, 0, "EMP", BattleHUD.Holo.DEFAULT.emp_bright))
 	cinematic_director.intro_hud_ready.connect(func():
 		if InterfaceMotion.allowed():
 			cinematic_director.release_intro_hud(hud.boot_targets() + [interface_motion])
@@ -342,6 +347,11 @@ func _ready() -> void:
 	if engine_light:
 		engine_base_energy = engine_light.light_energy
 	super._ready()
+	ship_events = ShipEventReadouts.new()
+	ship_events.camera = battle_camera
+	ship_events.flight_area = _flight_frame
+	ship_events.hulls = _ship_bounds
+	add_child(ship_events)
 	# Modifier scenery opts into the same isolated, shadowless hull fills.
 	if (
 		camera.get_parent().scene_file_path in [BATTLEFIELDS[0].resource_path, PLANETARY_BATTLEFIELD.resource_path]
@@ -478,6 +488,7 @@ func _install_camera_button() -> void:
 	menu.add_theme_constant_override("v_separation", 20)
 	_load_camera_choices()
 	menu.id_pressed.connect(set_preview_camera)
+	settings_button.menu.developer_settings_changed.connect(_update_camera_button)
 	_fit_camera_button()
 	_update_camera_button()
 
@@ -485,6 +496,30 @@ func _install_camera_button() -> void:
 func _fit_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
 	var bounds := _battle_bounds()
+	_camera_button.flat = interface_design.command_console
+	if interface_design.command_console:
+		_camera_button.custom_minimum_size = Vector2(72, 48)
+		_camera_button.clip_text = false
+		_camera_button.add_theme_font_size_override("font_size", 13)
+		if not _camera_button.has_meta(&"preview_button_normal"):
+			_camera_button.set_meta(&"preview_button_normal", _camera_button.get_theme_stylebox("normal"))
+			var padding := StyleBoxEmpty.new()
+			padding.set_content_margin_all(4.0)
+			_camera_button.add_theme_stylebox_override("normal", padding)
+		_camera_button.size = _camera_button.custom_minimum_size
+		_camera_button.position = bounds.end - Vector2(80, 48)
+		if _discard_available():
+			var edge: float = hud.console.get_rect().end.x + 8.0
+			var room := bounds.end.x - edge - 10.0
+			_discard_toggle.size = Vector2(clampf(room - 2.0, 65.0, 110.0), 70.0)
+			_discard_toggle.position = Vector2(edge, bounds.end.y - 81.0)
+			if _discard_toggle.get_rect().intersects(_camera_button.get_rect()):
+				_camera_button.position.y = _discard_toggle.position.y - _camera_button.size.y - 2.0
+		return
+	if _camera_button.has_meta(&"preview_button_normal"):
+		_camera_button.add_theme_stylebox_override("normal", _camera_button.get_meta(&"preview_button_normal"))
+		_camera_button.remove_meta(&"preview_button_normal")
+		_camera_button.remove_theme_font_size_override("font_size")
 	if interface_design.aerospace and bounds.size.x >= 650.0:
 		_fit_corner_commands(bounds)
 		return
@@ -523,6 +558,7 @@ func _fit_corner_commands(bounds: Rect2) -> void:
 func gameplay_shots() -> Array:
 	var shots := CameraShots.gameplay.duplicate()
 	if interface_design.aerospace: shots.append(CameraShots.confrontation)
+	if interface_design.command_console: shots.append(CameraShots.close_pursuit)
 	return shots
 
 
@@ -539,10 +575,11 @@ func _camera_switch_allowed() -> bool:
 
 func _update_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
-	_camera_button.text = "CAM %d ▾" % (camera_preview_index + 1)
+	_camera_button.text = ("CAM %d" if interface_design.command_console else "CAM %d ▾") % (camera_preview_index + 1)
 	_camera_button.tooltip_text = gameplay_shots()[camera_preview_index].title
 	_camera_button.get_popup().set_item_checked(camera_preview_index, true)
-	_camera_button.visible = winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
+	_camera_button.visible = (winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
+		and (not interface_design.command_console or BuildProfile.developer_tools()))
 	_camera_button.disabled = not _camera_switch_allowed()
 	if _camera_button.disabled: _camera_button.get_popup().hide()
 
@@ -581,7 +618,10 @@ func _apply_preview_camera() -> void:
 		frame = Rect2(available.position / size, available.size / size)
 	var pose: Transform3D
 	var lens: float = shot.fov
-	if interface_design.aerospace:
+	if shot.framing == CameraFraming.Shot.Framing.PURSUIT:
+		pose = CameraFraming.solve(shot, _classic_pose, battle_camera,
+			player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull(), frame)
+	elif interface_design.aerospace:
 		var recipe = shot.duplicate()
 		if recipe.preferred_widths.is_zero_approx():
 			recipe.preferred_widths = [Vector2.ZERO, Vector2(0.33, 0.31), Vector2(0.32, 0.30), Vector2(0.36, 0.26)][camera_preview_index]
@@ -651,6 +691,14 @@ func _flight_frame() -> Rect2:
 	return DockLayout.flight_frame(_battle_bounds(), interface_design.streamlined_hand, interface_design)
 
 
+func present_ship_event(ship: Node3D, amount: int, caption: String, tint: Color, anchor := Vector3.INF) -> bool:
+	if not interface_design.command_console or not is_instance_valid(ship_events) or not CardPreferences.battle_vfx():
+		return false
+	var text := "%+d  %s" % [amount, caption] if amount != 0 else caption
+	ship_events.present(ship, _ship_bounds.get(ship, AABB()), anchor, text, tint)
+	return true
+
+
 func _classic_tangent(original: float) -> float:
 	var aspect := maxf(0.2, size.x / maxf(1.0, size.y))
 	var desired := original * 0.85 * minf(1.0, (16.0 / 9.0) / maxf(0.2, aspect))
@@ -714,10 +762,15 @@ func _fit_hand_backing() -> void:
 func _install_discard_button() -> void:
 	_discard_toggle = Button.new()
 	_discard_toggle.name = "DiscardMode"
+	_discard_toggle.toggle_mode = true
 	_discard_toggle.tooltip_text = "Choose a card to recover its listed resources. Press Escape or the Cancel control to return."
 	preload("res://scripts/ui/encounter_presentation.gd").action(_discard_toggle)
 	_discard_toggle.pressed.connect(func(): _set_discard_mode(not discard_mode))
 	add_child(_discard_toggle)
+	_discard_glyph = BattleHUD.Glyph.new()
+	_discard_glyph.kind = "discard"
+	_discard_glyph.size = Vector2(27.0, 27.0)
+	_discard_toggle.add_child(_discard_glyph)
 
 
 func _discard_available() -> bool:
@@ -764,6 +817,16 @@ func _fit_discard_caption() -> void:
 	if discard_mode:
 		_discard_toggle.text = "Cancel" if interface_design.aerospace else "Cancel discard"
 	_discard_toggle.accessibility_name = "Cancel discard" if discard_mode else "Discard mode"
+	var mounted: bool = interface_design.command_console
+	BattleHUD.CommandConsole.style_key(_discard_toggle, Color("#f09389"), mounted)
+	_discard_glyph.visible = mounted
+	if mounted:
+		_discard_glyph.position = Vector2((_discard_toggle.size.x - _discard_glyph.size.x) * 0.5, 9.0)
+		_discard_glyph.ink = Color("#f09389") if not _discard_toggle.disabled else Color("#768193")
+		_discard_toggle.add_theme_font_size_override("font_size", 16)
+		_discard_toggle.set_pressed_no_signal(discard_mode)
+		for state in BattleHUD.CommandConsole.KEY_STYLES:
+			_discard_toggle.get_theme_stylebox(state).content_margin_top = 30.0
 
 
 func _hand_pressed(slot: int, discard: bool) -> void:
@@ -841,6 +904,7 @@ func _drift_fits(pose: Transform3D, framing: Rect2, player: Node3D, enemy: Node3
 
 
 func _update_spatial_defense(delta: float) -> void:
+	if interface_design.command_console: return
 	if not is_instance_valid(hud) or hud.defense_origins.size() != 2 or _ship_bounds.size() != 2: return
 	# Terminal and scripted shots retain the last HUD composition through settlement.
 	if cinematic_director.active or not winner.is_empty():
@@ -1040,6 +1104,9 @@ func _configure_shield_identity() -> void:
 	var gain := interface_design.sweep_intensity * (0.72 if interface_design.compact or OS.has_feature("android") else 1.0)
 	cinematic_director.player.configure_shield_identity(enable, _motion_allowed, interface_design.sweep_interval, gain, 2.7)
 	cinematic_director.enemy.configure_shield_identity(enable, _motion_allowed, interface_design.sweep_interval, gain, 6.1)
+	var faint: bool = interface_design.command_console and CardPreferences.battle_vfx() and CardPreferences.shield_fields()
+	for ship in [cinematic_director.player, cinematic_director.enemy]:
+		ship.configure_idle_shield_field(faint)
 
 
 func _begin_battle_presentation() -> void:

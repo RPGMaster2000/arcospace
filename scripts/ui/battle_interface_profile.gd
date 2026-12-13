@@ -10,6 +10,7 @@ extends Resource
 @export var round_emp := true
 @export var aircraft_identity := true
 @export var tactical_polish := true
+@export var command_console := false
 @export var compact_callouts := false
 @export var exo_card_titles := false
 @export_range(0.0, 1.0, 0.01) var header_contrast := 0.86

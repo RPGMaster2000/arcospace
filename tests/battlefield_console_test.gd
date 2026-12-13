@@ -1,0 +1,198 @@
+extends SceneTree
+
+const Board = preload("res://scenes/board_3d.tscn")
+const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Build = preload("res://scripts/build_profile.gd")
+const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const SIZES := [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(1560, 720), Vector2i(686, 384)]
+
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+		push_error(message)
+
+
+func settle() -> void:
+	for index in 4: await process_frame
+
+
+func run() -> void:
+	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
+	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
+	var saved_motion := Preferences.ui_motion()
+	var saved_fields := Preferences.shield_fields()
+	Preferences.set_ui_motion(0)
+	Preferences.set_shield_fields(true)
+	Build.unlock(Build.DEVELOPER_PIN)
+	root.size = SIZES[0]
+	var board := make_board(0, preload("res://ships/enemy/marauder.tres"))
+	await settle()
+	var snapshot := Checkpoint.capture(board)
+	var full = board.interface_design.duplicate()
+	check(full.command_console and board.hud.console.visible, "The mounted console is the production default")
+	for dimensions in SIZES:
+		root.size = dimensions
+		var quality = full.duplicate()
+		quality.compact = dimensions.x < 1000
+		board.audition_interface(quality, false, false)
+		await settle()
+		check_layout(board, dimensions)
+		check_camera(board)
+	check(Checkpoint.capture(board) == snapshot, "Viewport, treatment and camera changes preserve the combat snapshot")
+	check_shields(board)
+	check_utility(board)
+	await retire(board)
+	root.size = SIZES[0]
+	board = make_board(2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
+	await settle()
+	check_camera(board)
+	await retire(board)
+	Preferences.set_ui_motion(saved_motion)
+	Preferences.set_shield_fields(saved_fields)
+	print("Battlefield console: %d checks, %d failures" % [checks, failures])
+	quit(1 if failures else 0)
+
+
+func make_board(player: int, enemy: Resource) -> Control:
+	var board := Board.instantiate()
+	board.setup_settings = {"player_ship": player, "enemy_data": enemy}
+	board.normal_battlefield = preload("res://scenes/battlefield_3d.tscn")
+	board.battle_setup = preload("res://scripts/combat/battle_setup.gd").new()
+	board.battle_setup.battle_seed = 4702
+	board.get_node("BattleEffects").enabled = false
+	root.add_child(board)
+	board.enemy_timer.paused = true
+	return board
+
+
+func check_layout(board: Control, dimensions: Vector2i) -> void:
+	var location := str(dimensions)
+	var hud = board.hud
+	var console: Control = hud.console
+	var tray := Rect2(console.position + console.tray.position, console.tray.size)
+	var first := Rect2(console.position + console.lanes[0].position, console.lanes[0].size)
+	var second := Rect2(console.position + console.lanes[1].position, console.lanes[1].size)
+	check(is_equal_approx(first.size.x, second.size.x) and not first.intersects(second),
+		"Equal defense lanes are separated at " + location)
+	for side in ["player", "enemy"]:
+		var lane := first if side == "player" else second
+		var hull: Control = hud.nodes[side + "_hull_label"]
+		var shield: Control = hud.nodes[side + "_shields_label"]
+		var segments: Control = hud.nodes[side.capitalize() + "HullBar"]
+		check(lane.encloses(hull.get_rect()) and lane.encloses(shield.get_rect())
+			and lane.encloses(segments.get_rect()) and lane.position.x >= tray.position.x
+			and lane.end.x <= tray.end.x, side + " defense readouts are inside the console at " + location)
+		check(not shield.get_rect().intersects(hull.get_rect()) and not shield.get_rect().intersects(segments.get_rect())
+			and not hull.get_rect().intersects(segments.get_rect()), side + " defense has no overlap at " + location)
+		check(not hud.shield_stack(side).visible and not hud.callout_lines[side].visible,
+			side + " has neither a permanent leader nor a shield bar")
+	var friendly: Control = board.get_node("FTLPanel")
+	var opposing: Control = hud.enemy_emp
+	check(friendly._horizontal and opposing._horizontal and friendly.position.y == opposing.position.y,
+		"Both ships have EMP below the upper resource row")
+	var bounds: Rect2 = board._battle_bounds()
+	var keys: Array[Control] = [board.settings_button, board.allocation_button, hud.boon_button, board._camera_button]
+	if board._discard_toggle.visible: keys.append(board._discard_toggle)
+	for key in keys:
+		check(bounds.grow(0.1).encloses(key.get_rect()) and key.size.y >= 48.0
+			and not key.get_rect().intersects(tray), "%s has its own accessible region at %s" % [key.name, location])
+	for i in keys.size():
+		for j in range(i + 1, keys.size()):
+			check(not keys[i].get_rect().intersects(keys[j].get_rect()),
+				"%s and %s do not overlap at %s" % [keys[i].name, keys[j].name, location])
+	var card: Control = hud.cards.back()
+	var was_visible := card.visible
+	card.hide()
+	board._fit_combat_controls()
+	check(console.tray.size == tray.size and console.position.x == tray.position.x,
+		"The defense mounting stays fixed when a card slot is hidden")
+	card.visible = was_visible
+
+
+func check_camera(board: Control) -> void:
+	var lens: Camera3D = board.battle_camera
+	var player: Node3D = board.cinematic_director.player
+	var enemy: Node3D = board.cinematic_director.enemy
+	var before: Rect2 = board.hud.console.get_rect()
+	check(board.set_preview_camera(3), "Original Over the Shoulder remains selectable")
+	var shoulder_fov := lens.fov
+	var shoulder_distance := lens.global_position.distance_to(player.global_position)
+	if not board.set_preview_camera(5):
+		check(false, "Close Pursuit is selectable")
+		return
+	check(lens.fov >= shoulder_fov + 5.0 and lens.global_position.distance_to(player.global_position) < shoulder_distance,
+		"Close Pursuit uses a wider lens and a closer camera")
+	check(board.hud.console.get_rect().is_equal_approx(before), "Camera changes leave the console anchored")
+	var field: Rect2 = board.get_node("BattleView").get_rect()
+	for ship in [player, enemy]:
+		var coverage := Spatial.projected_bounds(lens, ship, board._ship_bounds[ship], field)
+		check(coverage.has_area() and coverage.size.x > field.size.x * 0.075
+			and coverage.end.y <= before.position.y + 4.0,
+			"Close Pursuit keeps %s readable above the console (%s, console %.1f)" % [ship.name, coverage, before.position.y])
+
+
+func check_shields(board: Control) -> void:
+	var ship = board.cinematic_director.player
+	var origin: Vector3 = board.cinematic_director.enemy.global_position
+	var contact: Vector3 = ship.shield_contact_from(origin, ship.global_position)
+	ship.set_shield_strength(8)
+	check(ship.shield.visible and ship.shield_material.get_shader_parameter("idle_field"),
+		"Active shields show a faint resting field")
+	Preferences.set_shield_fields(false)
+	check(not ship.shield.visible and ship.shield_strength == 8
+		and ship.shield_contact_from(origin, ship.global_position).is_equal_approx(contact),
+		"The preference hides the surface without modifying shield contact or strength")
+	var pulse: Tween = ship.create_tween()
+	ship.flash_shield(pulse, contact, origin.direction_to(contact), 4, -1.0, Color.TRANSPARENT, 1.0, true)
+	check(ship.shield_contacts.patches[0].visible and not ship.shield_material.get_shader_parameter("idle_field"),
+		"An actual contact is rendered when the resting field is disabled")
+	pulse.kill()
+	ship.clear_shield_effects()
+	Preferences.set_shield_fields(true)
+	ship.set_shield_strength(0)
+	check(not ship.shield.visible, "Depleted shields retire the resting draw")
+	board.hud.console.show_shields(8, 0)
+	check(board.hud.console.shield_arc_visible(0) and not board.hud.console.shield_arc_visible(1),
+		"The console arc is present only for the active side")
+	check(not board.hud.console.is_processing(), "The console does not pulse in Reduced Motion")
+	board.refresh_display()
+
+
+func check_utility(board: Control) -> void:
+	var snapshot: Dictionary = board._display_snapshot()
+	var meter: Control = board.get_node("FTLPanel")
+	var target: int = snapshot.emp.charge_target
+	for charge in [0, int(target * 0.4), target]:
+		snapshot.emp.charge = charge
+		board.hud.refresh_emp(snapshot)
+		check(is_equal_approx(meter.ratio, float(charge) / target), "EMP gauge reads the supplied snapshot")
+	check(board.hud.boon_button.visible, "The command dock retains its Boons key without ownership")
+	var player_panel: Control = board.hud.player_panel
+	var enemy_panel: Control = board.hud.enemy_panel
+	player_panel.handle.pressed.emit()
+	check(player_panel.drawer.visible and player_panel.drawer.get_rect().end.y < board.hud.console.position.y,
+		"The attached player drawer opens above the defense console")
+	enemy_panel.handle.pressed.emit()
+	check(not player_panel.drawer.visible and enemy_panel.drawer.visible
+		and enemy_panel.drawer.get_rect().end.y < board.hud.console.position.y,
+		"The opposing latch replaces the open drawer and leaves defenses visible")
+	enemy_panel.handle.pressed.emit()
+	check(not enemy_panel.drawer.visible, "The active latch closes its drawer")
+	board.refresh_display()
+
+
+func retire(board: Control) -> void:
+	board.checkpoint_exit = true
+	(board.get_node("BattleView/Viewport") as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+	board.queue_free()
+	await settle()

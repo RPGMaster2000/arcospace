@@ -32,6 +32,7 @@ func run() -> void:
 			var label = battle.get_node("FTLPanel/Charge")
 			var button = battle.get_node("FTLPanel/WarpButton")
 			var ready_text := "EMP READY" if label.get_parent()._radial else "RDY"
+			if label.get_parent()._horizontal: ready_text = "EMP 100%"
 			check(label.visible and label.text == ready_text and button.visible and not button.disabled
 				and is_equal_approx(button.position.x, 0), "Charged EMP keeps the telemetry visible and enables activation")
 			battle._warp_out()

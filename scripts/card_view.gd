@@ -496,8 +496,9 @@ func refresh_card() -> void:
 	$ArtPlaceholder/Ship.visible = motif == null
 	$ArtPlaceholder/Accent.visible = motif == null
 	for icon in $ResourceIcon.get_children():
-		icon.visible = icon.name.to_lower() == card_data.family
-		icon.color = family_tint
+		icon.kind = icon.name.to_lower()
+		icon.visible = icon.kind == card_data.family
+		icon.ink = family_tint
 	$ThemeWash.texture = ThemeStyle.wash(family_tint)
 	$ArtPlaceholder/Backdrop.color = Color("060d15").lerp(family_tint, 0.045)
 	if aerospace_face:
@@ -634,12 +635,12 @@ func set_playable(playable: bool, can_afford: int = -1, feedback: bool = false) 
 	self_modulate = Color.WHITE
 	for path in ["TitleLabel", "TierLabel", "DescriptionLabel"]:
 		get_node(path).modulate = Color.WHITE if affordable or _compact_finish else Color(0.87, 0.89, 0.93)
-	for path in ["CostLabel", "ResourceIcon", "CostRule"]:
+	for path in ["CostLabel", "CostRule"]:
 		get_node(path).modulate = Color.WHITE if affordable else Color(0.71, 0.72, 0.74)
 	$CostLabel.add_theme_color_override("font_color", family_tint if affordable else Holo.DEFAULT.warning)
 	var seconds := HoloMotion.duration(Holo.DEFAULT.selection_seconds)
 	var wash := Color.WHITE if affordable else Color(1, 1, 1, 0.35)
-	var art := Color.WHITE if affordable else (Color(0.76, 0.76, 0.76) if _compact_finish else Color(0.42, 0.42, 0.42))
+	var art := Color.WHITE if affordable else Color(0.48, 0.50, 0.55)
 	if feedback and previous != affordable and seconds > 0.0:
 		var tween := HoloMotion.start(self, &"affordability").set_parallel()
 		tween.tween_property(self, "_affordability_ink", float(affordable), seconds)
@@ -738,7 +739,7 @@ func apply_card_theme() -> void:
 			box.cut = 19.0
 			box.top_slant = 0.0 if _compact_finish else 12.0
 			_ink_aerospace(box)
-		if card_data != null and card_data.effects.has("trap"):
+		elif card_data != null and card_data.effects.has("trap"):
 			box.lower_edge = DeckBack.TRAP_INK
 			box.lower_surface = DeckBack.TRAP_DEPTH
 		add_theme_stylebox_override(state, box)
@@ -756,29 +757,30 @@ func _ink_aerospace(box: Holo.Frame) -> void:
 		var vivid := Color.from_hsv(face_ink.h, maxf(0.72, face_ink.s), face_ink.v)
 		# Recovery is available regardless of the resources needed to play.
 		var strength := 1.0 if recovery_face else _affordability_ink
-		var energy := lerpf(0.52, 1.0, strength)
+		var energy := lerpf(0.20, 1.0, strength)
 		box.bg_color = Color(Color("#06101a").lerp(vivid, (0.19 + 0.12 * aerospace_depth) * energy), 1.0)
+		box.bg_color = box.bg_color.darkened(0.42 * (1.0 - strength))
 		box.depth_color = Color("#02060d")
 		box.lower_surface = Color("#02060d").lerp(vivid, 0.055 * energy)
-		box.border_color = Color(vivid.lerp(Color.WHITE, 0.35), lerpf(0.76, 1.0, strength))
+		box.border_color = Color(vivid.lerp(Color.WHITE, 0.35), 1.0)
 		box.lower_edge = vivid.lerp(Color.WHITE, 0.46 * aerospace_edge)
 		box.border_width_top = maxf(box.border_width_top, 2.2)
-		if card_data != null and card_data.effects.has("trap") and not (recovery_face and armed):
+		if card_data != null and card_data.effects.has("trap"):
 			# Retain the canonical resource-family border for unarmed traps.
-			box.border_color = Color(family_tint, box.border_color.a)
+			if not (recovery_face and armed): box.border_color = Color(family_tint, box.border_color.a)
 			box.lower_edge = DeckBack.TRAP_INK
-			box.lower_surface = DeckBack.TRAP_DEPTH
+			box.lower_surface = DeckBack.TRAP_DEPTH.darkened(0.5 * (1.0 - strength))
 		return
 	var saturation := lerpf(0.28, 1.0, _affordability_ink)
 	var tint := family_tint * saturation
-	box.bg_color = Color(Color("#0c1a29").lerp(tint, 0.28 * aerospace_depth), 0.96)
+	box.bg_color = Color(Color("#0c1a29").lerp(tint, 0.28 * aerospace_depth).darkened(0.35 * (1.0 - _affordability_ink)), 0.96)
 	box.depth_color = Color("#031019")
 	box.lower_surface = Color("#020b12").lerp(tint, 0.075 * aerospace_depth)
 	box.lower_edge = family_tint.lerp(Color.WHITE, 0.22 * aerospace_edge)
 	box.border_color.a *= lerpf(0.64, 1.0, aerospace_edge)
 	if card_data != null and card_data.effects.has("trap"):
 		box.lower_edge = DeckBack.TRAP_INK
-		box.lower_surface = DeckBack.TRAP_DEPTH
+		box.lower_surface = DeckBack.TRAP_DEPTH.darkened(0.5 * (1.0 - _affordability_ink))
 
 
 func set_armed(active: bool) -> void:

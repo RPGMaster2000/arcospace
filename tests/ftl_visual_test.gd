@@ -43,7 +43,7 @@ func run() -> void:
 	Preferences.set_ui_motion(1)
 	board.ftl.charge = board.ftl.charge_target
 	board.refresh_display()
-	check(jump.visible and not jump.disabled and panel.get_node("Charge").text == "EMP READY",
+	check(jump.visible and not jump.disabled and panel.get_node("Charge").text == "EMP 100%",
 		"Full EMP retains charge telemetry and enables the action")
 	check(jump.position == Vector2.ZERO and jump.size.is_equal_approx(panel.size),
 		"EMP button has the complete telemetry tile as a touch target")
@@ -54,7 +54,7 @@ func run() -> void:
 	board.refresh_display()
 	check(panel.get_meta("holo_activation") == expansion, "Repeated refresh does not restart tab expansion")
 	expansion.custom_step(1.0)
-	check(tab.get_global_rect().size.is_equal_approx(Vector2(58, 58))
+	check(tab.get_global_rect().size.is_equal_approx(Vector2(48, 48))
 		and tab.get_global_rect().position.is_equal_approx(panel.activation_bounds().position),
 		"Top tab settles with a full-size touch target")
 	var ready: Tween = panel.get_meta("holo_charge")
@@ -102,18 +102,21 @@ func run() -> void:
 	check(board.get_node("ModifierDisplay/FTLFlash").text == "EMP PULSE ONLINE", "Fully charged repaired FTL announces online")
 	board._fit_ftl() # Refit after screenshot frames have advanced the ship's idle motion.
 	var resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
-	check(panel._radial and resources.end.y < panel.position.y
-		and panel.position.x > resources.position.x and panel.get_rect().end.x < board.size.x * 0.5,
-		"The round EMP gauge is positioned beside the player's ship lane")
+	check(panel._horizontal and resources.end.y <= panel.position.y
+		and is_equal_approx(panel.position.x, resources.position.x) and resources.encloses(
+			Rect2(panel.position.x, resources.position.y, panel.size.x, resources.size.y)),
+		"The EMP gauge is positioned underneath the player's resource group")
 	for tile in [board.player_hull_label, board.player_shields_label, board.get_node("PlayerResource3"), board.allocation_button]:
 		check(not panel.get_global_rect().intersects(tile.get_global_rect()), "EMP keeps clear of other combat controls")
 	check(jump.get_global_rect().end.y < board.get_node(board.card_slots[0]).position.y, "Charged EMP button clears card hand")
-	check(board.player_shields_label.get_theme_font_size("font_size") == board.player_hull_label.get_theme_font_size("font_size"), "Matching status font sizes")
+	check(board.player_shields_label.get_theme_font_size("font_size") == board.enemy_shields_label.get_theme_font_size("font_size")
+		and board.player_hull_label.get_theme_font_size("font_size") == board.enemy_hull_label.get_theme_font_size("font_size"),
+		"Each defense value matches its counterpart across the console")
 	board.hud.enemy_panel.handle.pressed.emit()
 	panel._settle_activation_tab()
-	# Tap the visible core of the round gauge.
+	# Tap the visible core of the EMP gauge.
 	var touch_point := tab.get_global_rect().get_center()
-	check(panel.get_global_rect().has_point(touch_point), "The centered touch target lies on the round gauge")
+	check(panel.get_global_rect().has_point(touch_point), "The touch target lies on the EMP gauge")
 	for down in [true, false]:
 		var tap := InputEventScreenTouch.new()
 		tap.index = 0

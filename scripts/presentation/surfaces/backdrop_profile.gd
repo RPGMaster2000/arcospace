@@ -14,6 +14,8 @@ extends Resource
 @export var tint := Color.WHITE
 ## Packed panoramas carry cloud colour in RGB and independent stars in alpha.
 @export var packed_stars := false
+## Sharp stars, faint dust and secondary cloud structure in the existing sky pass.
+@export var angular_detail := Vector3.ZERO
 ## Saturation, contrast, mip softness, and attenuation around combatants.
 @export var playable_grade := Vector4(1, 1, 0, 0)
 @export var scenic_grade := Vector4(1, 1, 0, 0)

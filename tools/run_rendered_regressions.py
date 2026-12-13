@@ -55,6 +55,7 @@ COMPATIBILITY = (
     "guided_expedition_test", "guided_context_test", "compact_poi_focus_test", "tactical_resize_test",
     "hud_ownership_test", "star_system_render_smoke_test", "star_system_lens_effects_test", "imported_combat_vfx_test", "combat_beam_test", "combat_feedback_test", "developer_workbench_test", "world_presentation_test", "card_vfx_timing_test", "layout_invalidation_test",
     "star_map_navigation_test", "metagame_ui_test", "spatial_interface_test", "interface_convergence_test", "tactical_polish_test", "combat_weapon_profiles_test",
+    "battlefield_console_test",
 )
 # Navigation assertions run headless and in rendered GL. Under Mesa software Vulkan the
 # navigation script reports 26/26 passes but can hang during engine teardown.
@@ -66,7 +67,8 @@ MOBILE = ("desktop_display_test", "playtest_readiness_ii_test", "game_reference_
 SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + (
     "tactical_card_selection_test", "ui_foundation_progression_test", "command_center_test", "guided_expedition_test", "guided_context_test",
     "cinematic_visual_test", "cinematic_launch_test", "spatial_interface_test", "interface_convergence_test", "tactical_polish_test", "combat_weapon_profiles_test",
-    "world_stations_test", "world_environment_test", "world_preview_test", "world_preview_hangar_test")}
+    "world_stations_test", "world_environment_test", "world_preview_test", "world_preview_hangar_test",
+    "battlefield_console_test")}
 # The HUD matrix renders 24 settling frames across four sizes and every enemy/
 # modifier preview. Allow software GL to finish the full matrix with global dust.
 # Full real-input upgrade transactions render three production expeditions.

@@ -1,3 +1,4 @@
+@tool
 extends Control
 ## Small vector symbols shared by the battle systems controls.
 var kind := "balanced":
@@ -29,6 +30,14 @@ func _draw() -> void:
 	var zoom := minf(size.x, size.y) / 24.0
 	draw_set_transform((size - Vector2.ONE * 24 * zoom) * 0.5, 0.0, Vector2.ONE * zoom)
 	match kind:
+		"menu":
+			for y in [6.0, 12.0, 18.0]:
+				draw_line(Vector2(3.0, y), Vector2(21.0, y), ink, 2.0, true)
+		"discard":
+			_path([Vector2(7, 7), Vector2(8, 21), Vector2(17, 21), Vector2(18, 7)])
+			_path([Vector2(5, 6), Vector2(20, 6)])
+			_path([Vector2(9, 5), Vector2(9, 3), Vector2(16, 3), Vector2(16, 5)])
+			for x in [11, 14]: draw_line(Vector2(x, 10), Vector2(x, 17), ink, 1.3, true)
 		"boons":
 			for y in [4.0, 10.0, 16.0]:
 				_path([Vector2(4, y + 4), Vector2(12, y), Vector2(20, y + 4)])
