@@ -32,6 +32,13 @@ func run() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	Build.unlock(Build.DEVELOPER_PIN)
 	root.size = Vector2i(1280, 720)
+	for argument in arguments:
+		if argument.begins_with("--audition-glb="):
+			await audition_glb(argument.trim_prefix("--audition-glb="), "--turn-sideways" in arguments)
+			return
+	if "--spacecraft" in arguments:
+		await run_spacecraft(arguments)
+		return
 	if "--camera-shots" in arguments:
 		await run_camera_shots("--short" in arguments)
 		return
@@ -302,6 +309,128 @@ func run_environments(preview: bool) -> void:
 				shot.custom_step(0.35)
 				await capture("belt-beam")
 				board.battle_effects.cancel_preview()
+	lab.free()
+	await process_frame
+	quit(int(failed))
+
+
+func audition_glb(path: String, turn_sideways: bool) -> void:
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if document.append_from_file(path, state) != OK:
+		push_error("Cannot load audition model " + path)
+		quit(1)
+		return
+	var subject := document.generate_scene(state) as Node3D
+	if subject == null:
+		push_error("Cannot instance audition model " + path)
+		quit(1)
+		return
+	var lab := Lab.new()
+	root.add_child(lab)
+	var stage := lab.stage
+	lab._settings.hide()
+	var partner := stage.ship_for("player")
+	partner.hide()
+	var other := stage.ship_for("enemy")
+	other.hide()
+	var frame := Node3D.new()
+	stage.add_child(frame)
+	frame.add_child(subject)
+	if turn_sideways: subject.rotation.y = PI / 2.0
+	var bounds := AABB()
+	var triangles := 0
+	for part: MeshInstance3D in subject.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null: continue
+		var part_bounds := part.global_transform * part.get_aabb()
+		if triangles == 0: bounds = part_bounds
+		else: bounds = bounds.merge(part_bounds)
+		triangles += int(part.mesh.get_faces().size() / 3.0)
+	if triangles == 0:
+		push_error("Audition model has no mesh")
+		lab.free()
+		quit(1)
+		return
+	print("Audition source ", path.get_file(), " triangles ", triangles, " original bounds ", bounds)
+	subject.position = -bounds.get_center()
+	frame.scale = Vector3.ONE * (2.78 / bounds.size.x)
+	var lens: Camera3D = stage.camera
+	lens.position = Vector3(-3.1, 2.0, 4.7)
+	lens.look_at(Vector3.ZERO)
+	lens.fov = 28.0
+	for scene_index in [0, 1]:
+		stage.select_environment(scene_index)
+		for frame_index in 12: await process_frame
+		await capture_view(lab._stage_viewport, ["tarantula", "aureline"][scene_index])
+	lab.free()
+	await process_frame
+	quit(int(failed))
+
+
+func run_spacecraft(arguments: PackedStringArray) -> void:
+	var lab := Lab.new()
+	if "--wide" in arguments: root.size = Vector2i(1680, 720)
+	root.add_child(lab)
+	lab.open_console()
+	var console = lab.console
+	var scene_index := 1 if "--orbit" in arguments else 0
+	var specification: Dictionary = console.configuration.duplicate()
+	var enemy_name := "reclaimer" if "--reclaimer" in arguments else "rustjack"
+	for argument in arguments:
+		if argument.begins_with("--enemy="): enemy_name = argument.get_slice("=", 1)
+	var enemy_path := "res://ships/enemy/%s.tres" % enemy_name
+	specification.enemy = console.Ships.ENEMIES.find(load(enemy_path))
+	if specification.enemy == -1:
+		push_error("Unsupported spacecraft benchmark enemy: " + enemy_name)
+		quit(1)
+		return
+	console.start_scenario(specification, {}, load(lab.stage.EnvironmentCatalog.SCENES[scene_index]))
+	var board = console.board
+	var deadline := Time.get_ticks_msec() + 90000
+	while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
+	if not board.card_input_ready():
+		push_error("Spacecraft benchmark did not settle")
+		quit(1)
+		return
+	console.chrome.hide()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var models := [board.cinematic_director.player, board.cinematic_director.enemy]
+	if "--compact" in arguments:
+		var design = board.interface_design.duplicate()
+		design.compact = true
+		board.audition_interface(design, false, false)
+	for model in models:
+		model.set_process(false)
+		model.position = model.rest_position
+		if is_instance_valid(model.shield_identity): model.shield_identity.cancel_transient()
+		var count := 0
+		var surfaces := 0
+		for part in model.hull_meshes() + model._mechanical_details:
+			if part.mesh == null or not part.visible: continue
+			count += int(part.mesh.get_faces().size() / 3.0)
+			surfaces += part.mesh.get_surface_count()
+		print("Model ", model.name, " ", model.measure_hull(), " world ", model.global_transform * model.measure_hull(),
+			" triangles ", count, " surfaces ", surfaces)
+	var view: SubViewport = board.battle_camera.get_viewport()
+	RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+	for shot in board.gameplay_shots().size():
+		if not board.set_preview_camera(shot):
+			push_error("Spacecraft benchmark camera failed")
+			quit(1)
+			return
+		await lighting_frame("camera-%d" % (shot + 1))
+		if shot in [0, 3, 4]: await time_lighting("camera-%d" % (shot + 1), view)
+	var beauty := lab.stage.CameraShots.cinematic[1]
+	var player = models[0]
+	var enemy = models[1]
+	var pose := lab.stage.CameraFraming.solve(beauty, board._classic_pose, board.battle_camera,
+		player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull())
+	board.cinematic_director._set_camera(pose, beauty.fov)
+	for frame in 7: await process_frame
+	await capture_view(view, "mechanical")
+	console._close()
+	await process_frame
 	lab.free()
 	await process_frame
 	quit(int(failed))

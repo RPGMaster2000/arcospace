@@ -7,6 +7,8 @@ const ShieldIdentity = preload("res://scripts/effects/shield_identity.gd")
 const SurfaceBinding = preload("res://scripts/presentation/surfaces/surface_binding.gd")
 const WeaponPresentation = preload("res://scripts/effects/weapon_presentation.gd")
 @export_file("*.tres") var surface_set_path: String
+## Opt in for assemblies whose armour and hardpoints extend beyond Body/Hull.
+@export var authored_hull_contacts := false
 
 # DOES NOT: Decide damage or repair amounts; Board supplies the resulting strengths.
 # RESPONSIBILITY: Animate the prototype mesh; never change combat state.
@@ -23,6 +25,7 @@ var engine_colors: Array[Color]:
 	get: return propulsion.colors
 var _hull_meshes: Array[MeshInstance3D] = []
 var _mechanical_details: Array[MechanicalDetail] = []
+var _contact_faces: Dictionary[Mesh, PackedVector3Array] = {}
 var _rest_body_basis: Basis
 var _rest_shield_basis: Basis
 var _body_to_shield: Vector3
@@ -95,6 +98,29 @@ func set_propulsion(state: Propulsion.Mode, power := -1.0, sound := 0.0, immedia
 
 func hull_meshes() -> Array[MeshInstance3D]:
 	return _hull_meshes.duplicate()
+
+
+func authored_hull_contact(origin: Vector3, aim: Vector3) -> Vector3:
+	if not authored_hull_contacts: return Vector3.INF
+	var nearest := Vector3.INF
+	var nearest_distance := INF
+	for part in _hull_meshes:
+		if part.mesh == null or not part.visible: continue
+		var inverse := part.global_transform.affine_inverse()
+		var start := inverse * origin
+		var end := inverse * aim
+		if part.get_aabb().intersects_segment(start, end) == null: continue
+		if not _contact_faces.has(part.mesh): _contact_faces[part.mesh] = part.mesh.get_faces()
+		var faces := _contact_faces[part.mesh]
+		for i in range(0, faces.size(), 3):
+			var hit: Variant = Geometry3D.segment_intersects_triangle(start, end, faces[i], faces[i + 1], faces[i + 2])
+			if hit is not Vector3: continue
+			var point := part.to_global(hit)
+			var distance := origin.distance_squared_to(point)
+			if distance < nearest_distance:
+				nearest = point
+				nearest_distance = distance
+	return nearest
 
 
 func set_compact_details(compact: bool) -> void:
@@ -548,7 +574,8 @@ func animate_destruction(sequence: Tween, audible := true, legacy := false, stag
 		fragment.hide()
 		fragments.append(fragment)
 		var kick := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.4, 1), rng.randf_range(-1, 1))
-		var outward := (to_local(node.global_position) - bounds.get_center()) / maxf(wreck_scale, 0.1)
+		var part_center: Vector3 = node.to_global(node.get_aabb().get_center()) if authored_hull_contacts else node.global_position
+		var outward := (to_local(part_center) - bounds.get_center()) / maxf(wreck_scale, 0.1)
 		directions.append(kick.normalized() if legacy else (global_basis * outward + kick * 0.36).normalized())
 	for i in range(DESTRUCTION_BURSTS):
 		var flash := MeshInstance3D.new()

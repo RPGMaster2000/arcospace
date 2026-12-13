@@ -1,0 +1,13 @@
+# Stage 11 spacecraft mesh and texture sources
+
+The meshes are offline exports from [author_spacecraft.py](../../../tools/author_spacecraft.py). The shared 1024 × 1024 atlas packs naval paint, bare alloy, heat shielding, hull glass, salvaged plating and warning markings. Colour is sRGB. ORM stores ambient occlusion, roughness and metallic in linear RGB. Normals are tangent-space +Y. Separated material tiles have twelve pixels of edge padding. Runtime normals use tangents from the imported OBJ. No Python or source archives are needed to build or play.
+
+| Source | License | Source files and derivative |
+| --- | --- | --- |
+| Fertile Soil Productions, Spaceship Blocks Collection | CC0 1.0, confirmed on the publisher’s product page | Archive SHA-256 `777b62c825fb23b63aa71f2ff7c0eaf5fb82a7968a18d7f45dde42668a0fb3fe`. Four components from the archive use the exact paths in the exporter’s `FITTINGS` dictionary. The plates, ribs, throats and cannon housing are scaled, reoriented, re-UVed and combined with original geometry. [Publisher](https://fertile-soil-productions.itch.io/spaceship-blocks-collection) |
+| Kenney, Space Station Kit | CC0 1.0 | `structure-panel.glb` and `pipe-bend.glb` are already vendored. The Endeavour A audition placed two of each. The production reconstruction uses the shared Fertile Soil derivatives and original structural geometry. [Existing license and source](../../../third_party/kenney_station_details/README.md) |
+| Quaternius, Ultimate Spaceships | CC0 1.0 | The five existing Insurgent meshes are the original model and the basis for the silhouette and fitting audition. No Quaternius geometry was extracted into the new meshes. [Existing source](../../../third_party/quaternius_endeavour/README.md) |
+| ambientCG, Metal Plates 017A | CC0 1.0 | The existing `panel_colour.webp` derivative supplies a low-amplitude texture input during the offline bake. The exporter authors the painted panels, relief, numerical markings, normals and packed channels. [Existing provenance](../../../third_party/ambientcg/metalplates017a/README.md) |
+| Designersoup, Free Kitbash Parts | CC BY 4.0, confirmed on the publisher’s product page | Derivative baking is permitted with attribution and change notices. The higher-poly FBXs remain available for a future donor bake. No geometry or textures from this archive ship with the pilots. [Publisher](https://designersoup.itch.io/free-kitbash-parts) |
+
+The acquired Sketchfab GLBs are separate audition inputs. Their embedded metadata credits Rakshaan, JazOone and Lezalit, with CC BY 4.0 labels. The publisher records could not be independently retrieved for this pass. The GLBs remain external to the runtime project and this branch.

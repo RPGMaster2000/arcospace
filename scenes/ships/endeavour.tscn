@@ -1,33 +1,19 @@
 [gd_scene format=3 uid="uid://b5yk1n7wrnkhf"]
 
-[ext_resource type="Script" path="res://scripts/ships/endeavour_model.gd" id="Controller"]
+[ext_resource type="Script" path="res://scripts/ships/enemy_ship_model.gd" id="Controller"]
 [ext_resource type="Script" path="res://scripts/presentation/propulsion_nozzle.gd" id="Nozzle"]
+[ext_resource type="Script" path="res://scripts/presentation/mechanical_detail.gd" id="Fitting"]
 [ext_resource type="Shader" uid="uid://c62ckt8wd4uit" path="res://shaders/shield_3d.gdshader" id="ShieldShader"]
-
-[ext_resource type="ArrayMesh" path="res://third_party/quaternius_endeavour/hull.obj" id="HullMesh"]
-[ext_resource type="ArrayMesh" path="res://third_party/quaternius_endeavour/port.obj" id="PortMesh"]
-[ext_resource type="ArrayMesh" path="res://third_party/quaternius_endeavour/starboard.obj" id="StarboardMesh"]
-[ext_resource type="ArrayMesh" path="res://third_party/quaternius_endeavour/engine_port.obj" id="PortEngineMesh"]
-[ext_resource type="ArrayMesh" path="res://third_party/quaternius_endeavour/engine_starboard.obj" id="StarboardEngineMesh"]
-[ext_resource type="Texture2D" path="res://third_party/quaternius_endeavour/Insurgent_Blue.png" id="HullTexture"]
-
-[sub_resource type="StandardMaterial3D" id="HullMaterial"]
-resource_local_to_scene = true
-albedo_color = Color(0.83, 0.88, 0.92, 1)
-albedo_texture = ExtResource("HullTexture")
-metallic = 0.24
-roughness = 0.58
-
-[sub_resource type="StandardMaterial3D" id="AccentMaterial"]
-resource_local_to_scene = true
-albedo_texture = ExtResource("HullTexture")
-metallic = 0.24
-roughness = 0.58
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/endeavour_hull.obj" id="HullMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/endeavour_armour.obj" id="ArmourMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/endeavour_mechanical.obj" id="MachineryMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/endeavour_port_core.obj" id="PortEngineMesh"]
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/stage11/endeavour_starboard_core.obj" id="StarboardEngineMesh"]
+[ext_resource type="Material" path="res://resources/presentation/materials/naval_base.tres" id="Alloys"]
 
 [sub_resource type="StandardMaterial3D" id="EngineMaterial"]
 resource_local_to_scene = true
 albedo_color = Color(0.15, 0.65, 0.95, 1)
-albedo_texture = ExtResource("HullTexture")
 emission_enabled = true
 emission = Color(0.15, 0.75, 1, 1)
 emission_energy_multiplier = 1.0
@@ -57,27 +43,30 @@ rings = 16
 [node name="Ship" type="Node3D" unique_id=21478598]
 transform = Transform3D(1.0246681, 0, 0, 0, 1.0246681, 0, 0, 0, 1.0246681, 0, 0, 0)
 script = ExtResource("Controller")
-surface_set_path = "res://resources/presentation/materials/endeavour_surfaces.tres"
+surface_set_path = "res://resources/presentation/materials/naval_surfaces.tres"
+authored_hull_contacts = true
 
 [node name="Body" type="Node3D" parent="." unique_id=821551314]
 transform = Transform3D(0.93487459, 0, 0, 0, 0.934874525, 0, 0, 0, 0.934874557, -0.00660792738, 0, 0)
 
 [node name="Details" type="Node3D" parent="Body" unique_id=1173936600]
 
-[node name="PortAssembly" type="MeshInstance3D" parent="Body/Details"]
-material_override = SubResource("AccentMaterial")
-mesh = ExtResource("PortMesh")
+[node name="Armour" type="MeshInstance3D" parent="Body/Details"]
+material_override = ExtResource("Alloys")
+mesh = ExtResource("ArmourMesh")
 
-[node name="StarboardAssembly" type="MeshInstance3D" parent="Body/Details"]
-material_override = SubResource("AccentMaterial")
-mesh = ExtResource("StarboardMesh")
+[node name="Machinery" type="MeshInstance3D" parent="Body/Details"]
+material_override = ExtResource("Alloys")
+mesh = ExtResource("MachineryMesh")
+script = ExtResource("Fitting")
+omit_in_compact = true
 
 [node name="EngineStarboard" type="MeshInstance3D" parent="Body/Details"]
 material_override = SubResource("EngineMaterial")
 mesh = ExtResource("StarboardEngineMesh")
 
 [node name="Hull" type="MeshInstance3D" parent="Body"]
-material_override = SubResource("HullMaterial")
+material_override = ExtResource("Alloys")
 mesh = ExtResource("HullMesh")
 
 [node name="Engine" type="MeshInstance3D" parent="Body"]
@@ -85,20 +74,36 @@ material_override = SubResource("EngineMaterial")
 mesh = ExtResource("PortEngineMesh")
 
 [node name="PortNozzle" type="Marker3D" parent="Body" node_paths=PackedStringArray("engine_mesh")]
-position = Vector3(-1.235, -0.128, -0.641)
-rotation = Vector3(-0.15, 1.570796, 0)
+position = Vector3(-1.39, -0.128, -0.577)
+rotation = Vector3(0, 1.570796, 0)
 script = ExtResource("Nozzle")
 engine_mesh = NodePath("../Engine")
 radius = 0.085
 exhaust_length = 1.25
 
 [node name="StarboardNozzle" type="Marker3D" parent="Body" node_paths=PackedStringArray("engine_mesh")]
-position = Vector3(-1.235, -0.128, 0.641)
-rotation = Vector3(-0.15, 1.570796, 0)
+position = Vector3(-1.39, -0.128, 0.577)
+rotation = Vector3(0, 1.570796, 0)
 script = ExtResource("Nozzle")
 engine_mesh = NodePath("../Details/EngineStarboard")
 radius = 0.085
 exhaust_length = 1.25
+
+[node name="WeaponMuzzles" type="Node3D" parent="Body"]
+
+[node name="PortBattery" type="Marker3D" parent="Body/WeaponMuzzles"]
+position = Vector3(1.465, -0.022, -0.161)
+
+[node name="StarboardBattery" type="Marker3D" parent="Body/WeaponMuzzles"]
+position = Vector3(1.465, -0.022, 0.161)
+
+[node name="ShieldEmitterPort" type="Marker3D" parent="Body"]
+position = Vector3(0.495, 0.158, -0.23)
+scale = Vector3(0.145, 0.05, 0.104)
+
+[node name="ShieldEmitterStarboard" type="Marker3D" parent="Body"]
+position = Vector3(0.495, 0.158, 0.23)
+scale = Vector3(0.145, 0.05, 0.104)
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=631417565]
 transform = Transform3D(2.39656297, 0, 0, 0, 1.09957039, 0, 0, 0, 1.81299794, -0.101161161, -0.00712085607, 0.00259931488)

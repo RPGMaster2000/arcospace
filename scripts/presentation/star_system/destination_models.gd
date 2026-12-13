@@ -29,6 +29,7 @@ static func beacon(parent: Node3D, at: Vector3, color: Color, size: float = 0.12
 
 static func ship(profile: Resource, fleet: bool = false) -> Node3D:
 	var mount := Node3D.new()
+	var legacy_beacons := true
 	if profile != null:
 		# Standard enemies use the same legacy hull as the battlefield; variants provide model_scene.
 		var scene: PackedScene = (
@@ -36,8 +37,14 @@ static func ship(profile: Resource, fleet: bool = false) -> Node3D:
 			else preload("res://scenes/ship_3d.tscn")
 		)
 		var model: Node3D = scene.instantiate()
+		var surfaces = model.authored_surface_set()
+		legacy_beacons = surfaces == null
 		mount.add_child(model)
 		model.ready.connect(func():
+			if fleet:
+				model.set_compact_details(true)
+			elif surfaces != null:
+				model.apply_surface_set(surfaces)
 			if model.has_method("set_hull_color"):
 				model.set_hull_color(profile.hull_color.lightened(0.12))
 			if model.has_method("set_hull_strength"):
@@ -69,7 +76,7 @@ static func ship(profile: Resource, fleet: bool = false) -> Node3D:
 		var mesh := PrismMesh.new()
 		mesh.size = Vector3(2.5, 0.5, 1)
 		part(mount, mesh, Color.SLATE_GRAY)
-	if not fleet:
+	if not fleet and legacy_beacons:
 		beacon(mount,Vector3(-1.2,0,0.25),Color("5edbff"),0.2)
 		beacon(mount,Vector3(-1.2,0,-0.25),Color("5edbff"),0.2)
 	return mount

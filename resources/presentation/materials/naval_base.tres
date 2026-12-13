@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/spacecraft/stage11/naval_colour.webp" id="Colour"]
+
+[resource]
+resource_name = "Naval alloy base surface"
+albedo_texture = ExtResource("Colour")
+metallic = 0.31
+roughness = 0.55
+texture_repeat = false
