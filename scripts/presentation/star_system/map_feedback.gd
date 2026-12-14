@@ -37,8 +37,8 @@ func _ready() -> void:
   player_marker.draw_circle(Vector2.ZERO,radius,Color("03101ff0") if defense_contrast else Holo.STRATEGIC.surface_depth)
   if defense_contrast: player_marker.draw_arc(Vector2.ZERO,radius+1.0,0,TAU,32,Color(ink,0.28),4.0,true)
   player_marker.draw_arc(Vector2.ZERO,radius,0,TAU,32,ink,2.1 if defense_contrast else 1.5,true)
-  var scale := 1.35 if defense_contrast else 1.0
-  player_marker.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*scale)
+  var glyph_scale := 1.35 if defense_contrast else 1.0
+  player_marker.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*glyph_scale)
   player_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,-6),Vector2(-4,4),Vector2(0,2),Vector2(4,4)]),ink)
   player_marker.draw_set_transform(Vector2.ZERO))
  canvas.add_child(player_marker)
