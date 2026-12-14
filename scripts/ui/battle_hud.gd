@@ -435,11 +435,12 @@ func fit_console_defense(hand: Rect2, angle := 0.0) -> void:
 	fit_callout_style(true, true, true)
 	var tray := Rect2(hand.position - Vector2(Layout.TRAY_PADDING, 6.0),
 		hand.size + Vector2(Layout.TRAY_PADDING * 2.0, 13.0))
-	var upper_left := CardProjection.project_hand_point(tray.position, hand, angle)
-	var upper_right := CardProjection.project_hand_point(Vector2(tray.end.x, tray.position.y), hand, angle)
+	var mount := CardProjection.mount_source_rect(tray, hand, angle)
+	var upper_left := CardProjection.project_hand_point(mount.position, hand, angle)
+	var upper_right := CardProjection.project_hand_point(Vector2(mount.end.x, mount.position.y), hand, angle)
 	var separation := 16.0
 	var available := (upper_right.x - upper_left.x - separation) * 0.5
-	var top := upper_left.y - Layout.DEFENSE_HEIGHT - 2.0
+	var top := tray.position.y - Layout.DEFENSE_HEIGHT - 2.0
 	var lanes: Array[Rect2] = []
 	for side in ["player", "enemy"]:
 		var friendly: bool = side == "player"
@@ -450,7 +451,7 @@ func fit_console_defense(hand: Rect2, angle := 0.0) -> void:
 		var bar: Control = nodes[side.capitalize() + "HullBar"]
 		var shield_width := clampf(available * 0.20, 48.0, 58.0)
 		var hull_inset := 8.0
-		var shield_inset := 14.0
+		var shield_inset := 20.0
 		var hull_width := minf(clampf(available * 0.35, 76.0, 122.0),
 			maxf(1.0, available - shield_width - hull_inset - shield_inset - 16.0))
 		hull.add_theme_font_size_override("font_size", 14 if hull_width < 83.0 else 16)
