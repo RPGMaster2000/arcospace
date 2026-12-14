@@ -1522,6 +1522,8 @@ func show_outpost() -> void:
 	return_to_outpost = false
 	selected_encounter = state.SERVICE_INDEX
 	_clear("poi")
+	return_button.show()
+	return_button.disabled = false
 	header.configure(state.service.poi,"Trading Outpost")
 	if _uses_3d_map() and not state.uses_skill_grid():
 		view.add_child(_label(state.service.poi.description, 18))
@@ -2668,11 +2670,15 @@ func _inspect_marker(index: int) -> void:
 	elif state.has_missile(index): _show_missile(index)
 	elif state.encounter_at(index).kind == "battle": show_battle_preview(index)
 	else: show_poi(index)
-	return_button.visible = state.is_warzone()
+	# Read-only station/PoI visits must always have a discoverable exit.
+	# Mandatory interceptions and the existing hostile-preview policy stay intact.
+	return_button.visible = state.is_warzone() or (view_kind == "poi" and not state.has_missile(index))
+	if return_button.visible: return_button.disabled = false
+	screen._sync_map_rect()
 	if not return_button.visible:
 		view.add_child(_label("Click or tap outside to close.", 15))
 	for option in screen.sidebar.find_children("*", "BaseButton", true, false):
-		if not option.get_meta("inspection_action", false): option.disabled = true
+		if option != return_button and not option.get_meta("inspection_action", false): option.disabled = true
 
 
 func _plot_convoy_rendezvous() -> void:

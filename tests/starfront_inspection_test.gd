@@ -68,6 +68,8 @@ func run() -> void:
 	check(host.inspecting and host.selected_encounter == poi, "Long touch opens the existing PoI preview")
 	check(map.ship.position == pos and map.camera.position == camera and host.state.defense.units[0].position == enemy, "Inspection keeps ship, camera and strategic time fixed")
 	check(host.approach_buttons.all(func(button): return button.disabled), "PoI actions are read-only")
+	check(host.return_button.is_visible_in_tree() and not host.return_button.disabled,
+		"Read-only PoI inspection retains an explicit Back action")
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
@@ -88,6 +90,22 @@ func run() -> void:
 	touch(outside, false)
 	await create_timer(1.0).timeout
 	check(not host.inspecting and host.phase == host.Phase.OVERVIEW, "Tapping outside dismisses inspection")
+	# The Trading Outpost must also have a discoverable exit while inspected.
+	var service: int = host.state.SERVICE_INDEX
+	if host.state.can_visit(service):
+		var station_before: Dictionary = host.state.defense.snapshot()
+		host._inspect_marker(service)
+		await create_timer(0.7).timeout
+		check(host.inspecting and host.return_button.is_visible_in_tree() and not host.return_button.disabled,
+			"Station inspection shows an enabled Back button")
+		check(map.point_is_reserved(host.return_button.get_global_rect().get_center()), "Map reserves the Back hit target")
+		var back_point: Vector2 = host.return_button.get_global_rect().get_center()
+		touch(back_point, true)
+		await process_frame
+		touch(back_point, false)
+		await create_timer(0.7).timeout
+		check(not host.inspecting and host.phase == host.Phase.OVERVIEW and host.state.defense.snapshot() == station_before,
+			"Touch Back exits the station without spending time or resolving an encounter")
 	var hostile: int = 0 if map.markers[0].visible else 1
 	host.state.encounters[hostile].enemy_data = preload("res://ships/enemy/siege_monitor.tres")
 	at = map.markers[hostile].get_global_rect().get_center()
