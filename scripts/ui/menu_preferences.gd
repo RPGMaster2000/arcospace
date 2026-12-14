@@ -142,6 +142,30 @@ static func set_strategic_time_overview(enabled: bool) -> Error:
 
 
 static var _ui_motion := -1
+static var _command_presentation := Vector2i(-1, -1)
+
+
+static func command_presentation() -> Vector2i:
+	if _command_presentation.x < 0:
+		var settings := ConfigFile.new()
+		settings.load(PATH)
+		var saved: Variant = settings.get_value("presentation", "command_presentation", Vector2i(1, 0))
+		_command_presentation = _command_options(saved) if saved is Vector2i else Vector2i(1, 0)
+	return _command_presentation
+
+
+static func set_command_presentation(options: Vector2i) -> Error:
+	var settings := ConfigFile.new()
+	settings.load(PATH)
+	var value := _command_options(options)
+	settings.set_value("presentation", "command_presentation", value)
+	var result := settings.save(PATH)
+	if result == OK: _command_presentation = value
+	return result
+
+
+static func _command_options(value: Vector2i) -> Vector2i:
+	return value.clamp(Vector2i.ZERO, Vector2i(2, 3))
 
 
 static func ui_motion() -> int:

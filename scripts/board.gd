@@ -17,6 +17,11 @@ signal expedition_restart
 signal expedition_exit
 signal developer_one_hit_kill_changed(enabled: bool)
 signal battle_progress_committed
+signal command_resolved(events: Array[Dictionary])
+const CommandEvents = preload("res://scripts/combat/combat_presentation_events.gd")
+const CommandDirector = preload("res://scripts/presentation/command_presentation_director.gd")
+var command_director: CommandDirector
+var _command_exchange := 0
 const BattleResult = preload("res://scripts/combat/battle_result.gd")
 const BattleSetup = preload("res://scripts/combat/battle_setup.gd")
 const BattleEnvironment = preload("res://scripts/expedition/battle_environment.gd")
@@ -268,6 +273,9 @@ func _apply_ship(side: String, data: Resource) -> void:
 
 # Initialize ship stats and expedition overrides before dealing hands and starting turn income.
 func _ready() -> void:
+	command_director = CommandDirector.new()
+	command_director.name = "CommandPresentationDirector"
+	add_child(command_director)
 	get_node("/root/Music").play_battle(0.36)
 	settings_button = preload("res://scripts/ui/battle_menu.gd").new()
 	if expedition != null and not expedition.developer_test.is_empty():
@@ -880,9 +888,15 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		not discard and battle_effects.enabled and battle_effects.Preferences.battle_vfx()
 		and _may_fire_beam(card.effects)
 	)
-	if reacting or can_show_shot:
+	var pilot: bool = command_director.pilots_enabled and not discard and not reacting \
+		and battle_effects.enabled and CardPreferences.battle_vfx() \
+		and CommandDirector.pilot(card)
+	if reacting or can_show_shot or pilot:
 		exchange = _determine_card_resolution(side, slot, discard, card, selected, true)
 		if exchange.is_empty(): return
+	if pilot and command_director.accepts(exchange, side):
+		await _play_command_exchange(side, slot, card, exchange)
+		return
 	if reacting:
 		var report: Dictionary = exchange.resolution.hull_damage
 		if report.has("trap"):
@@ -930,6 +944,32 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		_resolve_card(side, slot, discard, card, false, shot, selected)
 
 
+func _play_command_exchange(side: String, slot: int, card: Resource, exchange: Dictionary) -> void:
+	var director := command_director
+	director.begin(self, card, exchange.resolution.presentation.snapshot())
+	await director.anticipate(self)
+	var shot: bool = exchange.resolution.direct_damage > 0
+	if shot and _command_live():
+		var travel: float = await _prepare_beam_presentation(side, card, exchange)
+		if _command_live():
+			await director.deliver(self, side, card, exchange, travel)
+			if _command_live(): _beam_reached_target()
+	if _command_live():
+		_commit_card_resolution(side, slot, false, card, exchange, false, shot)
+		# Preserve the existing staged shield-overflow commit and finish its
+		# contact animations before releasing the ordered reserve consequences.
+		while _command_live() and (battle_effects.busy or not damage_timeline.pending.is_empty()):
+			await get_tree().process_frame
+		if _command_live(): await director.consequences(self)
+	if is_instance_valid(director) and is_instance_valid(battle_effects):
+		director.end(self)
+		if _command_live(): refresh_display()
+
+
+func _command_live() -> bool:
+	return is_inside_tree() and not checkpoint_exit and not is_queued_for_deletion() and not battle_effects.cancelling
+
+
 func _weapon_context(card: Resource, resolution: RefCounted, side := "") -> Dictionary:
 	var style := CombatWeapons.for_card(card)
 	return {
@@ -968,8 +1008,13 @@ func _determine_card_resolution(side: String, slot: int, discard: bool, card: Re
 	var action := _hand_action(side, selected)
 	var rng_before: int = modifier.rng.state
 	var last_report: Dictionary = modifier.last_hull_damage.duplicate(true) if defer_hand_result else {}
+	_command_exchange += 1
+	var private_card: bool = (not discard and card.effects.has("trap")) \
+		or (slot >= 0 and Execution.Traps.occupied(actor) == slot)
+	var events := CommandEvents.new(_command_exchange, side, "" if private_card else card.identity_key(),
+		0 if private_card else card.upgrade_level)
 	var resolution = Execution.resolve(card, discard, actor, target, modifier, null, advantage, developer_lethal_hit,
-		slot, turn_number, action, defer_hand_result)
+		slot, turn_number, action, defer_hand_result, events)
 	var exchange := {"before": before, "actor": actor, "target": target, "resolution": resolution,
 		"deferred_hand": action if defer_hand_result else {}}
 	if defer_hand_result:
@@ -990,6 +1035,8 @@ func _commit_card_resolution(
 	side: String, slot: int, discard: bool, card: Resource, exchange: Dictionary,
 	card_visible: bool, beam_fired: bool, staged_trap := false
 ) -> bool:
+	if exchange.get("committed", false): return false
+	exchange.committed = true
 	var before: Dictionary = exchange.before
 	var actor: Dictionary = exchange.actor
 	var target: Dictionary = exchange.target
@@ -1056,7 +1103,7 @@ func _commit_card_resolution(
 			else:
 				_refill_trap(other, defending_slot)
 	var presentation := {"actor": side, "direct": resolution.direct_damage > 0, "trap_style": reaction_style,
-		"compact": _compact_combat_effects()}
+		"compact": _compact_combat_effects(), "semantic_reserves": command_director.active}
 	if not discard and not resolution.armed and not resolution.disarmed:
 		presentation.style = CombatWeapons.for_card(card)
 	battle_effects.play_changes(
@@ -1091,6 +1138,7 @@ func _commit_card_resolution(
 	_check_winner()
 	_card_resolution_presented(side, resolution.direct_damage, discard)
 	refresh_display()
+	if resolution.presentation != null: command_resolved.emit(resolution.presentation.snapshot())
 
 	return delay_visuals
 
@@ -1656,6 +1704,7 @@ func _display_snapshot() -> Dictionary:
 		if enemy_hand.locked_slot == enemy_hand.revealed_slot: intel += " · Jammed"
 	if not _trap_shield_preview.is_empty():
 		public_ships[_trap_shield_preview.side].shields = _trap_shield_preview.value
+	if command_director != null: command_director.apply_display(public_ships)
 	return {
 		"player": public_ships.player,
 		"enemy": Execution.Traps.public_ship(public_ships.enemy),

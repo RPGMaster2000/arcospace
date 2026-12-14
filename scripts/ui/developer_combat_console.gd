@@ -2,7 +2,7 @@ extends CanvasLayer
 ## Owns a real, unsaved Board in a private viewport. No expedition or save store.
 const Build = preload("res://scripts/build_profile.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
-const Cards = preload("res://scripts/cards/card_library.gd")
+const CardCatalogue = preload("res://scripts/expedition/faction_doctrines.gd")
 const Setup = preload("res://scripts/combat/battle_setup.gd")
 const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const BoardScene = preload("res://scenes/board_3d.tscn")
@@ -32,6 +32,7 @@ var target: SpinBox
 var manual: CheckButton
 var stats: Dictionary = {}
 var card_picker: OptionButton
+var upgrade_picker: OptionButton
 var card_details: Label
 var _focus: WeakRef
 var _prior_back := true
@@ -39,6 +40,11 @@ var _owns_back := false
 var _aspect_frame: AspectRatioContainer
 var _aspect := 0.0
 var _interface_preview: Dictionary = {}
+var _command_options := Vector2i(1, 0)
+var _command_pilots := true
+var _command_log: RichTextLabel
+var _last_command: Dictionary = {}
+var _normal_arena: PackedScene = ClearField
 var _host_track := ""
 var _returning_to_host := false
 
@@ -101,6 +107,7 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 		"modifier": clampi(int(spec.get("modifier", 0)), 0, 7),
 		"seed": seed,
 	}
+	_normal_arena = normal_scene
 	if is_instance_valid(board):
 		board.checkpoint_exit = true
 		# A replay can start from a frame callback. Retire the scene immediately
@@ -120,6 +127,10 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	board.progression_actions.rng.seed = seed ^ 0x42524159
 	board.resume_combat = turn.get("snapshot", {}).duplicate(true)
 	viewport.add_child(board)
+	board.command_director.settings_override = _command_options
+	board.command_director.pilots_enabled = _command_pilots
+	_command_log.clear()
+	board.command_resolved.connect(_show_command)
 	if not turn.is_empty():
 		board.hand.cards.assign(turn.player_cards)
 		board.enemy_hand.cards.assign(turn.enemy_cards)
@@ -156,8 +167,7 @@ func store_checkpoint() -> bool:
 	if not _settled() or not board.card_input_ready():
 		status.text = "Checkpoint requires a settled player turn"
 		return false
-	checkpoint = {"configuration": configuration.duplicate(), "snapshot": Checkpoint.capture(board),
-		"player_cards": board.hand.cards.duplicate(), "enemy_cards": board.enemy_hand.cards.duplicate()}
+	checkpoint = _capture_checkpoint()
 	status.text = "Round %d checkpoint stored in memory" % board.turn_number
 	return true
 
@@ -171,7 +181,13 @@ func restore_checkpoint() -> bool:
 	enemy_picker.select(spec.enemy)
 	arena_picker.select(spec.modifier)
 	seed_field.text = str(spec.seed)
-	return start_scenario(spec, checkpoint)
+	return start_scenario(spec, checkpoint, checkpoint.arena)
+
+
+func _capture_checkpoint() -> Dictionary:
+	return {"configuration": configuration.duplicate(), "arena": _normal_arena,
+		"snapshot": Checkpoint.capture(board), "player_cards": board.hand.cards.duplicate(),
+		"enemy_cards": board.enemy_hand.cards.duplicate()}
 
 
 func capture_battle() -> void:
@@ -256,29 +272,71 @@ func inject(card: Resource, target_side: String, index: int) -> bool:
 
 
 func _play(discard: bool) -> void:
-	if not _settled() or not await board._act(
-			selected_side(), int(slot.value) - 1, discard, int(target.value) - 1):
+	if not _settled():
 		if is_instance_valid(status): status.text = "Action unavailable · check turn, cost and target"
+		return
+	var before := _capture_checkpoint()
+	before.merge({"side": selected_side(), "slot": int(slot.value) - 1, "discard": discard,
+		"target": int(target.value) - 1, "camera": board.camera_preview_index})
+	var owner := board
+	if await owner._act(before.side, before.slot, discard, before.target):
+		if board == owner: _last_command = before
+	elif is_instance_valid(status):
+		status.text = "Action unavailable · check turn, cost and target"
+
+
+func _repeat_command() -> void:
+	if _last_command.is_empty() or not _settled(): return
+	var replay := _last_command
+	if not start_scenario(replay.configuration, replay, replay.arena): return
+	var owner := board
+	# The developer checkpoint is in memory. Its acting side does not become an
+	# expedition save field and the manual command owns the restored enemy clock.
+	owner.enemy_timer.paused = true
+	owner.current_actor = replay.side
+	var deadline := Time.get_ticks_msec() + 10000
+	while is_instance_valid(owner) and board == owner and not _settled() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	if not is_instance_valid(owner) or board != owner or not _settled(): return
+	owner.set_preview_camera(replay.camera)
+	if not await owner._act(replay.side, replay.slot, replay.discard, replay.target) and board == owner:
+		status.text = "The stored command could not be replayed"
 
 
 func _pick_card(query: String) -> void:
 	card_picker.clear()
 	var term := query.strip_edges().to_lower()
-	for card: Resource in Cards.CARDS:
+	for card: Resource in CardCatalogue.card_catalog().values():
 		if term in card.card_name.to_lower() or term in card.resource_path.to_lower():
 			card_picker.add_item(card.card_name)
 			card_picker.set_item_metadata(card_picker.item_count - 1, card)
 	if card_picker.item_count > 0: card_picker.select(0)
+	_select_card()
+
+
+func _select_card() -> void:
+	upgrade_picker.clear()
+	var card = card_picker.get_selected_metadata() if card_picker.selected >= 0 else null
+	var maximum := mini(card.max_upgrades, card.upgrade_effects.size()) if card != null else 0
+	for level in maximum + 1:
+		upgrade_picker.add_item("Base card" if level == 0 else "Upgrade %d" % level)
+	upgrade_picker.select(0)
 	_show_card_details()
 
 
+func _selected_card() -> Resource:
+	if card_picker.selected < 0: return null
+	var card: Resource = card_picker.get_selected_metadata()
+	return card.with_upgrade(upgrade_picker.selected) if upgrade_picker.selected > 0 else card
+
+
 func _show_card_details() -> void:
-	var card = card_picker.get_selected_metadata() if card_picker.selected >= 0 else null
+	var card := _selected_card()
 	card_details.text = "%d %s · %s" % [card.cost, card.family.capitalize(), card.description] if card != null else "No matching card"
 
 
 func _insert() -> void:
-	var card = card_picker.get_selected_metadata() if card_picker.selected >= 0 else null
+	var card := _selected_card()
 	status.text = "Card installed for this battle" if inject(card,
 		selected_side(), int(slot.value) - 1) else "Slot unavailable"
 
@@ -311,6 +369,7 @@ func _build_controls() -> void:
 	_button(row, "Restart / replay entry", _restart)
 	_button(row, "Skip", func():
 		if board.cinematic_director.active: board.cinematic_director.skip()
+		elif board.command_director.active: board.command_director.skip()
 		elif board.interface_motion.booting: board.interface_motion.finish_boot()
 		elif board.get_node("MatchResult").running: board.get_node("MatchResult").skip())
 	_button(row, "Close bench", _close)
@@ -369,7 +428,9 @@ func _build_controls() -> void:
 	cards.add_child(query)
 	card_picker = _picker(cards, "Card result", [])
 	card_picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	card_picker.item_selected.connect(func(_index): _show_card_details())
+	card_picker.item_selected.connect(func(_index): _select_card())
+	upgrade_picker = _picker(cards, "Card upgrade", [])
+	upgrade_picker.item_selected.connect(func(_index): _show_card_details())
 	card_details = Label.new()
 	card_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cards.add_child(card_details)
@@ -389,6 +450,46 @@ func _build_controls() -> void:
 	side_here.item_selected.connect(func(index): side.select(index); read_stats())
 	side.item_selected.connect(func(index): side_here.select(index))
 	_build_interface_tab(tabs)
+	_build_command_tab(tabs)
+
+
+func _build_command_tab(tabs: TabContainer) -> void:
+	var panel := _container("Choreography", tabs)
+	var director = preload("res://scripts/presentation/command_presentation_director.gd")
+	var pacing := _picker(panel, "Battle choreography", director.PROFILES)
+	pacing.select(_command_options.x)
+	var speed := _picker(panel, "Playback speed", director.SPEED_LABELS)
+	speed.select(_command_options.y)
+	var select := func(_index: int):
+		_command_options = Vector2i(pacing.selected, speed.selected)
+		board.command_director.settings_override = _command_options
+	pacing.item_selected.connect(select)
+	speed.item_selected.connect(select)
+	var pilots := CheckButton.new()
+	pilots.text = "Stage 12 choreography"
+	pilots.button_pressed = _command_pilots
+	pilots.toggled.connect(func(value: bool):
+		_command_pilots = value
+		board.command_director.pilots_enabled = value)
+	panel.add_child(pilots)
+	_button(panel, "Pause / resume beat", func(): board.command_director.toggle_pause())
+	_button(panel, "Finish choreography", func(): board.command_director.skip())
+	_button(panel, "Repeat last Bench command", _repeat_command)
+	_button(panel, "Store exchange start", store_checkpoint)
+	_button(panel, "Restore exchange start", restore_checkpoint)
+	_command_log = RichTextLabel.new()
+	_command_log.custom_minimum_size = Vector2(460, 110)
+	_command_log.fit_content = true
+	panel.add_child(_command_log)
+
+
+func _show_command(events: Array[Dictionary]) -> void:
+	var recipe: String = board.command_director.recipe if board.command_director.active else "Established playback"
+	var rows := PackedStringArray([recipe])
+	for event in events:
+		var value := "  %s  %d → %d" % [event.stat, event.before, event.after] if not event.stat.is_empty() else ""
+		rows.append("%02d  %s  %s%s" % [event.index + 1, event.side.capitalize(), event.kind.capitalize(), value])
+	_command_log.text = "\n".join(rows)
 
 
 func _fit_aspect() -> void:

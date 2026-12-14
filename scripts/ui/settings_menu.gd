@@ -178,6 +178,34 @@ func _ready() -> void:
 	ui_motion.item_selected.connect(func(profile: int):
 		if Preferences.set_ui_motion(profile) != OK: ui_motion.select(Preferences.ui_motion()))
 	extra_settings.add_child(ui_motion)
+	var command = preload("res://scripts/presentation/command_presentation_director.gd")
+	var pacing := OptionButton.new()
+	pacing.accessibility_name = "Battle choreography"
+	pacing.tooltip_text = "Battle choreography"
+	pacing.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	for profile in command.PROFILES: pacing.add_item(profile)
+	Presentation.action(pacing)
+	var playback := OptionButton.new()
+	playback.accessibility_name = "Battle choreography playback speed"
+	playback.tooltip_text = "Battle choreography playback speed"
+	playback.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	for speed in command.SPEED_LABELS: playback.add_item(speed)
+	Presentation.action(playback)
+	var command_label := Label.new()
+	command_label.text = "Battle choreography"
+	extra_settings.add_child(command_label)
+	extra_settings.add_child(pacing)
+	extra_settings.add_child(playback)
+	var saved := Preferences.command_presentation()
+	pacing.select(saved.x)
+	playback.select(saved.y)
+	var save := func(_index: int):
+		if Preferences.set_command_presentation(Vector2i(pacing.selected, playback.selected)) != OK:
+			var previous := Preferences.command_presentation()
+			pacing.select(previous.x)
+			playback.select(previous.y)
+	pacing.item_selected.connect(save)
+	playback.item_selected.connect(save)
 	cinematic_drift_toggle = CheckButton.new()
 	cinematic_drift_toggle.name = "CinematicDrift"
 	cinematic_drift_toggle.text = "Cinematic Drift"

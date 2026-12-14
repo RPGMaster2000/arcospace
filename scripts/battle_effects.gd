@@ -301,11 +301,17 @@ func play_direct_damage(side: String, plasma := false, shield_override := -1, co
 	if _defer_presentation(_play_direct_damage.bind(side, BEAM_SECONDS, plasma, true, shield_override, context)): return
 	_play_direct_damage(side, BEAM_SECONDS, plasma, true, shield_override, context)
 
-func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := false, context: Dictionary = {}) -> void:
+var command_speed := 1.0
+
+
+func fire_before_impact(side: String, minimum_travel: float = 0.0, plasma := false,
+		context: Dictionary = {}, clock: Node = null) -> void:
 	# Await the single weapon cue; the caller commits combat state at contact.
-	var shot: Tween = _play_direct_damage(side, maxf(BEAM_SECONDS, minimum_travel), plasma, true, -1, context)
+	var duration := maxf(float(context.get("command_duration", BEAM_SECONDS)), minimum_travel)
+	var shot: Tween = _play_direct_damage(side, duration, plasma, true, -1, context)
 	if shot != null:
-		await shot.finished
+		if clock != null: await clock.play(shot)
+		else: await shot.finished
 
 
 func preview_weapon(side: String, duration: float, plasma: bool, audible: bool, context: Dictionary = {}) -> void:
@@ -479,6 +485,55 @@ func paint_number(value: float, label: Label) -> void:
 	label.text = str(roundi(value))
 
 
+func command_transfer(side: String, key: String, magnitude: int, duration: float, compact: bool) -> Tween:
+	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
+	if not _show_feedback() or reduced: return null
+	var source := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
+	var recipient := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
+	if source == null or recipient == null: return null
+	var effect := Weapon.new()
+	effect.name = "CommandTransfer"
+	var style = preload("res://resources/presentation/combat_weapons.tres").styles[&"siphon"]
+	effect.configure({"family": style.family, "style": style, "color": Holo.family(key),
+		"magnitude": magnitude, "scale": 1.3}, compact)
+	source.get_parent().add_child(effect)
+	temporary_nodes.append(effect)
+	imported_nodes.append(effect)
+	var start := ImportedVFX.beam_origin(source)
+	var destination := ImportedVFX.beam_origin(recipient)
+	effect.update_discharge(start, destination, 0.0)
+	var reference: WeakRef = weakref(effect)
+	var timeline := _job()
+	timeline.tween_method(func(progress: float):
+		var current = reference.get_ref()
+		if is_instance_valid(current) and not current.is_queued_for_deletion():
+			current.update_discharge(start, destination, progress),
+		0.0, 1.0, duration)
+	timeline.tween_callback(func():
+		var current = reference.get_ref()
+		if is_instance_valid(current) and not current.is_queued_for_deletion(): _remove(current))
+	feedback_started.emit(&"transfer", side, magnitude)
+	return timeline
+
+
+func present_command_reserve(side: String, key: String, amount: int, kind: String) -> void:
+	var index: int = RESOURCES.find(key)
+	var prefix := "Player" if side == "player" else "Enemy"
+	var icon: Control = get_parent().get_node(prefix + "Resource%d" % (index + 1))
+	if kind == "payment":
+		anticipate_payment(side, key)
+		_defense_delta(icon.get_node(key), amount, Holo.family(key), "SPENT")
+		return
+	_stat_delta_popup(icon, amount, false)
+	if amount > 0:
+		present_feedback(StringName(key), side, amount, false)
+		Sound.play([&"materials_gain", &"energy_gain", &"crew_gain"][index], self)
+		_resource_burst(icon, COLORS[index], false)
+	else:
+		Sound.play(&"resource_drain", self)
+		_pulse_icon(icon, COLORS[index], false)
+
+
 # Compare committed snapshots to schedule visuals; these deltas must never be applied to gameplay again.
 func play_changes(
 	before: Dictionary,
@@ -601,10 +656,11 @@ func _play_changes(
 		for index in range(3):
 			var key: String = RESOURCES[index]
 			var icon: Control = get_parent().get_node(prefix + "Resource%d" % (index + 1))
-			var delta: int = current[key] - old[key]
+			var delta: int = 0 if presentation.get("semantic_reserves", false) else current[key] - old[key]
 			# Ordinary payment is not a hostile resource-drain effect.
 			var effect_delta: int = (
-				delta + (paid_cost if side == paid_side and key == paid_family else 0)
+				delta + (paid_cost if not presentation.get("semantic_reserves", false)
+					and side == paid_side and key == paid_family else 0)
 			)
 			if delta > 0 or (delta < 0 and effect_delta < 0):
 				_count(icon.get_node(key), old[key], current[key])
@@ -987,6 +1043,7 @@ func _job() -> Tween:
 	busy = true
 	jobs += 1
 	var tween: Tween = create_tween()
+	tween.set_speed_scale(command_speed)
 	tweens.append(tween)
 	tween.finished.connect(
 		func():
