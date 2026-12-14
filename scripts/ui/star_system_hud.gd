@@ -83,6 +83,7 @@ var _defense_overview_layout := false
 var _defense_backing: StyleBox
 var persistent_focus := false
 var command_dock: HBoxContainer
+var _dock_rules: Array[VSeparator] = []
 var _command_contents: HBoxContainer
 var _command_sp: Label
 var _command_upgrades: Label
@@ -298,6 +299,17 @@ func _ready() -> void:
 	command_dock.add_theme_constant_override("separation", 10)
 	panels[4].add_child(command_dock)
 	command_dock.hide()
+	for index in 2:
+		var rule := VSeparator.new()
+		rule.mouse_filter = MOUSE_FILTER_IGNORE
+		rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rule.custom_minimum_size.y = 30
+		var line := StyleBoxLine.new()
+		line.vertical = true
+		line.color = Color(Holo.DEFAULT.friendly, 0.26)
+		rule.add_theme_stylebox_override("separator", line)
+		command_dock.add_child(rule)
+		_dock_rules.append(rule)
 	_dock_frame = Holo.instrument_frame(Holo.DEFAULT.friendly, 0.79, 14.0)
 	_dock_frame.set_content_margin_all(4)
 	_dock_frame.content_margin_left = 18
@@ -529,6 +541,12 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		for group in [ship_readouts, resources, utilities]:
 			group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			group.alignment = BoxContainer.ALIGNMENT_CENTER
+		utilities.alignment = BoxContainer.ALIGNMENT_END
+		command_dock.move_child(ship_readouts, 0)
+		command_dock.move_child(_dock_rules[0], 1)
+		command_dock.move_child(resources, 2)
+		command_dock.move_child(_dock_rules[1], 3)
+		command_dock.move_child(entries.salvage, 4)
 		entries.salvage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		details_button.reparent(panels[0], false)
 		details_button.icon = null
@@ -614,7 +632,6 @@ func _style_resources(map_style: bool) -> void:
 		var salvage: bool = _defense_overview_layout and button == _resource_bar.entries.salvage
 		var emp: bool = _defense_overview_layout and button == _resource_bar.entries.jump
 		var defense: bool = _defense_overview_layout and button in [_resource_bar.entries.hull, _resource_bar.entries.shields]
-		var hull: bool = defense and button == _resource_bar.entries.hull
 		if _defense_overview_layout: font_size = 17
 		if salvage: font_size = 19
 		if emp: font_size = 16
