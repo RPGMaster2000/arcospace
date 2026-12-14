@@ -37,6 +37,9 @@ var _edge_chevron: Label
 var _drawer_center := 0.0
 var _drawer_top := 0.0
 var _drawer_bottom := 0.0
+var _edge_extent := 48.0
+var _legacy_handle_styles: Dictionary = {}
+var _mounted_handle_styles: Dictionary = {}
 
 
 func _init(left: bool) -> void:
@@ -59,6 +62,14 @@ func _init(left: bool) -> void:
 		tab.cut = 5.0
 		tab.set_content_margin_all(3)
 		tab.draw_center = state != "focus"
+		_legacy_handle_styles[state] = tab
+		var compact := Holo.instrument_frame(CYAN, 0.60, 5.0)
+		compact.cut = 6.0
+		compact.details = 0
+		compact.draw_center = state != "focus"
+		compact.border_color.a = 0.90 if state in ["hover", "pressed", "focus"] else 0.46
+		compact.set_content_margin_all(3)
+		_mounted_handle_styles[state] = compact
 		handle.add_theme_stylebox_override(state, tab)
 	handle.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	handle.add_theme_color_override("font_color", CYAN)
@@ -160,6 +171,9 @@ func _init(left: bool) -> void:
 
 func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2,
 		activation := Rect2(), docked := false, mounted := false, reserved := Rect2(), edge_top := 0.0) -> void:
+	if _mounted != mounted:
+		for state in _legacy_handle_styles:
+			handle.add_theme_stylebox_override(state, _mounted_handle_styles[state] if mounted else _legacy_handle_styles[state])
 	_mounted = mounted
 	var area := first.merge(last)
 	var row := is_equal_approx(first.position.y, last.position.y)
@@ -196,7 +210,8 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 		_drawer_top = maxf(area.end.y + 6.0, edge_top)
 		_drawer_bottom = hand_top - 14.0
 		var room := maxf(44.0, _drawer_bottom - _drawer_top)
-		var height := minf(EDGE_HEIGHT, room)
+		_edge_extent = minf(EDGE_HEIGHT, room)
+		var height := _edge_extent
 		_drawer_center = (_drawer_top + _drawer_bottom) * 0.5
 		handle.size = Vector2(EDGE_WIDTH, height)
 		handle.position = Vector2(edge if _left else view_width - edge - EDGE_WIDTH, _drawer_center - height * 0.5)
@@ -316,19 +331,36 @@ func set_status_counts(counts: Vector3i) -> void:
 	_update_handle()
 
 
+# Keep the full potential stack reserved for card flights and trap clearance,
+# but visually collapse unused categories around the same fixed center.
+func flight_bounds() -> Rect2:
+	if not _mounted: return handle.get_rect()
+	return Rect2(Vector2(handle.position.x, _drawer_center - _edge_extent * 0.5),
+		Vector2(EDGE_WIDTH, _edge_extent))
+
+
 func _layout_edge_icons() -> void:
-	var row_height := handle.size.y / 4.0
-	var icon_size := maxf(8.0, minf(22.0, row_height - 4.0))
+	if not _mounted: return
+	var rows := 2 + int(_status_counts.y > 0) + int(_status_counts.z > 0)
+	handle.size.y = minf(_edge_extent, maxf(44.0, rows * 24.0))
+	handle.position.y = _drawer_center - handle.size.y * 0.5
+	var row_height := handle.size.y / float(rows)
+	var icon_size := maxf(8.0, minf(20.0, row_height - 4.0))
+	var slot := 0
 	for index in 3:
 		var line := _edge_rows[index]
-		line.position = Vector2(0.0, row_height * index)
+		line.visible = index == 0 or _status_counts[index] > 0
+		if not line.visible: continue
+		line.position = Vector2(0.0, row_height * slot)
 		line.size = Vector2(handle.size.x, row_height)
-		_edge_icons[index].position = Vector2(5.0, (row_height - icon_size) * 0.5)
+		var count: int = _status_counts[index]
+		_edge_icons[index].position = Vector2((handle.size.x - icon_size) * 0.5 if count == 0 else 6.0, (row_height - icon_size) * 0.5)
 		_edge_icons[index].size = Vector2.ONE * icon_size
 		_edge_counts[index].position = Vector2(26.0, 0.0)
 		_edge_counts[index].add_theme_font_size_override("font_size", mini(13, maxi(9, int(row_height - 2.0))))
 		_edge_counts[index].size = Vector2(20.0, row_height)
-	_edge_chevron.position = Vector2(0.0, row_height * 3.0)
+		slot += 1
+	_edge_chevron.position = Vector2(0.0, row_height * slot)
 	_edge_chevron.add_theme_font_size_override("font_size", mini(20, maxi(10, int(row_height - 1.0))))
 	_edge_chevron.size = Vector2(handle.size.x, row_height)
 
@@ -354,6 +386,7 @@ func _update_handle() -> void:
 			var count: int = _status_counts[index]
 			_edge_icons[index].modulate = colors[index] if index == 0 or count > 0 else Color("50616f")
 			_edge_counts[index].text = str(count) if count > 0 else ""
+		_layout_edge_icons()
 		_edge_chevron.text = "›" if _left != open else "‹"
 		handle.tooltip_text = "System Status · %d buffs · %d debuffs · %d other conditions" % [
 			_status_counts.y, _status_counts.z, _status_counts.x]

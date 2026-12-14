@@ -105,16 +105,17 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	var player_resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
 	var enemy_resources: Rect2 = board.get_node("EnemyResource1").get_rect().merge(board.get_node("EnemyResource3").get_rect())
 	var emp_safe: Rect2 = board._battle_bounds()
+	var emp_width := roundf(player_resources.size.x * 0.74)
 	var emp_inset: float = minf(board.get_node("PlayerResource2").position.x - player_resources.position.x,
-		maxf(0.0, emp_safe.get_center().x - 16.0 - player_resources.end.x))
+		maxf(0.0, emp_safe.get_center().x - 16.0 - player_resources.position.x - emp_width))
 	check(friendly._horizontal and friendly.visible and friendly.position.y >= player_resources.end.y
-		and friendly.position.y - player_resources.end.y <= 3.0
-		and is_equal_approx(friendly.size.x, player_resources.size.x)
+		and friendly.position.y - player_resources.end.y <= 5.0
+		and is_equal_approx(friendly.size.x, emp_width) and friendly._plate.visible
 		and is_equal_approx(friendly.position.x, player_resources.position.x + emp_inset)
 		and emp_safe.encloses(friendly.get_rect())
 		and friendly.get_rect().end.x <= emp_safe.get_center().x - 16.0
 		and emp_safe.encloses(friendly.activation_bounds())
-		and not opposing.visible, "Full-width EMP is inset toward the player center, with safe activation bounds")
+		and not opposing.visible, "Compact framed EMP is inset toward the player center, with safe activation bounds")
 	var trap: Control = hud.header.enemy_trap
 	var trap_rect := Rect2(hud.header.enemy.position + trap.position, trap.size * trap.scale)
 	check(trap.scale.x >= 1.0 and trap_rect.position.y >= enemy_resources.end.y
@@ -181,10 +182,22 @@ func check_status_summary(board: Control) -> void:
 	]
 	var counts := EffectRows.status_counts(rows)
 	check(counts == Vector3i(1, 2, 1), "Live summary counts buffs, debuffs and conditions but excludes traps, boons and resolved effects")
-	board.hud.player_panel.set_status_counts(counts)
-	check(board.hud.player_panel._edge_counts[0].text == "1"
-		and board.hud.player_panel._edge_counts[1].text == "2"
-		and board.hud.player_panel._edge_counts[2].text == "1", "Each semantic status count is visible on the edge")
+	var panel: Control = board.hud.player_panel
+	panel.set_status_counts(Vector3i.ZERO)
+	var idle: Rect2 = panel.handle.get_rect()
+	var reserved: Rect2 = panel.flight_bounds()
+	check(idle.size.x >= 44 and idle.size.y >= 44 and idle.size.y <= 48
+		and panel._edge_rows[0].visible and not panel._edge_rows[1].visible and not panel._edge_rows[2].visible,
+		"Idle handle has a compact touch target without empty effect categories")
+	panel.set_status_counts(counts)
+	check(panel._edge_counts[0].text == "1"
+		and panel._edge_counts[1].text == "2"
+		and panel._edge_counts[2].text == "1" and panel._edge_rows[1].visible and panel._edge_rows[2].visible,
+		"Each active semantic status count is visible on the edge")
+	check(panel.handle.size.y >= idle.size.y and is_equal_approx(panel.handle.get_rect().get_center().y, idle.get_center().y)
+		and reserved.encloses(panel.handle.get_rect()), "Active rows expand around the fixed center within the reserved flight footprint")
+	panel.set_status_counts(Vector3i(0,1,0))
+	check(panel._edge_rows[1].visible and not panel._edge_rows[2].visible, "Only the active effect category appears")
 	board.refresh_display()
 
 

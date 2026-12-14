@@ -212,6 +212,8 @@ func run() -> void:
 		check(map.background.layers.size() <= 4, "Existing sky layer budget remains bounded")
 		if not plan.sky.is_empty():
 			var material: ShaderMaterial = map.background.atmospheric_accent.material_override
+			check(is_equal_approx(float(material.get_shader_parameter("panorama_grade")), 1.0),
+				"Starfront uses the localized chroma grade without adding a sky layer")
 			var direction: Vector3 = material.get_shader_parameter("sky_direction")
 			var screen_at: Vector2 = (
 				map.camera.unproject_position(map.camera.global_position + direction * 55.0)

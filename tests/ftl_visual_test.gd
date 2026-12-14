@@ -43,7 +43,7 @@ func run() -> void:
 	Preferences.set_ui_motion(1)
 	board.ftl.charge = board.ftl.charge_target
 	board.refresh_display()
-	check(jump.visible and not jump.disabled and panel.get_node("Charge").text == "EMP 100%",
+	check(jump.visible and not jump.disabled and panel.get_node("Charge").text == "READY" and panel._caption.text == "EMP",
 		"Full EMP retains charge telemetry and enables the action")
 	check(jump.position == Vector2.ZERO and jump.size.is_equal_approx(panel.size),
 		"EMP button has the complete telemetry tile as a touch target")
@@ -74,7 +74,7 @@ func run() -> void:
 	check(board.get_node("ModifierDisplay").get_index() < board.get_node("FTLPanel").get_index() and board.get_node("ModifierDisplay").get_index() < board.get_node("MatchResult").get_index(), "Modifier sits behind EMP and victory controls")
 	board.ftl.disabled_turns = 2
 	board.refresh_display()
-	check(jump.visible and jump.disabled and panel.state == "offline" and panel.get_node("Charge").text == "EMP OFF",
+	check(jump.visible and jump.disabled and panel.state == "offline" and panel.get_node("Charge").text == "OFF" and panel._caption.text == "EMP",
 		"Charged offline EMP remains visible and disabled")
 	check(tab.disabled, "Offline EMP disables the activation tab immediately")
 	var retraction: Tween = panel.get_meta("holo_activation")
@@ -103,15 +103,17 @@ func run() -> void:
 	board._fit_ftl() # Refit after screenshot frames have advanced the ship's idle motion.
 	var resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
 	var safe: Rect2 = board._battle_bounds()
+	var width := roundf(resources.size.x * 0.74)
 	var inset: float = minf(board.get_node("PlayerResource2").position.x - resources.position.x,
-		maxf(0.0, safe.get_center().x - 16.0 - resources.end.x))
+		maxf(0.0, safe.get_center().x - 16.0 - resources.position.x - width))
 	check(panel._horizontal and resources.end.y <= panel.position.y
-		and panel.position.y - resources.end.y <= 3.0
+		and panel.position.y - resources.end.y <= 5.0
 		and is_equal_approx(panel.position.x, resources.position.x + inset)
-		and is_equal_approx(panel.size.x, resources.size.x)
+		and is_equal_approx(panel.size.x, width)
+		and panel._plate.visible and panel._caption.visible
 		and safe.encloses(panel.get_rect()) and safe.encloses(panel.activation_bounds())
 		and panel.get_rect().end.x <= safe.get_center().x - 16.0,
-		"The full-width EMP gauge is offset inward beneath the player's resource group")
+		"The compact framed EMP instrument is offset inward below the player's resource group")
 	for tile in [board.player_hull_label, board.player_shields_label, board.get_node("PlayerResource3"), board.allocation_button]:
 		check(not panel.get_global_rect().intersects(tile.get_global_rect()), "EMP keeps clear of other combat controls")
 	check(jump.get_global_rect().end.y < board.get_node(board.card_slots[0]).position.y, "Charged EMP button clears card hand")

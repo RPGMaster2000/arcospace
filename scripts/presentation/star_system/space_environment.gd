@@ -98,7 +98,7 @@ func set_active(enabled: bool) -> void:
 
 # Localized spherical panorama sampling in the existing far-depth layer pipeline.
 # No full-sky replacement, new viewport, camera callback or gameplay object.
-func add_atmospheric_accent(specification: Dictionary, camera: Camera3D) -> void:
+func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense_grade: bool = false) -> void:
 	if specification.is_empty():
 		return
 	var direction: Vector3 = (
@@ -135,9 +135,13 @@ func add_atmospheric_accent(specification: Dictionary, camera: Camera3D) -> void
 	# Mobile blends the translucent panorama in linear space. Keep its
 	# low-opacity pixels from lifting the black level around the chart.
 	var panorama_gain := 1.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.63
-	material.set_shader_parameter("panorama_gain", specification.brightness * panorama_gain)
+	# Grade only the existing localized licensed panorama, not the entire
+	# starfield. Keep dark pixels dark; richer gas and core highlights can
+	# show through the soft angular mask without washing out map telemetry.
+	material.set_shader_parameter("panorama_gain", specification.brightness * panorama_gain * (1.16 if defense_grade else 1.0))
+	material.set_shader_parameter("panorama_grade", 1.0 if defense_grade else 0.0)
 	material.set_shader_parameter("tint", Color.WHITE)
-	material.set_shader_parameter("opacity", specification.opacity * settings.background_strength * 0.44)
+	material.set_shader_parameter("opacity", specification.opacity * settings.background_strength * (0.68 if defense_grade else 0.44))
 	material.set_shader_parameter("camera_relative", true)
 	material.set_shader_parameter("sky_direction", direction)
 	material.set_shader_parameter("sky_parallax", 0.0)

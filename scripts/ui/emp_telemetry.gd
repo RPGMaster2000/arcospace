@@ -27,6 +27,8 @@ var _radial := false
 var _horizontal := false
 var _polished_type := false
 var _plate: Panel
+var _horizontal_frame: Holo.Frame
+var _caption: Label
 var _tab_styles: Dictionary = {}
 
 
@@ -40,7 +42,9 @@ func set_round_gauge(enabled: bool, polish := false) -> void:
 	if _radial == enabled and _polished_type == polish: return
 	_radial = enabled
 	_polished_type = polish
-	_plate.visible = not enabled and not _horizontal
+	_plate.visible = _horizontal or not enabled
+	_plate.add_theme_stylebox_override("panel", _horizontal_frame if _horizontal else _frame)
+	_caption.visible = _horizontal
 	var blank := StyleBoxEmpty.new()
 	for key in _tab_styles:
 		activation_tab.add_theme_stylebox_override(key, blank if (enabled or _horizontal) and key != "focus" else _tab_styles[key])
@@ -100,6 +104,14 @@ func _ready() -> void:
 	_frame.details = 0
 	_frame.cut = 6
 	_plate = Holo.plate(self, _frame)
+	_horizontal_frame = Holo.instrument_frame(Holo.DEFAULT.emp_color, 0.70, 11.0)
+	_caption = Label.new()
+	_caption.text = "EMP"
+	_caption.mouse_filter = MOUSE_FILTER_IGNORE
+	_caption.add_theme_font_override("font", Typography.face(Typography.Command))
+	_caption.add_theme_font_size_override("font_size", 14)
+	_caption.hide()
+	add_child(_caption)
 	$Charge.clip_text = true
 	_icon = Glyph.new()
 	_icon.kind = "emp"
@@ -132,12 +144,14 @@ func _fit() -> void:
 		$Charge.position = Vector2(59, 15)
 		$Charge.size = Vector2(maxf(2.0, size.x - 59), 29.0)
 	if _horizontal:
-		_icon.position = Vector2(2, 4)
-		_icon.size = Vector2.ONE * 17.0
-		$Charge.position = Vector2(25, 0)
-		$Charge.size = Vector2(78, size.y)
+		_icon.position = Vector2(15, 7)
+		_icon.size = Vector2.ONE * 19.0
+		_caption.position = Vector2(40, 4)
+		_caption.size = Vector2(38, 22)
+		$Charge.position = Vector2(80, 4)
+		$Charge.size = Vector2(maxf(2.0, size.x - 94), 22)
 		$Charge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		$Charge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		$Charge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		activation_tab.position = Vector2.ZERO
 		activation_tab.size = Vector2(48, 48)
 	_fit_label()
@@ -285,7 +299,9 @@ func _update_ink() -> void:
 		$Charge.text = "EMP " + {"ready": "READY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, idle)
 	if _horizontal:
 		var charge := "%d%%" % roundi(ratio * 100.0)
-		$Charge.text = "EMP " + {"offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, charge)
+		$Charge.text = {"ready": "READY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, charge)
+		_caption.add_theme_color_override("font_color", tint.lightened(0.14))
+		_horizontal_frame.border_color = Color(tint, 0.96 if state == "ready" else 0.58)
 		$Charge.add_theme_font_override("font", Typography.face(Typography.Command))
 	_fit_label()
 	$Charge.accessibility_name = $Charge.tooltip_text
@@ -298,7 +314,7 @@ func _update_ink() -> void:
 func _fit_label() -> void:
 	var label: Label = $Charge
 	var font := label.get_theme_font("font")
-	var font_size := 14 if _horizontal else (17 if _radial else 10)
+	var font_size := 16 if _horizontal else (17 if _radial else 10)
 	while font_size > 6 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > label.size.x - 2:
 		font_size -= 1
 	label.add_theme_font_size_override("font_size", font_size)
@@ -339,7 +355,7 @@ func _draw() -> void:
 	var skin := Holo.DEFAULT
 	if _horizontal:
 		var tint := _tint()
-		var trace := Rect2(102.0, size.y * 0.5 - 3.0, maxf(1.0, size.x - 104.0), 6.0)
+		var trace := Rect2(40.0, 29.0, maxf(1.0, size.x - 54.0), 5.0)
 		const SEGMENTS := 12
 		var step := trace.size.x / SEGMENTS
 		for index in SEGMENTS:
