@@ -93,6 +93,11 @@ func run() -> void:
 			# Popup centering resolves after deferred minimum-size/layout updates.
 			await settle()
 			verify_geometry()
+			if host.confirmation.shade.visible:
+				host.return_button.pressed.emit()
+				check(host.view_kind == "poi" and host.confirmation.shade.visible and not host.state.encounters[0].completed,
+					"Open confirmation protects the destination from an underlying Leave action")
+				host._cancel_approach()
 			host.return_button.pressed.emit()
 			check(host.view_kind == "system" and not host.state.encounters[0].completed, "Return preserves encounter")
 	# Confirm is the only UI execution path; repeated presses are harmless.
