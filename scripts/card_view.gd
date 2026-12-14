@@ -72,6 +72,8 @@ var _stock_title_font: Font
 var _stock_cost_font: Font
 var _stock_cost_size: int
 var _stock_cost_rect: Rect2
+var _stock_icon_position: Vector2
+var _title_price_clearance := TITLE_PRICE_CLEARANCE
 var _recovery_readout: Label
 var _recovery_caption: Label
 var _recovery_text := ""
@@ -269,6 +271,7 @@ func _ready() -> void:
 	_stock_cost_font = $CostLabel.get_theme_font("font")
 	_stock_cost_size = $CostLabel.get_theme_font_size("font_size")
 	_stock_cost_rect = $CostLabel.get_rect()
+	_stock_icon_position = $ResourceIcon.position
 	_stock_body_font = $DescriptionLabel.get_theme_font("font")
 	set_notify_transform(true)
 	$DiscardButton.pressed.connect(_on_discard_pressed)
@@ -351,12 +354,12 @@ func title_text(name: String) -> String:
 	var font_size: int = $TitleLabel.get_theme_font_size("font_size")
 	var words := title.split(" ")
 	var opening := font.get_string_size(words[0].to_upper() if aerospace_face else words[0], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var width := minf(1.0, TITLE_PRICE_CLEARANCE / maxf(opening, 1.0))
+	var width := minf(1.0, _title_price_clearance / maxf(opening, 1.0))
 	$TitleLabel.scale = Vector2(width, 1.0)
 	var first := ""
 	while not words.is_empty():
 		var next: String = first + (" " if not first.is_empty() else "") + words[0]
-		if not first.is_empty() and font.get_string_size(next.to_upper() if aerospace_face else next, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * width > TITLE_PRICE_CLEARANCE:
+		if not first.is_empty() and font.get_string_size(next.to_upper() if aerospace_face else next, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * width > _title_price_clearance:
 			break
 		first = next
 		words.remove_at(0)
@@ -364,9 +367,9 @@ func title_text(name: String) -> String:
 	if _compact_finish:
 		# Center both title lines in a dedicated column to the left of the cost.
 		var second_width := font.get_string_size(second.to_upper() if aerospace_face else second, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		width = minf(width, TITLE_PRICE_CLEARANCE / maxf(1.0, second_width))
+		width = minf(width, _title_price_clearance / maxf(1.0, second_width))
 		$TitleLabel.scale = Vector2(width, 1.0)
-		$TitleLabel.size.x = TITLE_PRICE_CLEARANCE / width
+		$TitleLabel.size.x = _title_price_clearance / width
 	return first + ("\n" + second if not second.is_empty() else "")
 
 
@@ -383,8 +386,12 @@ func refresh_card() -> void:
 	$TitleLabel.add_theme_font_size_override(
 		"font_size", (20 if _exo_card_titles else 22) if _compact_finish else presentation_settings.card_title_font_size
 	)
+	$CostLabel.scale = Vector2.ONE
+	$CostLabel.text = ""
 	$CostLabel.position = _stock_cost_rect.position
 	$CostLabel.size = _stock_cost_rect.size
+	$ResourceIcon.position = _stock_icon_position
+	_title_price_clearance = TITLE_PRICE_CLEARANCE
 	if aerospace_face:
 		var second_line: float = ($TitleLabel.position.y + heading_font.get_height($TitleLabel.get_theme_font_size("font_size"))
 			+ $TitleLabel.get_theme_constant("line_spacing"))
@@ -435,6 +442,11 @@ func refresh_card() -> void:
 		$DiscardButton.text = "Discard"
 		_sync_compact_recovery()
 		return
+	var payable: int = card_data.payable_cost()
+	$CostLabel.text = str(payable) + ("↓" if payable < card_data.cost else ("↑" if payable > card_data.cost else ""))
+	_fit_price_header(cost_font, cost_size)
+	# A previously long title must not keep the reused Label's minimum width.
+	$TitleLabel.text = ""
 	$TitleLabel.text = title_text(display_title if not display_title.is_empty() else card_data.card_name)
 	$TierLabel.text = (
 		("T%d " % card_data.tier if card_data.tier > 1 else "")
@@ -461,8 +473,6 @@ func refresh_card() -> void:
 		_rarity_plate.show()
 	elif is_instance_valid(_rarity_plate):
 		_rarity_plate.hide()
-	var payable: int = card_data.payable_cost()
-	$CostLabel.text = str(payable) + ("↓" if payable < card_data.cost else ("↑" if payable > card_data.cost else ""))
 	$CostLabel.tooltip_text = "Pay %d (printed %d)" % [payable, card_data.cost] if payable != card_data.cost else ""
 	var available: float = $DescriptionLabel.offset_bottom - $DescriptionLabel.offset_top
 	var copy := Summary.fit(card_data, $DescriptionLabel, available)
@@ -550,6 +560,39 @@ func refresh_card() -> void:
 	tooltip_text += "\nHold / I / middle-click: inspect · Right-click: discard"
 	_sync_compact_recovery()
 	if _projected_material != null: _inherit_projection(self)
+
+
+# A cost is a complete, right-aligned readout, including any price modifier.
+# Measure the real glyphs before placing the icon and title; never let Label's
+# minimum size push the number past the right edge of a projected card.
+func _fit_price_header(font: Font, preferred_size: int) -> void:
+	var cost: Label = $CostLabel
+	var icon: Control = $ResourceIcon
+	var right := _stock_cost_rect.end.x
+	var slot_width := _stock_cost_rect.size.x
+	if _compact_finish:
+		right = 198.0 - maxf(12.0, _inner_margin)
+		slot_width = 42.0
+	var font_size := preferred_size
+	while font_size > 16 and font.get_string_size(cost.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > slot_width:
+		font_size -= 1
+	cost.add_theme_font_size_override("font_size", font_size)
+	var measured := maxf(cost.get_minimum_size().x, font.get_string_size(cost.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	var local_width := maxf(1.0, measured)
+	var fit := minf(1.0, slot_width / local_width)
+	cost.scale = Vector2(fit, 1.0)
+	cost.size = Vector2(local_width, maxf(cost.get_minimum_size().y, font.get_height(font_size)))
+	cost.position.x = right - local_width * fit
+	if not _compact_finish:
+		# Keep the existing fixed legacy icon/title columns. A short price
+		# can use the full slot; longer prices stay right-anchored within it.
+		return
+	# Keep the full label and its family icon clear of the angular top edge.
+	cost.position.y = maxf(9.0, cost.position.y)
+	var icon_width := 34.0 * icon.scale.x
+	icon.position.x = cost.position.x - icon_width - 5.0
+	icon.position.y = cost.position.y + (cost.size.y - 34.0 * icon.scale.y) * 0.5
+	_title_price_clearance = minf(TITLE_PRICE_CLEARANCE, maxf(48.0, icon.position.x - _inner_margin - 5.0))
 
 
 func _fit_compact_face() -> void:

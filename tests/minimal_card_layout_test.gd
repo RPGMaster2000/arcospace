@@ -191,6 +191,29 @@ func run() -> void:
 			)
 			view.discard_target_height = 44
 			view.refresh_card()
+	# Exercise the production compact face, including modifier arrows and
+	# repeated reuse of the same hand slot at different prices and poses.
+	var compact = views[0]
+	compact.set_hand_face(true, false, "", true, true, 0.78, 0.88, true, 15.0, 0.28, true)
+	for source in all:
+		var variant: Resource = source.duplicate()
+		for payable in [variant.cost, 0, 9, 13, 99, 123]:
+			variant.set_meta("payable_cost", payable)
+			compact.card_data = variant
+			compact.refresh_card()
+			var price: Label = compact.get_node("CostLabel")
+			var glyph: Control = compact.get_node("ResourceIcon")
+			var heading: Label = compact.get_node("TitleLabel")
+			var expected: String = str(payable) + ("↓" if payable < variant.cost else ("↑" if payable > variant.cost else ""))
+			var price_right: float = price.position.x + price.size.x * price.scale.x
+			var glyph_right: float = glyph.position.x + 34.0 * glyph.scale.x
+			var title_right: float = heading.position.x + heading.size.x * heading.scale.x
+			check(price.text == expected, "Compact price preserves every digit and modifier")
+			check(price_right <= 186.01 and glyph_right + 4.0 <= price.position.x,
+				"Compact price and glyph fit inside card without overlap")
+			check(title_right <= glyph.position.x - 4.0,
+				"Compact title clears the measured price group")
+			check(compact.size == Vector2(198,294), "Price fitting does not resize the card")
 	for view in views:
 		view.free()
 	var directory := "res://.godot/testlogs/minimal-cards"
