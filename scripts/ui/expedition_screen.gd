@@ -253,8 +253,8 @@ func _sync_report_render() -> void:
 		map_layer.set_report_suspended(system_details_overlay.shade.visible)
 
 
-func map_layout(enabled: bool, focused: bool) -> void:
-	overview_hud.persistent_focus = enabled and focused and kind == "poi" and overview_hud.tactical
+func map_layout(enabled: bool, focused: bool, inspecting := false) -> void:
+	overview_hud.persistent_focus = enabled and focused and (kind == "poi" or inspecting) and overview_hud.tactical
 	_set_compact_focus(enabled and focused)
 	overview_hud.set_mode(EdgeHUD.Mode.FOCUS if enabled and focused else (EdgeHUD.Mode.OVERVIEW if enabled and kind == "system" else EdgeHUD.Mode.HIDDEN))
 	overview_hud._sync_strategic_controls()
