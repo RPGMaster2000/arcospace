@@ -158,6 +158,15 @@ func check_camera(board: Control) -> void:
 		"Close Pursuit uses a wider lens and a closer camera")
 	check(board.hud.console.get_rect().is_equal_approx(before), "Camera changes leave the console anchored")
 	var field: Rect2 = board.get_node("BattleView").get_rect()
+	var foreground := Spatial.projected_bounds(lens, player, board._ship_bounds[player], field)
+	var opposing := Spatial.projected_bounds(lens, enemy, board._ship_bounds[enemy], field)
+	check(is_equal_approx(lens.fov, 55.0) and foreground.get_center().x < opposing.get_center().x,
+		"Close Pursuit uses its revised wide lens and keeps the foreground left of the opponent")
+	check(opposing.position.x >= field.position.x - 4.0 and opposing.end.x <= field.end.x + 4.0,
+		"The distant target remains horizontally readable")
+	print("Close Pursuit coverage: %s foreground %.1f%% target %.1f%%" % [
+		str(field.size), foreground.intersection(field).size.x / field.size.x * 100.0,
+		opposing.intersection(field).size.x / field.size.x * 100.0])
 	for ship in [player, enemy]:
 		var coverage := Spatial.projected_bounds(lens, ship, board._ship_bounds[ship], field)
 		check(coverage.has_area() and coverage.size.x > field.size.x * 0.075
