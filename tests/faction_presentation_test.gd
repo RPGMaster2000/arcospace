@@ -43,7 +43,7 @@ func run() -> void:
 				"Label does not intercept map input"
 			)
 			check(
-				hud.panels[0].get_global_rect().end.x < hud.panels[3].get_global_rect().position.x,
+				not hud.panels[0].get_global_rect().intersects(hud.objective_panel.get_global_rect()),
 				"Faction fits beside existing controls"
 			)
 			if DisplayServer.get_name() != "headless":
