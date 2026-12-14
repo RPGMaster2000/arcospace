@@ -86,6 +86,9 @@ TIMEOUTS = {"developer_workbench_test": 300, "playtest_readiness_ii_test": 300, 
             # Five viewport sizes, three hulls each, plus title/launch PNG readbacks.
             # Allow software-renderer overhead without changing completion checks.
             "cinematic_visual_test": 300,
+            # Four viewports, repeated input/settling and GPU screenshot readbacks.
+            # Keep every layout assertion and completion check on slow software Vulkan.
+            "battle_layout_test": 300,
             # World fixtures pass assertions but can spend longer retiring resources on software Vulkan.
             # Preserve the process-exit, completion and diagnostic checks.
             "world_presentation_test": 300,
