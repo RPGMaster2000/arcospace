@@ -574,7 +574,7 @@ func _process(delta: float) -> void:
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
-		if not button.tactical and index != Evacuation.MARKER:
+		if defense_view.is_empty() and not button.tactical and index != Evacuation.MARKER:
 			for rect in hud_regions:
 				if not rect.intersects(button.get_global_rect().grow(14)): continue
 				if button.contrast and rect.position.y < get_viewport_rect().size.y * 0.5:
@@ -596,7 +596,7 @@ func _process(delta: float) -> void:
 		label_order.reverse()
 	for index in label_order:
 		var button = markers[index]
-		if not button.visible or not button.contrast or button.tactical or index == Evacuation.MARKER: continue
+		if not defense_view.is_empty() or not button.visible or not button.contrast or button.tactical or index == Evacuation.MARKER: continue
 		if system_variation.get("version") == 2: continue
 		for other in placed_enemies:
 			if button.get_global_rect().intersects(other.get_global_rect().grow(4)):
@@ -661,39 +661,31 @@ func _defense_marker_order(index: int) -> int:
 
 
 func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> void:
-	# Selection and hover affect the name, so a second tap still lands on the same icon.
+	# Projection is the only position authority in Starfront. Never clamp a
+	# marker or its name to a free screen slot when the camera moves.
+	# HUD occlusion and competing icons affect visibility, not world anchoring.
 	visible.sort_custom(func(a: int, b: int):
 		var first := _defense_marker_order(a)
 		var second := _defense_marker_order(b)
 		return a < b if first == second else first > second)
 	for index in visible:
 		var marker: Control = markers[index]
-		var anchor: Vector2 = marker.position + marker.anchor_point
+		var anchor: Vector2 = marker.global_position + marker.anchor_point
 		var box := marker.get_global_rect()
-		if marker.tactical and not bounds.grow(16.0).has_point(anchor + global_position):
+		if not bounds.grow(8.0).has_point(anchor) or not bounds.encloses(box):
 			marker.hide()
 			continue
-		var slot := _defense_marker_slot(box, bounds, placed)
-		if not slot.has_area():
+		if placed.any(func(area: Rect2): return area.intersects(box)):
 			marker.hide()
 			continue
-		marker.global_position = slot.position
-		marker.anchor_point = anchor - marker.position
-		placed.append(slot)
-	for index in visible:
-		var marker: Control = markers[index]
-		if not marker.tactical or not marker.visible: continue
+		placed.append(box)
+		if not marker.tactical: continue
 		var label: Label = marker.planet_name
-		label.visible = marker.highlighted() or marker.urgent
-		if not label.visible: continue
-		var box := marker.get_global_rect()
-		var label_rect := Rect2(Vector2(box.get_center().x - label.size.x * 0.5, box.position.y - label.size.y - 4.0), label.size)
-		var slot := _defense_marker_slot(label_rect, bounds, placed)
-		var reach := box.size.y + label.size.y + 8.0
-		label.visible = slot.has_area() and label_rect.position.distance_to(slot.position) <= reach
-		if not label.visible: continue
-		label.global_position = slot.position
-		placed.append(slot)
+		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
+		var label_rect := label.get_global_rect()
+		label.visible = (marker.highlighted() or marker.urgent) and bounds.encloses(label_rect) \
+			and not placed.any(func(area: Rect2): return area.intersects(label_rect))
+		if label.visible: placed.append(label_rect)
 
 
 static func _defense_marker_slot(box: Rect2, bounds: Rect2, placed: Array) -> Rect2:
