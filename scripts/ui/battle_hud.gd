@@ -579,7 +579,13 @@ func fit_side_panels(view: Control) -> void:
 		var warnings: Control = view.get_node("SystemsFailureDisplay")
 		var gap: float = Holo.DEFAULT.related_gap
 		var left_edge: float = player_panel.handle.get_rect().end.x + gap
-		var right_edge: float = enemy_panel.handle.position.x - gap
+		var right_edge: float = minf(enemy_panel.handle.position.x - gap, trap_rect.position.x - gap)
+		var inward_left: float = player_panel.drawer.get_rect().end.x + gap
+		var inward_right: float = enemy_panel.drawer.position.x - gap
+		var needed: float = warnings.columns.player.get_combined_minimum_size().x + warnings.columns.enemy.get_combined_minimum_size().x + gap
+		if inward_right - inward_left >= needed:
+			left_edge = inward_left
+			right_edge = inward_right
 		warnings.fit(left_edge, right_edge, nodes["FTLPanel"].activation_bounds().end.y + gap, true)
 
 func refresh_panels(data: Dictionary) -> void:
@@ -621,6 +627,8 @@ func fit_boons_key(active: bool) -> void:
 	_boon_glyph.position = Vector2((boon_button.size.x - _boon_glyph.size.x) * 0.5, 12.0 if active else 5.0)
 	var caption: Label = boon_button.get_child(1)
 	caption.position.y = 42.0 if active else 27.0
+	caption.size.x = boon_button.size.x
+	caption.add_theme_font_size_override("font_size", 11 if boon_button.size.x < 60.0 else 12)
 
 func update_boons(owned: Dictionary, ready: bool, locked: bool) -> void:
 	var labels: PackedStringArray = []
