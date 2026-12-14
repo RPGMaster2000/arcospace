@@ -66,64 +66,63 @@ class Events extends RefCounted:
 	signal highlight_glow_changed(enabled: bool)
 	signal shield_fields_changed(enabled: bool)
 static var events := Events.new()
+static var _presentation_switches: Dictionary[String, bool] = {}
+
+
+static func _presentation_switch(key: String, default: bool) -> bool:
+	if not _presentation_switches.has(key):
+		var settings := ConfigFile.new()
+		settings.load(PATH)
+		_presentation_switches[key] = bool(settings.get_value("presentation", key, default))
+	return _presentation_switches[key]
+
+
+static func _save_presentation_switch(key: String, enabled: bool) -> Error:
+	# Save against the latest audio and preference values in the shared file.
+	var settings := ConfigFile.new()
+	settings.load(PATH)
+	settings.set_value("presentation", key, enabled)
+	var error := settings.save(PATH)
+	if error == OK: _presentation_switches[key] = enabled
+	return error
 
 
 static func cinematic_drift() -> bool:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	return bool(settings.get_value("presentation", "cinematic_drift", false))
+	return _presentation_switch("cinematic_drift", false)
 
 
 static func set_cinematic_drift(enabled: bool) -> Error:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	settings.set_value("presentation", "cinematic_drift", enabled)
-	var error := settings.save(PATH)
+	var error := _save_presentation_switch("cinematic_drift", enabled)
 	if error == OK: events.cinematic_drift_changed.emit(enabled)
 	return error
 
 
 static func highlight_glow() -> bool:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	return bool(settings.get_value("presentation", "highlight_glow", false))
+	return _presentation_switch("highlight_glow", false)
 
 
 static func set_highlight_glow(enabled: bool) -> Error:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	settings.set_value("presentation", "highlight_glow", enabled)
-	var error := settings.save(PATH)
+	var error := _save_presentation_switch("highlight_glow", enabled)
 	if error == OK: events.highlight_glow_changed.emit(enabled)
 	return error
 
 
 static func battle_vfx() -> bool:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	return bool(settings.get_value("presentation", "battle_vfx", true))
+	return _presentation_switch("battle_vfx", true)
 
 
 static func shield_fields() -> bool:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	return bool(settings.get_value("presentation", "shield_fields", true))
+	return _presentation_switch("shield_fields", true)
 
 
 static func set_shield_fields(enabled: bool) -> Error:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	settings.set_value("presentation", "shield_fields", enabled)
-	var error := settings.save(PATH)
+	var error := _save_presentation_switch("shield_fields", enabled)
 	if error == OK: events.shield_fields_changed.emit(enabled)
 	return error
 
 
 static func set_battle_vfx(enabled: bool) -> Error:
-	var settings := ConfigFile.new()
-	settings.load(PATH)
-	settings.set_value("presentation", "battle_vfx", enabled)
-	var error: Error = settings.save(PATH)
+	var error := _save_presentation_switch("battle_vfx", enabled)
 	if error == OK:
 		events.battle_vfx_changed.emit(enabled)
 	return error

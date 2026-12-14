@@ -1617,7 +1617,11 @@ func _card_preview(card: Resource, side: String) -> Resource:
 
 
 func _shown_card(card: Resource, slot := -1) -> Dictionary:
-	var affordable := _can_play_card(card, false, "player")
+	return _card_display(card, slot, ship_snapshot("player"), modifier.forecast_context())
+
+
+func _card_display(card: Resource, slot: int, player: Dictionary, context: Dictionary) -> Dictionary:
+	var affordable := Execution.can_play(card, false, player, context)
 	if affordable and slot >= 0:
 		var selected := -1
 		var spec: Dictionary = card.effects.get("hand_tactic", {})
@@ -1637,15 +1641,19 @@ func _shown_card(card: Resource, slot := -1) -> Dictionary:
 
 
 func _display_snapshot() -> Dictionary:
+	# Reuse one authoritative read for legality and system status. Apply
+	# display masking only after the summaries are computed.
+	var public_ships := _both_states()
+	var failure_status := systems_failure.snapshot(public_ships)
+	var context: Dictionary = modifier.forecast_context()
 	var shown_cards: Array[Dictionary] = []
 	for slot in hand.cards.size():
-		shown_cards.append(_shown_card(hand.cards[slot], slot))
+		shown_cards.append(_card_display(hand.cards[slot], slot, public_ships.player, context))
 	var scanned: Resource = _card_preview(enemy_hand.revealed_card(), "enemy")
 	var intel := ""
 	if scanned != null:
 		intel = "%s · %d %s · %s" % [scanned.card_name, scanned.payable_cost(), scanned.family.capitalize(), scanned.description]
 		if enemy_hand.locked_slot == enemy_hand.revealed_slot: intel += " · Jammed"
-	var public_ships := _both_states()
 	if not _trap_shield_preview.is_empty():
 		public_ships[_trap_shield_preview.side].shields = _trap_shield_preview.value
 	return {
@@ -1699,7 +1707,7 @@ func _display_snapshot() -> Dictionary:
 		"salvage": salvage,
 		"winner": winner,
 		"result_cause": result_cause,
-		"systems_failure": systems_failure.snapshot(_both_states()),
+		"systems_failure": failure_status,
 		"battles_won": battles_won,
 		"resolving_card": resolving_card or interface_motion.booting or not damage_timeline.pending.is_empty(),
 		"current_actor": current_actor,
