@@ -18,6 +18,7 @@ const ALLOCATION_ICONS := {
 	"systems": preload("res://third_party/lucide/cpu.svg"),
 }
 var allocation_icons := false
+var glyph_scale := 1.0
 var launcher := false
 var vertical_launcher := false:
 	set(value):
@@ -35,7 +36,7 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	var zoom := minf(size.x, size.y) / 24.0
+	var zoom := minf(size.x, size.y) / 24.0 * glyph_scale
 	draw_set_transform((size - Vector2.ONE * 24 * zoom) * 0.5, 0.0, Vector2.ONE * zoom)
 	if allocation_icons and ALLOCATION_ICONS.has(kind):
 		draw_texture_rect(ALLOCATION_ICONS[kind], Rect2(Vector2.ZERO, Vector2(24, 24)), false, ink)

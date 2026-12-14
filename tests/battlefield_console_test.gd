@@ -6,6 +6,7 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Build = preload("res://scripts/build_profile.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
+const EffectRows = preload("res://scripts/ui/battle_effect_rows.gd")
 const SIZES := [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(1560, 720), Vector2i(686, 384)]
 
 var checks := 0
@@ -52,6 +53,7 @@ func run() -> void:
 	check(Checkpoint.capture(board) == snapshot, "Viewport, treatment and camera changes preserve the combat snapshot")
 	check_shields(board)
 	check_utility(board)
+	check_status_summary(board)
 	await check_hand_projection(board, full)
 	await retire(board)
 	root.size = SIZES[0]
@@ -103,18 +105,33 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	var player_resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
 	var enemy_resources: Rect2 = board.get_node("EnemyResource1").get_rect().merge(board.get_node("EnemyResource3").get_rect())
 	check(friendly._horizontal and friendly.visible and friendly.position.y >= player_resources.end.y
-		and not opposing.visible, "Only the player has an EMP meter below the resources")
+		and friendly.position.y - player_resources.end.y <= 3.0
+		and is_equal_approx(friendly.size.x, player_resources.size.x)
+		and is_equal_approx(friendly.position.x, player_resources.position.x)
+		and not opposing.visible, "Player EMP closely aligns to the entire resource cluster")
 	var trap: Control = hud.header.enemy_trap
 	var trap_rect := Rect2(hud.header.enemy.position + trap.position, trap.size * trap.scale)
 	check(trap.scale.x >= 1.0 and trap_rect.position.y >= enemy_resources.end.y
-		and is_equal_approx(trap_rect.end.x, enemy_resources.end.x),
+		and (is_equal_approx(trap_rect.end.x, enemy_resources.end.x)
+			or is_equal_approx(trap_rect.end.x, enemy_resources.end.x - 36.0)),
 		"The anonymous trap has a dedicated enlarged slot below the enemy resources")
 	check(not trap_rect.intersects(hud.enemy_panel.handle.get_rect())
 		and not trap_rect.intersects(hud.enemy_panel.drawer.get_rect()),
 		"The status rail and drawer reserve the enemy trap slot")
-	check(hud.player_panel.handle.position.y >= friendly.activation_bounds().end.y
-		and hud.enemy_panel.handle.position.y >= enemy_resources.end.y,
-		"Status rails attach below telemetry without covering it")
+	var left_status: Rect2 = hud.player_panel.handle.get_rect()
+	var right_status: Rect2 = hud.enemy_panel.handle.get_rect()
+	var safe: Rect2 = board._battle_bounds()
+	check(safe.encloses(left_status) and safe.encloses(right_status)
+		and left_status.size.x == 48.0 and right_status.size.x == 48.0
+		and is_equal_approx(left_status.get_center().y, right_status.get_center().y)
+		and left_status.position.x < player_resources.position.x
+		and right_status.end.x > enemy_resources.end.x,
+		"Compact mirrored status stacks are aligned to the safe screen edges")
+	check(left_status.position.y >= friendly.activation_bounds().end.y
+		and right_status.end.y < console.position.y
+		and hud.player_panel.drawer.position.x >= left_status.end.x
+		and hud.enemy_panel.drawer.get_rect().end.x <= right_status.position.x,
+		"Status stacks and inward drawers clear EMP and the defense console")
 	var effects: Node = board.get_node("BattleEffects")
 	var tile: Control = board.get_node("PlayerResource1")
 	var gain: Rect2 = effects._console_resource_rect(tile, false)
@@ -122,8 +139,9 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	check(gain.is_equal_approx(tile.get_node("ResourceGlyph").get_rect().merge(tile.get_node("materials").get_rect()))
 		and production.is_equal_approx(tile.get_node("synthesizer").get_rect()),
 		"Resource gain and production effects use their live telemetry bounds")
-	check(board.allocation_button.get_node("ModeGlyph").allocation_icons,
-		"Allocation launcher uses the authored icon set")
+	check(board.allocation_button.get_node("ModeGlyph").allocation_icons
+		and is_equal_approx(board.allocation_button.get_node("ModeGlyph").glyph_scale, 0.72),
+		"Allocation launcher uses smaller authored glyphs without shrinking the button")
 	var bounds: Rect2 = board._battle_bounds()
 	var keys: Array[Control] = [board.settings_button, board.allocation_button, hud.boon_button, board._camera_button]
 	if board._discard_toggle.visible: keys.append(board._discard_toggle)
@@ -141,6 +159,27 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	check(console.tray.size == tray.size and console.position.x == tray.position.x,
 		"The defense mounting stays fixed when a card slot is hidden")
 	card.visible = was_visible
+
+
+func check_status_summary(board: Control) -> void:
+	var ink := Color.WHITE
+	var rows := [
+		EffectRows.row("Test attack bonus", "", "2 turns", "attack", ink, "", "buff"),
+		EffectRows.row("Test guard", "", "Ready", "shield", ink, "", "buff"),
+		EffectRows.row("Test tax", "", "1 use", "resource_store", ink, "", "debuff"),
+		EffectRows.row("Test storm", "", "Active", "energy", ink),
+		EffectRows.row("Unknown trap", "", "Armed", "risk", ink, "", "trap"),
+		EffectRows.row("Resource Overdrive", "", "Ready", "energy", ink, "", "boon"),
+		EffectRows.row("Spent passive", "", "Used", "shield", ink, "", "buff"),
+		EffectRows.row("Starting resources", "", "Applied", "resource_store", ink, "", "buff"),
+	]
+	var counts := EffectRows.status_counts(rows)
+	check(counts == Vector3i(1, 2, 1), "Live summary counts buffs, debuffs and conditions but excludes traps, boons and resolved effects")
+	board.hud.player_panel.set_status_counts(counts)
+	check(board.hud.player_panel._edge_counts[0].text == "1"
+		and board.hud.player_panel._edge_counts[1].text == "2"
+		and board.hud.player_panel._edge_counts[2].text == "1", "Each semantic status count is visible on the edge")
+	board.refresh_display()
 
 
 func check_camera(board: Control) -> void:

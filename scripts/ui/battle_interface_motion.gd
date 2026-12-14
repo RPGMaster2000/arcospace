@@ -31,6 +31,7 @@ var _hand: Array[Control] = []
 var _defenses: Array[Control] = []
 var _player_hull: Control
 var _left_controls: Array[Control] = []
+var _flight_obstacles: Array[Control] = []
 var _battle_center_x := 0.0
 var _replacement_origin := Vector2.ZERO
 var _replacement_scale := 0.28
@@ -51,6 +52,8 @@ func configure(hud: RefCounted) -> void:
 	_left_controls.assign([hud.nodes.PlayerResource1, hud.nodes.PlayerResource2,
 		hud.nodes.PlayerResource3, hud.nodes.FTLPanel, hud.nodes.FTLPanel.activation_tab, hud.nodes.allocation_button,
 		hud.player_panel.handle])
+	_flight_obstacles.assign(_left_controls + _defenses + [_player_hull, hud.nodes.enemy_hull_label,
+		hud.nodes.EnemyResource1, hud.nodes.EnemyResource2, hud.nodes.EnemyResource3, hud.enemy_panel.handle])
 	deck = DeckVisual.new()
 	deck.name = "ProjectedDeck"
 	deck.hide()
@@ -192,8 +195,9 @@ func _deal(slot: int, shown: Dictionary, delay: float, seconds: float, settle: f
 	tween.tween_callback(complete_slot.bind(slot, true))
 
 
-func _pose(progress: float, slot: int, packet: Control, face: Control, back: Control, opening: bool) -> void:
-	var destination := _hand[slot]
+## Shared flight transform: layout clearance checks and animation use the
+## same geometry, including the packet pivot, rotation and flip.
+func _flight_transform(progress: float, destination: Control, opening: bool) -> Transform2D:
 	var deck_center := deck_origin(opening)
 	var extent := destination.size * destination.scale
 	var goal := destination.position + extent * 0.5
@@ -215,10 +219,20 @@ func _pose(progress: float, slot: int, packet: Control, face: Control, back: Con
 	# then spread out inside the hand. The last frame matches the slot.
 	var flip := absf(cos(progress * PI * 1.04))
 	var factor := lerpf(launch_scale, destination.scale.x, expansion)
-	packet.scale = Vector2(factor * lerpf(maxf(0.08, flip), 1.0, slide), factor)
-	packet.rotation = rotation * signf(goal.x - deck_center.x)
+	var packet_scale := Vector2(factor * lerpf(maxf(0.08, flip), 1.0, slide), factor)
+	var angle := rotation * signf(goal.x - deck_center.x)
+	var pose := Transform2D(angle, packet_scale, 0.0, center)
+	pose.origin -= pose.basis_xform(destination.size * 0.5)
+	return pose
+
+
+func _pose(progress: float, slot: int, packet: Control, face: Control, back: Control, opening: bool) -> void:
+	var destination := _hand[slot]
+	var pose := _flight_transform(progress, destination, opening)
 	packet.pivot_offset = destination.size * 0.5
-	packet.position = center - packet.pivot_offset
+	packet.scale = pose.get_scale()
+	packet.rotation = pose.get_rotation()
+	packet.position = pose * packet.pivot_offset - packet.pivot_offset
 	face.size = destination.size
 	back.position = packet.pivot_offset - back.size * 1.75
 	back.scale = Vector2.ONE * 3.5
@@ -277,13 +291,29 @@ func fit_deck(bounds: Rect2) -> void:
 		if best.is_finite():
 			_replacement_origin = best
 			_replacement_scale = scale_factor
-			_fit_projector()
-			return
-	# Extreme safe insets can eliminate the outer lane. Retain the inside
-	# player-side edge and keep the projection compact.
+			if _replacement_path_clear():
+				_fit_projector()
+				return
+	# Wide EMP and edge controls can eliminate the outer lane. Use the same
+	# central corridor as opening deals, just to the player side of center.
+	# Keep the packet narrow until it has fallen below the defense rail.
 	_replacement_scale = hand.scale.x * 0.18
-	_replacement_origin = Vector2(shield.end.x + (opening.x - shield.end.x) * 0.32, opening.y)
+	_replacement_origin = opening - Vector2(1.0, 0.0)
 	_fit_projector()
+
+
+## Evaluate only at layout time, never per rendered frame. The actual
+## flight path, rather than its launch box alone, must clear the HUD.
+func _replacement_path_clear() -> bool:
+	var obstacles: Array[Rect2] = []
+	for control in _flight_obstacles:
+		obstacles.append(control.get_rect() if control == _left_controls.back() or control == _flight_obstacles.back() else control.get_global_rect())
+	for destination in _hand:
+		for step in range(21):
+			var packet := _flight_transform(step / 20.0, destination, false) * Rect2(Vector2.ZERO, destination.size)
+			for obstacle in obstacles:
+				if packet.intersects(obstacle): return false
+	return true
 
 
 func _fit_projector() -> void:

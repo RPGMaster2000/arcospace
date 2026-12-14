@@ -253,11 +253,18 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var enemy_emp: Control = view.hud.enemy_emp
 	enemy_emp.hide()
 	if design.command_console:
-		var emp_size := Vector2(minf(strip_width, 174.0), 25.0)
-		var emp_y := strip_y + 29.0
+		var emp_size := Vector2(strip_width, 26.0)
+		var emp_y := strip_y + 28.0
 		emp.position = Vector2(left, emp_y)
 		emp.size = emp_size
-		view.hud.header.fit_console_trap(Rect2(Vector2(right - strip_width, strip_y), Vector2(strip_width, 27.0)))
+		# Only inset the trap when the centered status handle would share its vertical span.
+		var status_top: float = emp.activation_bounds().end.y + 6.0
+		var status_bottom: float = view.hud.console.position.y - 9.0
+		var status_height := minf(132.0, maxf(44.0, status_bottom - status_top))
+		var rail_top := (status_top + status_bottom - status_height) * 0.5
+		var trap_bottom: float = strip_y + 35.0 + view.hud.header.enemy_trap.size.y * 1.14
+		var trap_inset := 36.0 if rail_top < trap_bottom else 0.0
+		view.hud.header.fit_console_trap(Rect2(Vector2(right - strip_width, strip_y), Vector2(strip_width, 27.0)), trap_inset)
 	allocation.position = Vector2(left + 54.0, footer)
 	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
 	if design.command_console:

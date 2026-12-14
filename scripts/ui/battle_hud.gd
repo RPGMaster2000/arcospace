@@ -553,6 +553,8 @@ func set_panels_locked(locked: bool, immediate: bool = false) -> void:
 
 func fit_side_panels(view: Control) -> void:
 	var mounted: bool = design != null and design.command_console
+	var trap_rect := Rect2(header.enemy.position + header.enemy_trap.position, header.enemy_trap.size * header.enemy_trap.scale)
+	var edge_top: float = nodes["FTLPanel"].activation_bounds().end.y + 6.0
 	for side in ["Player", "Enemy"]:
 		var panel: Control = player_panel if side == "Player" else enemy_panel
 		panel.expanded_compact = not view.major_overdrive.linked_resource.is_empty() if side == "Player" \
@@ -569,24 +571,22 @@ func fit_side_panels(view: Control) -> void:
 				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
 			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style,
 			mounted,
-			Rect2(header.enemy.position + header.enemy_trap.position, header.enemy_trap.size * header.enemy_trap.scale)
-				if mounted and side == "Enemy" else Rect2()
+			trap_rect if mounted and side == "Enemy" else Rect2(), edge_top
 		)
 
 	if mounted:
-		# Warnings sit in the inward gutter, not underneath the status latches or trap card.
+		# Keep critical production warnings next to telemetry, outside edge controls.
 		var warnings: Control = view.get_node("SystemsFailureDisplay")
 		var gap: float = Holo.DEFAULT.related_gap
-		var left_edge: float = player_panel.drawer.get_rect().end.x + gap
-		var right_edge: float = enemy_panel.drawer.position.x - gap
+		var left_edge: float = player_panel.handle.get_rect().end.x + gap
+		var right_edge: float = minf(enemy_panel.handle.position.x - gap, trap_rect.position.x - gap)
+		var inward_left: float = player_panel.drawer.get_rect().end.x + gap
+		var inward_right: float = enemy_panel.drawer.position.x - gap
 		var needed: float = warnings.columns.player.get_combined_minimum_size().x + warnings.columns.enemy.get_combined_minimum_size().x + gap
-		if right_edge - left_edge >= needed:
-			warnings.fit(left_edge, right_edge, minf(player_panel.handle.position.y, enemy_panel.handle.position.y), true)
-		else:
-			var trap_bottom: float = header.enemy.position.y + header.enemy_trap.position.y + header.enemy_trap.size.y * header.enemy_trap.scale.y
-			warnings.fit(player_panel.handle.position.x, header.enemy.position.x + header.enemy_trap.position.x + header.enemy_trap.size.x * header.enemy_trap.scale.x,
-				maxf(trap_bottom, maxf(player_panel.handle.get_rect().end.y, enemy_panel.handle.get_rect().end.y)) + gap, true)
-
+		if inward_right - inward_left >= needed:
+			left_edge = inward_left
+			right_edge = inward_right
+		warnings.fit(left_edge, right_edge, nodes["FTLPanel"].activation_bounds().end.y + gap, true)
 
 func refresh_panels(data: Dictionary) -> void:
 	var immediate: bool = data.presentation_locked or not data.winner.is_empty()
@@ -606,7 +606,7 @@ func refresh_panels(data: Dictionary) -> void:
 		panel.show_effects(card_effects[side], active)
 		panel.show_effects(other_effects[side], other)
 		_empty_effects[side].visible = active.is_empty() and other.is_empty() and skills.is_empty()
-		panel.set_status_count(active.size() + other.size() + skills.size())
+		panel.set_status_counts(EffectRows.status_counts(active + other + skills))
 
 
 func fit_boons(bounds: Rect2, allocation: Button) -> void:
@@ -627,6 +627,8 @@ func fit_boons_key(active: bool) -> void:
 	_boon_glyph.position = Vector2((boon_button.size.x - _boon_glyph.size.x) * 0.5, 12.0 if active else 5.0)
 	var caption: Label = boon_button.get_child(1)
 	caption.position.y = 42.0 if active else 27.0
+	caption.size.x = boon_button.size.x
+	caption.add_theme_font_size_override("font_size", 11 if boon_button.size.x < 60.0 else 12)
 
 func update_boons(owned: Dictionary, ready: bool, locked: bool) -> void:
 	var labels: PackedStringArray = []
@@ -640,7 +642,9 @@ func update_boons(owned: Dictionary, ready: bool, locked: bool) -> void:
 	boon_button.disabled = not acquired or locked
 	_boon_glyph.ink = Holo.DEFAULT.muted.darkened(0.30) if not acquired else (
 		Holo.DEFAULT.reward.lightened(0.28 if ready else 0.0) if (design != null and design.command_console) or ready else Holo.DEFAULT.friendly)
-	boon_button.get_child(1).modulate = Color.WHITE if acquired else Holo.DEFAULT.muted
+	var caption: Label = boon_button.get_child(1)
+	caption.text = "BOONS %d" % labels.size() if acquired else "BOONS"
+	caption.modulate = Color.WHITE if acquired else Holo.DEFAULT.muted
 	boon_button.tooltip_text = ("Open owned Boons and their status" if acquired else
 		"Major Boons unlock during expedition progression")
 
