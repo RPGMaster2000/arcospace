@@ -294,7 +294,7 @@ func _style_ink(label: Label) -> void:
 
 
 ## Keep the unknown card at the outer edge, independent of the ship identity width.
-func fit_console_trap(resource_row: Rect2) -> void:
+func fit_console_trap(resource_row: Rect2, edge_clearance := 0.0) -> void:
 	enemy_trap.scale = Vector2.ONE * 1.14
 	var extent: Vector2 = enemy_trap.size * enemy_trap.scale
-	enemy_trap.position = Vector2(resource_row.end.x - extent.x, resource_row.end.y + 8.0) - enemy.position
+	enemy_trap.position = Vector2(resource_row.end.x - extent.x - edge_clearance, resource_row.end.y + 8.0) - enemy.position
