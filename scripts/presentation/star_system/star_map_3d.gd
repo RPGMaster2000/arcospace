@@ -408,7 +408,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		button.contrast = warzone_view != null or (not defense_view.is_empty() and entry.get("profile") != null)
 		button.tactical = not defense_view.is_empty()
 		button.urgent = entry.get("mothership", false)
-		button.style_tag(entry.color)
+		button.combat_contact = button.tactical and entry.get("profile") != null
+		button.style_tag(Color("ff4050") if button.combat_contact else entry.color)
 		if warzone_view != null:
 			var marker_font: Font = ThemeDB.fallback_font if button.lattice_tag else Holo.STRATEGIC.font
 			button.add_theme_font_override("font", marker_font)
@@ -440,7 +441,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	atmospheric_nodes.clear()
 	atmospheric_recipe = AtmosphericAccents.recipe(cosmetic_seed, system_number, visual_data,
 		system_variation, settings.atmospheric_accents, layout_expansion, environment_instances(), exclusions)
-	background.add_atmospheric_accent(atmospheric_recipe.sky, camera)
+	background.add_atmospheric_accent(atmospheric_recipe.sky, camera, not defense_view.is_empty())
 	atmospheric_nodes = AtmosphericAccents.build_world(atmospheric_recipe, visual_root,
 		planet_nodes, settings.atmospheric_accents, settings)
 	if not starless and settings.stellar_shafts_enabled:
@@ -471,6 +472,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	feedback.canvas = self
 	feedback.camera = camera
 	feedback.ship = ship
+	feedback.defense_contrast = not defense_view.is_empty()
 	feedback.exclusion_regions = func():
 		var areas: Array = locator_exclusions.call() if locator_exclusions.is_valid() else []
 		if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel):
@@ -1759,7 +1761,8 @@ func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String
 	Lighting.calibrate(model,settings,_lighting_star())
 	objects[index] = model
 	var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
-	marker.style_tag(tint)
+	marker.combat_contact = not defense_view.is_empty() and index != Evacuation.MARKER
+	marker.style_tag(Color("ff4050") if marker.combat_contact else tint)
 	marker.set_label(title, glyph, true)
 	marker.contrast = true
 	marker.hit_allowed = func(at): return not point_is_reserved(at)
@@ -1770,7 +1773,7 @@ func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String
 	markers[index] = marker
 	var ring := preload("res://scripts/presentation/star_system/selectable_ring.gd").new()
 	visual_root.add_child(ring)
-	ring.configure(0.85, tint)
+	ring.configure(0.85, marker.accent)
 	selection_rings[index] = ring
 
 
@@ -1815,7 +1818,8 @@ func _sync_missiles(records: Array, home: Vector3) -> void:
 			Lighting.calibrate(model,settings,_lighting_star())
 			objects[id] = model
 			var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
-			marker.style_tag(Color("ffb17e"))
+			marker.combat_contact = true
+			marker.style_tag(Color("ff6638"))
 			marker.set_label("Missile", "➤", true)
 			marker.contrast = true
 			marker.hit_allowed = func(at): return not point_is_reserved(at)
