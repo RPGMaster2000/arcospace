@@ -327,6 +327,7 @@ func _build_ui() -> void:
 	screen.hull_requested.connect(_show_hull_info)
 	screen.return_requested.connect(func():
 		if inspecting: _dismiss_inspection()
+		elif view_kind == "poi": _leave_poi()
 		else: show_system())
 	screen.cancel_requested.connect(_cancel_approach)
 	screen.confirm_requested.connect(_confirm_approach)
@@ -917,8 +918,7 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.speed_profile = state.travel_speed_profile
 		star_map.physical_speed = state.rules.defense_tuning.player_speed if state.is_defense() or state.is_warzone() else 0.0
 		star_map.hold_threshold_msec = roundi(state.rules.defense_tuning.inspection_hold_seconds * 1000.0)
-		star_map.double_tap_msec = roundi(state.rules.defense_tuning.double_tap_seconds * 1000.0)
-		star_map.touch_confirmation_required = state.is_defense() or state.is_warzone()
+		star_map.destination_dismiss_allowed = _can_leave_poi
 		# Read-only inspections can dismiss during their entrance fade. The map
 		# still blocks travel while the inspection is open.
 		star_map.input_allowed = func(): return _map_input_allowed(true, false, inspecting)
@@ -964,6 +964,7 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		if _uses_3d_map():
 			star_map.inspect_requested.connect(_inspect_marker)
 			star_map.inspection_dismissed.connect(_dismiss_inspection)
+			star_map.destination_dismissed.connect(_leave_poi)
 			star_map.free_move_requested.connect(func(point: Vector3):
 				if star_map == source_map: source_map.travel_to_position(point))
 			star_map.travel_boundary.connect(func():
@@ -1524,6 +1525,7 @@ func show_outpost() -> void:
 	_clear("poi")
 	return_button.show()
 	return_button.disabled = false
+	return_button.text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
 	if _uses_3d_map() and not state.uses_skill_grid():
 		view.add_child(_label(state.service.poi.description, 18))
@@ -2906,6 +2908,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var center: Vector2 = star_map.size * 0.5
 	star_map.camera.pan_screen(center, center - direction * 40.0)
 	get_viewport().set_input_as_handled()
+
+# A destination exit never confirms an approach, purchase or capture.
+func _can_leave_poi() -> bool:
+	return state != null and not inspecting and phase == Phase.DESTINATION and view_kind == "poi" \
+		and not presenting_outcome and state.pending_choice.is_empty() \
+		and return_button.is_visible_in_tree() and not return_button.disabled and _map_input_allowed()
+
+
+func _leave_poi() -> void:
+	if not _can_leave_poi(): return
+	if is_instance_valid(star_map) and _uses_3d_map(): star_map.consume_gesture()
+	show_system()
+
 
 func _dismiss_inspection() -> void:
 	if not inspecting: return
