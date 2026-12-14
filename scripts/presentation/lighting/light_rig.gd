@@ -94,18 +94,34 @@ const AUDITION_NAMES := [
 
 func capture_audition() -> Dictionary:
 	return {
-		"key": _read_light(key), "fill": _read_light(fill),
+		"key": _capture_audition_light(key), "fill": _capture_audition_light(fill),
 		"ambient_energy": world.environment.ambient_light_energy,
 		"ambient_color": world.environment.ambient_light_color,
 	}
 
 
+# Store the actual transform instead of a round trip through Euler angles.
+static func _capture_audition_light(light: DirectionalLight3D) -> Dictionary:
+	var state := _read_light(light)
+	state.erase(&"rotation")
+	state["transform"] = light.transform
+	return state
+
+
+static func _restore_audition_light(light: DirectionalLight3D, state: Dictionary) -> void:
+	for property in LIGHT_PROPERTIES:
+		if property != &"rotation": light.set(property, state[property])
+	light.transform = state.transform
+
+
 func apply_audition(reference: Dictionary, index: int) -> void:
-	_write_light(key, reference.key)
-	_write_light(fill, reference.fill)
+	_restore_audition_light(key, reference.key)
+	_restore_audition_light(fill, reference.fill)
 	var environment := world.environment
 	environment.ambient_light_energy = reference.ambient_energy
 	environment.ambient_light_color = reference.ambient_color
+	# Reset must not reassign the authored rotation through degrees, even by 0°.
+	if index == 0: return
 	var yaw := 0.0
 	match index:
 		1: yaw = 180.0
