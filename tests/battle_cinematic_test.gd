@@ -76,6 +76,20 @@ func capture(label: String) -> void:
 	)
 
 
+# GPU readback/encoding can take longer than a short EMP stage on software Vulkan.
+# Freeze only the cinematic clock while capturing the already-observed state.
+# The production stage durations and all transition assertions remain unchanged.
+func capture_emp_stage(director: Node, label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var timeline: Tween = director.motion
+	if timeline != null and timeline.is_valid():
+		timeline.pause()
+	await capture(label)
+	if timeline != null and timeline.is_valid():
+		timeline.play()
+
+
 func shot_capture(board: Node, label: String) -> void:
 	await process_frame
 	if is_instance_valid(board) and board.cinematic_director.active:
@@ -554,7 +568,7 @@ func emp_checks() -> void:
 	if is_instance_valid(director.emp_effect):
 		check(director.emp_effect._arcs.global_position.distance_to(director.player.global_position) < 2.5,
 			"The electrical effects originate near the hull")
-	await capture("emp-charge")
+	await capture_emp_stage(director, "emp-charge")
 	await wait_until(func(): return director.stage == "emp_discharge", "EMP transitions into the discharge")
 	check(telemetry.state == "used" and telemetry.ratio == 0.0,
 		"The 3D discharge cue releases the EMP strip on the same stage")
@@ -563,7 +577,7 @@ func emp_checks() -> void:
 	if is_instance_valid(director.emp_effect):
 		var wave: Vector3 = director.emp_effect._wave.scale
 		check(is_equal_approx(wave.x, wave.y) and is_equal_approx(wave.y, wave.z), "The pulse is spherical")
-	await capture("emp-wave")
+	await capture_emp_stage(director, "emp-wave")
 	await wait_until(func(): return director.stage == "emp_drift", "The wave disables the target")
 	if is_instance_valid(director.emp_effect):
 		check(not victim.is_processing() and victim.find_children("*", "Light3D", true, false).all(func(light): return not light.visible),
@@ -572,7 +586,7 @@ func emp_checks() -> void:
 			var active: Material = record.part.material_override if record.surface < 0 else record.part.get_active_material(record.surface)
 			return active != null and not active.emission_enabled), "Only the target's instance overrides lose emission")
 		await wait_until(func(): return not victim.global_transform.basis.is_equal_approx(rest.basis), "Disabled ship drifts visibly")
-	await capture("emp-drift")
+	await capture_emp_stage(director, "emp-drift")
 	await wait_until(func(): return not director.active and board.get_node("MatchResult").visible,
 		"EMP proceeds directly to the existing victory screen")
 	check(stages == ["emp_charge", "emp_discharge", "emp_drift"] and not board.destruction_started and not board.victory_started,
