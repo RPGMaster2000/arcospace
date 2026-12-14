@@ -22,6 +22,13 @@ var tactical_glyphs := false:
 		tactical_glyphs = value
 		for key in entries:
 			_present_value(key, entries[key])
+# Strategic command HUD can label the separately mounted currency without
+# changing the legacy/focus resource strip or the underlying resource value.
+var salvage_caption := false:
+	set(value):
+		if salvage_caption == value: return
+		salvage_caption = value
+		if entries.has("salvage"): _present_value("salvage", entries.salvage)
 var heartbeat_active: bool = false
 var pulse_elapsed: float = 0.0
 var overlay: CanvasLayer
@@ -130,7 +137,7 @@ func _present_value(key: String, entry: Button) -> void:
 	if glyph != null: glyph.visible = tactical_glyphs
 	var name := "EMP" if key == "jump" else key.capitalize()
 	var label := "" if tactical_glyphs else Presentation.icon(key, get_theme_default_font())
-	if tactical_glyphs and key in ["hull", "shields"]: label = name.to_upper()
+	if tactical_glyphs and (key in ["hull", "shields"] or (key == "salvage" and salvage_caption)): label = name.to_upper()
 	if key == "jump" and edge_compact: label += (" " if not label.is_empty() else "") + name
 	if not value.is_empty(): label += (" " if not label.is_empty() else "") + value
 	entry.text = label + entry.get_meta("value_suffix", "")

@@ -46,13 +46,33 @@ func run() -> void:
 		var counter: Rect2 = hud.turret_count.get_global_rect()
 		var utilities: Rect2 = hud.panels[4].get_global_rect()
 		check(button.size.x >= 44 and button.size.y >= 44,"Globe retains comfortable touch target")
-		check(is_equal_approx(button.end.x,counter.end.x) and is_equal_approx(button.end.x,utilities.end.x),"Status group shares the lower-right safe margin")
-		check(counter.end.y < button.position.y and button.end.y + 8 <= utilities.position.y,"Counter above globe; utility buttons remain clear")
+		var salvage: Button = host.resource_bar.entries.salvage
+		var budget: Rect2 = salvage.get_global_rect()
+		check(hud.resources.get_child_count() == 3 and salvage.get_parent() == hud.status_actions,
+			"Salvage is separate from the three battle reserves")
+		check(is_equal_approx(budget.end.x,counter.end.x) and is_equal_approx(budget.end.x,utilities.end.x),
+			"Salvage and turret count align with the command dock")
+		check(counter.end.y <= budget.position.y and budget.end.y + 8 <= utilities.position.y,
+			"Salvage is pinned above the utility row")
+		check(hud.details_button.get_parent() == hud.utilities and utilities.encloses(button),
+			"System status globe belongs to the utility row")
 		check(root.get_visible_rect().encloses(hud.panels[1].get_global_rect()),"Status controls fit viewport")
 		check(not hud.panels[1].get_global_rect().intersects(hud.panels[2].get_global_rect()),"Left and right HUD groups do not overlap")
 		check(hud.pressure_bar.custom_minimum_size == Vector2(210,6),"Pressure geometry preserved")
 		var hull: Control = host.resource_bar.entries.hull
-		check(hull.get_global_rect().position.y - hud.pressure_bar.get_global_rect().end.y >= 18,"Noticeable empty space below Pressure")
+		var shields: Control = host.resource_bar.entries.shields
+		var emp: Control = host.resource_bar.entries.jump
+		check(hud.objective_panel.visible and hud.pressure_bar.get_parent() == hud.objective_column
+			and hud.objective_panel.get_global_rect().end.x > root.get_visible_rect().get_center().x,
+			"Mission and pressure live in an upper-right objective group")
+		check(not host.jump_button.is_visible_in_tree() and not hud.panels[3].visible,
+			"Locked FTL leaves the center free")
+		check(hull.get_global_rect().end.x <= shields.get_global_rect().position.x
+			and emp.get_global_rect().position.y >= hull.get_global_rect().end.y
+			and emp.get_node("Values/Base").get_theme_font_size("font_size") < hull.get_node("Values/Base").get_theme_font_size("font_size"),
+			"Hull and Shields share a horizontal row; compact EMP sits below")
+		check(not hud.pressure_gap.visible, "No obsolete spacer in the ship readout")
+		check(host.star_map.point_is_reserved(budget.get_center()), "Map reserves the Salvage control")
 		check(host.star_map.point_is_reserved(button.get_center()),"Map markers and gestures respect the moved status control")
 		for ratio in [.25,.65,.9]:
 			host.state.defense.pressure = ratio * host.state.defense.tuning.pressure_maximum
@@ -83,13 +103,27 @@ func run() -> void:
 		check(not overlay.shade.visible and Save.encode(host.state) == before,"Closing panel leaves strategic time, RNG and save state unchanged")
 		check(not host.star_map.report_suspended and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 			"Closing Defense restores active map rendering")
+	var before_salvage := Save.encode(host.state)
+	await activate(host.resource_bar.entries.salvage, true)
+	check(host.resource_bar.overlay.shade.visible, "Separate Salvage preserves the original resource detail action")
+	await activate(host.resource_bar.overlay.close, true)
+	await WindowWait.until_closed(host.resource_bar.overlay.shade)
+	check(not host.resource_bar.overlay.shade.visible and Save.encode(host.state) == before_salvage,
+		"Salvage detail remains read-only")
 	var sites: Array = host.state.defense.construction_sites.keys()
 	check(not sites.is_empty(),"Valid construction site available")
 	if not sites.is_empty():
 		host.state.salvage = host.state.defense.tuning.turret_salvage_cost
 		check(host._deploy_turret(sites[0]) and hud.turret_count.text.begins_with("Turrets: 1"),"Moved counter updates after actual deployment")
 	hud.set_mode(hud.Mode.FOCUS)
-	check(not hud.panels[1].visible and not hud.pressure_gap.visible,"Strategic controls and spacing stay out of tactical focus")
+	check(not hud.panels[1].visible and not hud.pressure_gap.visible and not hud.objective_panel.visible,
+		"Strategic controls and spacing stay out of tactical focus")
+	check(host.resource_bar.entries.salvage.get_parent() == hud.resources and hud.resources.get_child_count() == 4,
+		"Focus restores the existing four-value strip, including Salvage")
+	hud.set_mode(hud.Mode.OVERVIEW)
+	await settle()
+	check(host.resource_bar.entries.salvage.get_parent() == hud.status_actions,
+		"Returning restores the separate currency without recreating it")
 	host.free()
 	await process_frame
 	print("Defense HUD layout: %d checks, %d failures" % [checks,failures])

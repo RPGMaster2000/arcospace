@@ -409,7 +409,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 		set_warzone_status(state)
 	else:
 		overview_hud.set_metagame(state.profile_name(), state.pressure, state.ftl_status())
-	jump_button.text = ("FTL READY" if state.can_jump() else "FTL LOCKED") if state.is_defense() or state.is_warzone() else state.ftl_status().replace("FTL OBJECTIVE AVAILABLE", "FTL OBJECTIVE\nAVAILABLE")
+	jump_button.text = "FTL JUMP" if state.is_defense() else (("FTL READY" if state.can_jump() else "FTL LOCKED") if state.is_warzone() else state.ftl_status().replace("FTL OBJECTIVE AVAILABLE", "FTL OBJECTIVE\nAVAILABLE"))
 	if not state.arsenal.random_offers.is_empty():
 		jump_button.tooltip_text = "Finish your Random Arsenal selection at the Trading Outpost."
 	elif state.mandatory_boss_pending():
@@ -418,7 +418,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 		jump_button.tooltip_text = "Jump to the next system. FTL Access resets on arrival." if state.can_jump() else "Complete an FTL objective to acquire access."
 	jump_button.modulate = Color("a3f3e5") if state.can_jump() and not state.is_defense() else Color.WHITE
 	jump_button.disabled = not state.can_jump()
-	jump_button.visible = kind == "system" and state.hull > 0
+	jump_button.visible = kind == "system" and state.hull > 0 and (not state.is_defense() or state.can_jump())
 	return_button.disabled = false
 	return_button.tooltip_text = "Return to system overview"
 
@@ -885,6 +885,11 @@ func present_rewards(state: Resource, visual_settings: Resource, map_3d: bool,
 
 
 func set_defense_status(state: Resource) -> void:
+	# Presentation of liberation is driven by the existing legality check.
+	jump_button.text = "FTL JUMP"
+	jump_button.disabled = not state.can_jump()
+	jump_button.visible = kind == "system" and state.hull > 0 and state.can_jump()
+	jump_button.tooltip_text = state.ftl_status()
 	overview_hud.set_defense_status(state)
 	if system_details_overlay.shade.visible:
 		var text := SystemDetails.tactical_text(state) if _showing_tactics else SystemDetails.text(state)

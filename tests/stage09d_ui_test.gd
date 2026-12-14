@@ -88,13 +88,17 @@ func run() -> void:
 		check(home.home_panel.visible and safe.encloses(home.home_panel.get_global_rect()), "Stable Homeworld telemetry at %s" % dimensions)
 		check(home.integrity_bar.value == host.state.defense.integrity, "Integrity matches the Homeworld")
 		check(home.construction.button.size.y >= 48.0, "Defenses retains its touch target")
-		check(hud._jump_button.disabled == not host.state.can_jump(), "FTL action follows the authoritative lock")
+		check(hud._jump_button.disabled == not host.state.can_jump() and not hud._jump_button.is_visible_in_tree(), "Locked FTL action is absent until liberation")
 	check(Save.encode(host.state) == before, "Presentation, selection feedback and resizing preserve expedition state")
 	host.state.defense.complete = true
 	host.show_system()
-	await process_frame
-	check(host.state.can_jump() and not hud._jump_button.disabled and hud._jump_button.text == "FTL READY",
-		"Completing the objective enables the original FTL action")
+	for frame in range(6): await process_frame
+	check(host.state.can_jump() and not hud._jump_button.disabled and hud._jump_button.is_visible_in_tree()
+		and hud._jump_button.text == "FTL JUMP" and hud.metagame.text == "System liberated",
+		"Completing the objective reveals the original FTL action")
+	check(absf(hud.panels[3].get_global_rect().get_center().x - root.get_visible_rect().get_center().x) < 1.0,
+		"Contextual FTL action is centered")
+	check(map.point_is_reserved(hud._jump_button.get_global_rect().get_center()), "Liberated FTL is a reserved touch target")
 	host.queue_free()
 	await process_frame
 	print("Strategic UI convergence: %d failures" % failures)
