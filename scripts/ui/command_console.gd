@@ -105,8 +105,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if lanes.is_empty(): return
-	_mount(tray, 17.0, Color("#172636"), Color("#5d7186"), true, true)
-	_mount(tray.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"), false, true)
+	var mount := CardProjection.mount_source_rect(tray, hand_plane, hand_lean)
+	_mount(mount, 17.0, Color("#172636"), Color("#5d7186"), true, true)
+	_mount(mount.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"), false, true)
 	for i in lanes.size():
 		_mount(lanes[i], 11.0, Color("#0c1a28"), Color("#36586c"))
 	var lip := tray.end.y - 2.0
