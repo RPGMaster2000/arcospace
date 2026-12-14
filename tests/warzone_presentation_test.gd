@@ -123,25 +123,37 @@ func run() -> void:
 		"Touch Hold to Wait spends a positive rounded half-second multiple (actual: %dms, held: %s)" \
 		% [touch_advance, str(host._wait_hold_active)])
 	before = host.state.warzone.clock_ms
-	map.travel(5)
+	await touch(map.markers[5])
+	check(host.state.navigation.leg_active or host.state.navigation_origin == 5,
+		"One native touch starts relay travel")
 	for attempt in 60:
 		if host.view_kind == "poi": break
 		await create_timer(0.05).timeout
 	check(host.view_kind == "poi" and host.state.navigation_origin == 5,
 		"Travel to the relay opens the objective panel through the normal map path")
 	check(host.state.warzone.clock_ms > before, "Committed ship movement advances autonomous fleets")
-	host.show_system()
+	await create_timer(0.7).timeout
+	check(host.return_button.is_visible_in_tree() and not host.return_button.disabled and host.return_button.text == "Leave PoI",
+		"Arrived Warzone objective has a fixed Leave button")
+	await touch(host.return_button)
+	check(host.view_kind == "system" and host.state.travel_destination == -1, "Touch Leave exits an arrived Warzone objective without travel")
+	await create_timer(0.7).timeout
 	await settle()
 	check(map.markers.has(host.state.SERVICE_INDEX) and map.markers[host.state.SERVICE_INDEX].visible
 		and map.markers[host.state.SERVICE_INDEX].planet_name.text == "Trading Outpost",
 		"The map displays a distinct allied Trading Outpost")
-	map.travel(host.state.SERVICE_INDEX)
+	await touch(map.markers[host.state.SERVICE_INDEX])
 	for attempt in 85:
 		if is_instance_valid(host.outpost_screen): break
 		await create_timer(0.05).timeout
 	check(is_instance_valid(host.outpost_screen) and host.state.navigation_origin == host.state.SERVICE_INDEX,
 		"Normal flight opens the existing Trading Outpost UI")
 	if is_instance_valid(host.outpost_screen):
+		await create_timer(0.7).timeout
+		check(host.return_button.is_visible_in_tree() and not host.return_button.disabled and host.return_button.text == "Leave Station",
+			"Actual station arrival retains an explicit exit")
+		check(host.return_button.get_global_rect().end.y <= host.scroll.get_global_rect().position.y,
+			"Station exit sits above the scroll region")
 		host.state.hull -= 1
 		var hull: int = host.state.hull
 		var salvage: int = host.state.salvage
