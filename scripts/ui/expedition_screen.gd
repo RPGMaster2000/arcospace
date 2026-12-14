@@ -35,6 +35,8 @@ var _details_state: Resource
 var _showing_tactics := false
 var focus_layout_size := Vector2(-1,-1)
 var _focus_safe_insets := Vector4(-1,-1,-1,-1)
+var _focus_dock_bounds := Vector2(-1,-1)
+var _return_styles: Dictionary = {}
 var _layout_queued := false
 var compact_focus := false
 var focus_transition := false
@@ -252,8 +254,11 @@ func _sync_report_render() -> void:
 
 
 func map_layout(enabled: bool, focused: bool) -> void:
+	overview_hud.persistent_focus = enabled and focused and kind == "poi" and overview_hud.tactical
 	_set_compact_focus(enabled and focused)
 	overview_hud.set_mode(EdgeHUD.Mode.FOCUS if enabled and focused else (EdgeHUD.Mode.OVERVIEW if enabled and kind == "system" else EdgeHUD.Mode.HIDDEN))
+	overview_hud._sync_strategic_controls()
+	overview_hud.queue_layout()
 	ui.visible = not (enabled and not focused and kind == "system")
 	# Keep bright celestial bodies from washing out the existing PoI header.
 	header.get_node("TextBacking").color.a = 0.0
@@ -262,7 +267,7 @@ func map_layout(enabled: bool, focused: bool) -> void:
 	if enabled:
 		model_space.size_flags_stretch_ratio = (0.5 if kind in ["preview","chasedown"] else 0.60) if focused else 1.0
 		sidebar.size_flags_stretch_ratio = (0.5 if kind in ["preview","chasedown"] else 0.40) if focused else 0.52
-	if returning_from_focus and enabled and not focused:
+	if returning_from_focus and enabled and not focused and not overview_hud.tactical:
 		_fade_focus(overview_hud)
 	returning_from_focus = false
 	_sync_map_rect()
@@ -567,6 +572,8 @@ func _set_compact_focus(enabled: bool) -> void:
 			return_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 			return_button.text = "Leave PoI"
 			return_button.z_index = 110
+			if overview_hud.tactical:
+				_style_destination_close()
 		else:
 			return_button.reparent(self)
 			return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -581,6 +588,8 @@ func _set_compact_focus(enabled: bool) -> void:
 		_fade_focus(sidebar)
 	else:
 		focus_layout_size = Vector2(-1,-1)
+		_focus_dock_bounds = Vector2(-1,-1)
+		_restore_destination_close()
 		return_button.reparent(header.get_node("Overlay"))
 		return_button.custom_minimum_size = Vector2.ZERO
 		return_button.size_flags_horizontal = Control.SIZE_FILL
@@ -594,16 +603,56 @@ func _set_compact_focus(enabled: bool) -> void:
 		view.add_theme_constant_override("separation",10)
 		for edge in ["left","right","top","bottom"]: ui.add_theme_constant_override("margin_"+edge,24)
 
+func _style_destination_close() -> void:
+	if not _return_styles.is_empty(): return
+	_return_styles = {"font": return_button.get_theme_font("font"),
+		"size": return_button.get_theme_font_size("font_size"), "boxes": {}, "colors": {}}
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		_return_styles.boxes[state] = return_button.get_theme_stylebox(state)
+		var frame := Holo.instrument_frame(Color("ff646d"), 0.88, 8.0)
+		frame.bg_color = Color("471b26") if state != "hover" else Color("753040")
+		frame.border_color.a = 0.45 if state == "disabled" else 0.90
+		frame.set_content_margin_all(4)
+		return_button.add_theme_stylebox_override(state, frame)
+	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+		_return_styles.colors[color] = return_button.get_theme_color(color)
+		return_button.add_theme_color_override(color, Color("ff9298") if color == "font_disabled_color" else Color("ffe4e5"))
+	return_button.add_theme_font_override("font", ThemeDB.fallback_font)
+	return_button.add_theme_font_size_override("font_size", 26)
+	return_button.custom_minimum_size = Vector2(48,44)
+	return_button.text = "×"
+	return_button.tooltip_text = "Leave PoI"
+	return_button.accessibility_name = "Leave destination"
+
+
+func _restore_destination_close() -> void:
+	if _return_styles.is_empty(): return
+	for state in _return_styles.boxes: return_button.add_theme_stylebox_override(state, _return_styles.boxes[state])
+	for color in _return_styles.colors: return_button.add_theme_color_override(color, _return_styles.colors[color])
+	return_button.add_theme_font_override("font", _return_styles.font)
+	return_button.add_theme_font_size_override("font_size", _return_styles.size)
+	return_button.accessibility_name = ""
+	_return_styles.clear()
+
+
 func _fit_focus() -> void:
 	var safe := preload("res://scripts/ui/battle_layout.gd").safe_insets(self)
-	if focus_layout_size == size and _focus_safe_insets == safe: return
+	var dock_bounds := Vector2(-1,-1)
+	if overview_hud._defense_overview_layout and overview_hud.persistent_focus:
+		var objective: Rect2 = overview_hud.objective_panel.get_global_rect()
+		var identity: Rect2 = overview_hud.panels[0].get_global_rect()
+		var dock: Rect2 = overview_hud.panels[4].get_global_rect()
+		dock_bounds = Vector2(maxf(objective.end.y, identity.end.y) - global_position.y + 12.0,
+			global_position.y + size.y - dock.position.y + 12.0)
+	if focus_layout_size == size and _focus_safe_insets == safe and _focus_dock_bounds.is_equal_approx(dock_bounds): return
 	focus_layout_size = size
 	_focus_safe_insets = safe
+	_focus_dock_bounds = dock_bounds
 	var edge: int = roundi(maxf(16,(size.x-1440)*0.5+16))
 	ui.add_theme_constant_override("margin_left",edge+roundi(safe.x))
 	ui.add_theme_constant_override("margin_right",edge+roundi(safe.z))
-	ui.add_theme_constant_override("margin_top",76+roundi(safe.y))
-	ui.add_theme_constant_override("margin_bottom",16+roundi(safe.w))
+	ui.add_theme_constant_override("margin_top",maxi(76+roundi(safe.y), ceili(dock_bounds.x)))
+	ui.add_theme_constant_override("margin_bottom",maxi(16+roundi(safe.w), ceili(dock_bounds.y)))
 	if return_button.get_parent() == self:
 		return_button.position = Vector2(16+safe.x,74+safe.y)
 
