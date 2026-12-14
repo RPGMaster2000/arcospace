@@ -135,15 +135,7 @@ func run() -> void:
 	touch.pressed = false
 	root.push_input(touch, true)
 	await process_frame
-	check(host.state.travel_destination == -1, "First touch selects without travel")
-	check(map.selected_touch_index == chosen and map.nearest_marker(touch.position) == chosen,
-		"Revealing the selected name preserves the original touch target")
-	touch.pressed = true
-	root.push_input(touch, true)
-	touch.pressed = false
-	root.push_input(touch, true)
-	await process_frame
-	check(host.state.travel_destination == chosen, "Second touch travels to the hostile target")
+	check(host.state.travel_destination == chosen, "One touch travels to the hostile target")
 	for frame in range(400):
 		await create_timer(0.02).timeout
 		if host.state.defense.contact >= 0: break
@@ -284,13 +276,7 @@ func run() -> void:
 		poi_touch.pressed = false
 		root.push_input(poi_touch, true)
 		await process_frame
-		check(exploring.state.travel_destination == -1, "First touch selects a PoI without travel")
-		poi_touch.pressed = true
-		root.push_input(poi_touch, true)
-		poi_touch.pressed = false
-		root.push_input(poi_touch, true)
-		await process_frame
-		check(exploring.state.travel_destination == poi_index, "Second touch travels to the PoI")
+		check(exploring.state.travel_destination == poi_index, "One touch travels to the PoI")
 		for frame in range(300):
 			await create_timer(0.02).timeout
 			if exploring.phase == exploring.Phase.DESTINATION: break
@@ -298,6 +284,33 @@ func run() -> void:
 		var paused_units: Dictionary = exploring.state.defense.snapshot()
 		await create_timer(0.3).timeout
 		check(exploring.state.defense.snapshot() == paused_units, "PoI interaction freezes strategic movement")
+		await create_timer(0.7).timeout
+		var poi_map = exploring.star_map
+		var leave: Button = exploring.return_button
+		check(leave.is_visible_in_tree() and not leave.disabled and leave.get_parent() == exploring.screen.sidebar,
+			"Actual PoI arrival has a fixed visible Leave button")
+		check(poi_map.point_is_reserved(leave.get_global_rect().get_center()), "Map reserves the Leave button")
+		var outside := Vector2(-1, -1)
+		for y_pos in range(100, 400, 30):
+			for x_pos in range(80, 450, 30):
+				var point := Vector2(x_pos, y_pos)
+				if poi_map._outside_destination(point):
+					outside = point
+					break
+			if outside.x >= 0: break
+		check(outside.x >= 0, "Find unoccupied space outside the arrived PoI")
+		if outside.x >= 0:
+			poi_touch.position = outside
+			poi_touch.pressed = true
+			root.push_input(poi_touch, true)
+			await process_frame
+			poi_touch.pressed = false
+			root.push_input(poi_touch, true)
+			await process_frame
+			check(exploring.phase == exploring.Phase.OVERVIEW and exploring.state.travel_destination == -1
+				and not exploring.state.navigation.leg_active, "Outside touch leaves the arrived PoI without travelling")
+			check(not exploring.state.encounters[poi_index].completed and exploring.state.defense.snapshot() == paused_units,
+				"Leaving does not spend strategic time or resolve the PoI")
 	exploring.queue_free()
 	await process_frame
 	print("Starfront presentation: %d failures" % failures)
