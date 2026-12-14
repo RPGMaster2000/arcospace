@@ -61,9 +61,9 @@ Thirteen matched scenarios on each renderer produced identical final ship, hand 
 - [Conditional branches, production, persistent use and skill recovery](evidence/cards/branches-and-systems.webp)
 - [Energy, Materials and Crew transfer paths in Compact](evidence/cards/transfer-paths.webp)
 
-The 17 focused headless suites passed. The dedicated semantic suite exercises live paired playback, resource and effect trace validation, confirmed persistent expiry, consecutive actions and ordinary terminal fallback. The existing command fixture retains pause, finish, cancellation and repeated Workbench checks and compares all 517 authored variants with and without observation. The Stage 12B trap and input fixtures, exact combat traces, card timing, Shield overflow, skill, persistent-effect, hand-tactic and CAM/LGT fixtures also passed headless. Some existing fixtures still report nonfatal shutdown warnings.
+The 17 focused headless suites passed. Five focused suites also completed on each native renderer. These cover the new semantic route, Stage 12B traps, the Stage 12A command pilots, card/VFX timing and the existing CAM/LGT console. The dedicated semantic suite passed 195 checks headless and 196 on each renderer, including live paired playback, trace validation, confirmed persistent expiry, consecutive actions and ordinary terminal fallback. The existing command fixture retains pause, finish, cancellation and repeated Workbench checks and compares all 517 authored variants with and without observation. Exact combat traces, Shield overflow, skill, persistent-effect and hand-tactic checks also passed headless. Some existing fixtures still report nonfatal shutdown warnings.
 
-The Windows release executable started, the packed Windows and Web menu-to-battle checks passed, and the Android debug APK exported with valid v2 and v3 signatures. Physical Android play and performance and full hosted CI are still separate verification steps.
+The Windows release executable started, the packed Windows and Web menu-to-battle checks passed, and the exported WebAssembly application started in a fresh headless Edge profile. The Android debug APK exported with valid v2 and v3 signatures. Physical Android play and performance and full hosted CI are still separate verification steps.
 
 ## Stage 12D handoff
 
