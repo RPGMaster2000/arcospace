@@ -287,7 +287,7 @@ func _place_homeworld() -> void:
 	var planet: Node3D = map.planet_nodes[0]
 	var destination := Rect2(Vector2.ZERO, map.size)
 	var center := Spatial.project_world(map.camera, planet.global_position, destination)
-	var pole: Vector3 = planet.global_position + Vector3.UP * float(planet.get_meta("radius", 1.0))
+	var pole: Vector3 = planet.global_position + map.camera.global_basis.y * float(planet.get_meta("radius", 1.0))
 	var anchor := Spatial.project_world(map.camera, pole, destination)
 	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite() and anchor.is_finite()
 	if not home_panel.visible:
