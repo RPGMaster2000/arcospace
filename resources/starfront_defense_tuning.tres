@@ -19,7 +19,6 @@ reinforcement_interval_seconds = 12.0
 maximum_active_attackers = 3
 maximum_reinforcements = 4
 inspection_hold_seconds = 0.4
-double_tap_seconds = 0.35
 pressure_maximum = 100.0
 pressure_per_second = 2.0
 mothership_speed = 0.65
