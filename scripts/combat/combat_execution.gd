@@ -19,6 +19,7 @@ class Resolution extends RefCounted:
 	var paid: int = 0
 	var tax_paid := 0
 	var tactic: Dictionary = {}
+	var presentation: RefCounted
 
 
 static func can_play(card: Resource, discard: bool, actor: Dictionary, context: Dictionary = {}) -> bool:
@@ -30,12 +31,13 @@ static func resolve(
 	card: Resource, discard: bool, actor: Dictionary, target: Dictionary,
 	modifier: Node = null, generator: RandomNumberGenerator = null, attack_advantage: String = "",
 	developer_lethal_hit: bool = false, slot: int = -1, round_number: int = 1,
-	hand_action: Dictionary = {}, defer_hand_result := false
+	hand_action: Dictionary = {}, defer_hand_result := false, presentation: RefCounted = null
 ) -> Resolution:
 	if not can_play(card, discard, actor, modifier.forecast_context() if modifier != null else {}):
 		return null
 	if not Tactics.legal(card, slot, discard, hand_action): return null
 	var result = Resolution.new()
+	result.presentation = presentation
 	result.paid = 0 if discard else Persistent.cost(card, actor)
 	if not discard: result.tax_paid = int(Persistent.get_effect(actor, "tax").get("amount", 0))
 	if actor.has(Traps.KEY) and slot == Traps.occupied(actor):
@@ -44,33 +46,42 @@ static func resolve(
 		Persistent.record_action(actor, false)
 		if not hand_action.is_empty(): hand_action.hand.forget_slot(slot)
 		result.disarmed = true
+		if presentation != null: presentation.record("trap_disarmed", "actor")
 		return result
 	if card.effects.has("trap") and not discard:
 		if slot < 0 or slot >= 6: return null
 		actor[card.family] -= result.paid
+		if presentation != null:
+			presentation.record("payment", "actor", card.family, actor[card.family] + result.paid, actor[card.family], -result.paid)
 		Persistent.consume_price(card, actor)
 		Skills.take(actor, "rapid_deployment")
 		if not hand_action.is_empty(): hand_action.hand.forget_slot(slot)
 		Persistent.record_action(actor, false)
 		Traps.arm(card, actor, slot, round_number)
 		result.armed = true
+		if presentation != null: presentation.record("trap_armed", "actor")
 		return result
 	if discard:
 		Persistent.record_action(actor, true)
-		actor[card.family] += floori(card.cost / 3.0)
+		var refund := floori(card.cost / 3.0)
+		actor[card.family] += refund
+		if presentation != null:
+			presentation.record("discard_refund", "actor", card.family, actor[card.family] - refund, actor[card.family], refund)
 		Skills.ordinary_discard(actor)
 		Traps.after_discard(target, result.hull_damage)
 		Effects.resolve_trap_reaction(actor, target, result.hull_damage, 0,
 			{"shields_offline": modifier != null and modifier.shields_disabled()})
 	elif modifier != null:
-		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage)
+		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage, presentation)
 		result.hull_damage = modifier.last_hull_damage.duplicate(true)
 	else:
-		Effects.play(card, actor, target, generator, false, result.hull_damage, -1, null, attack_advantage)
+		Effects.play(card, actor, target, generator, false, result.hull_damage, -1, null, attack_advantage,
+			false, true, presentation)
 	result.direct_damage = int(result.hull_damage.get("direct_damage", 0))
 	# Use the resolved hit (including absorbed damage), so a miss, discard,
 	# utility effect or self-hit cannot trigger the developer override.
 	if developer_lethal_hit and result.direct_damage > 0:
+		if presentation != null: presentation.record("developer_lethal", "target", "hull", target.hull, 0)
 		result.hull_damage.target = int(result.hull_damage.get("target", 0)) + int(target.hull)
 		target.hull = 0
 		target.shields = 0
@@ -92,11 +103,14 @@ static func presented_hand_result(
 		if not spec.is_empty() and actor.hull > 0 and target.hull > 0:
 			Tactics.apply(spec, hand_action, result.tactic)
 			Skills.after_tactic(actor, result.tactic.get("kind", ""))
+			if result.presentation != null:
+				result.presentation.record("hand_tactic", "actor", "", 0, 0, 0, {"outcome": result.tactic.get("kind", "")})
 		if card.effects.has("hand_tactic") and result.extra_action:
 			result.extra_action = not hand.tactical_extra_used
 			hand.tactical_extra_used = true
 	if result.extra_action and actor.hull > 0 and target.hull > 0:
 		Skills.gain(actor, "coordinated_action", "crew")
+		if result.presentation != null: result.presentation.record("extra_action", "actor")
 
 
 static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offline: bool = false) -> Dictionary:

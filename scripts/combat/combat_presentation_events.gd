@@ -1,0 +1,38 @@
+extends RefCounted
+## Optional observer of authoritative writes. Records are immutable and contain
+## only scalar values, so neither the director nor an audition owns combat state.
+
+var _exchange: int
+var _actor: String
+var _source: String
+var _upgrade: int
+var _events: Array[Dictionary] = []
+
+
+func _init(exchange: int, actor: String, source: String, upgrade: int) -> void:
+	_exchange = exchange
+	_actor = actor
+	_source = source
+	_upgrade = upgrade
+
+
+func record(kind: String, role: String, stat := "", before := 0, after := 0,
+		requested := 0, details: Dictionary = {}) -> void:
+	var side := _actor if role == "actor" else ("enemy" if _actor == "player" else "player")
+	var entry := {"exchange": _exchange, "index": _events.size(), "actor": _actor,
+		"side": side, "kind": kind, "card": _source, "upgrade": _upgrade, "stat": stat,
+		"before": before, "after": after, "amount": after - before, "requested": requested}
+	entry.merge(details, true)
+	entry.make_read_only()
+	_events.append(entry)
+
+
+func reveal_trap(trap: Dictionary) -> void:
+	record("trap_reveal", "target", "", 0, 0, 0, {"card": trap.get("card", ""),
+		"upgrade": trap.get("level", 0), "trap": trap.kind, "cause": "trap"})
+
+
+func snapshot() -> Array[Dictionary]:
+	var copy := _events.duplicate()
+	copy.make_read_only()
+	return copy

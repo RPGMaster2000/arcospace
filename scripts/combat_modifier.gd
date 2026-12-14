@@ -220,7 +220,7 @@ static func can_play_in_context(card: Resource, actor: Dictionary, context: Dict
 
 static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionary, context: Dictionary,
 	generator: RandomNumberGenerator, report: Dictionary, forecast_draws: RefCounted = null,
-	missed: bool = false, attack_advantage: String = "") -> bool:
+	missed: bool = false, attack_advantage: String = "", presentation: RefCounted = null) -> bool:
 	if not can_play_in_context(card, actor, context):
 		return false
 	var modified: Resource = card.duplicate(true)
@@ -238,7 +238,8 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 		modified.effects = modified.effects.duplicate(true)
 		modified.effects.erase("shields")
 		modified.effects.erase("swap_shields")
-	var played: bool = Effects.play(modified,actor,target,generator,false,report,-1,forecast_draws,attack_advantage,flare,not missed)
+	var played: bool = Effects.play(modified,actor,target,generator,false,report,-1,forecast_draws,
+		attack_advantage,flare,not missed,presentation)
 	if flare:
 		actor.shields = saved_actor_shields
 		target.shields = saved_target_shields
@@ -246,7 +247,8 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 
 
 # Live scheduler/RNG and notices stay here; forecast never calls this Node method.
-func play(card: Resource, actor: Dictionary, target: Dictionary, roll: float = -1.0, attack_advantage: String = "") -> String:
+func play(card: Resource, actor: Dictionary, target: Dictionary, roll: float = -1.0,
+		attack_advantage: String = "", presentation: RefCounted = null) -> String:
 	if not Effects.can_pay(card, actor) or (shields_disabled() and card.effects.has("shield_sacrifice")):
 		return ""
 	var new_command: bool = card.effects.has("hand_tactic") or card.effects.get("persistent", {}).get("kind", "") == "tax"
@@ -257,7 +259,7 @@ func play(card: Resource, actor: Dictionary, target: Dictionary, roll: float = -
 		notice = "MISS · NEBULA INTERFERENCE"
 	elif affects_card(card):
 		notice = NAMES[kind].to_upper() + " · " + storm_text()
-	resolve_effects(card,actor,target,forecast_context(),rng,last_hull_damage,null,missed,attack_advantage)
+	resolve_effects(card,actor,target,forecast_context(),rng,last_hull_damage,null,missed,attack_advantage,presentation)
 	return notice
 
 
