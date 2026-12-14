@@ -561,8 +561,24 @@ func fit_side_panels(view: Control) -> void:
 			(view.get_node("PlayerResource1").get_rect().merge(view.get_node("PlayerResource3").get_rect())
 				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
 			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style,
-			mounted
+			mounted,
+			Rect2(header.enemy.position + header.enemy_trap.position, header.enemy_trap.size * header.enemy_trap.scale)
+				if mounted and side == "Enemy" else Rect2()
 		)
+
+	if mounted:
+		# Warnings sit in the inward gutter, not underneath the status latches or trap card.
+		var warnings: Control = view.get_node("SystemsFailureDisplay")
+		var gap: float = Holo.DEFAULT.related_gap
+		var left_edge: float = player_panel.drawer.get_rect().end.x + gap
+		var right_edge: float = enemy_panel.drawer.position.x - gap
+		var needed: float = warnings.columns.player.get_combined_minimum_size().x + warnings.columns.enemy.get_combined_minimum_size().x + gap
+		if right_edge - left_edge >= needed:
+			warnings.fit(left_edge, right_edge, minf(player_panel.handle.position.y, enemy_panel.handle.position.y), true)
+		else:
+			var trap_bottom: float = header.enemy.position.y + header.enemy_trap.position.y + header.enemy_trap.size.y * header.enemy_trap.scale.y
+			warnings.fit(player_panel.handle.position.x, header.enemy.position.x + header.enemy_trap.position.x + header.enemy_trap.size.x * header.enemy_trap.scale.x,
+				maxf(trap_bottom, maxf(player_panel.handle.get_rect().end.y, enemy_panel.handle.get_rect().end.y)) + gap, true)
 
 
 func refresh_panels(data: Dictionary) -> void:
@@ -583,6 +599,7 @@ func refresh_panels(data: Dictionary) -> void:
 		panel.show_effects(card_effects[side], active)
 		panel.show_effects(other_effects[side], other)
 		_empty_effects[side].visible = active.is_empty() and other.is_empty() and skills.is_empty()
+		panel.set_status_count(active.size() + other.size() + skills.size())
 
 
 func fit_boons(bounds: Rect2, allocation: Button) -> void:
@@ -741,7 +758,8 @@ func refresh_emp(data: Dictionary) -> void:
 	_emp_charge = data.emp.charge
 	_emp_ready = ready_now
 	nodes["FTLPanel"].present(data)
-	if design != null and design.command_console: enemy_emp.present_passive(data.get("enemy_emp", {}))
+	# No enemy EMP mechanic is currently implemented. Retain the passive control for future scenarios.
+	if enemy_emp.visible: enemy_emp.hide()
 
 func refresh_ships_and_cards(data: Dictionary) -> void:
 	nodes["EnemyTurnBanner"].show_enemy_turn(

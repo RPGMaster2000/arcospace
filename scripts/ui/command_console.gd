@@ -12,6 +12,7 @@ var lanes: Array[Rect2] = []
 var _shields := Vector2i.ZERO
 var _phase := 0.0
 var _elapsed := 0.0
+var _shield_overlay: Control
 
 
 static func style_key(button: Button, tint: Color, enabled := true) -> void:
@@ -52,6 +53,11 @@ static func style_key(button: Button, tint: Color, enabled := true) -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_overlay = Control.new()
+	_shield_overlay.name = "ShieldIllumination"
+	_shield_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shield_overlay)
+	_shield_overlay.draw.connect(_draw_shields)
 	visibility_changed.connect(_refresh_motion)
 	Motion.Preferences.events.ui_motion_changed.connect(_refresh_motion.unbind(1))
 	_refresh_motion()
@@ -65,13 +71,13 @@ func fit(area: Rect2, defense: Array[Rect2]) -> void:
 		lanes.append(Rect2(lane.position - position, lane.size))
 	size = Vector2(area.size.x, tray.end.y)
 	queue_redraw()
+	_shield_overlay.queue_redraw()
 
 
 func show_shields(player: int, enemy: int) -> void:
 	if _shields == Vector2i(player, enemy): return
 	_shields = Vector2i(player, enemy)
 	_refresh_motion()
-	queue_redraw()
 
 
 func shield_arc_visible(side: int) -> bool:
@@ -81,7 +87,7 @@ func shield_arc_visible(side: int) -> bool:
 func _refresh_motion() -> void:
 	set_process(is_visible_in_tree() and _shields != Vector2i.ZERO and Motion.duration(1.0) > 0.0)
 	if not is_processing(): _phase = 0.0
-	queue_redraw()
+	_shield_overlay.queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -89,7 +95,7 @@ func _process(delta: float) -> void:
 	if _elapsed < STEP: return
 	_phase = fmod(_phase + _elapsed * 2.4, TAU)
 	_elapsed = 0.0
-	queue_redraw()
+	_shield_overlay.queue_redraw()
 
 
 func _draw() -> void:
@@ -98,7 +104,6 @@ func _draw() -> void:
 	_mount(tray.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"))
 	for i in lanes.size():
 		_mount(lanes[i], 11.0, Color("#0c1a28"), Color("#36586c"))
-		if shield_arc_visible(i): _arc(lanes[i], i == 0)
 	var lip := tray.end.y - 2.0
 	var center := tray.get_center().x
 	for x in [tray.position.x + 44.0, center, tray.end.x - 44.0]:
@@ -123,9 +128,28 @@ func _mount(rect: Rect2, cut: float, body: Color, edge: Color, thick := false) -
 	draw_line(points[0] + Vector2.DOWN, points[1] + Vector2.DOWN, edge.lightened(0.35), 1.0, true)
 
 
+## Animate only the shield layer; static console geometry stays cached.
+func _draw_shields() -> void:
+	for i in lanes.size():
+		if shield_arc_visible(i): _arc(lanes[i], i == 0)
+
+
 func _arc(lane: Rect2, friendly: bool) -> void:
-	var intensity := 0.76 + 0.17 * sin(_phase + (0.0 if friendly else 1.8))
-	var center := Vector2(lane.end.x - 22.0 if friendly else lane.position.x + 22.0, lane.get_center().y)
+	var intensity := 0.72 + 0.28 * sin(_phase + (0.0 if friendly else 1.8)) if is_processing() else 0.86
+	var edge := lane.end.x if friendly else lane.position.x
+	var direction := -1.0 if friendly else 1.0
+	var span := minf(82.0, lane.size.x * 0.34)
+	var top := lane.position.y + 2.0
+	var bottom := lane.end.y - 2.0
+	var fade := edge + direction * span
+	var inner := edge + direction * 11.0
+	var points := PackedVector2Array([Vector2(fade, top), Vector2(inner, top),
+		Vector2(edge, lane.get_center().y), Vector2(inner, bottom), Vector2(fade, bottom)])
+	var clear := Color(FIELD, 0.0)
+	var lit := Color(FIELD, 0.34 * intensity)
+	_shield_overlay.draw_polygon(points, PackedColorArray([clear, lit, lit, lit, clear]))
+	var center := Vector2(edge + direction * 23.0, lane.get_center().y)
 	var bearing := 0.0 if friendly else PI
-	draw_arc(center, 20.0, bearing - 0.72, bearing + 0.72, 16, Color(FIELD, 0.18 * intensity), 7.0, true)
-	draw_arc(center, 20.0, bearing - 0.72, bearing + 0.72, 16, Color(FIELD, intensity), 2.2, true)
+	_shield_overlay.draw_arc(center, 20.0, bearing - 0.85, bearing + 0.85, 24, Color(FIELD, 0.19 * intensity), 11.0, true)
+	_shield_overlay.draw_arc(center, 20.0, bearing - 0.85, bearing + 0.85, 24, Color(FIELD, 0.45 * intensity), 6.0, true)
+	_shield_overlay.draw_arc(center, 20.0, bearing - 0.85, bearing + 0.85, 24, Color(FIELD.lightened(0.35), intensity), 3.2, true)

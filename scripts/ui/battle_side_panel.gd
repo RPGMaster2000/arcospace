@@ -24,6 +24,8 @@ var _left: bool
 var _motion: Tween
 var _resource_target: Button
 var _mounted := false
+var _drawer_max_height := 0.0
+var _status_count := 0
 
 
 func _init(left: bool) -> void:
@@ -119,11 +121,12 @@ func _init(left: bool) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 7)
 	scroll.add_child(content)
+	content.minimum_size_changed.connect(_fit_content_height, CONNECT_DEFERRED)
 	_update_handle()
 
 
 func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2,
-		activation := Rect2(), docked := false, mounted := false) -> void:
+		activation := Rect2(), docked := false, mounted := false, reserved := Rect2()) -> void:
 	_mounted = mounted
 	var area := first.merge(last)
 	var row := is_equal_approx(first.position.y, last.position.y)
@@ -151,15 +154,20 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 	drawer.position = Vector2(drawer_left if _left else x - width - gap, drawer_top)
 	if docked:
 		drawer.position = Vector2(area.position.x if _left else area.end.x - width, area.end.y + 8.0)
+	handle.add_theme_font_size_override("font_size", 14 if mounted else 21)
 	if mounted:
-		handle.size = Vector2(48.0, 48.0)
-		handle.position = Vector2(area.end.x + 1.0 if _left else area.position.x - handle.size.x - 1.0,
-			area.get_center().y - handle.size.y * 0.5)
+		# Status strip is attached below the header rather than floating beside it.
+		# The enemy card's fixed slot is reserved even while no trap is armed.
+		var rail_right := minf(area.end.x, reserved.position.x - gap) if reserved.has_area() else area.end.x
+		var rail_y := maxf(area.end.y + 8.0, activation.end.y + 4.0 if _left else 0.0)
+		handle.position = Vector2(area.position.x, rail_y)
+		handle.size = Vector2(maxf(80.0, rail_right - area.position.x), 38.0)
 		width = minf(WIDTH, view_width * 0.43)
-		drawer.position = Vector2(area.position.x if _left else area.end.x - width,
-			maxf(area.end.y + 32.0, activation.end.y + 3.0 if _left else 0.0))
-	drawer.size = Vector2(width, maxf(48, hand_top - drawer.position.y - 12))
+		drawer.position = Vector2(area.position.x if _left else rail_right - width, handle.get_rect().end.y + 4.0)
+	_drawer_max_height = maxf(48.0, hand_top - drawer.position.y - 12.0)
+	drawer.size = Vector2(width, _drawer_max_height)
 	surface.size = drawer.size
+	if mounted: _fit_content_height()
 	if _motion and _motion.is_running():
 		_motion.kill()
 		drawer.visible = open
@@ -172,6 +180,7 @@ func set_open(value: bool, immediate: bool = false) -> void:
 	if open == value and (not immediate or drawer.visible == value):
 		return
 	open = value
+	if open: _fit_content_height()
 	_update_handle()
 	if _motion:
 		_motion.kill()
@@ -254,9 +263,28 @@ func show_effects(group: VBoxContainer, effects: Array) -> void:
 			line.add_child(status)
 
 
+func set_status_count(count: int) -> void:
+	if _status_count == count: return
+	_status_count = count
+	_update_handle()
+
+
+func _fit_content_height() -> void:
+	if not _mounted or _drawer_max_height <= 0.0: return
+	var target := clampf(content.get_combined_minimum_size().y + heading.get_combined_minimum_size().y + 40.0,
+		minf(78.0, _drawer_max_height), _drawer_max_height)
+	if is_equal_approx(drawer.size.y, target): return
+	drawer.size.y = target
+	surface.size.y = target
+
+
 func _update_handle() -> void:
 	handle.set_pressed_no_signal(open)
-	handle.text = ("⌃" if open else "⌄") if _mounted else ("›" if _left != open else "‹")
+	if _mounted:
+		var caption := "STATUS · %d ACTIVE" % _status_count if _status_count > 0 else "SYSTEM STATUS"
+		handle.text = "%s  %s" % [caption, "⌃" if open else "⌄"]
+	else:
+		handle.text = "›" if _left != open else "‹"
 
 
 static func _label(value: String, font_size: int, tint: Color) -> Label:

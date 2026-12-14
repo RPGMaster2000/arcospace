@@ -208,7 +208,7 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var strip_y := bounds.position.y + (61.0 if polish else 79.0)
 	if design.command_console:
 		rail = clampf(bounds.size.x * 0.075, 64.0, 105.0)
-		strip_y = bounds.position.y + 55.0
+		strip_y = bounds.position.y + 61.0
 	var strip_width := 3.0 * rail + 2.0 * gap
 	menu.position = Vector2(left, footer)
 	menu.size = BUTTON_SIZE
@@ -250,16 +250,13 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	if polish and design.round_emp:
 		emp.position = Vector2(player_home.position.x - emp.size.x - 16.0, player_home.get_center().y - emp.size.y * 0.5)
 	var enemy_emp: Control = view.hud.enemy_emp
-	enemy_emp.visible = design.command_console
+	enemy_emp.hide()
 	if design.command_console:
 		var emp_size := Vector2(minf(strip_width, 174.0), 25.0)
 		var emp_y := strip_y + 29.0
 		emp.position = Vector2(left, emp_y)
 		emp.size = emp_size
-		enemy_emp.set_integrated(true)
-		enemy_emp.set_horizontal_gauge(true)
-		enemy_emp.position = Vector2(right - emp_size.x, emp_y)
-		enemy_emp.size = emp_size
+		view.hud.header.fit_console_trap(Rect2(Vector2(right - strip_width, strip_y), Vector2(strip_width, 27.0)))
 	allocation.position = Vector2(left + 54.0, footer)
 	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
 	if design.command_console:
