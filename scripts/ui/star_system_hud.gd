@@ -77,6 +77,7 @@ var objective_panel: PanelContainer
 var objective_column: VBoxContainer
 var ship_readouts: HBoxContainer
 var hull_readout: VBoxContainer
+var hull_instrument: PanelContainer
 var _defense_overview_layout := false
 var _defense_backing: StyleBox
 var _action_styles: Dictionary = {}
@@ -107,7 +108,7 @@ func _ready() -> void:
 	panels.append(objective_panel)
 	objective_panel.minimum_size_changed.connect(queue_layout)
 	objective_column = VBoxContainer.new()
-	objective_column.add_theme_constant_override("separation", 3)
+	objective_column.add_theme_constant_override("separation", 5)
 	objective_panel.add_child(objective_column)
 	objective_panel.hide()
 	identifier = Label.new()
@@ -374,9 +375,16 @@ func _mount_controls() -> void:
 	ship_readouts.name = "ShipReadouts"
 	ship_readouts.add_theme_constant_override("separation", 8)
 	status.add_child(ship_readouts)
+	hull_instrument = PanelContainer.new()
+	hull_instrument.name = "HullInstrument"
+	var hull_frame := Holo.instrument_frame(Holo.DEFAULT.friendly, 0.62, 15.0)
+	hull_frame.content_margin_left = 12.0
+	hull_frame.content_margin_right = 12.0
+	hull_instrument.add_theme_stylebox_override("panel", hull_frame)
+	ship_readouts.add_child(hull_instrument)
 	hull_readout = VBoxContainer.new()
 	hull_readout.add_theme_constant_override("separation", 1)
-	ship_readouts.add_child(hull_readout)
+	hull_instrument.add_child(hull_readout)
 	ship_readouts.hide()
 	for key in ["shields", "jump"]:
 		_borrow(_resource_bar.entries[key], row)
@@ -406,27 +414,13 @@ func _unmount_controls() -> void:
 	if is_instance_valid(ship_readouts): ship_readouts.free()
 	ship_readouts = null
 	hull_readout = null
+	hull_instrument = null
 	_jump_button.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_resource_actions.clear()
 
 
 func _command_frame(tint: Color, opacity: float = 0.62) -> Holo.Frame:
-	var box := Holo.frame("compact", tint)
-	box.frame_texture = null
-	box.background_texture = null
-	box.ornament = null
-	box.bg_color = Color(Holo.DEFAULT.surface_depth, opacity)
-	box.border_color = Color(tint, 0.58)
-	box.border_width_top = 1.0
-	box.top_slant = 7.0
-	box.cut = 9.0
-	box.shadow_size = 0
-	box.details = 1
-	box.content_margin_left = 12.0
-	box.content_margin_right = 10.0
-	box.content_margin_top = 4.0
-	box.content_margin_bottom = 4.0
-	return box
+	return Holo.instrument_frame(tint, opacity, 17.0)
 
 
 # Move only already-owned controls. No duplicate buttons, callbacks or state.
@@ -451,7 +445,11 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		ship_readouts.show()
 		_resource_bar.salvage_caption = true
 		metagame.uppercase = true
-		panels[0].add_theme_stylebox_override("panel", _command_frame(Holo.DEFAULT.friendly, 0.54))
+		resources.add_theme_constant_override("separation", 7)
+		pressure_bar.custom_minimum_size.x = 244
+		var identity_frame := Holo.instrument_frame(Holo.DEFAULT.friendly, 0.48, 22.0)
+		identity_frame.content_margin_top = 5
+		panels[0].add_theme_stylebox_override("panel", identity_frame)
 		panels[2].add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
 		metagame.reparent(status, false)
@@ -475,6 +473,8 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		ship_readouts.hide()
 		_resource_bar.salvage_caption = false
 		metagame.uppercase = false
+		resources.add_theme_constant_override("separation", 2)
+		pressure_bar.custom_minimum_size.x = 210
 		if _defense_backing != null:
 			for index in [0, 2]: panels[index].add_theme_stylebox_override("panel", _defense_backing if tactical else _legacy_panel)
 	_style_resources(true)
@@ -488,10 +488,12 @@ func _style_resources(map_style: bool) -> void:
 		var salvage: bool = _defense_overview_layout and button == _resource_bar.entries.salvage
 		var emp: bool = _defense_overview_layout and button == _resource_bar.entries.jump
 		var defense: bool = _defense_overview_layout and button in [_resource_bar.entries.hull, _resource_bar.entries.shields]
+		var hull: bool = defense and button == _resource_bar.entries.hull
 		if salvage: font_size = 22
 		if emp: font_size = 14
 		button.custom_minimum_size.y = 44 if map_style else 48
 		if map_style and _defense_overview_layout: button.custom_minimum_size.y = 48 if salvage or defense else 44
+		if emp: button.custom_minimum_size.y = 44
 		var original: Dictionary = originals[button]
 		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 			if not map_style:
@@ -512,11 +514,17 @@ func _style_resources(map_style: bool) -> void:
 			box.details = 1 if state in ["pressed", "focus"] else 0
 			if _defense_overview_layout and (salvage or emp or defense):
 				var tint: Color = Holo.DEFAULT.reward if salvage else (Holo.DEFAULT.emp_color if emp else Holo.DEFAULT.friendly)
-				box = _command_frame(tint, 0.76 if salvage else (0.25 if emp else 0.58))
-				if state in ["hover", "pressed", "focus"]: box.border_color = Color(tint, 0.95)
-				if emp:
+				box = Holo.instrument_frame(tint, 0.68 if salvage else (0.18 if emp else 0.58), 11.0 if salvage or emp else 15.0)
+				if salvage:
+					box.border_color = Color(tint, 0.82)
+				if hull or emp:
 					box.details = 0
-					box.border_color.a = 0.40
+					box.content_margin_left = 6.0
+					box.content_margin_right = 6.0
+					if state in ["normal", "disabled"]:
+						box.draw_center = false
+						box.border_color.a = 0.0
+				if state in ["hover", "pressed", "focus"]: box.border_color = Color(tint, 0.95)
 			box.shadow_size = 0
 			button.add_theme_stylebox_override(state, box)
 		button.add_theme_font_size_override("font_size", font_size)
@@ -526,6 +534,9 @@ func _style_resources(map_style: bool) -> void:
 			if label is not Label: continue
 			label.add_theme_font_size_override("font_size", font_size)
 			label.add_theme_font_override("font", value_font)
+			if label.name == "Base":
+				if button == _resource_bar.entries.salvage: label.add_theme_color_override("font_color", Holo.DEFAULT.reward.lightened(0.18) if salvage else Color("edf3fa"))
+				if button == _resource_bar.entries.jump: label.add_theme_color_override("font_color", Holo.DEFAULT.emp_bright if emp else Color("edf3fa"))
 		var glyph: Control = button.get_node_or_null("Values/Glyph")
 		if is_instance_valid(glyph):
 			glyph.custom_minimum_size = Vector2(18, 18) if emp else (Vector2(26, 24) if salvage else Vector2(23, 22))
@@ -584,11 +595,12 @@ func _update_action_styles() -> void:
 		if _defense_overview_layout:
 			for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 				var tint: Color = Holo.DEFAULT.friendly if primary else Holo.DEFAULT.edge
-				var box := _command_frame(tint, 0.75 if primary else 0.48)
+				var box := Holo.instrument_frame(tint, 0.75 if primary else 0.26, 13.0 if primary else 5.0)
 				box.details = 1 if primary or state in ["hover", "pressed", "focus"] else 0
+				if not primary and state == "normal": box.draw_center = false
 				box.content_margin_left = 10
 				box.content_margin_right = 10
-				box.border_color.a = 0.30 if state == "disabled" else (0.95 if state in ["hover", "pressed", "focus"] else 0.58)
+				box.border_color.a = 0.30 if state == "disabled" else (0.95 if state in ["hover", "pressed", "focus"] else (0.78 if primary else 0.28))
 				button.add_theme_stylebox_override(state, box)
 		if button in _zoom_actions: button.add_theme_font_size_override("font_size", 24)
 
