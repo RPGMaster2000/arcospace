@@ -6,6 +6,7 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Type = preload("res://scripts/ui/holographic/typography.gd")
 const HullMeter = preload("res://scripts/hull_bar.gd")
 const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
+const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 # Shared edge HUD layout and introduction typography. Reuses the screen's actual controls.
 signal settled
 signal geometry_changed
@@ -80,6 +81,18 @@ var hull_readout: VBoxContainer
 var hull_instrument: PanelContainer
 var _defense_overview_layout := false
 var _defense_backing: StyleBox
+var persistent_focus := false
+var command_dock: HBoxContainer
+var _dock_rules: Array[VSeparator] = []
+var _command_contents: HBoxContainer
+var _command_sp: Label
+var _command_upgrades: Label
+var _command_card_icon: Control
+var _progression_caption := "Command Center"
+var _details_icon: Texture2D
+var _dock_frame: StyleBox
+var _utility_panel_style: StyleBox
+var dock_scale := 1.0
 var _action_styles: Dictionary = {}
 var _legacy_panel: StyleBox
 var originals: Dictionary = {}
@@ -235,6 +248,7 @@ func _ready() -> void:
 	details_button.name = "SystemStatus"
 	details_button.tooltip_text = "System Status"
 	details_button.icon = preload("res://assets/ui/system_status.svg")
+	_details_icon = details_button.icon
 	details_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	details_button.custom_minimum_size = Vector2(48,48)
 	details_button.add_theme_font_size_override("font_size",18)
@@ -279,6 +293,27 @@ func _ready() -> void:
 	utilities = HBoxContainer.new()
 	utilities.add_theme_constant_override("separation",4)
 	panels[4].add_child(utilities)
+	command_dock = HBoxContainer.new()
+	command_dock.name = "StarfrontCommandDock"
+	command_dock.mouse_filter = MOUSE_FILTER_IGNORE
+	command_dock.add_theme_constant_override("separation", 10)
+	panels[4].add_child(command_dock)
+	command_dock.hide()
+	for index in range(2):
+		var dock_rule := VSeparator.new()
+		dock_rule.mouse_filter = MOUSE_FILTER_IGNORE
+		dock_rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dock_rule.custom_minimum_size.y = 30
+		var dock_line := StyleBoxLine.new()
+		dock_line.vertical = true
+		dock_line.color = Color(Holo.DEFAULT.friendly, 0.26)
+		dock_rule.add_theme_stylebox_override("separator", dock_line)
+		command_dock.add_child(dock_rule)
+		_dock_rules.append(dock_rule)
+	_dock_frame = Holo.instrument_frame(Holo.DEFAULT.friendly, 0.79, 14.0)
+	_dock_frame.set_content_margin_all(4)
+	_dock_frame.content_margin_left = 18
+	_dock_frame.content_margin_right = 14
 	title = Label.new()
 	title.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -308,6 +343,74 @@ func bind_controls(bar: Control, jump: Button, utilities_actions: Array[Button],
 	_skill_button = skill_button
 	if _skill_button != null:
 		_skill_button.visibility_changed.connect(_sync_strategic_controls)
+		_build_command_counters()
+
+
+func _build_command_counters() -> void:
+	_command_contents = HBoxContainer.new()
+	_command_contents.name = "CommandCounters"
+	_command_contents.mouse_filter = MOUSE_FILTER_IGNORE
+	_command_contents.alignment = BoxContainer.ALIGNMENT_CENTER
+	_command_contents.add_theme_constant_override("separation", 5)
+	_skill_button.add_child(_command_contents)
+	_command_contents.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var heading := _counter_label("Command Center", 16, Holo.DEFAULT.text)
+	heading.add_theme_font_override("font", Type.face(Type.Command))
+	_command_contents.add_child(heading)
+	_command_sp = _counter_label("0 SP", 15, Holo.DEFAULT.muted)
+	_command_sp.custom_minimum_size.x = 41
+	_command_contents.add_child(_command_sp)
+	_command_upgrades = _counter_label("0", 15, Holo.DEFAULT.muted)
+	_command_upgrades.custom_minimum_size.x = 18
+	_command_contents.add_child(_command_upgrades)
+	_command_card_icon = Glyph.new()
+	_command_card_icon.kind = "card_upgrade"
+	_command_card_icon.ink = Holo.DEFAULT.muted
+	_command_card_icon.custom_minimum_size = Vector2(19,22)
+	_command_card_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_command_contents.add_child(_command_card_icon)
+	_command_contents.hide()
+	_command_contents.minimum_size_changed.connect(queue_layout)
+
+
+func _counter_label(value: String, font_size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", Type.face(Type.Reserve))
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", tint)
+	return label
+
+
+func set_progression_counters(points: int, upgrades: int) -> void:
+	if not is_instance_valid(_command_contents): return
+	_command_sp.text = "%d SP" % points
+	_command_upgrades.text = str(upgrades)
+	_command_sp.add_theme_color_override("font_color", Color("8ce4ad") if points > 0 else Holo.DEFAULT.muted)
+	var ink: Color = Holo.DEFAULT.reward if upgrades > 0 else Holo.DEFAULT.muted
+	_command_upgrades.add_theme_color_override("font_color", ink)
+	_command_card_icon.ink = ink
+	var pending := PackedStringArray()
+	if points: pending.append("%d SP" % points)
+	if upgrades: pending.append("%d card upgrades" % upgrades)
+	_progression_caption = "Command Center" + ("\n" + " · ".join(pending) if not pending.is_empty() else "")
+	_skill_button.accessibility_name = "Command Center, %d skill points, %d card upgrades" % [points, upgrades]
+	_present_command_counters()
+	queue_layout()
+
+
+func _present_command_counters() -> void:
+	if not is_instance_valid(_command_contents): return
+	_command_contents.visible = _defense_overview_layout
+	_skill_button.text = "Command Center" if _defense_overview_layout else _progression_caption
+	if _defense_overview_layout:
+		for color in ["font_color", "font_hover_color", "font_pressed_color",
+				"font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
+			_skill_button.add_theme_color_override(color, Color.TRANSPARENT)
+		_skill_button.custom_minimum_size = Vector2(_command_contents.get_combined_minimum_size().x + 24, 48)
 
 
 func _borrow(control: Control, parent: Node) -> void:
@@ -431,16 +534,40 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 	var row: HBoxContainer = status.get_node("ShieldEmp")
 	if enabled:
 		for node in [metagame, pressure_value, pressure_bar]: node.reparent(objective_column, false)
-		entries.salvage.reparent(status_actions, false)
-		status_actions.move_child(entries.salvage, 1)
-		details_button.reparent(utilities, false)
+		ship_readouts.reparent(command_dock, false)
+		resources.reparent(command_dock, false)
+		entries.salvage.reparent(command_dock, false)
+		utilities.reparent(command_dock, false)
+		for group in [ship_readouts, resources, utilities]:
+			group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			group.alignment = BoxContainer.ALIGNMENT_CENTER
+		utilities.alignment = BoxContainer.ALIGNMENT_END
+		command_dock.move_child(ship_readouts, 0)
+		command_dock.move_child(_dock_rules[0], 1)
+		command_dock.move_child(resources, 2)
+		command_dock.move_child(_dock_rules[1], 3)
+		command_dock.move_child(entries.salvage, 4)
+		entries.salvage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		details_button.reparent(panels[0], false)
+		details_button.icon = null
+		details_button.custom_minimum_size = Vector2(48, 54)
+		details_button.size_flags_horizontal = Control.SIZE_FILL
+		details_button.tooltip_text = "System Status"
+		details_button.accessibility_name = "System Status"
+		turret_count.reparent(objective_column, false)
+		_utility_panel_style = panels[4].get_theme_stylebox("panel")
+		panels[4].add_theme_stylebox_override("panel", _dock_frame)
+		command_dock.show()
+		_resource_bar.command_dock = true
 		if is_instance_valid(_skill_button) and _skill_button.get_parent() == utilities: utilities.move_child(_skill_button, -1)
 		entries.hull.reparent(hull_readout, false)
 		hull_bar.reparent(hull_readout, false)
 		entries.shields.reparent(ship_readouts, false)
-		entries.jump.reparent(status, false)
-		entries.jump.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		entries.salvage.size_flags_horizontal = Control.SIZE_SHRINK_END
+		entries.jump.reparent(ship_readouts, false)
+		entries.jump.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		entries.salvage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ship_readouts.add_theme_constant_override("separation", 4)
+		hull_instrument.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		row.hide()
 		ship_readouts.show()
 		_resource_bar.salvage_caption = true
@@ -458,9 +585,25 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		pressure_bar.reparent(status, false)
 		status.move_child(pressure_value, pressure_gap.get_index())
 		status.move_child(pressure_bar, pressure_gap.get_index())
+		ship_readouts.reparent(status, false)
+		resources.reparent(economy, false)
+		utilities.reparent(panels[4], false)
+		for group in [ship_readouts, resources, utilities]:
+			group.size_flags_horizontal = Control.SIZE_FILL
+			group.alignment = BoxContainer.ALIGNMENT_BEGIN
 		entries.salvage.reparent(resources, false)
 		resources.move_child(entries.salvage, -1 if tactical else 0)
 		details_button.reparent(status_actions, false)
+		details_button.icon = _details_icon
+		details_button.custom_minimum_size = Vector2(48,48)
+		details_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		turret_count.reparent(status_actions, false)
+		status_actions.move_child(turret_count, 0)
+		panels[4].add_theme_stylebox_override("panel", _utility_panel_style)
+		command_dock.hide()
+		_resource_bar.command_dock = false
+		for panel in panels: panel.scale = Vector2.ONE
+		dock_scale = 1.0
 		status_actions.move_child(details_button, 1)
 		entries.hull.reparent(status, false)
 		hull_bar.reparent(status, false)
@@ -480,6 +623,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 	_style_resources(true)
 	_restore_action_styles()
 	_update_action_styles()
+	_present_command_counters()
 
 
 func _style_resources(map_style: bool) -> void:
@@ -488,12 +632,11 @@ func _style_resources(map_style: bool) -> void:
 		var salvage: bool = _defense_overview_layout and button == _resource_bar.entries.salvage
 		var emp: bool = _defense_overview_layout and button == _resource_bar.entries.jump
 		var defense: bool = _defense_overview_layout and button in [_resource_bar.entries.hull, _resource_bar.entries.shields]
-		var hull: bool = defense and button == _resource_bar.entries.hull
-		if salvage: font_size = 22
-		if emp: font_size = 14
+		if _defense_overview_layout: font_size = 17
+		if salvage: font_size = 19
+		if emp: font_size = 16
 		button.custom_minimum_size.y = 44 if map_style else 48
-		if map_style and _defense_overview_layout: button.custom_minimum_size.y = 48 if salvage or defense else 44
-		if emp: button.custom_minimum_size.y = 44
+		if map_style and _defense_overview_layout: button.custom_minimum_size.y = 44
 		var original: Dictionary = originals[button]
 		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 			if not map_style:
@@ -517,7 +660,7 @@ func _style_resources(map_style: bool) -> void:
 				box = Holo.instrument_frame(tint, 0.68 if salvage else (0.18 if emp else 0.58), 11.0 if salvage or emp else 15.0)
 				if salvage:
 					box.border_color = Color(tint, 0.82)
-				if hull or emp:
+				if defense or emp:
 					box.details = 0
 					box.content_margin_left = 6.0
 					box.content_margin_right = 6.0
@@ -525,6 +668,9 @@ func _style_resources(map_style: bool) -> void:
 						box.draw_center = false
 						box.border_color.a = 0.0
 				if state in ["hover", "pressed", "focus"]: box.border_color = Color(tint, 0.95)
+			if _defense_overview_layout and not salvage:
+				box.content_margin_left = 4
+				box.content_margin_right = 4
 			box.shadow_size = 0
 			button.add_theme_stylebox_override(state, box)
 		button.add_theme_font_size_override("font_size", font_size)
@@ -603,6 +749,10 @@ func _update_action_styles() -> void:
 				box.border_color.a = 0.30 if state == "disabled" else (0.95 if state in ["hover", "pressed", "focus"] else (0.78 if primary else 0.28))
 				button.add_theme_stylebox_override(state, box)
 		if button in _zoom_actions: button.add_theme_font_size_override("font_size", 24)
+		if _defense_overview_layout and button == details_button:
+			for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+				button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+			button.custom_minimum_size = Vector2(48,54)
 
 
 func _restore_action_styles() -> void:
@@ -653,6 +803,9 @@ func layout() -> void:
 	identifier.tooltip_text = identifier.text
 	identifier.custom_minimum_size.x = minf(identifier_width*20.0/30.0+8,size.x*0.24)
 	identifier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _defense_overview_layout:
+		_layout_command_dock(inset)
+		return
 	for panel in panels: panel.reset_size()
 	panels[0].custom_minimum_size.x = 0
 	panels[0].size.x = minf(panels[0].size.x,size.x-inset.x-inset.z-(0 if focused else panels[3].size.x+10))
@@ -665,20 +818,6 @@ func layout() -> void:
 	if tactical and panels[2].get_rect().grow(8).intersects(panels[4].get_rect()):
 		panels[4].position.y = panels[2].position.y - panels[4].size.y - 6
 	panels[1].position = Vector2(size.x-panels[1].size.x-inset.z,panels[4].position.y-panels[1].size.y-10)
-	if _defense_overview_layout:
-		# Distinct edge groups; only use a second vertical lane when a compact
-		# landscape window cannot accommodate both full-width strips.
-		panels[0].reset_size()
-		objective_panel.position = Vector2(size.x - inset.z - objective_panel.size.x, inset.y)
-		if panels[0].get_rect().grow(8).intersects(objective_panel.get_rect()):
-			objective_panel.position.y = panels[0].get_rect().end.y + 8
-		panels[3].position = Vector2((size.x - panels[3].size.x) * 0.5, inset.y)
-		if panels[3].visible:
-			for header_panel in [panels[0], objective_panel]:
-				if panels[3].get_rect().grow(8).intersects(header_panel.get_rect()):
-					panels[3].position.y = maxf(panels[3].position.y, header_panel.get_rect().end.y + 8)
-		if panels[1].get_rect().grow(8).intersects(panels[2].get_rect()):
-			panels[1].position.y = panels[2].position.y - panels[1].size.y - 8
 	title.position = Vector2(0,size.y*0.38)
 	title.size = Vector2(size.x,124)
 	subtitle.position = Vector2(0,size.y*0.38+128)
@@ -687,6 +826,40 @@ func layout() -> void:
 	for panel in panels:
 		if panel.visible: reserved.append(panel.get_global_rect().grow(4))
 	geometry_changed.emit()
+
+# Keep the layout fixed. Fit the complete row as a single unit only when
+# necessary; desktop uses a slightly smaller common scale, not a second layout.
+func _layout_command_dock(inset: Vector4) -> void:
+	_present_command_counters()
+	var available := maxf(1.0, size.x - inset.x - inset.z)
+	var dock: Control = panels[4]
+	dock.custom_minimum_size.x = 0
+	var natural: Vector2 = dock.get_combined_minimum_size()
+	var preferred := 1.0 if OS.has_feature("android") else 0.88
+	dock_scale = minf(preferred, available / maxf(1.0, natural.x))
+	for panel in [panels[0], panels[3], objective_panel, dock]:
+		panel.scale = Vector2.ONE * dock_scale
+		panel.reset_size()
+	dock.size = Vector2(available / dock_scale, natural.y)
+	dock.position = Vector2(inset.x, size.y - inset.w - dock.size.y * dock_scale)
+	panels[0].position = Vector2(inset.x,inset.y)
+	objective_panel.position = Vector2(size.x - inset.z - objective_panel.size.x * dock_scale, inset.y)
+	if panels[0].get_global_rect().grow(8).intersects(objective_panel.get_global_rect()):
+		objective_panel.position.y = panels[0].position.y + panels[0].size.y * dock_scale + 8
+	panels[3].position = Vector2((size.x - panels[3].size.x * dock_scale) * 0.5, inset.y)
+	if panels[3].visible:
+		for header_panel in [panels[0], objective_panel]:
+			if panels[3].get_global_rect().grow(8).intersects(header_panel.get_global_rect()):
+				panels[3].position.y = maxf(panels[3].position.y, header_panel.position.y + header_panel.size.y * dock_scale + 8)
+	title.position = Vector2(0,size.y*0.38)
+	title.size = Vector2(size.x,124)
+	subtitle.position = Vector2(0,size.y*0.38+128)
+	subtitle.size = Vector2(size.x,62)
+	reserved.clear()
+	for panel in panels:
+		if panel.visible: reserved.append(panel.get_global_rect().grow(4))
+	geometry_changed.emit()
+
 
 func regions() -> Array[Rect2]:
 	return reserved if active else []
@@ -786,6 +959,9 @@ func attach_zoom(map: Control) -> void:
 	_release_zoom()
 	_zoom_source = weakref(map)
 	map.external_zoom_controls = true
+	if defense_mode:
+		map.zoom_controls.hide()
+		return
 	for button in map.zoom_controls.get_children():
 		_zoom_actions.append(button)
 		_borrow(button, utilities)
@@ -984,7 +1160,7 @@ func _set_legacy_warzone_text(state: Resource, operation: RefCounted) -> void:
 
 
 func _sync_strategic_controls() -> void:
-	_set_defense_overview_layout(tactical and defense_mode and mode == Mode.OVERVIEW)
+	_set_defense_overview_layout(tactical and defense_mode and (mode == Mode.OVERVIEW or (focused and persistent_focus)))
 	objective_panel.visible = _defense_overview_layout
 	panels[3].visible = mode == Mode.OVERVIEW and (not defense_mode or _ftl_available)
 	if is_instance_valid(_jump_button) and active and _jump_button.get_parent() == panels[3]:
@@ -992,10 +1168,16 @@ func _sync_strategic_controls() -> void:
 	for node in [pressure_bar,pressure_gap,turret_count]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
 	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout
-	pressure_value.visible = defense_mode and mode == Mode.OVERVIEW and tactical
+	pressure_value.visible = _defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW and tactical)
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
 	panels[1].visible = show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible)
-	details_button.visible = show_actions
+	details_button.visible = show_actions or _defense_overview_layout
+	panels[2].visible = not _defense_overview_layout
+	panels[4].visible = mode == Mode.OVERVIEW or _defense_overview_layout
+	if _defense_overview_layout:
+		panels[1].hide()
+		pressure_bar.show()
+		turret_count.show()
 	wait_button.visible = show_actions and warzone_mode
 	lattice_button.visible = show_actions and warzone_mode and lattice_mode
 	var show_lattice := show_actions and warzone_mode and lattice_mode

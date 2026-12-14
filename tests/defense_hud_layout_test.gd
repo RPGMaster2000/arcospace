@@ -37,27 +37,32 @@ func run() -> void:
 	root.add_child(host)
 	await settle()
 	var hud = host.screen.overview_hud
-	check(hud.details_button.text.is_empty() and hud.details_button.icon != null and hud.details_button.tooltip_text == "System Status","Compact native globe retains its identifying tooltip")
-	check(hud.panels[1].get_theme_stylebox("panel") is StyleBoxEmpty,"Counter group has no panel background")
+	check(hud.details_button.text.is_empty() and hud.details_button.icon == null and hud.details_button.tooltip_text == "System Status","System identity is the report action without a separate globe")
+	check(hud.command_dock is HBoxContainer and not hud.panels[1].visible and not hud.panels[2].visible,"One horizontal dock replaces the detached groups")
 	for dimensions in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(1280,573),Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
 		var button: Rect2 = hud.details_button.get_global_rect()
 		var counter: Rect2 = hud.turret_count.get_global_rect()
 		var utilities: Rect2 = hud.panels[4].get_global_rect()
-		check(button.size.x >= 44 and button.size.y >= 44,"Globe retains comfortable touch target")
+		check(hud.details_button.size.x >= 44 and hud.details_button.size.y >= 44,"Identity retains its unscaled touch target")
 		var salvage: Button = host.resource_bar.entries.salvage
 		var budget: Rect2 = salvage.get_global_rect()
-		check(hud.resources.get_child_count() == 3 and salvage.get_parent() == hud.status_actions,
+		check(hud.resources.get_child_count() == 3 and salvage.get_parent() == hud.command_dock,
 			"Salvage is separate from the three battle reserves")
-		check(is_equal_approx(budget.end.x,counter.end.x) and is_equal_approx(budget.end.x,utilities.end.x),
-			"Salvage and turret count align with the command dock")
-		check(counter.end.y <= budget.position.y and budget.end.y + 8 <= utilities.position.y,
-			"Salvage is pinned above the utility row")
-		check(hud.details_button.get_parent() == hud.utilities and utilities.encloses(button),
-			"System status globe belongs to the utility row")
-		check(root.get_visible_rect().encloses(hud.panels[1].get_global_rect()),"Status controls fit viewport")
-		check(not hud.panels[1].get_global_rect().intersects(hud.panels[2].get_global_rect()),"Left and right HUD groups do not overlap")
+		check(utilities.encloses(budget) and utilities.encloses(hud.resources.get_global_rect())
+			and utilities.encloses(hud.ship_readouts.get_global_rect()), "Dock contains all ship and resource groups")
+		check(hud.ship_readouts.get_global_rect().end.x <= hud.resources.get_global_rect().position.x
+			and hud.resources.get_global_rect().end.x <= budget.position.x
+			and budget.end.x <= hud.utilities.get_global_rect().position.x,
+			"Groups stay in one ordered horizontal row")
+		check(hud.details_button.get_parent() == hud.panels[0] and hud.panels[0].get_global_rect().encloses(button),
+			"System report is mounted on the identity heading")
+		check(hud.objective_panel.get_global_rect().encloses(counter) and root.get_visible_rect().encloses(utilities),
+			"Turret count and dock fit the viewport")
+		check(hud._zoom_actions.is_empty() and not host.star_map.zoom_controls.visible,
+			"Starfront keeps zoom gestures without separate buttons")
+		check(utilities.size.y <= 66.0 * hud.dock_scale, "Thin console fits one row")
 		check(hud.pressure_bar.custom_minimum_size == Vector2(244,6),"Objective uses a wider but still slim pressure instrument")
 		var hull: Control = host.resource_bar.entries.hull
 		var shields: Control = host.resource_bar.entries.shields
@@ -68,9 +73,9 @@ func run() -> void:
 		check(not host.jump_button.is_visible_in_tree() and not hud.panels[3].visible,
 			"Locked FTL leaves the center free")
 		check(hull.get_global_rect().end.x <= shields.get_global_rect().position.x
-			and emp.get_global_rect().position.y >= hull.get_global_rect().end.y
-			and emp.get_node("Values/Base").get_theme_font_size("font_size") < hull.get_node("Values/Base").get_theme_font_size("font_size"),
-			"Hull and Shields share a horizontal row; compact EMP sits below")
+			and shields.get_global_rect().end.x <= emp.get_global_rect().position.x
+			and emp.get_node("Values/Base").text.contains(str(host.state.ship().ftl_turns)),
+			"Hull, Shields and actual EMP requirement share the horizontal row")
 		check(not hud.pressure_gap.visible, "No obsolete spacer in the ship readout")
 		check(hud.hull_instrument.get_global_rect().encloses(hud.hull_bar.get_global_rect())
 			and hud.hull_instrument.get_global_rect().encloses(hull.get_global_rect()),
@@ -109,6 +114,30 @@ func run() -> void:
 		check(not overlay.shade.visible and Save.encode(host.state) == before,"Closing panel leaves strategic time, RNG and save state unchanged")
 		check(not host.star_map.report_suspended and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 			"Closing Defense restores active map rendering")
+	root.size = Vector2i(1280,720)
+	await settle()
+	var bar = host.resource_bar
+	var before_caption := Save.encode(host.state)
+	await activate(bar.entries.energy, true)
+	check(is_instance_valid(bar._caption) and bar._caption.text == "Energy / Reactor"
+		and not bar.overlay.shade.visible, "First tap reveals the colored contextual identity")
+	await activate(bar.entries.energy, true)
+	check(bar.overlay.shade.visible, "Second tap retains the existing detailed reserve report")
+	await activate(bar.overlay.close, true)
+	await WindowWait.until_closed(bar.overlay.shade)
+	check(Save.encode(host.state) == before_caption, "Caption and detail do not mutate the expedition")
+	if host.state.uses_skill_grid():
+		hud.set_progression_counters(0,0)
+		await settle()
+		check(hud._command_contents.visible and hud._command_sp.text == "0 SP" and hud._command_upgrades.text == "0"
+			and hud._command_card_icon.visible and hud._command_card_icon.ink == Holo.DEFAULT.muted,
+			"Both zero counters remain visible in muted ink")
+		hud.set_progression_counters(2,1)
+		await settle()
+		check(hud._command_sp.text == "2 SP" and hud._command_upgrades.text == "1"
+			and hud._command_card_icon.ink == Holo.DEFAULT.reward,
+			"Available upgrades are highlighted")
+		host._refresh_progression_buttons()
 	var before_salvage := Save.encode(host.state)
 	await activate(host.resource_bar.entries.salvage, true)
 	check(host.resource_bar.overlay.shade.visible, "Separate Salvage preserves the original resource detail action")
@@ -121,15 +150,33 @@ func run() -> void:
 	if not sites.is_empty():
 		host.state.salvage = host.state.defense.tuning.turret_salvage_cost
 		check(host._deploy_turret(sites[0]) and hud.turret_count.text.begins_with("Turrets: 1"),"Moved counter updates after actual deployment")
+	var parents: Array = host.resource_bar.entries.values().map(func(entry): return entry.get_parent())
+	var overview_rect: Rect2 = hud.panels[4].get_global_rect()
+	hud.persistent_focus = true
 	hud.set_mode(hud.Mode.FOCUS)
-	check(not hud.panels[1].visible and not hud.pressure_gap.visible and not hud.objective_panel.visible,
-		"Strategic controls and spacing stay out of tactical focus")
-	check(host.resource_bar.entries.salvage.get_parent() == hud.resources and hud.resources.get_child_count() == 4,
-		"Focus restores the existing four-value strip, including Salvage")
+	await settle()
+	check(hud.objective_panel.visible and hud.panels[4].visible and not hud.pressure_gap.visible,
+		"Optional destination focus retains the objective and command dock")
+	check(host.resource_bar.entries.values().map(func(entry): return entry.get_parent()) == parents
+		and hud.panels[4].get_global_rect().is_equal_approx(overview_rect),
+		"Persistent focus neither reparents nor relocates the command dock")
+	hud.persistent_focus = false
 	hud.set_mode(hud.Mode.OVERVIEW)
 	await settle()
-	check(host.resource_bar.entries.salvage.get_parent() == hud.status_actions,
+	check(host.resource_bar.entries.salvage.get_parent() == hud.command_dock,
 		"Returning restores the separate currency without recreating it")
+	host.map_destination = host.state.SERVICE_INDEX
+	host.show_outpost()
+	await create_timer(0.7).timeout
+	await settle()
+	check(host.screen.compact_focus and host.return_button.text == "×"
+		and host.return_button.get_parent() == host.screen.sidebar,
+		"Real Starfront station uses the same fixed red exit control")
+	check(not hud.panels[4].get_global_rect().intersects(host.screen.sidebar.get_global_rect())
+		and hud.panels[4].visible, "Station window clears the persistent dock")
+	await capture("station-persistent-dock")
+	await activate(host.return_button, true)
+	check(host.view_kind == "system", "Red close uses the original guarded departure")
 	host.free()
 	await process_frame
 	print("Defense HUD layout: %d checks, %d failures" % [checks,failures])

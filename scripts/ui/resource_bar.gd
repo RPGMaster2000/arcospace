@@ -29,6 +29,15 @@ var salvage_caption := false:
 		if salvage_caption == value: return
 		salvage_caption = value
 		if entries.has("salvage"): _present_value("salvage", entries.salvage)
+const RESOURCE_CAPTIONS := {"materials": "Materials / Synthesizer", "energy": "Energy / Reactor", "crew": "Crew / Quarters"}
+var command_dock := false:
+	set(value):
+		if command_dock == value: return
+		command_dock = value
+		clear_resource_caption()
+var _caption: Label
+var _caption_key := ""
+var _caption_motion: Tween
 var heartbeat_active: bool = false
 var pulse_elapsed: float = 0.0
 var overlay: CanvasLayer
@@ -99,7 +108,10 @@ func put(
 			func():
 				if key == "hull":
 					hull_requested.emit()
+				elif command_dock and RESOURCE_CAPTIONS.has(key) and _caption_key != key:
+					_show_resource_caption(key, button)
 				else:
+					clear_resource_caption()
 					overlay.show_text(button.get_meta("description", button.tooltip_text))
 		)
 		entries[key] = button
@@ -119,6 +131,45 @@ func put(
 	entry.get_node("Values/Bonus").add_theme_color_override("font_color", bonus_ink)
 	entry.set_meta("description", detail)
 	entry.tooltip_text = markup.sub(detail, "", true)
+
+
+# First activation identifies the reserve in-place; a second activation while
+# its caption is visible retains the complete existing resource detail report.
+func _show_resource_caption(key: String, button: Button) -> void:
+	clear_resource_caption()
+	_caption_key = key
+	_caption = Label.new()
+	_caption.name = "ResourceCaption"
+	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption.text = RESOURCE_CAPTIONS[key]
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caption.add_theme_font_override("font", Presentation.UI_FONT)
+	_caption.add_theme_font_size_override("font_size", 15)
+	_caption.add_theme_color_override("font_color", Holo.family(key).lightened(0.20))
+	_caption.add_theme_stylebox_override("normal", Holo.instrument_frame(Holo.family(key), 0.94, 6.0))
+	_caption.z_index = 5
+	button.add_child(_caption)
+	var extent := _caption.get_combined_minimum_size()
+	_caption.size = extent
+	_caption.position = Vector2((button.size.x - extent.x) * 0.5, -extent.y - 7.0)
+	var seconds := HoloMotion.duration(0.16, true)
+	_caption.modulate.a = 0.0 if seconds > 0 else 1.0
+	_caption_motion = create_tween()
+	_caption_motion.tween_property(_caption, "modulate:a", 1.0, seconds)
+	_caption_motion.tween_interval(2.4)
+	_caption_motion.tween_property(_caption, "modulate:a", 0.0, seconds)
+	_caption_motion.tween_callback(clear_resource_caption)
+
+
+func clear_resource_caption() -> void:
+	if _caption_motion and _caption_motion.is_valid(): _caption_motion.kill()
+	_caption_motion = null
+	if is_instance_valid(_caption):
+		_caption.hide()
+		_caption.queue_free()
+	_caption = null
+	_caption_key = ""
 
 
 func _present_value(key: String, entry: Button) -> void:
@@ -233,7 +284,12 @@ func exploration(state: Resource) -> void:
 	)
 	if state.is_defense() and not state.poi_effects.summary().is_empty():
 		detail += "\n\n[b]Active expedition effects[/b]\n" + state.poi_effects.summary()
-	if offline > 0:
+	if state.is_defense() and tactical_glyphs:
+		if offline > 0:
+			put("jump", "OFF", detail, "-%dt" % offline, true, "+%d" % boost if boost else "")
+		else:
+			put("jump", str(state.ship().ftl_turns), detail, "+%d" % boost if boost else "")
+	elif offline > 0:
 		put(
 			"jump", "", detail, "Disabled -%d" % offline, true, "Boost +%d" % boost if boost else ""
 		)

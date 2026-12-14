@@ -67,6 +67,10 @@ func _draw() -> void:
 				_path([Vector2(3, 14), Vector2(10, 21)])
 				_path([Vector2(8, 6), Vector2(4, 3), Vector2(6, 8), Vector2(19, 21)])
 				_path([Vector2(20, 15), Vector2(14, 21)])
+			"card_upgrade":
+				_path([Vector2(5, 2), Vector2(17, 2), Vector2(19, 4), Vector2(19, 21), Vector2(5, 21), Vector2(5, 2)])
+				_path([Vector2(8, 12), Vector2(12, 8), Vector2(16, 12)])
+				_path([Vector2(12, 8), Vector2(12, 17)])
 			"salvage":
 				for angle in [0.0, TAU / 3.0, TAU * 2.0 / 3.0]:
 					var direction := Vector2.from_angle(angle)

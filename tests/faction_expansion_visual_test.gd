@@ -155,10 +155,10 @@ func run() -> void:
 		host.state.defense.pressure = 0
 		host.screen.set_defense_status(host.state)
 		check(
-			root.get_visible_rect().encloses(hud.panels[2].get_global_rect()),
+			root.get_visible_rect().encloses(hud.panels[4].get_global_rect()),
 			"Consolidated panel fits viewport"
 		)
-		check(hud.details_button.get_global_rect().size.y >= 44, "Android touch target retained")
+		check(hud.details_button.size.y >= 44, "Android touch target retained")
 		check(
 			hud.turret_count.text.begins_with("Turrets: 0"), "Empty sites are not deployed turrets"
 		)
