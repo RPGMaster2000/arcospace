@@ -561,7 +561,9 @@ func fit_side_panels(view: Control) -> void:
 			(view.get_node("PlayerResource1").get_rect().merge(view.get_node("PlayerResource3").get_rect())
 				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
 			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style,
-			mounted
+			mounted,
+			Rect2(header.enemy.position + header.enemy_trap.position, header.enemy_trap.size * header.enemy_trap.scale)
+				if mounted and side == "Enemy" else Rect2()
 		)
 
 
@@ -583,6 +585,7 @@ func refresh_panels(data: Dictionary) -> void:
 		panel.show_effects(card_effects[side], active)
 		panel.show_effects(other_effects[side], other)
 		_empty_effects[side].visible = active.is_empty() and other.is_empty() and skills.is_empty()
+		panel.set_status_count(active.size() + other.size() + skills.size())
 
 
 func fit_boons(bounds: Rect2, allocation: Button) -> void:
