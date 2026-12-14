@@ -104,11 +104,17 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	var opposing: Control = hud.enemy_emp
 	var player_resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
 	var enemy_resources: Rect2 = board.get_node("EnemyResource1").get_rect().merge(board.get_node("EnemyResource3").get_rect())
+	var emp_safe: Rect2 = board._battle_bounds()
+	var emp_inset: float = minf(board.get_node("PlayerResource2").position.x - player_resources.position.x,
+		maxf(0.0, emp_safe.get_center().x - 16.0 - player_resources.end.x))
 	check(friendly._horizontal and friendly.visible and friendly.position.y >= player_resources.end.y
 		and friendly.position.y - player_resources.end.y <= 3.0
 		and is_equal_approx(friendly.size.x, player_resources.size.x)
-		and is_equal_approx(friendly.position.x, player_resources.position.x)
-		and not opposing.visible, "Player EMP closely aligns to the entire resource cluster")
+		and is_equal_approx(friendly.position.x, player_resources.position.x + emp_inset)
+		and emp_safe.encloses(friendly.get_rect())
+		and friendly.get_rect().end.x <= emp_safe.get_center().x - 16.0
+		and emp_safe.encloses(friendly.activation_bounds())
+		and not opposing.visible, "Full-width EMP is inset toward the player center, with safe activation bounds")
 	var trap: Control = hud.header.enemy_trap
 	var trap_rect := Rect2(hud.header.enemy.position + trap.position, trap.size * trap.scale)
 	check(trap.scale.x >= 1.0 and trap_rect.position.y >= enemy_resources.end.y

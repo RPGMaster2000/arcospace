@@ -11,7 +11,7 @@ The opening begins in a real Starfront Defense expedition aboard Endeavour. It u
 
 ## Opening route
 
-1. Read the welcome and mission, then find the live ship, visible hostiles, homeworld and a Point of Interest. Select the highlighted hostile through ordinary map interaction. Touch uses the existing double-tap confirmation.
+1. Read the welcome and mission, then find the live ship, visible hostiles, homeworld and a Point of Interest. Select the highlighted hostile through ordinary map interaction. Touch uses single-tap travel; a hold inspects the marker.
 2. Read the tactical briefing and enter combat using the normal action. Find Hull, Shields, turns, EMP, Systems Failure and the three reserves and producers before selecting the first card.
 3. Use the actual card forecast to attack, restore Shields, repair genuine Hull damage, increase Reactor production, discard an unaffordable card and use Play Again. Choose the finishing attack independently.
 4. Read the committed Salvage, Skill Points and Hull receipt. Use Develop Ship to enter Fleet Command, spend one Skill Point on its first connected Materials node, then upgrade Laser Burst in the Tactical Archive.

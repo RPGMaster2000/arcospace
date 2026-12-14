@@ -25,7 +25,6 @@ extends Resource
 @export_range(0, 20, 1) var maximum_reinforcements: int = 4
 @export_range(0.15, 1.0, 0.05) var inspection_hold_seconds: float = 0.4
 
-@export_range(0.15, 0.8, 0.05) var double_tap_seconds: float = 0.35
 
 @export_range(1.0, 1000.0, 1.0) var pressure_maximum: float = 100.0
 @export_range(0.0, 100.0, 0.1) var pressure_per_second: float = 2.0

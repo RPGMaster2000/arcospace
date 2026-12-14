@@ -255,7 +255,10 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	if design.command_console:
 		var emp_size := Vector2(strip_width, 26.0)
 		var emp_y := strip_y + 28.0
-		emp.position = Vector2(left, emp_y)
+		# Shift the entire gauge inward from the outer resource edge, while
+		# preserving its full width and keeping it on the player half.
+		var inward := minf(rail + gap, maxf(0.0, center - 16.0 - left - emp_size.x))
+		emp.position = Vector2(left + inward, emp_y)
 		emp.size = emp_size
 		# Only inset the trap when the centered status handle would share its vertical span.
 		var status_top: float = emp.activation_bounds().end.y + 6.0

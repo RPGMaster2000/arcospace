@@ -7,6 +7,7 @@ signal travel_boundary
 var speed_profile: Callable
 signal inspect_requested(index: int)
 signal inspection_dismissed
+signal destination_dismissed
 signal free_move_requested(point: Vector3)
 signal free_arrived
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
@@ -87,15 +88,12 @@ var turret_options: Callable
 var turret_requested: Callable
 var inspection_active: bool = false
 var inspection_area: Callable
+var destination_dismiss_allowed: Callable
 var hold_index: int = -1
 var hold_started: int = 0
 var hold_fired: bool = false
 enum Gesture { IDLE, PRESS, HOLD, DRAG, PINCH, CONSUMED }
 var gesture: Gesture = Gesture.IDLE
-var selected_touch_index: int = -1
-var last_touch_msec: int = 0
-var double_tap_msec: int = 350
-var touch_confirmation_required: bool = false
 var hold_threshold_msec: int = 400
 const MOTHERSHIP_MODEL_SCALE: float = 2.5
 var destination_for: Callable
@@ -915,8 +913,6 @@ func focus(index: int) -> void:
 
 func overview() -> void:
 	keep_activity_focus = false
-	selected_touch_index = -1
-	last_touch_msec = 0
 	interception_pending = false
 	_restore_tactical()
 	focus_orbit_enabled = false
@@ -990,6 +986,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 var _dismiss_pointer := -2
+var _destination_pointer := -2
+var _destination_press := Vector2.ZERO
+var _destination_dragged := false
 var ui_gesture_region: Callable
 var _ui_touches: Dictionary = {}
 var _ui_mouse_down := false
@@ -1000,10 +999,12 @@ func _notification(what: int) -> void:
 		_ui_touches.clear()
 		_ui_mouse_down = false
 		_dismiss_pointer = -2
+		_destination_pointer = -2
 		_cancel_map_pointer()
 
 
 func _cancel_map_pointer() -> void:
+	_destination_dragged = true
 	_end_pinch()
 	orbit_pointer = -2
 	orbit_velocity = Vector2.ZERO
@@ -1070,6 +1071,7 @@ func _input(event: InputEvent) -> void:
 		# A new physical press after keyboard Back is a fresh gesture.
 		if pointer == -2 or event is InputEventScreenDrag or not event.pressed: return
 		gesture = Gesture.IDLE
+	if _destination_leave_input(event, pointer): return
 	if focused and focus_orbit_enabled and is_visible_in_tree() and (not input_allowed.is_valid() or input_allowed.call()):
 		_focus_input(event)
 		return
@@ -1133,6 +1135,56 @@ func _input(event: InputEvent) -> void:
 		for index in markers: markers[index]._set_hovered(index == nearest)
 
 
+# Treat an outside press/release as a dismissal, not a navigation gesture.
+# Keep existing orbit behavior for drags, and never close on multitouch.
+func _destination_leave_input(event: InputEvent, pointer: int) -> bool:
+	var allowed := destination_dismiss_allowed.is_valid() and bool(destination_dismiss_allowed.call())
+	if _destination_pointer != -2:
+		if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == -1:
+			get_viewport().set_input_as_handled()
+			return true
+		if event is InputEventScreenDrag or event is InputEventMouseMotion:
+			if pointer == _destination_pointer or (event is InputEventMouseMotion and _destination_pointer == -1):
+				if event.position.distance_to(_destination_press) >= settings.pan_drag_threshold:
+					_destination_dragged = true
+				if allowed and focus_orbit_enabled: _focus_input(event)
+				get_viewport().set_input_as_handled()
+				return true
+		elif pointer != -2:
+			if pointer != _destination_pointer:
+				if event.pressed: _destination_dragged = true
+				get_viewport().set_input_as_handled()
+				return true
+			if not event.pressed:
+				var leave: bool = allowed and not _destination_dragged \
+					and event.position.distance_to(_destination_press) < settings.pan_drag_threshold \
+					and _outside_destination(event.position)
+				_destination_pointer = -2
+				orbit_pointer = -2
+				get_viewport().set_input_as_handled()
+				if leave:
+					consume_gesture()
+					destination_dismissed.emit()
+				return true
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if not allowed or pointer == -2 or event is InputEventScreenDrag or not event.pressed:
+		return false
+	if not _outside_destination(event.position): return false
+	_destination_pointer = pointer
+	_destination_press = event.position
+	_destination_dragged = false
+	if focus_orbit_enabled: _focus_input(event)
+	get_viewport().set_input_as_handled()
+	return true
+
+
+func _outside_destination(point: Vector2) -> bool:
+	return get_global_rect().has_point(point) and not point_is_reserved(point) \
+		and (not inspection_area.is_valid() or not inspection_area.call().has_point(point))
+
+
 # The same nearest-target arbitration is used for native touch, mouse and GUI hit tests.
 func nearest_marker(point: Vector2) -> int:
 	if is_instance_valid(decoy_preview): return -1
@@ -1150,41 +1202,13 @@ func nearest_marker(point: Vector2) -> int:
 	return nearest
 
 
-# Touch selection is separate from confirmation; only a second tap on the
-# same current marker inside the interval initiates a journey.
+# A short native touch uses the same legal travel path as a mouse click.
 func _touch_tap(point: Vector2) -> void:
-	if is_instance_valid(decoy_preview): return
-	if not touch_confirmation_required:
-		_tap_at(point)
-		return
-	var index: int = nearest_marker(point)
-	if index < 0:
-		selected_touch_index = -1
-		last_touch_msec = 0
-		_select_destination(-1)
-		# Marker confirmation must not swallow single-tap free travel.
-		# Reuse _tap_at to preserve HUD, object and inspection guards.
-		_tap_at(point)
-		return
-	if markers[index].has_meta("warzone_ally"):
-		inspect_requested.emit(index)
-		return
-	var now: int = Time.get_ticks_msec()
-	if selected_touch_index == index and now - last_touch_msec <= double_tap_msec:
-		selected_touch_index = -1
-		last_touch_msec = 0
-		travel(index)
-	else:
-		selected_touch_index = index
-		last_touch_msec = now
-		_select_destination(index)
-		feedback.acknowledge(objects[index].position, float(objects[index].get_meta("radius", 0.65)), markers[index].accent)
+	_tap_at(point)
 
 func consume_gesture() -> void:
 	_end_pinch()
 	gesture = Gesture.CONSUMED
-	selected_touch_index = -1
-	last_touch_msec = 0
 
 func _tap_at(point: Vector2) -> void:
 	if is_instance_valid(decoy_preview): return
