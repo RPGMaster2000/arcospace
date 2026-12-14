@@ -8,6 +8,9 @@ const MODES = ["balanced", "offense", "defense", "systems"]
 const NAMES = ["Balanced", "Offense", "Defense", "Systems"]
 const HINTS = ["Normal draw weights", "Attacks draw at %s× weight",
 	"Protection draws at %s× weight", "Resource cards draw at %s× weight"]
+const MODE_COLORS := [Color("#bcc9d5"), Color("#ef9683"), Color("#78cafa"), Color("#89d8a4")]
+const CONFIRMATIONS := ["Normal card distribution", "Attack card draws favored",
+	"Protection card draws favored", "Resource card draws favored"]
 const TARGET := 48.0
 const DETAIL_WIDTH := 218.0
 
@@ -26,6 +29,9 @@ var _held := false
 var _active := 0
 var _multiplier := 1.0
 var _step := TARGET
+var _confirmation: PanelContainer
+var _confirmation_label: Label
+var _confirmation_timer: Timer
 
 
 func _ready() -> void:
@@ -79,6 +85,17 @@ func _ready() -> void:
 	_title = _detail_line(copy, 14, Holo.DEFAULT.friendly)
 	_hint = _detail_line(copy, 12, Holo.DEFAULT.text)
 	detail.hide()
+	_confirmation = PanelContainer.new()
+	_confirmation.name = "AllocationConfirmation"
+	_confirmation.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_confirmation)
+	_confirmation_label = _detail_line(_confirmation, 14, Holo.DEFAULT.text)
+	_confirmation_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_confirmation.hide()
+	_confirmation_timer = Timer.new()
+	_confirmation_timer.one_shot = true
+	add_child(_confirmation_timer)
+	_confirmation_timer.timeout.connect(_confirmation.hide)
 	Motion.Preferences.events.ui_motion_changed.connect(_motion_changed)
 
 
@@ -93,6 +110,7 @@ func bind_anchor(button: Button) -> void:
 func set_mode(mode: String) -> void:
 	_active = maxi(0, MODES.find(mode))
 	_main_icon.kind = MODES[_active]
+	_main_icon.ink = MODE_COLORS[_active]
 	_anchor.accessibility_name = "Power Allocation · " + NAMES[_active]
 	_anchor.tooltip_text = _anchor.accessibility_name + "\nHold an allocation icon for details."
 	for index in choices.size(): _paint(index)
@@ -112,6 +130,7 @@ var vertical_right := INF
 func fit() -> void:
 	_step = TARGET + Holo.DEFAULT.related_gap
 	var launcher := _anchor.get_global_rect()
+	if _confirmation.visible: _fit_confirmation()
 	panel.position = Vector2(launcher.end.x + Holo.DEFAULT.related_gap, launcher.position.y)
 	if dock_floor >= 0.0:
 		panel.position = Vector2(launcher.position.x, minf(launcher.position.y - TARGET - 8.0, dock_floor - TARGET))
@@ -136,6 +155,8 @@ func toggle(mode: String, multiplier: float) -> void:
 	if shade.visible:
 		dismiss()
 		return
+	_confirmation.hide()
+	_confirmation_timer.stop()
 	set_mode(mode)
 	_multiplier = multiplier
 	shade.show()
@@ -195,6 +216,7 @@ func _motion_changed(profile: int) -> void:
 func _add_icon(target: Control) -> Control:
 	var icon := Glyph.new()
 	icon.name = "ModeGlyph"
+	icon.allocation_icons = true
 	icon.ink = Holo.DEFAULT.text
 	target.add_child(icon)
 	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -217,13 +239,16 @@ func _detail_line(parent: Control, pixels: int, tint: Color) -> Label:
 func _paint(index: int) -> void:
 	var button := choices[index]
 	var selected := index == _active
-	var accent := Holo.DEFAULT.friendly if selected else Holo.DEFAULT.edge
+	var accent: Color = MODE_COLORS[index]
 	var state := "selected" if selected else ("hover" if button.is_hovered() else "normal")
-	var frame := Holo.frame("tab", accent, state)
-	if selected: frame.bg_color = frame.bg_color.lerp(accent, 0.24)
 	var plate := _plates[index]
+	if plate.get_meta("allocation_paint_state", "") == state: return
+	plate.set_meta("allocation_paint_state", state)
+	var frame := Holo.frame("tab", accent, state)
+	frame.bg_color = Holo.DEFAULT.surface_depth.lerp(accent, 0.43 if selected else (0.32 if state == "hover" else 0.24))
+	frame.border_color = Color(accent, 0.98 if selected else 0.75)
 	plate.add_theme_stylebox_override("panel", frame)
-	plate.get_node("ModeGlyph").ink = accent if selected else Holo.DEFAULT.text
+	plate.get_node("ModeGlyph").ink = accent.lightened(0.35)
 	button.accessibility_description = "Selected allocation" if selected else ""
 
 
@@ -253,6 +278,31 @@ func _choose(index: int) -> void:
 	if not shade.visible or _held: return
 	dismiss()
 	mode_selected.emit(MODES[index])
+	if _active == index: _show_confirmation(index)
+
+
+func _show_confirmation(index: int) -> void:
+	var accent: Color = MODE_COLORS[index]
+	var frame := Holo.frame("compact", accent)
+	frame.bg_color = Holo.DEFAULT.surface_depth.lerp(accent, 0.17)
+	frame.border_color = Color(accent, 0.85)
+	frame.set_content_margin_all(9.0)
+	_confirmation.add_theme_stylebox_override("panel", frame)
+	_confirmation_label.text = CONFIRMATIONS[index]
+	_confirmation_label.add_theme_color_override("font_color", accent.lightened(0.35))
+	_confirmation.size = _confirmation.get_combined_minimum_size()
+	_fit_confirmation()
+	_confirmation.show()
+	_confirmation_timer.start(2.0)
+
+
+func _fit_confirmation() -> void:
+	var area := get_viewport().get_visible_rect()
+	var anchor := _anchor.get_global_rect()
+	_confirmation.position = Vector2(
+		clampf(anchor.get_center().x - _confirmation.size.x * 0.5, area.position.x + 8.0,
+			maxf(area.position.x + 8.0, area.end.x - _confirmation.size.x - 8.0)),
+		maxf(area.position.y + 8.0, anchor.position.y - _confirmation.size.y - 8.0))
 
 
 func _input(event: InputEvent) -> void:
