@@ -1,0 +1,2991 @@
+{
+  "headless": {
+    "count": 264,
+    "passed": 264,
+    "warning_count": 120,
+    "shard_elapsed_seconds": [
+      457.297,
+      501.204
+    ],
+    "runs": {
+      "acquired_equipment_test": {
+        "seconds": 7.235,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ai_forecast_compatibility_test": {
+        "seconds": 1.204,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ai_forecast_scene_test": {
+        "seconds": 2.969,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ai_modifier_forecast_test": {
+        "seconds": 2.687,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ai_turn_test": {
+        "seconds": 3.141,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "alpha_visual_test": {
+        "seconds": 9.265,
+        "completed": true,
+        "exit_code": 0
+      },
+      "android_layout_test": {
+        "seconds": 23.281,
+        "completed": true,
+        "exit_code": 0
+      },
+      "approach_requirement_test": {
+        "seconds": 2.609,
+        "completed": true,
+        "exit_code": 0
+      },
+      "asteroid_battle_test": {
+        "seconds": 2.953,
+        "completed": true,
+        "exit_code": 0
+      },
+      "asteroid_entry_test": {
+        "seconds": 7.516,
+        "completed": true,
+        "exit_code": 0
+      },
+      "asteroid_regions_test": {
+        "seconds": 0.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "asteroid_render_test": {
+        "seconds": 6.812,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "asteroid_snapshot_test": {
+        "seconds": 0.563,
+        "completed": true,
+        "exit_code": 0
+      },
+      "atmospheric_accents_render_test": {
+        "seconds": 12.625,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "atmospheric_accents_test": {
+        "seconds": 14.437,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battle_cinematic_test": {
+        "seconds": 45.344,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battle_departure_test": {
+        "seconds": 51.953,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_effects_test": {
+        "seconds": 8.438,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_ending_sequence_test": {
+        "seconds": 18.109,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battle_hud_test": {
+        "seconds": 4.11,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 10 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_interface_motion_test": {
+        "seconds": 9.75,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_layout_test": {
+        "seconds": 14.125,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_telemetry_test": {
+        "seconds": 4.359,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battlefield_console_test": {
+        "seconds": 4.812,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battlefield_depth_test": {
+        "seconds": 30.766,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battlefield_environments_test": {
+        "seconds": 15.953,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "beam_depth_test": {
+        "seconds": 3.625,
+        "completed": true,
+        "exit_code": 0
+      },
+      "board_3d_test": {
+        "seconds": 7.797,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_balance_test": {
+        "seconds": 0.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_description_copy_test": {
+        "seconds": 0.656,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_effect_contract_test": {
+        "seconds": 0.844,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_effect_parity_test": {
+        "seconds": 2.312,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_expansion_test": {
+        "seconds": 5.016,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_face_text_test": {
+        "seconds": 0.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_icon_cue_test": {
+        "seconds": 0.828,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_inspection_test": {
+        "seconds": 19.843,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_management_lifecycle_test": {
+        "seconds": 8.89,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_management_test": {
+        "seconds": 15.954,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_motifs_test": {
+        "seconds": 3.438,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_motion_test": {
+        "seconds": 6.313,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_progression_test": {
+        "seconds": 88.765,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_synergy_test": {
+        "seconds": 6.125,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_targets_test": {
+        "seconds": 0.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_theme_test": {
+        "seconds": 0.921,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_tier_test": {
+        "seconds": 32.297,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_upgrade_ui_test": {
+        "seconds": 8.047,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_vfx_timing_test": {
+        "seconds": 18.625,
+        "completed": true,
+        "exit_code": 0
+      },
+      "chasedown_rewards_test": {
+        "seconds": 6.641,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "chasedown_roll_policy_test": {
+        "seconds": 2.593,
+        "completed": true,
+        "exit_code": 0
+      },
+      "chasedown_ui_test": {
+        "seconds": 18.734,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_fleet_test": {
+        "seconds": 6.875,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_launch_test": {
+        "seconds": 10.593,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_lifecycle_test": {
+        "seconds": 7.844,
+        "completed": true,
+        "exit_code": 0
+      },
+      "cinematic_preferences_test": {
+        "seconds": 6.593,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_title_test": {
+        "seconds": 1.579,
+        "completed": true,
+        "exit_code": 0
+      },
+      "cinematic_touch_test": {
+        "seconds": 7.625,
+        "completed": true,
+        "exit_code": 0
+      },
+      "cinematic_visual_test": {
+        "seconds": 7.875,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "color_grading_test": {
+        "seconds": 7.406,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_audit_parity_test": {
+        "seconds": 3.062,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_beam_test": {
+        "seconds": 18.844,
+        "completed": true,
+        "exit_code": 0
+      },
+      "combat_execution_test": {
+        "seconds": 3.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_feedback_test": {
+        "seconds": 5.86,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_forecast_test": {
+        "seconds": 3.141,
+        "completed": true,
+        "exit_code": 0
+      },
+      "combat_modifier_test": {
+        "seconds": 8.672,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_state_test": {
+        "seconds": 2.406,
+        "completed": true,
+        "exit_code": 0
+      },
+      "combat_trace_test": {
+        "seconds": 6.937,
+        "completed": true,
+        "exit_code": 0
+      },
+      "combat_weapon_profiles_test": {
+        "seconds": 3.891,
+        "completed": true,
+        "exit_code": 0
+      },
+      "command_center_test": {
+        "seconds": 9.469,
+        "completed": true,
+        "exit_code": 0
+      },
+      "compact_poi_focus_test": {
+        "seconds": 35.187,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "deck_determinism_test": {
+        "seconds": 9.906,
+        "completed": true,
+        "exit_code": 0
+      },
+      "deck_ownership_test": {
+        "seconds": 2.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "deck_replacement_ui_test": {
+        "seconds": 11.438,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "defense_hud_layout_test": {
+        "seconds": 7.703,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "defense_poi_cards_test": {
+        "seconds": 3.25,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_catalog_test": {
+        "seconds": 0.36,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_combat_test": {
+        "seconds": 2.687,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_effects_test": {
+        "seconds": 0.296,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_presentation_test": {
+        "seconds": 8.671,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_resolution_test": {
+        "seconds": 3.829,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_resolver_test": {
+        "seconds": 10.141,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_state_test": {
+        "seconds": 2.687,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_warfare_test": {
+        "seconds": 15.422,
+        "completed": true,
+        "exit_code": 0
+      },
+      "desktop_display_test": {
+        "seconds": 6.687,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "developer_launch_test": {
+        "seconds": 9.109,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "developer_workbench_test": {
+        "seconds": 14.656,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "discard_test": {
+        "seconds": 4.829,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "encounter_continue_test": {
+        "seconds": 4.641,
+        "completed": true,
+        "exit_code": 0
+      },
+      "enemy_card_exclusivity_test": {
+        "seconds": 2.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "enemy_development_test": {
+        "seconds": 2.766,
+        "completed": true,
+        "exit_code": 0
+      },
+      "enemy_identity_test": {
+        "seconds": 7.89,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "enemy_roster_test": {
+        "seconds": 13.891,
+        "completed": true,
+        "exit_code": 0
+      },
+      "environmental_entry_test": {
+        "seconds": 7.422,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "environmental_foundation_test": {
+        "seconds": 14.547,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_boundary_test": {
+        "seconds": 3.812,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_fresh_process_test": {
+        "seconds": 24.422,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).",
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "expedition_lifecycle_test": {
+        "seconds": 16.984,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "expedition_milestones_test": {
+        "seconds": 16.735,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "expedition_persistence_session_test": {
+        "seconds": 2.687,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_presentation_composition_test": {
+        "seconds": 3.157,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_resume_test": {
+        "seconds": 8.672,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "expedition_save_test": {
+        "seconds": 2.859,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_skill_grid_test": {
+        "seconds": 2.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_test": {
+        "seconds": 11.328,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_ui_test": {
+        "seconds": 7.687,
+        "completed": true,
+        "exit_code": 0
+      },
+      "extreme_weather_render_test": {
+        "seconds": 6.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "extreme_weather_test": {
+        "seconds": 32.906,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "faction_expansion_test": {
+        "seconds": 18.953,
+        "completed": true,
+        "exit_code": 0
+      },
+      "faction_expansion_visual_test": {
+        "seconds": 9.656,
+        "completed": true,
+        "exit_code": 0
+      },
+      "faction_generation_test": {
+        "seconds": 9.188,
+        "completed": true,
+        "exit_code": 0
+      },
+      "faction_presentation_test": {
+        "seconds": 7.407,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "field_repairs_test": {
+        "seconds": 7.625,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "field_repairs_ui_test": {
+        "seconds": 19.109,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ftl_progression_test": {
+        "seconds": 31.735,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ftl_test": {
+        "seconds": 3.797,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ftl_visual_test": {
+        "seconds": 3.89,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "game_reference_test": {
+        "seconds": 6.031,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "guided_context_test": {
+        "seconds": 11.125,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "guided_expedition_test": {
+        "seconds": 40.14,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "guided_lifecycle_test": {
+        "seconds": 8.89,
+        "completed": true,
+        "exit_code": 0
+      },
+      "hand_tactics_presentation_test": {
+        "seconds": 4.454,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "hand_tactics_test": {
+        "seconds": 0.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "holographic_skin_test": {
+        "seconds": 3.062,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "hud_ownership_test": {
+        "seconds": 11.765,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "hull_capacity_test": {
+        "seconds": 3.984,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "imported_combat_vfx_test": {
+        "seconds": 6.953,
+        "completed": true,
+        "exit_code": 0
+      },
+      "interface_convergence_test": {
+        "seconds": 4.359,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "layout_invalidation_test": {
+        "seconds": 8.063,
+        "completed": true,
+        "exit_code": 0
+      },
+      "map_zoom_fade_test": {
+        "seconds": 7.047,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "metagame_save_test": {
+        "seconds": 2.5,
+        "completed": true,
+        "exit_code": 0
+      },
+      "metagame_ui_test": {
+        "seconds": 12.891,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "minimal_card_hand_test": {
+        "seconds": 11.141,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "minimal_card_layout_test": {
+        "seconds": 9.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "modifier_cinematic_test": {
+        "seconds": 4.844,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "modifier_environment_test": {
+        "seconds": 35.953,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "music_test": {
+        "seconds": 1.219,
+        "completed": true,
+        "exit_code": 0
+      },
+      "navigation_leg_test": {
+        "seconds": 2.703,
+        "completed": true,
+        "exit_code": 0
+      },
+      "navigation_movement_test": {
+        "seconds": 6.312,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "opening_balance_test": {
+        "seconds": 4.0,
+        "completed": true,
+        "exit_code": 0
+      },
+      "orbit_visibility_test": {
+        "seconds": 2.031,
+        "completed": true,
+        "exit_code": 0
+      },
+      "outpost_screen_test": {
+        "seconds": 7.453,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "persistent_effects_presentation_test": {
+        "seconds": 4.734,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "persistent_effects_test": {
+        "seconds": 2.61,
+        "completed": true,
+        "exit_code": 0
+      },
+      "planet_presentation_test": {
+        "seconds": 13.906,
+        "completed": true,
+        "exit_code": 0
+      },
+      "player_hand_test": {
+        "seconds": 8.906,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 10 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "playtest_readiness_ii_test": {
+        "seconds": 9.36,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "playtest_readiness_test": {
+        "seconds": 6.766,
+        "completed": true,
+        "exit_code": 0
+      },
+      "poi_confirmation_test": {
+        "seconds": 13.547,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "poi_iconography_test": {
+        "seconds": 2.235,
+        "completed": true,
+        "exit_code": 0
+      },
+      "poi_reward_overhaul_test": {
+        "seconds": 124.547,
+        "completed": true,
+        "exit_code": 0
+      },
+      "power_allocation_test": {
+        "seconds": 86.11,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "premium_skill_cards_test": {
+        "seconds": 1.313,
+        "completed": true,
+        "exit_code": 0
+      },
+      "reactive_trap_hand_test": {
+        "seconds": 28.781,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "reactive_traps_test": {
+        "seconds": 0.734,
+        "completed": true,
+        "exit_code": 0
+      },
+      "repair_selection_test": {
+        "seconds": 3.89,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "resource_overdrive_test": {
+        "seconds": 5.016,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "result_animation_test": {
+        "seconds": 36.609,
+        "completed": true,
+        "exit_code": 0
+      },
+      "result_upgrade_input_test": {
+        "seconds": 21.625,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "reward_feedback_test": {
+        "seconds": 9.469,
+        "completed": true,
+        "exit_code": 0
+      },
+      "salvage_economy_test": {
+        "seconds": 7.516,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "salvage_test": {
+        "seconds": 5.016,
+        "completed": true,
+        "exit_code": 0
+      },
+      "settings_menu_test": {
+        "seconds": 18.938,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "sfx_test": {
+        "seconds": 10.407,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "shield_fit_test": {
+        "seconds": 24.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "shield_shatter_test": {
+        "seconds": 7.797,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ship_models_test": {
+        "seconds": 16.234,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ship_variants_test": {
+        "seconds": 27.391,
+        "completed": true,
+        "exit_code": 0
+      },
+      "simulation_failure_setup_test": {
+        "seconds": 2.407,
+        "completed": true,
+        "exit_code": 0
+      },
+      "six_ship_profiles_test": {
+        "seconds": 11.516,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "skill_grid_ui_test": {
+        "seconds": 3.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "skill_passives_test": {
+        "seconds": 0.734,
+        "completed": true,
+        "exit_code": 0
+      },
+      "skill_progression_test": {
+        "seconds": 0.281,
+        "completed": true,
+        "exit_code": 0
+      },
+      "solar_entry_test": {
+        "seconds": 8.047,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "solar_regions_test": {
+        "seconds": 2.969,
+        "completed": true,
+        "exit_code": 0
+      },
+      "solar_render_test": {
+        "seconds": 8.25,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "space_parallax_test": {
+        "seconds": 0.844,
+        "completed": true,
+        "exit_code": 0
+      },
+      "space_storm_test": {
+        "seconds": 7.797,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "spacecraft_propulsion_test": {
+        "seconds": 1.031,
+        "completed": true,
+        "exit_code": 0
+      },
+      "spatial_interface_test": {
+        "seconds": 4.172,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "stage09d_ui_test": {
+        "seconds": 6.672,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_map_navigation_test": {
+        "seconds": 2.594,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_map_readability_test": {
+        "seconds": 6.219,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_map_test": {
+        "seconds": 7.031,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_3d_test": {
+        "seconds": 11.703,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_system_composition_test": {
+        "seconds": 3.609,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_expansion_test": {
+        "seconds": 7.312,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_feedback_test": {
+        "seconds": 7.594,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_hud_intro_test": {
+        "seconds": 12.234,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_lens_effects_test": {
+        "seconds": 2.219,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_lighting_material_test": {
+        "seconds": 0.921,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_lighting_test": {
+        "seconds": 7.234,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_polish_correctness_test": {
+        "seconds": 6.672,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_polish_ui_test": {
+        "seconds": 12.234,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_system_render_smoke_test": {
+        "seconds": 7.609,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_system_resume_test": {
+        "seconds": 13.25,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_transition_test": {
+        "seconds": 22.531,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_convoy_render_test": {
+        "seconds": 6.953,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_convoy_test": {
+        "seconds": 14.328,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_defense_test": {
+        "seconds": 3.328,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_environment_geometry_test": {
+        "seconds": 46.891,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_environment_render_test": {
+        "seconds": 6.672,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_inspection_test": {
+        "seconds": 13.062,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_interception_test": {
+        "seconds": 6.39,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_persistence_test": {
+        "seconds": 6.766,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_presentation_test": {
+        "seconds": 34.063,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_pressure_turrets_test": {
+        "seconds": 6.485,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_quality_test": {
+        "seconds": 2.672,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_touch_gesture_test": {
+        "seconds": 7.688,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_v2_test": {
+        "seconds": 11.766,
+        "completed": true,
+        "exit_code": 0
+      },
+      "startup_flow_test": {
+        "seconds": 12.265,
+        "completed": true,
+        "exit_code": 0
+      },
+      "status_bar_stress_test": {
+        "seconds": 29.797,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "status_bar_test": {
+        "seconds": 12.078,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "status_presentation_test": {
+        "seconds": 7.422,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "stellar_shafts_prototype_test": {
+        "seconds": 3.188,
+        "completed": true,
+        "exit_code": 0
+      },
+      "stellar_shafts_render_test": {
+        "seconds": 7.141,
+        "completed": true,
+        "exit_code": 0
+      },
+      "storm_family_test": {
+        "seconds": 4.25,
+        "completed": true,
+        "exit_code": 0
+      },
+      "storm_ion_parity_test": {
+        "seconds": 0.375,
+        "completed": true,
+        "exit_code": 0
+      },
+      "storm_presentation_test": {
+        "seconds": 4.265,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "strategic_time_overview_test": {
+        "seconds": 10.844,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "system_exploration_generation_test": {
+        "seconds": 7.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "system_pressure_test": {
+        "seconds": 0.469,
+        "completed": true,
+        "exit_code": 0
+      },
+      "system_variety_render_test": {
+        "seconds": 10.281,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "system_variety_test": {
+        "seconds": 38.469,
+        "completed": true,
+        "exit_code": 0
+      },
+      "systems_failure_test": {
+        "seconds": 7.329,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_card_selection_test": {
+        "seconds": 5.672,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_cards_test": {
+        "seconds": 0.922,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_decoy_test": {
+        "seconds": 6.391,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_focus_test": {
+        "seconds": 30.125,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_polish_test": {
+        "seconds": 3.984,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_preview_test": {
+        "seconds": 19.11,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_resize_test": {
+        "seconds": 7.234,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "targeted_sabotage_test": {
+        "seconds": 5.563,
+        "completed": true,
+        "exit_code": 0
+      },
+      "temporal_rift_test": {
+        "seconds": 13.14,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ten_battle_progression_test": {
+        "seconds": 5.016,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "trading_outpost_model_test": {
+        "seconds": 0.563,
+        "completed": true,
+        "exit_code": 0
+      },
+      "trading_outpost_test": {
+        "seconds": 136.312,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "trading_outpost_ui_test": {
+        "seconds": 33.813,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "travel_battle_test": {
+        "seconds": 41.532,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ui_feedback_test": {
+        "seconds": 5.765,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ui_foundation_progression_test": {
+        "seconds": 11.125,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ui_overhaul_test": {
+        "seconds": 27.172,
+        "completed": true,
+        "exit_code": 0
+      },
+      "unified_hud_test": {
+        "seconds": 8.063,
+        "completed": true,
+        "exit_code": 0
+      },
+      "victory_music_test": {
+        "seconds": 6.219,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "victory_rewards_test": {
+        "seconds": 5.766,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "victory_upgrade_music_test": {
+        "seconds": 7.781,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "visual_system_test": {
+        "seconds": 2.032,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_allied_orders_test": {
+        "seconds": 1.578,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_campaign_test": {
+        "seconds": 2.688,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_capture_hold_test": {
+        "seconds": 8.5,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "warzone_economy_test": {
+        "seconds": 1.578,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_integration_test": {
+        "seconds": 4.703,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_lattice_presentation_test": {
+        "seconds": 17.625,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "warzone_lattice_test": {
+        "seconds": 36.157,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_preparation_test": {
+        "seconds": 2.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_presentation_test": {
+        "seconds": 10.109,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "warzone_simulation_test": {
+        "seconds": 1.485,
+        "completed": true,
+        "exit_code": 0
+      },
+      "weekend_clearance_test": {
+        "seconds": 2.968,
+        "completed": true,
+        "exit_code": 0
+      },
+      "weekend_homeworld_test": {
+        "seconds": 8.344,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "weekend_locator_test": {
+        "seconds": 0.641,
+        "completed": true,
+        "exit_code": 0
+      },
+      "weekend_results_test": {
+        "seconds": 6.031,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "world_environment_test": {
+        "seconds": 1.578,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_presentation_test": {
+        "seconds": 1.672,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_preview_hangar_test": {
+        "seconds": 1.578,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_preview_test": {
+        "seconds": 1.671,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_stations_test": {
+        "seconds": 1.563,
+        "completed": true,
+        "exit_code": 0
+      }
+    }
+  },
+  "gl_compatibility": {
+    "count": 106,
+    "passed": 106,
+    "warning_count": 70,
+    "shard_elapsed_seconds": [
+      849.516,
+      900.0
+    ],
+    "runs": {
+      "alpha_visual_test": {
+        "seconds": 10.828,
+        "completed": true,
+        "exit_code": 0
+      },
+      "asteroid_entry_test": {
+        "seconds": 9.406,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "asteroid_render_test": {
+        "seconds": 8.516,
+        "completed": true,
+        "exit_code": 0
+      },
+      "atmospheric_accents_render_test": {
+        "seconds": 27.75,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_cinematic_test": {
+        "seconds": 69.5,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_departure_test": {
+        "seconds": 55.969,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_interface_motion_test": {
+        "seconds": 10.25,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_layout_test": {
+        "seconds": 22.547,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_telemetry_test": {
+        "seconds": 5.531,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battlefield_console_test": {
+        "seconds": 7.141,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battlefield_depth_test": {
+        "seconds": 41.016,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battlefield_environments_test": {
+        "seconds": 47.235,
+        "completed": true,
+        "exit_code": 0
+      },
+      "beam_depth_test": {
+        "seconds": 7.469,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_inspection_test": {
+        "seconds": 28.078,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_management_test": {
+        "seconds": 23.937,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_motifs_test": {
+        "seconds": 5.61,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_theme_test": {
+        "seconds": 1.672,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_upgrade_ui_test": {
+        "seconds": 18.875,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_vfx_timing_test": {
+        "seconds": 20.609,
+        "completed": true,
+        "exit_code": 0
+      },
+      "chasedown_ui_test": {
+        "seconds": 24.188,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_launch_test": {
+        "seconds": 15.687,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_touch_test": {
+        "seconds": 9.141,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "cinematic_visual_test": {
+        "seconds": 13.25,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_beam_test": {
+        "seconds": 20.094,
+        "completed": true,
+        "exit_code": 0
+      },
+      "combat_feedback_test": {
+        "seconds": 8.422,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_weapon_profiles_test": {
+        "seconds": 6.328,
+        "completed": true,
+        "exit_code": 0
+      },
+      "command_center_test": {
+        "seconds": 13.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "compact_poi_focus_test": {
+        "seconds": 39.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "deck_replacement_ui_test": {
+        "seconds": 15.015,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "defense_hud_layout_test": {
+        "seconds": 11.25,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "defense_poi_presentation_test": {
+        "seconds": 11.906,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "desktop_display_test": {
+        "seconds": 10.562,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "developer_launch_test": {
+        "seconds": 12.047,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "developer_workbench_test": {
+        "seconds": 15.844,
+        "completed": true,
+        "exit_code": 0
+      },
+      "enemy_identity_test": {
+        "seconds": 10.188,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "enemy_models_visual_test": {
+        "seconds": 7.016,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "expedition_milestones_test": {
+        "seconds": 16.829,
+        "completed": true,
+        "exit_code": 0
+      },
+      "expedition_resume_test": {
+        "seconds": 9.781,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "extreme_weather_render_test": {
+        "seconds": 11.015,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "faction_expansion_visual_test": {
+        "seconds": 19.016,
+        "completed": true,
+        "exit_code": 0
+      },
+      "faction_presentation_test": {
+        "seconds": 11.907,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "field_repairs_ui_test": {
+        "seconds": 26.562,
+        "completed": true,
+        "exit_code": 0
+      },
+      "game_reference_test": {
+        "seconds": 7.375,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "guided_context_test": {
+        "seconds": 15.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "guided_expedition_test": {
+        "seconds": 45.407,
+        "completed": true,
+        "exit_code": 0
+      },
+      "hand_tactics_presentation_test": {
+        "seconds": 7.016,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "holographic_skin_test": {
+        "seconds": 4.047,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "hud_ownership_test": {
+        "seconds": 15.312,
+        "completed": true,
+        "exit_code": 0
+      },
+      "imported_combat_vfx_test": {
+        "seconds": 7.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "interface_convergence_test": {
+        "seconds": 6.453,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "layout_invalidation_test": {
+        "seconds": 15.688,
+        "completed": true,
+        "exit_code": 0
+      },
+      "metagame_ui_test": {
+        "seconds": 14.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "minimal_card_hand_test": {
+        "seconds": 15.188,
+        "completed": true,
+        "exit_code": 0
+      },
+      "minimal_card_layout_test": {
+        "seconds": 14.718,
+        "completed": true,
+        "exit_code": 0
+      },
+      "modifier_environment_test": {
+        "seconds": 51.344,
+        "completed": true,
+        "exit_code": 0
+      },
+      "outpost_screen_test": {
+        "seconds": 10.187,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "persistent_effects_presentation_test": {
+        "seconds": 6.11,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 8 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "playtest_readiness_ii_test": {
+        "seconds": 11.765,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "power_allocation_test": {
+        "seconds": 112.89,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "reactive_trap_hand_test": {
+        "seconds": 33.047,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "repair_selection_test": {
+        "seconds": 4.469,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "result_animation_test": {
+        "seconds": 37.672,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "result_upgrade_input_test": {
+        "seconds": 25.922,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "settings_menu_test": {
+        "seconds": 24.828,
+        "completed": true,
+        "exit_code": 0
+      },
+      "shield_shatter_test": {
+        "seconds": 9.563,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ship_models_test": {
+        "seconds": 23.828,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "six_ship_profiles_test": {
+        "seconds": 15.329,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "solar_entry_test": {
+        "seconds": 8.875,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "solar_render_test": {
+        "seconds": 11.562,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "space_parallax_test": {
+        "seconds": 4.39,
+        "completed": true,
+        "exit_code": 0
+      },
+      "space_storm_test": {
+        "seconds": 10.641,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "spatial_interface_test": {
+        "seconds": 5.906,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "stage09d_ui_test": {
+        "seconds": 9.562,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_map_navigation_test": {
+        "seconds": 3.563,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_map_test": {
+        "seconds": 8.437,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_expansion_test": {
+        "seconds": 13.141,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_lens_effects_test": {
+        "seconds": 3.297,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_lighting_test": {
+        "seconds": 10.703,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_system_render_smoke_test": {
+        "seconds": 9.329,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_convoy_render_test": {
+        "seconds": 9.282,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_environment_render_test": {
+        "seconds": 9.39,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_inspection_test": {
+        "seconds": 14.14,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_presentation_test": {
+        "seconds": 36.984,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_pressure_turrets_test": {
+        "seconds": 9.156,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_touch_gesture_test": {
+        "seconds": 9.359,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_v2_test": {
+        "seconds": 14.703,
+        "completed": true,
+        "exit_code": 0
+      },
+      "startup_flow_test": {
+        "seconds": 15.484,
+        "completed": true,
+        "exit_code": 0
+      },
+      "stellar_shafts_prototype_test": {
+        "seconds": 7.656,
+        "completed": true,
+        "exit_code": 0
+      },
+      "stellar_shafts_render_test": {
+        "seconds": 14.75,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "strategic_time_overview_test": {
+        "seconds": 14.328,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "system_variety_render_test": {
+        "seconds": 17.907,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "systems_failure_test": {
+        "seconds": 9.594,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_card_selection_test": {
+        "seconds": 11.656,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_decoy_test": {
+        "seconds": 8.812,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_focus_test": {
+        "seconds": 34.157,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_polish_test": {
+        "seconds": 4.875,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "tactical_resize_test": {
+        "seconds": 9.703,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "temporal_rift_test": {
+        "seconds": 16.453,
+        "completed": true,
+        "exit_code": 0
+      },
+      "ui_foundation_progression_test": {
+        "seconds": 14.343,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "unified_hud_test": {
+        "seconds": 13.0,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_lattice_presentation_test": {
+        "seconds": 22.078,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "warzone_presentation_test": {
+        "seconds": 11.735,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "weekend_homeworld_test": {
+        "seconds": 10.812,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "weekend_locator_test": {
+        "seconds": 1.344,
+        "completed": true,
+        "exit_code": 0
+      },
+      "weekend_results_test": {
+        "seconds": 8.985,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "world_presentation_test": {
+        "seconds": 2.922,
+        "completed": true,
+        "exit_code": 0
+      }
+    }
+  },
+  "mobile": {
+    "count": 83,
+    "passed": 83,
+    "warning_count": 40,
+    "shard_elapsed_seconds": [
+      845.406,
+      835.296
+    ],
+    "runs": {
+      "asteroid_render_test": {
+        "seconds": 11.875,
+        "completed": true,
+        "exit_code": 0
+      },
+      "atmospheric_accents_render_test": {
+        "seconds": 40.687,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_cinematic_test": {
+        "seconds": 77.453,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_departure_test": {
+        "seconds": 61.938,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battle_interface_motion_test": {
+        "seconds": 12.078,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battle_layout_test": {
+        "seconds": 40.922,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "battle_telemetry_test": {
+        "seconds": 8.156,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battlefield_console_test": {
+        "seconds": 10.031,
+        "completed": true,
+        "exit_code": 0
+      },
+      "battlefield_depth_test": {
+        "seconds": 49.984,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "beam_depth_test": {
+        "seconds": 11.859,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_inspection_test": {
+        "seconds": 49.922,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_management_test": {
+        "seconds": 43.031,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_motifs_test": {
+        "seconds": 5.828,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "card_theme_test": {
+        "seconds": 3.297,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_upgrade_ui_test": {
+        "seconds": 50.25,
+        "completed": true,
+        "exit_code": 0
+      },
+      "card_vfx_timing_test": {
+        "seconds": 22.812,
+        "completed": true,
+        "exit_code": 0
+      },
+      "cinematic_launch_test": {
+        "seconds": 15.641,
+        "completed": true,
+        "exit_code": 0
+      },
+      "cinematic_visual_test": {
+        "seconds": 19.719,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_beam_test": {
+        "seconds": 23.031,
+        "completed": true,
+        "exit_code": 0
+      },
+      "combat_feedback_test": {
+        "seconds": 9.765,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "combat_weapon_profiles_test": {
+        "seconds": 7.984,
+        "completed": true,
+        "exit_code": 0
+      },
+      "command_center_test": {
+        "seconds": 20.188,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_hud_layout_test": {
+        "seconds": 17.984,
+        "completed": true,
+        "exit_code": 0
+      },
+      "defense_poi_presentation_test": {
+        "seconds": 17.859,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "desktop_display_test": {
+        "seconds": 13.453,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "developer_launch_test": {
+        "seconds": 16.328,
+        "completed": true,
+        "exit_code": 0
+      },
+      "developer_workbench_test": {
+        "seconds": 19.36,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "enemy_identity_test": {
+        "seconds": 13.891,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "extreme_weather_render_test": {
+        "seconds": 11.407,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "faction_expansion_visual_test": {
+        "seconds": 27.531,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "faction_presentation_test": {
+        "seconds": 16.547,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "game_reference_test": {
+        "seconds": 10.594,
+        "completed": true,
+        "exit_code": 0
+      },
+      "guided_context_test": {
+        "seconds": 17.39,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "guided_expedition_test": {
+        "seconds": 55.953,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "hand_tactics_presentation_test": {
+        "seconds": 10.375,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "holographic_skin_test": {
+        "seconds": 5.859,
+        "completed": true,
+        "exit_code": 0
+      },
+      "hud_ownership_test": {
+        "seconds": 23.313,
+        "completed": true,
+        "exit_code": 0
+      },
+      "imported_combat_vfx_test": {
+        "seconds": 13.75,
+        "completed": true,
+        "exit_code": 0
+      },
+      "interface_convergence_test": {
+        "seconds": 9.64,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "metagame_ui_test": {
+        "seconds": 19.891,
+        "completed": true,
+        "exit_code": 0
+      },
+      "minimal_card_hand_test": {
+        "seconds": 20.641,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "minimal_card_layout_test": {
+        "seconds": 18.781,
+        "completed": true,
+        "exit_code": 0
+      },
+      "modifier_environment_test": {
+        "seconds": 64.391,
+        "completed": true,
+        "exit_code": 0
+      },
+      "persistent_effects_presentation_test": {
+        "seconds": 8.343,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "playtest_readiness_ii_test": {
+        "seconds": 16.484,
+        "completed": true,
+        "exit_code": 0
+      },
+      "reactive_trap_hand_test": {
+        "seconds": 37.703,
+        "completed": true,
+        "exit_code": 0
+      },
+      "result_animation_test": {
+        "seconds": 41.953,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "result_upgrade_input_test": {
+        "seconds": 33.062,
+        "completed": true,
+        "exit_code": 0
+      },
+      "solar_render_test": {
+        "seconds": 17.344,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "space_parallax_test": {
+        "seconds": 7.813,
+        "completed": true,
+        "exit_code": 0
+      },
+      "space_storm_test": {
+        "seconds": 16.125,
+        "completed": true,
+        "exit_code": 0
+      },
+      "spatial_interface_test": {
+        "seconds": 8.641,
+        "completed": true,
+        "exit_code": 0
+      },
+      "stage09d_ui_test": {
+        "seconds": 12.359,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_system_expansion_test": {
+        "seconds": 16.062,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "star_system_lens_effects_test": {
+        "seconds": 8.422,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_lighting_test": {
+        "seconds": 17.063,
+        "completed": true,
+        "exit_code": 0
+      },
+      "star_system_render_smoke_test": {
+        "seconds": 13.64,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_convoy_render_test": {
+        "seconds": 13.141,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_environment_render_test": {
+        "seconds": 12.125,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_inspection_test": {
+        "seconds": 18.125,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_presentation_test": {
+        "seconds": 41.0,
+        "completed": true,
+        "exit_code": 0
+      },
+      "starfront_pressure_turrets_test": {
+        "seconds": 12.281,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_touch_gesture_test": {
+        "seconds": 12.657,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "starfront_v2_test": {
+        "seconds": 18.109,
+        "completed": true,
+        "exit_code": 0
+      },
+      "stellar_shafts_prototype_test": {
+        "seconds": 14.266,
+        "completed": true,
+        "exit_code": 0
+      },
+      "stellar_shafts_render_test": {
+        "seconds": 23.953,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "strategic_time_overview_test": {
+        "seconds": 21.391,
+        "completed": true,
+        "exit_code": 0
+      },
+      "system_variety_render_test": {
+        "seconds": 28.484,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_card_selection_test": {
+        "seconds": 20.203,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_decoy_test": {
+        "seconds": 11.438,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_polish_test": {
+        "seconds": 7.938,
+        "completed": true,
+        "exit_code": 0
+      },
+      "tactical_resize_test": {
+        "seconds": 16.203,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "temporal_rift_test": {
+        "seconds": 18.719,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "ui_foundation_progression_test": {
+        "seconds": 21.578,
+        "completed": true,
+        "exit_code": 0
+      },
+      "warzone_lattice_presentation_test": {
+        "seconds": 26.735,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "warzone_presentation_test": {
+        "seconds": 16.282,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "weekend_homeworld_test": {
+        "seconds": 14.156,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "weekend_locator_test": {
+        "seconds": 3.0,
+        "completed": true,
+        "exit_code": 0
+      },
+      "weekend_results_test": {
+        "seconds": 13.484,
+        "completed": true,
+        "exit_code": 0,
+        "shutdown_warning_lines": [
+          "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+        ]
+      },
+      "world_environment_test": {
+        "seconds": 4.828,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_preview_hangar_test": {
+        "seconds": 4.703,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_preview_test": {
+        "seconds": 4.828,
+        "completed": true,
+        "exit_code": 0
+      },
+      "world_stations_test": {
+        "seconds": 4.453,
+        "completed": true,
+        "exit_code": 0
+      }
+    }
+  }
+}

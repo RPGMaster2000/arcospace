@@ -1,10 +1,19 @@
 # 11.5E · Final integration and certification
 
-The original measured baseline is main at `1777cef593d0b7a56f995db65ba9f85805c25ede`. PR #214 integrated the audit and CPU work. PR #216 integrated the sky shader. The lifecycle and certification work starts at `631ad786553a0f24c351dc3071dbfe8b3f9b1b1f`, including PR #217's HUD and Close Pursuit revisions. The lifecycle change is checkpoint `7b65b0ffd84c3eb1e7f10bace659386fdb08bcf2` in the local series.
+The original measured baseline is main at `1777cef593d0b7a56f995db65ba9f85805c25ede`. PR #214 integrated the audit and CPU work. PR #216 integrated the sky shader. The lifecycle and certification work starts at `631ad786553a0f24c351dc3071dbfe8b3f9b1b1f`, including PR #217's HUD and Close Pursuit revisions. The final code and captures are at PR #220 checkpoint `c169ee24bfa6a6a7c982de92808e01aa72d2739d`.
 
 The rerun uses the original serial fixture commands on Windows with Godot 4.7.2, RTX 3080 and i7-10700K. It uses both native renderer paths, 1280 × 720 Full and 686 × 384 Compact windows, the existing independent 3D render scale, the same deterministic encounters, disabled benchmark VSync and an uncapped engine setting. Stable scenarios warm for 36 frames and collect 120. The render scopes and transient effect windows follow the baseline. Both production modes exercise the same route inputs. A Vulkan viewport timing measures the selected viewport work. Whole-process intervals include rendering, scheduling, and the rest of the application.
 
 PR #217 changed the Close Pursuit lens, card plane and console appearance. Those changes are visible in the production rerun. Use the same-process pairs in [the shader report](11_5c_rendering.md) for controlled before/after GPU timings at the same camera pose. Use [the CPU report](11_5b_architecture.md) for the isolated HUD comparison.
+
+```text
+godot --headless --path . --editor --import --quit
+python tools/run_presentation_baseline.py --godot <godot> --results test-results/stage11-5/e-final/native
+python tools/run_regressions.py --godot <godot> --skip-import --shard-index <1-or-2> --shard-count 2 --results <headless-shard-folder>
+python tools/run_rendered_regressions.py --godot <godot> --skip-import --renderer <mobile-or-gl_compatibility> --shard-index <1-or-2> --shard-count 2 --results <rendered-shard-folder>
+```
+
+Run the performance capture independently of the regression jobs. Its SFX voice counter observes the scoped one-shot pool, and its tracked effect count observes the active battle effects owner. Use separate audio and memory tooling to measure the whole mix and process heap.
 
 ## What changed
 
@@ -53,6 +62,8 @@ All twelve native capture processes completed. The two Warzone runs each matched
 
 The native contact sheets show the intended framing and HUD changes from PR #217, along with preserved background detail, shield response, ship coverage, and strategic marker readability. See the [camera comparisons](certification/battle-cameras.webp), [production route comparisons](certification/production-route.webp), [native counters](certification/native_samples.jsonl) and the [Mobile route](certification/mobile-warzone-route.csv) and [Compatibility route](certification/gl_compatibility-warzone-route.csv) traces. Full-resolution source frames remain available by rerunning the benchmark.
 
+The 1680 × 720 supplemental fixture renders Titania versus Sentinel in Aureline on both renderers. The expanded foreground hull, status drawer, discard layout, beam aperture and shield-offline state are shown in the [ultrawide contact sheet](certification/ultrawide.webp).
+
 ## Final exported builds
 
 The final Windows and Web packs each measured 133,985,344 bytes, a saving of 2,714,252 bytes with the BeamFX notice included. The Android debug APK measured 190,316,040 bytes, a saving of 2,382,067 bytes. The Windows executable reached ordinary startup. The external fixture drove 100 assertions, including real battle entry and expedition resume, against each final Windows and Web pack. Both renderers passed the packed lens check at the lifecycle checkpoint. The final Web build also booted its WASM application in Edge using a fresh browser profile over localhost. Independent Android tools verified the debug APK's v2 and v3 signatures and read its landscape manifest. [Web title screen](certification/web-startup.webp)
@@ -61,7 +72,15 @@ Android installation, sustained performance, thermal behavior, and fallback fram
 
 ## Regression status
 
-The complete local headless and rendered suites are running with the production regression runner's original assertions, timeout budgets, process-exit checks and completion markers. The focused lifecycle, gameplay parity and packed tests completed before this batch.
+| Local suite | Passed | Fixtures with ObjectDB shutdown warnings |
+|---|---:|---:|
+| Headless | 264 / 264 | 120 |
+| Mobile Vulkan rendered | 83 / 83 | 40 |
+| Compatibility rendered | 106 / 106 | 70 |
+
+All six shards passed the original assertion, timeout, completion and process-exit checks. Matrix verification confirmed exact, disjoint coverage. The runner's unit suite completed with 23 passes and one POSIX-specific case skipped on Windows. The archived results preserve warning lines and per-test timing. [Regression matrix](certification/regression_matrix.json)
+
+The two largest headless warnings each listed ten retained objects at exit. Verbose reruns of `battle_hud_test` and `player_hand_test` identified MP3 and WAV stream/playback pairs. Those runs completed their assertions and exited normally. The production route and repeated Workbench fixtures supply the separate in-session evidence. Keep the remaining exit warnings visible and use additional verbose runs to attribute other fixtures individually.
 
 ## Stage 12 handoff
 
