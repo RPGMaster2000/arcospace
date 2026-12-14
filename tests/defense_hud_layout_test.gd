@@ -66,10 +66,23 @@ func run() -> void:
 		await activate(hud.details_button,dimensions.x == 960)
 		var overlay = host.screen.system_details_overlay
 		check(overlay.shade.visible and overlay.body.text.contains("SYSTEM STATUS"),"Mouse/touch globe opens objective-first status")
+		check(host.star_map.report_suspended and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"Opening Defense suspends background map rendering without hiding the map")
+		check(host.star_map.visible and overlay.stable_report_layout, "Defense retains the mounted backdrop and stable scroll layout")
+		var report_rect: Rect2 = overlay.panel.get_rect()
+		await settle()
+		check(report_rect.is_equal_approx(overlay.panel.get_rect()), "Report geometry settles without content-driven resizing")
+		await activate(host.screen._system_tactics, dimensions.x == 960)
+		check(overlay.body.text.contains("Threats and conditions") and report_rect.is_equal_approx(overlay.panel.get_rect()),
+			"Switching the report tab keeps a stable scroll region")
+		await activate(host.screen._system_tactics, dimensions.x == 960)
+		check(overlay.body.text.contains("SYSTEM STATUS"), "Status tab remains available")
 		if dimensions.x == 960: await capture("open-960-540")
 		await activate(overlay.close,dimensions.x == 960)
 		await WindowWait.until_closed(overlay.shade)
 		check(not overlay.shade.visible and Save.encode(host.state) == before,"Closing panel leaves strategic time, RNG and save state unchanged")
+		check(not host.star_map.report_suspended and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+			"Closing Defense restores active map rendering")
 	var sites: Array = host.state.defense.construction_sites.keys()
 	check(not sites.is_empty(),"Valid construction site available")
 	if not sites.is_empty():
