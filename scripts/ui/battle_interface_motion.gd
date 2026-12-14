@@ -154,8 +154,7 @@ func finish_boot() -> void:
 
 func replacement(slot: int, shown: Dictionary) -> bool:
 	if Motion.Preferences.ui_motion() == 0 or not shown.present: return false
-	_show_deck(false)
-	_deal(slot, shown, DECK_IN * 0.68, REPLACEMENT_TRAVEL, 0.045)
+	_deal(slot, shown, 0.0, REPLACEMENT_TRAVEL, 0.045)
 	return true
 
 
@@ -173,7 +172,7 @@ func _deal(slot: int, shown: Dictionary, delay: float, seconds: float, settle: f
 	back.premium = shown.preview.tier > 1
 	packet.add_child(back)
 	var face = CardScene.instantiate()
-	face.adopt_face(_hand[slot])
+	face.adopt_face(_hand[slot], not opening)
 	face.card_data = shown.preview
 	packet.add_child(face)
 	face.set_playable(false, int(shown.affordable))
@@ -187,6 +186,8 @@ func _deal(slot: int, shown: Dictionary, delay: float, seconds: float, settle: f
 	tween.tween_callback(func():
 		_pose(0.0, slot, packet, face, back, opening)
 		packet.show()
+		if not opening:
+			SignalAccent.sweep(face, Holo.family(face.card_data.family).lightened(0.45), seconds, &"initialize")
 		if not booting or slot % 2 == 0:
 			var sample: StringName = Holo.DEFAULT.rare_draw_sound if shown.preview.tier > 1 else Holo.DEFAULT.card_draw_sound
 			_sound(sample))
@@ -228,6 +229,22 @@ func _flight_transform(progress: float, destination: Control, opening: bool) -> 
 
 func _pose(progress: float, slot: int, packet: Control, face: Control, back: Control, opening: bool) -> void:
 	var destination := _hand[slot]
+	if not opening:
+		# Replacement cards assemble directly at their authoritative slot.
+		# Only the opening hand uses the physical deck flight.
+		var local := get_global_transform().affine_inverse() * destination.get_global_transform()
+		packet.pivot_offset = Vector2.ZERO
+		packet.position = local.origin
+		packet.scale = local.get_scale()
+		packet.rotation = local.get_rotation()
+		packet.size = destination.size
+		face.size = destination.size
+		face._copied_hinge = destination._projection_hinge_x()
+		face._fit_perspective()
+		face.show()
+		back.hide()
+		face.modulate = Color(1.2, 1.2, 1.2, smoothstep(0.0, 1.0, progress))
+		return
 	var pose := _flight_transform(progress, destination, opening)
 	packet.pivot_offset = destination.size * 0.5
 	packet.scale = pose.get_scale()
