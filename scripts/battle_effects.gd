@@ -704,6 +704,9 @@ func _stat_delta_popup(icon: Control, delta: int, production: bool, caption: Str
 	popup.add_theme_constant_override("shadow_offset_x", 2)
 	popup.add_theme_constant_override("shadow_offset_y", 2)
 	popup.position = Vector2(24, 8) if production else Vector2(30, 43)
+	var anchor := _console_resource_rect(icon, production)
+	if anchor.has_area():
+		popup.position = anchor.get_center() - Vector2(popup.get_combined_minimum_size().x * 0.5, -anchor.size.y * 0.5 - 4.0)
 	popup.z_index = 10
 	icon.add_child(popup)
 	var tween := _job()
@@ -712,6 +715,19 @@ func _stat_delta_popup(icon: Control, delta: int, production: bool, caption: Str
 	tween.tween_property(popup, "modulate:a", 0.0, 0.58)
 	tween.chain().tween_callback(func():
 		if is_instance_valid(popup): popup.queue_free())
+
+
+## Console telemetry uses live local bounds rather than the old tall tile offsets.
+func _console_resource_rect(icon: Control, production: bool) -> Rect2:
+	var glyph := icon.get_node_or_null("ResourceGlyph") as Control
+	if glyph == null or not glyph.visible: return Rect2()
+	for index in RESOURCES.size():
+		var amount := icon.get_node_or_null(RESOURCES[index]) as Control
+		if amount == null: continue
+		var income := icon.get_node_or_null(PRODUCTION[index]) as Control
+		if production and income != null: return income.get_rect()
+		return glyph.get_rect().merge(amount.get_rect())
+	return Rect2()
 
 
 func _resource_burst(icon: Control, tint: Color, production: bool) -> void:
@@ -723,6 +739,10 @@ func _resource_burst(icon: Control, tint: Color, production: bool) -> void:
 	burst.position = (
 		badge.position + badge.size * 0.5 - burst.size * 0.5 if production else Vector2(-22, 32)
 	)
+	var anchor := _console_resource_rect(icon, production)
+	if anchor.has_area():
+		burst.size = anchor.size + Vector2(18.0, 12.0)
+		burst.position = anchor.get_center() - burst.size * 0.5
 	icon.add_child(burst)
 	icon.move_child(burst, 0)
 	var material := ShaderMaterial.new()
