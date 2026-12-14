@@ -58,7 +58,7 @@ func run() -> void:
 			"System status globe belongs to the utility row")
 		check(root.get_visible_rect().encloses(hud.panels[1].get_global_rect()),"Status controls fit viewport")
 		check(not hud.panels[1].get_global_rect().intersects(hud.panels[2].get_global_rect()),"Left and right HUD groups do not overlap")
-		check(hud.pressure_bar.custom_minimum_size == Vector2(210,6),"Pressure geometry preserved")
+		check(hud.pressure_bar.custom_minimum_size == Vector2(244,6),"Objective uses a wider but still slim pressure instrument")
 		var hull: Control = host.resource_bar.entries.hull
 		var shields: Control = host.resource_bar.entries.shields
 		var emp: Control = host.resource_bar.entries.jump
@@ -72,6 +72,12 @@ func run() -> void:
 			and emp.get_node("Values/Base").get_theme_font_size("font_size") < hull.get_node("Values/Base").get_theme_font_size("font_size"),
 			"Hull and Shields share a horizontal row; compact EMP sits below")
 		check(not hud.pressure_gap.visible, "No obsolete spacer in the ship readout")
+		check(hud.hull_instrument.get_global_rect().encloses(hud.hull_bar.get_global_rect())
+			and hud.hull_instrument.get_global_rect().encloses(hull.get_global_rect()),
+			"Hull bar and actual value share one instrument frame")
+		check(hud.panels[0].get_theme_stylebox("panel").top_slant >= 16
+			and hud.objective_panel.get_theme_stylebox("panel").top_slant >= 16,
+			"Identity and objective have more pronounced angular silhouettes")
 		check(host.star_map.point_is_reserved(budget.get_center()), "Map reserves the Salvage control")
 		check(host.star_map.point_is_reserved(button.get_center()),"Map markers and gestures respect the moved status control")
 		for ratio in [.25,.65,.9]:
