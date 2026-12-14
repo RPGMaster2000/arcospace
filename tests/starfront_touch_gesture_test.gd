@@ -31,19 +31,10 @@ func run() -> void:
 		if map.markers.has(i) and map.markers[i].visible and not map.markers[i].disabled: targets.append(i)
 	check(targets.size() >= 2, "Two selectable touch targets")
 	if targets.size() >= 2:
-		var first: int = targets[0]
 		var second: int = targets[1]
-		var position: Vector3 = map.ship.position
-		await tap(map.markers[first].get_global_rect().get_center())
-		check(map.selected_touch_index == first and host.state.travel_destination == -1 and map.ship.position == position, "First touch selects without travelling")
 		await tap(map.markers[second].get_global_rect().get_center())
-		check(map.selected_touch_index == second and host.state.travel_destination == -1, "Different target cannot confirm travel")
-		await create_timer(0.45).timeout
-		await tap(map.markers[second].get_global_rect().get_center())
-		check(host.state.travel_destination == -1, "Expired first tap cannot confirm travel")
-		await tap(map.markers[second].get_global_rect().get_center())
-		check(host.state.travel_destination == second and host.state.navigation.leg_active, "Second same-target touch confirms travel")
-	# Empty-space touch must navigate on one tap, unlike PoI/enemy markers.
+		check(host.state.travel_destination == second and host.state.navigation.leg_active, "One marker touch initiates travel")
+	# Empty-space and marker touches share direct navigation.
 	var free_point := Vector2(-1, -1)
 	var rect: Rect2 = map.get_global_rect()
 	for row in range(4, 13):
