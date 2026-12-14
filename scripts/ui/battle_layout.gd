@@ -257,7 +257,8 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 		var emp_y := strip_y + 28.0
 		emp.position = Vector2(left, emp_y)
 		emp.size = emp_size
-		view.hud.header.fit_console_trap(Rect2(Vector2(right - strip_width, strip_y), Vector2(strip_width, 27.0)))
+		var trap_inset := 36.0 if bounds.size.y < 500.0 else 0.0
+		view.hud.header.fit_console_trap(Rect2(Vector2(right - strip_width, strip_y), Vector2(strip_width, 27.0)), trap_inset)
 	allocation.position = Vector2(left + 54.0, footer)
 	allocation.size = Vector2(78.0, BUTTON_SIZE.y)
 	if design.command_console:
