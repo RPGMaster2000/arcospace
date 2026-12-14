@@ -1730,7 +1730,7 @@ func _other_combat_effects() -> Dictionary:
 		var link: String = major_overdrive.linked_resource
 		var detail: String = "%d %s · costs one action · releases next turn" % [ResourceOverdrive.DATA.cost, link.capitalize()]
 		if modifier.shields_disabled(): detail += " · Shield Surge disabled"
-		player.append(rows.row("Resource Overdrive", detail, major_overdrive.status(), link, battle_effects.overdrive_ink(link)))
+		player.append(rows.row("Resource Overdrive", detail, major_overdrive.status(), link, battle_effects.overdrive_ink(link), "", "boon"))
 	if modifier.kind != 0:
 		var title: String = modifier.NAMES[modifier.kind].capitalize()
 		var status := BattleHUD.modifier_status(modifier, turn_number)
@@ -1757,7 +1757,7 @@ func _other_combat_effects() -> Dictionary:
 				player.append(rows.row(title, "%s %+d" % [label, value], "Applied",
 					icon, skin.friendly if value > 0 else skin.hostile))
 		if battle_setup.emp_requirement_bonus > 0:
-			player.append(rows.row("Mothership defenses", "EMP requires +%d charge" % battle_setup.emp_requirement_bonus, "Active", "energy", skin.hostile))
+			player.append(rows.row("Mothership defenses", "EMP requires +%d charge" % battle_setup.emp_requirement_bonus, "Active", "energy", skin.hostile, "", "debuff"))
 		if battle_setup.emp_charge != 0:
 			player.append(rows.row("EMP preparation", "Starting charge %+d" % battle_setup.emp_charge, "Applied", "energy", skin.reward))
 	var packages: Dictionary = battle_environment.get("preparations", {})
@@ -1777,31 +1777,31 @@ func _other_combat_effects() -> Dictionary:
 	if support.get("source") == "allied_fleet":
 		var next_round: int = turn_number + posmod(1 - turn_number, support.interval)
 		if next_round <= maxi(1, last_turret_round): next_round += support.interval
-		player.append(rows.row("Allied fleet", "%d damage to the enemy" % support.damage, "Round %d" % next_round, "attack", skin.friendly))
+		player.append(rows.row("Allied fleet", "%d damage to the enemy" % support.damage, "Round %d" % next_round, "attack", skin.friendly, "", "buff"))
 	elif not support.is_empty():
-		player.append(rows.row("Kinetic Turret", "%d damage every %d rounds" % [support.damage, support.interval], "Active", "attack", skin.friendly))
+		player.append(rows.row("Kinetic Turret", "%d damage every %d rounds" % [support.damage, support.interval], "Active", "attack", skin.friendly, "", "buff"))
 	var advantage: String = battle_environment.get("mothership_advantage", "")
 	if not advantage.is_empty():
 		player.append(rows.row("Mothership advantage", "Attacks bypass Shields" if advantage == "penetration" else "Attack damage ×1.5",
-			"Active", "pierce" if advantage == "penetration" else "attack", skin.friendly))
+			"Active", "pierce" if advantage == "penetration" else "attack", skin.friendly, "", "buff"))
 	match progression_actions.beam:
 		ProgressionActions.Beam.CHARGING:
 			enemy.append(rows.row("Charged beam", "%d damage. Hull hits can disrupt it." % ProgressionActions.BEAM_DAMAGE,
-				"Next enemy turn", "attack", skin.hostile))
+				"Next enemy turn", "attack", skin.hostile, "", "buff"))
 		ProgressionActions.Beam.DISRUPTED:
-			enemy.append(rows.row("Disrupted beam", "Enemy skips its next turn", "Next enemy turn", "sabotage", skin.hostile))
+			enemy.append(rows.row("Disrupted beam", "Enemy skips its next turn", "Next enemy turn", "sabotage", skin.hostile, "", "debuff"))
 	if ftl.disabled_turns > 0:
-		player.append(rows.row("EMP offline", "EMP cannot be used", "%d turns" % ftl.disabled_turns, "energy", skin.hostile))
+		player.append(rows.row("EMP offline", "EMP cannot be used", "%d turns" % ftl.disabled_turns, "energy", skin.hostile, "", "debuff"))
 	if player_ship_data != null and not is_zero_approx(player_ship_data.ftl_resistance):
 		var reduction := roundi(player_ship_data.ftl_resistance * 100.0)
 		player.append(rows.row("EMP resilience", "Hull-hit EMP disruption chance %+d%%" % -reduction,
-			"Active", "energy", skin.friendly if reduction > 0 else skin.hostile))
+			"Active", "energy", skin.friendly if reduction > 0 else skin.hostile, "", "buff" if reduction > 0 else "debuff"))
 	for side in ["player", "enemy"]:
 		var remaining: int = systems_failure.remaining[side]
 		if remaining < 0: continue
 		var rows_for_side: Array = player if side == "player" else enemy
 		rows_for_side.append(rows.row("Systems Failure", "Restore production before combat systems fail",
-			"%d %s" % [remaining, "turn" if remaining == 1 else "turns"], "sabotage", skin.hostile))
+			"%d %s" % [remaining, "turn" if remaining == 1 else "turns"], "sabotage", skin.hostile, "", "debuff"))
 	return {"player": player, "enemy": enemy}
 
 
