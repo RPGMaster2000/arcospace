@@ -2674,6 +2674,7 @@ func _inspect_marker(index: int) -> void:
 	# Mandatory interceptions and the existing hostile-preview policy stay intact.
 	return_button.visible = state.is_warzone() or (view_kind == "poi" and not state.has_missile(index))
 	if return_button.visible: return_button.disabled = false
+	screen._sync_map_rect()
 	if not return_button.visible:
 		view.add_child(_label("Click or tap outside to close.", 15))
 	for option in screen.sidebar.find_children("*", "BaseButton", true, false):
