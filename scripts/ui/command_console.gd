@@ -113,10 +113,10 @@ func _draw() -> void:
 	var center := tray.get_center().x
 	for x in [tray.position.x + 44.0, center, tray.end.x - 44.0]:
 		var span := 25.0 if is_equal_approx(x, center) else 9.0
-		var from := project_mount_point(Vector2(x - span, lip))
-		var to := project_mount_point(Vector2(x + span, lip))
-		draw_line(from, to, Color(FIELD, 0.17), 5.0, true)
-		draw_line(from, to, Color(FIELD, 0.78), 1.6, true)
+		var start_point := project_mount_point(Vector2(x - span, lip))
+		var end_point := project_mount_point(Vector2(x + span, lip))
+		draw_line(start_point, end_point, Color(FIELD, 0.17), 5.0, true)
+		draw_line(start_point, end_point, Color(FIELD, 0.78), 1.6, true)
 
 
 func project_mount_point(point: Vector2) -> Vector2:
