@@ -234,7 +234,8 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 		view.hud.fit_resource_backing(side)
 
 	if design.command_console:
-		view.hud.fit_console_defense(hand_rect(bounds, design.streamlined_hand, design, view.hud.cards.size()))
+		var angle: float = design.hand_lean if view._motion_allowed and design.streamlined_hand and polish else 0.0
+		view.hud.fit_console_defense(hand_rect(bounds, design.streamlined_hand, design, view.hud.cards.size()), angle)
 	else:
 		view.hud.console.hide()
 		_fit_aerospace_callouts(view, bounds, center, hand.position.y, left, polish)
