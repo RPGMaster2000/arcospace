@@ -21,10 +21,16 @@ The shared controller uses the Hit pack's version; the Explosion copy only added
 a debug print. Demo scenes, preview images, HDR environments and demo characters
 are omitted. The ZIP's duplicate lens addon is omitted to preserve the existing
 integration. Older projectile and standalone lightning packs remain in the original uploaded ZIP.
-Stage 1 imports the supplied `beam_vfx/effects/base/base_beam_vfx.tscn` and its
-controller/shaders under `BeamFX`. No beam-specific license file was present in
-the supplied archive; the Vol2 licenses above do not establish its license.
-No replacement or downloaded asset was used.
+The supplied `beam_vfx/effects/base/base_beam_vfx.tscn` and its shaders and
+controller are installed under `BeamFX`. In Stage 11.5 the publisher explicitly
+identified this standalone pack as CC0 1.0 Universal. The free publisher archive
+(SHA-256 `02d7ca34cdb6ec05bae90ff4949bf7b3a719722cb6c2dd2cb15f6b6c2235e744`)
+contains the corresponding base scene and controller under
+`assets/BinbunVFX/beam_vfx/`. All six Godot UIDs for the controller and shaders
+match, and the glow-particle shader matches after newline normalization.
+The project's other copies have the existing rendering and path adaptations.
+The release pack includes the new notice for this subset.
+[Publisher listing](https://binbun3d.itch.io/beam-vfx) · [CC0 deed](https://creativecommons.org/publicdomain/zero/1.0/) · [Bundled notice](../../third_party/combat_vfx/binbun/BeamFX/license.txt)
 
 `imported_combat_vfx.gd` adapts one small effect to a camera-facing hull location.
 It disables dynamic lights and supplied audio, caps each particle emitter at 8,

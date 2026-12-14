@@ -29,7 +29,16 @@ Packed regressions invoke the same source fixtures by absolute path using the ed
 
 Windows and Web use the official Godot 4.7.2 release templates. Android uses the matching debug template, Temurin 17.0.16 and Build-Tools 36.1.0, with a temporary local debug signature. These are local uncompressed distribution files and do not compare directly with the earlier GitHub artifact ZIP sizes.
 
-The exports now carry the current Exo 2 and Barlow Semi Condensed OFL files, Fertile Soil attribution, Kenney and Binbun license notices, and the retained QZForge provenance alongside the existing asset notices. Lucide's notice remains in all packs. The older BeamFX redistribution grant still needs separate confirmation. Its inherited compatibility dependency remains in the project. The licences provided with other Binbun packs do not establish permission for BeamFX. See the [expanded VFX and provenance guide](../expanded_combat_vfx.md).
+The exports now carry the current Exo 2 and Barlow Semi Condensed OFL files, Fertile Soil attribution, Kenney and Binbun license notices, and the retained QZForge provenance alongside the existing asset notices. Lucide's notice remains in all packs. The certification pass identified the standalone publisher grant for BeamFX and matched the bundled subset against the archive. [BeamFX provenance](../combat-vfx.md) · [Expanded VFX and provenance guide](../expanded_combat_vfx.md)
+
+| Asset class | Locations and ownership |
+|---|---|
+| Production and shared presentation | `scenes/`, `scripts/`, authored `resources/presentation/`, `ships/`, `cards/`, sound, fonts, and renderer assets in `assets/`, `shaders/` and imported subsets of `third_party/`. Keep the script-loaded environment, music and ship catalogue paths in exports. |
+| Quality variants and comparisons | Full and Compact panoramas, shader treatments, hull details, retained compatibility effects, and original Workbench comparison assets. These enter through existing profiles, load paths and developer gates. |
+| Development and regression | `tools/` contains capture, audit and export-independent regression tools. `tests/` includes executable regressions and their fixture resources. Keep both in the source checkout. Run packed tests with an external fixture. |
+| Sources, evidence and notices | Purchased source collections stay external. Repository provenance, authored asset derivative notes and captured evidence live in `third_party/` and `docs/`. Pack the specific license and attribution entries declared in the presets. |
+
+The largest tracked runtime source files include the main starfield texture, shared spacecraft albedo inputs, environment panoramas and the existing MP3 catalogue. The import and environment bindings already select mipmapped/VRAM formats and Compact assets where authored. A texture reduction would require same-shot image review and physical memory evidence. The asset scan found a concrete packaging saving in regression and capture inputs, so the change targets those paths.
 
 ## Verification
 

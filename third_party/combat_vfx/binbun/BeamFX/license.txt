@@ -1,0 +1,7 @@
+Beam VFX - Godot 3D by Binbun (Binbun3D / bun3d.com)
+Publisher and asset license: https://binbun3d.itch.io/beam-vfx
+Creative Commons Zero v1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+ARCOspace ships an adapted base scene, controller and shaders from this pack.
+Publisher's free archive SHA-256:
+02d7ca34cdb6ec05bae90ff4949bf7b3a719722cb6c2dd2cb15f6b6c2235e744

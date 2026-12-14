@@ -47,6 +47,7 @@ func run() -> void:
 			"Release packs exclude regression and capture scripts")
 		check(FileAccess.file_exists("res://assets/fonts/ui/tactical/Exo_2/OFL.txt")
 			and FileAccess.file_exists("res://third_party/fertile_soil_shield/ATTRIBUTION.md")
+			and FileAccess.file_exists("res://third_party/combat_vfx/binbun/BeamFX/license.txt")
 			and FileAccess.file_exists("res://third_party/lucide/LICENSE.txt"),
 			"Release packs include current font and asset attribution")
 	var verify_continue := "--verify-continue" in OS.get_cmdline_user_args()
