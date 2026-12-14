@@ -201,7 +201,14 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 		handle.size = Vector2(EDGE_WIDTH, height)
 		handle.position = Vector2(edge if _left else view_width - edge - EDGE_WIDTH, _drawer_center - height * 0.5)
 		width = minf(WIDTH, view_width * 0.43)
-		drawer.position = Vector2(handle.get_rect().end.x + gap if _left else handle.position.x - gap - width, _drawer_top)
+		var drawer_x := handle.get_rect().end.x + gap if _left else handle.position.x - gap - width
+		# The anonymous trap is independent of the status drawer. In short
+		# viewports reserve it horizontally instead of shrinking the drawer.
+		if not _left and reserved.has_area() and Rect2(Vector2(drawer_x, _drawer_top), Vector2(width, room)).intersects(reserved):
+			var drawer_right := reserved.position.x - gap
+			width = minf(width, maxf(120.0, drawer_right - edge - EDGE_WIDTH - gap))
+			drawer_x = drawer_right - width
+		drawer.position = Vector2(drawer_x, _drawer_top)
 		_layout_edge_icons()
 	_drawer_max_height = maxf(48.0, (_drawer_bottom - _drawer_top) if mounted else hand_top - drawer.position.y - 12.0)
 	drawer.size = Vector2(width, _drawer_max_height)
@@ -311,7 +318,7 @@ func set_status_counts(counts: Vector3i) -> void:
 
 func _layout_edge_icons() -> void:
 	var row_height := handle.size.y / 4.0
-	var icon_size := minf(22.0, row_height - 4.0)
+	var icon_size := maxf(8.0, minf(22.0, row_height - 4.0))
 	for index in 3:
 		var line := _edge_rows[index]
 		line.position = Vector2(0.0, row_height * index)
@@ -319,8 +326,10 @@ func _layout_edge_icons() -> void:
 		_edge_icons[index].position = Vector2(5.0, (row_height - icon_size) * 0.5)
 		_edge_icons[index].size = Vector2.ONE * icon_size
 		_edge_counts[index].position = Vector2(26.0, 0.0)
+		_edge_counts[index].add_theme_font_size_override("font_size", mini(13, maxi(9, int(row_height - 2.0))))
 		_edge_counts[index].size = Vector2(20.0, row_height)
 	_edge_chevron.position = Vector2(0.0, row_height * 3.0)
+	_edge_chevron.add_theme_font_size_override("font_size", mini(20, maxi(10, int(row_height - 1.0))))
 	_edge_chevron.size = Vector2(handle.size.x, row_height)
 
 
