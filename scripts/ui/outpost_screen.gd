@@ -10,6 +10,11 @@ const Text = preload("res://scripts/ui/expedition_text.gd")
 const Tile = preload("res://scripts/ui/encounter_tile.gd")
 const Repairs = preload("res://scripts/repair_rules.gd")
 var compact := false
+var contextual := false
+var active_section := 0
+var _sections: Array[Control] = []
+var _section_buttons: Array[Button] = []
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 var options: GridContainer
 var buttons: Array[Button] = []
 var confirmation: CanvasLayer
@@ -76,6 +81,10 @@ func _ready() -> void:
 
 func configure(state: Resource, allows_activation: Callable) -> void:
 	_state = state
+	contextual = compact and state.is_defense()
+	if contextual:
+		add_theme_constant_override("separation", 4)
+		options.add_theme_constant_override("v_separation", 4)
 	_allows_activation = allows_activation
 	revision = state.service_revision
 	var time := Text.activity_time(state)
@@ -87,13 +96,13 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		var readout := Label.new()
 		readout.text = " · ".join(terms)
 		readout.add_theme_font_override("font", Presentation.UI_FONT)
-		readout.add_theme_font_size_override("font_size", 18)
+		readout.add_theme_font_size_override("font_size", 16 if contextual else 18)
 		readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(readout)
 		move_child(readout, 0)
 	note.text = ""
-	if state.uses_skill_grid():
+	if state.uses_skill_grid() and not contextual:
 		_section("Ship Services")
 		move_child(get_child(get_child_count() - 1), options.get_index())
 	for slot in range(state.service.poi.approaches.size()):
@@ -130,7 +139,8 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		button.disabled = not reason.is_empty()
 		button.refresh_style()
 		button.set_rich_details(Text.highlight_outcome(details))
-		if compact: button.set_compact(true)
+		if contextual: button.set_contextual()
+		elif compact: button.set_compact(true)
 		button.pressed.connect(
 			func():
 				if is_inside_tree() and not button.disabled and _allows_activation.call():
@@ -146,24 +156,58 @@ func _add_progression_services() -> void:
 	options.columns = 1 if compact else 3
 	var shields: int = _state.arsenal.shields
 	_progression_tile("shield", "Shield Preparation", "Next battle · Shields +%d → +%d · Max +15" % [shields, mini(shields + 5, 15)], options)
-	_section("Research & Engineering")
+	if not contextual: _section("Research & Engineering")
 	var research := _service_grid()
 	_progression_tile("research", "Research", "+1 Skill Point now · Once per system", research)
 	_progression_tile("upgrade", "Card Upgrade", "Bank 1 upgrade · %d → %d available" % [_state.skills.upgrades, _state.skills.upgrades + 1], research)
-	_section("Arsenal")
+	if not contextual: _section("Arsenal")
 	var shops := _service_grid()
 	_progression_tile("random", "Random Arsenal", "Choose one of three cards · Once per system", shops)
 	var available := 0
 	for id in _state.arsenal.inventory:
 		available += int(not _state.owns_card(id))
 	_progression_tile("merchant", "Visible Card Merchant", "%d of %d offers available" % [available, _state.arsenal.inventory.size()], shops)
+	if contextual:
+		_sections.assign([options, research, shops])
+		_build_tabs()
+
+
+func _build_tabs() -> void:
+	var tabs := HBoxContainer.new()
+	tabs.name = "ServiceTabs"
+	tabs.add_theme_constant_override("separation", 4)
+	add_child(tabs)
+	move_child(tabs, options.get_index())
+	var group := ButtonGroup.new()
+	for i in range(3):
+		var button := Button.new()
+		button.text = ["Services", "Research", "Arsenal"][i]
+		button.toggle_mode = true
+		button.button_group = group
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Holo.tactical_action(button, false, Holo.DEFAULT.friendly, true)
+		button.set_meta("inspection_action", true)
+		button.pressed.connect(func():
+			if _allows_activation.call(): select_section(i)
+			else: _section_buttons[active_section].set_pressed_no_signal(true))
+		tabs.add_child(button)
+		_section_buttons.append(button)
+	select_section(active_section)
+
+
+func select_section(index: int) -> void:
+	if index < 0 or index >= _sections.size(): return
+	active_section = index
+	for i in range(_sections.size()):
+		_sections[i].visible = i == index
+		_section_buttons[i].set_pressed_no_signal(i == index)
 
 
 func _service_grid() -> GridContainer:
 	var group := GridContainer.new()
 	group.columns = 1 if compact else 2
 	group.add_theme_constant_override("h_separation", 10)
-	group.add_theme_constant_override("v_separation", 10)
+	group.add_theme_constant_override("v_separation", 4 if contextual else 10)
 	add_child(group)
 	return group
 
@@ -188,7 +232,8 @@ func _progression_tile(id: String, caption: String, details: String, parent: Con
 	tile.configure(caption, details, Presentation.COLORS.special)
 	tile.disabled = pending if id == "merchant" else (not pending or id != "random") and (cost < 0 or cost > _state.salvage)
 	tile.refresh_style()
-	if compact: tile.set_compact(true)
+	if contextual: tile.set_contextual()
+	elif compact: tile.set_compact(true)
 	tile.pressed.connect(func():
 		if _state != null and _allows_activation.call():
 			progression_service_requested.emit(id, revision))
