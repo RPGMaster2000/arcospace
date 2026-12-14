@@ -476,6 +476,8 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		if _defense_backing != null:
 			for index in [0, 2]: panels[index].add_theme_stylebox_override("panel", _defense_backing if tactical else _legacy_panel)
 	_style_resources(true)
+	_restore_action_styles()
+	_update_action_styles()
 
 
 func _style_resources(map_style: bool) -> void:
@@ -577,6 +579,15 @@ func _update_action_styles() -> void:
 		var primary: bool = button in [_jump_button, _skill_button]
 		button.custom_minimum_size.x = 150 if primary else button.custom_minimum_size.x
 		Holo.tactical_action(button, primary, Color.TRANSPARENT, not primary)
+		if _defense_overview_layout:
+			for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+				var tint: Color = Holo.DEFAULT.friendly if primary else Holo.DEFAULT.edge
+				var box := _command_frame(tint, 0.75 if primary else 0.48)
+				box.details = 1 if primary or state in ["hover", "pressed", "focus"] else 0
+				box.content_margin_left = 10
+				box.content_margin_right = 10
+				box.border_color.a = 0.30 if state == "disabled" else (0.95 if state in ["hover", "pressed", "focus"] else 0.58)
+				button.add_theme_stylebox_override(state, box)
 		if button in _zoom_actions: button.add_theme_font_size_override("font_size", 24)
 
 
