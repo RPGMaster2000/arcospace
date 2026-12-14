@@ -164,7 +164,7 @@ func _ready() -> void:
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(size.max(Vector2.ONE))
 	viewport.own_world_3d = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if report_suspended else SubViewport.UPDATE_ALWAYS
 	container.add_child(viewport)
 	_fit_render_scale()
 	resized.connect(_fit_render_scale)
