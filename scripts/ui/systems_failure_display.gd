@@ -47,8 +47,8 @@ func _label(column: VBoxContainer, font_size: int) -> Label:
 	return label
 
 
-func fit(left: float, right: float, bottom: float) -> void:
-	var top := bottom - _warning_height
+func fit(left: float, right: float, edge: float, from_top := false) -> void:
+	var top := edge if from_top else edge - _warning_height
 	columns.player.position = Vector2(left, top)
 	columns.enemy.position = Vector2(right - columns.enemy.get_combined_minimum_size().x, top)
 

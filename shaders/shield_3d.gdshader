@@ -14,11 +14,28 @@ uniform float collapse = 0.0;
 uniform float shatter_flash = 0.0;
 uniform bool reactive_formation = false;
 uniform bool keep_shell = false;
+uniform bool idle_field = false;
+uniform vec3 idle_scale = vec3(1.0);
+uniform vec3 idle_center = vec3(0.0);
+uniform float idle_flare = 0.0;
 varying vec3 shell_point;
-void vertex() { shell_point = VERTEX; }
+void vertex() {
+	shell_point = VERTEX;
+	if (idle_field) {
+		vec3 scale = mix(idle_scale, vec3(1.0), idle_flare);
+		VERTEX = VERTEX * scale + idle_center * (1.0 - idle_flare);
+		NORMAL = normalize(NORMAL / scale);
+	}
+}
 void fragment() {
 	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float rim = pow(1.0 - facing, rim_power);
+	if (idle_field) {
+		float thin_edge = pow(1.0 - facing, rim_power + 1.8);
+		ALBEDO = mix(tint.rgb, vec3(0.44, 0.81, 1.0), idle_flare * 0.34);
+		ALPHA = 0.001 + thin_edge * (0.091 + idle_flare * 0.18);
+		EMISSION = tint.rgb * thin_edge * (0.09 + idle_flare * 0.24);
+	} else {
 	float radius = sqrt(max(0.0, 1.0 - facing * facing));
 	float reveal = (keep_shell || formation >= 1.0) ? 1.0 : 1.0 - smoothstep(formation - 0.04, formation + 0.04, radius);
 	float wave = (1.0 - smoothstep(0.0, 0.09, abs(radius - formation))) * sin(formation * 3.14159);
@@ -46,3 +63,4 @@ void fragment() {
 	}
 	EMISSION = tint.rgb * (fractures * 2.0 + shatter_flash + (reactive_formation ? wave * 0.85 : 0.0));
 	}
+}

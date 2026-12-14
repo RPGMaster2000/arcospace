@@ -943,7 +943,7 @@ func _build_environment_controls() -> void:
 func _build_camera_controls() -> void:
 	var list := _tab("Camera")
 	list.name = "ShotControls"
-	var shots := Stage.CameraShots.gameplay + Stage.CameraShots.cinematic
+	var shots := Stage.CameraShots.gameplay + Stage.CameraShots.cinematic + [Stage.CameraShots.close_pursuit]
 	var picker := _choice(list, "Shared shot library", shots.map(func(shot): return shot.title))
 	picker.name = "ShotPicker"
 	picker.allow_reselect = true

@@ -12,6 +12,8 @@ const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const CalloutLine = preload("res://scripts/ui/holographic/callout_line.gd")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const CommandConsole = preload("res://scripts/ui/command_console.gd")
+const EmpTelemetry = preload("res://scripts/ui/emp_telemetry.gd")
 const SHIELD_READOUT := Color("#55bdff")
 const MajorBoons = preload("res://scripts/expedition/major_boons.gd")
 
@@ -44,6 +46,8 @@ const RESERVES := ["materials", "energy", "crew"]
 const PRODUCTION := ["synthesizer", "reactor", "quarters"]
 const PRODUCTION_TAGS := ["SYN", "REACT", "QTR"]
 var header: Header
+var console: CommandConsole
+var enemy_emp: Control
 var _shield_stacks: Dictionary = {}
 var _hull_frames: Dictionary = {}
 var _card_identities: Dictionary = {}
@@ -125,6 +129,16 @@ func _init(board_view: Control) -> void:
 			var path := "%sResource%d" % [prefix, i]
 			nodes[path] = board_view.get_node(path)
 	_style_telemetry(board_view)
+	console = CommandConsole.new()
+	console.name = "CommandConsole"
+	console.hide()
+	board_view.add_child(console)
+	var front := mini(nodes.player_hull_label.get_index(), nodes.enemy_hull_label.get_index())
+	front = mini(front, mini(nodes.player_shields_label.get_index(), nodes.enemy_shields_label.get_index()))
+	board_view.move_child(console, front)
+	enemy_emp = EmpTelemetry.passive_meter()
+	enemy_emp.hide()
+	board_view.add_child(enemy_emp)
 	for side in ["player", "enemy"]:
 		var line := Line2D.new()
 		line.width = 1.0
@@ -340,6 +354,7 @@ func fit_telemetry(enabled: bool, styled := false) -> void:
 				production.remove_theme_font_override("font")
 				tile.get_node("FamilyLabel").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			var family: Label = tile.get_node("FamilyLabel")
+			family.visible = not design.command_console if design != null else true
 			for readout: Label in [reserve, production, family]:
 				if polish:
 					readout.add_theme_color_override("font_outline_color", Color("#030912"))
@@ -357,9 +372,9 @@ func fit_telemetry(enabled: bool, styled := false) -> void:
 			i += 1
 
 
-func fit_callout_style(styled: bool, strip := false) -> void:
+func fit_callout_style(styled: bool, strip := false, mounted := false) -> void:
 	var polish: bool = styled and design.tactical_polish
-	var format := 0 if not styled else (1 if not polish else (3 if strip else 2))
+	var format := 4 if mounted else (0 if not styled else (1 if not polish else (3 if strip else 2)))
 	if _callout_format == format: return
 	_callout_format = format
 	_callout_style = styled
@@ -367,7 +382,8 @@ func fit_callout_style(styled: bool, strip := false) -> void:
 		for kind in ["hull", "shields"]:
 			var label: Label = nodes[side + "_" + kind + "_label"]
 			label.uppercase = styled
-			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if styled else HORIZONTAL_ALIGNMENT_CENTER
+			label.horizontal_alignment = (HORIZONTAL_ALIGNMENT_RIGHT if mounted and ((side == "enemy") == (kind == "hull"))
+				else (HORIZONTAL_ALIGNMENT_LEFT if styled else HORIZONTAL_ALIGNMENT_CENTER))
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER if styled else VERTICAL_ALIGNMENT_TOP
 			var margins := label.get_theme_stylebox("normal") as StyleBoxEmpty
 			margins.content_margin_left = ((23.0 if polish else 31.0) if kind == "shields" else 4.0) if styled else 0.0
@@ -391,19 +407,61 @@ func fit_callout_style(styled: bool, strip := false) -> void:
 				for key in ["shadow_offset_x", "shadow_offset_y", "shadow_outline_size"]: label.remove_theme_constant_override(key)
 				if kind == "shields": label.add_theme_color_override("font_color", Holo.DEFAULT.muted if _shield_stacks[side].disabled else Holo.DEFAULT.shield)
 			_defense_plates[side + kind].visible = not styled
+			if mounted:
+				margins.content_margin_left = 22.0 if kind == "shields" and side == "player" else 0.0
+				margins.content_margin_right = 22.0 if kind == "shields" and side == "enemy" else 0.0
+				label.add_theme_font_override("font", Typography.face(Typography.Command))
+				label.add_theme_font_size_override("font_size", 16 if kind == "hull" else 20)
+			else:
+				margins.content_margin_right = 0.0
 		_shield_icons[side].ink = SHIELD_READOUT if polish else Holo.DEFAULT.shield
 		_shield_icons[side].visible = styled
 		_shield_icons[side].position = Vector2(3, 4) if polish else Vector2(4, 6)
 		_shield_icons[side].size = Vector2.ONE * (17.0 if polish else 22.0)
 		_shield_stacks[side].visible = not styled
-		_shield_stacks[side].set_short_readout(strip)
-		_callout_plates[side].visible = styled
+		_shield_stacks[side].set_short_readout(strip or mounted)
+		_callout_plates[side].visible = styled and not mounted
+		nodes[side.capitalize() + "HullBar"].mirrored = mounted and side == "enemy"
 		_callout_plates[side].offset_bottom = 12.0 if strip else (32.0 if polish else 47.0)
 		_callout_plates[side].offset_right = 64.0 if strip else 5.0
 		var support: Holo.Frame = _callout_plates[side].get_theme_stylebox("panel")
 		support.bg_color = Color(Holo.DEFAULT.surface_depth, 0.61 if strip else (0.28 if polish else 0.50))
 		callout_lines[side].hide()
-	if not styled: emp_leader.hide()
+	if not styled or mounted: emp_leader.hide()
+
+
+func fit_console_defense(hand: Rect2) -> void:
+	fit_callout_style(true, true, true)
+	var tray := Rect2(hand.position - Vector2(Layout.TRAY_PADDING, 6.0),
+		hand.size + Vector2(Layout.TRAY_PADDING * 2.0, 13.0))
+	var separation := 16.0
+	var available := (tray.size.x - separation) * 0.5
+	var top := tray.position.y - Layout.DEFENSE_HEIGHT - 2.0
+	var lanes: Array[Rect2] = []
+	for side in ["player", "enemy"]:
+		var friendly: bool = side == "player"
+		var lane := Rect2(tray.position.x if friendly else tray.end.x - available, top, available, Layout.DEFENSE_HEIGHT)
+		lanes.append(lane)
+		var hull: Label = nodes[side + "_hull_label"]
+		var shield: Label = nodes[side + "_shields_label"]
+		var bar: Control = nodes[side.capitalize() + "HullBar"]
+		var hull_width := clampf(available * 0.35, 83.0, 122.0)
+		var shield_width := 58.0
+		var hull_inset := 10.0
+		var shield_inset := 20.0
+		hull.position = Vector2(lane.position.x + hull_inset if friendly else lane.end.x - hull_inset - hull_width, top)
+		hull.size = Vector2(hull_width, lane.size.y)
+		shield.position = Vector2(lane.end.x - shield_inset - shield_width if friendly else lane.position.x + shield_inset, top)
+		shield.size = Vector2(shield_width, lane.size.y)
+		var icon: Control = _shield_icons[side]
+		icon.position = Vector2(1.0 if friendly else shield_width - 20.0, 7.0)
+		var start := (hull.get_rect() if friendly else shield.get_rect()).end.x + 5.0
+		var finish := (shield.get_rect() if friendly else hull.get_rect()).position.x - 5.0
+		bar.position = Vector2(start, lane.get_center().y - 4.0)
+		bar.size = Vector2(maxf(2.0, finish - start), 8.0)
+	console.fit(tray, lanes)
+	console.show()
+	record_status_origins()
 
 
 func record_status_origins() -> void:
@@ -487,18 +545,23 @@ func set_panels_locked(locked: bool, immediate: bool = false) -> void:
 
 
 func fit_side_panels(view: Control) -> void:
+	var mounted: bool = design != null and design.command_console
 	for side in ["Player", "Enemy"]:
 		var panel: Control = player_panel if side == "Player" else enemy_panel
 		panel.expanded_compact = not view.major_overdrive.linked_resource.is_empty() if side == "Player" \
 			else not view.ship_snapshot("enemy").get("skill_passives", {}).is_empty()
+		var floor_y: float = cards[0].position.y
+		if mounted: floor_y = console.position.y + 5.0
+		elif not _callout_style: floor_y = minf(floor_y, nodes[side.to_lower() + "_hull_label"].position.y)
 		panel.fit(
 			view.get_node(side + "Resource1").get_rect(),
 			view.get_node(side + "Resource3").get_rect(),
-			cards[0].position.y if _callout_style else minf(cards[0].position.y, nodes[side.to_lower() + "_hull_label"].position.y),
+			floor_y,
 			view.size.x,
 			(view.get_node("PlayerResource1").get_rect().merge(view.get_node("PlayerResource3").get_rect())
 				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
-			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style
+			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style,
+			mounted
 		)
 
 
@@ -524,6 +587,7 @@ func refresh_panels(data: Dictionary) -> void:
 
 func fit_boons(bounds: Rect2, allocation: Button) -> void:
 	if not is_instance_valid(boon_button): return
+	boon_button.custom_minimum_size = Vector2(62, 48)
 	var x := allocation.get_rect().end.x + 5.0
 	var y := allocation.position.y
 	if cards[0].position.x < x + 65.0:
@@ -532,6 +596,13 @@ func fit_boons(bounds: Rect2, allocation: Button) -> void:
 	boon_button.position = Vector2(x, y)
 	boon_button.size = Vector2(62, 48)
 
+
+func fit_boons_key(active: bool) -> void:
+	CommandConsole.style_key(boon_button, Color("#edc680"), active)
+	_boon_glyph.size = Vector2(27.0, 24.0) if active else Vector2(26.0, 22.0)
+	_boon_glyph.position = Vector2((boon_button.size.x - _boon_glyph.size.x) * 0.5, 12.0 if active else 5.0)
+	var caption: Label = boon_button.get_child(1)
+	caption.position.y = 42.0 if active else 27.0
 
 func update_boons(owned: Dictionary, ready: bool, locked: bool) -> void:
 	var labels: PackedStringArray = []
@@ -543,7 +614,8 @@ func update_boons(owned: Dictionary, ready: bool, locked: bool) -> void:
 	var acquired := not labels.is_empty()
 	boon_button.visible = design != null and design.tactical_polish
 	boon_button.disabled = not acquired or locked
-	_boon_glyph.ink = Holo.DEFAULT.muted.darkened(0.30) if not acquired else (Holo.DEFAULT.reward if ready else Holo.DEFAULT.friendly)
+	_boon_glyph.ink = Holo.DEFAULT.muted.darkened(0.30) if not acquired else (
+		Holo.DEFAULT.reward.lightened(0.28 if ready else 0.0) if (design != null and design.command_console) or ready else Holo.DEFAULT.friendly)
 	boon_button.get_child(1).modulate = Color.WHITE if acquired else Holo.DEFAULT.muted
 	boon_button.tooltip_text = ("Open owned Boons and their status" if acquired else
 		"Major Boons unlock during expedition progression")
@@ -669,6 +741,7 @@ func refresh_emp(data: Dictionary) -> void:
 	_emp_charge = data.emp.charge
 	_emp_ready = ready_now
 	nodes["FTLPanel"].present(data)
+	if design != null and design.command_console: enemy_emp.present_passive(data.get("enemy_emp", {}))
 
 func refresh_ships_and_cards(data: Dictionary) -> void:
 	nodes["EnemyTurnBanner"].show_enemy_turn(
@@ -685,6 +758,8 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 	)
 	var hand_ready: bool = data.get("card_input_ready", player_can_act)
 	var tactical_selection: bool = data.get("tactical_selection", false)
+	if design != null and design.command_console:
+		console.show_shields(0 if data.shields_disabled else data.player.shields, 0 if data.shields_disabled else data.enemy.shields)
 	for side in ["player", "enemy"]:
 		var ship: Dictionary = data[side]
 		var hull_bar: Control = nodes[side.capitalize() + "HullBar"]
@@ -698,11 +773,16 @@ func refresh_ships_and_cards(data: Dictionary) -> void:
 		if hull_frame.border_color != border: hull_frame.border_color = border
 		_shield_stacks[side].update_shields(ship.shields, data.shields_disabled)
 		if _callout_style and design.tactical_polish:
-			nodes[side + "_shields_label"].add_theme_color_override("font_color", Holo.DEFAULT.muted if data.shields_disabled else SHIELD_READOUT)
+			var inactive: bool = data.shields_disabled or (design.command_console and ship.shields <= 0)
+			var tint := Holo.DEFAULT.muted if inactive else SHIELD_READOUT
+			if design.command_console: _shield_icons[side].ink = tint
+			nodes[side + "_shields_label"].add_theme_color_override("font_color", tint)
 		for i in RESERVES.size():
 			var reserve: String = RESERVES[i]
 			var production: String = PRODUCTION[i]
-			nodes["battle_effects"].set_number(nodes[side + "_" + reserve + "_label"], ship[reserve])
+			var amount: Label = nodes[side + "_" + reserve + "_label"]
+			nodes["battle_effects"].set_number(amount, ship[reserve])
+			amount.accessibility_name = "%s %d" % [reserve.capitalize(), ship[reserve]]
 			var label: Label = nodes[side + "_" + production + "_label"]
 			label.set_meta("income", ship[production])
 			_format_production(label, i, ship[production])
@@ -793,6 +873,10 @@ func production_pulse(side: String, income: Dictionary) -> void:
 
 func emp_interference() -> void:
 	# EMP temporarily disrupts the depicted enemy Shield field and drive.
+	if design != null and design.command_console:
+		for i in range(1, 4):
+			SignalAccent.sweep(nodes["EnemyResource%d" % i], Holo.DEFAULT.emp_bright, 0.30, &"interference")
+		return
 	if _shield_stacks.enemy.points > 0 and not _shield_stacks.enemy.disabled:
 		SignalAccent.sweep(nodes.enemy_shields_label, Holo.DEFAULT.emp_bright, 0.36, &"interference")
 
@@ -823,16 +907,13 @@ func fit_board_lines(
 
 func fit_combat_controls(bounds: Rect2) -> void:
 	if is_instance_valid(tactical): tactical.dismiss(true)
-	var gap: float = 10.0
-	var card_scale := Layout.hand_scale(bounds, design != null and design.streamlined_hand, design)
-	var hand_width: float = 198 * card_scale * 6 + gap * 5
+	var streamlined: bool = design != null and design.streamlined_hand
+	var card_scale := Layout.hand_scale(bounds, streamlined, design)
+	var hand := Layout.hand_rect(bounds, streamlined, design, cards.size())
 	for index in range(cards.size()):
 		var card: Control = cards[index]
 		card.scale = Vector2.ONE * card_scale
-		card.position = Vector2(
-			bounds.get_center().x - hand_width / 2 + index * (198 * card_scale + gap),
-			bounds.end.y - 12 - 294 * card_scale
-		)
+		card.position = hand.position + Vector2(index * (Layout.CARD_SIZE.x * card_scale + Layout.CARD_GAP), 0.0)
 		card.set_hand_hinge(bounds.get_center().x)
 		card.discard_target_height = card.presentation_settings.discard_button_height / card_scale
 		card.get_node("DiscardButton").add_theme_font_size_override(
@@ -840,7 +921,8 @@ func fit_combat_controls(bounds: Rect2) -> void:
 		)
 		if card.card_data != null:
 			card.refresh_card()
-	var hand_top: float = bounds.end.y - 12 - 294 * card_scale
+	var hand_top := hand.position.y
+	nodes["HandRule"].visible = design == null or not design.command_console
 	nodes["HandRule"].position.y = hand_top - 8 - 359
 	nodes["LastActionLabel"].position = Vector2(bounds.position.x + 16, hand_top - 32)
 	nodes["LastActionLabel"].size.x = bounds.size.x - 160

@@ -161,13 +161,17 @@ func run() -> void:
 		await reactivate.finished
 		check(
 			(
-				not ship.shield.visible and ship.shield_strength == 5
+				ship.shield.visible and ship.shield_strength == 5
+				and ship.shield_material.get_shader_parameter("idle_field")
 				and is_equal_approx(
 					float(ship.shield_material.get_shader_parameter("formation")), 1.0
 				)
 			),
-			side + ": reactivated shield settles to invisible idle"
+			side + ": reactivated shield settles to its faint resting field"
 		)
+		ship.configure_idle_shield_field(false)
+		check(not ship.shield.visible and ship.shield_strength == 5,
+			side + ": disabling the resting field preserves Shield strength")
 		attack(board, actor, 5)
 		check(
 			is_instance_valid(ship.shatter_effect) and ship.shatter_effect.active,

@@ -16,6 +16,7 @@ uniform mat3 panorama_orientation = mat3(1.0);
 uniform bool packed_stars = false;
 uniform vec4 backdrop_grade = vec4(1.0, 1.0, 0.0, 0.0);
 uniform vec3 backdrop_light = vec3(1.0);
+uniform vec3 angular_detail = vec3(0.0);
 
 vec2 focus_uv(vec2 uv) {
 	vec2 angular_distance = abs(uv);
@@ -26,11 +27,46 @@ vec2 focus_uv(vec2 uv) {
 	return sign(uv) * (inner + outer);
 }
 
+float field_hash(vec2 cell) {
+	vec3 p = fract(vec3(cell.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float cloud_noise(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(field_hash(cell), field_hash(cell + vec2(1.0, 0.0)), f.x),
+		mix(field_hash(cell + vec2(0.0, 1.0)), field_hash(cell + 1.0), f.x), f.y);
+}
+
+vec3 fine_stars(vec2 angle, vec2 coverage) {
+	const vec2 grid = vec2(780.0, 394.0);
+	vec2 p = angle * grid;
+	vec2 cell = floor(p);
+	cell.x = mod(cell.x, grid.x);
+	float energy = field_hash(cell);
+	vec2 point = vec2(field_hash(cell + 91.0), field_hash(cell + 38.0)) * 0.72 + 0.14;
+	float footprint = clamp(max(coverage.x * grid.x, coverage.y * grid.y), 0.002, 0.14);
+	float d = length(fract(p) - point);
+	float radius = min(mix(0.015, 0.062, pow(energy, 7.0)), footprint * mix(0.58, 1.38, pow(energy, 5.0)));
+	float bright = (1.0 - smoothstep(radius, radius + footprint * 0.72, d)) * smoothstep(0.86, 0.997, energy);
+	float halo = (1.0 - smoothstep(radius, radius + footprint * 2.4, d)) * smoothstep(0.982, 0.999, energy) * 0.11;
+	vec3 ink = mix(vec3(0.57, 0.75, 1.0), vec3(1.0, 0.70, 0.49), field_hash(cell + 10.0));
+	return ink * (bright + halo);
+}
+
 void fragment() {
 	vec3 world_ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
 	vec3 composed_ray = panorama_basis * world_ray;
 	vec3 ray = panorama_orientation * composed_ray;
 	vec2 uv = vec2(atan(ray.x, -ray.z) / TAU, -asin(clamp(ray.y, -1.0, 1.0)) / PI);
+	vec2 angle = uv + 0.5;
+	vec2 angle_dx = dFdx(angle);
+	vec2 angle_dy = dFdy(angle);
+	angle_dx.x -= round(angle_dx.x);
+	angle_dy.x -= round(angle_dy.x);
 	if (any(notEqual(angular_focus.xy, angular_focus.zw))) uv = focus_uv(uv);
 	uv += panorama_center;
 	// Unwrap horizontal derivatives at the longitude seam before mip selection.
@@ -51,6 +87,18 @@ void fragment() {
 		float protection = (1.0 - smoothstep(0.009, 0.097, dot(separation, separation)))
 			* smoothstep(0.35, 0.75, -composed_ray.z) * backdrop_grade.w;
 		float stars = sky.a * sky.a * backdrop_light.y * (1.0 - protection);
+		if (angular_detail.x > 0.0) {
+			vec2 coverage = abs(angle_dx) + abs(angle_dy);
+			vec3 points = fine_stars(angle, coverage) * angular_detail.x;
+			float dust = smoothstep(0.42, 0.94, cloud_noise(angle.yx * vec2(91.0, 145.0) + vec2(11.5, 37.2)));
+			float haze = 0.0;
+			if (angular_detail.z > 0.0) {
+				vec2 diagonal = vec2(angle.x + 0.68 * angle.y, angle.y - 0.38 * angle.x);
+				haze = pow(cloud_noise(diagonal * vec2(64.0, 36.0) + 71.8), 3.0);
+			}
+			clouds += ((points * (1.0 - protection * 0.55))
+				+ panorama_tint.rgb * (dust * angular_detail.y + haze * angular_detail.z) * (1.0 - protection) * 0.67);
+		}
 		clouds = (clouds * backdrop_light.z * (1.0 - protection * 0.64)
 			+ vec3(0.73, 0.83, 1.0) * stars) * backdrop_light.x;
 	}

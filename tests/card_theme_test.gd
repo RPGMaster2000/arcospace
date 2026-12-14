@@ -60,7 +60,7 @@ func run() -> void:
 		)
 		check(rgb(view.get_node("CostRule").default_color) == expected, family + " colored divider")
 		check(
-			view.get_node("ResourceIcon/" + family.capitalize()).color == expected,
+			view.get_node("ResourceIcon/" + family.capitalize()).ink == expected,
 			family + " original icon uses resource theme"
 		)
 		var wash: TextureRect = view.get_node("ThemeWash")

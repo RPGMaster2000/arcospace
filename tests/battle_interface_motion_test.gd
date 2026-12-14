@@ -203,8 +203,15 @@ func run() -> void:
 	check(board.get_node("EnemyHullBar")._damage_fade > 0.0 and board.hud.shield_stack("enemy")._surge > 0.0,
 		"Hull damage trails and absorbed Shield points animate from committed changes")
 	board.hud.emp_interference()
-	check(board.enemy_shields_label.has_meta(&"battle_signal") and not board.player_shields_label.has_meta(&"battle_signal"),
-		"EMP interference is local to the affected shield systems")
+	for index in range(1, 4):
+		var foe := board.get_node("EnemyResource%d" % index)
+		var ally := board.get_node("PlayerResource%d" % index)
+		var enemy_pulse: Control = foe.get_meta(&"battle_signal").get_ref() if foe.has_meta(&"battle_signal") else null
+		var player_pulse: Control = ally.get_meta(&"battle_signal").get_ref() if ally.has_meta(&"battle_signal") else null
+		check(is_instance_valid(enemy_pulse) and enemy_pulse.kind == &"interference"
+			and (not is_instance_valid(player_pulse) or player_pulse.kind != &"interference"),
+			"EMP interference stays local to the affected production readouts")
+	check(not board.enemy_shields_label.has_meta(&"battle_signal"), "EMP does not animate the defense console")
 	await capture("08-impact-emp")
 
 	# Check real geometry across landscape viewports and asymmetric safe areas.

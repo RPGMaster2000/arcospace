@@ -1,0 +1,131 @@
+extends Control
+## Visual mount for the hand and two equal defense lanes. This control owns no input.
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
+const STEP := 1.0 / 24.0
+const FIELD := Color("#61dbff")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const KEY_STYLES := [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]
+
+var tray := Rect2()
+var lanes: Array[Rect2] = []
+var _shields := Vector2i.ZERO
+var _phase := 0.0
+var _elapsed := 0.0
+
+
+static func style_key(button: Button, tint: Color, enabled := true) -> void:
+	if enabled == button.has_meta(&"command_key_styles"): return
+	if not enabled:
+		for state in KEY_STYLES:
+			button.add_theme_stylebox_override(state, button.get_meta(&"command_key_styles")[state])
+		button.remove_meta(&"command_key_styles")
+		for state in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_disabled_color"]:
+			button.remove_theme_color_override(state)
+		return
+	var previous := {}
+	for state in KEY_STYLES:
+		previous[state] = button.get_theme_stylebox(state)
+		var pressed: bool = state in [&"pressed", &"hover_pressed"]
+		var muted: bool = state == &"disabled"
+		var frame := Holo.frame("focus" if state == &"focus" else "compact", tint, str(state))
+		frame.cut = 12.0
+		frame.details = 1 if muted else 2
+		frame.border_width_top = 1.7 if pressed or state == &"hover" else 1.2
+		frame.bg_color = Color("#192734") if not pressed else Color("#0c1720")
+		frame.lower_surface = Color("#081019")
+		frame.lower_edge = Color("#526176")
+		frame.border_color = Color(tint.lerp(Color("#435365"), 0.72 if muted else 0.21), 0.68 if muted else 0.94)
+		frame.shadow_color = Color(tint, 0.10 if muted else 0.24)
+		frame.shadow_size = 2 if pressed else 4
+		frame.draw_center = state != &"focus"
+		frame.set_content_margin_all(4.0)
+		button.add_theme_stylebox_override(state, frame)
+	button.set_meta(&"command_key_styles", previous)
+	button.add_theme_color_override("font_color", tint)
+	button.add_theme_color_override("font_hover_color", tint.lightened(0.25))
+	button.add_theme_color_override("font_pressed_color", tint)
+	button.add_theme_color_override("font_disabled_color", Holo.DEFAULT.muted)
+	button.add_theme_font_override("font", Typography.face(Typography.Heading))
+	button.queue_redraw()
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visibility_changed.connect(_refresh_motion)
+	Motion.Preferences.events.ui_motion_changed.connect(_refresh_motion.unbind(1))
+	_refresh_motion()
+
+
+func fit(area: Rect2, defense: Array[Rect2]) -> void:
+	position = Vector2(area.position.x, defense[0].position.y)
+	tray = Rect2(area.position - position, area.size)
+	lanes.clear()
+	for lane in defense:
+		lanes.append(Rect2(lane.position - position, lane.size))
+	size = Vector2(area.size.x, tray.end.y)
+	queue_redraw()
+
+
+func show_shields(player: int, enemy: int) -> void:
+	if _shields == Vector2i(player, enemy): return
+	_shields = Vector2i(player, enemy)
+	_refresh_motion()
+	queue_redraw()
+
+
+func shield_arc_visible(side: int) -> bool:
+	return _shields[side] > 0 and visible
+
+
+func _refresh_motion() -> void:
+	set_process(is_visible_in_tree() and _shields != Vector2i.ZERO and Motion.duration(1.0) > 0.0)
+	if not is_processing(): _phase = 0.0
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if _elapsed < STEP: return
+	_phase = fmod(_phase + _elapsed * 2.4, TAU)
+	_elapsed = 0.0
+	queue_redraw()
+
+
+func _draw() -> void:
+	if lanes.is_empty(): return
+	_mount(tray, 17.0, Color("#172636"), Color("#5d7186"), true)
+	_mount(tray.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"))
+	for i in lanes.size():
+		_mount(lanes[i], 11.0, Color("#0c1a28"), Color("#36586c"))
+		if shield_arc_visible(i): _arc(lanes[i], i == 0)
+	var lip := tray.end.y - 2.0
+	var center := tray.get_center().x
+	for x in [tray.position.x + 44.0, center, tray.end.x - 44.0]:
+		var span := 25.0 if is_equal_approx(x, center) else 9.0
+		draw_line(Vector2(x - span, lip), Vector2(x + span, lip), Color(FIELD, 0.17), 5.0, true)
+		draw_line(Vector2(x - span, lip), Vector2(x + span, lip), Color(FIELD, 0.78), 1.6, true)
+
+
+func _mount(rect: Rect2, cut: float, body: Color, edge: Color, thick := false) -> void:
+	var left := rect.position.x
+	var right := rect.end.x
+	var top := rect.position.y
+	var bottom := rect.end.y
+	var points := PackedVector2Array([
+		Vector2(left + cut, top), Vector2(right - cut, top), Vector2(right, top + cut),
+		Vector2(right, bottom - cut), Vector2(right - cut, bottom), Vector2(left + cut, bottom),
+		Vector2(left, bottom - cut), Vector2(left, top + cut)
+	])
+	draw_colored_polygon(points, body)
+	points.append(points[0])
+	draw_polyline(points, edge, 2.2 if thick else 1.0, true)
+	draw_line(points[0] + Vector2.DOWN, points[1] + Vector2.DOWN, edge.lightened(0.35), 1.0, true)
+
+
+func _arc(lane: Rect2, friendly: bool) -> void:
+	var intensity := 0.76 + 0.17 * sin(_phase + (0.0 if friendly else 1.8))
+	var center := Vector2(lane.end.x - 22.0 if friendly else lane.position.x + 22.0, lane.get_center().y)
+	var bearing := 0.0 if friendly else PI
+	draw_arc(center, 20.0, bearing - 0.72, bearing + 0.72, 16, Color(FIELD, 0.18 * intensity), 7.0, true)
+	draw_arc(center, 20.0, bearing - 0.72, bearing + 0.72, 16, Color(FIELD, intensity), 2.2, true)

@@ -35,7 +35,10 @@ func run() -> void:
 		"Online shield gain reveals a brief restoration sweep")
 	check(board.battle_effects.temporary_nodes.size() == 2, "Resource and production gains need separate bursts")
 	await board.battle_effects.finished
-	check(not ship.shield.visible and ship.shield_strength == board.player_shields, "Online shields return to invisible idle")
+	check(ship.shield.visible and ship.shield_strength == board.player_shields
+		and ship.shield_material.get_shader_parameter("idle_field")
+		and not ship.shield_material.get_shader_parameter("reactive_formation"),
+		"Online shields return to the faint resting field")
 	check(board.battle_effects.temporary_nodes.is_empty(), "Bursts must clean up")
 	board.battle_effects.enabled = false
 	for result in ["player", "enemy"]:

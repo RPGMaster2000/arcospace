@@ -1,6 +1,6 @@
 extends Resource
 ## A framing recipe. The caller supplies scene transforms and bounds.
-enum Framing { AUTHORED, ENCOUNTER, SUBJECT }
+enum Framing { AUTHORED, ENCOUNTER, SUBJECT, PURSUIT }
 
 @export var title := "Camera shot"
 @export var framing := Framing.ENCOUNTER

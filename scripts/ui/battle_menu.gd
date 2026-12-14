@@ -131,5 +131,11 @@ func _entry(column: VBoxContainer, caption: String, action: Callable, navigate: 
 
 func _draw() -> void:
 	var center := size * 0.5
+	var steel := has_meta(&"command_key_styles")
+	var ink := Color("#dceaf5") if steel else Color("a9e7ff")
+	if steel: center.y -= 4.0
 	for y in [-7, 0, 7]:
-		draw_line(center + Vector2(-10, y), center + Vector2(10, y), Color("a9e7ff"), 3, true)
+		draw_line(center + Vector2(-10, y), center + Vector2(10, y), ink, 3, true)
+	if steel:
+		var hinge := Vector2(center.x, size.y - 12.0)
+		draw_polyline(PackedVector2Array([hinge + Vector2(-4, 2), hinge + Vector2(0, -2), hinge + Vector2(4, 2)]), ink, 1.2, true)

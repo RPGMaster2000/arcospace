@@ -376,6 +376,10 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 	var enemy_name := "reclaimer" if "--reclaimer" in arguments else "rustjack"
 	for argument in arguments:
 		if argument.begins_with("--enemy="): enemy_name = argument.get_slice("=", 1)
+		if argument.begins_with("--player="): specification.player = int(argument.get_slice("=", 1))
+		if argument.begins_with("--size="):
+			var dimensions := argument.get_slice("=", 1).split("x")
+			if dimensions.size() == 2: root.size = Vector2i(int(dimensions[0]), int(dimensions[1]))
 	var enemy_path := "res://ships/enemy/%s.tres" % enemy_name
 	specification.enemy = console.Ships.ENEMIES.find(load(enemy_path))
 	if specification.enemy == -1:
@@ -420,7 +424,13 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 			quit(1)
 			return
 		await lighting_frame("camera-%d" % (shot + 1))
-		if shot in [0, 3, 4]: await time_lighting("camera-%d" % (shot + 1), view)
+		var lens: Camera3D = board.battle_camera
+		var first: Node3D = models[0]
+		print("Shot ", shot + 1, " lens ", lens.fov, " foreground distance ",
+			lens.global_position.distance_to(first.global_position))
+		if shot in [0, 2, 3, 4, 5]: await time_lighting("camera-%d" % (shot + 1), view)
+	if "--console-compare" in arguments:
+		await measure_console_cost(board, models, view)
 	var beauty := lab.stage.CameraShots.cinematic[1]
 	var player = models[0]
 	var enemy = models[1]
@@ -439,6 +449,7 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 			lens.fov = 33.0
 			for frame in 7: await process_frame
 			await capture_view(view, "fixed-detail-" + str(i + 1))
+	if "--console-states" in arguments: await capture_console_states(board, models)
 	if "--actions" in arguments: await capture_spacecraft_actions(board, models)
 	# Retire the rendered battle before the console restores the laboratory viewport.
 	board.checkpoint_exit = true
@@ -453,6 +464,52 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 	for frame in 3: await process_frame
 	print("Spacecraft capture: %d failures" % int(failed))
 	quit(int(failed))
+
+
+func measure_console_cost(board: Node, models: Array, view: SubViewport) -> void:
+	var backdrop: ShaderMaterial = board.backdrop_binding._override
+	var detail: Vector3 = backdrop.get_shader_parameter("angular_detail")
+	board.set_preview_camera(2)
+	for model in models: model.configure_shield_identity(false, false, 8.0, 0.0)
+	# Change only shader inputs and resting shell visibility at the same pose.
+	for pass_index in 2:
+		for mode in ["base", "detail", "detail-fields"]:
+			backdrop.set_shader_parameter("angular_detail", Vector3.ZERO if mode == "base" else detail)
+			for model in models: model.configure_idle_shield_field(mode == "detail-fields")
+			for frame in 7: await process_frame
+			await time_lighting("%s-%d" % [mode, pass_index + 1], view)
+	backdrop.set_shader_parameter("angular_detail", detail)
+	board._configure_shield_identity()
+
+
+func capture_console_states(board: Node, models: Array) -> void:
+	board.set_preview_camera(4)
+	var snapshot: Dictionary = board._display_snapshot()
+	snapshot.emp.charge = int(snapshot.emp.charge_target * 0.88)
+	board.hud.refresh_emp(snapshot)
+	await lighting_frame("emp-critical")
+	board.hud.player_panel.handle.pressed.emit()
+	await lighting_frame("drawer-open")
+	board.hud.player_panel.handle.pressed.emit()
+	board._set_discard_mode(true)
+	await lighting_frame("discard")
+	board._set_discard_mode(false)
+	board.hud.cards[2].set_playable(false, 0)
+	board.hud.cards[4].set_playable(false, 0)
+	await lighting_frame("affordability")
+	board.refresh_display()
+	var enemy = models[1]
+	var contact: Vector3 = enemy.shield_contact_from(models[0].global_position, enemy.global_position)
+	board.present_ship_event(enemy, -10, "Hull", Color("#ff8168"), contact)
+	await capture("combat-feedback")
+	board.ship_events.clear()
+	var shield_strength: int = enemy.shield_strength
+	enemy.set_shield_strength(0)
+	snapshot.enemy.shields = 0
+	board.hud.refresh_ships_and_cards(snapshot)
+	await lighting_frame("shield-offline-console")
+	enemy.set_shield_strength(shield_strength)
+	board.refresh_display()
 
 
 func capture_spacecraft_actions(board: Node, models: Array) -> void:

@@ -83,9 +83,10 @@ func activate(control: Control, touch: bool) -> void:
 			await process_frame
 	await settle()
 
-func capture(label: String) -> void:
+func capture(label: String, battlefield: SubViewport) -> void:
 	if DisplayServer.get_name() == "headless": return
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+	battlefield.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://.godot/testlogs/allocation-" + label + ".png")
 
@@ -199,6 +200,11 @@ func run() -> void:
 		board.allocation_settings = board.allocation_settings.duplicate()
 		board.get_node("BattleEffects").enabled = false
 		root.add_child(board)
+		# The allocation matrix exercises native controls and live board state.
+		# Update the nested 3D viewport for each screenshot, while leaving
+		# the input, layout and animation loops running for every assertion.
+		var battlefield := board.get_node("BattleView/Viewport") as SubViewport
+		battlefield.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		await settle()
 		check(board.hand.allocation_mode == "balanced", "Every new battle starts Balanced")
 		check(legal(board.hand,1), "All six ships have valid opening hands")
@@ -237,7 +243,7 @@ func run() -> void:
 					and not options.intersects(board.player_shields_label.get_global_rect())
 					and not options.intersects(board.get_node("FTLPanel").get_global_rect()),
 					"Open flyout clears the hand, defense telemetry and EMP")
-				if ship_index == 0 and index == 0: await capture(str(dimensions.x))
+				if ship_index == 0 and index == 0: await capture(str(dimensions.x), battlefield)
 				await activate(board.allocation_popup.choices[index], index % 2 == 1)
 				check(board.hand.allocation_mode == MODES[index] and not board.allocation_popup.shade.visible, "Choice applies and closes popup")
 				check(board.allocation_button.get_node("ModeGlyph").kind == MODES[index], "Main glyph reflects the selected allocation")

@@ -25,6 +25,7 @@ var sfx_volume: HSlider
 var music_toggle: CheckButton
 var cinematics_toggle: CheckButton
 var battle_vfx_toggle: CheckButton
+var shield_fields_toggle: CheckButton
 var cinematic_drift_toggle: CheckButton
 var highlight_glow_toggle: CheckButton
 var strategic_time_toggle: CheckButton
@@ -187,6 +188,16 @@ func _ready() -> void:
 		if Preferences.set_cinematic_drift(enabled) != OK:
 			cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift()))
 	extra_settings.add_child(cinematic_drift_toggle)
+	shield_fields_toggle = CheckButton.new()
+	shield_fields_toggle.name = "ShieldFields"
+	shield_fields_toggle.text = "Resting shield fields"
+	shield_fields_toggle.tooltip_text = "Show a faint field around operational shields. Weapon impacts retain their feedback."
+	shield_fields_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields())
+	shield_fields_toggle.toggled.connect(func(enabled: bool):
+		if Preferences.set_shield_fields(enabled) != OK:
+			shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields()))
+	extra_settings.add_child(shield_fields_toggle)
 	highlight_glow_toggle = CheckButton.new()
 	highlight_glow_toggle.name = "HighlightGlow"
 	highlight_glow_toggle.text = "Experimental battle glow"
@@ -371,6 +382,7 @@ func present() -> void:
 	_sync_music(_music.enabled)
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
+	shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields())
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())

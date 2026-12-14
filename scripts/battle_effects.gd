@@ -184,6 +184,8 @@ func _sync_overdrive_ring() -> void:
 
 
 func cancel_preview() -> void:
+	var board := get_parent()
+	if is_instance_valid(board) and board.get("ship_events") != null: board.ship_events.clear()
 	weapon_generation += 1
 	_clear_ships_shields()
 	# These timelines belong to the standalone stage; production never calls this.
@@ -534,9 +536,11 @@ func _play_changes(
 		if style != null and style.cue in [&"command", &"production", &"disruption"] and (
 			current.get("active_effects", {}) != old.get("active_effects", {})):
 			present_feedback(style.cue, side, 1, false, 0.22, false, false, cue_options)
-		if hull_delta != 0:
+		if hull_delta != 0 and not _ship_event(ship, hull_delta, "HULL",
+				Holo.DEFAULT.hull if hull_delta < 0 else Holo.DEFAULT.crew, contacts.get(side + "_hull", {}), "Body/Hull"):
 			_defense_delta(get_parent().get_node(prefix + "HullLabel"), hull_delta, Holo.DEFAULT.hull, "HULL")
-		if shield_delta != 0:
+		if shield_delta != 0 and not _ship_event(ship, shield_delta, "SHD",
+				Holo.DEFAULT.shield, contacts.get(side, {}), "Shield"):
 			_defense_delta(get_parent().get_node(prefix + "ShieldsLabel"), shield_delta, Holo.DEFAULT.shield, "SHD")
 		if hull_delta < 0:
 			if hit_style == null or current.hull <= 0:
@@ -621,7 +625,9 @@ func _play_changes(
 				present_feedback(&"production" if production_delta > 0 else &"disruption", side, absi(production_delta),
 					false, 0.0, false, false, cue_options)
 				_resource_burst(icon, COLORS[index] if production_delta > 0 else Color(1.0, 0.25, 0.35), true)
-				_stat_delta_popup(icon, production_delta, true, PRODUCTION[index].capitalize())
+				if not _ship_event(ship, production_delta, PRODUCTION[index].to_upper(),
+						Holo.family(key) if production_delta > 0 else Holo.DEFAULT.hostile):
+					_stat_delta_popup(icon, production_delta, true, PRODUCTION[index].capitalize())
 			if production_delta != 0:
 				Sound.play(&"production_gain" if production_delta > 0 else &"production_loss", self)
 				_pulse_icon(icon, COLORS[index], production_delta > 0)
@@ -650,6 +656,15 @@ func _play_changes(
 #endregion
 
 #region Resource feedback
+
+func _ship_event(ship: Node, amount: int, caption: String, tint: Color, contact := {}, mount := "") -> bool:
+	var host := get_parent()
+	if not _show_feedback() or not ship is Node3D or not host.has_method("present_ship_event"): return false
+	var anchor := Vector3.INF
+	if contact.has("point"):
+		var part := ship.get_node_or_null(mount) as Node3D
+		if part != null: anchor = part.to_global(contact.point)
+	return host.present_ship_event(ship, amount, caption, tint, anchor)
 
 
 # Draw behind the icon/badge; the effect owns no input or game state.

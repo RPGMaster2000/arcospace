@@ -24,6 +24,7 @@ var activation_tab: Button
 var _tab_requested := false
 var _integrated := false
 var _radial := false
+var _horizontal := false
 var _polished_type := false
 var _plate: Panel
 var _tab_styles: Dictionary = {}
@@ -39,11 +40,11 @@ func set_round_gauge(enabled: bool, polish := false) -> void:
 	if _radial == enabled and _polished_type == polish: return
 	_radial = enabled
 	_polished_type = polish
-	_plate.visible = not enabled
+	_plate.visible = not enabled and not _horizontal
 	var blank := StyleBoxEmpty.new()
 	for key in _tab_styles:
-		activation_tab.add_theme_stylebox_override(key, blank if enabled and key != "focus" else _tab_styles[key])
-	for child in activation_tab.get_children(): child.visible = not enabled
+		activation_tab.add_theme_stylebox_override(key, blank if (enabled or _horizontal) and key != "focus" else _tab_styles[key])
+	for child in activation_tab.get_children(): child.visible = not enabled and not _horizontal
 	if enabled: $Charge.add_theme_font_override("font", Typography.face(Typography.Price) if polish else Display)
 	else: $Charge.remove_theme_font_override("font")
 	if enabled and polish:
@@ -57,6 +58,42 @@ func set_round_gauge(enabled: bool, polish := false) -> void:
 	_fit()
 	_update_ink()
 
+
+func set_horizontal_gauge(enabled: bool) -> void:
+	if _horizontal == enabled: return
+	_horizontal = enabled
+	var radial := _radial
+	# Refit the same focusable activation control for the selected presentation.
+	_radial = not radial
+	set_round_gauge(radial, _polished_type)
+
+
+static func passive_meter() -> Control:
+	var meter := new()
+	meter.name = "EnemyEMPTelemetry"
+	var label := Label.new()
+	label.name = "Charge"
+	meter.add_child(label)
+	var button := Button.new()
+	button.name = "WarpButton"
+	button.disabled = true
+	button.hide()
+	meter.add_child(button)
+	return meter
+
+
+func present_passive(info: Dictionary) -> void:
+	var known := info.has("charge")
+	var amount := clampf(float(info.get("charge", 0)) / maxi(1, info.get("charge_target", 1)), 0.0, 1.0)
+	var before := ratio
+	ratio = amount
+	var next := "offline" if info.get("disabled_turns", 0) > 0 else ("near" if amount >= 0.8 else "charging")
+	if state != next or not is_equal_approx(before, amount):
+		state = next
+		_animate(Holo.DEFAULT.meter_seconds if known else 0.0)
+	tooltip_text = "Enemy EMP %d%%" % roundi(amount * 100.0) if known else "Enemy EMP charge unavailable"
+	$Charge.tooltip_text = tooltip_text
+	_update_ink()
 
 func _ready() -> void:
 	_frame = Holo.frame("status", Holo.DEFAULT.emp_color)
@@ -94,12 +131,22 @@ func _fit() -> void:
 		_icon.position = Vector2(16, 17)
 		$Charge.position = Vector2(59, 15)
 		$Charge.size = Vector2(maxf(2.0, size.x - 59), 29.0)
+	if _horizontal:
+		_icon.position = Vector2(2, 4)
+		_icon.size = Vector2.ONE * 17.0
+		$Charge.position = Vector2(25, 0)
+		$Charge.size = Vector2(78, size.y)
+		$Charge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		$Charge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		activation_tab.position = Vector2.ZERO
+		activation_tab.size = Vector2(48, 48)
 	_fit_label()
 	queue_redraw()
 
 
 ## Final tab footprint in board coordinates, reserved even while retracted.
 func activation_bounds() -> Rect2:
+	if _horizontal: return Rect2(position, Vector2(48, 48))
 	if _radial: return Rect2(position, Vector2(58, 58))
 	return Rect2(position + Vector2(size.x - ACTIVATION_JOIN, 0), ACTIVATION_SIZE)
 
@@ -236,6 +283,10 @@ func _update_ink() -> void:
 	$Charge.text = {"ready": "RDY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, idle)
 	if _radial:
 		$Charge.text = "EMP " + {"ready": "READY", "offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, idle)
+	if _horizontal:
+		var charge := "%d%%" % roundi(ratio * 100.0)
+		$Charge.text = "EMP " + {"offline": "OFF", "firing": "FIRE", "used": "USED"}.get(state, charge)
+		$Charge.add_theme_font_override("font", Typography.face(Typography.Command))
 	_fit_label()
 	$Charge.accessibility_name = $Charge.tooltip_text
 	$Charge.add_theme_color_override("font_color", tint.lightened(0.16))
@@ -247,7 +298,7 @@ func _update_ink() -> void:
 func _fit_label() -> void:
 	var label: Label = $Charge
 	var font := label.get_theme_font("font")
-	var font_size := 17 if _radial else 10
+	var font_size := 14 if _horizontal else (17 if _radial else 10)
 	while font_size > 6 and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > label.size.x - 2:
 		font_size -= 1
 	label.add_theme_font_size_override("font_size", font_size)
@@ -280,11 +331,21 @@ func _motion_changed(profile: int) -> void:
 func _tint() -> Color:
 	if state == "offline": return Holo.DEFAULT.muted
 	if state in ["near", "ready", "firing", "used"]: return Holo.DEFAULT.emp_bright
+	if _horizontal: return Holo.DEFAULT.emp_color.lerp(Holo.DEFAULT.emp_bright, ratio)
 	return Holo.DEFAULT.emp_color
 
 
 func _draw() -> void:
 	var skin := Holo.DEFAULT
+	if _horizontal:
+		var tint := _tint()
+		var trace := Rect2(95, size.y * 0.5 - 1.0, maxf(1.0, size.x - 98.0), 2.0)
+		draw_rect(trace, Color(tint, 0.27))
+		if fill > 0.0:
+			trace.size.x *= fill
+			draw_rect(trace, Color(tint, 0.94))
+			if sweep < 1.0: draw_circle(trace.end - Vector2(0.0, 1.0), 2.5, Color(tint, sin(sweep * PI)))
+		return
 	if _radial:
 		_draw_ring()
 		return
