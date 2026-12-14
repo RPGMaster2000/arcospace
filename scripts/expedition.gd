@@ -2910,14 +2910,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 # A destination exit never confirms an approach, purchase or capture.
-func _can_leave_poi() -> bool:
+func _can_leave_poi(allow_focus_transition: bool = false) -> bool:
 	return state != null and not inspecting and phase == Phase.DESTINATION and view_kind == "poi" \
 		and not presenting_outcome and state.pending_choice.is_empty() \
-		and return_button.is_visible_in_tree() and not return_button.disabled and _map_input_allowed()
+		and return_button.is_visible_in_tree() and not return_button.disabled \
+		and _map_input_allowed(true, false, allow_focus_transition)
 
 
 func _leave_poi() -> void:
-	if not _can_leave_poi(): return
+	# The explicit action can cancel the entrance fade. Outside-map gestures
+	# still require settled focus and all modal/mandatory-choice guards.
+	if not _can_leave_poi(true): return
 	if is_instance_valid(star_map) and _uses_3d_map(): star_map.consume_gesture()
 	show_system()
 
