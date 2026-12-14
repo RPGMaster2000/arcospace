@@ -253,10 +253,10 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var enemy_emp: Control = view.hud.enemy_emp
 	enemy_emp.hide()
 	if design.command_console:
-		var emp_size := Vector2(strip_width, 26.0)
-		var emp_y := strip_y + 28.0
-		# Shift the entire gauge inward from the outer resource edge, while
-		# preserving its full width and keeping it on the player half.
+		var emp_size := Vector2(roundf(strip_width * 0.74), 40.0)
+		var emp_y := strip_y + 30.0
+		# Compact subsystem instrument, tucked under the inward end of the
+		# reserve rail; retain the entire action footprint on the player half.
 		var inward := minf(rail + gap, maxf(0.0, center - 16.0 - left - emp_size.x))
 		emp.position = Vector2(left + inward, emp_y)
 		emp.size = emp_size
