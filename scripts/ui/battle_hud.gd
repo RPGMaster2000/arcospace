@@ -741,7 +741,8 @@ func refresh_emp(data: Dictionary) -> void:
 	_emp_charge = data.emp.charge
 	_emp_ready = ready_now
 	nodes["FTLPanel"].present(data)
-	if design != null and design.command_console: enemy_emp.present_passive(data.get("enemy_emp", {}))
+	# No enemy EMP mechanic is currently implemented. Retain the passive control for future scenarios.
+	if enemy_emp.visible: enemy_emp.hide()
 
 func refresh_ships_and_cards(data: Dictionary) -> void:
 	nodes["EnemyTurnBanner"].show_enemy_turn(
