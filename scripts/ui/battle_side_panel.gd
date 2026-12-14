@@ -25,7 +25,18 @@ var _motion: Tween
 var _resource_target: Button
 var _mounted := false
 var _drawer_max_height := 0.0
-var _status_count := 0
+var _status_counts := Vector3i.ZERO
+const ACTIVITY_ICON = preload("res://third_party/lucide/activity.svg")
+const EFFECT_ICON = preload("res://third_party/lucide/chevrons-up.svg")
+const EDGE_WIDTH := 48.0
+const EDGE_HEIGHT := 132.0
+var _edge_rows: Array[Control] = []
+var _edge_counts: Array[Label] = []
+var _edge_icons: Array[TextureRect] = []
+var _edge_chevron: Label
+var _drawer_center := 0.0
+var _drawer_top := 0.0
+var _drawer_bottom := 0.0
 
 
 func _init(left: bool) -> void:
@@ -52,6 +63,28 @@ func _init(left: bool) -> void:
 	handle.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	handle.add_theme_color_override("font_color", CYAN)
 	add_child(handle)
+	for index in 3:
+		var line := Control.new()
+		line.mouse_filter = MOUSE_FILTER_IGNORE
+		handle.add_child(line)
+		_edge_rows.append(line)
+		var icon := TextureRect.new()
+		icon.texture = ACTIVITY_ICON if index == 0 else EFFECT_ICON
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.flip_v = index == 2
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		line.add_child(icon)
+		_edge_icons.append(icon)
+		var count := _label("", 13, Holo.DEFAULT.text)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.add_child(count)
+		_edge_counts.append(count)
+	_edge_chevron = _label("", 20, CYAN)
+	_edge_chevron.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_edge_chevron.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	handle.add_child(_edge_chevron)
 
 	# Keep the whole resource rail as a secondary tap target for the drawer.
 	_resource_target = Button.new()
@@ -126,7 +159,7 @@ func _init(left: bool) -> void:
 
 
 func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachment: Rect2,
-		activation := Rect2(), docked := false, mounted := false, reserved := Rect2()) -> void:
+		activation := Rect2(), docked := false, mounted := false, reserved := Rect2(), edge_top := 0.0) -> void:
 	_mounted = mounted
 	var area := first.merge(last)
 	var row := is_equal_approx(first.position.y, last.position.y)
@@ -156,15 +189,21 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 		drawer.position = Vector2(area.position.x if _left else area.end.x - width, area.end.y + 8.0)
 	handle.add_theme_font_size_override("font_size", 14 if mounted else 21)
 	if mounted:
-		# Status strip is attached below the header rather than floating beside it.
-		# The enemy card's fixed slot is reserved even while no trap is armed.
-		var rail_right := minf(area.end.x, reserved.position.x - gap) if reserved.has_area() else area.end.x
-		var rail_y := maxf(area.end.y + 8.0, activation.end.y + 4.0 if _left else 0.0)
-		handle.position = Vector2(area.position.x, rail_y)
-		handle.size = Vector2(maxf(80.0, rail_right - area.position.x), 38.0)
+		# Center mirrored edge handles within the usable flight window, not
+		# in the resource header or the card-dealing/defense corridor.
+		var left_edge := area.position.x - 22.0 if _left else view_width - area.end.x - 22.0
+		var edge := maxf(0.0, left_edge) + 4.0
+		_drawer_top = maxf(area.end.y + 6.0, edge_top)
+		_drawer_bottom = hand_top - 14.0
+		var room := maxf(44.0, _drawer_bottom - _drawer_top)
+		var height := minf(EDGE_HEIGHT, room)
+		_drawer_center = (_drawer_top + _drawer_bottom) * 0.5
+		handle.size = Vector2(EDGE_WIDTH, height)
+		handle.position = Vector2(edge if _left else view_width - edge - EDGE_WIDTH, _drawer_center - height * 0.5)
 		width = minf(WIDTH, view_width * 0.43)
-		drawer.position = Vector2(area.position.x if _left else rail_right - width, handle.get_rect().end.y + 4.0)
-	_drawer_max_height = maxf(48.0, hand_top - drawer.position.y - 12.0)
+		drawer.position = Vector2(handle.get_rect().end.x + gap if _left else handle.position.x - gap - width, _drawer_top)
+		_layout_edge_icons()
+	_drawer_max_height = maxf(48.0, (_drawer_bottom - _drawer_top) if mounted else hand_top - drawer.position.y - 12.0)
 	drawer.size = Vector2(width, _drawer_max_height)
 	surface.size = drawer.size
 	if mounted: _fit_content_height()
@@ -194,7 +233,7 @@ func set_open(value: bool, immediate: bool = false) -> void:
 		surface.position = Vector2.ZERO
 		surface.modulate.a = 1
 		return
-	var retracted := Vector2(0.0, -drawer.size.y) if _mounted else Vector2(-drawer.size.x if _left else drawer.size.x, 0.0)
+	var retracted := Vector2(-drawer.size.x if _left else drawer.size.x, 0.0)
 	if value and not drawer.visible:
 		scroll.scroll_vertical = 0
 		surface.position = retracted
@@ -263,26 +302,53 @@ func show_effects(group: VBoxContainer, effects: Array) -> void:
 			line.add_child(status)
 
 
-func set_status_count(count: int) -> void:
-	if _status_count == count: return
-	_status_count = count
+## x = other live conditions, y = buffs, z = debuffs.
+func set_status_counts(counts: Vector3i) -> void:
+	if _status_counts == counts: return
+	_status_counts = counts
 	_update_handle()
+
+
+func _layout_edge_icons() -> void:
+	var row_height := handle.size.y / 4.0
+	var icon_size := minf(22.0, row_height - 4.0)
+	for index in 3:
+		var line := _edge_rows[index]
+		line.position = Vector2(0.0, row_height * index)
+		line.size = Vector2(handle.size.x, row_height)
+		_edge_icons[index].position = Vector2(5.0, (row_height - icon_size) * 0.5)
+		_edge_icons[index].size = Vector2.ONE * icon_size
+		_edge_counts[index].position = Vector2(26.0, 0.0)
+		_edge_counts[index].size = Vector2(20.0, row_height)
+	_edge_chevron.position = Vector2(0.0, row_height * 3.0)
+	_edge_chevron.size = Vector2(handle.size.x, row_height)
 
 
 func _fit_content_height() -> void:
 	if not _mounted or _drawer_max_height <= 0.0: return
 	var target := clampf(content.get_combined_minimum_size().y + heading.get_combined_minimum_size().y + 40.0,
 		minf(78.0, _drawer_max_height), _drawer_max_height)
-	if is_equal_approx(drawer.size.y, target): return
-	drawer.size.y = target
-	surface.size.y = target
+	if not is_equal_approx(drawer.size.y, target):
+		drawer.size.y = target
+		surface.size.y = target
+	drawer.position.y = clampf(_drawer_center - target * 0.5, _drawer_top, maxf(_drawer_top, _drawer_bottom - target))
 
 
 func _update_handle() -> void:
 	handle.set_pressed_no_signal(open)
+	for line in _edge_rows: line.visible = _mounted
+	_edge_chevron.visible = _mounted
 	if _mounted:
-		var caption := "STATUS · %d ACTIVE" % _status_count if _status_count > 0 else "SYSTEM STATUS"
-		handle.text = "%s  %s" % [caption, "⌃" if open else "⌄"]
+		handle.text = ""
+		var colors := [CYAN, Color("7de4ae"), Color("efbd71")]
+		for index in 3:
+			var count: int = _status_counts[index]
+			_edge_icons[index].modulate = colors[index] if index == 0 or count > 0 else Color("50616f")
+			_edge_counts[index].text = str(count) if count > 0 else ""
+		_edge_chevron.text = "›" if _left != open else "‹"
+		handle.tooltip_text = "System Status · %d buffs · %d debuffs · %d other conditions" % [
+			_status_counts.y, _status_counts.z, _status_counts.x]
+		handle.accessibility_description = handle.tooltip_text
 	else:
 		handle.text = "›" if _left != open else "‹"
 
