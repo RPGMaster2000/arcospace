@@ -247,6 +247,9 @@ func run() -> void:
 				await activate(board.allocation_popup.choices[index], index % 2 == 1)
 				check(board.hand.allocation_mode == MODES[index] and not board.allocation_popup.shade.visible, "Choice applies and closes popup")
 				check(board.allocation_button.get_node("ModeGlyph").kind == MODES[index], "Main glyph reflects the selected allocation")
+				check(board.allocation_button.get_node("ModeGlyph").allocation_icons
+					and board.allocation_popup._confirmation_label.text == board.allocation_popup.CONFIRMATIONS[index],
+					"Authored icon and concise confirmation match the chosen allocation")
 				check(board.hand.cards == held and board.enemy_hand.cards == enemy_held and board.hand.rng.state == rng_state and board.enemy_hand.rng.state == enemy_rng, "Switch never modifies/rerolls either current hand")
 				check(board.ship_snapshot("player") == original_resources and board.ftl.charge == charge and board.turn_number == turn, "Switch has no cost, cooldown or turn effect")
 				for slot in range(6):
