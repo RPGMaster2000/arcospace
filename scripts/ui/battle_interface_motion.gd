@@ -307,7 +307,10 @@ func fit_deck(bounds: Rect2) -> void:
 func _replacement_path_clear() -> bool:
 	var obstacles: Array[Rect2] = []
 	for control in _flight_obstacles:
-		obstacles.append(control.get_rect() if control == _left_controls.back() or control == _flight_obstacles.back() else control.get_global_rect())
+		if control == _left_controls.back() or control == _flight_obstacles.back():
+			obstacles.append(control.get_parent().flight_bounds())
+		else:
+			obstacles.append(control.get_global_rect())
 	for destination in _hand:
 		for step in range(21):
 			var packet := _flight_transform(step / 20.0, destination, false) * Rect2(Vector2.ZERO, destination.size)
