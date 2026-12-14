@@ -281,8 +281,7 @@ func map_layout(enabled: bool, focused: bool, inspecting := false, destination_i
 		sidebar.size_flags_stretch_ratio = (0.5 if kind in ["preview","chasedown"] else 0.40) if focused else 0.52
 		if contextual_focus:
 			# Retain a large map presence; clamp the command card to a readable width.
-			sidebar.size_flags_stretch_ratio = clampf(400.0 / maxf(1.0, size.x), 0.28, 0.44)
-			model_space.size_flags_stretch_ratio = 1.0 - sidebar.size_flags_stretch_ratio
+			_fit_contextual_width()
 	if returning_from_focus and enabled and not focused and not overview_hud.tactical:
 		_fade_focus(overview_hud)
 	returning_from_focus = false
@@ -671,7 +670,15 @@ func _restore_destination_close() -> void:
 	_return_styles.clear()
 
 
+func _fit_contextual_width() -> void:
+	if not contextual_focus: return
+	var preferred := 500.0 if kind == "preview" else 400.0
+	sidebar.size_flags_stretch_ratio = clampf(preferred / maxf(1.0, size.x), 0.28, 0.46)
+	model_space.size_flags_stretch_ratio = 1.0 - sidebar.size_flags_stretch_ratio
+
+
 func _fit_focus() -> void:
+	_fit_contextual_width()
 	var safe := preload("res://scripts/ui/battle_layout.gd").safe_insets(self)
 	var dock_bounds := Vector2(-1,-1)
 	if overview_hud._defense_overview_layout and overview_hud.persistent_focus:
