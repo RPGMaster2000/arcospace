@@ -36,7 +36,13 @@ func _fit() -> void:
 	if compact:
 		custom_minimum_size.y = 48 if contextual else 44
 		$Overlay/Caption.hide()
-		title.add_theme_font_size_override("font_size",24 if contextual else 30)
+		var font_size := 24 if contextual else 30
+		if contextual:
+			var font := title.get_theme_font("font")
+			while font_size > 16 and font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > maxf(1.0, size.x - 70.0):
+				font_size -= 1
+		title.add_theme_font_size_override("font_size", font_size)
+		title.tooltip_text = title.text if contextual else ""
 		title.offset_left = 8
 		title.offset_right = -58 if contextual else -8
 		title.offset_top = -38 if contextual else -36
