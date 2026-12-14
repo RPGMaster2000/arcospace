@@ -98,7 +98,21 @@ func run() -> void:
 				if value.visible: check(counter.get_global_rect().encloses(value.get_global_rect()),
 					"%s telemetry has room for %s at %s" % [key, value.name, dimensions])
 		var home = map.defense_effects
-		check(home.home_panel.visible and safe.encloses(home.home_panel.get_global_rect()), "Stable Homeworld telemetry at %s" % dimensions)
+		var planet: Node3D = map.planet_nodes[0]
+		var pole: Vector3 = planet.global_position + map.camera.global_basis.y * float(planet.get_meta("radius", 1.0))
+		var anchor: Vector2 = preload("res://scripts/ui/holographic/spatial_anchor.gd").project_world(map.camera, pole, Rect2(Vector2.ZERO, map.size))
+		var expected := anchor - Vector2(home.home_panel.size.x * 0.5, home.home_panel.size.y + 12.0)
+		check(not anchor.is_finite() or home.home_panel.position.is_equal_approx(expected),
+			"Homeworld telemetry is attached to the planet upper rim rather than a screen slot at %s" % dimensions)
+		check(not home.home_panel.visible or safe.encloses(home.home_panel.get_global_rect()), "Visible Homeworld telemetry fits at %s" % dimensions)
+		for index in map.markers:
+			var tag: Control = map.markers[index]
+			if not tag.visible: continue
+			var point: Vector3 = map.objects[index].position + Vector3.UP * float(map.objects[index].get_meta("radius", 0.65))
+			var projected: Vector2 = map.camera.unproject_position(point)
+			var lift: Vector2 = Vector2.ZERO if tag.lattice_tag else Vector2(map.settings.label_offset.x, -absf(map.settings.label_offset.y))
+			var intended := projected + lift - Vector2(tag.size.x * 0.5, tag.size.y)
+			check(tag.position.is_equal_approx(intended), "Starfront marker %d never slides from its world projection" % index)
 		check(home.integrity_bar.value == host.state.defense.integrity, "Integrity matches the Homeworld")
 		check(home.construction.button.size.y >= 48.0, "Defenses retains its touch target")
 		check(hud._jump_button.disabled == not host.state.can_jump() and not hud._jump_button.is_visible_in_tree(), "Locked FTL action is absent until liberation")
