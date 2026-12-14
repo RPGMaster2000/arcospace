@@ -445,6 +445,8 @@ func refresh_card() -> void:
 	var payable: int = card_data.payable_cost()
 	$CostLabel.text = str(payable) + ("↓" if payable < card_data.cost else ("↑" if payable > card_data.cost else ""))
 	_fit_price_header(cost_font, cost_size)
+	# A previously long title must not keep the reused Label's minimum width.
+	$TitleLabel.text = ""
 	$TitleLabel.text = title_text(display_title if not display_title.is_empty() else card_data.card_name)
 	$TierLabel.text = (
 		("T%d " % card_data.tier if card_data.tier > 1 else "")
