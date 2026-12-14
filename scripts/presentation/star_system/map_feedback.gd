@@ -19,6 +19,8 @@ var _visual_thrust := 0.0
 var moving := false
 var tactical := false
 var suppressed := false
+var defense_contrast := false
+const PLAYER_INK := Color("24eaff")
 var locator_phase := 0.0
 var offscreen := false
 @export var arrow_margin := Vector4(28, 90, 28, 180)
@@ -30,9 +32,15 @@ func _ready() -> void:
  player_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
  player_marker.z_index = 18
  player_marker.draw.connect(func():
-  player_marker.draw_circle(Vector2.ZERO,11,Holo.STRATEGIC.surface_depth)
-  player_marker.draw_arc(Vector2.ZERO,11,0,TAU,24,Holo.STRATEGIC.friendly,1.5,true)
-  player_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,-6),Vector2(-4,4),Vector2(0,2),Vector2(4,4)]),Holo.STRATEGIC.friendly))
+  var ink := PLAYER_INK if defense_contrast else Holo.STRATEGIC.friendly
+  var radius := 14.0 if defense_contrast else 11.0
+  player_marker.draw_circle(Vector2.ZERO,radius,Color("03101ff0") if defense_contrast else Holo.STRATEGIC.surface_depth)
+  if defense_contrast: player_marker.draw_arc(Vector2.ZERO,radius+1.0,0,TAU,32,Color(ink,0.28),4.0,true)
+  player_marker.draw_arc(Vector2.ZERO,radius,0,TAU,32,ink,2.1 if defense_contrast else 1.5,true)
+  var scale := 1.35 if defense_contrast else 1.0
+  player_marker.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*scale)
+  player_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,-6),Vector2(-4,4),Vector2(0,2),Vector2(4,4)]),ink)
+  player_marker.draw_set_transform(Vector2.ZERO))
  canvas.add_child(player_marker)
  direction_arrow = Control.new()
  direction_arrow.name = "PlayerDirectionArrow"
@@ -40,7 +48,7 @@ func _ready() -> void:
  direction_arrow.z_index = 18
  direction_arrow.draw.connect(func():
   direction_arrow.draw_circle(Vector2.ZERO,16,Color(0.01,0.04,0.08,0.85))
-  direction_arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,0),Vector2(-9,-8),Vector2(-4,0),Vector2(-9,8)]),Holo.STRATEGIC.friendly))
+  direction_arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,0),Vector2(-9,-8),Vector2(-4,0),Vector2(-9,8)]),PLAYER_INK if defense_contrast else Holo.STRATEGIC.friendly))
  canvas.add_child(direction_arrow)
  identification = Models.ring(self,0.65,Color(0.3,0.85,1.0,0.5))
  identification.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -88,7 +96,7 @@ func _process(delta: float) -> void:
  var depth := maxf(0.1,-camera.to_local(ship.global_position).z)
  var pixel_radius := depth * tan(deg_to_rad(camera.fov * 0.5)) * 24.0 / maxf(1.0,canvas.size.y)
  identification.scale = Vector3.ONE * maxf(1.0,pixel_radius/0.65) * (1.0+locator_phase*0.35)
- identification.material_override.albedo_color = Color(Holo.STRATEGIC.friendly,0.17+(1.0-locator_phase)*0.16)
+ identification.material_override.albedo_color = Color(PLAYER_INK if defense_contrast else Holo.STRATEGIC.friendly,(0.32 if defense_contrast else 0.17)+(1.0-locator_phase)*0.16)
  update_direction(camera.unproject_position(ship.global_position),camera.is_position_behind(ship.global_position))
  var audio_target := (0.12 if tactical else 1.0) if moving and not suppressed else 0.0
  engine_audio.drive(audio_target)
