@@ -103,6 +103,7 @@ func bind_anchor(button: Button) -> void:
 	_anchor = button
 	_main_icon = _add_icon(button)
 	_main_icon.launcher = true
+	_main_icon.glyph_scale = 0.72
 	_main_icon.offset_left = 5
 	_main_icon.offset_right = -11
 
