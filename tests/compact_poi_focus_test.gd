@@ -47,7 +47,8 @@ func run():
   await settle()
   check(host.screen.compact_focus and not host.heading_row.visible and host.resource_bar.position.x<0,"No legacy resource bar in focus")
   check(host.screen.overview_hud.visible and host.screen.overview_hud.focused and not map.interactive and not map.zoom_controls.visible,"Persistent HUD visible; exploration gestures suspended")
-  check(host.return_button.get_parent()==host.screen and host.return_button.text=="Back","Existing Back control reused in upper-left")
+  check(host.return_button.get_parent()==host.screen.sidebar and host.return_button.text=="Leave PoI","Existing control reused above PoI options")
+  check(host.return_button.get_global_rect().end.y<=host.scroll.get_global_rect().position.y,"Leave stays above scrolling content")
   check(root.get_visible_rect().encloses(host.return_button.get_global_rect()),"Back is visible")
   check(host.return_button.get_instance_id()==back_id,"No duplicate Back controls")
   check(host.screen.sidebar.size.x<=820 and host.screen.sidebar.size.x>root.get_visible_rect().size.x*0.30,"Right panel is compact and capped on wide screens")
@@ -76,9 +77,60 @@ func run():
   root.size=dimensions
   await settle()
   check(root.get_visible_rect().encloses(host.screen.sidebar.get_global_rect()),"Outpost panel fits each landscape size")
-  check(root.get_visible_rect().encloses(host.return_button.get_global_rect()),"Outpost Back stays visible")
+  check(root.get_visible_rect().encloses(host.return_button.get_global_rect()) and host.return_button.text=="Leave Station","Explicit station exit stays visible")
+  check(host.return_button.get_global_rect().end.y<=host.scroll.get_global_rect().position.y,"Station exit stays above services")
+  for panel in host.screen.overview_hud.panels:
+   if panel.is_visible_in_tree(): check(not panel.get_global_rect().intersects(host.return_button.get_global_rect()),"Station exit clears persistent HUD")
   await capture("outpost-%d" % dimensions.x)
  await capture("outpost")
+ # Exercise native touch on the fixed control, then a short outside tap.
+ var leave_touch := InputEventScreenTouch.new()
+ leave_touch.index=0
+ leave_touch.position=host.return_button.get_global_rect().get_center()
+ leave_touch.pressed=true
+ root.push_input(leave_touch,true)
+ await process_frame
+ leave_touch.pressed=false
+ root.push_input(leave_touch,true)
+ await settle()
+ check(host.view_kind=="system" and host.state.salvage==37 and host.state.hull==20,"Touch Leave Station returns without a transaction")
+ host.map_destination=host.state.SERVICE_INDEX
+ host.show_outpost()
+ await settle()
+ var outside := Vector2(-1,-1)
+ for yy in range(100,400,30):
+  for xx in range(60,450,30):
+   if map._outside_destination(Vector2(xx,yy)):
+    outside=Vector2(xx,yy)
+    break
+  if outside.x>=0: break
+ check(outside.x>=0,"Find outside station space")
+ if outside.x>=0:
+  leave_touch.position=outside
+  leave_touch.pressed=true
+  root.push_input(leave_touch,true)
+  await process_frame
+  var drag := InputEventScreenDrag.new()
+  drag.index=0
+  drag.position=outside+Vector2(35,0)
+  drag.relative=Vector2(35,0)
+  root.push_input(drag,true)
+  leave_touch.position=drag.position
+  leave_touch.pressed=false
+  root.push_input(leave_touch,true)
+  await process_frame
+  check(host.view_kind=="poi","Outside drag does not dismiss the station")
+  leave_touch.position=outside
+  leave_touch.pressed=true
+  root.push_input(leave_touch,true)
+  await process_frame
+  leave_touch.pressed=false
+  root.push_input(leave_touch,true)
+  await settle()
+  check(host.view_kind=="system" and host.state.salvage==37 and host.state.hull==20 and host.state.travel_destination==-1,"Outside touch exits station without a transaction or journey")
+ host.map_destination=host.state.SERVICE_INDEX
+ host.show_outpost()
+ await settle()
  var repair_cost: int = host.state.service_cost(0,2)
  host.outpost_screen.buttons[0].pressed.emit()
  host.outpost_screen.selector.value=2
@@ -114,7 +166,7 @@ func run():
  host.show_poi(planet_index)
  await settle()
  check(host.scroll.get_v_scroll_bar().max_value>host.scroll.get_v_scroll_bar().page,"Long description and extra options scroll")
- check(host.return_button.get_global_rect().position.y<140,"Back remains pinned above scrolling content")
+ check(host.return_button.get_global_rect().end.y<=host.scroll.get_global_rect().position.y,"Leave remains pinned above scrolling content")
  await capture("long")
  var paid = poi.approaches[0].duplicate(true)
  paid.salvage_cost=3
