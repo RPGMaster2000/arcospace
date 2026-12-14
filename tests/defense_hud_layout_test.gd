@@ -103,6 +103,13 @@ func run() -> void:
 		check(not overlay.shade.visible and Save.encode(host.state) == before,"Closing panel leaves strategic time, RNG and save state unchanged")
 		check(not host.star_map.report_suspended and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 			"Closing Defense restores active map rendering")
+	var before_salvage := Save.encode(host.state)
+	await activate(host.resource_bar.entries.salvage, true)
+	check(host.resource_bar.overlay.shade.visible, "Separate Salvage preserves the original resource detail action")
+	await activate(host.resource_bar.overlay.close, true)
+	await WindowWait.until_closed(host.resource_bar.overlay.shade)
+	check(not host.resource_bar.overlay.shade.visible and Save.encode(host.state) == before_salvage,
+		"Salvage detail remains read-only")
 	var sites: Array = host.state.defense.construction_sites.keys()
 	check(not sites.is_empty(),"Valid construction site available")
 	if not sites.is_empty():
