@@ -20,3 +20,10 @@ static func unproject(point: Vector2, dimensions: Vector2, lean: Vector2, hinge_
 	var height := screen_height / maxf(0.1, lean.y - lean.x * screen_height / dimensions.y)
 	var width := (point.x - hinge) * (1.0 + lean.x * height / dimensions.y)
 	return Vector2(hinge + width, dimensions.y - height)
+
+
+## Project a point in the shared hand's coordinate space. The console uses
+## exactly the same hinge, normalized height and lens as its individual cards.
+static func project_hand_point(point: Vector2, hand: Rect2, angle: float) -> Vector2:
+	if not hand.has_area() or is_zero_approx(angle): return point
+	return hand.position + project(point - hand.position, hand.size, coefficients(angle), hand.size.x * 0.5)
