@@ -52,6 +52,8 @@ static func icon_for(kind: String) -> String:
 
 var tactical := false
 var urgent := false
+# Starfront threat hierarchy, independent of hit arbitration and encounter state.
+var combat_contact := false
 var category := ""
 var _paths: Array[PackedVector2Array] = []
 var hit_allowed: Callable
@@ -137,7 +139,10 @@ func _process(delta: float) -> void:
 
 func style_tag(color: Color) -> void:
 	set_process(false)
-	accent = color.lerp(Holo.STRATEGIC.muted, 0.16)
+	accent = color if combat_contact else color.lerp(Holo.STRATEGIC.muted, 0.16)
+	if tactical and not combat_contact:
+		var gray := color.get_luminance()
+		accent = color.lerp(Color(gray, gray, gray), 0.35).darkened(0.10)
 	accent.a = 1.0
 	flat = false
 	# Bitmap emoji must use native advances; synthetic emboldening distorts them.
@@ -212,7 +217,7 @@ func _refresh_state() -> void:
 		var fill := Color("123845") if selected else Holo.STRATEGIC.surface_depth.lerp(foreground, 0.055)
 		box.bg_color = Color(fill, 0.85 if contrast else 0.5)
 		box.border_color = foreground.lightened(0.18) if bright else foreground
-		box.border_color.a = 0.92 if bright else (0.24 if completed else 0.59)
+		box.border_color.a = 0.92 if bright else (0.24 if completed else (0.95 if combat_contact else 0.59))
 		if tactical:
 			box.draw_center = false
 			box.border_color.a = 0.0
@@ -308,21 +313,32 @@ func set_lattice_name_occluded(value: bool) -> void:
 func _draw() -> void:
 	if not category.is_empty():
 		var ink: Color = CATEGORY_INK.get(category, accent.lightened(0.26))
+		if combat_contact: ink = accent
+		elif tactical:
+			var gray := ink.get_luminance()
+			ink = ink.lerp(Color(gray, gray, gray), 0.40).darkened(0.12)
 		if selected: ink = ink.lerp(Color.WHITE, 0.25)
 		elif completed: ink = ink.lerp(Holo.STRATEGIC.muted, 0.65)
 		if tactical:
 			var bright := highlighted() or urgent
-			var edge := Color(ink, 0.95 if bright else (0.28 if completed or secondary else 0.63))
-			draw_circle(icon_center, 17.0, Color("081321cc"), true, -1.0, true)
+			var live_contact := combat_contact and not completed
+			var edge := Color(ink, 1.0 if live_contact or bright else (0.28 if completed or secondary else 0.43))
+			draw_circle(icon_center, 19.0 if live_contact else 17.0, Color("081321ed" if live_contact else "081321aa"), true, -1.0, true)
+			if live_contact:
+				# Bounded red reticle, with a bright core and a dark separation
+				# layer. Remains readable over pale nebulae and solar glow.
+				draw_arc(icon_center, 19.0, 0, TAU, 32, Color(ink, 0.30), 4.0, true)
+				draw_arc(icon_center, 18.0, 0, TAU, 32, edge, 1.6, true)
+				ink = ink.lerp(Color.WHITE, 0.16)
 			for x in [-1, 1]:
 				for y in [-1, 1]:
-					var corner := icon_center + Vector2(x, y) * 17.0
-					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 1.5, true)
-					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 1.5, true)
+					var corner := icon_center + Vector2(x, y) * (20.0 if live_contact else 17.0)
+					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 2.2 if live_contact else 1.2, true)
+					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 2.2 if live_contact else 1.2, true)
 		else:
 			draw_circle(icon_center, 17.0, Color(ink, 0.12), true, -1.0, true)
 		draw_set_transform(icon_center, 0.0, Vector2.ONE * (0.83 if tactical else 1.0))
-		for stroke in _paths: draw_polyline(stroke, ink, 2.2, true)
+		for stroke in _paths: draw_polyline(stroke, ink, 2.8 if combat_contact and not completed else (1.7 if tactical else 2.2), true)
 		draw_set_transform(Vector2.ZERO)
 
 	if lattice_tag:
