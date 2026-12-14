@@ -299,17 +299,17 @@ func _ready() -> void:
 	command_dock.add_theme_constant_override("separation", 10)
 	panels[4].add_child(command_dock)
 	command_dock.hide()
-	for index in 2:
-		var rule := VSeparator.new()
-		rule.mouse_filter = MOUSE_FILTER_IGNORE
-		rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		rule.custom_minimum_size.y = 30
-		var line := StyleBoxLine.new()
-		line.vertical = true
-		line.color = Color(Holo.DEFAULT.friendly, 0.26)
-		rule.add_theme_stylebox_override("separator", line)
-		command_dock.add_child(rule)
-		_dock_rules.append(rule)
+	for index in range(2):
+		var dock_rule := VSeparator.new()
+		dock_rule.mouse_filter = MOUSE_FILTER_IGNORE
+		dock_rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dock_rule.custom_minimum_size.y = 30
+		var dock_line := StyleBoxLine.new()
+		dock_line.vertical = true
+		dock_line.color = Color(Holo.DEFAULT.friendly, 0.26)
+		dock_rule.add_theme_stylebox_override("separator", dock_line)
+		command_dock.add_child(dock_rule)
+		_dock_rules.append(dock_rule)
 	_dock_frame = Holo.instrument_frame(Holo.DEFAULT.friendly, 0.79, 14.0)
 	_dock_frame.set_content_margin_all(4)
 	_dock_frame.content_margin_left = 18
