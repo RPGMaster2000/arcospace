@@ -20,6 +20,12 @@ func run() -> void:
 	Effects.Preferences.set_ui_motion(1)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	root.size = Vector2i(1280, 720)
+	if "--profile" in args:
+		profile = Measurements.new(self, output + "-profile.jsonl", {"fixture": "combat-rotation",
+			"compact": "--compact" in args, "glow": "--glow" in args, "phase_seconds": 0.275})
+		if profile.file == null:
+			quit(1)
+			return
 	var lab := Lab.new()
 	root.add_child(lab)
 	lab.open_console()
@@ -64,20 +70,25 @@ func run() -> void:
 		await process_frame
 		quit(int(failed))
 		return
-	await sample("idle", viewport, fx, target)
+	await effect_sample("idle", viewport, fx, target)
 	for id in Representative:
-		if "--captures" not in args and id not in Measured: continue
+		if profile == null and "--captures" not in args and id not in Measured: continue
 		var style := Catalog.styles[id] as Weapon.Style
-		for variant in ["stage10", "default"]:
+		for variant in (["default"] if profile != null else ["stage10", "default"]):
 			var case := {"style": style, "family": style.family, "variant": variant,
 				"compact": compact, "intercept": true, "magnitude": 14}
+			var started := Time.get_ticks_usec()
 			var shot: Tween = fx._play_direct_damage("player", Effects.BEAM_SECONDS, false, false, 1, case)
 			shot.pause()
 			shot.custom_step(0.275)
 			await process_frame
 			var label := "%s-%s" % [variant, id]
 			if "--captures" in args: await capture(label + "-travel")
-			if id in Measured: await sample(label, viewport, fx, target)
+			if profile != null:
+				await RenderingServer.frame_post_draw
+				profile.mark(label + "-first-frame", (Time.get_ticks_usec() - started) / 1000.0)
+			if id in Measured or (profile != null and id in [&"plasma_bolt", &"torpedoes"]):
+				await effect_sample(label, viewport, fx, target)
 			fx.cancel_preview()
 			await process_frame
 	for variant in ["stage10", "default"]:
@@ -88,12 +99,12 @@ func run() -> void:
 			fx._localized_shield_hit(target, "enemy", 14, {}, style)
 			fx.tweens.back().pause()
 			fx.tweens.back().custom_step(0.10)
-		await sample(variant + "-shield-contact", viewport, fx, target)
+		await effect_sample(variant + "-shield-contact", viewport, fx, target)
 		if "--captures" in args: await capture(variant + "-shield-contact")
 		contact.kill()
 		fx.cancel_preview()
 		await process_frame
-	await sample("idle-after", viewport, fx, target)
+	await effect_sample("idle-after", viewport, fx, target)
 	lab.console.queue_free()
 	await process_frame
 	lab._settings.hide()
@@ -101,14 +112,22 @@ func run() -> void:
 	stage.view_from(4)
 	var view := stage.get_viewport() as SubViewport
 	RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
-	for cue in [&"emp", &"destruction"]:
-		for variant in ["stage10", "default"]:
+	var cues: Array[StringName] = [&"emp", &"destruction"]
+	if profile != null: cues.append_array([&"shield_overflow", &"ship_hull_repair", &"production", &"trap"])
+	for cue in cues:
+		for variant in (["default"] if profile != null else ["stage10", "default"]):
 			stage.prepare_playback()
+			var started := Time.get_ticks_usec()
 			stage.play(cue, {"side": "enemy", "audio": false, "compact": compact, "variant": variant, "seconds": 1.1})
-			if stage._motion == null: continue
-			stage._motion.pause()
-			stage._motion.custom_step(0.52 if cue == &"emp" else 0.21)
-			await sample("%s-%s" % [variant, cue], view, stage.effects, stage.ship_for("enemy"))
+			if stage._motion != null:
+				stage._motion.pause()
+				stage._motion.custom_step(0.52 if cue == &"emp" else 0.21)
+			elif profile == null:
+				continue
+			if profile != null:
+				await RenderingServer.frame_post_draw
+				profile.mark(String(cue) + "-first-frame", (Time.get_ticks_usec() - started) / 1000.0)
+			await effect_sample("%s-%s" % [variant, cue], view, stage.effects, stage.ship_for("enemy"))
 			if "--captures" in args: await capture_view(view, "%s-%s" % [variant, cue])
 	stage.cancel()
 	if "--captures" in args:
@@ -117,10 +136,22 @@ func run() -> void:
 		lab._weapon_style.select(15)
 		lab._preview()
 		await capture("workbench")
-	lab.free()
-	await process_frame
+	if profile != null:
+		for frame in 20: await process_frame
+		profile.mark("auditions-settled")
+	lab._stage_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	lab.queue_free()
+	for frame in 8: await process_frame
+	if profile != null: profile.mark("combat-lab-retired")
 	print("Expanded combat benchmark complete")
 	quit(int(failed))
+
+
+func effect_sample(label: String, viewport: SubViewport, fx: Node, target: Node3D) -> void:
+	if profile == null:
+		await sample(label, viewport, fx, target)
+	else:
+		await profile.frames(label, viewport, 96, 12, fx)
 
 
 func _capture_contacts(board: Control, fx: Node, victim: Node3D) -> void:

@@ -3,8 +3,11 @@ extends SceneTree
 const Build = preload("res://scripts/build_profile.gd")
 const Lab = preload("res://scripts/ui/combat_presentation_lab.gd")
 const Stage02 = preload("res://resources/presentation/lighting/deep_space.tres")
+const Measurements := preload("res://tools/presentation_measurements.gd")
+const Preferences := preload("res://scripts/ui/menu_preferences.gd")
 var output: String
 var failed := false
+var profile: Measurements
 
 
 func _initialize() -> void:
@@ -377,6 +380,8 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 	for argument in arguments:
 		if argument.begins_with("--enemy="): enemy_name = argument.get_slice("=", 1)
 		if argument.begins_with("--player="): specification.player = int(argument.get_slice("=", 1))
+		if argument.begins_with("--environment="):
+			scene_index = clampi(int(argument.get_slice("=", 1)), 0, lab.stage.EnvironmentCatalog.SCENES.size() - 1)
 		if argument.begins_with("--size="):
 			var dimensions := argument.get_slice("=", 1).split("x")
 			if dimensions.size() == 2: root.size = Vector2i(int(dimensions[0]), int(dimensions[1]))
@@ -386,8 +391,21 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 		push_error("Unsupported spacecraft benchmark enemy: " + enemy_name)
 		quit(1)
 		return
+	var arena: PackedScene = load(lab.stage.EnvironmentCatalog.SCENES[scene_index])
+	if "--profile" in arguments:
+		if "--normal-pacing" not in arguments:
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			Engine.max_fps = 0
+		profile = Measurements.new(self, output + "-profile.jsonl", {"fixture": "spacecraft",
+			"seed": specification.seed, "arena": arena.resource_path, "ship": specification.player,
+			"enemy": enemy_name, "compact": "--compact" in arguments})
+		if profile.file == null:
+			quit(1)
+			return
+		profile.mark("workbench-open")
 	var setup_started := Time.get_ticks_usec()
-	console.start_scenario(specification, {}, load(lab.stage.EnvironmentCatalog.SCENES[scene_index]))
+	console.start_scenario(specification, {}, arena)
+	if profile != null: profile.mark("battle-built", (Time.get_ticks_usec() - setup_started) / 1000.0)
 	print("Synchronous battle creation %.2f ms" % ((Time.get_ticks_usec() - setup_started) / 1000.0))
 	var board = console.board
 	var deadline := Time.get_ticks_msec() + 90000
@@ -397,8 +415,10 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 		quit(1)
 		return
 	console.chrome.hide()
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = 0
+	if "--normal-pacing" not in arguments:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+	if profile != null: profile.mark("battle-playable", (Time.get_ticks_usec() - setup_started) / 1000.0)
 	var models := [board.cinematic_director.player, board.cinematic_director.enemy]
 	if "--compact" in arguments:
 		var design = board.interface_design.duplicate()
@@ -418,23 +438,62 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 			" triangles ", count, " surfaces ", surfaces)
 	var view: SubViewport = board.battle_camera.get_viewport()
 	RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+	var lifecycle_only := profile != null and "--lifecycle-only" in arguments
+	if not lifecycle_only: await capture_spacecraft_views(board, lab, models, view, arguments)
+	if profile != null and ("--rebuild" in arguments or lifecycle_only):
+		for cycle in 6:
+			var start := Time.get_ticks_usec()
+			console.start_scenario(specification, {}, arena)
+			var built_ms := (Time.get_ticks_usec() - start) / 1000.0
+			board = console.board
+			view = board.battle_camera.get_viewport()
+			var ready_by := Time.get_ticks_msec() + 15000
+			while not board.card_input_ready() and Time.get_ticks_msec() < ready_by: await process_frame
+			if not board.card_input_ready():
+				push_error("Rebuilt battle did not become playable")
+				failed = true
+				break
+			var ready_ms := (Time.get_ticks_usec() - start) / 1000.0
+			for frame in 24: await process_frame
+			profile.mark("rebuild-%d" % (cycle + 1), ready_ms, {"built_ms": built_ms, "actor": board.current_actor})
+	# Retire the rendered battle before the console restores the laboratory viewport.
+	board.checkpoint_exit = true
+	board.battle_effects.cancel_preview()
+	board.cinematic_director.cancel()
+	board.process_mode = Node.PROCESS_MODE_DISABLED
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	console.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	lab._stage_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for frame in 3: await process_frame
+	lab.queue_free()
+	for frame in 3: await process_frame
+	if profile != null:
+		for frame in 30: await process_frame
+		profile.mark("workbench-retired")
+	print("Spacecraft capture: %d failures" % int(failed))
+	quit(int(failed))
+
+
+func capture_spacecraft_views(board: Control, lab: Lab, models: Array, view: SubViewport, arguments: PackedStringArray) -> void:
 	for shot in board.gameplay_shots().size():
 		if not board.set_preview_camera(shot):
 			push_error("Spacecraft benchmark camera failed")
-			quit(1)
+			failed = true
 			return
 		await lighting_frame("camera-%d" % (shot + 1))
 		var lens: Camera3D = board.battle_camera
 		var first: Node3D = models[0]
 		print("Shot ", shot + 1, " lens ", lens.fov, " foreground distance ",
 			lens.global_position.distance_to(first.global_position))
-		if shot in [0, 2, 3, 4, 5]: await time_lighting("camera-%d" % (shot + 1), view)
+		if profile != null or shot in [0, 2, 3, 4, 5]: await time_lighting("camera-%d" % (shot + 1), view)
 	if "--console-compare" in arguments:
 		await measure_console_cost(board, models, view)
-	var beauty := lab.stage.CameraShots.cinematic[1]
+	if profile != null:
+		await profile_interface(board, view)
+	var beauty: Resource = lab.stage.CameraShots.cinematic[1]
 	var player = models[0]
 	var enemy = models[1]
-	var pose := lab.stage.CameraFraming.solve(beauty, board._classic_pose, board.battle_camera,
+	var pose: Transform3D = lab.stage.CameraFraming.solve(beauty, board._classic_pose, board.battle_camera,
 		player.global_transform, player.measure_hull(), enemy.global_transform, enemy.measure_hull())
 	board.cinematic_director._set_camera(pose, beauty.fov)
 	for frame in 7: await process_frame
@@ -451,19 +510,26 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 			await capture_view(view, "fixed-detail-" + str(i + 1))
 	if "--console-states" in arguments: await capture_console_states(board, models)
 	if "--actions" in arguments: await capture_spacecraft_actions(board, models)
-	# Retire the rendered battle before the console restores the laboratory viewport.
-	board.checkpoint_exit = true
-	board.battle_effects.cancel_preview()
-	board.cinematic_director.cancel()
-	board.process_mode = Node.PROCESS_MODE_DISABLED
-	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	console.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	lab._stage_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	for frame in 3: await process_frame
-	lab.queue_free()
-	for frame in 3: await process_frame
-	print("Spacecraft capture: %d failures" % int(failed))
-	quit(int(failed))
+
+
+func profile_interface(board: Control, view: SubViewport) -> void:
+	var original: Resource = board.interface_design.duplicate()
+	board.set_preview_camera(4)
+	for compact in [original.compact, not original.compact]:
+		var design: Resource = original.duplicate()
+		design.compact = compact
+		var name := "compact" if compact else "full"
+		for setting in ["idle", "drift", "glow", "idle-repeat"]:
+			board.audition_interface(design, setting == "drift", true)
+			board.audition_highlight_glow(setting == "glow")
+			await profile.frames(name + "-" + setting, view, Measurements.STEADY_FRAMES, Measurements.WARM_FRAMES, board.battle_effects)
+	board.audition_interface(original, true, true)
+	board.audition_highlight_glow(false)
+	profile.cpu_case("display-snapshot", board._display_snapshot)
+	profile.cpu_case("unchanged-display-refresh", board.refresh_display, 30)
+	profile.cpu_case("active-drift-step", board._update_cinematic_drift.bind(1.0 / 60.0))
+	profile.cpu_case("battle-vfx-preference", Preferences.battle_vfx)
+	board.audition_interface(original, false, false)
 
 
 func measure_console_cost(board: Node, models: Array, view: SubViewport) -> void:
@@ -662,6 +728,9 @@ func lighting_frame(name: String) -> void:
 
 
 func time_lighting(pass_name: String, viewport: SubViewport) -> void:
+	if profile != null:
+		await profile.frames(pass_name, viewport)
+		return
 	var frames: Array[float] = []
 	var cpu: Array[float] = []
 	var gpu: Array[float] = []
