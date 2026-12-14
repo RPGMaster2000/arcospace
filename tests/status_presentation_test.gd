@@ -31,8 +31,10 @@ func run() -> void:
 	board._record_result()
 	board.refresh_display()
 	await create_timer(0.1).timeout
-	check(ship.shield.visible and ship.shield_material.get_shader_parameter("reactive_formation"),
-		"Online shield gain reveals a brief restoration sweep")
+	check(ship.shield.visible and ship.shield_material.get_shader_parameter("idle_field")
+		and float(ship.shield_material.get_shader_parameter("idle_flare")) > 0.0
+		and not ship.shield_material.get_shader_parameter("reactive_formation"),
+		"Online shield gain briefly pulses the fitted resting shell")
 	check(board.battle_effects.temporary_nodes.size() == 2, "Resource and production gains need separate bursts")
 	await board.battle_effects.finished
 	check(ship.shield.visible and ship.shield_strength == board.player_shields
