@@ -49,6 +49,8 @@ func run() -> void:
 	await process_frame
 	check(not is_instance_valid(denied), "A directly constructed console still requires developer access")
 	Build.unlock(Build.DEVELOPER_PIN)
+	var music := root.get_node("Music")
+	music.play_title()
 	var lab := Lab.new()
 	root.add_child(lab)
 	await process_frame
@@ -241,9 +243,18 @@ func run() -> void:
 	console.board.battle_effects.enabled = false
 	check(console.force_result("player") and console.board.result_recorded, "Victory runs normal result resolution")
 	check(save_fingerprint() == before_save, "The playground and bench leave production saves untouched")
+	console._close()
+	await process_frame
+	check(music.current_track == "title", "Returning from the bench restores the host track")
+	lab.open_console()
+	music.play_starmap()
 	lab.queue_free()
 	await process_frame
 	check(not is_instance_valid(lab) and quit_on_go_back == prior_back, "Closing frees both scenes and restores Back behavior")
+	check(music.current_track == "starsystem", "Disposing the bench leaves the next screen's track in control")
+	music.play_track("", true)
+	check(music.player.stream == null and (music.outgoing == null or music.outgoing.stream == null),
+		"Stopping music releases both stream references")
 	if DisplayServer.get_name() == "headless":
 		await check_strategic()
 	check(save_fingerprint() == before_save, "The unsaved map controls also preserve the production save")

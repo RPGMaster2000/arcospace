@@ -310,8 +310,8 @@ func _combined() -> void:
 
 func _close() -> void:
 	if is_instance_valid(console):
+		console._close()
 		remove_child(console)
-		console.queue_free()
 	_restore_back()
 	if previous_focus != null:
 		var owner: Control = previous_focus.get_ref()

@@ -69,7 +69,13 @@ jobs:
           # Official release templates restrict script and pack overrides. Use the
           # same release PCK with the pinned editor executable for scripted input.
           $pack = (Resolve-Path build/windows/Arcospace.pck).Path
-          $result = & $env:GODOT --main-pack $pack --headless --audio-driver Dummy --script res://tests/startup_flow_test.gd -- --playtest --verify-continue 2>&1 | Out-String
+          $fixture = (Resolve-Path tests/startup_flow_test.gd).Path
+          Push-Location (Split-Path $pack -Parent)
+          try {
+            $result = & $env:GODOT --main-pack $pack --headless --audio-driver Dummy --script $fixture -- --playtest --verify-continue --verify-pack 2>&1 | Out-String
+          } finally {
+            Pop-Location
+          }
           Write-Host $result
           if ($LASTEXITCODE -ne 0 -or $result -notmatch 'Startup flow: \d+ checks, 0 failures' -or $result -match '(?m)^SCRIPT ERROR|^ERROR:') {
             throw "Packaged game flow failed"

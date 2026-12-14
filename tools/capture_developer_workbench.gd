@@ -471,6 +471,8 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	console.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	lab._stage_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	# This standalone process has no live menu to resume.
+	root.get_node("Music").play_track("", true)
 	for frame in 3: await process_frame
 	lab.queue_free()
 	for frame in 3: await process_frame

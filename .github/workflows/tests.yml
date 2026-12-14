@@ -93,9 +93,10 @@ jobs:
           GODOT=Godot_v4.7.2-stable_linux.x86_64
           "$GODOT" --headless --path . --export-pack Web "$RUNNER_TEMP/lens.pck" > test-results/lens-export.log 2>&1
           status=0
-          timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --display-driver x11 --rendering-method "$RENDERER" --audio-driver Dummy --main-pack "$RUNNER_TEMP/lens.pck" --script res://tests/star_system_lens_effects_test.gd -- "$RENDERER" > test-results/lens-packed.log 2>&1 || status=$?
+          fixture="$PWD/tests/star_system_lens_effects_test.gd"
+          (cd "$RUNNER_TEMP" && timeout 120 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --display-driver x11 --rendering-method "$RENDERER" --audio-driver Dummy --main-pack lens.pck --script "$fixture" -- "$RENDERER") > test-results/lens-packed.log 2>&1 || status=$?
           cat test-results/lens-packed.log
-          if [ "$status" -ne 0 ] || grep -Eq 'SCRIPT ERROR|ERROR:|[1-9][0-9]* failures' test-results/lens-export.log test-results/lens-packed.log; then exit 1; fi
+          if [ "$status" -ne 0 ] || ! grep -Fxq 'Star-system lens effects: 0 failures' test-results/lens-packed.log || grep -Eq 'SCRIPT ERROR|ERROR:|[1-9][0-9]* failures' test-results/lens-export.log test-results/lens-packed.log; then exit 1; fi
       - name: Record successful rendered shard
         run: touch test-results/rendered-shard-passed
       - name: Publish shard timings
@@ -183,17 +184,20 @@ jobs:
           GODOT=Godot_v4.7.2-stable_linux.x86_64
           "$GODOT" --headless --path . --editor --import --quit > test-results/startup-import.log 2>&1
           "$GODOT" --headless --path . --export-pack Web "$RUNNER_TEMP/startup.pck" > test-results/startup-export.log 2>&1
+          fixture="$PWD/tests/startup_flow_test.gd"
           for mode in source packed; do
+            directory="$PWD"
             args=(--path .)
             profile=()
             if [ "$mode" = packed ]; then
-              args=(--main-pack "$RUNNER_TEMP/startup.pck")
-              profile=(-- --playtest)
+              directory="$RUNNER_TEMP"
+              args=(--main-pack startup.pck)
+              profile=(-- --playtest --verify-pack)
             fi
             status=0
-            timeout 150 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy "${args[@]}" --script res://tests/startup_flow_test.gd "${profile[@]}" > "test-results/startup-$mode.log" 2>&1 || status=$?
+            (cd "$directory" && timeout 150 xvfb-run -a -s "-screen 0 1920x1080x24" "$GODOT" --display-driver x11 --rendering-method gl_compatibility --audio-driver Dummy "${args[@]}" --script "$fixture" "${profile[@]}") > "test-results/startup-$mode.log" 2>&1 || status=$?
             cat "test-results/startup-$mode.log"
-            if [ "$status" -ne 0 ] || grep -Eq 'SCRIPT ERROR|ERROR:|[1-9][0-9]* failures' "test-results/startup-$mode.log"; then exit 1; fi
+            if [ "$status" -ne 0 ] || ! grep -Eq 'Startup flow: [0-9]+ checks, 0 failures' "test-results/startup-$mode.log" || grep -Eq 'SCRIPT ERROR|ERROR:|[1-9][0-9]* failures' "test-results/startup-$mode.log"; then exit 1; fi
           done
       - name: Validate and capture independent ship models
         shell: bash
