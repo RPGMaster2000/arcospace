@@ -75,9 +75,9 @@ static func pursuit(shot: Shot, reference: Transform3D, camera: Camera3D,
 	var window := Rect2(Vector2(0, region.position.y - 0.02), Vector2(1.0, region.size.y + 0.027))
 	var best := INF
 	var chosen := reference
-	for distance: float in [1.0, 1.24, 1.53, 1.96, 2.48, 3.14]:
-		for lateral: float in [0.83, 1.0, 1.30]:
-			for elevation: float in [0.88, 1.36]:
+	for distance: float in [0.72, 0.86, 1.0, 1.24, 1.53, 1.96, 2.48, 3.14]:
+		for lateral: float in [0.72, 0.92, 1.20]:
+			for elevation: float in [0.55, 0.88, 1.36]:
 				var offset := forward * shot.offset.x + Vector3.UP * shot.offset.y * elevation + flank * shot.offset.z * lateral
 				var origin := first + offset * radius * distance
 				for emphasis: float in [shot.primary_weight - 0.12, shot.primary_weight, shot.primary_weight + 0.10]:
@@ -90,12 +90,19 @@ static func pursuit(shot: Shot, reference: Transform3D, camera: Camera3D,
 					if not front.has_area() or not rear.has_area(): continue
 					if not window.encloses(rear) or not window.has_point(front.get_center()): continue
 					if front.end.y > window.end.y or front.position.y < window.position.y - 0.035: continue
-					if front.position.x < -shot.edge_crop or front.end.x > 1.0 + shot.edge_crop: continue
+					# Only the foreground may use the authored left crop; the target
+					# stays fully inside the flight window and on the opposing side.
+					if front.position.x < -shot.edge_crop or front.end.x > 1.0: continue
+					if front.get_center().x >= rear.get_center().x: continue
 					var clearance := rear.position.x - front.end.x
-					var widths := Vector2(front.size.x, rear.size.x)
-					var cost := (widths - shot.preferred_widths).abs().dot(Vector2(1.5, 0.9))
+					var widths := Vector2(front.end.x - maxf(0.0, front.position.x), rear.size.x)
+					var cost := (widths - shot.preferred_widths).abs().dot(Vector2(2.4, 0.9))
 					cost += maxf(0.0, 0.018 - clearance) * 7.0
-					cost += thirds_cost(front, rear, region) * 0.12 + distance * 0.045
+					cost += absf(front.get_center().x - 0.23) * 0.75
+					cost += absf(rear.get_center().x - 0.71) * 0.45
+					cost += maxf(0.0, rear.end.x - 0.91) * 1.5
+					cost += maxf(0.0, 0.35 - widths.x) * 1.2
+					cost += thirds_cost(front, rear, region) * 0.06 + distance * 0.045
 					if cost < best:
 						best = cost
 						chosen = pose
