@@ -566,6 +566,20 @@ func fit_side_panels(view: Control) -> void:
 				if mounted and side == "Enemy" else Rect2()
 		)
 
+	if mounted:
+		# Warnings sit in the inward gutter, not underneath the status latches or trap card.
+		var warnings: Control = view.get_node("SystemsFailureDisplay")
+		var gap: float = Holo.DEFAULT.related_gap
+		var left_edge: float = player_panel.drawer.get_rect().end.x + gap
+		var right_edge: float = enemy_panel.drawer.position.x - gap
+		var needed: float = warnings.columns.player.get_combined_minimum_size().x + warnings.columns.enemy.get_combined_minimum_size().x + gap
+		if right_edge - left_edge >= needed:
+			warnings.fit(left_edge, right_edge, minf(player_panel.handle.position.y, enemy_panel.handle.position.y), true)
+		else:
+			var trap_bottom: float = header.enemy.position.y + header.enemy_trap.position.y + header.enemy_trap.size.y * header.enemy_trap.scale.y
+			warnings.fit(player_panel.handle.position.x, header.enemy.position.x + header.enemy_trap.position.x + header.enemy_trap.size.x * header.enemy_trap.scale.x,
+				maxf(trap_bottom, maxf(player_panel.handle.get_rect().end.y, enemy_panel.handle.get_rect().end.y)) + gap, true)
+
 
 func refresh_panels(data: Dictionary) -> void:
 	var immediate: bool = data.presentation_locked or not data.winner.is_empty()
