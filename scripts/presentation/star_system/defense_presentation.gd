@@ -148,19 +148,10 @@ func configure(source: Control) -> void:
 	home_panel.name = "HomeworldIntegrity"
 	home_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_panel.custom_minimum_size = Vector2(188, 38)
-	var backing := Holo.frame("status", Holo.DEFAULT.crew)
-	backing.set_content_margin_all(6)
-	backing.content_margin_left = 10
-	backing.content_margin_right = 10
-	backing.frame_texture = null
-	backing.background_texture = null
-	backing.ornament = null
-	backing.details = 1
-	backing.cut = 9.0
-	backing.top_slant = 7.0
-	backing.shadow_size = 0
-	backing.bg_color = Color(Holo.DEFAULT.surface_depth, 0.68)
-	backing.border_color = Color(Holo.DEFAULT.friendly, 0.58)
+	var backing := Holo.instrument_frame(Holo.DEFAULT.friendly, 0.56, 16.0)
+	backing.content_margin_top = 5.0
+	backing.content_margin_bottom = 5.0
+	backing.content_margin_right = 10.0
 	home_leader = Line.new()
 	map.add_child(home_leader)
 	home_panel.add_theme_stylebox_override("panel", backing)
