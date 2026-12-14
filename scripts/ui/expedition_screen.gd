@@ -74,7 +74,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_ui()
 	system_details_overlay = preload("res://scripts/ui/info_overlay.gd").new()
+	system_details_overlay.stable_report_layout = true
 	add_child(system_details_overlay)
+	system_details_overlay.shade.visibility_changed.connect(_sync_report_render)
 	_system_tactics = Button.new()
 	_system_tactics.custom_minimum_size.y = 48
 	Presentation.action(_system_tactics)
@@ -237,11 +239,17 @@ func _label(text: String, font_size: int = 20) -> Label:
 
 func mount_map(map: Control) -> void:
 	map_layer = map
+	_sync_report_render()
 	map.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	add_child(map)
 	move_child(map, 1)
 	_sync_map_rect()
 	_request_layout()
+
+func _sync_report_render() -> void:
+	if is_instance_valid(map_layer) and map_layer.has_method("set_report_suspended"):
+		map_layer.set_report_suspended(system_details_overlay.shade.visible)
+
 
 func map_layout(enabled: bool, focused: bool) -> void:
 	_set_compact_focus(enabled and focused)
@@ -291,7 +299,7 @@ func _sync_map_rect() -> void:
 		map_layer.size = size if overview_hud.active or compact_focus else body.size
 		if overview_hud.active:
 			map_layer.hud_regions = overview_hud.regions().duplicate()
-			if compact_focus: map_layer.hud_regions.append(return_button.get_global_rect())
+			if compact_focus and return_button.visible: map_layer.hud_regions.append(return_button.get_global_rect())
 		else: map_layer.hud_regions.clear()
 
 
@@ -362,6 +370,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	resource_bar.edge_compact = map_enabled and kind in ["system","poi","preview","chasedown","outcome"]
 	view.alignment = BoxContainer.ALIGNMENT_END if kind == "poi" else BoxContainer.ALIGNMENT_BEGIN
 	resource_bar.overlay.dismiss()
+	system_details_overlay.dismiss()
 	confirmation.dismiss()
 	self.kind = kind
 	mission_header = null
@@ -494,6 +503,7 @@ func hide_for_battle() -> void:
 	overview_hud.set_mode(EdgeHUD.Mode.HIDDEN)
 	resource_bar.set_heartbeat(false)
 	resource_bar.overlay.dismiss()
+	system_details_overlay.dismiss()
 	ui.hide()
 	kind = "battle"
 
