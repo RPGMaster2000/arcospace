@@ -339,12 +339,18 @@ func _draw() -> void:
 	var skin := Holo.DEFAULT
 	if _horizontal:
 		var tint := _tint()
-		var trace := Rect2(95, size.y * 0.5 - 1.0, maxf(1.0, size.x - 98.0), 2.0)
-		draw_rect(trace, Color(tint, 0.27))
-		if fill > 0.0:
-			trace.size.x *= fill
-			draw_rect(trace, Color(tint, 0.94))
-			if sweep < 1.0: draw_circle(trace.end - Vector2(0.0, 1.0), 2.5, Color(tint, sin(sweep * PI)))
+		var trace := Rect2(102.0, size.y * 0.5 - 3.0, maxf(1.0, size.x - 104.0), 6.0)
+		const SEGMENTS := 12
+		var step := trace.size.x / SEGMENTS
+		for index in SEGMENTS:
+			var segment := Rect2(trace.position + Vector2(index * step, 0.0), Vector2(maxf(1.0, step - 1.5), trace.size.y))
+			draw_rect(segment, Color(tint, 0.21))
+			var fraction := clampf(fill * SEGMENTS - float(index), 0.0, 1.0)
+			if fraction > 0.0:
+				segment.size.x *= fraction
+				draw_rect(segment, Color(tint.lightened(0.12), 0.94))
+		if sweep < 1.0:
+			draw_circle(trace.position + Vector2(trace.size.x * fill, 3.0), 2.5, Color(tint, sin(sweep * PI)))
 		return
 	if _radial:
 		_draw_ring()
