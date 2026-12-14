@@ -450,6 +450,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		row.hide()
 		ship_readouts.show()
 		_resource_bar.salvage_caption = true
+		metagame.uppercase = true
 		panels[0].add_theme_stylebox_override("panel", _command_frame(Holo.DEFAULT.friendly, 0.54))
 		panels[2].add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
@@ -473,6 +474,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		row.show()
 		ship_readouts.hide()
 		_resource_bar.salvage_caption = false
+		metagame.uppercase = false
 		if _defense_backing != null:
 			for index in [0, 2]: panels[index].add_theme_stylebox_override("panel", _defense_backing if tactical else _legacy_panel)
 	_style_resources(true)
@@ -509,7 +511,7 @@ func _style_resources(map_style: bool) -> void:
 				if state == "normal": box.border_color.a = 0.0
 			box.details = 1 if state in ["pressed", "focus"] else 0
 			if _defense_overview_layout and (salvage or emp or defense):
-				var tint := Holo.DEFAULT.reward if salvage else (Holo.DEFAULT.emp_color if emp else Holo.DEFAULT.friendly)
+				var tint: Color = Holo.DEFAULT.reward if salvage else (Holo.DEFAULT.emp_color if emp else Holo.DEFAULT.friendly)
 				box = _command_frame(tint, 0.76 if salvage else (0.25 if emp else 0.58))
 				if state in ["hover", "pressed", "focus"]: box.border_color = Color(tint, 0.95)
 				if emp:
@@ -819,7 +821,7 @@ func set_defense_status(state: Resource) -> void:
 	var available: bool = state.can_jump()
 	var newly_available := available and not _ftl_available
 	_ftl_available = available
-	if available:
+	if state.defense.complete:
 		metagame.text = "System liberated"
 	elif state.defense.mothership_destroyed():
 		metagame.text = "Clear remaining threats"
@@ -972,10 +974,9 @@ func _set_legacy_warzone_text(state: Resource, operation: RefCounted) -> void:
 func _sync_strategic_controls() -> void:
 	_set_defense_overview_layout(tactical and defense_mode and mode == Mode.OVERVIEW)
 	objective_panel.visible = _defense_overview_layout
-	if defense_mode:
-		panels[3].visible = mode == Mode.OVERVIEW and _ftl_available
-		if is_instance_valid(_jump_button) and active and _jump_button.get_parent() == panels[3]:
-			_jump_button.visible = _ftl_available
+	panels[3].visible = mode == Mode.OVERVIEW and (not defense_mode or _ftl_available)
+	if is_instance_valid(_jump_button) and active and _jump_button.get_parent() == panels[3]:
+		_jump_button.visible = panels[3].visible
 	for node in [pressure_bar,pressure_gap,turret_count]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
 	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout
