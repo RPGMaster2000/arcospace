@@ -262,6 +262,7 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	else:
 		point += forward * (0.72 if launch else 0.35)
 		if camera != null: point += point.direction_to(camera.global_position) * 0.29
+	point = weapon_options.get("anchor", point)
 	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
 	var shield_feed := kind == &"charge" and bool(weapon_options.get("shield_feed", false)) and not reduced and ship.has_method("shield_contact_from")
 	var aperture := point
@@ -283,10 +284,13 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	var length: float = feedback_profile.durations.get(kind, preset[1])
 	var lifetime := (span if span > 0 else maxf(0.04, length)) / maxf(feedback_speed, 0.1)
 	var extent := feedback_profile.envelope(kind, magnitude, reduced) * float(weapon_options.get("extent_gain", 1.0))
-	if style != null and style.cue == kind and feedback_profile.artwork.get(kind) == null:
+	var impact: String = weapon_options.get("impact", "")
+	if (not impact.is_empty() or (style != null and style.cue == kind)) and feedback_profile.artwork.get(kind) == null:
 		var accent := WeaponImpact.new()
 		cue.add_child(accent)
-		accent.configure(style.impact, style.tint, style.secondary, extent * 0.92,
+		var color: Color = weapon_options.get("color", preset[0]) if style == null else style.tint
+		accent.configure(style.impact if impact.is_empty() else impact, color,
+			color.lightened(0.55) if style == null else style.secondary, extent * 0.92,
 			reduced or bool(weapon_options.get("compact", OS.has_feature("android"))))
 		var motion := cue.create_tween()
 		motion.tween_method(accent.advance, 0.0, 1.0, lifetime)
@@ -420,7 +424,7 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		if not _show_feedback() or not is_instance_valid(actor) or not is_instance_valid(target):
 			current.hide()
 			return
-		var origin := ImportedVFX.muzzle_origin(actor, target)
+		var origin: Vector3 = context.get("origin", ImportedVFX.muzzle_origin(actor, target))
 		var endpoint := ImportedVFX.weapon_endpoint(origin, target, intercept, true)
 		current.update_discharge(origin, endpoint, progress)
 		var hull := target.get_node_or_null("Body/Hull") as Node3D
@@ -431,7 +435,10 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		if intercept:
 			_record_shield_contact(defending, target, endpoint, endpoint - origin)
 	place.call(0.0)
-	if family != Weapon.BOARDING:
+	if context.has("origin"):
+		present_feedback(&"shield_hit", side, magnitude, false, anticipation, false, false,
+			{"anchor": context.origin, "impact": "arc", "color": effect.tint, "extent_gain": 0.60, "compact": compact})
+	elif family != Weapon.BOARDING:
 		present_feedback(&"charge", side, magnitude, audio, anticipation if profile != null else 0.0, false, false,
 			{"color": effect.tint, "gain": context.get("gain", 1.0),
 				"shield_feed": profile != null and profile.shield_fed,
@@ -485,11 +492,14 @@ func paint_number(value: float, label: Label) -> void:
 	label.text = str(roundi(value))
 
 
-func command_transfer(side: String, key: String, magnitude: int, duration: float, compact: bool) -> Tween:
+func command_transfer(side: String, key: String, magnitude: int, duration: float, compact: bool,
+		path: Dictionary = {}) -> Tween:
 	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
 	if not _show_feedback() or reduced: return null
 	var source := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
-	var recipient := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
+	var other := "enemy" if side == "player" else "player"
+	var target_side: String = path.get("recipient", other)
+	var recipient := get_parent().get_node_or_null(player_ship_path if target_side == "player" else enemy_ship_path) as Node3D
 	if source == null or recipient == null: return null
 	var effect := Weapon.new()
 	effect.name = "CommandTransfer"
@@ -499,8 +509,12 @@ func command_transfer(side: String, key: String, magnitude: int, duration: float
 	source.get_parent().add_child(effect)
 	temporary_nodes.append(effect)
 	imported_nodes.append(effect)
-	var start := ImportedVFX.beam_origin(source)
 	var destination := ImportedVFX.beam_origin(recipient)
+	var start: Vector3 = path.get("origin", ImportedVFX.beam_origin(source))
+	if path.has("collection") and not path.has("origin"):
+		var aperture := Vector3(-0.75, 0.26, 0.28) if path.collection == "reserve" else Vector3(-0.85, -0.46, 0.54)
+		start = source.to_global(source.to_local(start) + aperture)
+	destination = start.lerp(destination, float(path.get("fraction", 1.0)))
 	effect.update_discharge(start, destination, 0.0)
 	var reference: WeakRef = weakref(effect)
 	var timeline := _job()
@@ -514,6 +528,24 @@ func command_transfer(side: String, key: String, magnitude: int, duration: float
 		if is_instance_valid(current) and not current.is_queued_for_deletion(): _remove(current))
 	feedback_started.emit(&"transfer", side, magnitude)
 	return timeline
+
+
+func command_contact(side: String, shield: bool) -> Vector3:
+	var contacts := _shield_contacts if shield else _hull_contacts
+	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
+	if ship == null or not contacts.has(side): return Vector3.INF
+	var surface := ship.get_node_or_null("Shield" if shield else "Body/Hull") as Node3D
+	return surface.to_global(contacts[side].point) if surface != null else Vector3.INF
+
+
+func command_interception(side: String, caption: String, amount: int, tone: Color, cue: StringName,
+		options: Dictionary = {}) -> void:
+	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path)
+	var point: Vector3 = options.get("anchor", Vector3.INF)
+	var host := get_parent()
+	if _show_feedback() and ship is Node3D and host.has_method("present_ship_event"):
+		host.present_ship_event(ship, amount, caption, tone, point)
+	present_feedback(cue, side, maxi(1, amount), false, float(options.get("seconds", 0.23)), false, false, options)
 
 
 func present_command_reserve(side: String, key: String, amount: int, kind: String) -> void:
@@ -531,6 +563,7 @@ func present_command_reserve(side: String, key: String, amount: int, kind: Strin
 		_resource_burst(icon, COLORS[index], false)
 	else:
 		Sound.play(&"resource_drain", self)
+		if kind == "drain": present_feedback(&"disruption", side, -amount, false)
 		_pulse_icon(icon, COLORS[index], false)
 
 
@@ -577,6 +610,7 @@ func _play_changes(
 		)
 		var hull_delta: int = current.hull - old.hull
 		var shield_delta: int = current.shields - old.shields
+		var destroyed: bool = current.hull <= 0 and not presentation.get("command_beat", false)
 		var style := presentation.get("style") as Weapon.Style
 		var hit_style: Weapon.Style
 		if side != presentation.get("actor") and presentation.get("direct", false): hit_style = style
@@ -598,14 +632,14 @@ func _play_changes(
 				Holo.DEFAULT.shield, contacts.get(side, {}), "Shield"):
 			_defense_delta(get_parent().get_node(prefix + "ShieldsLabel"), shield_delta, Holo.DEFAULT.shield, "SHD")
 		if hull_delta < 0:
-			if hit_style == null or current.hull <= 0:
-				present_feedback(&"destroyed" if current.hull <= 0 else &"hull_hit", side, -hull_delta, false)
+			if hit_style == null or destroyed:
+				present_feedback(&"destroyed" if destroyed else &"hull_hit", side, -hull_delta, false)
 			else:
 				feedback_started.emit(&"hull_hit", side, -hull_delta)
 			var impact_sound := &"hull_hit"
 			if hit_style != null and hit_style.impact in ["blast", "torpedo", "shock", "embers", "breach"]:
 				impact_sound = &"ordnance_impact"
-			Sound.play(&"ship_destroyed" if current.hull <= 0 and old.hull > 0 else impact_sound, self)
+			Sound.play(&"ship_destroyed" if destroyed and old.hull > 0 else impact_sound, self)
 		elif hull_delta > 0:
 			present_feedback(&"repair", side, hull_delta, false, 0.0, false, false, cue_options)
 			Sound.play(&"hull_repair", self)
@@ -630,7 +664,8 @@ func _play_changes(
 			and visual_settings.shield_shatter.shatter_enabled
 			and not get_parent().modifier.shields_disabled()
 		)
-		var localized: bool = shield_delta < 0 and ship.has_method("flash_shield") and not get_parent().modifier.shields_disabled()
+		var localized: bool = shield_delta < 0 and ship.has_method("flash_shield") \
+			and not get_parent().modifier.shields_disabled() and not presentation.get("strip", false)
 		if localized:
 			_localized_shield_hit(ship, side, -shield_delta, contacts.get(side, {}), shield_style)
 		if collapse:

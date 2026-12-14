@@ -24,7 +24,7 @@ func activate(mode: int, actor: Dictionary, shields_offline: bool) -> bool:
 	return true
 
 
-func release(actor: Dictionary, target: Dictionary, shields_offline: bool) -> Dictionary:
+func release(actor: Dictionary, target: Dictionary, shields_offline: bool, presentation: RefCounted = null) -> Dictionary:
 	if charging < 0 or actor.hull <= 0 or target.hull <= 0:
 		return {}
 	var mode := charging
@@ -32,7 +32,7 @@ func release(actor: Dictionary, target: Dictionary, shields_offline: bool) -> Di
 	paid = 0
 	cooldown = DATA.cooldown
 	return Execution.resolve_overdrive(mode == Mode.SHIELDS, DATA.shields if mode == Mode.SHIELDS else DATA.damage,
-		actor, target, shields_offline)
+		actor, target, shields_offline, presentation)
 
 
 func end_player_turn() -> void:

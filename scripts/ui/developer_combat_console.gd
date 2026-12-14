@@ -3,6 +3,7 @@ extends CanvasLayer
 const Build = preload("res://scripts/build_profile.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const CardCatalogue = preload("res://scripts/expedition/faction_doctrines.gd")
+const TrapAudition = preload("res://scripts/ui/trap_audition.gd")
 const Setup = preload("res://scripts/combat/battle_setup.gd")
 const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const BoardScene = preload("res://scenes/board_3d.tscn")
@@ -13,7 +14,7 @@ const Design = preload("res://scripts/ui/battle_interface_profile.gd")
 const Shots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
 const BENCHMARK_SEED := 4702
 const BENCHMARK_ENEMY = preload("res://ships/enemy/rustjack.tres")
-const STATS := ["hull", "shields", "materials", "energy", "crew"]
+const STATS := ["hull", "shields", "materials", "energy", "crew", "reactor", "synthesizer", "quarters"]
 
 var board: Control
 var viewport: SubViewport
@@ -286,7 +287,8 @@ func _play(discard: bool) -> void:
 
 
 func _repeat_command() -> void:
-	if _last_command.is_empty() or not _settled(): return
+	if _last_command.is_empty() or not is_instance_valid(board) or board.resolving_card or board.battle_effects.busy: return
+	if board.winner.is_empty() and not _settled(): return
 	var replay := _last_command
 	if not start_scenario(replay.configuration, replay, replay.arena): return
 	var owner := board
@@ -451,6 +453,46 @@ func _build_controls() -> void:
 	side.item_selected.connect(func(index): side_here.select(index))
 	_build_interface_tab(tabs)
 	_build_command_tab(tabs)
+	_build_trap_audition(tabs)
+
+
+func _build_trap_audition(tabs: TabContainer) -> void:
+	var panel := _container("Traps", tabs)
+	var traps := _picker(panel, "Prepared card", TrapAudition.TRAPS.map(func(card): return card.card_name))
+	var level := _picker(panel, "Prepared upgrade", ["Base", "+1", "+2"])
+	var holder := _picker(panel, "Trap holder", ["Enemy", "Player"])
+	var trigger := _picker(panel, "Trigger", ["Matched live card", "Selected card from Cards tab",
+		"Discard matched card", "Discard selected card"])
+	var condition := _picker(panel, "Starting conditions", ["Family fixture", "Suppress restoration",
+		"Guard retaliation target's production", "Attacker critically damaged", "Both ships critically damaged",
+		"Keep current reserves and Hull"])
+	var legacy := CheckButton.new()
+	legacy.text = "Legacy saved trap"
+	panel.add_child(legacy)
+	var use_discard := func() -> bool:
+		return trigger.selected >= 2 or (trigger.selected == 0 and legacy.button_pressed \
+			and TrapAudition.TRAPS[traps.selected].effects.trap.kind in ["reserve", "salvage"])
+	_button(panel, "Prepare exchange", func():
+		if not _settled(): return
+		var prepared: Resource = TrapAudition.TRAPS[traps.selected].with_upgrade(level.selected)
+		var attacker := "player" if holder.selected == 0 else "enemy"
+		var attacking: Resource = _selected_card() if trigger.selected in [1, 3] else TrapAudition.fixture(prepared)
+		if attacking == null or (attacking.effects.has("trap") and trigger.selected < 2):
+			status.text = "Select a non-trap card to trigger this exchange"
+			return
+		var prior: Dictionary = board.ship_snapshot(attacker)
+		if board.Execution.Traps.occupied(prior) == TrapAudition.TRIGGER_SLOT:
+			status.text = "The triggering slot is already occupied by an armed trap"
+			return
+		TrapAudition.install(board, prepared, "enemy" if holder.selected == 0 else "player", attacking,
+			legacy.button_pressed, condition.selected, condition.selected != 5)
+		manual.set_pressed_no_signal(true)
+		side.select(holder.selected)
+		slot.value = TrapAudition.TRIGGER_SLOT + 1
+		status.text = "%s prepared · %s %s" % [prepared.card_name,
+			"discard" if use_discard.call() else "play", attacking.card_name])
+	_button(panel, "Play prepared trigger", func(): _play(use_discard.call()))
+	_button(panel, "Replay last exchange", _repeat_command)
 
 
 func _build_command_tab(tabs: TabContainer) -> void:

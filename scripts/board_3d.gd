@@ -111,7 +111,9 @@ func refresh_display() -> void:
 
 
 func _visible_shields(side: String) -> int:
-	return _trap_shield_preview.value if _trap_shield_preview.get("side") == side else get(side + "_shields")
+	if _trap_shield_preview.get("side") == side: return _trap_shield_preview.value
+	var normal: int = get(side + "_shields")
+	return command_director.visible_stat(side, "shields", normal) if command_director != null else normal
 
 
 func _display_snapshot() -> Dictionary:
@@ -319,7 +321,7 @@ func _ready() -> void:
 		# The director saves the pose immediately after this signal. For ordinary
 		# scripted combat, hand over the visible composition including its drift.
 		# Its saved rest pose and the frozen drift phase then agree at settlement.
-		if cinematic_director.kind != "heavy_beam":
+		if cinematic_director.kind not in ["heavy_beam", "reaction_emphasis"]:
 			_stop_drift()
 			if _preview_applied: _restore_classic_camera()
 		if is_instance_valid(_camera_button):
@@ -1144,6 +1146,14 @@ func _presentation_locked() -> bool:
 
 func _compact_combat_effects() -> bool:
 	return super._compact_combat_effects() or interface_design.compact
+
+
+func command_reaction_camera(side: String, seconds: float, clock: Node) -> void:
+	var view_size: Vector2 = $BattleView.size
+	if view_size.x <= 0.0 or view_size.y <= 0.0: return
+	var flight := _flight_frame()
+	await cinematic_director.reaction_emphasis(side, Rect2(flight.position / view_size, flight.size / view_size),
+		seconds, clock)
 
 
 func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictionary = {}) -> float:

@@ -9,19 +9,22 @@ const UNIT := Vector2(198, 250)
 
 var origin := Vector2.ZERO
 var stage := ""
+var _compact_reveal := false
 var progress := 0.0:
 	set(value):
 		progress = value
 		queue_redraw()
 
 
-func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: bool, display_title: String) -> void:
+func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: bool, display_title: String,
+		clock: Node = null, seconds := 0.6) -> void:
 	name = "TrapPresentation"
 	mouse_filter = MOUSE_FILTER_STOP
 	z_index = 90
 	size = get_parent().size
 	origin = get_global_transform().affine_inverse() * (source.get_global_transform() * (source.size * 0.5))
 	var moving := Motion.duration(1.0) > 0.0 and vfx
+	_compact_reveal = clock != null
 	var caption := Label.new()
 	caption.text = "YOUR TRAP TRIGGERED" if side == "player" else "ENEMY TRAP TRIGGERED"
 	caption.add_theme_font_override("font", Presentation.UI_FONT)
@@ -37,10 +40,11 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 	stage = "shockwave"
 	var shock := create_tween()
 	if moving:
-		shock.tween_property(self, "progress", 1.0, 0.96).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		shock.tween_property(self, "progress", 1.0, seconds * 0.20 if _compact_reveal else 0.96).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
-		shock.tween_interval(0.3)
-	await shock.finished
+		shock.tween_interval(seconds * 0.20 if _compact_reveal else 0.3)
+	await _play(shock, clock)
+	if not is_inside_tree() or get_parent().is_queued_for_deletion(): return
 
 	var factor := minf(clampf((bounds.size.y - 115) / UNIT.y, 0.74, Lanes.REVEAL_SCALE),
 		minf(bounds.size.x / UNIT.x, bounds.size.y / Lanes.CARD.y))
@@ -80,29 +84,37 @@ func reveal(card: Resource, source: Control, bounds: Rect2, side: String, vfx: b
 		start.x = Lanes.entry_x(bounds, side, origin.x, UNIT.x * tray.scale.x * 0.5)
 		tray.position = start - tray.pivot_offset
 		var approach := create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		approach.tween_property(tray, "position", center - tray.pivot_offset, 0.22)
-		approach.tween_property(tray, "scale", Vector2.ONE * factor, 0.22)
-		await approach.finished
+		var approach_time := seconds * 0.22 if _compact_reveal else 0.22
+		approach.tween_property(tray, "position", center - tray.pivot_offset, approach_time)
+		approach.tween_property(tray, "scale", Vector2.ONE * factor, approach_time)
+		await _play(approach, clock)
+		if not is_inside_tree() or get_parent().is_queued_for_deletion(): return
 		var flip := create_tween()
-		flip.tween_property(tray, "scale:x", 0.03, 0.15)
+		flip.tween_property(tray, "scale:x", 0.03, seconds * 0.14 if _compact_reveal else 0.15)
 		flip.tween_callback(back.hide)
 		flip.tween_callback(face.show)
-		flip.tween_property(tray, "scale:x", factor, 0.17)
-		await flip.finished
+		flip.tween_property(tray, "scale:x", factor, seconds * 0.16 if _compact_reveal else 0.17)
+		await _play(flip, clock)
+		if not is_inside_tree() or get_parent().is_queued_for_deletion(): return
 	else:
 		back.hide()
 		face.show()
 	stage = "revealed"
 	var hold := create_tween()
-	hold.tween_interval(1.35)
-	await hold.finished
+	hold.tween_interval(seconds * (0.28 if moving else 0.80) if _compact_reveal else 1.35)
+	await _play(hold, clock)
 	hide()
 
 
+func _play(tween: Tween, clock: Node) -> void:
+	if clock != null: await clock.play(tween)
+	else: await tween.finished
+
+
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.045, 0.015, 0.09, 0.42))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.045, 0.015, 0.09, 0.13 if _compact_reveal else 0.42))
 	if progress <= 0.0 or progress >= 1.0: return
-	var reach := size.length() * 0.62
+	var reach := size.length() * (0.18 if _compact_reveal else 0.62)
 	for index in range(3):
 		var radius := 15.0 + reach * progress - index * 21.0
 		if radius <= 0.0: continue

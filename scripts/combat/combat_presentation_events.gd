@@ -28,8 +28,16 @@ func record(kind: String, role: String, stat := "", before := 0, after := 0,
 
 
 func reveal_trap(trap: Dictionary) -> void:
-	record("trap_reveal", "target", "", 0, 0, 0, {"card": trap.get("card", ""),
-		"upgrade": trap.get("level", 0), "trap": trap.kind, "cause": "trap"})
+	trap_effect(trap, "trap_reveal", "target", "", 0, 0, 0,
+		{"slot": trap.get("slot", -1), "compound": trap.has("strike")})
+
+
+func trap_effect(trap: Dictionary, kind: String, role: String, stat: String,
+		before: int, after: int, requested: int, details: Dictionary = {}) -> void:
+	var provenance := {"card": trap.get("card", ""), "upgrade": trap.get("level", 0),
+		"trap": trap.kind, "cause": "trap", "source_side": ("enemy" if _actor == "player" else "player")}
+	provenance.merge(details)
+	record(kind, role, stat, before, after, requested, provenance)
 
 
 func snapshot() -> Array[Dictionary]:

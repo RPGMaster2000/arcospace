@@ -95,23 +95,30 @@ static func kind(ship: Dictionary) -> String:
 	return ship.get(KEY, {}).get("kind", "")
 
 
-static func consume(ship: Dictionary, report: Dictionary) -> int:
+static func consume(ship: Dictionary, report: Dictionary, presentation: RefCounted = null) -> int:
 	var record: Dictionary = ship[KEY]
 	ship.erase(KEY)
 	report.trap = record
 	report.trap_value = int(record.amount)
+	if presentation != null: presentation.reveal_trap(record)
 	return record.amount
 
 
-static func after_discard(holder: Dictionary, report: Dictionary) -> void:
+static func after_discard(holder: Dictionary, report: Dictionary, presentation: RefCounted = null) -> void:
 	match kind(holder):
 		"reserve":
 			var lowest := "materials"
 			for family in FAMILIES:
 				if holder[family] < holder[lowest]: lowest = family
-			holder[lowest] += consume(holder, report)
+			_gain(holder, lowest, consume(holder, report, presentation), report, presentation)
 		"salvage":
-			holder.materials += consume(holder, report)
+			_gain(holder, "materials", consume(holder, report, presentation), report, presentation)
+
+
+static func _gain(holder: Dictionary, key: String, amount: int, report: Dictionary, presentation: RefCounted) -> void:
+	holder[key] += amount
+	if presentation != null:
+		presentation.trap_effect(report.trap, "resource", "target", key, holder[key] - amount, holder[key], amount)
 
 
 ## Post-action retaliation is part of the same exchange even on a lethal hit.
@@ -119,29 +126,31 @@ static func after_discard(holder: Dictionary, report: Dictionary) -> void:
 static func after_card(holder: Dictionary, report: Dictionary, context: Dictionary) -> int:
 	var blocked: int = context.get("absorbed", 0)
 	var compound: bool = holder.get(KEY, {}).has("strike")
+	var presentation: RefCounted = context.get("presentation")
 	match kind(holder):
 		"reserve", "salvage":
 			if compound and context.landed and is_supply(context.card):
-				after_discard(holder, report)
+				after_discard(holder, report, presentation)
 		"salvo":
-			if report.get("direct_damage", 0) > 0: return consume(holder, report)
+			if report.get("direct_damage", 0) > 0: return consume(holder, report, presentation)
 		"pursuit":
 			if context.landed and context.card.allocation_category == "defense":
-				return consume(holder, report)
+				return consume(holder, report, presentation)
 		"emergency":
 			if context.get("broke_shields", false):
-				var gain := consume(holder, report)
-				if not compound: holder.crew += gain
+				var gain := consume(holder, report, presentation)
+				if not compound: _gain(holder, "crew", gain, report, presentation)
 		"reclaim":
-			if report.target > 0: holder.materials += consume(holder, report)
+			if report.target > 0:
+				_gain(holder, "materials", consume(holder, report, presentation), report, presentation)
 		"absorb":
 			if blocked > 0:
-				var gain := consume(holder, report)
+				var gain := consume(holder, report, presentation)
 				var gained := gain if compound else mini(blocked, gain)
-				holder.energy += gained
+				_gain(holder, "energy", gained, report, presentation)
 				report.trap_value = gained
 		"reflect":
-			if blocked > 0: return mini(blocked, consume(holder, report))
+			if blocked > 0: return mini(blocked, consume(holder, report, presentation))
 	return 0
 
 
