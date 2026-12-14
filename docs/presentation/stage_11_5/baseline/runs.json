@@ -1,0 +1,117 @@
+{
+  "base": "1777cef593d0b7a56f995db65ba9f85805c25ede",
+  "runs": [
+    {
+      "case": "battle",
+      "renderer": "mobile",
+      "status": "passed",
+      "seconds": 86.625,
+      "first_output_seconds": 0.032,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "compact",
+      "renderer": "mobile",
+      "status": "passed",
+      "seconds": 59.938,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "combat",
+      "renderer": "mobile",
+      "status": "passed",
+      "seconds": 51.515,
+      "first_output_seconds": 0.031,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "starfront",
+      "renderer": "mobile",
+      "status": "passed",
+      "seconds": 56.25,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": []
+    },
+    {
+      "case": "warzone",
+      "renderer": "mobile",
+      "status": "passed",
+      "seconds": 101.875,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": []
+    },
+    {
+      "case": "battle",
+      "renderer": "gl_compatibility",
+      "status": "passed",
+      "seconds": 64.391,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "compact",
+      "renderer": "gl_compatibility",
+      "status": "passed",
+      "seconds": 44.25,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "combat",
+      "renderer": "gl_compatibility",
+      "status": "passed",
+      "seconds": 37.672,
+      "first_output_seconds": 0.031,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "starfront",
+      "renderer": "gl_compatibility",
+      "status": "passed",
+      "seconds": 43.875,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "warzone",
+      "renderer": "gl_compatibility",
+      "status": "passed",
+      "seconds": 94.937,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": []
+    },
+    {
+      "case": "lifecycle",
+      "renderer": "mobile",
+      "status": "passed",
+      "seconds": 15.11,
+      "first_output_seconds": 0.032,
+      "shutdown_warning_lines": [
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details)."
+      ]
+    },
+    {
+      "case": "lifecycle",
+      "renderer": "gl_compatibility",
+      "status": "passed",
+      "seconds": 12.094,
+      "first_output_seconds": 0.047,
+      "shutdown_warning_lines": []
+    }
+  ]
+}

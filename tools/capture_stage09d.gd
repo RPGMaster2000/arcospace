@@ -5,9 +5,11 @@ const Host = preload("res://scenes/expedition.tscn")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Tutorials = preload("res://scripts/tutorial/tutorial_profile.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const Measurements := preload("res://tools/presentation_measurements.gd")
 const SIZES := [Vector2i(1280, 720), Vector2i(1536, 717), Vector2i(960, 540), Vector2i(800, 450), Vector2i(686, 384)]
 var output: String
 var failed := false
+var profile: Measurements
 
 
 func _initialize() -> void:
@@ -23,6 +25,13 @@ func run() -> void:
 	Preferences.set_ui_motion(0)
 	Tutorials.skip(true)
 	root.size = SIZES[0]
+	if "--profile" in arguments:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+		profile = Measurements.new(self, output.path_join("profile.jsonl"), {"fixture": "starfront-controls", "seed": 19})
+		if profile.file == null:
+			quit(1)
+			return
 	var host := Host.instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -37,7 +46,7 @@ func run() -> void:
 	host.star_system_settings.camera_duration = 0.1
 	host.star_system_settings.white_fade_duration = 0.05
 	root.add_child(host)
-	await capture_mode(host, "starfront")
+	await capture_mode(host, "starfront", [SIZES[0]] if profile != null else SIZES)
 	root.size = SIZES[0]
 	await create_timer(0.3).timeout
 	var map = host.star_map
@@ -103,6 +112,7 @@ func extended_states(host: Control) -> void:
 		return
 	await create_timer(0.7).timeout
 	await save_frame("battle", SIZES[0])
+	if profile != null: profile.mark("starfront-battle-mounted")
 
 
 func save_frame(mode: String, dimensions: Vector2i) -> void:
@@ -121,6 +131,13 @@ func capture_mode(host: Control, mode: String, dimensions_to_capture := SIZES, c
 		await create_timer(0.65).timeout
 		var state := Save.encode(host.state)
 		await save_frame(mode, dimensions)
+		if profile != null:
+			await profile.frames(mode, host.star_map.viewport, Measurements.STEADY_FRAMES if check_idle else 48,
+				Measurements.WARM_FRAMES if check_idle else 0)
+			if check_idle and Save.encode(host.state) != state:
+				push_error("Idle rendering changed authoritative state")
+				failed = true
+			continue
 		var timings: Array[float] = []
 		var cpu: Array[float] = []
 		var gpu: Array[float] = []

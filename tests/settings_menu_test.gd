@@ -1,5 +1,6 @@
 extends SceneTree
 const WindowWait = preload("res://tests/window_transition_wait.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -64,6 +65,7 @@ func run() -> void:
 		return
 	var music: Node = root.get_node("Music")
 	var original_enabled: bool = music.enabled
+	check_presentation_preferences(music)
 	for dimensions in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
@@ -182,6 +184,37 @@ func run() -> void:
 	current_scene.free()
 	print("Settings: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func check_presentation_preferences(music: Node) -> void:
+	var original: bool = music.enabled
+	var preferences := [
+		["battle_vfx", Preferences.battle_vfx, Preferences.set_battle_vfx, Preferences.events.battle_vfx_changed],
+		["shield_fields", Preferences.shield_fields, Preferences.set_shield_fields, Preferences.events.shield_fields_changed],
+		["highlight_glow", Preferences.highlight_glow, Preferences.set_highlight_glow, Preferences.events.highlight_glow_changed],
+		["cinematic_drift", Preferences.cinematic_drift, Preferences.set_cinematic_drift, Preferences.events.cinematic_drift_changed],
+	]
+	var original_values: Array[bool] = []
+	for entry: Array in preferences: original_values.append(entry[1].call())
+	music.set_enabled(not original)
+	for index in preferences.size():
+		var entry: Array = preferences[index]
+		var current := original_values[index]
+		var notified: Array[bool] = []
+		var observer := func(value: bool):
+			notified.append(value)
+			check(entry[1].call() == value, "%s is current inside the change signal" % entry[0])
+		var changed: Signal = entry[3]
+		changed.connect(observer)
+		check(entry[2].call(not current) == OK, "Save " + entry[0])
+		var persisted := ConfigFile.new()
+		check(persisted.load(Preferences.PATH) == OK and persisted.get_value("presentation", entry[0]) == (not current),
+			"Persist the exact value for " + entry[0])
+		check(persisted.get_value("music", "enabled") == (not original), "A presentation write preserves the current audio preference")
+		check(notified == [not current], "Emit the notification exactly once for " + entry[0])
+		changed.disconnect(observer)
+		check(entry[2].call(current) == OK, "Restore " + entry[0])
+	music.set_enabled(original)
 
 
 func check_exploration_main_menu() -> void:

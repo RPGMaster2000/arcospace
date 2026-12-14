@@ -1,0 +1,17 @@
+{
+  "settings_menu_test": "passed",
+  "combat_beam_test": "passed",
+  "shield_shatter_test": "passed",
+  "combat_trace_test": "passed",
+  "expedition_resume_test": "passed",
+  "battle_cinematic_test": "passed",
+  "battle_interface_motion_test": "passed",
+  "battlefield_console_test": "passed",
+  "card_theme_test": "passed",
+  "hand_tactics_presentation_test": "passed",
+  "reactive_trap_hand_test": "passed",
+  "reactive_traps_test": "passed",
+  "stage09d_ui_test": "passed",
+  "warzone_simulation_test": "passed",
+  "card_effect_parity_test": "passed"
+}

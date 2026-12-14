@@ -1,0 +1,151 @@
+frame,event,detail,music,one_shots
+134,capture,01-title,title,0
+186,capture,02-hangar,shipselect,0
+460,capture,03-launch,shipselect,0
+724,capture,04-ascent,starsystem,0
+825,capture,05-arrival,starsystem,0
+1201,capture,06-overview,starsystem,0
+1429,capture,07-pursuit,starsystem,0
+1429,capture,08-approach,starsystem,0
+1442,approach,phase 3 contact 0 eligible true paused false,starsystem,0
+1496,arena,res://scenes/battlefield_3d.tscn,battle3,0
+1496,combat,Reclaimer seed 1077239821,battle3,0
+1547,capture,09-intro,battle3,0
+1576,camera,flyby,battle3,0
+1660,camera,confrontation,battle3,0
+1760,feedback,materials player 2,battle3,0
+1760,feedback,energy player 2,battle3,1
+1760,feedback,crew player 2,battle3,1
+1795,capture,10-confrontation,battle3,0
+1795,play,1 Hull Overhaul,battle3,0
+1806,feedback,repair player 8,battle3,1
+1850,feedback,materials enemy 4,battle3,0
+1850,feedback,energy enemy 1,battle3,1
+1850,feedback,crew enemy 2,battle3,1
+1955,feedback,energy enemy 8,battle3,1
+1955,feedback,production enemy 1,battle3,2
+1990,feedback,materials player 2,battle3,0
+1990,feedback,energy player 2,battle3,1
+1990,feedback,crew player 2,battle3,1
+2026,play,2 Laser Burst,battle3,0
+2042,feedback,charge player 6,battle3,1
+2048,weapon,player beam,battle3,2
+2048,feedback,discharge player 6,battle3,2
+2069,feedback,shield_hit enemy 6,battle3,0
+2075,capture,effect-shield_hit,battle3,1
+2100,feedback,materials enemy 4,battle3,0
+2100,feedback,energy enemy 2,battle3,1
+2100,feedback,crew enemy 2,battle3,1
+2205,feedback,charge enemy 8,battle3,1
+2208,weapon,enemy beam,battle3,2
+2208,feedback,discharge enemy 8,battle3,2
+2233,feedback,hull_hit player 8,battle3,0
+2233,feedback,shield_hit player 10,battle3,1
+2233,feedback,energy enemy 5,battle3,2
+2240,capture,effect-hull_hit,battle3,3
+2265,feedback,materials player 2,battle3,0
+2265,feedback,energy player 2,battle3,1
+2265,feedback,crew player 2,battle3,1
+2265,feedback,hull_hit enemy 4,battle3,1
+2265,feedback,shield_break enemy 5,battle3,2
+2268,capture,effect-shield_break,battle3,4
+2301,play,3 Threat Response,battle3,0
+2301,feedback,materials enemy 4,battle3,0
+2301,feedback,energy enemy 2,battle3,1
+2301,feedback,crew enemy 2,battle3,1
+2588,feedback,shield_restore player 5,battle3,0
+2595,capture,effect-shield_restore,battle3,1
+2611,weapon,enemy boarding,battle3,0
+2633,feedback,trap player 5,battle3,1
+2633,feedback,shield_hit player 4,battle3,2
+2633,feedback,hull_hit enemy 7,battle3,3
+2633,feedback,charge player 7,battle3,4
+2638,weapon,player missile,battle3,5
+2638,feedback,discharge player 7,battle3,5
+2669,feedback,materials player 2,battle3,2
+2669,feedback,energy player 2,battle3,3
+2669,feedback,crew player 2,battle3,3
+2705,play,4 Phase Lance,battle3,1
+2721,feedback,charge player 10,battle3,1
+2729,weapon,player electric,battle3,2
+2729,feedback,discharge player 10,battle3,2
+2749,feedback,hull_hit enemy 10,battle3,1
+2785,feedback,materials enemy 4,battle3,0
+2785,feedback,energy enemy 2,battle3,1
+2785,feedback,crew enemy 2,battle3,1
+2890,feedback,repair enemy 5,battle3,1
+2890,feedback,materials enemy 3,battle3,2
+2935,feedback,materials player 2,battle3,0
+2935,feedback,energy player 2,battle3,1
+2935,feedback,crew player 2,battle3,1
+2935,feedback,hull_hit enemy 9,battle3,1
+2972,play,5 Adaptive Command,battle3,0
+2988,feedback,shield_restore player 4,battle3,1
+2988,feedback,materials player 3,battle3,2
+3023,feedback,materials enemy 4,battle3,0
+3023,feedback,energy enemy 2,battle3,1
+3023,feedback,crew enemy 2,battle3,1
+3128,feedback,repair enemy 8,battle3,1
+3173,feedback,materials player 2,battle3,0
+3173,feedback,energy player 2,battle3,1
+3173,feedback,crew player 2,battle3,1
+3209,play,6 Breach Charge,battle3,0
+3231,weapon,player boarding,battle3,1
+3253,feedback,hull_hit enemy 4,battle3,1
+3289,feedback,materials enemy 4,battle3,1
+3289,feedback,energy enemy 2,battle3,2
+3289,feedback,crew enemy 2,battle3,2
+3378,feedback,materials player 2,battle3,0
+3378,feedback,energy player 2,battle3,1
+3378,feedback,crew player 2,battle3,1
+3378,feedback,hull_hit enemy 9,battle3,1
+3414,play,7 Missile Barrage,battle3,0
+3603,feedback,charge player 8,battle3,0
+3609,weapon,player missile,battle3,1
+3609,feedback,discharge player 8,battle3,1
+3631,feedback,trap enemy 5,battle3,1
+3631,feedback,shield_break player 5,battle3,2
+3631,feedback,hull_hit enemy 8,battle3,3
+3631,feedback,charge enemy 8,battle3,4
+3636,weapon,enemy missile,battle3,5
+3636,feedback,discharge enemy 8,battle3,5
+3643,feedback,hull_hit player 3,battle3,4
+3678,feedback,materials enemy 4,battle3,3
+3678,feedback,energy enemy 2,battle3,4
+3678,feedback,crew enemy 2,battle3,4
+3783,feedback,repair enemy 5,battle3,1
+3783,feedback,shield_restore enemy 5,battle3,2
+3783,feedback,materials enemy 3,battle3,3
+3828,feedback,materials player 2,battle3,0
+3828,feedback,energy player 2,battle3,1
+3828,feedback,crew player 2,battle3,1
+3864,play,8 Adaptive Command,battle3,0
+3880,feedback,shield_restore player 4,battle3,1
+3880,feedback,materials player 3,battle3,2
+3915,feedback,materials enemy 4,battle3,0
+3915,feedback,energy enemy 2,battle3,1
+3915,feedback,crew enemy 2,battle3,1
+4020,feedback,transfer player 3,battle3,1
+4020,feedback,crew enemy 3,battle3,2
+4055,feedback,materials player 2,battle3,0
+4055,feedback,energy player 2,battle3,1
+4055,feedback,crew player 2,battle3,1
+4055,feedback,hull_hit enemy 4,battle3,1
+4055,feedback,shield_break enemy 5,battle3,2
+4101,play,9 Phase Lance,battle3,0
+4117,camera,beam_charge,battle3,2
+4165,feedback,charge player 6,battle3,0
+4173,camera,beam_turn,battle3,0
+4173,weapon,player electric,battle3,0
+4173,feedback,discharge player 6,battle3,0
+4193,camera,impact_hold,battle3,1
+4193,feedback,destroyed enemy 6,battle3,1
+4193,camera,destruction_hold,,2
+4199,capture,effect-destroyed,,2
+4431,capture,11-rewards,victory_special,2
+4431,camera,victory_orbit,victory_special,2
+4503,camera,engine_charge,victory_special,0
+4563,camera,engine_boost,victory_special,1
+4589,camera,fade_to_white,victory_special,1
+4927,capture,13-return,starsystem,0
+5083,result,wins 3 hull 32 salvage 24,starsystem,0

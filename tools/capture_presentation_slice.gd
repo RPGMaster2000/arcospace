@@ -11,6 +11,7 @@ const Forecast := preload("res://scripts/combat/combat_forecast.gd")
 const Lighting := preload("res://scripts/presentation/lighting/light_rig.gd")
 const DeepSpace := preload("res://scenes/battlefield_3d.tscn")
 const PlanetaryOrbit := preload("res://scenes/battlefield_planetary_orbit.tscn")
+const Measurements := preload("res://tools/presentation_measurements.gd")
 const RUN_SEED := 4702
 const SIZE := Vector2i(1280, 720)
 
@@ -38,6 +39,7 @@ var metrics: FileAccess
 var snapshots: Array[String] = []
 var samples: Array[String] = []
 var failed := false
+var profile: Measurements
 
 
 func _initialize() -> void:
@@ -56,8 +58,19 @@ func run() -> void:
 	trace.store_line("frame,event,detail,music,one_shots")
 	metrics.store_line("renderer,width,height,scenario,scale,avg_ms,median_ms,p95_ms,viewport_cpu_ms,viewport_gpu_ms,draws,primitives,texture_mib,voices")
 	root.size = SIZE
-	if "--measure" in args:
+	if ("--measure" in args or "--profile" in args) and "--normal-pacing" not in args:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+	if "--profile" in args:
+		profile = Measurements.new(self, output.path_join("profile.jsonl"), {
+			"fixture": "production-route", "seed": RUN_SEED,
+			"mode": "warzone" if "--warzone" in args else "starfront",
+			"arena": PlanetaryOrbit.resource_path if "--planetary" in args else DeepSpace.resource_path,
+		})
+		if profile.file == null:
+			quit(1)
+			return
+		profile.mark("harness-start", Time.get_ticks_msec())
 	Preferences.set_skip_cinematics(false)
 	Preferences.set_ui_motion(1)
 	Preferences.set_strategic_time_overview(false)
@@ -71,6 +84,7 @@ func run() -> void:
 	menu.save_store.clear_run()
 	root.add_child(menu)
 	current_scene = menu
+	if profile != null: profile.mark("menu-mounted", Time.get_ticks_msec())
 	await create_timer(2.48).timeout
 	await capture("01-title")
 	press(KEY_ENTER)
@@ -78,6 +92,7 @@ func run() -> void:
 	await settle(8)
 	await capture("02-hangar")
 	if "--measure" in args: await measure("hangar", menu.get_node("World/Viewport"))
+	if profile != null: profile.mark("hangar-selectable", Time.get_ticks_msec())
 	var run_state := State.new()
 	var scenario := {}
 	if "--warzone" in args:
@@ -87,6 +102,7 @@ func run() -> void:
 	if not menu.save_store.save_run(run_state):
 		fail("Could not save benchmark seed")
 		return
+	var launch := Time.get_ticks_usec()
 	menu._present_hangar_launch(run_state)
 	await create_timer(2.0).timeout
 	await capture("03-launch")
@@ -98,6 +114,7 @@ func run() -> void:
 	if not await until(func(): return is_instance_valid(host.star_map), 8.0, "map initialization"): return
 	await capture("05-arrival")
 	if not await until(func(): return host.phase == host.Phase.OVERVIEW, 14.0, "map arrival"): return
+	if profile != null: profile.mark("hangar-to-map", (Time.get_ticks_usec() - launch) / 1000.0)
 	var fixture_persistence := SeededPersistence.new()
 	fixture_persistence.store = host.persistence.store
 	fixture_persistence.enabled = host.persistence.enabled
@@ -114,6 +131,9 @@ func run() -> void:
 		if is_instance_valid(host): host.queue_free()
 		root.get_node("Music").play_track("")
 		await settle(8)
+		if profile != null:
+			await settle(30)
+			profile.mark("route-retired")
 		print("Presentation slice: 0 failures")
 		quit()
 
@@ -124,6 +144,8 @@ func encounter(host: Node) -> void:
 		fail("No reachable hostile destination")
 		return
 	host.star_map.travel(destination)
+	if profile != null:
+		await profile.frames("strategic-travel", host.star_map.viewport, 64, 0)
 	await settle(8)
 	await capture("07-pursuit")
 	if not await until(func(): return host.view_kind == "preview" or is_instance_valid(host.battle), 50.0, "battle contact"): return
@@ -138,6 +160,7 @@ func encounter(host: Node) -> void:
 			fail("Production briefing did not expose Enter Combat")
 			return
 		button.pressed.emit()
+	var entering := Time.get_ticks_usec()
 	var battle_ready := func() -> bool:
 		return is_instance_valid(host.battle) or not host.persistence.store.error.is_empty()
 	if not await until(battle_ready, 10.0, "battle construction"): return
@@ -146,6 +169,7 @@ func encounter(host: Node) -> void:
 		return
 	var board: Control = host.battle
 	var view := board.get_node("BattleView/Viewport") as SubViewport
+	if profile != null: profile.mark("battle-mounted", (Time.get_ticks_usec() - entering) / 1000.0)
 	event("arena", view.get_node("Battlefield").scene_file_path)
 	event("combat", "%s seed %s" % [board.enemy_ship_data.ship_name, board.battle_setup.battle_seed])
 	board.cinematic_director.stage_changed.connect(func(stage): event("camera", stage))
@@ -162,10 +186,11 @@ func encounter(host: Node) -> void:
 	await create_timer(1.0).timeout
 	await capture("09-intro")
 	if not await until(func(): return board.card_input_ready(), 18.0, "first playable turn"): return
+	if profile != null: profile.mark("first-playable-turn", (Time.get_ticks_usec() - entering) / 1000.0)
 	board.audition_interface(board.interface_design, true, true)
 	board.set_preview_camera(4)
 	await capture("10-confrontation")
-	if "--measure" in args: await battle_samples(board)
+	if "--measure" in args and profile == null: await battle_samples(board)
 	for turn in 30:
 		if not board.winner.is_empty(): break
 		if not await until(func(): return board.card_input_ready() or not board.winner.is_empty(), 25.0, "next playable turn"): return
@@ -185,6 +210,7 @@ func encounter(host: Node) -> void:
 		return
 	if not await until(func(): return board.get_node("MatchResult/Panel/Continue").is_visible_in_tree(), 25.0, "victory result"): return
 	await capture("11-rewards")
+	var returning := Time.get_ticks_usec()
 	board.get_node("MatchResult/Panel/Continue").pressed.emit()
 	await settle(3)
 	if host.state.pending_choice == "battle_reward":
@@ -194,6 +220,7 @@ func encounter(host: Node) -> void:
 		return (not is_instance_valid(host.battle) and host.phase == host.Phase.OVERVIEW
 			and host.view_kind == "system" and host.star_map.visible and not host.transitioning)
 	if not await until(returned, 32.0, "strategic return"): return
+	if profile != null: profile.mark("battle-to-map", (Time.get_ticks_usec() - returning) / 1000.0)
 	await capture("13-return")
 	if "--measure" in args: await measure("strategic-return", host.star_map.viewport)
 	event("result", "wins %d hull %d salvage %d" % [host.state.battles_won, host.state.hull, host.state.salvage])
@@ -265,6 +292,8 @@ func battle_samples(board: Control) -> void:
 func sample_event(view: SubViewport, label: String) -> void:
 	if "--measure" not in args or label in samples: return
 	samples.append(label)
+	# Live effects continue through the sample. The isolated Combat Bench
+	# probe supplies fixed-phase costs for comparing the same effect.
 	measure.call_deferred("active-" + label, view, 36)
 
 
@@ -324,6 +353,10 @@ func voices() -> int:
 
 
 func measure(label: String, view: SubViewport, count := 48) -> void:
+	if profile != null:
+		var active := label.begins_with("active-")
+		await profile.frames(label, view, count if active else Measurements.STEADY_FRAMES, 0 if active else Measurements.WARM_FRAMES)
+		return
 	var rid := view.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
 	var intervals: Array[float] = []

@@ -854,6 +854,7 @@ func fit_focus_description(minimum_font: int) -> void:
 
 func set_ion_glow(active: bool, tint: Color = Color(0.15, 0.55, 1.0)) -> void:
 	# Preserve the existing storm cue; active selection keeps its family-colored glow.
+	if storm_active == active and storm_color == tint: return
 	storm_active = active
 	storm_color = tint
 	apply_card_theme()

@@ -813,20 +813,22 @@ func _update_hand_face() -> void:
 
 
 func _fit_discard_caption() -> void:
-	_discard_toggle.text = "Discard"
-	if discard_mode:
-		_discard_toggle.text = "Cancel" if interface_design.aerospace else "Cancel discard"
-	_discard_toggle.accessibility_name = "Cancel discard" if discard_mode else "Discard mode"
+	var caption := ("Cancel" if interface_design.aerospace else "Cancel discard") if discard_mode else "Discard"
+	if _discard_toggle.text != caption:
+		_discard_toggle.text = caption
+		_discard_toggle.accessibility_name = "Cancel discard" if discard_mode else "Discard mode"
 	var mounted: bool = interface_design.command_console
 	BattleHUD.CommandConsole.style_key(_discard_toggle, Color("#f09389"), mounted)
 	_discard_glyph.visible = mounted
 	if mounted:
 		_discard_glyph.position = Vector2((_discard_toggle.size.x - _discard_glyph.size.x) * 0.5, 9.0)
 		_discard_glyph.ink = Color("#f09389") if not _discard_toggle.disabled else Color("#768193")
-		_discard_toggle.add_theme_font_size_override("font_size", 16)
+		if _discard_toggle.get_theme_font_size("font_size") != 16:
+			_discard_toggle.add_theme_font_size_override("font_size", 16)
 		_discard_toggle.set_pressed_no_signal(discard_mode)
 		for state in BattleHUD.CommandConsole.KEY_STYLES:
-			_discard_toggle.get_theme_stylebox(state).content_margin_top = 30.0
+			var box := _discard_toggle.get_theme_stylebox(state)
+			if box.content_margin_top != 30.0: box.content_margin_top = 30.0
 
 
 func _hand_pressed(slot: int, discard: bool) -> void:
