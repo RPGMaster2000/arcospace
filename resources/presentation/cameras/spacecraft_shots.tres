@@ -57,11 +57,11 @@ edge_crop = 0.06
 script = ExtResource("Shot")
 title = "Close Pursuit"
 framing = 3
-offset = Vector3(-1.28, 0.52, 0.99)
-fov = 49.0
-primary_weight = 0.59
-preferred_widths = Vector2(0.52, 0.16)
-edge_crop = 0.03
+offset = Vector3(-1.10, 0.42, 0.90)
+fov = 55.0
+primary_weight = 0.48
+preferred_widths = Vector2(0.43, 0.14)
+edge_crop = 0.09
 
 [sub_resource type="Resource" id="Beauty"]
 script = ExtResource("Shot")
