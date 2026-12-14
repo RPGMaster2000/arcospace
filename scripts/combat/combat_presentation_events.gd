@@ -1,6 +1,6 @@
 extends RefCounted
 ## Optional observer of authoritative writes. Records are immutable and contain
-## only scalar values, so neither the director nor an audition owns combat state.
+## scalar values and detached, read-only effect records.
 
 var _exchange: int
 var _actor: String
@@ -30,6 +30,19 @@ func record(kind: String, role: String, stat := "", before := 0, after := 0,
 func reveal_trap(trap: Dictionary) -> void:
 	trap_effect(trap, "trap_reveal", "target", "", 0, 0, 0,
 		{"slot": trap.get("slot", -1), "compound": trap.has("strike")})
+
+
+func persistent(kind: String, role: String, id: String, before: Dictionary, after: Dictionary,
+		requested: int, outcome := "") -> void:
+	var spec := after if not after.is_empty() else before
+	# PersistentEffects stores flat value records. Never publish its mutable dictionary.
+	var old := before.duplicate()
+	var current := after.duplicate()
+	old.make_read_only()
+	current.make_read_only()
+	record(kind, role, "", int(old.get("uses", 0)), int(current.get("uses", 0)), requested,
+		{"effect_id": id, "effect_before": old, "effect_after": current, "outcome": outcome,
+			"source": spec.get("source", _source), "effect_kind": spec.get("kind", id)})
 
 
 func trap_effect(trap: Dictionary, kind: String, role: String, stat: String,

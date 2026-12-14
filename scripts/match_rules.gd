@@ -30,12 +30,16 @@ static func systems_failure_triggered(ship: Dictionary) -> bool:
 	return offline_systems(ship).size() >= SYSTEMS_FAILURE_THRESHOLD
 
 
-static func income(actor: Dictionary) -> Dictionary:
+static func income(actor: Dictionary, observer: RefCounted = null) -> Dictionary:
 	var earned := {}
 	for index in range(RESOURCES.size()):
 		var resource: String = RESOURCES[index]
 		var production: String = PRODUCTION[index]
-		var amount := maxi(0, int(actor[production]) + Persistent.income_delta(actor, production))
+		var requested := int(actor[production]) + Persistent.income_delta(actor, production, observer)
+		var amount := maxi(0, requested)
 		actor[resource] += amount
 		earned[resource] = amount
+		if observer != null:
+			observer.record("income", "actor", resource, actor[resource] - amount, actor[resource], requested,
+				{"cause": "turn_income", "production": production, "base": actor[production]})
 	return earned

@@ -4,6 +4,7 @@ const Build = preload("res://scripts/build_profile.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const CardCatalogue = preload("res://scripts/expedition/faction_doctrines.gd")
 const TrapAudition = preload("res://scripts/ui/trap_audition.gd")
+const SemanticAudition = preload("res://scripts/ui/semantic_audition.gd")
 const Setup = preload("res://scripts/combat/battle_setup.gd")
 const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const BoardScene = preload("res://scenes/board_3d.tscn")
@@ -44,6 +45,7 @@ var _interface_preview: Dictionary = {}
 var _command_options := Vector2i(1, 0)
 var _command_pilots := true
 var _command_log: RichTextLabel
+var _turn_log: RichTextLabel
 var _last_command: Dictionary = {}
 var _normal_arena: PackedScene = ClearField
 var _host_track := ""
@@ -132,6 +134,8 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	board.command_director.pilots_enabled = _command_pilots
 	_command_log.clear()
 	board.command_resolved.connect(_show_command)
+	_turn_log.clear()
+	board.turn_effects_resolved.connect(_show_turn_effects)
 	if not turn.is_empty():
 		board.hand.cards.assign(turn.player_cards)
 		board.enemy_hand.cards.assign(turn.enemy_cards)
@@ -519,10 +523,30 @@ func _build_command_tab(tabs: TabContainer) -> void:
 	_button(panel, "Repeat last Bench command", _repeat_command)
 	_button(panel, "Store exchange start", store_checkpoint)
 	_button(panel, "Restore exchange start", restore_checkpoint)
+	var sample := _picker(panel, "Semantic fixture", SemanticAudition.CASES.map(func(entry): return entry.label))
+	_button(panel, "Prepare selected fixture", func():
+		if not _settled(): return
+		var definition: Dictionary = SemanticAudition.CASES[sample.selected]
+		SemanticAudition.prepare(board, definition, selected_side(), int(slot.value) - 1)
+		manual.set_pressed_no_signal(true)
+		status.text = str(definition.label))
+	_button(panel, "Play prepared command", func(): _play(false))
 	_command_log = RichTextLabel.new()
 	_command_log.custom_minimum_size = Vector2(460, 110)
 	_command_log.fit_content = true
 	panel.add_child(_command_log)
+	_turn_log = RichTextLabel.new()
+	_turn_log.fit_content = true
+	panel.add_child(_turn_log)
+
+
+func _show_turn_effects(events: Array[Dictionary]) -> void:
+	if events.is_empty(): return
+	var rows := PackedStringArray(["Turn boundary"])
+	for event in events:
+		var label: String = event.get("effect_id", event.stat)
+		rows.append("%s  %s  %s  %+d" % [event.side, event.kind, label, event.amount])
+	_turn_log.text = "\n".join(rows)
 
 
 func _show_command(events: Array[Dictionary]) -> void:
@@ -530,7 +554,12 @@ func _show_command(events: Array[Dictionary]) -> void:
 	var rows := PackedStringArray([recipe])
 	for event in events:
 		var value := "  %s  %d → %d" % [event.stat, event.before, event.after] if not event.stat.is_empty() else ""
-		rows.append("%02d  %s  %s%s" % [event.index + 1, event.side.capitalize(), event.kind.capitalize(), value])
+		var provenance: String = event.get("effect_id", event.get("source", event.get("cause", "")))
+		if event.has("branch"): provenance = str(event.branch)
+		var detail := "  ·  " + provenance if not provenance.is_empty() else ""
+		if event.stat != "" and event.requested != 0 and event.requested != event.amount:
+			detail += "  (%+d requested)" % event.requested
+		rows.append("%02d  %s  %s%s%s" % [event.index + 1, event.side.capitalize(), event.kind.capitalize(), value, detail])
 	_command_log.text = "\n".join(rows)
 
 

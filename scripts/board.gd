@@ -18,6 +18,7 @@ signal expedition_exit
 signal developer_one_hit_kill_changed(enabled: bool)
 signal battle_progress_committed
 signal command_resolved(events: Array[Dictionary])
+signal turn_effects_resolved(events: Array[Dictionary])
 const CommandEvents = preload("res://scripts/combat/combat_presentation_events.gd")
 const CommandDirector = preload("res://scripts/presentation/command_presentation_director.gd")
 var command_director: CommandDirector
@@ -655,9 +656,11 @@ func _begin_turn(side: String) -> void:
 		var other := "enemy" if side == "player" else "player"
 		var before_income := _both_states()
 		var states: Dictionary = before_income.duplicate(true)
-		var report: Dictionary = Execution.begin_turn(states[side], states[other], modifier.shields_disabled())
+		var observer := _turn_observer(side, states)
+		var report: Dictionary = Execution.begin_turn(states[side], states[other], modifier.shields_disabled(), observer)
 		var pending: Array[Dictionary] = _stage_overflow(before_income, states, report, side)
 		for combatant in states: apply_ship_snapshot(combatant, states[combatant])
+		_present_turn_events(observer)
 		hud.production_pulse(side, report.income)
 		scheduled_impact = int(report.get("direct_damage", 0)) > 0
 		if scheduled_impact: $ModifierDisplay.announce("AUTOMATED FIRE")
@@ -839,8 +842,10 @@ func _finish_turn(side: String) -> void:
 	_ui_turn_ready = false
 	hud.close_panels()
 	var states := _both_states()
-	_announce_failure(Execution.end_turn(states, systems_failure, side, systems_failure_turns))
+	var observer := _turn_observer(side, states)
+	_announce_failure(Execution.end_turn(states, systems_failure, side, systems_failure_turns, null, observer))
 	for combatant in states: apply_ship_snapshot(combatant, states[combatant])
+	_present_turn_events(observer)
 	if _check_winner():
 		refresh_display()
 		return
@@ -888,17 +893,18 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 		not discard and battle_effects.enabled and battle_effects.Preferences.battle_vfx()
 		and _may_fire_beam(card.effects)
 	)
-	var pilot: bool = command_director.pilots_enabled and not discard and not reacting \
-		and battle_effects.enabled and CardPreferences.battle_vfx() \
-		and CommandDirector.pilot(card)
-	if reacting or can_show_shot or pilot:
+	var ordered: bool = command_director.pilots_enabled and not discard \
+		and battle_effects.enabled and CardPreferences.battle_vfx() and not modifier.shields_disabled() \
+		and card.identity_key().begins_with("res://") and _allows_ordered_card(card) \
+		and CommandDirector.Coverage.supports(card.effects)
+	if reacting or can_show_shot or ordered:
 		exchange = _determine_card_resolution(side, slot, discard, card, selected, true)
 		if exchange.is_empty(): return
 	if reacting and exchange.resolution.hull_damage.has("trap") and command_director.pilots_enabled \
 			and battle_effects.enabled and CardPreferences.battle_vfx():
 		await _play_trap_exchange(side, slot, discard, card, exchange)
 		return
-	if pilot and command_director.accepts(exchange, side):
+	if ordered and _ordered_contact_available(exchange, side) and command_director.accepts(exchange, side):
 		await _play_command_exchange(side, slot, card, exchange)
 		return
 	if reacting:
@@ -965,21 +971,9 @@ func _play_trap_exchange(side: String, slot: int, discard: bool, card: Resource,
 
 func _play_command_exchange(side: String, slot: int, card: Resource, exchange: Dictionary) -> void:
 	var director := command_director
-	director.begin(self, card, exchange.resolution.presentation.snapshot())
-	await director.anticipate(self)
-	var shot: bool = exchange.resolution.direct_damage > 0
-	if shot and _command_live():
-		var travel: float = await _prepare_beam_presentation(side, card, exchange)
-		if _command_live():
-			await director.deliver(self, side, card, exchange, travel)
-			if _command_live(): _beam_reached_target()
-	if _command_live():
-		_commit_card_resolution(side, slot, false, card, exchange, false, shot)
-		# Preserve the existing staged shield-overflow commit and finish its
-		# contact animations before releasing the ordered reserve consequences.
-		while _command_live() and (battle_effects.busy or not damage_timeline.pending.is_empty()):
-			await get_tree().process_frame
-		if _command_live(): await director.consequences(self)
+	var commit := _commit_card_resolution.bind(side, slot, false, card, exchange, false, true)
+	await director.play_card_exchange(self, card, exchange.before, exchange.resolution.presentation.snapshot(), commit)
+	if _command_live() and not exchange.get("committed", false): commit.call()
 	if is_instance_valid(director) and is_instance_valid(battle_effects):
 		director.end(self)
 		if _command_live(): refresh_display()
@@ -989,12 +983,53 @@ func _command_live() -> bool:
 	return is_inside_tree() and not checkpoint_exit and not is_queued_for_deletion() and not battle_effects.cancelling
 
 
+func _allows_ordered_card(card: Resource) -> bool:
+	# The flat test/layout board retains the original pilot scope. Battle hosts
+	# with the full presentation surface can opt into the wider catalogue.
+	return CommandDirector.pilot(card)
+
+
+func _ordered_contact_available(exchange: Dictionary, side: String) -> bool:
+	var other := "enemy" if side == "player" else "player"
+	if exchange.resolution.extra_action and Execution.Skills.available(exchange.actor, "coordinated_action") > 0:
+		return false
+	return Execution.outcome({side: exchange.actor, other: exchange.target}, systems_failure).is_empty()
+
+
+func _turn_observer(side: String, states: Dictionary) -> RefCounted:
+	if not turn_effects_resolved.has_connections():
+		if not battle_effects.enabled or not CardPreferences.battle_vfx(): return null
+		if states.player.get("active_effects", {}).is_empty() and states.enemy.get("active_effects", {}).is_empty():
+			return null
+	_command_exchange += 1
+	return CommandEvents.new(_command_exchange, side, "", 0)
+
+
+func _present_turn_events(observer: RefCounted) -> void:
+	if observer == null: return
+	var events: Array[Dictionary] = observer.snapshot()
+	turn_effects_resolved.emit(events)
+	if not battle_effects.enabled or not CardPreferences.battle_vfx(): return
+	var announced := {}
+	for event in events:
+		if event.kind not in ["effect_spent", "effect_expired"] or announced.has(event.side): continue
+		var label := tr(str(event.effect_kind).replace("_", " ").to_upper())
+		var caption := (tr("%s EXPIRED") if event.kind == "effect_expired" else tr("%s USED")) % label
+		battle_effects.command_subsystem(event.side, event.effect_before.get("stat", ""), caption, 0,
+			event.effect_kind in Execution.Persistent.HOSTILE and event.kind == "effect_spent")
+		announced[event.side] = true
+
+
+func _weapon_faction(side: String) -> String:
+	return WeaponFactions.faction_for(enemy_ship_data, "") if side == "enemy" and enemy_ship_data != null else ""
+
+
 func _weapon_context(card: Resource, resolution: RefCounted, side := "") -> Dictionary:
 	var style := CombatWeapons.for_card(card)
 	return {
 		"family": (battle_effects.FeedbackProfile.weapon_family(card) if style.delivery == "local" else style.family),
 		"style": style if style.delivery != "local" else null,
-		"faction": WeaponFactions.faction_for(enemy_ship_data, "") if side == "enemy" and enemy_ship_data != null else "",
+		"faction": _weapon_faction(side),
 		"compact": _compact_combat_effects(),
 		"magnitude": resolution.direct_damage,
 		"intercept": int(resolution.hull_damage.get("direct_absorption", 0)) > 0,
@@ -1074,6 +1109,7 @@ func _commit_card_resolution(
 	if delay_visuals: battle_effects.defer_card_presentation()
 	var report: Dictionary = resolution.hull_damage
 	var semantic_trap: bool = command_director.trap_exchange
+	var semantic_card: bool = command_director.ordered_card
 	var determined: Dictionary = {side: actor, other: target}
 	var terminal_exchange := report.has("trap") and not Execution.outcome(determined, systems_failure).is_empty()
 	var pending: Array[Dictionary] = _stage_overflow(before, determined, report, side)
@@ -1124,7 +1160,7 @@ func _commit_card_resolution(
 			else:
 				_refill_trap(other, defending_slot)
 	var presentation := {"actor": side, "direct": resolution.direct_damage > 0, "trap_style": reaction_style,
-		"compact": _compact_combat_effects(), "semantic_reserves": command_director.active and not semantic_trap}
+		"compact": _compact_combat_effects(), "semantic_card": semantic_card}
 	var feedback_before := before
 	if semantic_trap:
 		feedback_before = before.duplicate(true)
@@ -1138,7 +1174,7 @@ func _commit_card_resolution(
 				battle_effects.present_feedback(&"destroyed", combatant, before[combatant].hull)
 	if not discard and not resolution.armed and not resolution.disarmed:
 		presentation.style = CombatWeapons.for_card(card)
-	battle_effects.play_changes(
+	if not semantic_card: battle_effects.play_changes(
 		feedback_before,
 		_both_states(),
 		side,
@@ -1513,12 +1549,14 @@ func _stage_overflow(
 func _arm_pending_damage(events: Array[Dictionary], report: Dictionary, side: String, can_interrupt: bool = true,
 		presentation: Dictionary = {}) -> void:
 	var settings: Resource = battle_effects.visual_settings.shield_shatter
+	var updates: Array[Callable] = []
+	if not presentation.get("semantic_card", false): updates = battle_effects.shatter_updates
 	damage_timeline.arm(
 		events,
 		settings.shatter_burst_start,
 		settings.shatter_total_duration,
 		_apply_pending_hull.bind(report, side, can_interrupt, presentation),
-		battle_effects.shatter_updates,
+		updates,
 		func():
 			return (
 				not battle_effects.enabled
@@ -1554,7 +1592,7 @@ func _apply_pending_hull(
 			if visuals and displayed[event.side] <= 0 and get(event.side + "_hull") <= 0:
 				battle_effects.present_feedback(&"destroyed", event.side, event.amount)
 	_apply_hull_report(report, side, visuals, can_interrupt)
-	if visuals and battle_effects.enabled and not battle_effects.cancelling:
+	if visuals and battle_effects.enabled and not battle_effects.cancelling and not presentation.get("semantic_card", false):
 		battle_effects.play_changes(before, _both_states(), "", "", 0, false, false, presentation)
 	_check_winner()
 	_committed_damage_presented()

@@ -53,8 +53,8 @@ static func resolve(
 		actor[card.family] -= result.paid
 		if presentation != null:
 			presentation.record("payment", "actor", card.family, actor[card.family] + result.paid, actor[card.family], -result.paid)
-		Persistent.consume_price(card, actor)
-		Skills.take(actor, "rapid_deployment")
+		Persistent.consume_price(card, actor, presentation)
+		Skills.take(actor, "rapid_deployment", presentation)
 		if not hand_action.is_empty(): hand_action.hand.forget_slot(slot)
 		Persistent.record_action(actor, false)
 		Traps.arm(card, actor, slot, round_number)
@@ -67,7 +67,7 @@ static func resolve(
 		actor[card.family] += refund
 		if presentation != null:
 			presentation.record("discard_refund", "actor", card.family, actor[card.family] - refund, actor[card.family], refund)
-		Skills.ordinary_discard(actor)
+		Skills.ordinary_discard(actor, presentation)
 		Traps.after_discard(target, result.hull_damage, presentation)
 		Effects.resolve_trap_reaction(actor, target, result.hull_damage, 0,
 			{"shields_offline": modifier != null and modifier.shields_disabled(), "presentation": presentation})
@@ -102,22 +102,23 @@ static func presented_hand_result(
 		var spec: Dictionary = result.hull_damage.get("hand_tactic", {})
 		if not spec.is_empty() and actor.hull > 0 and target.hull > 0:
 			Tactics.apply(spec, hand_action, result.tactic)
-			Skills.after_tactic(actor, result.tactic.get("kind", ""))
 			if result.presentation != null:
 				result.presentation.record("hand_tactic", "actor", "", 0, 0, 0, {"outcome": result.tactic.get("kind", "")})
+			Skills.after_tactic(actor, result.tactic.get("kind", ""), result.presentation)
 		if card.effects.has("hand_tactic") and result.extra_action:
 			result.extra_action = not hand.tactical_extra_used
 			hand.tactical_extra_used = true
 	if result.extra_action and actor.hull > 0 and target.hull > 0:
-		Skills.gain(actor, "coordinated_action", "crew")
+		Skills.gain(actor, "coordinated_action", "crew", result.presentation)
 		if result.presentation != null: result.presentation.record("extra_action", "actor")
 
 
-static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offline: bool = false) -> Dictionary:
+static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offline: bool = false,
+		observer: RefCounted = null) -> Dictionary:
 	var report := {"actor": 0, "target": 0, "income": {}}
 	if target.get("hull", 1) <= 0 or actor.hull <= 0: return report
-	report.income = Rules.income(actor)
-	if not target.is_empty(): Effects.scheduled(actor, target, shields_offline, report)
+	report.income = Rules.income(actor, observer)
+	if not target.is_empty(): Effects.scheduled(actor, target, shields_offline, report, observer)
 	return report
 
 
@@ -161,8 +162,9 @@ static func resolve_overdrive(defensive: bool, power: int, actor: Dictionary, ta
 
 
 # Sync before decrementing: recovery and own-turn activation exemption precede expiry.
-static func end_turn(states: Dictionary, clock: RefCounted, side: String, duration: int, observations: Variant = null) -> PackedStringArray:
-	var expired := Persistent.turn_end(states[side], states["enemy" if side == "player" else "player"])
+static func end_turn(states: Dictionary, clock: RefCounted, side: String, duration: int,
+		observations: Variant = null, observer: RefCounted = null) -> PackedStringArray:
+	var expired := Persistent.turn_end(states[side], states["enemy" if side == "player" else "player"], observer)
 	if observations != null: observations.append_array(expired)
 	var notices: PackedStringArray = clock.sync(states, side, duration)
 	clock.end_turn(side)

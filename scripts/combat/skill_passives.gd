@@ -23,17 +23,23 @@ static func available(ship: Dictionary, id: String) -> int:
 	return 0 if ship.get(USED, {}).has(id) else int(ship.get(EFFECTS, {}).get(id, 0))
 
 
-static func take(ship: Dictionary, id: String) -> int:
+static func take(ship: Dictionary, id: String, observer: RefCounted = null, role := "actor") -> int:
 	var amount := available(ship, id)
 	if amount > 0:
 		if not ship.has(USED):
 			ship[USED] = {}
 		ship[USED][id] = true
+		if observer != null:
+			observer.record("skill", role, "", 0, 0, amount, {"cause": "skill", "source": id})
 	return amount
 
 
-static func gain(ship: Dictionary, id: String, resource: String) -> void:
-	ship[resource] += take(ship, id)
+static func gain(ship: Dictionary, id: String, resource: String, observer: RefCounted = null, role := "actor") -> void:
+	var amount := take(ship, id)
+	ship[resource] += amount
+	if observer != null and amount > 0:
+		observer.record("shield_restore" if resource == "shields" else "resource", role, resource,
+			ship[resource] - amount, ship[resource], amount, {"cause": "skill", "source": id})
 
 
 static func repair(ship: Dictionary, id: String, restored: int = 0) -> int:
@@ -41,37 +47,47 @@ static func repair(ship: Dictionary, id: String, restored: int = 0) -> int:
 	return mini(available(ship, id), maxi(0, missing))
 
 
-static func after_hull_loss(ship: Dictionary, before: int, shields_offline: bool) -> void:
+static func after_hull_loss(ship: Dictionary, before: int, shields_offline: bool,
+		observer: RefCounted = null, role := "actor") -> void:
 	var capacity: int = ship.get("hull_capacity", 0)
 	if ship.hull > 0 and before * 2 >= capacity and int(ship.hull) * 2 < capacity:
 		if not shields_offline:
-			gain(ship, "last_stand", "shields")
-		ship.hull += mini(maxi(0, capacity - int(ship.hull)), take(ship, "adaptive_tissue"))
+			gain(ship, "last_stand", "shields", observer, role)
+		var budget := take(ship, "adaptive_tissue")
+		var repair_amount := mini(maxi(0, capacity - int(ship.hull)), budget)
+		ship.hull += repair_amount
+		if observer != null and budget > 0:
+			observer.record("repair", role, "hull", ship.hull - repair_amount, ship.hull, budget,
+				{"cause": "skill", "source": "adaptive_tissue"})
 
 
-static func trap_triggered(ship: Dictionary, shields_offline: bool) -> void:
-	gain(ship, "battlefield_recovery", "materials")
+static func trap_triggered(ship: Dictionary, shields_offline: bool, observer: RefCounted = null) -> void:
+	gain(ship, "battlefield_recovery", "materials", observer, "target")
 	if ship.hull > 0:
-		ship.hull += repair(ship, "reactive_recovery")
-		take(ship, "reactive_recovery")
+		var repaired := repair(ship, "reactive_recovery")
+		ship.hull += repaired
+		var requested := take(ship, "reactive_recovery")
+		if observer != null and requested > 0:
+			observer.record("repair", "target", "hull", ship.hull - repaired, ship.hull, requested,
+				{"cause": "skill", "source": "reactive_recovery"})
 	if not shields_offline:
-		gain(ship, "reactive_capacitors", "shields")
+		gain(ship, "reactive_capacitors", "shields", observer, "target")
 
 
-static func ordinary_discard(ship: Dictionary) -> void:
+static func ordinary_discard(ship: Dictionary, observer: RefCounted = null) -> void:
 	var lowest := "materials"
 	for resource in ["energy", "crew"]:
 		if ship[resource] < ship[lowest]:
 			lowest = resource
-	gain(ship, "reserve_recovery", lowest)
+	gain(ship, "reserve_recovery", lowest, observer)
 
 
-static func after_tactic(ship: Dictionary, kind: String) -> void:
+static func after_tactic(ship: Dictionary, kind: String, observer: RefCounted = null) -> void:
 	match kind:
-		"replace": gain(ship, "adaptive_supplies", "materials")
-		"scan": gain(ship, "signal_analysis", "energy")
-		"jam": gain(ship, "interference_protocol", "crew")
-		"seek_success": gain(ship, "tactical_intelligence", "energy")
+		"replace": gain(ship, "adaptive_supplies", "materials", observer)
+		"scan": gain(ship, "signal_analysis", "energy", observer)
+		"jam": gain(ship, "interference_protocol", "crew", observer)
+		"seek_success": gain(ship, "tactical_intelligence", "energy", observer)
 
 
 static func valid_state(ship: Dictionary) -> bool:
