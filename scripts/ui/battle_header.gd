@@ -156,6 +156,7 @@ func clear_extra_action() -> void:
 
 func fit(width: float, left: float, right: float, top: float, aerospace := false, accent := 0.76,
 		polish := false, contrast := 0.86, resource_width := 380.0) -> void:
+	enemy_trap.scale = Vector2.ONE * 0.57
 	for label: Label in [player, enemy, turn]:
 		if polish: label.add_theme_font_override("font", Typography.face(Typography.Command if label == turn else Typography.Identity))
 		elif aerospace: label.add_theme_font_override("font", Display)
@@ -290,3 +291,10 @@ func _backdrop(host: Label, direction: float) -> ColorRect:
 func _style_ink(label: Label) -> void:
 	label.add_theme_color_override("font_outline_color", SkinTheme.DEFAULT.surface_depth)
 	label.add_theme_constant_override("outline_size", 2)
+
+
+## Keep the unknown card at the outer edge, independent of the ship identity width.
+func fit_console_trap(resource_row: Rect2) -> void:
+	enemy_trap.scale = Vector2.ONE * 1.14
+	var extent: Vector2 = enemy_trap.size * enemy_trap.scale
+	enemy_trap.position = Vector2(resource_row.end.x - extent.x, resource_row.end.y + 8.0) - enemy.position
