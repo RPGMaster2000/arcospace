@@ -597,7 +597,7 @@ func _notification(what: int) -> void:
 
 
 func _fit_perspective() -> void:
-	var angle := 0.0 if preview_selected or interaction_selected or recovery_face else _pose_angle
+	var angle := 0.0 if preview_selected or (interaction_selected and not recovery_face) else _pose_angle
 	_lens = CardProjection.coefficients(angle)
 	if is_zero_approx(angle):
 		if _projected_material != null and material == _projected_material: material = null
