@@ -538,10 +538,7 @@ func _refresh_progression_buttons() -> void:
 	if not enabled:
 		screen.deck_button.text = "Deck"
 		return
-	var pending := PackedStringArray()
-	if state.skills.unspent: pending.append("%d SP" % state.skills.unspent)
-	if state.skills.upgrades: pending.append("%d card upgrades" % state.skills.upgrades)
-	screen.skill_button.text = "Command Center" + ("\n" + " · ".join(pending) if not pending.is_empty() else "")
+	screen.overview_hud.set_progression_counters(state.skills.unspent, state.skills.upgrades)
 	screen.skill_button.tooltip_text = "Equipped · %d/%d\nOwned · %d cards" % [state.player_pool().size(), state.deck_limit(), state.owned_cards().size()]
 
 
@@ -1525,7 +1522,8 @@ func show_outpost() -> void:
 	_clear("poi")
 	return_button.show()
 	return_button.disabled = false
-	return_button.text = "Leave Station"
+	if not (state.is_defense() and screen.compact_focus): return_button.text = "Leave Station"
+	else: return_button.tooltip_text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
 	if _uses_3d_map() and not state.uses_skill_grid():
 		view.add_child(_label(state.service.poi.description, 18))
@@ -2946,7 +2944,9 @@ func _faction_profile() -> Resource:
 	return preload("res://scripts/expedition/faction_catalog.gd").find(state.rules, state.faction_id)
 
 func _show_system_details() -> void:
-	if state == null or phase not in [Phase.OVERVIEW, Phase.TRAVELING] or not _map_input_allowed(): return
+	if state == null: return
+	var optional_focus: bool = state.is_defense() and phase == Phase.DESTINATION and view_kind == "poi" and not inspecting
+	if (phase not in [Phase.OVERVIEW, Phase.TRAVELING] and not optional_focus) or not _map_input_allowed(): return
 	if state.is_defense():
 		screen.present_system_details(state)
 	elif state.is_warzone():
