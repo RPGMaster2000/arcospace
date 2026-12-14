@@ -67,8 +67,9 @@ func run() -> void:
 		await capture_mode(host, "defenses", [SIZES[0]])
 		map.defense_effects.construction.popup.hide()
 	if "--extended" in arguments: await extended_states(host)
+	root.get_node("Music").play_track("", true)
 	host.queue_free()
-	await process_frame
+	for frame in 8: await process_frame
 	print("Stage 09D captures: %d failures" % int(failed))
 	quit(int(failed))
 

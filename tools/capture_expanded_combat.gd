@@ -58,16 +58,12 @@ func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), true)
 	print("Native renderer ", RenderingServer.get_current_rendering_method(), " | ",
 		RenderingServer.get_video_adapter_name(), " | ", viewport.size, " x ", viewport.scaling_3d_scale)
-	if "--contacts" in args:
-		await _capture_contacts(board, fx, target)
+	if "--contacts" in args or "--reel" in args:
+		if "--contacts" in args: await _capture_contacts(board, fx, target)
+		else: await _reel(fx)
+		root.get_node("Music").play_track("", true)
 		lab.free()
-		await process_frame
-		quit(int(failed))
-		return
-	if "--reel" in args:
-		await _reel(fx)
-		lab.free()
-		await process_frame
+		for frame in 8: await process_frame
 		quit(int(failed))
 		return
 	await effect_sample("idle", viewport, fx, target)
@@ -105,6 +101,7 @@ func run() -> void:
 		fx.cancel_preview()
 		await process_frame
 	await effect_sample("idle-after", viewport, fx, target)
+	root.get_node("Music").play_track("", true)
 	lab.console.queue_free()
 	await process_frame
 	lab._settings.hide()

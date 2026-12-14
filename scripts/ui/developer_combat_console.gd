@@ -39,6 +39,8 @@ var _owns_back := false
 var _aspect_frame: AspectRatioContainer
 var _aspect := 0.0
 var _interface_preview: Dictionary = {}
+var _host_track := ""
+var _returning_to_host := false
 
 
 func _ready() -> void:
@@ -51,6 +53,7 @@ func _ready() -> void:
 	_prior_back = get_tree().quit_on_go_back
 	get_tree().quit_on_go_back = false
 	_owns_back = true
+	_host_track = get_node("/root/Music").current_track
 	var view := SubViewportContainer.new()
 	view.stretch = true
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -548,7 +551,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _close() -> void:
+	if is_queued_for_deletion(): return
 	chrome.hide()
+	_returning_to_host = true
 	queue_free()
 
 
@@ -558,5 +563,7 @@ func _exit_tree() -> void:
 	if _focus != null:
 		var control := _focus.get_ref() as Control
 		if is_instance_valid(control) and control.is_visible_in_tree(): control.grab_focus()
-	var music := get_node_or_null("/root/Music")
-	if music != null: music.play_ship_selection()
+	# A replaced scene can already have started the next screen's soundtrack.
+	if _returning_to_host:
+		var music := get_node_or_null("/root/Music")
+		if music != null: music.play_track(_host_track)

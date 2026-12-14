@@ -41,6 +41,15 @@ func preview_has_ship(viewport: SubViewport) -> bool:
 func run() -> void:
 	# This suite covers the ordinary expedition entry point for every ship.
 	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
+	if "--verify-pack" in OS.get_cmdline_user_args():
+		check(not FileAccess.file_exists("res://tests/startup_flow_test.gd.remap")
+			and not FileAccess.file_exists("res://tools/capture_developer_workbench.gd.remap"),
+			"Release packs exclude regression and capture scripts")
+		check(FileAccess.file_exists("res://assets/fonts/ui/tactical/Exo_2/OFL.txt")
+			and FileAccess.file_exists("res://third_party/fertile_soil_shield/ATTRIBUTION.md")
+			and FileAccess.file_exists("res://third_party/combat_vfx/binbun/BeamFX/license.txt")
+			and FileAccess.file_exists("res://third_party/lucide/LICENSE.txt"),
+			"Release packs include current font and asset attribution")
 	var verify_continue := "--verify-continue" in OS.get_cmdline_user_args()
 	root.size = Vector2i(1280, 720)
 	for index in range(Ships.PLAYERS.size()):
@@ -91,7 +100,7 @@ func run() -> void:
 			if expedition.state.is_defense():
 				expedition.start_battle(encounter)
 				check(not is_instance_valid(expedition.battle), "Remote defense battle is rejected before contact")
-			check(preload("res://tests/fixtures/expedition_contact.gd").reach(expedition.state, encounter), "Movement establishes eligible battle contact")
+			check(preload("fixtures/expedition_contact.gd").reach(expedition.state, encounter), "Movement establishes eligible battle contact")
 			expedition.start_battle(encounter)
 			var board = expedition.battle
 			check(is_instance_valid(board), "Actual expedition battle is instantiated")
@@ -124,5 +133,5 @@ func run() -> void:
 			check(resumed != resume and resumed.state.player_ship == index, "Packed export continues the saved ship")
 			resumed.queue_free()
 			await settle()
-	print("Startup flow: %d checks, %d failures; packed=%s" % [checks, failures, ProjectSettings.globalize_path("res://").ends_with(".pck")])
+	print("Startup flow: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

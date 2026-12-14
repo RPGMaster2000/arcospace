@@ -99,6 +99,7 @@ func fade_title(seconds: float) -> void:
 	fade_tween.tween_property(player, "volume_db", -80.0, maxf(seconds, 0.001))
 	fade_tween.tween_callback(func():
 		player.stop()
+		player.stream = null
 		current_track = ""
 		player.volume_db = BASE_VOLUME_DB
 		fade_tween = null)
@@ -118,9 +119,7 @@ func play_result(won: bool, enemy_rank: int = 0) -> void:
 	if won:
 		play_track("victory_normal" if enemy_rank == 0 else "victory_special")
 	else:
-		_cancel_fade()
-		current_track = ""
-		player.stop()
+		play_track("", true)
 
 
 func play_track(track: String, restart: bool = false) -> void:
@@ -188,3 +187,7 @@ func _apply_mute() -> void:
 func _finished() -> void:
 	if not current_track.is_empty() and not current_track.begins_with("victory_") and player.stream != null:
 		player.play()
+
+
+func _exit_tree() -> void:
+	play_track("", true)
