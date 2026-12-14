@@ -781,6 +781,8 @@ func _act(side: String, slot: int, discard: bool, selected := -1) -> bool:
 		return false
 	await _wait_action_presentation()
 	if checkpoint_exit or is_queued_for_deletion(): return false
+	await motion.finish_player_action()
+	if checkpoint_exit or is_queued_for_deletion() or motion.cancelling: return false
 	if not _trap_refill.is_empty() and winner.is_empty():
 		_refill_trap(_trap_refill.side, _trap_refill.slot)
 	_trap_refill.clear()
