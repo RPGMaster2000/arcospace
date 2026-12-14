@@ -136,6 +136,8 @@ func run() -> void:
 	root.push_input(touch, true)
 	await process_frame
 	check(host.state.travel_destination == -1, "First touch selects without travel")
+	check(map.selected_touch_index == chosen and map.nearest_marker(touch.position) == chosen,
+		"Revealing the selected name preserves the original touch target")
 	touch.pressed = true
 	root.push_input(touch, true)
 	touch.pressed = false

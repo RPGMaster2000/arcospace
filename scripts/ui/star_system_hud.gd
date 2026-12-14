@@ -829,7 +829,6 @@ func _set_legacy_warzone_text(state: Resource, operation: RefCounted) -> void:
 func _sync_strategic_controls() -> void:
 	for node in [pressure_bar,pressure_gap,turret_count]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
-	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not tactical
 	pressure_value.visible = defense_mode and mode == Mode.OVERVIEW and tactical
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
 	panels[1].visible = show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible)
