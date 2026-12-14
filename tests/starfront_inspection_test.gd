@@ -114,6 +114,9 @@ func run() -> void:
 	mouse(at, true)
 	await create_timer(0.55).timeout
 	check(host.inspecting and host.view_kind == "preview", "Mouse hold opens enemy inspection without contact")
+	var hud: Control = host.screen.overview_hud
+	check(hud._defense_overview_layout and hud.panels[4].is_visible_in_tree()
+		and hud.objective_panel.is_visible_in_tree(), "Read-only enemy inspection keeps the tactical command dock")
 	var enter: Node = host.screen.find_child("CombatEntry", true, false)
 	check(enter == null and not host.return_button.visible, "Enemy inspection omits combat action and hides Back")
 	check(map.ship.position == pos and map.camera.position == camera, "Enemy inspection does not change camera or ship")
