@@ -18,6 +18,8 @@ static func sweep(host: Control, color: Color, seconds: float, shape: StringName
 	view.ink = color
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.add_child(view)
+	# A projected card's optical effects share the same perspective.
+	if host.material is ShaderMaterial: view.use_parent_material = true
 	host.set_meta(&"battle_signal", weakref(view))
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Motion.Preferences.events.ui_motion_changed.connect(view._motion_changed)
@@ -55,6 +57,16 @@ func _draw() -> void:
 			draw_circle(Vector2(x, y), 2.3, tint)
 			var edge_y := badge.position.y + badge.size.y - 1.0
 			draw_line(Vector2(x, edge_y), Vector2(badge.get_rect().end.x - 4, edge_y), tint, 1.0, true)
+		&"derez", &"initialize":
+			var direction := progress if kind == &"derez" else 1.0 - progress
+			var y := clampf(direction * size.y, 3.0, size.y - 3.0)
+			var line_ink := Color(ink, strength * 0.88)
+			draw_line(Vector2(5.0, y), Vector2(size.x - 5.0, y), line_ink, 2.0, true)
+			for i in range(8):
+				var x := 6.0 + fmod(float(i) * 41.0, maxf(1.0, size.x - 28.0))
+				var offset := float(i % 4) * 5.0 - 8.0
+				draw_rect(Rect2(x, clampf(y + offset, 2.0, size.y - 5.0),
+					minf(18.0, size.x - x), 3.0), Color(ink, strength * (0.25 + float(i % 3) * 0.15)))
 		&"interference":
 			for i in 3:
 				var y := size.y * (0.23 + 0.22 * i) + sin(progress * 14 + i * 2) * 3
