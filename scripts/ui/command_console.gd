@@ -5,9 +5,12 @@ const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const STEP := 1.0 / 24.0
 const FIELD := Color("#61dbff")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
 const KEY_STYLES := [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled", &"focus"]
 
 var tray := Rect2()
+var hand_plane := Rect2()
+var hand_lean := 0.0
 var lanes: Array[Rect2] = []
 var _shields := Vector2i.ZERO
 var _phase := 0.0
@@ -63,9 +66,11 @@ func _ready() -> void:
 	_refresh_motion()
 
 
-func fit(area: Rect2, defense: Array[Rect2]) -> void:
+func fit(area: Rect2, defense: Array[Rect2], hand := Rect2(), angle := 0.0) -> void:
 	position = Vector2(area.position.x, defense[0].position.y)
 	tray = Rect2(area.position - position, area.size)
+	hand_plane = Rect2(hand.position - position, hand.size)
+	hand_lean = angle
 	lanes.clear()
 	for lane in defense:
 		lanes.append(Rect2(lane.position - position, lane.size))
@@ -100,19 +105,26 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if lanes.is_empty(): return
-	_mount(tray, 17.0, Color("#172636"), Color("#5d7186"), true)
-	_mount(tray.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"))
+	var mount := CardProjection.mount_source_rect(tray, hand_plane, hand_lean)
+	_mount(mount, 17.0, Color("#172636"), Color("#5d7186"), true, true)
+	_mount(mount.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"), false, true)
 	for i in lanes.size():
 		_mount(lanes[i], 11.0, Color("#0c1a28"), Color("#36586c"))
 	var lip := tray.end.y - 2.0
 	var center := tray.get_center().x
 	for x in [tray.position.x + 44.0, center, tray.end.x - 44.0]:
 		var span := 25.0 if is_equal_approx(x, center) else 9.0
-		draw_line(Vector2(x - span, lip), Vector2(x + span, lip), Color(FIELD, 0.17), 5.0, true)
-		draw_line(Vector2(x - span, lip), Vector2(x + span, lip), Color(FIELD, 0.78), 1.6, true)
+		var start_point := project_mount_point(Vector2(x - span, lip))
+		var end_point := project_mount_point(Vector2(x + span, lip))
+		draw_line(start_point, end_point, Color(FIELD, 0.17), 5.0, true)
+		draw_line(start_point, end_point, Color(FIELD, 0.78), 1.6, true)
 
 
-func _mount(rect: Rect2, cut: float, body: Color, edge: Color, thick := false) -> void:
+func project_mount_point(point: Vector2) -> Vector2:
+	return CardProjection.project_hand_point(point, hand_plane, hand_lean)
+
+
+func _mount(rect: Rect2, cut: float, body: Color, edge: Color, thick := false, projected := false) -> void:
 	var left := rect.position.x
 	var right := rect.end.x
 	var top := rect.position.y
@@ -122,6 +134,8 @@ func _mount(rect: Rect2, cut: float, body: Color, edge: Color, thick := false) -
 		Vector2(right, bottom - cut), Vector2(right - cut, bottom), Vector2(left + cut, bottom),
 		Vector2(left, bottom - cut), Vector2(left, top + cut)
 	])
+	if projected:
+		for index in points.size(): points[index] = project_mount_point(points[index])
 	draw_colored_polygon(points, body)
 	points.append(points[0])
 	draw_polyline(points, edge, 2.2 if thick else 1.0, true)

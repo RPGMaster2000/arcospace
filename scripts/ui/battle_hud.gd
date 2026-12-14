@@ -13,6 +13,7 @@ const CalloutLine = preload("res://scripts/ui/holographic/callout_line.gd")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const CommandConsole = preload("res://scripts/ui/command_console.gd")
+const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
 const EmpTelemetry = preload("res://scripts/ui/emp_telemetry.gd")
 const SHIELD_READOUT := Color("#55bdff")
 const MajorBoons = preload("res://scripts/expedition/major_boons.gd")
@@ -430,25 +431,31 @@ func fit_callout_style(styled: bool, strip := false, mounted := false) -> void:
 	if not styled or mounted: emp_leader.hide()
 
 
-func fit_console_defense(hand: Rect2) -> void:
+func fit_console_defense(hand: Rect2, angle := 0.0) -> void:
 	fit_callout_style(true, true, true)
 	var tray := Rect2(hand.position - Vector2(Layout.TRAY_PADDING, 6.0),
 		hand.size + Vector2(Layout.TRAY_PADDING * 2.0, 13.0))
+	var mount := CardProjection.mount_source_rect(tray, hand, angle)
+	var upper_left := CardProjection.project_hand_point(mount.position, hand, angle)
+	var upper_right := CardProjection.project_hand_point(Vector2(mount.end.x, mount.position.y), hand, angle)
 	var separation := 16.0
-	var available := (tray.size.x - separation) * 0.5
+	var available := (upper_right.x - upper_left.x - separation) * 0.5
 	var top := tray.position.y - Layout.DEFENSE_HEIGHT - 2.0
 	var lanes: Array[Rect2] = []
 	for side in ["player", "enemy"]:
 		var friendly: bool = side == "player"
-		var lane := Rect2(tray.position.x if friendly else tray.end.x - available, top, available, Layout.DEFENSE_HEIGHT)
+		var lane := Rect2(upper_left.x if friendly else upper_right.x - available, top, available, Layout.DEFENSE_HEIGHT)
 		lanes.append(lane)
 		var hull: Label = nodes[side + "_hull_label"]
 		var shield: Label = nodes[side + "_shields_label"]
 		var bar: Control = nodes[side.capitalize() + "HullBar"]
-		var hull_width := clampf(available * 0.35, 83.0, 122.0)
-		var shield_width := 58.0
-		var hull_inset := 10.0
+		var shield_width := clampf(available * 0.20, 48.0, 58.0)
+		var hull_inset := 8.0
 		var shield_inset := 20.0
+		var hull_width := minf(clampf(available * 0.35, 76.0, 122.0),
+			maxf(1.0, available - shield_width - hull_inset - shield_inset - 16.0))
+		hull.add_theme_font_size_override("font_size", 14 if hull_width < 83.0 else 16)
+		shield.add_theme_font_size_override("font_size", 18 if shield_width < 58.0 else 20)
 		hull.position = Vector2(lane.position.x + hull_inset if friendly else lane.end.x - hull_inset - hull_width, top)
 		hull.size = Vector2(hull_width, lane.size.y)
 		shield.position = Vector2(lane.end.x - shield_inset - shield_width if friendly else lane.position.x + shield_inset, top)
@@ -459,7 +466,7 @@ func fit_console_defense(hand: Rect2) -> void:
 		var finish := (shield.get_rect() if friendly else hull.get_rect()).position.x - 5.0
 		bar.position = Vector2(start, lane.get_center().y - 4.0)
 		bar.size = Vector2(maxf(2.0, finish - start), 8.0)
-	console.fit(tray, lanes)
+	console.fit(tray, lanes, hand, angle)
 	console.show()
 	record_status_origins()
 

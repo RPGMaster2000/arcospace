@@ -258,7 +258,8 @@ func _ready() -> void:
 		if not _motion_allowed: _stop_drift()
 		if _ship_bounds.size() == 2:
 			_configure_shield_identity()
-			_update_hand_face())
+			_update_hand_face()
+			if interface_design.command_console and is_instance_valid(hud): _fit_combat_controls())
 	CardPreferences.events.battle_vfx_changed.connect(func(_value: bool):
 		_configure_shield_identity())
 	CardPreferences.events.shield_fields_changed.connect(func(_value: bool): _configure_shield_identity())

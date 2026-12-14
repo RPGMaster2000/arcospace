@@ -5,6 +5,7 @@ const Checkpoint = preload("res://scripts/combat/progression_checkpoint.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Build = preload("res://scripts/build_profile.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
 const SIZES := [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(1560, 720), Vector2i(686, 384)]
 
 var checks := 0
@@ -51,6 +52,7 @@ func run() -> void:
 	check(Checkpoint.capture(board) == snapshot, "Viewport, treatment and camera changes preserve the combat snapshot")
 	check_shields(board)
 	check_utility(board)
+	await check_hand_projection(board, full)
 	await retire(board)
 	root.size = SIZES[0]
 	board = make_board(2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
@@ -156,11 +158,75 @@ func check_camera(board: Control) -> void:
 		"Close Pursuit uses a wider lens and a closer camera")
 	check(board.hud.console.get_rect().is_equal_approx(before), "Camera changes leave the console anchored")
 	var field: Rect2 = board.get_node("BattleView").get_rect()
+	var foreground := Spatial.projected_bounds(lens, player, board._ship_bounds[player], field)
+	var opposing := Spatial.projected_bounds(lens, enemy, board._ship_bounds[enemy], field)
+	check(is_equal_approx(lens.fov, 55.0) and foreground.get_center().x < opposing.get_center().x,
+		"Close Pursuit uses its revised wide lens and keeps the foreground left of the opponent")
+	check(opposing.position.x >= field.position.x - 4.0 and opposing.end.x <= field.end.x + 4.0,
+		"The distant target remains horizontally readable")
+	print("Close Pursuit coverage: %s foreground %.1f%% target %.1f%%" % [
+		str(field.size), foreground.intersection(field).size.x / field.size.x * 100.0,
+		opposing.intersection(field).size.x / field.size.x * 100.0])
 	for ship in [player, enemy]:
 		var coverage := Spatial.projected_bounds(lens, ship, board._ship_bounds[ship], field)
 		check(coverage.has_area() and coverage.size.x > field.size.x * 0.075
 			and coverage.end.y <= before.position.y + 4.0,
 			"Close Pursuit keeps %s readable above the console (%s, console %.1f)" % [ship.name, coverage, before.position.y])
+
+
+func check_hand_projection(board: Control, profile: Resource) -> void:
+	var checkpoint := Checkpoint.capture(board)
+	for dimensions in SIZES:
+		root.size = dimensions
+		await settle()
+		check(board.audition_interface(profile, false, true), "Perspective audition is available")
+		await settle()
+		var console: Control = board.hud.console
+		var card: Control = board.hud.cards[0]
+		var normal_lens: Vector2 = card._lens
+		var sample := Vector2(17, 42)
+		var projected := CardProjection.project(sample, card.size, normal_lens, card._projection_hinge_x())
+		var hand_point: Vector2 = card.get_transform() * sample - console.position
+		var shared_point: Vector2 = card.get_transform() * projected - console.position
+		check(console.hand_lean > 0.0 and card.material == card._projected_material
+			and console.project_mount_point(hand_point).is_equal_approx(shared_point),
+			"Mount and cards share a common projection at " + str(dimensions))
+		var mount := CardProjection.mount_source_rect(console.tray, console.hand_plane, console.hand_lean)
+		var top_left: Vector2 = console.project_mount_point(mount.position)
+		var top_right: Vector2 = console.project_mount_point(Vector2(mount.end.x, mount.position.y))
+		check(top_left.x > console.tray.position.x and top_right.x < console.tray.end.x
+			and is_equal_approx(console.lanes[0].position.x, top_left.x)
+			and is_equal_approx(console.lanes[1].end.x, top_right.x)
+			and is_equal_approx(console.lanes[0].end.y + 2.0, top_left.y),
+			"Defense lanes are attached to the narrowed upper mount edge")
+		check(is_equal_approx(top_left.y, console.tray.position.y)
+			and console.position.y + console.lanes[0].end.y <= card.position.y - 8.0,
+			"Projected mount preserves flat deal-packet clearance above the nominal hand")
+		for side in ["player", "enemy"]:
+			var hull: Control = board.hud.nodes[side + "_hull_label"]
+			var shield: Control = board.hud.nodes[side + "_shields_label"]
+			var bar: Control = board.hud.nodes[side.capitalize() + "HullBar"]
+			check(not hull.get_rect().intersects(bar.get_rect()) and not shield.get_rect().intersects(bar.get_rect())
+				and not hull.get_rect().intersects(shield.get_rect()), "Tapered defense telemetry remains separated")
+		var tray_before: Rect2 = console.tray
+		# Switching presentation faces is cosmetic and must not perform an action.
+		card.set_hand_face(true, true, "+3\nEnergy", true, profile.aerospace, profile.card_depth,
+			profile.card_edge, profile.tactical_polish, profile.card_padding, profile.hand_lean, profile.exo_card_titles)
+		check(card.recovery_face and card.material == card._projected_material
+			and card._lens.is_equal_approx(normal_lens) and card._has_point(projected)
+			and console.tray == tray_before, "Recovery preserves the same perspective and input plane")
+		card.set_armed(true)
+		check(card.material == card._projected_material, "Armed disarm face retains the same plane")
+		card.set_armed(false)
+		board._update_hand_face()
+		check(card.material == card._projected_material and not card.recovery_face,
+			"Normal card face restores without changing the mount")
+		check(board.audition_interface(profile, false, false), "Reduced Motion audition is available")
+		await settle()
+		check(card.material == null and is_zero_approx(console.hand_lean)
+			and console.project_mount_point(console.tray.position).is_equal_approx(console.tray.position),
+			"Reduced Motion flattens card and mount together")
+	check(Checkpoint.capture(board) == checkpoint, "Perspective changes preserve the combat snapshot")
 
 
 func check_shields(board: Control) -> void:
