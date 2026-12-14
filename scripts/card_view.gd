@@ -85,6 +85,7 @@ var _pose_angle := 0.0
 var _lens := Vector2(0, 1)
 var _projected_material: ShaderMaterial
 var _hand_center_x := INF
+var _copied_hinge := INF
 var _read_only_face := false
 var _collection_footer := 0.0
 
@@ -113,7 +114,7 @@ func use_collection_face(footer := 0.0) -> void:
 
 ## Animated and revealed cards use the exact same face recipe as the hand.
 ## Copy the presentation only, never input state, armed secrecy or perspective.
-func adopt_face(source: Control) -> void:
+func adopt_face(source: Control, preserve_pose := false) -> void:
 	if not is_instance_valid(source): return
 	_read_only_face = true
 	inspection_enabled = false
@@ -128,7 +129,8 @@ func adopt_face(source: Control) -> void:
 	_exo_card_titles = source._exo_card_titles
 	_inner_margin = source._inner_margin
 	discard_target_height = source.discard_target_height
-	_pose_angle = 0.0
+	_pose_angle = source._pose_angle if preserve_pose else 0.0
+	_copied_hinge = source._projection_hinge_x() if preserve_pose else INF
 	if is_node_ready():
 		refresh_card()
 		$DiscardButton.hide()
@@ -625,6 +627,7 @@ func set_hand_hinge(center_x: float) -> void:
 
 
 func _projection_hinge_x() -> float:
+	if is_finite(_copied_hinge): return _copied_hinge
 	if not is_finite(_hand_center_x): return size.x * 0.5
 	return (get_transform().affine_inverse() * Vector2(_hand_center_x, position.y)).x
 
