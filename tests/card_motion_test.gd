@@ -36,7 +36,7 @@ func run() -> void:
 	# Wait for actual arrival instead of assuming the runner sustains a frame rate.
 	await motion.step_finished
 	await process_frame
-	check(board.resolving_card and board.current_actor == "player", "Activation remains locked after completed card lift")
+	check(board.resolving_card and board.current_actor == "player", "Activation remains locked after completed in-slot pulse")
 	check(board.resolving_card and board.current_actor == "player" and board.enemy_timer.is_stopped(), "Turn must wait through activation and impact")
 	await board.action_finished
 	check(not board.resolving_card and board.current_actor == "enemy" and board.player_energy == 12 and board.enemy_shields == 4, "Damage resolves once at impact before next turn")
@@ -141,45 +141,31 @@ func center_path_checks() -> void:
 				motion.active_tween.custom_step(1.0)
 			motion.animate_action(Library.CARDS[11], source, "player", false, func(): cues[0] += 1)
 			var visual: Control = motion.get_child(motion.get_child_count() - 1)
-			check(visual.global_position.is_equal_approx(source.global_position) and visual.scale == source.scale,
+			var expected := source.get_global_transform()
+			check(visual.get_global_transform().is_equal_approx(expected),
 				"Activation starts at the real hand slot and scale")
 			if slot == 0:
 				check(not enemy_visual.visible and not motion.lingering_cards.has(enemy_visual),
-					"Enemy cue clears before the player flies across the hand")
+					"Enemy cue clears before the player activates the slot")
 			var tween: Tween = motion.active_tween
 			tween.pause()
-			var step: float = motion.settings.travel_seconds / 60.0
-			for sample in 60:
-				tween.custom_step(step)
-				if sample == 9:
-					check(visual.position.x != source.position.x and visual.position.y < source.position.y,
-						"The slide and lift overlap during the same animation")
-				check_clear(visual, tiles)
-			if tween.is_valid(): tween.custom_step(step)
-			check(is_equal_approx(visual.get_global_rect().get_center().x, board.size.x * 0.5)
-				and is_equal_approx(visual.position.y, source.position.y - source.size.y * source.scale.y * 0.20)
-				and cues[0] == 1, "The card resolves once at the exact center with its 20 percent lift")
-			if slot == 0:
-				motion.active_tween.custom_step(1.0)
-				motion.animate_action(Library.CARDS[11], null, "enemy", false, func(): pass)
-				var opposing: Control = motion.action_card
-				check(visual.visible and opposing.visible
-					and not visual.get_global_rect().intersects(opposing.get_global_rect()),
-					"An ordinary enemy reply stays clear of the lingering player cue")
-				motion.active_tween.custom_step(1.0)
-			var lift_y := visual.position.y
-			var departure: Tween = motion.lingering_tweens[visual]
+			tween.custom_step(1.0)
+			check(cues[0] == 1 and motion.action_card == visual and visual.visible,
+				"Resolution is invoked once and the card remains held in its slot")
+			check(visual.get_global_transform().is_equal_approx(expected)
+				and visual.modulate.r > 1.0, "Held card brightens without lifting or sliding")
+			check_clear(visual, tiles)
+			motion.finish_player_action()
+			var departure: Tween = motion.active_tween
 			departure.pause()
-			departure.custom_step(0.48)
-			check(is_equal_approx(visual.position.y, lift_y) and visual.modulate.a == 1.0,
-				"The usual hold precedes the exit")
-			for sample in 20:
-				departure.custom_step(0.014)
-				check_clear(visual, tiles)
-				check(is_equal_approx(visual.get_global_rect().get_center().x, board.size.x * 0.5),
-					"The exit remains centered throughout the fade")
-			if motion.active_tween.is_valid(): motion.active_tween.custom_step(1.0)
-			motion.clear_lingering_cards()
+			departure.custom_step(0.10)
+			check(visual.visible and visual.modulate.a < 1.0
+				and visual.get_global_transform().is_equal_approx(expected),
+				"Derez changes optical opacity, never geometry")
+			check_clear(visual, tiles)
+			departure.custom_step(1.0)
+			check(motion.action_card == null and source.modulate.a == 1.0,
+				"Completed derez restores the slot without lingering ownership")
 			await process_frame
 		board.free()
 		await process_frame
