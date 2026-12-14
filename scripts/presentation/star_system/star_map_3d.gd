@@ -1156,7 +1156,7 @@ func _destination_leave_input(event: InputEvent, pointer: int) -> bool:
 				get_viewport().set_input_as_handled()
 				return true
 			if not event.pressed:
-				var leave := allowed and not _destination_dragged \
+				var leave: bool = allowed and not _destination_dragged \
 					and event.position.distance_to(_destination_press) < settings.pan_drag_threshold \
 					and _outside_destination(event.position)
 				_destination_pointer = -2
