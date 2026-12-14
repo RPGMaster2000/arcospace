@@ -54,6 +54,27 @@ static func frame(role: String, tint: Color = Color.TRANSPARENT, state: String =
 	return box
 
 
+# Lightweight angular instrument shared by the strategic and battle consoles.
+# Explicitly procedural: imported nine-slices must not override its silhouette.
+static func instrument_frame(tint: Color, opacity: float = 0.62, slant: float = 16.0) -> Frame:
+	var box := frame("compact", tint)
+	box.frame_texture = null
+	box.background_texture = null
+	box.ornament = null
+	box.bg_color = Color(DEFAULT.surface_depth.lerp(tint, 0.07), opacity)
+	box.border_color = Color(tint, 0.58)
+	box.border_width_top = 1.0
+	box.top_slant = slant
+	box.cut = 8.0
+	box.shadow_size = 0
+	box.details = 1
+	box.content_margin_left = slant + 7.0
+	box.content_margin_right = 10.0
+	box.content_margin_top = 4.0
+	box.content_margin_bottom = 4.0
+	return box
+
+
 static func apply_assets(box: Frame, role: String, state: String = "", skin: Settings = DEFAULT) -> void:
 	var key := role + "." + state
 	var image: Texture2D = skin.frames.get(key, skin.frames.get(role, skin.frames.get(role.get_slice(".", 0))))
