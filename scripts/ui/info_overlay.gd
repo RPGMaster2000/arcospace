@@ -14,6 +14,9 @@ var close: Button
 var previous_focus: Control
 var _column: VBoxContainer
 var _safe: Rect2
+## Long strategic reports use a bounded, stable scroll region instead of measuring
+## wrapped rich text and resizing the dialog in response to every body resize.
+var stable_report_layout := false
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 
 
@@ -39,6 +42,8 @@ func _ready() -> void:
 	scroll.kinetic_touch_drag = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_column.add_child(scroll)
+	if stable_report_layout:
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	body = RichTextLabel.new()
 	body.mouse_filter = Control.MOUSE_FILTER_PASS
 	body.meta_clicked.connect(func(section): show_reference(str(section)))
@@ -56,11 +61,11 @@ func _ready() -> void:
 	body.add_theme_font_size_override("normal_font_size", 22)
 	body.add_theme_font_size_override("bold_font_size", 22)
 	scroll.add_child(body)
-	body.resized.connect(_fit_height.call_deferred)
+	if not stable_report_layout: body.resized.connect(_fit_height.call_deferred)
 	extra = VBoxContainer.new()
 	_column.add_child(extra)
 	extra.hide()
-	extra.minimum_size_changed.connect(_fit_height.call_deferred)
+	if not stable_report_layout: extra.minimum_size_changed.connect(_fit_height.call_deferred)
 	shade.resized.connect(_fit)
 	_fit()
 	shade.hide()
@@ -68,12 +73,16 @@ func _ready() -> void:
 
 func _fit() -> void:
 	_safe = Layout.safe_bounds(shade.size, Layout.safe_insets(shade)).grow(-24)
-	panel.size.x = minf(760, _safe.size.x)
-	_fit_height.call_deferred()
+	if stable_report_layout:
+		panel.size = Vector2(minf(760.0, _safe.size.x), minf(560.0, _safe.size.y))
+		panel.position = _safe.get_center() - panel.size * 0.5
+	else:
+		panel.size.x = minf(760, _safe.size.x)
+		_fit_height.call_deferred()
 
 
 func _fit_height() -> void:
-	if not shade.visible: return
+	if stable_report_layout or not shade.visible: return
 	var padding := panel.get_theme_stylebox("panel").get_minimum_size().y
 	var content_height := _column.get_combined_minimum_size().y + body.get_content_height() + padding + 8
 	panel.size.y = clampf(content_height, minf(120, _safe.size.y), _safe.size.y)
