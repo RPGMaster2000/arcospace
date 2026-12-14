@@ -68,6 +68,7 @@ var orbit_nodes: Dictionary = {}
 var poi_orbit_nodes: Array[MeshInstance3D] = []
 @export var settings: Resource = preload("res://resources/presentation/star_system_settings.tres")
 var viewport: SubViewport
+var report_suspended := false
 var world: Node3D
 var camera: Camera3D
 var hud_regions: Array[Rect2] = []
@@ -514,6 +515,9 @@ func _process(delta: float) -> void:
 	if (not defense_view.is_empty() or warzone_view != null) and interactive and traveling and motion and motion.is_valid():
 		if input_allowed.is_valid() and not input_allowed.call(): motion.pause()
 		elif not motion.is_running(): motion.play()
+	# Keep the last rendered map under the modal and skip cosmetic marker work.
+	# The existing travel guard above still owns movement pause/resume.
+	if report_suspended: return
 	if focus_orbit_enabled and camera.viewing == &"destination" and not (camera.motion and camera.motion.is_running()):
 		if orbit_velocity.length_squared() > 0.000001:
 			var offset: Vector3 = focus_offset
@@ -941,7 +945,15 @@ func set_active(active: bool) -> void:
 	# Keeping the map mounted preserves its camera and strategic visuals. Park
 	# the entire 3D presentation while another scene owns the screen.
 	viewport.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active and not report_suspended else SubViewport.UPDATE_DISABLED
+
+
+func set_report_suspended(suspended: bool) -> void:
+	if report_suspended == suspended: return
+	report_suspended = suspended
+	if suspended: consume_gesture()
+	if is_instance_valid(viewport):
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible and not suspended else SubViewport.UPDATE_DISABLED
 
 
 func depart() -> void:
