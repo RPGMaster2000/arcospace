@@ -188,8 +188,9 @@ func run() -> void:
 		board.enemy_materials = 15
 		board._resolve_card("enemy",3,false,Cards[0])
 		check(board.hud.header.enemy_trap.visible and not board._display_snapshot().enemy.has("armed_trap"), "Public enemy marker contains no identity")
-		check(board.hud.header.enemy_trap.trap and is_equal_approx(board.hud.header.enemy_trap.scale.x, 0.57),
-			"Enemy marker uses the same purple back at its larger scale")
+		var expected_trap_scale := 1.14 if board.hud.design.command_console else 0.57
+		check(board.hud.header.enemy_trap.trap and board.hud.header.enemy_trap.scale.is_equal_approx(Vector2.ONE * expected_trap_scale),
+			"Enemy marker uses the same purple back at the authored interface scale")
 		check(not str(board.hud.card_effects.enemy.get_meta("effects")).contains(Cards[0].card_name),
 			"Enemy drawer shows only the generic armed state")
 		check(board.get_node("LastActionLabel").text == "Enemy armed a trap", "No name on enemy arming")
