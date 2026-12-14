@@ -155,7 +155,7 @@ func _pose(ship: Node3D, offset: Vector3) -> Transform3D:
 		settings.cinematic_fov, settings.framing_margin)
 
 
-func _begin(mode: String, fullscreen: bool) -> int:
+func _begin(mode: String, fullscreen: bool, interactive := true) -> int:
 	cancel()
 	kind = mode
 	active = true
@@ -175,6 +175,7 @@ func _begin(mode: String, fullscreen: bool) -> int:
 				_ui[node] = node.visible
 				node.hide()
 		view.offset_bottom = 0
+	if not interactive: return revision
 	var focused := board.get_viewport().gui_get_focus_owner()
 	_focus_rest = weakref(focused) if focused != null else null
 	_skip_layer.show()
@@ -190,6 +191,36 @@ func _begin(mode: String, fullscreen: bool) -> int:
 	skip_button.offset_bottom = 64.0
 	skip_button.grab_focus()
 	return revision
+
+
+## A brief orientation accent that retains the selected lens, action axis and HUD.
+func reaction_emphasis(side: String, region: Rect2, seconds: float, clock: Node) -> void:
+	if not allowed() or active or exiting or Preferences.ui_motion() == 0: return
+	var source := player if side == "player" else enemy
+	var token := _begin("reaction_emphasis", false, false)
+	var rest := _camera_rest
+	var direction := rest.origin.direction_to(_center(source))
+	var lateral := rest.basis.x.dot(direction)
+	var yaw := clampf(-lateral * 0.075, -0.024, 0.024)
+	var target := Transform3D(rest.basis.rotated(rest.basis.y, yaw), rest.origin)
+	var aspect := view.size.aspect()
+	for ship: Node3D in [player, enemy]:
+		var hull: AABB = ship.measure_hull()
+		if is_instance_valid(ship.shield) and ship.shield_strength > 0:
+			var envelope: AABB = ship.shield.transform * ship.shield.get_aabb()
+			hull = hull.merge(envelope)
+		var original := CameraFraming.screen_bounds(rest, default_fov, aspect, ship.global_transform, hull)
+		var next := CameraFraming.screen_bounds(target, default_fov, aspect, ship.global_transform, hull)
+		# Allow the original preset's intentional crop without adding a new one.
+		if not next.has_area() or not region.merge(original).grow(0.002).encloses(next):
+			_finish()
+			return
+	motion = create_tween()
+	motion.tween_method(func(t: float):
+		_set_camera(rest.interpolate_with(target, sin(PI * t)), default_fov),
+		0.0, 1.0, seconds)
+	await clock.play(motion)
+	if token == revision and active: _finish()
 
 
 func release_intro_hud(controls: Array) -> void:
@@ -726,7 +757,7 @@ func cancel() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if active and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept")):
+	if active and kind != "reaction_emphasis" and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept")):
 		skip()
 		get_viewport().set_input_as_handled()
 

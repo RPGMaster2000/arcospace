@@ -52,6 +52,9 @@ func _run() -> void:
 	expedition.ftl_access = true
 	expedition._award_system_completion()
 	check(expedition.boons.owned.is_empty(), "Legacy expedition does not acquire the new ability")
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	for frame in 8: await process_frame
 	print("Resource Overdrive: %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 

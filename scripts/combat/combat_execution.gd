@@ -68,9 +68,9 @@ static func resolve(
 		if presentation != null:
 			presentation.record("discard_refund", "actor", card.family, actor[card.family] - refund, actor[card.family], refund)
 		Skills.ordinary_discard(actor)
-		Traps.after_discard(target, result.hull_damage)
+		Traps.after_discard(target, result.hull_damage, presentation)
 		Effects.resolve_trap_reaction(actor, target, result.hull_damage, 0,
-			{"shields_offline": modifier != null and modifier.shields_disabled()})
+			{"shields_offline": modifier != null and modifier.shields_disabled(), "presentation": presentation})
 	elif modifier != null:
 		result.announcement = modifier.play(card, actor, target, -1.0, attack_advantage, presentation)
 		result.hull_damage = modifier.last_hull_damage.duplicate(true)
@@ -122,7 +122,7 @@ static func begin_turn(actor: Dictionary, target: Dictionary = {}, shields_offli
 
 
 static func resolve_overdrive(defensive: bool, power: int, actor: Dictionary, target: Dictionary,
-		shields_offline: bool) -> Dictionary:
+		shields_offline: bool, presentation: RefCounted = null) -> Dictionary:
 	var report := {"actor": 0, "target": 0, "defensive": defensive, "shields_gained": 0}
 	if defensive:
 		if not shields_offline:
@@ -131,12 +131,18 @@ static func resolve_overdrive(defensive: bool, power: int, actor: Dictionary, ta
 		return report
 	var stored: Dictionary = {"actor": actor.shields, "target": target.shields}
 	var action := {"landed": false, "shields_offline": shields_offline}
+	if presentation != null:
+		action.merge({"presentation": presentation, "capture_delivery": target.has(Traps.KEY)})
 	if shields_offline:
 		actor.shields = 0
 		target.shields = 0
 	elif Traps.kind(target) == "screen":
-		var added := Effects._shield_restoration(Traps.consume(target, report), target, action)
+		var requested := Traps.consume(target, report, presentation)
+		var added := Effects._shield_restoration(requested, target, action)
 		target.shields += added
+		if presentation != null:
+			presentation.trap_effect(report.trap, "shield_restore", "target", "shields", target.shields - added,
+				target.shields, requested)
 		report.trap_value = added
 		report.trap_shields_before_hit = target.shields
 	action.absorbed = Effects._opposing_hit(target, power, 0.0, report, action)

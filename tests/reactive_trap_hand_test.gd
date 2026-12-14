@@ -233,6 +233,9 @@ func run() -> void:
 		await process_frame
 	await terminal_reaction()
 	await interrupted_reaction()
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	for frame in 8: await process_frame
 	print("Reactive trap hand: %d failures" % failures)
 	quit(1 if failures else 0)
 

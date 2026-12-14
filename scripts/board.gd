@@ -894,21 +894,19 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 	if reacting or can_show_shot or pilot:
 		exchange = _determine_card_resolution(side, slot, discard, card, selected, true)
 		if exchange.is_empty(): return
+	if reacting and exchange.resolution.hull_damage.has("trap") and command_director.pilots_enabled \
+			and battle_effects.enabled and CardPreferences.battle_vfx():
+		await _play_trap_exchange(side, slot, discard, card, exchange)
+		return
 	if pilot and command_director.accepts(exchange, side):
 		await _play_command_exchange(side, slot, card, exchange)
 		return
 	if reacting:
 		var report: Dictionary = exchange.resolution.hull_damage
 		if report.has("trap"):
-			var defending_hand = hand if other == "player" else enemy_hand
 			var trap_slot: int = report.trap.slot
-			var revealed: Resource = defending_hand.cards[trap_slot]
-			if revealed != null:
-				var source: Control = hud.cards[trap_slot].trap_back if other == "player" else hud.header.enemy_trap
-				var name_override := "" if other == "player" else BattleHUD.EnemyCardFlavor.title(revealed, enemy_ship_data)
-				if is_instance_valid(source):
-					await hud.present_trap(self, revealed, source, _battle_bounds(), other, name_override)
-				if checkpoint_exit or is_queued_for_deletion() or battle_effects.cancelling: return
+			await _present_confirmed_trap(other, trap_slot)
+			if not _command_live(): return
 			if report.has("trap_shields_before_hit") and report.trap_value > 0:
 				var before_restore: int = report.trap_shields_before_hit - report.trap_value
 				if exchange.before[other].shields != before_restore:
@@ -942,6 +940,27 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 			await get_tree().create_timer(0.42, false).timeout
 	else:
 		_resolve_card(side, slot, discard, card, false, shot, selected)
+
+
+func _present_confirmed_trap(side: String, slot: int, clock: Node = null, seconds := 0.6) -> void:
+	var defending_hand = hand if side == "player" else enemy_hand
+	if slot < 0 or slot >= defending_hand.cards.size(): return
+	var revealed: Resource = defending_hand.cards[slot]
+	if revealed == null: return
+	var source: Control = hud.cards[slot].trap_back if side == "player" else hud.header.enemy_trap
+	var title := "" if side == "player" else BattleHUD.EnemyCardFlavor.title(revealed, enemy_ship_data)
+	if is_instance_valid(source):
+		await hud.present_trap(self, revealed, source, _battle_bounds(), side, title, clock, seconds)
+
+
+func _play_trap_exchange(side: String, slot: int, discard: bool, card: Resource, exchange: Dictionary) -> void:
+	var director := command_director
+	await director.play_trap_exchange(self, card, exchange.before, exchange.resolution.presentation.snapshot())
+	if _command_live():
+		_commit_card_resolution(side, slot, discard, card, exchange, false, true, true)
+	if is_instance_valid(director) and is_instance_valid(battle_effects):
+		director.end(self)
+		if _command_live(): refresh_display()
 
 
 func _play_command_exchange(side: String, slot: int, card: Resource, exchange: Dictionary) -> void:
@@ -1054,6 +1073,7 @@ func _commit_card_resolution(
 	var delay_visuals: bool = card_visible and resolution.direct_damage > 0 and battle_effects.enabled and battle_effects.Preferences.battle_vfx()
 	if delay_visuals: battle_effects.defer_card_presentation()
 	var report: Dictionary = resolution.hull_damage
+	var semantic_trap: bool = command_director.trap_exchange
 	var determined: Dictionary = {side: actor, other: target}
 	var terminal_exchange := report.has("trap") and not Execution.outcome(determined, systems_failure).is_empty()
 	var pending: Array[Dictionary] = _stage_overflow(before, determined, report, side)
@@ -1087,13 +1107,14 @@ func _commit_card_resolution(
 	if report.has("trap"):
 		var triggered: Dictionary = report.trap
 		reaction_style = CombatWeapons.for_identity(triggered.get("card", ""))
-		battle_effects.present_feedback(&"trap", other, maxi(1, int(report.get("trap_value", 1))), true,
-			0.0, false, false, {"style": reaction_style, "compact": _compact_combat_effects()})
+		if not semantic_trap:
+			battle_effects.present_feedback(&"trap", other, maxi(1, int(report.get("trap_value", 1))), true,
+				0.0, false, false, {"style": reaction_style, "compact": _compact_combat_effects()})
 		var defending_slot := int(triggered.slot)
 		var reaction := Execution.Traps.reaction_text(triggered, report)
 		$LastActionLabel.text += " · " + reaction.replace("\n", " · ")
 		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
-		if triggered.kind != "screen": hud.accent_trap(other, triggered.kind)
+		if not semantic_trap and triggered.kind != "screen": hud.accent_trap(other, triggered.kind)
 		# Evaluate the determined exchange, even when visual Hull loss is staged.
 		if not terminal_exchange:
 			if staged_trap:
@@ -1103,15 +1124,26 @@ func _commit_card_resolution(
 			else:
 				_refill_trap(other, defending_slot)
 	var presentation := {"actor": side, "direct": resolution.direct_damage > 0, "trap_style": reaction_style,
-		"compact": _compact_combat_effects(), "semantic_reserves": command_director.active}
+		"compact": _compact_combat_effects(), "semantic_reserves": command_director.active and not semantic_trap}
+	var feedback_before := before
+	if semantic_trap:
+		feedback_before = before.duplicate(true)
+		command_director.apply_display(feedback_before)
+		var shown_hull := command_director.trap_displayed_hull()
+		presentation.semantic_hull = shown_hull
+		for event in pending:
+			if shown_hull.has(event.side): feedback_before[event.side].hull += event.amount
+		for combatant in shown_hull:
+			if shown_hull[combatant] <= 0 and determined[combatant].hull <= 0:
+				battle_effects.present_feedback(&"destroyed", combatant, before[combatant].hull)
 	if not discard and not resolution.armed and not resolution.disarmed:
 		presentation.style = CombatWeapons.for_card(card)
 	battle_effects.play_changes(
-		before,
+		feedback_before,
 		_both_states(),
 		side,
 		card.family,
-		resolution.paid,
+		0 if semantic_trap else resolution.paid,
 		(
 			int(report.get("trap_damage", 0)) > 0
 			or not discard
@@ -1128,7 +1160,7 @@ func _commit_card_resolution(
 	# Resolved provenance excludes misses, discards, self-hits and modifier-only damage.
 	if resolution.direct_damage > 0 and not beam_fired and battle_effects.Preferences.battle_vfx():
 		battle_effects.play_direct_damage(side, false, -1, _weapon_context(card, resolution, side))
-	if report.get("trap_damage", 0) > 0:
+	if not semantic_trap and report.get("trap_damage", 0) > 0:
 		if battle_effects.Preferences.battle_vfx():
 			battle_effects.play_direct_damage(other, false, -1, {"family": reaction_style.family, "style": reaction_style,
 				"magnitude": report.trap_damage, "intercept": int(report.get("trap_shields", 0)) > int(report.get("trap_strip", 0)),
@@ -1343,17 +1375,33 @@ func _release_major_overdrive() -> void:
 	resolving_card = true
 	var before := _both_states()
 	var states := before.duplicate(true)
-	var report: Dictionary = major_overdrive.release(states.player, states.enemy, modifier.shields_disabled())
+	var observer: RefCounted
+	if Execution.Traps.occupied(states.enemy) >= 0:
+		_command_exchange += 1
+		observer = CommandEvents.new(_command_exchange, "player", "", 0)
+	var report: Dictionary = major_overdrive.release(states.player, states.enemy, modifier.shields_disabled(), observer)
 	if report.is_empty(): return
 	var ink: Color = battle_effects.overdrive_ink(major_overdrive.linked_resource)
 	var defensive: bool = report.defensive
 	var trap_slot: int = report.get("trap", {}).get("slot", -1)
-	var trap_card: Resource = enemy_hand.cards[trap_slot] if trap_slot >= 0 else null
-	if trap_card != null and is_instance_valid(hud.header.enemy_trap):
-		await hud.present_trap(self, trap_card, hud.header.enemy_trap, _battle_bounds(), "enemy",
-			BattleHUD.EnemyCardFlavor.title(trap_card, enemy_ship_data))
-		if checkpoint_exit or is_queued_for_deletion(): return
-	if not defensive and battle_effects.Preferences.ui_motion() > 0:
+	var semantic: bool = trap_slot >= 0 and observer != null and command_director.pilots_enabled \
+		and battle_effects.enabled and CardPreferences.battle_vfx()
+	var visual_before := before
+	if semantic:
+		await command_director.play_trap_exchange(self, null, before, observer.snapshot())
+		if not _command_live():
+			command_director.end(self)
+			return
+		visual_before = before.duplicate(true)
+		command_director.apply_display(visual_before)
+		for combatant in command_director.trap_displayed_hull():
+			if visual_before[combatant].hull <= 0 and states[combatant].hull <= 0:
+				battle_effects.present_feedback(&"destroyed", combatant, before[combatant].hull)
+		command_director.end(self)
+	elif trap_slot >= 0:
+		await _present_confirmed_trap("enemy", trap_slot)
+		if not _command_live(): return
+	if not semantic and not defensive and battle_effects.Preferences.ui_motion() > 0:
 		await battle_effects.fire_before_impact("player")
 		if checkpoint_exit or is_queued_for_deletion(): return
 	for side in states: apply_ship_snapshot(side, states[side])
@@ -1362,15 +1410,17 @@ func _release_major_overdrive() -> void:
 	if trap_slot >= 0:
 		var reaction := Execution.Traps.reaction_text(report.trap, report)
 		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
-		hud.accent_trap("enemy", report.trap.kind)
-		battle_effects.present_feedback(&"trap", "enemy", maxi(1, int(report.get("trap_value", 1))))
+		if not semantic:
+			hud.accent_trap("enemy", report.trap.kind)
+			battle_effects.present_feedback(&"trap", "enemy", maxi(1, int(report.get("trap_value", 1))))
 		if not terminal: _refill_trap("enemy", trap_slot)
 	var outcome := "%d Hull · %d Shields" % [int(report.target), int(report.get("absorbed", 0))]
 	if defensive:
 		outcome = "+%d Shields" % report.shields_gained if not modifier.shields_disabled() else "Shields offline"
 	$LastActionLabel.text = "Resource Overdrive · " + outcome
 	$ModifierDisplay.announce(("SHIELD SURGE · " if defensive else "OVERDRIVE DISCHARGED · ") + outcome, ink)
-	battle_effects.play_changes(before, _both_states(), "", "", 0, true)
+	battle_effects.play_changes(visual_before, _both_states(), "", "", 0, true)
+	if observer != null: command_resolved.emit(observer.snapshot())
 	if not terminal:
 		_checkpoint_prototype_turn()
 		battle_progress_committed.emit()
@@ -1498,6 +1548,11 @@ func _apply_pending_hull(
 	var before: Dictionary = _both_states()
 	for event in events:
 		set(event.side + "_hull", maxi(0, int(get(event.side + "_hull")) - event.amount))
+		var displayed: Dictionary = presentation.get("semantic_hull", {})
+		if displayed.has(event.side):
+			before[event.side].hull = displayed[event.side]
+			if visuals and displayed[event.side] <= 0 and get(event.side + "_hull") <= 0:
+				battle_effects.present_feedback(&"destroyed", event.side, event.amount)
 	_apply_hull_report(report, side, visuals, can_interrupt)
 	if visuals and battle_effects.enabled and not battle_effects.cancelling:
 		battle_effects.play_changes(before, _both_states(), "", "", 0, false, false, presentation)

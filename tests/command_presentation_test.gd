@@ -99,7 +99,7 @@ func run() -> void:
 	var defender := state(0)
 	Execution.Traps.arm(Screen, defender, 4, 1)
 	var trapped := trace(Laser, defender)
-	check(kinds(trapped).slice(0, 4) == ["payment", "trap_reveal", "shield_restore", "shield_absorption"],
+	check(kinds(trapped).slice(0, 5) == ["payment", "trap_reveal", "shield_restore", "attack", "shield_absorption"],
 		"A confirmed Screen reveals and raises shields before the hit")
 	var observer := Events.new(9, "enemy", "", 0)
 	var armed := Execution.resolve(Screen, false, state(0), state(0), null, null, "", false, 4, 1, {}, false, observer)
