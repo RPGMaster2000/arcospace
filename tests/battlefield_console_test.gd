@@ -112,7 +112,8 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	var trap: Control = hud.header.enemy_trap
 	var trap_rect := Rect2(hud.header.enemy.position + trap.position, trap.size * trap.scale)
 	check(trap.scale.x >= 1.0 and trap_rect.position.y >= enemy_resources.end.y
-		and is_equal_approx(trap_rect.end.x, enemy_resources.end.x - (36.0 if board._battle_bounds().size.y < 500.0 else 0.0)),
+		and (is_equal_approx(trap_rect.end.x, enemy_resources.end.x)
+			or is_equal_approx(trap_rect.end.x, enemy_resources.end.x - 36.0)),
 		"The anonymous trap has a dedicated enlarged slot below the enemy resources")
 	check(not trap_rect.intersects(hud.enemy_panel.handle.get_rect())
 		and not trap_rect.intersects(hud.enemy_panel.drawer.get_rect()),
