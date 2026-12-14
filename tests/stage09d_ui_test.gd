@@ -51,6 +51,19 @@ func run() -> void:
 		var income: int = host.state.production(row[1]) + host.state.poi_effects.bonus(row[1])
 		check(entry.get_node("Values/Bonus").text.ends_with("+%d/t" % income), "Production agrees with the state")
 
+	check(map.feedback.defense_contrast, "Starfront enables the vivid player locator")
+	var hostile_count := 0
+	var poi_count := 0
+	for control in map.markers.values():
+		if not control.tactical: continue
+		if control.combat_contact:
+			hostile_count += 1
+			check(control.accent.s > 0.70 and control.accent.r > 0.85,
+				"Hostile markers retain strongly saturated danger ink")
+		else:
+			poi_count += 1
+			check(control.accent.v < 0.92, "Ordinary destination markers are visually subordinate")
+	check(hostile_count > 0 and poi_count > 0, "Production Starfront exposes both marker roles")
 	var marker: Button
 	for control in map.markers.values():
 		if control.visible and control.tactical and not control.urgent and not control.completed:
