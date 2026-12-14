@@ -7,6 +7,8 @@ uniform bool use_texture = false;
 uniform bool panorama_patch = false;
 uniform float patch_extent = 0.48;
 uniform float panorama_gain = 0.48;
+// Optional map-only chroma grade. Zero preserves existing materials.
+uniform float panorama_grade = 0.0;
 uniform bool galaxy = false;
 // Optional map-only profiles: nebula, galaxy, dust lane, remnant, quasar.
 uniform int phenomenon = 0;
@@ -65,7 +67,10 @@ void fragment() {
   dx.x -= round(dx.x); dy.x -= round(dy.x);
   vec3 source = textureGrad(source_texture,vec2(fract(panorama_uv.x),clamp(panorama_uv.y,0.001,0.999)),dx,dy).rgb;
   float mask = 1.0-smoothstep(patch_extent*0.45,patch_extent,length(UV2));
-  ALBEDO = source * panorama_gain;
+  float luminance = dot(source, vec3(0.2126,0.7152,0.0722));
+  vec3 chroma = max(vec3(0.0), mix(vec3(luminance),source,1.0+0.38*panorama_grade));
+  float dark_floor = mix(1.0, mix(0.62,1.0,smoothstep(0.025,0.24,luminance)),panorama_grade);
+  ALBEDO = chroma * panorama_gain * dark_floor;
   ALPHA = opacity * mask * (1.0-corridor*foreground_protection);
  }
 }
