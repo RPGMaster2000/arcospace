@@ -42,7 +42,13 @@ def main():
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument("--normal-pacing", action="store_true", help="Use project pacing in the spacecraft and route fixtures")
     parser.add_argument("--verbose", action="store_true", help="Include Godot shutdown object IDs and types")
+    parser.add_argument("--sky-reference", type=Path, help="Compare a saved shader with production in spacecraft cases")
     args = parser.parse_args()
+    if args.sky_reference:
+        if not args.sky_reference.is_file():
+            parser.error("--sky-reference must point to a readable shader file")
+        if not args.case or any(CASES[case][0] != WORKBENCH or case == "lifecycle" for case in args.case):
+            parser.error("--sky-reference requires spacecraft cases: battle, compact, orbit, veil, or belt")
     project = args.project.resolve()
     results = args.results.resolve()
     results.mkdir(parents=True, exist_ok=True)
@@ -64,6 +70,8 @@ def main():
             command += ["--script", f"res://tools/{script}.gd", "--", str(output), "--profile", *options]
             if args.normal_pacing:
                 command.append("--normal-pacing")
+            if args.sky_reference:
+                command.append(f"--sky-reference={args.sky_reference.resolve()}")
             result = run_process(command, folder / "godot.log", 420, completion_pattern=COMPLETION[script])
             data = folder / ("capture-profile.jsonl" if script in [WORKBENCH, COMBAT] else "profile.jsonl")
             if result["status"] == "passed" and (not data.is_file() or not data.stat().st_size):

@@ -47,6 +47,9 @@ vec3 fine_stars(vec2 angle, vec2 coverage) {
 	vec2 cell = floor(p);
 	cell.x = mod(cell.x, grid.x);
 	float energy = field_hash(cell);
+	// Neither the core nor the halo emits below this threshold. Skip shaping
+	// the empty cells while retaining the authored distribution and footprint.
+	if (energy <= 0.86) return vec3(0.0);
 	vec2 point = vec2(field_hash(cell + 91.0), field_hash(cell + 38.0)) * 0.72 + 0.14;
 	float footprint = clamp(max(coverage.x * grid.x, coverage.y * grid.y), 0.002, 0.14);
 	float d = length(fract(p) - point);

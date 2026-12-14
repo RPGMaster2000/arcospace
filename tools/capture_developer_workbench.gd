@@ -439,7 +439,14 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 	var view: SubViewport = board.battle_camera.get_viewport()
 	RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
 	var lifecycle_only := profile != null and "--lifecycle-only" in arguments
-	if not lifecycle_only: await capture_spacecraft_views(board, lab, models, view, arguments)
+	var reference_path := ""
+	for argument in arguments:
+		if argument.begins_with("--sky-reference="):
+			reference_path = argument.trim_prefix("--sky-reference=")
+	if not reference_path.is_empty():
+		await compare_sky(board, view, reference_path)
+	elif not lifecycle_only:
+		await capture_spacecraft_views(board, lab, models, view, arguments)
 	if profile != null and ("--rebuild" in arguments or lifecycle_only):
 		for cycle in 6:
 			var start := Time.get_ticks_usec()
@@ -472,6 +479,37 @@ func run_spacecraft(arguments: PackedStringArray) -> void:
 		profile.mark("workbench-retired")
 	print("Spacecraft capture: %d failures" % int(failed))
 	quit(int(failed))
+
+
+func compare_sky(board: Control, view: SubViewport, reference_path: String) -> void:
+	var source := FileAccess.get_file_as_string(reference_path)
+	var binding = board.backdrop_binding
+	if source.is_empty() or binding == null or binding._override == null:
+		push_error("Sky comparison needs a reference shader file and an active arena backdrop")
+		failed = true
+		return
+	var surface: MeshInstance3D = binding._surface
+	var production: ShaderMaterial = binding._override
+	var reference := ShaderMaterial.new()
+	reference.shader = Shader.new()
+	reference.shader.code = source
+	for parameter in reference.shader.get_shader_uniform_list():
+		var value: Variant = production.get_shader_parameter(parameter.name)
+		if value != null: reference.set_shader_parameter(parameter.name, value)
+	var label := ["classic", "telephoto", "close-pursuit"]
+	var shots := [0, 2, 5]
+	for index in shots.size():
+		if not board.set_preview_camera(shots[index]):
+			push_error("Sky comparison camera failed")
+			failed = true
+			break
+		for sample in 4:
+			var baseline := sample == 0 or sample == 3
+			var name := "%s-%s" % [label[index], "baseline" if baseline else "revised"]
+			surface.material_override = reference if baseline else production
+			await time_lighting("%s-%d" % [name, sample + 1], view)
+			if sample < 2: await capture(name)
+	surface.material_override = production
 
 
 func capture_spacecraft_views(board: Control, lab: Lab, models: Array, view: SubViewport, arguments: PackedStringArray) -> void:
