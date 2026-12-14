@@ -391,6 +391,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	ui.show()
 	header.visible = kind == "poi"
 	return_button.visible = kind == "poi"
+	return_button.text = "Leave PoI" if kind == "poi" else "Return"
 	footer.hide()
 	confirm_button.disabled = true
 	heading_row.show()
@@ -556,13 +557,24 @@ func _set_compact_focus(enabled: bool) -> void:
 	header._fit()
 	heading_row.visible = not enabled
 	if enabled:
-		return_button.reparent(self)
-		return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-		return_button.position = Vector2(16,74)
-		return_button.size = Vector2(104,52)
-		return_button.text = "Back"
+		if kind == "poi":
+			# Keep optional exits with the destination, above the scroll area.
+			# The old floating Back could sit behind the strategic HUD.
+			return_button.reparent(sidebar, false)
+			sidebar.move_child(return_button, 0)
+			return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+			return_button.custom_minimum_size = Vector2(156, 48)
+			return_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+			return_button.text = "Leave PoI"
+			return_button.z_index = 110
+		else:
+			return_button.reparent(self)
+			return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+			return_button.position = Vector2(16,74)
+			return_button.size = Vector2(104,52)
+			return_button.text = "Back"
+			return_button.z_index = 80
 		return_button.show()
-		return_button.z_index = 80
 		view.alignment = BoxContainer.ALIGNMENT_BEGIN
 		view.add_theme_constant_override("separation",4)
 		_fit_focus()
@@ -570,6 +582,8 @@ func _set_compact_focus(enabled: bool) -> void:
 	else:
 		focus_layout_size = Vector2(-1,-1)
 		return_button.reparent(header.get_node("Overlay"))
+		return_button.custom_minimum_size = Vector2.ZERO
+		return_button.size_flags_horizontal = Control.SIZE_FILL
 		return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		return_button.offset_left = -172
 		return_button.offset_top = 12
@@ -590,7 +604,8 @@ func _fit_focus() -> void:
 	ui.add_theme_constant_override("margin_right",edge+roundi(safe.z))
 	ui.add_theme_constant_override("margin_top",76+roundi(safe.y))
 	ui.add_theme_constant_override("margin_bottom",16+roundi(safe.w))
-	return_button.position = Vector2(16+safe.x,74+safe.y)
+	if return_button.get_parent() == self:
+		return_button.position = Vector2(16+safe.x,74+safe.y)
 
 func _fade_focus(target: Control) -> void:
 	var duration := HoloMotion.duration(HoloMotion.ThemeSkin.DEFAULT.panel_seconds, true)
