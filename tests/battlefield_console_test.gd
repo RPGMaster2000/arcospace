@@ -98,8 +98,30 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 			side + " has neither a permanent leader nor a shield bar")
 	var friendly: Control = board.get_node("FTLPanel")
 	var opposing: Control = hud.enemy_emp
-	check(friendly._horizontal and opposing._horizontal and friendly.position.y == opposing.position.y,
-		"Both ships have EMP below the upper resource row")
+	var player_resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
+	var enemy_resources: Rect2 = board.get_node("EnemyResource1").get_rect().merge(board.get_node("EnemyResource3").get_rect())
+	check(friendly._horizontal and friendly.visible and friendly.position.y >= player_resources.end.y
+		and not opposing.visible, "Only the player has an EMP meter below the resources")
+	var trap: Control = hud.header.enemy_trap
+	var trap_rect := Rect2(hud.header.enemy.position + trap.position, trap.size * trap.scale)
+	check(trap.scale.x >= 1.0 and trap_rect.position.y >= enemy_resources.end.y
+		and is_equal_approx(trap_rect.end.x, enemy_resources.end.x),
+		"The anonymous trap has a dedicated enlarged slot below the enemy resources")
+	check(not trap_rect.intersects(hud.enemy_panel.handle.get_rect())
+		and not trap_rect.intersects(hud.enemy_panel.drawer.get_rect()),
+		"The status rail and drawer reserve the enemy trap slot")
+	check(hud.player_panel.handle.position.y >= friendly.activation_bounds().end.y
+		and hud.enemy_panel.handle.position.y >= enemy_resources.end.y,
+		"Status rails attach below telemetry without covering it")
+	var effects: Node = board.get_node("BattleEffects")
+	var tile: Control = board.get_node("PlayerResource1")
+	var gain: Rect2 = effects._console_resource_rect(tile, false)
+	var production: Rect2 = effects._console_resource_rect(tile, true)
+	check(gain.is_equal_approx(tile.get_node("ResourceGlyph").get_rect().merge(tile.get_node("materials").get_rect()))
+		and production.is_equal_approx(tile.get_node("synthesizer").get_rect()),
+		"Resource gain and production effects use their live telemetry bounds")
+	check(board.allocation_button.get_node("ModeGlyph").allocation_icons,
+		"Allocation launcher uses the authored icon set")
 	var bounds: Rect2 = board._battle_bounds()
 	var keys: Array[Control] = [board.settings_button, board.allocation_button, hud.boon_button, board._camera_button]
 	if board._discard_toggle.visible: keys.append(board._discard_toggle)
@@ -165,6 +187,8 @@ func check_shields(board: Control) -> void:
 	check(board.hud.console.shield_arc_visible(0) and not board.hud.console.shield_arc_visible(1),
 		"The console arc is present only for the active side")
 	check(not board.hud.console.is_processing(), "The console does not pulse in Reduced Motion")
+	check(is_instance_valid(board.hud.console.get_node_or_null("ShieldIllumination")),
+		"Animated shield accents are isolated from the static console mount")
 	board.refresh_display()
 
 
