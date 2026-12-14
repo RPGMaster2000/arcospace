@@ -16,8 +16,22 @@ const ICONS := {
 }
 
 
-static func row(title: String, summary: String, status: String, icon: String, ink: Color, details := "") -> Dictionary:
-	return {"title": title, "summary": summary, "status": status, "icon": icon, "ink": ink, "details": details}
+static func row(title: String, summary: String, status: String, icon: String, ink: Color, details := "", category := "context") -> Dictionary:
+	return {"title": title, "summary": summary, "status": status, "icon": icon, "ink": ink, "details": details, "category": category}
+
+
+## Summarize public presentation rows, never inspect hidden trap identities.
+## Applied entry changes and exhausted passives are history, not live conditions.
+static func status_counts(effects: Array) -> Vector3i:
+	var counts := Vector3i.ZERO
+	for effect in effects:
+		if effect.status in ["Applied", "Used"]: continue
+		match effect.get("category", "context"):
+			"buff": counts.y += 1
+			"debuff": counts.z += 1
+			"trap", "boon": pass
+			_: counts.x += 1
+	return counts
 
 
 static func cards(data: Dictionary, side: String) -> Array:
@@ -26,18 +40,18 @@ static func cards(data: Dictionary, side: String) -> Array:
 	for effect in ship.get(Ledger.ACTIVE, {}).values():
 		result.append(_played(effect, side, data.current_actor))
 	if ship.get("unknown_trap", false):
-		result.append(row("Unknown trap", "Revealed when triggered", "Armed", "risk", PURPLE))
+		result.append(row("Unknown trap", "Revealed when triggered", "Armed", "risk", PURPLE, "", "trap"))
 	var trap: Dictionary = ship.get("armed_trap", {})
 	if side == "player" and not trap.is_empty():
-		result.append(row(trap.name, Traps.describe(trap), "Armed", "risk", PURPLE))
+		result.append(row(trap.name, Traps.describe(trap), "Armed", "risk", PURPLE, "", "trap"))
 	var intel: String = data.get("enemy_intel", "") if side == "enemy" else ""
 	if not intel.is_empty():
 		result.append(row("Scanned card", intel, data.get("scan_duration", ""), "attack", Holo.DEFAULT.edge))
 	if side == "player" and not str(data.get("player_scanned", "")).is_empty():
-		result.append(row("Scanned by enemy", data.player_scanned, data.player_scan_duration, "attack", Holo.DEFAULT.hostile))
+		result.append(row("Scanned by enemy", data.player_scanned, data.player_scan_duration, "attack", Holo.DEFAULT.hostile, "", "debuff"))
 	if data.get(side + "_jammed", false):
 		result.append(row("Jammed card", "Can be discarded. Cannot be played.", _turn_end(side, data.current_actor),
-			"sabotage", Holo.DEFAULT.hostile))
+			"sabotage", Holo.DEFAULT.hostile, "", "debuff"))
 	return result
 
 
@@ -51,7 +65,7 @@ static func skills(ship: Dictionary) -> Array:
 		if not passives.has(id):
 			continue
 		var status := "Active" if id == "reactive_payload" else ("Ready" if Skills.available(ship, id) > 0 else "Used")
-		result.append(row(node.name, node.description, status, SkillIcons.key_for(node.icon), Holo.DEFAULT.friendly))
+		result.append(row(node.name, node.description, status, SkillIcons.key_for(node.icon), Holo.DEFAULT.friendly, "", "buff"))
 	return result
 
 
@@ -62,7 +76,7 @@ static func doctrines(ship: Dictionary) -> Array:
 	for id in passives:
 		if definitions.has(id):
 			result.append(row(definitions[id][0], definitions[id][1] % int(passives[id]),
-				"Ready" if Skills.available(ship, id) > 0 else "Used", definitions[id][3], Holo.DEFAULT.hostile))
+				"Ready" if Skills.available(ship, id) > 0 else "Used", definitions[id][3], Holo.DEFAULT.hostile, "", "buff"))
 	return result
 
 
@@ -104,8 +118,9 @@ static func _played(effect: Dictionary, side: String, current_actor: String) -> 
 		if kind not in Ledger.NEXT_ACTION:
 			status = _turn_end(ticking_side, current_actor)
 			details = "" if future_turns <= 1 else details
+	var negative := kind in ["repair_block", "shield_suppression", "tax", "production_jam", "scheduled_damage"]
 	return row(effect.name, summary, status, ICONS[kind],
-		Holo.DEFAULT.friendly if effect.source_is_holder else Holo.DEFAULT.hostile, details)
+		Holo.DEFAULT.friendly if effect.source_is_holder else Holo.DEFAULT.hostile, details, "debuff" if negative else "buff")
 
 
 static func _turn_end(side: String, current_actor: String) -> String:
