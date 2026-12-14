@@ -285,54 +285,33 @@ func _integrity_tint() -> Color:
 
 func _place_homeworld() -> void:
 	var planet: Node3D = map.planet_nodes[0]
-	var safe := Rect2(Vector2.ZERO, map.size).grow(-10)
 	var destination := Rect2(Vector2.ZERO, map.size)
 	var center := Spatial.project_world(map.camera, planet.global_position, destination)
-	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite()
+	var pole: Vector3 = planet.global_position + Vector3.UP * float(planet.get_meta("radius", 1.0))
+	var anchor := Spatial.project_world(map.camera, pole, destination)
+	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite() and anchor.is_finite()
 	if not home_panel.visible:
 		home_leader.hide()
 		return
-	var edge_world: Vector3 = planet.global_position + map.camera.global_basis.x * float(planet.get_meta("radius", 1.0))
-	var rim := Spatial.project_world(map.camera, edge_world, destination)
-	var radius := clampf(center.distance_to(rim), 10.0, map.size.y * 0.40)
+	# This is a fixed world-space north-pole anchor, with a constant small
+	# optical gap. Panning never changes it to a side or viewport-edge slot.
 	var extent := home_panel.size
-	var nearest := center.clamp(safe.position, safe.end)
-	var limit := (safe.end - extent).max(safe.position)
-	var side := radius + 24.0
-	home_candidates[0] = Vector2(nearest.x + side, nearest.y - extent.y * 0.82)
-	home_candidates[1] = Vector2(nearest.x - side - extent.x, nearest.y - extent.y * 0.82)
-	home_candidates[2] = Vector2(nearest.x - extent.x * 0.5, nearest.y - side - extent.y)
-	home_candidates[3] = Vector2(nearest.x - extent.x * 0.5, nearest.y + side)
-	home_candidates[4] = Vector2(safe.position.x, safe.get_center().y)
-	home_candidates[5] = Vector2(limit.x, safe.get_center().y)
-	for index in home_candidates.size():
-		home_candidates[index] = home_candidates[index].clamp(safe.position, limit)
+	home_panel.position = anchor - Vector2(extent.x * 0.5, extent.y + 12.0)
+	var label := Rect2(home_panel.position, extent)
+	var safe := destination.grow(-4.0)
 	home_exclusions.clear()
 	for reserved in map.hud_regions:
 		home_exclusions.append(Rect2(reserved.position - map.global_position, reserved.size))
 	if map.inspection_active and map.inspection_area.is_valid():
 		var inspection: Rect2 = map.inspection_area.call()
 		home_exclusions.append(Rect2(inspection.position - map.global_position, inspection.size))
-	if is_instance_valid(construction) and construction.popup.visible:
-		var dialog: Control = construction.popup.get_node("ConstructionPanel").get_child(0)
-		var bounds := dialog.get_global_rect().grow(8)
-		home_exclusions.append(Rect2(bounds.position - map.global_position, bounds.size))
-	var planet_exclusion := home_exclusions.size()
-	home_exclusions.append(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
-	_reserve_installation(map.ship.global_position, destination)
-	if is_instance_valid(construction):
-		for ring in construction.rings.values(): _reserve_installation(ring.global_position, destination)
-		if is_instance_valid(construction.preview) and construction.preview.visible:
-			_reserve_installation(construction.preview.global_position, destination)
-	home_slot = Spatial.stable_slot(center, extent, safe, home_candidates, home_exclusions, home_slot, 24.0)
-	if home_slot < 0:
-		home_exclusions.remove_at(planet_exclusion)
-		home_slot = Spatial.stable_slot(center, extent, safe, home_candidates, home_exclusions, -1, 0)
-	if home_slot >= 0: home_panel.position = home_candidates[home_slot]
-	else: home_panel.position = home_panel.position.clamp(safe.position, limit)
-	var label := Rect2(home_panel.position, extent)
-	var anchor := center + center.direction_to(label.get_center()) * radius * 0.82
-	home_leader.trace(anchor, label, _integrity_tint(), 0.72 if destination.has_point(anchor) else 0.0, false, true, false)
+	# Keep the original construction interaction usable when its anchored
+	# panel is on screen; an offscreen panel must not float back into view.
+	home_panel.visible = safe.encloses(label) and not home_exclusions.any(func(area: Rect2): return area.intersects(label))
+	if not home_panel.visible:
+		home_leader.hide()
+		return
+	home_leader.trace(anchor, label, _integrity_tint(), 0.72, false, true, false)
 
 
 func _reserve_installation(world: Vector3, destination: Rect2) -> void:
