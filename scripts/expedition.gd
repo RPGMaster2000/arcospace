@@ -403,7 +403,7 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 			kind == "outcome" and map_destination != -1
 		)
 		var show_map: bool = kind == "system" or split
-		screen.map_layout(show_map and state.hull > 0, split)
+		screen.map_layout(show_map and state.hull > 0, split, inspecting)
 		if is_instance_valid(star_map):
 			star_map.set_active(state.hull > 0 and show_map)
 			if kind == "system":
