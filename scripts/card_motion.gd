@@ -36,6 +36,7 @@ func animate_action(
 		return
 	if side == "player" and not discard and is_instance_valid(source):
 		await _activate_in_slot(card, source, resolve)
+		if present.is_valid(): present.call()
 		return
 	var bounds: Rect2 = get_parent()._battle_bounds()
 	# A flight can start in either half of the hand. Clear outgoing cues before
@@ -210,6 +211,8 @@ func _activate_in_slot(card: Resource, source: Control, resolve: Callable) -> vo
 	face.set_discardable(false)
 	_ignore_input(face)
 	_slot_face = face
+	face._fit_perspective()
+	set_process(true)
 	source.modulate.a = 0.0
 	packet.modulate = Color(1.20, 1.20, 1.20)
 	var seconds := Motion.duration(minf(settings.travel_seconds, 0.16), true)
@@ -239,6 +242,7 @@ func finish_player_action() -> void:
 	packet.queue_free()
 	_slot_action = null
 	_slot_face = null
+	set_process(false)
 	action_card = null
 	if is_instance_valid(source_view): source_view.modulate = original_modulate
 	source_view = null
@@ -324,7 +328,22 @@ func _exit_tree() -> void:
 	step_finished.emit()
 
 
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_slot_action) or not is_instance_valid(source_view): return
+	var pose := get_global_transform().affine_inverse() * source_view.get_global_transform()
+	_slot_action.position = pose.origin
+	_slot_action.rotation = pose.get_rotation()
+	_slot_action.scale = pose.get_scale()
+	_slot_action.size = source_view.size
+	_slot_face.size = source_view.size
+	var hinge: float = source_view._projection_hinge_x()
+	if not is_equal_approx(_slot_face._copied_hinge, hinge):
+		_slot_face._copied_hinge = hinge
+		_slot_face._fit_perspective()
+
+
 func _ready() -> void:
+	set_process(false)
 	resized.connect(_fit_anchors)
 	_fit_anchors()
 
