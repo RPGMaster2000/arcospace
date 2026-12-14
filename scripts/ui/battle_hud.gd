@@ -13,6 +13,7 @@ const CalloutLine = preload("res://scripts/ui/holographic/callout_line.gd")
 const Display = preload("res://assets/fonts/ui/aerospace_display.tres")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const CommandConsole = preload("res://scripts/ui/command_console.gd")
+const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
 const EmpTelemetry = preload("res://scripts/ui/emp_telemetry.gd")
 const SHIELD_READOUT := Color("#55bdff")
 const MajorBoons = preload("res://scripts/expedition/major_boons.gd")
@@ -434,9 +435,8 @@ func fit_console_defense(hand: Rect2, angle := 0.0) -> void:
 	fit_callout_style(true, true, true)
 	var tray := Rect2(hand.position - Vector2(Layout.TRAY_PADDING, 6.0),
 		hand.size + Vector2(Layout.TRAY_PADDING * 2.0, 13.0))
-	var projection := preload("res://scripts/ui/holographic/card_projection.gd")
-	var upper_left := projection.project_hand_point(tray.position, hand, angle)
-	var upper_right := projection.project_hand_point(Vector2(tray.end.x, tray.position.y), hand, angle)
+	var upper_left := CardProjection.project_hand_point(tray.position, hand, angle)
+	var upper_right := CardProjection.project_hand_point(Vector2(tray.end.x, tray.position.y), hand, angle)
 	var separation := 16.0
 	var available := (upper_right.x - upper_left.x - separation) * 0.5
 	var top := upper_left.y - Layout.DEFENSE_HEIGHT - 2.0
