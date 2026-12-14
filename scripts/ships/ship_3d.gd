@@ -389,6 +389,19 @@ func animate_shield(tween: Tween, seconds: float, increase: bool = false) -> voi
 		return
 	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()
 	if is_instance_valid(shield_identity): shield_identity.restoration()
+	if _idle_field and shield_strength > 0 and not persistent_shield_preview:
+		# Use the fitted idle envelope and its existing restrained flare.
+		# Do not grow the original oversized reactive formation on every gain.
+		shield_effect_revision += 1
+		_end_shield_restoration()
+		_clear_field_pulse()
+		_field_pulse = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_field_pulse.tween_method(func(level: float):
+			shield_material.set_shader_parameter("idle_flare", level),
+			0.52, 0.0, clampf(seconds, 0.18, 0.42))
+		# The supplied sequence still owns its normal presentation duration.
+		tween.tween_interval(seconds)
+		return
 	shield_effect_revision += 1
 	var revision := shield_effect_revision
 	_shield_restoring = true
