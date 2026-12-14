@@ -1,11 +1,19 @@
 extends Node3D
 
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Type = preload("res://scripts/ui/holographic/typography.gd")
+const Line = preload("res://scripts/ui/holographic/callout_line.gd")
+const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
 # Presentation-only adapter: snapshots and actual rendered displacement, no rules.
 var map: Control
 var home_panel: PanelContainer
+var home_leader: Node2D
+var home_slot := -1
+var home_candidates: Array[Vector2] = []
+var home_exclusions: Array[Rect2] = []
 var integrity_bar: ProgressBar
+var integrity_meter: Control
 var integrity_text: Label
 var construction: Node3D
 var home_label: Label3D
@@ -133,27 +141,35 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 
 func configure(source: Control) -> void:
 	map = source
+	home_candidates.resize(6)
 	home_label = map.planet_nodes[0].get_node("OverviewName")
 	home_label.modulate.a = 0.0
 	home_panel = PanelContainer.new()
 	home_panel.name = "HomeworldIntegrity"
 	home_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	home_panel.custom_minimum_size = Vector2(160, 38)
-	var backing := Holo.frame("compact", Color("68c6a9"), "", Holo.STRATEGIC)
-	backing.set_content_margin_all(3)
+	home_panel.custom_minimum_size = Vector2(188, 38)
+	var backing := Holo.frame("status", Holo.DEFAULT.crew)
+	backing.set_content_margin_all(8)
+	backing.details = 0
+	backing.shadow_size = 0
+	backing.bg_color.a = 0.88
+	backing.border_color.a = 0.5
+	home_leader = Line.new()
+	map.add_child(home_leader)
 	home_panel.add_theme_stylebox_override("panel", backing)
 	var column := VBoxContainer.new()
 	home_panel.add_child(column)
 	integrity_text = Label.new()
-	integrity_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	integrity_text.add_theme_font_override("font", Holo.DISPLAY_FONT)
-	integrity_text.add_theme_font_size_override("font_size", 17)
+	integrity_text.add_theme_font_override("font", Type.face(Type.Command))
+	integrity_text.add_theme_font_size_override("font_size", 20)
 	integrity_text.add_theme_color_override("font_color", Color("ddfaff"))
 	column.add_child(integrity_text)
 	integrity_bar = ProgressBar.new()
-	integrity_bar.custom_minimum_size = Vector2(150, 8)
+	integrity_bar.custom_minimum_size = Vector2(150, 7)
 	integrity_bar.show_percentage = false
-	Meter.attach(integrity_bar, Holo.DEFAULT.crew)
+	integrity_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	integrity_bar.accessibility_name = "Homeworld integrity"
+	integrity_meter = Meter.attach(integrity_bar, Holo.DEFAULT.crew)
 	column.add_child(integrity_bar)
 	map.add_child(home_panel)
 	if map.turret_options.is_valid() and map.turret_requested.is_valid():
@@ -201,7 +217,8 @@ func _add_trail(index: int) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	integrity_bar.max_value = float(snapshot.get("maximum_integrity", 100))
 	integrity_bar.value = snapshot.integrity if display_override < 0 else display_override
-	integrity_text.text = "HOMEWORLD  %d / %d" % [snapshot.integrity, integrity_bar.max_value]
+	integrity_text.text = "HOMEWORLD  %d / %d" % [roundi(integrity_bar.value), integrity_bar.max_value]
+	integrity_meter.set_tint(_integrity_tint())
 	if displayed_integrity >= 0 and snapshot.integrity < displayed_integrity:
 		hit_remaining = 1.5
 		integrity_text.add_theme_color_override("font_color", Color("ff765e"))
@@ -228,6 +245,7 @@ func set_display_integrity(value: float) -> void:
 	integrity_bar.value = value
 	integrity_text.add_theme_color_override("font_color",Color("ff9a88"))
 	integrity_text.text = "HOMEWORLD  %d / %d" % [roundi(value),integrity_bar.max_value]
+	integrity_meter.set_tint(_integrity_tint())
 
 func clear_display_integrity() -> void:
 	display_override = -1
@@ -235,16 +253,7 @@ func clear_display_integrity() -> void:
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(map) or not is_instance_valid(map.ship): return
-	var home_position: Vector3 = map.planet_nodes[0].position
-	home_panel.position = map.camera.unproject_position(home_position + Vector3.UP * 3.2) - Vector2(80, 45)
-	if map.presentation_blocked:
-		home_panel.position = home_panel.position.clamp(Vector2(20,90),map.size-Vector2(200,180))
-	home_panel.visible = map.visible and not map.focused and not map.introducing and not map.camera.is_position_behind(home_position)
-	if home_panel.visible and is_instance_valid(construction):
-		for ring in construction.rings.values():
-			_clear_installation_label(ring.global_position)
-		if is_instance_valid(construction.preview) and construction.preview.visible:
-			_clear_installation_label(construction.preview.global_position)
+	_place_homeworld()
 	var planning: bool = map.visible and map.is_processing() and map.interactive and not map.focused and map.input_allowed.is_valid() and map.input_allowed.call()
 	if is_instance_valid(construction):
 		construction.button.disabled = not planning or map.traveling or map.defense_view.complete or is_instance_valid(map.decoy_preview)
@@ -272,23 +281,66 @@ func _process(delta: float) -> void:
 		cinematic_tracking = false
 		for plume in plumes.values(): plume.visible = false
 
-func _clear_installation_label(at: Vector3) -> void:
-	if map.camera.is_position_behind(at): return
-	var projected: Vector2 = map.camera.unproject_position(at + Vector3.UP * 0.45)
-	var panel_rect := Rect2(home_panel.position, home_panel.size)
-	if not panel_rect.grow(10.0).has_point(projected): return
-	var viewport_rect := Rect2(Vector2.ZERO, map.size)
-	for candidate in [
-		Vector2(projected.x + 16.0, panel_rect.position.y),
-		Vector2(projected.x - panel_rect.size.x - 16.0, panel_rect.position.y),
-		Vector2(panel_rect.position.x, projected.y - panel_rect.size.y - 14.0),
-	]:
-		var region := Rect2(candidate, panel_rect.size)
-		if not viewport_rect.encloses(region): continue
-		if map.markers.values().any(func(marker): return marker.visible and marker.get_rect().intersects(region)): continue
-		home_panel.position = candidate
+func _integrity_tint() -> Color:
+	return Holo.integrity_color(integrity_bar.ratio)
+
+
+func _place_homeworld() -> void:
+	var planet: Node3D = map.planet_nodes[0]
+	var safe := Rect2(Vector2.ZERO, map.size).grow(-10)
+	var destination := Rect2(Vector2.ZERO, map.size)
+	var center := Spatial.project_world(map.camera, planet.global_position, destination)
+	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite()
+	if not home_panel.visible:
+		home_leader.hide()
 		return
-	home_panel.position.y = projected.y - panel_rect.size.y - 14.0
+	var edge_world: Vector3 = planet.global_position + map.camera.global_basis.x * float(planet.get_meta("radius", 1.0))
+	var rim := Spatial.project_world(map.camera, edge_world, destination)
+	var radius := clampf(center.distance_to(rim), 10.0, map.size.y * 0.40)
+	var extent := home_panel.size
+	var nearest := center.clamp(safe.position, safe.end)
+	var limit := (safe.end - extent).max(safe.position)
+	var side := radius + 24.0
+	home_candidates[0] = Vector2(nearest.x + side, nearest.y - extent.y * 0.82)
+	home_candidates[1] = Vector2(nearest.x - side - extent.x, nearest.y - extent.y * 0.82)
+	home_candidates[2] = Vector2(nearest.x - extent.x * 0.5, nearest.y - side - extent.y)
+	home_candidates[3] = Vector2(nearest.x - extent.x * 0.5, nearest.y + side)
+	home_candidates[4] = Vector2(safe.position.x, safe.get_center().y)
+	home_candidates[5] = Vector2(limit.x, safe.get_center().y)
+	for index in home_candidates.size():
+		home_candidates[index] = home_candidates[index].clamp(safe.position, limit)
+	home_exclusions.clear()
+	for reserved in map.hud_regions:
+		home_exclusions.append(Rect2(reserved.position - map.global_position, reserved.size))
+	if map.inspection_active and map.inspection_area.is_valid():
+		var inspection: Rect2 = map.inspection_area.call()
+		home_exclusions.append(Rect2(inspection.position - map.global_position, inspection.size))
+	if is_instance_valid(construction) and construction.popup.visible:
+		var dialog: Control = construction.popup.get_node("ConstructionPanel").get_child(0)
+		var bounds := dialog.get_global_rect().grow(8)
+		home_exclusions.append(Rect2(bounds.position - map.global_position, bounds.size))
+	var planet_exclusion := home_exclusions.size()
+	home_exclusions.append(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
+	_reserve_installation(map.ship.global_position, destination)
+	if is_instance_valid(construction):
+		for ring in construction.rings.values(): _reserve_installation(ring.global_position, destination)
+		if is_instance_valid(construction.preview) and construction.preview.visible:
+			_reserve_installation(construction.preview.global_position, destination)
+	home_slot = Spatial.stable_slot(center, extent, safe, home_candidates, home_exclusions, home_slot, 24.0)
+	if home_slot < 0:
+		home_exclusions.remove_at(planet_exclusion)
+		home_slot = Spatial.stable_slot(center, extent, safe, home_candidates, home_exclusions, -1, 0)
+	if home_slot >= 0: home_panel.position = home_candidates[home_slot]
+	else: home_panel.position = home_panel.position.clamp(safe.position, limit)
+	var label := Rect2(home_panel.position, extent)
+	var anchor := center + center.direction_to(label.get_center()) * radius * 0.82
+	home_leader.trace(anchor, label, _integrity_tint(), 0.72 if destination.has_point(anchor) else 0.0, false, true, false)
+
+
+func _reserve_installation(world: Vector3, destination: Rect2) -> void:
+	var projected := Spatial.project_world(map.camera, world, destination)
+	if projected.is_finite(): home_exclusions.append(Rect2(projected - Vector2.ONE * 12.0, Vector2.ONE * 24.0))
+
 
 func _sample(index: int, at: Vector3, active: bool) -> void:
 	var history: Array = histories[index]
@@ -329,4 +381,5 @@ func _release(index: int) -> void:
 	ages.erase(index)
 
 func _exit_tree() -> void:
+	if is_instance_valid(home_leader): home_leader.queue_free()
 	if is_instance_valid(home_panel): home_panel.queue_free()

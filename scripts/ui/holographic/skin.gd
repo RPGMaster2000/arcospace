@@ -6,6 +6,7 @@ const Settings = preload("res://scripts/ui/holographic/skin_settings.gd")
 const DEFAULT = preload("res://resources/presentation/holographic_skin.tres")
 const STRATEGIC = preload("res://resources/presentation/strategic_skin.tres")
 const DISPLAY_FONT = preload("res://assets/fonts/ui/display_font.tres")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 enum ActionRole { SECONDARY, PRIMARY, CONSEQUENTIAL }
 const FOCUS_DIM := 0.52
@@ -79,6 +80,12 @@ static func family(key: String, skin: Settings = DEFAULT) -> Color:
 		_: return skin.edge
 
 
+static func integrity_color(ratio: float) -> Color:
+	if ratio <= 0.25: return DEFAULT.hull
+	if ratio <= 0.55: return DEFAULT.warning
+	return DEFAULT.crew
+
+
 static func family_surface(key: String, skin: Settings = DEFAULT) -> Color:
 	match key:
 		"materials", "synthesizer": return skin.materials_surface
@@ -103,6 +110,25 @@ static func action(button: Button, tint: Color = Color.TRANSPARENT, primary: boo
 
 static func audio(event: StringName, scope: Node) -> void:
 	if not event.is_empty(): Sound.play(event, scope)
+
+
+## Edge HUD actions keep a full hit target while their normal frame can stay quiet.
+static func tactical_action(button: Button, primary := false, tint := Color.TRANSPARENT, open := false) -> void:
+	action(button, tint, primary)
+	button.add_theme_font_override("font", Typography.face(Typography.Command))
+	button.add_theme_font_size_override("font_size", 18 if primary else 16)
+	button.custom_minimum_size = button.custom_minimum_size.max(Vector2(48, 48))
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var box: Frame = button.get_theme_stylebox(state)
+		box.shadow_size = 0
+		box.details = 1 if state in ["focus", "pressed"] else 0
+		box.content_margin_top = 3
+		box.content_margin_bottom = 3
+		box.content_margin_left = 10
+		box.content_margin_right = 10
+		if open and state in ["normal", "disabled"]:
+			box.draw_center = false
+			box.border_color.a = 0.0
 
 
 static func plate(host: Control, box: StyleBox, inset := Vector2.ZERO) -> Panel:

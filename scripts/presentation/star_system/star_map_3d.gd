@@ -402,11 +402,13 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			destination_root.add_child(model)
 			objects[index] = model
 		var button := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
-		button.tooltip_text = entry.tooltip
+		button.tooltip_text = entry.tooltip if defense_view.is_empty() else entry.get("name", "") + "\n" + entry.tooltip
 		button.flat = true
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.lattice_tag = starless and index >= 0 and not entry.get("independent_discovery", false)
 		button.contrast = warzone_view != null or (not defense_view.is_empty() and entry.get("profile") != null)
+		button.tactical = not defense_view.is_empty()
+		button.urgent = entry.get("mothership", false)
 		button.style_tag(entry.color)
 		if warzone_view != null:
 			var marker_font: Font = ThemeDB.fallback_font if button.lattice_tag else Holo.STRATEGIC.font
@@ -568,15 +570,16 @@ func _process(delta: float) -> void:
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
-		for rect in hud_regions:
-			if rect.intersects(button.get_global_rect().grow(14)):
+		if not button.tactical and index != Evacuation.MARKER:
+			for rect in hud_regions:
+				if not rect.intersects(button.get_global_rect().grow(14)): continue
 				if button.contrast and rect.position.y < get_viewport_rect().size.y * 0.5:
 					button.position.y = rect.end.y + 15.0
 				elif button.has_meta("protected_service"):
 					button.position.y = rect.position.y - button.size.y - 15.0
 				else:
 					button.visible = false
-		if inspection_active and inspection_area.is_valid() and inspection_area.call().intersects(button.get_global_rect().grow(14)):
+		if not button.tactical and inspection_active and inspection_area.is_valid() and inspection_area.call().intersects(button.get_global_rect().grow(14)):
 			button.visible = false
 		selection_rings[index].sync(button, objects[index])
 		button.anchor_point = center-button.position
@@ -589,7 +592,7 @@ func _process(delta: float) -> void:
 		label_order.reverse()
 	for index in label_order:
 		var button = markers[index]
-		if not button.visible or not button.contrast: continue
+		if not button.visible or not button.contrast or button.tactical or index == Evacuation.MARKER: continue
 		if system_variation.get("version") == 2: continue
 		for other in placed_enemies:
 			if button.get_global_rect().intersects(other.get_global_rect().grow(4)):
@@ -599,7 +602,7 @@ func _process(delta: float) -> void:
 		placed_enemies.append(button)
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
-	elif system_variation.get("version") == 2:
+	elif system_variation.get("version") == 2 or not defense_view.is_empty():
 		_space_environment_markers()
 	if is_instance_valid(convoy_route_visual): convoy_route_visual.project_beacon(self)
 	# Fixed positions, bounded O(n²) border emphasis only; no layout reconstruction.
@@ -617,20 +620,26 @@ func _process(delta: float) -> void:
 
 func _space_environment_markers() -> void:
 	var placed: Array = hud_regions.duplicate()
-	if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel):
+	var defensive := not defense_view.is_empty()
+	if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel) and defense_effects.home_panel.visible:
 		placed.append(defense_effects.home_panel.get_global_rect())
 	var visible: Array = markers.keys().filter(func(index): return markers[index].visible)
 	if visible.is_empty(): return
+	var bounds := get_global_rect().grow(-4.0)
+	if inspection_active and inspection_area.is_valid(): placed.append(inspection_area.call())
+	if defensive:
+		_space_defense_markers(visible, bounds, placed)
+		return
 	visible.sort_custom(func(a, b): return markers[a].priority() > markers[b].priority())
-	var bounds := get_global_rect().grow(-3.0)
 	for index in visible:
 		var marker: Control = markers[index]
-		var anchor := camera.unproject_position(objects[index].position)
-		if not Rect2(Vector2.ZERO, size).has_point(anchor): continue
+		var anchor: Vector2 = marker.position + marker.anchor_point
+		if not Rect2(Vector2.ZERO, size).grow(12).has_point(anchor): continue
 		var box := marker.get_global_rect()
-		var offsets := [Vector2.ZERO, Vector2(-box.size.x * 0.76, 0), Vector2(box.size.x * 0.76, 0),
-			Vector2(0, -box.size.y - 4), Vector2(0, box.size.y + 4), Vector2(-box.size.x * 0.76, box.size.y),
-			Vector2(box.size.x * 0.76, box.size.y)]
+		var step := box.size.x * 0.76
+		var offsets := [Vector2.ZERO, Vector2(-step, 0), Vector2(step, 0),
+			Vector2(0, -box.size.y - 4), Vector2(0, box.size.y + 4), Vector2(-step, box.size.y),
+			Vector2(step, box.size.y)]
 		for offset in offsets:
 			var position: Vector2 = (box.position + offset).clamp(bounds.position, bounds.end - box.size)
 			var candidate := Rect2(position, box.size)
@@ -639,6 +648,73 @@ func _space_environment_markers() -> void:
 			marker.anchor_point = anchor - marker.position
 			placed.append(candidate)
 			break
+
+
+func _defense_marker_order(index: int) -> int:
+	if index == Evacuation.MARKER: return 3
+	if markers[index].urgent: return 2
+	return 0 if markers[index].completed else 1
+
+
+func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> void:
+	# Selection and hover affect the name, so a second tap still lands on the same icon.
+	visible.sort_custom(func(a: int, b: int):
+		var first := _defense_marker_order(a)
+		var second := _defense_marker_order(b)
+		return a < b if first == second else first > second)
+	for index in visible:
+		var marker: Control = markers[index]
+		var anchor: Vector2 = marker.position + marker.anchor_point
+		var box := marker.get_global_rect()
+		if marker.tactical and not bounds.grow(16.0).has_point(anchor + global_position):
+			marker.hide()
+			continue
+		var slot := _defense_marker_slot(box, bounds, placed)
+		if not slot.has_area():
+			marker.hide()
+			continue
+		marker.global_position = slot.position
+		marker.anchor_point = anchor - marker.position
+		placed.append(slot)
+	for index in visible:
+		var marker: Control = markers[index]
+		if not marker.tactical or not marker.visible: continue
+		var label: Label = marker.planet_name
+		label.visible = marker.highlighted() or marker.urgent
+		if not label.visible: continue
+		var box := marker.get_global_rect()
+		var label_rect := Rect2(Vector2(box.get_center().x - label.size.x * 0.5, box.position.y - label.size.y - 4.0), label.size)
+		var slot := _defense_marker_slot(label_rect, bounds, placed)
+		var reach := box.size.y + label.size.y + 8.0
+		label.visible = slot.has_area() and label_rect.position.distance_to(slot.position) <= reach
+		if not label.visible: continue
+		label.global_position = slot.position
+		placed.append(slot)
+
+
+static func _defense_marker_slot(box: Rect2, bounds: Rect2, placed: Array) -> Rect2:
+	var limit := (bounds.end - box.size).max(bounds.position)
+	var preferred := Rect2(box.position.clamp(bounds.position, limit), box.size)
+	var blocked := func(candidate: Rect2) -> bool:
+		return placed.any(func(area: Rect2): return area.grow(3.0).intersects(candidate))
+	if not blocked.call(preferred): return preferred
+	var choices: Array[Vector2] = []
+	for area: Rect2 in placed:
+		choices.append(Vector2(area.position.x - box.size.x - 4.0, box.position.y))
+		choices.append(Vector2(area.end.x + 4.0, box.position.y))
+		choices.append(Vector2(box.position.x, area.position.y - box.size.y - 4.0))
+		choices.append(Vector2(box.position.x, area.end.y + 4.0))
+	var best := Rect2()
+	var distance := INF
+	for choice in choices:
+		var position := choice.clamp(bounds.position, limit)
+		var offset := position.distance_squared_to(box.position)
+		if offset >= distance: continue
+		var candidate := Rect2(position, box.size)
+		if blocked.call(candidate): continue
+		best = candidate
+		distance = offset
+	return best
 
 
 # The map keeps compact icons selectable when nearby labels would overlap.

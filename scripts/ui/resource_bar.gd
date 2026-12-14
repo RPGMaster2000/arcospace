@@ -1,6 +1,7 @@
 extends HFlowContainer
 
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
 # RESPONSIBILITY: Show expedition starting reserves, pending adjustments and Hull warning feedback.
@@ -15,6 +16,12 @@ var pulse_scale: float = 1.03
 var pulse_intensity: float = 0.22
 var field_repairs_enabled: bool = false
 var edge_compact := false
+var tactical_glyphs := false:
+	set(value):
+		if tactical_glyphs == value: return
+		tactical_glyphs = value
+		for key in entries:
+			_present_value(key, entries[key])
 var heartbeat_active: bool = false
 var pulse_elapsed: float = 0.0
 var overlay: CanvasLayer
@@ -70,6 +77,9 @@ func put(
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(row)
+		row.minimum_size_changed.connect(func():
+			if tactical_glyphs:
+				button.custom_minimum_size.x = row.get_combined_minimum_size().x + 16.0)
 		for part in ["Base", "Adjustment", "Bonus"]:
 			var label = Label.new()
 			label.name = part
@@ -88,23 +98,46 @@ func put(
 		entries[key] = button
 		add_child(button)
 	var entry: Button = entries[key]
-	var base: String = (
-		Presentation.icon(key, get_theme_default_font())
-		+ (" " + value if not value.is_empty() else "")
-	)
-	if edge_compact and key == "jump": base = base.replace(Presentation.icon(key,get_theme_default_font()),Presentation.icon(key,get_theme_default_font())+" EMP")
 	var suffix: String = " " + adjustment if not adjustment.is_empty() else ""
-	var bonus: String = " · " + extra_bonus if not extra_bonus.is_empty() else ""
-	entry.text = base + suffix + bonus
-	entry.get_node("Values/Base").text = base
+	var bonus: String = (" / " if tactical_glyphs and extra_bonus.ends_with("/t") else " · ") + extra_bonus if not extra_bonus.is_empty() else ""
+	entry.set_meta("reserve_value", value)
+	entry.set_meta("value_suffix", suffix + bonus)
+	_present_value(key, entry)
 	entry.get_node("Values/Adjustment").text = suffix
 	entry.get_node("Values/Adjustment").add_theme_color_override(
 		"font_color", NEGATIVE if negative else POSITIVE
 	)
 	entry.get_node("Values/Bonus").text = bonus
-	entry.get_node("Values/Bonus").add_theme_color_override("font_color", POSITIVE)
+	var bonus_ink := Holo.family(key).lightened(0.16) if tactical_glyphs and extra_bonus.ends_with("/t") else POSITIVE
+	entry.get_node("Values/Bonus").add_theme_color_override("font_color", bonus_ink)
 	entry.set_meta("description", detail)
 	entry.tooltip_text = markup.sub(detail, "", true)
+
+
+func _present_value(key: String, entry: Button) -> void:
+	var value: String = entry.get_meta("reserve_value", "")
+	var row: HBoxContainer = entry.get_node("Values")
+	var glyph := row.get_node_or_null("Glyph") as Glyph
+	if glyph == null and tactical_glyphs:
+		glyph = Glyph.new()
+		glyph.name = "Glyph"
+		glyph.kind = "emp" if key == "jump" else key
+		glyph.ink = Holo.DEFAULT.emp_color if key == "jump" else Holo.family(key)
+		glyph.custom_minimum_size = Vector2(23, 22)
+		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(glyph)
+		row.move_child(glyph, 0)
+	if glyph != null: glyph.visible = tactical_glyphs
+	var name := "EMP" if key == "jump" else key.capitalize()
+	var label := "" if tactical_glyphs else Presentation.icon(key, get_theme_default_font())
+	if tactical_glyphs and key in ["hull", "shields"]: label = name.to_upper()
+	if key == "jump" and edge_compact: label += (" " if not label.is_empty() else "") + name
+	if not value.is_empty(): label += (" " if not label.is_empty() else "") + value
+	entry.text = label + entry.get_meta("value_suffix", "")
+	entry.accessibility_name = name + " " + value + entry.get_meta("value_suffix", "") if tactical_glyphs else ""
+	row.get_node("Base").text = label
+	row.add_theme_constant_override("separation", 2 if tactical_glyphs else 0)
+	entry.custom_minimum_size.x = row.get_combined_minimum_size().x + 16.0 if tactical_glyphs else 0.0
 
 
 func heading(key: String, name: String) -> String:
@@ -126,10 +159,12 @@ func starting_resource(state: Resource, key: String, production: String = "") ->
 	var delta: int = final - base
 	var name: String = state.LABELS[key]
 	var value: String = str(base)
+	var income := ""
 	var detail: String = heading(key, name) + "\n\n"
 	if not production.is_empty():
 		var effective: int = state.production(production) + (state.poi_effects.bonus(production) if state.is_defense() else 0)
-		value = "+%d/t · %d" % [effective, base] if edge_compact else "+%d/t · %d %s" % [effective, base, name]
+		if tactical_glyphs: income = "+%d/t" % effective
+		else: value = "+%d/t · %d" % [effective, base] if edge_compact else "+%d/t · %d %s" % [effective, base, name]
 		detail += (
 			"[b]%s[/b]  +%d / turn\n" % [state.LABELS[production], state.production(production)]
 		)
@@ -147,7 +182,7 @@ func starting_resource(state: Resource, key: String, production: String = "") ->
 	if state.is_defense() and not production.is_empty() and state.poi_effects.production.has(production):
 		var boost: Dictionary = state.poi_effects.production[production]
 		detail += "\nTemporary: +%d production · %d completed battles remaining" % [boost.amount,boost.battles]
-	put(key, value, detail, "%+d" % delta if delta else "", delta < 0)
+	put(key, value, detail, "%+d" % delta if delta else "", delta < 0, income)
 
 
 func exploration(state: Resource) -> void:

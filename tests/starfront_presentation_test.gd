@@ -76,7 +76,13 @@ func run() -> void:
 	check(absf(map.objects[2].scale.x / map.objects[0].scale.x - 2.5) < 0.001 and is_equal_approx(host.state.rules.defense_tuning.interception_radius, 2.5), "Mothership is 2.5 times larger without altering collision tuning")
 	check(map.ship.position.distance_to(host.state.defense.start) < 0.001, "Ship begins at authoritative home deployment")
 	check(map.defense_effects.integrity_text.text.contains("100 / 100"), "Homeworld integrity is visible")
-	check(map.markers[0].contrast and map.markers[0].planet_name.visible, "Enemy marker has a readable name and contrast")
+	var contact: Button = map.markers[0]
+	check(contact.contrast and contact.category == "contact" and not contact.planet_name.visible,
+		"Resting enemy marker is identifiable without a permanent nameplate")
+	contact.grab_focus()
+	check(contact.planet_name.is_visible_in_tree() and not contact.planet_name.text.is_empty(),
+		"Focused enemy marker has a readable name and contrast")
+	contact.release_focus()
 	check(map.defense_effects.plumes.has(-999) and map.feedback.get("engines") == null, "New player propulsion remains without legacy engine assembly")
 	for index in [0, 2]:
 		var ship_transform: Transform3D = map.ship.global_transform
@@ -130,6 +136,8 @@ func run() -> void:
 	root.push_input(touch, true)
 	await process_frame
 	check(host.state.travel_destination == -1, "First touch selects without travel")
+	check(map.selected_touch_index == chosen and map.nearest_marker(touch.position) == chosen,
+		"Revealing the selected name preserves the original touch target")
 	touch.pressed = true
 	root.push_input(touch, true)
 	touch.pressed = false

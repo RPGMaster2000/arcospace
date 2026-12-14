@@ -1,5 +1,7 @@
 extends Node3D
 
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Installations = preload("res://scripts/expedition/defense_installations.gd")
 
 const READY := Color(0.25, 0.85, 0.72, 0.45)
@@ -30,7 +32,7 @@ func configure(column: VBoxContainer, overlay: Control, options: Callable, reque
 	button = Button.new()
 	button.name = "DefensiveConstruction"
 	button.text = "Defenses"
-	button.focus_mode = Control.FOCUS_NONE
+	Holo.tactical_action(button, false, Holo.DEFAULT.friendly, true)
 	column.add_child(button)
 	button.pressed.connect(_open)
 	popup = Control.new()
@@ -46,11 +48,8 @@ func configure(column: VBoxContainer, overlay: Control, options: Callable, reque
 	centered.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var backing := PanelContainer.new()
 	backing.mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("111c2b")
-	style.border_color = Color("47748a")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
+	var style := Holo.frame("dialog")
+	style.shadow_size = 0
 	style.set_content_margin_all(12)
 	backing.add_theme_stylebox_override("panel", style)
 	centered.add_child(backing)
@@ -61,19 +60,23 @@ func configure(column: VBoxContainer, overlay: Control, options: Callable, reque
 	var title := Label.new()
 	title.name = "ConstructionTitle"
 	title.text = "Kinetic Turret"
+	title.add_theme_font_override("font", Type.face(Type.Identity))
 	title.add_theme_font_size_override("font_size", 22)
 	panel.add_child(title)
 	picker = OptionButton.new()
 	panel.add_child(picker)
 	picker.item_selected.connect(_select_site)
 	detail = Label.new()
+	detail.add_theme_font_override("font", Type.face(Type.Body))
 	panel.add_child(detail)
 	build = Button.new()
 	build.name = "BuildTurret"
+	Holo.tactical_action(build, true)
 	panel.add_child(build)
 	build.pressed.connect(_build)
 	var close := Button.new()
 	close.text = "Close"
+	Holo.tactical_action(close, false, Color.TRANSPARENT, true)
 	panel.add_child(close)
 	close.pressed.connect(popup.hide)
 	popup.visibility_changed.connect(func():
@@ -85,6 +88,7 @@ func configure(column: VBoxContainer, overlay: Control, options: Callable, reque
 		arrow.text = "‹" if step < 0 else "›"
 		arrow.tooltip_text = "Previous site" if step < 0 else "Next site"
 		arrow.custom_minimum_size = Vector2(64, 64)
+		Holo.tactical_action(arrow)
 		arrow.add_theme_font_size_override("font_size", 38)
 		popup.add_child(arrow)
 		arrow.anchor_left = 0.0 if step < 0 else 1.0
