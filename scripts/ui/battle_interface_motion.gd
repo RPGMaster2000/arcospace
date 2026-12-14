@@ -239,8 +239,10 @@ func _pose(progress: float, slot: int, packet: Control, face: Control, back: Con
 		packet.rotation = local.get_rotation()
 		packet.size = destination.size
 		face.size = destination.size
-		face._copied_hinge = destination._projection_hinge_x()
-		face._fit_perspective()
+		var hinge: float = destination._projection_hinge_x()
+		if not is_equal_approx(face._copied_hinge, hinge) or (face.material == null and not is_zero_approx(face._pose_angle)):
+			face._copied_hinge = hinge
+			face._fit_perspective()
 		face.show()
 		back.hide()
 		face.modulate = Color(1.2, 1.2, 1.2, smoothstep(0.0, 1.0, progress))
