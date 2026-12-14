@@ -79,6 +79,63 @@ func apply(profile: Profile) -> void:
 	set_panorama(profile.panorama, profile.reflection_energy, profile.reflection_yaw)
 
 
+# Lightweight live lighting auditions: use the scene's existing two
+# directionals and ambient term. No new lights, sky bake or profile mutation.
+const AUDITION_NAMES := [
+	"Authored battlefield",
+	"Reverse key · 180°",
+	"Port sweep · −90°",
+	"Starboard sweep · +90°",
+	"High three-quarter key",
+	"Grazing warm key / cool rim",
+	"Soft neutral fill",
+]
+
+
+func capture_audition() -> Dictionary:
+	return {
+		"key": _read_light(key), "fill": _read_light(fill),
+		"ambient_energy": world.environment.ambient_light_energy,
+		"ambient_color": world.environment.ambient_light_color,
+	}
+
+
+func apply_audition(reference: Dictionary, index: int) -> void:
+	_write_light(key, reference.key)
+	_write_light(fill, reference.fill)
+	var environment := world.environment
+	environment.ambient_light_energy = reference.ambient_energy
+	environment.ambient_light_color = reference.ambient_color
+	var yaw := 0.0
+	match index:
+		1: yaw = 180.0
+		2: yaw = -90.0
+		3: yaw = 90.0
+		4:
+			yaw = 135.0
+			key.rotation_degrees.x = -48.0
+			fill.rotation_degrees.x = -12.0
+			fill.light_energy *= 0.75
+		5:
+			yaw = 150.0
+			key.rotation_degrees.x = -12.0
+			key.light_color = key.light_color.lerp(Color("ffe0b9"), 0.5)
+			key.light_specular = maxf(key.light_specular, 0.85)
+			fill.rotation_degrees.x = -24.0
+			fill.light_color = fill.light_color.lerp(Color("89bfff"), 0.5)
+			fill.light_energy *= 0.85
+			environment.ambient_light_energy *= 0.75
+		6:
+			yaw = 180.0
+			key.light_color = key.light_color.lerp(Color("e5efff"), 0.7)
+			key.light_energy *= 0.8
+			fill.light_color = fill.light_color.lerp(Color("d4e4ff"), 0.6)
+			fill.light_energy *= 1.4
+			environment.ambient_light_energy = maxf(0.25, environment.ambient_light_energy * 1.5)
+	key.rotation_degrees.y += yaw
+	fill.rotation_degrees.y += yaw
+
+
 func set_panorama(texture: Texture2D, energy: float, yaw: float) -> void:
 	var environment := world.environment
 	# Maintain the visible background. Reflection maps are authored as hidden
