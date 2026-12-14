@@ -253,8 +253,8 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var enemy_emp: Control = view.hud.enemy_emp
 	enemy_emp.hide()
 	if design.command_console:
-		var emp_size := Vector2(minf(strip_width, 174.0), 25.0)
-		var emp_y := strip_y + 29.0
+		var emp_size := Vector2(strip_width, 22.0)
+		var emp_y := strip_y + 28.0
 		emp.position = Vector2(left, emp_y)
 		emp.size = emp_size
 		view.hud.header.fit_console_trap(Rect2(Vector2(right - strip_width, strip_y), Vector2(strip_width, 27.0)))
