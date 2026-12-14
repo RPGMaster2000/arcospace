@@ -28,9 +28,12 @@ func run() -> void:
 			var field = board.get_node("BattleView/Viewport/Battlefield")
 			check(field.scene_file_path == preload("res://scripts/board_3d.gd").BATTLEFIELDS[kind].resource_path,"Both storms select their explicit arena, never a normal/planetary arena")
 			var ion = preload("res://scenes/battlefield_ion_storm.tscn").instantiate()
-			check(board._authored_pose.is_equal_approx(ion.get_node("Camera3D").transform)
-				and field.get_node("Camera3D").basis.is_equal_approx(board._authored_pose.basis),
-				"Storms retain the inherited Ion camera position and orientation before HUD framing")
+			var authored: Transform3D = board._authored_pose
+			check(authored.is_equal_approx(ion.get_node("Camera3D").transform),
+				"Storms retain the inherited Ion camera transform before tactical framing")
+			var expected_basis: Basis = Basis(authored.basis.x.normalized(), deg_to_rad(-4.0)) * authored.basis
+			check(field.get_node("Camera3D").basis.is_equal_approx(expected_basis),
+				"Storms use the same four-degree tactical elevation without replacing their authored camera")
 			var backdrop: ShaderMaterial = field.get_node("MeshInstance3D").material_override
 			var ion_backdrop: ShaderMaterial = ion.get_node("MeshInstance3D").material_override
 			check(backdrop.shader == ion_backdrop.shader, "Storm variants share the direction-aware sky shader")
