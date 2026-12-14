@@ -50,6 +50,7 @@ func run() -> void:
 		await settle()
 		check_layout(board, dimensions)
 		check_camera(board)
+		check_lighting(board)
 	check(Checkpoint.capture(board) == snapshot, "Viewport, treatment and camera changes preserve the combat snapshot")
 	check_shields(board)
 	check_utility(board)
@@ -151,6 +152,7 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 		"Allocation launcher uses smaller authored glyphs without shrinking the button")
 	var bounds: Rect2 = board._battle_bounds()
 	var keys: Array[Control] = [board.settings_button, board.allocation_button, hud.boon_button, board._camera_button]
+	if is_instance_valid(board._lighting_button) and board._lighting_button.visible: keys.append(board._lighting_button)
 	if board._discard_toggle.visible: keys.append(board._discard_toggle)
 	for key in keys:
 		check(bounds.grow(0.1).encloses(key.get_rect()) and key.size.y >= 48.0
@@ -166,6 +168,47 @@ func check_layout(board: Control, dimensions: Vector2i) -> void:
 	check(console.tray.size == tray.size and console.position.x == tray.position.x,
 		"The defense mounting stays fixed when a card slot is hidden")
 	card.visible = was_visible
+
+
+func check_lighting(board: Control) -> void:
+	var rig = board.lighting_rig
+	check(rig != null and is_instance_valid(board._lighting_button) and board._lighting_button.visible,
+		"Developer lighting selector is available independently of CAM")
+	if rig == null: return
+	check(board.set_preview_camera(0), "Default tactical camera is selectable")
+	var authored: Transform3D = board._authored_pose
+	var rest: Transform3D = board._classic_pose
+	check(rest.basis.z.y > authored.basis.z.y and rest.basis.z.angle_to(authored.basis.z) < deg_to_rad(5.0),
+		"Default tactical camera has a small upward elevation change")
+	var snapshot := Checkpoint.capture(board)
+	var reference: Dictionary = rig.capture_audition()
+	var pose: Transform3D = board.battle_camera.global_transform
+	var fov: float = board.battle_camera.fov
+	var environment: Environment = rig.world.environment
+	var sky: Sky = environment.sky
+	var profile = board._lighting_profile
+	var key_direction: Vector3 = rig.key.basis.z
+	for index in range(1, board.LightingRig.AUDITION_NAMES.size()):
+		check(board.set_preview_lighting(index), "Lighting look %d is selectable" % index)
+		check(board.lighting_preview_index == index and board._lighting_button.text == "LGT %d" % (index + 1),
+			"Selector displays the active lighting look")
+		check(board.battle_camera.global_transform.is_equal_approx(pose) and board.battle_camera.fov == fov,
+			"Lighting changes do not move the camera")
+		check(rig.world.environment == environment and environment.sky == sky and board._lighting_profile == profile,
+			"Auditions reuse the existing environment, reflection map and authored profile")
+		if index == 1:
+			var before_horizontal := Vector2(key_direction.x, key_direction.z).normalized()
+			var after_horizontal := Vector2(rig.key.basis.z.x, rig.key.basis.z.z).normalized()
+			check(before_horizontal.dot(after_horizontal) < -0.99, "Reverse lighting flips the key azimuth by 180 degrees")
+	check(board.set_preview_lighting(0) and rig.capture_audition() == reference,
+		"Authored lighting restores exactly with no accumulated changes")
+	check(not board.set_preview_lighting(-1) and not board.set_preview_lighting(99),
+		"Invalid lighting indices are rejected")
+	check(Checkpoint.capture(board) == snapshot, "Lighting auditions preserve combat state")
+	board.cinematic_director._begin("lighting_fixture", true)
+	check(not board._lighting_button.visible and not board.set_preview_lighting(1),
+		"Cinematic ownership hides and locks the lighting selector")
+	board.cinematic_director.cancel()
 
 
 func check_status_summary(board: Control) -> void:

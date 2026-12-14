@@ -104,6 +104,7 @@ func refresh_display() -> void:
 	if _preview_applied and not winner.is_empty() and not cinematic_director.active:
 		_restore_classic_camera()
 	_update_camera_button()
+	_update_lighting_button()
 	_update_hand_face()
 	var boons: Dictionary = expedition.boons.owned if expedition != null else {}
 	hud.update_boons(boons, is_instance_valid(overdrive_button) and not overdrive_button.disabled,
@@ -223,6 +224,9 @@ var _defense_offset := 0.0
 # Player selection is battle-local. Scripted sequences acquire the authored resting view.
 var camera_preview_index := 0
 var _camera_button: MenuButton
+var lighting_preview_index := 0
+var _lighting_button: MenuButton
+var _lighting_reference: Dictionary = {}
 var _classic_pose: Transform3D
 var _classic_backdrop: Transform3D
 var _classic_backdrop_scale: Vector3
@@ -327,6 +331,9 @@ func _ready() -> void:
 		if is_instance_valid(_camera_button):
 			_camera_button.get_popup().hide()
 			_camera_button.hide()
+		if is_instance_valid(_lighting_button):
+			_lighting_button.get_popup().hide()
+			_lighting_button.hide()
 		var kind: String = cinematic_director.kind
 		if environment_look != null and kind in ["introduction", "destruction", "departure"]:
 			var scenic := kind != "destruction" or CameraShots.terminal_reaction.scenic
@@ -376,6 +383,7 @@ func _ready() -> void:
 		_hull_accent_lights = cinematic_director.player.add_hull_accent_lights(PLAYER_HULL_LIGHT_LAYER)
 		_update_visibility_lights()
 	_install_camera_button()
+	_install_lighting_button()
 	_install_discard_button()
 	_apply_ship_detail_quality()
 	for ship in [cinematic_director.player, cinematic_director.enemy]:
@@ -401,6 +409,9 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 		return false
 	_lighting_profile = profile
 	lighting_rig.apply(profile)
+	_lighting_reference = lighting_rig.capture_audition()
+	lighting_preview_index = 0
+	_update_lighting_button()
 	_apply_highlight_glow(CardPreferences.highlight_glow())
 	_update_visibility_lights()
 	return true
@@ -455,9 +466,15 @@ func _fit_backdrop() -> void:
 		fitted_fov = rad_to_deg(2.0 * atan(camera_tangent))
 		var field := battle_camera.get_parent()
 		var focus: Vector3 = field.get_node("PlayerShip").global_position.lerp(field.get_node("EnemyShip").global_position, 0.5)
-		var at := _authored_pose.affine_inverse() * focus
+		# A small orbit around the encounter centre reveals a little more of
+		# the dorsal silhouette without zooming or changing the authored shot.
+		if interface_design.aerospace and interface_design.tactical_polish:
+			var orbit := Basis(_authored_pose.basis.x.normalized(), deg_to_rad(-4.0))
+			_classic_pose.origin = focus + orbit * (_authored_pose.origin - focus)
+			_classic_pose.basis = orbit * _authored_pose.basis
+		var at := _classic_pose.affine_inverse() * focus
 		var center := _flight_frame().get_center().y / maxf(1.0, size.y)
-		_classic_pose.origin += _authored_pose.basis.y * (at.y + at.z * (1.0 - 2.0 * center) * camera_tangent)
+		_classic_pose.origin += _classic_pose.basis.y * (at.y + at.z * (1.0 - 2.0 * center) * camera_tangent)
 		height_scale = maxf(height_scale, size.y / 395.0)
 	var fitted_scale := backdrop_scale
 	if not backdrop.get_meta("infinite_panorama", false):
@@ -494,6 +511,82 @@ func _install_camera_button() -> void:
 	settings_button.menu.developer_settings_changed.connect(_update_camera_button)
 	_fit_camera_button()
 	_update_camera_button()
+
+
+func _install_lighting_button() -> void:
+	if lighting_rig == null: return
+	_lighting_button = MenuButton.new()
+	_lighting_button.name = "PreviewLighting"
+	_lighting_button.accessibility_name = "Battle lighting audition"
+	_lighting_button.focus_mode = Control.FOCUS_NONE
+	_lighting_button.custom_minimum_size = Vector2(72, 48)
+	preload("res://scripts/ui/encounter_presentation.gd").action(_lighting_button)
+	_lighting_button.flat = true
+	_lighting_button.add_theme_font_size_override("font_size", 13)
+	var padding := StyleBoxEmpty.new()
+	padding.set_content_margin_all(4.0)
+	_lighting_button.add_theme_stylebox_override("normal", padding)
+	add_child(_lighting_button)
+	var menu := _lighting_button.get_popup()
+	menu.add_theme_constant_override("v_separation", 20)
+	for title in LightingRig.AUDITION_NAMES: menu.add_radio_check_item(title)
+	menu.id_pressed.connect(set_preview_lighting)
+	settings_button.menu.developer_settings_changed.connect(_update_lighting_button)
+	_update_lighting_button()
+
+
+func _update_lighting_button() -> void:
+	if not is_instance_valid(_lighting_button): return
+	_lighting_button.text = "LGT %d" % (lighting_preview_index + 1)
+	_lighting_button.tooltip_text = LightingRig.AUDITION_NAMES[lighting_preview_index]
+	_lighting_button.get_popup().set_item_checked(lighting_preview_index, true)
+	_lighting_button.visible = BuildProfile.developer_tools() and winner.is_empty() \
+		and is_instance_valid(cinematic_director) and not cinematic_director.active and not cinematic_director.exiting
+	_lighting_button.disabled = not _camera_switch_allowed()
+	if not _lighting_button.visible or _lighting_button.disabled: _lighting_button.get_popup().hide()
+	if _lighting_button.visible: _fit_lighting_button()
+
+
+func set_preview_lighting(index: int) -> bool:
+	if not BuildProfile.developer_tools() or not _camera_switch_allowed() or lighting_rig == null \
+		or _lighting_reference.is_empty() or index < 0 or index >= LightingRig.AUDITION_NAMES.size():
+		return false
+	lighting_rig.apply_audition(_lighting_reference, index)
+	lighting_preview_index = index
+	_update_lighting_button()
+	return true
+
+
+func _fit_lighting_button() -> void:
+	if not is_instance_valid(_lighting_button) or not is_instance_valid(_camera_button): return
+	var bounds := _battle_bounds()
+	var extent := Vector2(72, 48)
+	_lighting_button.size = extent
+	# Prefer the same corner as CAM. On cramped layouts use the open central
+	# flight area rather than overlapping the hand, discard or status rail.
+	var cam := _camera_button.get_rect()
+	var candidates: Array[Vector2] = [
+		Vector2(cam.position.x - extent.x - 4.0, cam.position.y),
+		Vector2(cam.end.x - extent.x, cam.position.y - extent.y - 4.0),
+		Vector2(cam.end.x - extent.x, cam.position.y - 2.0 * (extent.y + 4.0)),
+		Vector2(bounds.get_center().x - extent.x * 0.5, bounds.position.y + 76.0),
+	]
+	var obstacles: Array[Rect2] = [cam]
+	if is_instance_valid(_discard_toggle) and _discard_toggle.visible: obstacles.append(_discard_toggle.get_rect())
+	if is_instance_valid(hud):
+		if interface_design.command_console:
+			obstacles.append(hud.console.get_rect())
+		for card in hud.cards:
+			obstacles.append(card.get_rect())
+		for panel in [hud.player_panel, hud.enemy_panel]:
+			if is_instance_valid(panel): obstacles.append(panel.flight_bounds())
+	for at in candidates:
+		var region := Rect2(at, extent)
+		if bounds.encloses(region) and not obstacles.any(func(obstacle: Rect2): return obstacle.intersects(region)):
+			_lighting_button.position = at
+			return
+	# No safe separate target: do not cover a game action.
+	_lighting_button.hide()
 
 
 func _fit_camera_button() -> void:
@@ -687,6 +780,7 @@ func _fit_ftl() -> void:
 	# Shared HUD placement is independent of camera and idle motion.
 	_fit_allocation_button()
 	_fit_camera_button()
+	_fit_lighting_button()
 	_fit_hand_backing()
 
 
