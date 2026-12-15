@@ -169,7 +169,41 @@ func check_production_assembly(first, second, profile) -> void:
 		name + " has authored weapons and shield mounts")
 
 
+func check_crescent_prototype() -> void:
+	var profile = Ships.PLAYERS[0]
+	var scene: PackedScene = profile.experimental_model_scene
+	check(scene != null, "Endeavour has an optional Crescent preview")
+	if scene == null: return
+	var first = scene.instantiate()
+	var second = scene.instantiate()
+	root.add_child(first)
+	root.add_child(second)
+	check_level(first)
+	var hull := first.get_node("Body/Hull") as MeshInstance3D
+	var other_hull := second.get_node("Body/Hull") as MeshInstance3D
+	check(hull.mesh != null and hull.mesh == other_hull.mesh, "Crescent shares immutable imported structural batches")
+	check(first.hull_material != second.hull_material, "Crescent hull effects are instance-local")
+	check(first.propulsion.nozzles.size() == 3 and first.engine_materials.size() == 3, "Crescent has three working authored drives")
+	check(first.body.get_node("WeaponMuzzles").get_child_count() == 6, "Crescent has six authored weapon mounts")
+	var decal := first.get_node_or_null("Body/Details/Decals") as MeshInstance3D
+	check(decal != null and decal.material_override is BaseMaterial3D, "Crescent retains window and marking batch")
+	if decal != null and decal.material_override is BaseMaterial3D:
+		var material := decal.material_override as BaseMaterial3D
+		check(material.albedo_texture != null and material.emission_enabled and material.emission_texture != null, "Crescent retains imported decal and emission atlases")
+		check(material.next_pass == null, "Crescent cutout decals do not acquire a solid damage overlay")
+	var max_radius := 0.0
+	for part in first.hull_meshes():
+		for vertex in part.mesh.get_faces():
+			max_radius = maxf(max_radius, first.shield.to_local(part.to_global(vertex)).length())
+	check(max_radius > 0.0 and max_radius <= 1.001, "Crescent assembled structure fits shield")
+	first.set_hull_strength(3)
+	check(second.damage_material.get_shader_parameter("damage") == 0.0, "Crescent damage stays instance-local")
+	first.free()
+	second.free()
+
+
 func run() -> void:
+	check_crescent_prototype()
 	check_authored_alignment()
 	check_mechanical_quality()
 	var paths: Dictionary = {}

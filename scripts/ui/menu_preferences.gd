@@ -185,3 +185,21 @@ static func set_ui_motion(profile: int) -> Error:
 		_ui_motion = clampi(profile, 0, 2)
 		events.ui_motion_changed.emit(_ui_motion)
 	return result
+
+
+# Session-latched test model: change the requested preference, then restart.
+# Existing instantiated ships never change geometry halfway through a run.
+static var _crescent_session := -1
+
+static func crescent_preview_requested() -> bool:
+	return _presentation_switch("crescent_preview", false)
+
+static func crescent_preview() -> bool:
+	if _crescent_session < 0:
+		_crescent_session = int(crescent_preview_requested() or "--crescent" in OS.get_cmdline_user_args())
+	return _crescent_session == 1
+
+static func set_crescent_preview(enabled: bool) -> Error:
+	# Lock the current session even if no Endeavour instance has been created yet.
+	crescent_preview()
+	return _save_presentation_switch("crescent_preview", enabled)
