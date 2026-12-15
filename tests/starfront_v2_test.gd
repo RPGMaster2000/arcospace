@@ -260,25 +260,17 @@ func presentation_checks() -> void:
 	state.salvage = 40
 	host.resource_bar.exploration(state)
 	construction.button.pressed.emit()
-	check(construction.transition and construction.build.disabled, "Construction locks confirmation during camera focus")
-	await create_timer(0.48).timeout
-	var first: String = construction.selected
-	check(map.camera.viewing == &"construction" and not construction.transition, "Construction focuses on a site")
-	for arrow in construction.arrows:
-		check(arrow.size.x >= 64.0 and root.get_visible_rect().encloses(arrow.get_global_rect()),
-			"Construction arrow is fully visible and sized for touch")
-	await capture("construction-first")
-	var right := InputEventAction.new()
-	right.action = "ui_right"
-	right.pressed = true
-	construction._unhandled_input(right)
-	var second: String = construction.selected
-	construction.arrows[1].pressed.emit()
-	check(first != second and construction.selected == second and construction.build.disabled, "Arrow cannot stack a camera transition")
-	await create_timer(0.48).timeout
-	await capture("construction-next")
-	construction.popup.hide()
-	check(map.camera.transform.is_equal_approx(before), "Closing construction restores the prior camera")
+	for frame in range(5): await process_frame
+	check(construction.popup.visible and not host._map_input_allowed() and not construction.build.disabled,
+		"Construction opens a modal inventory purchase without moving the camera")
+	check(construction.close.get_global_rect().size.y >= 48.0
+		and not construction.close.get_global_rect().intersects(host.screen.overview_hud.panels[4].get_global_rect()),
+		"Construction Close is reachable above the persistent dock")
+	await capture("construction-inventory")
+	construction.close.pressed.emit()
+	check(not construction.popup.visible and map.camera.transform.is_equal_approx(before)
+		and state.salvage == 40 and state.turret_inventory == 0,
+		"Closing construction restores map input without purchase or camera change")
 	quiet_attackers(state)
 	advance(state, 44.0)
 	host._refresh_defense_hud()

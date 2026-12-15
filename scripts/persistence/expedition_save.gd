@@ -358,6 +358,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 			if faction == null or elite not in Factions.defense_elites(faction, int(data.system_number)): return null
 		if not state.defense.restore(data.defense, configuration.defense_tuning, entries, state.layout_expansion, int(data.system_number), elite):
 			return null
+		if state.turret_inventory > 0 and State.Defense.Installations.purchased_count(state.defense.turrets) + state.turret_inventory > 2: return null
 		if later and not _valid_defense_geometry(state): return null
 		if not migrated_reserves.is_empty(): state.defense.add_reserves(migrated_reserves)
 		if state.defense.failed() or state.defense.anchors.has(State.SERVICE_INDEX) != not service.is_empty(): return null

@@ -214,6 +214,40 @@ func turret_checks() -> void:
 	check(restored.generate_system() and restored.defense.pressure == 0 and restored.defense.turrets.is_empty()
 		and not restored.defense.mothership_advancing and restored.salvage == balance, "FTL clears system-local pressure and installations")
 
+func legal_turret_point(state: Resource, minimum_distance: float = 0.0) -> Vector3:
+	var ship := State.Defense.point(state.navigation.position)
+	for distance in [5.0, 8.0, 11.0, 14.0, 18.0, 23.0]:
+		if distance < minimum_distance: continue
+		for i in range(32):
+			var at: Vector3 = ship + (Vector3.RIGHT * float(distance)).rotated(Vector3.UP, TAU * i / 32.0)
+			if state.turret_placement(at).is_empty(): return at
+	return Vector3.INF
+
+func inventory_checks() -> void:
+	var state := fresh()
+	var cost: int = state.defense.tuning.turret_salvage_cost
+	state.salvage = 2 * cost
+	var rng: int = state.rng.state
+	check(state.purchase_turret() and state.turret_inventory == 1 and state.salvage == cost
+		and state.defense.turrets.is_empty(), "Buying stores one turret, not an installation")
+	check(state.purchase_turret() and not state.purchase_turret() and state.turret_inventory == 2,
+		"Inventory and existing two-turret capacity bound purchases")
+	var saved := roundtrip(state)
+	check(saved != null and saved.turret_inventory == 2, "Unplaced inventory survives save/load")
+	check(not state.place_turret(Vector3.INF) and not state.place_turret(state.defense.home)
+		and state.turret_inventory == 2, "Invalid placement consumes nothing")
+	var at := legal_turret_point(state, state.defense.tuning.decoy_deploy_range + 0.1)
+	check(at.is_finite(), "Portable turret can be placed beyond decoy deployment range")
+	if not at.is_finite(): return
+	check(state.place_turret(at) and state.turret_inventory == 1 and state.salvage == 0,
+		"Placement spends inventory only, without charging again")
+	check(not state.place_turret(at) and state.turret_inventory == 1, "Overlapping placement rejected")
+	check(state.rng.state == rng and state.defense.pressure == 0, "Inventory transactions preserve strategic clock and RNG")
+	saved = roundtrip(state)
+	check(saved != null and saved.turret_inventory == 1 and saved.defense.turrets.has("portable_0")
+		and State.Defense.point(saved.defense.turrets.portable_0.position).is_equal_approx(at),
+		"Portable placement and unspent inventory survive save/load")
+
 func capture(name: String) -> void:
 	if DisplayServer.get_name() == "headless": return
 	await RenderingServer.frame_post_draw
@@ -240,18 +274,48 @@ func presentation_checks() -> void:
 	await capture("before")
 	construction.button.pressed.emit()
 	for frame in range(3): await process_frame
-	check(construction.popup.visible and construction.preview.visible and not host._map_input_allowed()
+	check(construction.popup.visible and not host._map_input_allowed()
 		and construction.detail.text.contains("40 Salvage"),
-		"Construction shows availability and a range preview")
+		"Construction shows availability and blocks map input")
+	check(not construction.close.get_global_rect().intersects(host.screen.overview_hud.panels[4].get_global_rect()),
+		"Construction Close clears the bottom HUD")
 	await capture("construction")
-	var ship_marker: Vector2 = map.camera.unproject_position(map.ship.global_position)
-	check(not map.defense_effects.home_panel.visible or not map.defense_effects.home_panel.get_rect().has_point(ship_marker),
-		"Homeworld telemetry clears the player locator in the construction view")
-	var id: String = construction.selected
 	construction.build.pressed.emit()
-	check(state.defense.turrets.has(id) and construction.rings.has(id) and construction.build.disabled,
-		"Build action commits the authoritative installation once")
-	construction.popup.hide()
+	check(state.turret_inventory == 1 and state.defense.turrets.is_empty() and construction.build.disabled,
+		"Store action buys one inventory item without placing it")
+	construction.close.pressed.emit()
+	for frame in range(5): await process_frame
+	check(host.turret_button.is_visible_in_tree() and host.turret_button.text.ends_with("1"),
+		"Stored turret appears in contextual deployment inventory")
+	host.turret_button.pressed.emit()
+	host.decoy_confirmation.initiate.pressed.emit()
+	var at := legal_turret_point(state)
+	check(at.is_finite() and is_instance_valid(map.decoy_preview), "Shared placement preview opens at a legal point")
+	if not at.is_finite() or not is_instance_valid(map.decoy_preview):
+		host.free()
+		return
+	var current: Vector3 = map.decoy_point()
+	map.camera.pan_offset += Vector2(at.x - current.x, at.z - current.z)
+	map.camera.overview(map.settings, true)
+	for frame in range(5): await process_frame
+	check(map.decoy_preview.position.distance_to(at) < 0.01 and not host.decoy_place.disabled,
+		"Turret range preview follows the real camera target")
+	await capture("placement")
+	host._cancel_decoy()
+	check(state.turret_inventory == 1 and not is_instance_valid(map.decoy_preview), "Cancel preserves inventory")
+	host.turret_button.pressed.emit()
+	host.decoy_confirmation.initiate.pressed.emit()
+	current = map.decoy_point()
+	map.camera.pan_offset += Vector2(at.x - current.x, at.z - current.z)
+	map.camera.overview(map.settings, true)
+	for frame in range(5): await process_frame
+	host._place_decoy()
+	var id := "portable_0"
+	check(state.turret_inventory == 0 and state.defense.turrets.has(id) and construction.rings.has(id),
+		"Confirm deploys exactly one authoritative turret")
+	if not construction.rings.has(id):
+		host.free()
+		return
 	var ring: MeshInstance3D = construction.rings[id]
 	await process_frame
 	await process_frame
@@ -278,6 +342,7 @@ func run() -> void:
 		check(RenderingServer.get_current_rendering_method() == OS.get_cmdline_user_args()[0], "Requested renderer is active")
 	pressure_checks()
 	turret_checks()
+	inventory_checks()
 	await presentation_checks()
 	print("Starfront pressure and turrets: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
