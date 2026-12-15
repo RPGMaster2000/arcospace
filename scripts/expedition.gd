@@ -2611,14 +2611,15 @@ func _reveal_mothership() -> void:
 		screen.set_faction(_faction_profile())
 		_refresh_defense_hud()
 
-func _turret_options(site: String) -> Dictionary:
+func _turret_options(_site: String) -> Dictionary:
 	var tuning: Resource = state.defense.tuning
 	return {"salvage": state.salvage, "radius": tuning.turret_radius,
-		"cost": tuning.turret_salvage_cost, "capacity": tuning.turret_capacity,
-		"allowed": decoy_camera.is_empty() and phase == Phase.OVERVIEW and _map_input_allowed(false) and state.can_deploy_turret(site)}
+		"cost": tuning.turret_salvage_cost, "capacity": mini(2, tuning.turret_capacity),
+		"inventory": state.turret_inventory,
+		"allowed": decoy_camera.is_empty() and phase == Phase.OVERVIEW and _map_input_allowed(false) and state.can_purchase_turret()}
 
-func _deploy_turret(site: String) -> bool:
-	if not decoy_camera.is_empty() or phase != Phase.OVERVIEW or not _map_input_allowed(false) or not state.deploy_turret(site):
+func _deploy_turret(_site: String) -> bool:
+	if not decoy_camera.is_empty() or phase != Phase.OVERVIEW or not _map_input_allowed(false) or not state.purchase_turret():
 		return false
 	star_map.sync_defense(state.defense_map_view())
 	resource_bar.exploration(state)
@@ -2716,6 +2717,8 @@ func _resolve_missile(index: int, approach: String) -> void:
 		show_system()
 
 var decoy_button: Button
+var turret_button: Button
+var deployment_kind := "decoy"
 var decoy_confirmation: CanvasLayer
 var decoy_panel: PanelContainer
 var decoy_status: Label
@@ -2729,31 +2732,43 @@ func _setup_decoy_controls() -> void:
 	decoy_confirmation.initiate.text = "Deploy"
 	decoy_confirmation.initiate.pressed.connect(_begin_decoy_placement)
 	decoy_confirmation.cancelled.connect(decoy_confirmation.dismiss)
-	decoy_button = Button.new()
-	decoy_button.name = "DeployTacticalDecoy"
-	decoy_button.custom_minimum_size = Vector2(64, 48)
-	decoy_button.tooltip_text = "Deploy Tactical Decoy Beacon"
-	for style in ["normal", "hover", "pressed"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color("51242a") if style == "normal" else Color("753936")
-		box.border_color = Color("ff8c7b")
-		box.set_border_width_all(1)
-		box.set_corner_radius_all(7)
-		decoy_button.add_theme_stylebox_override(style, box)
-	add_child(decoy_button)
-	decoy_button.hide()
+	decoy_button = _deployment_button("DeployTacticalDecoy", "Deploy Tactical Decoy Beacon", Color("ff8c7b"))
+	turret_button = _deployment_button("DeployKineticTurret", "Deploy stored Kinetic Turret", Color("64d7ad"))
 	decoy_button.pressed.connect(func():
 		if _decoy_available():
+			deployment_kind = "decoy"
 			decoy_confirmation.present("Deploy Tactical Decoy?\nRedirect nearby enemy ships toward a location of your choice."))
+	turret_button.pressed.connect(func():
+		if _turret_available():
+			deployment_kind = "turret"
+			decoy_confirmation.present("Deploy Kinetic Turret?\nChoose any clear location inside the navigation bounds."))
+
+func _deployment_button(node_name: String, hint: String, tint: Color) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.custom_minimum_size = Vector2(86, 48)
+	button.tooltip_text = hint
+	Presentation.Holo.tactical_action(button, false, tint, true)
+	screen.overview_hud.deployment_actions.add_child(button)
+	button.hide()
+	return button
 
 func _decoy_available() -> bool:
 	return state != null and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting \
 		and is_instance_valid(star_map) and star_map.has_method("decoy_point") \
 		and state.navigation.position.size() == 3 and state.can_place_decoy() and _map_input_allowed()
 
+func _turret_available() -> bool:
+	return state != null and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting \
+		and is_instance_valid(star_map) and star_map.has_method("decoy_point") \
+		and state.navigation.position.size() == 3 and state.can_place_turret() and _map_input_allowed()
+
+func _deployment_available() -> bool:
+	return _turret_available() if deployment_kind == "turret" else _decoy_available()
+
 func _begin_decoy_placement() -> void:
 	decoy_confirmation.dismiss()
-	if not _decoy_available(): return
+	if not _deployment_available(): return
 	var camera = star_map.camera
 	decoy_camera = {"transform": camera.transform, "pan": camera.pan_offset,
 		"zoom": camera.zoom_scale, "target": camera.zoom_target}
@@ -2766,7 +2781,13 @@ func _begin_decoy_placement() -> void:
 	star_map._end_pinch()
 	star_map._select_destination(-1)
 	star_map.decoy_preview = star_map.DecoyVisual.new()
-	star_map.decoy_preview.configure(state.defense.tuning.decoy_attraction_radius, true)
+	var turret: bool = deployment_kind == "turret"
+	var radius: float = state.defense.tuning.turret_radius if turret else state.defense.tuning.decoy_attraction_radius
+	if turret: star_map.decoy_preview.tint = Color("64d7ad")
+	star_map.decoy_preview.configure(radius, true)
+	if turret:
+		star_map.decoy_preview.name = "TurretPreview"
+		star_map.decoy_preview.add_child(preload("res://scripts/presentation/star_system/turret_presentation.gd")._model())
 	star_map.visual_root.add_child(star_map.decoy_preview)
 	decoy_panel = PanelContainer.new()
 	decoy_panel.z_index = 25
@@ -2781,7 +2802,7 @@ func _begin_decoy_placement() -> void:
 	var cancel := Button.new()
 	cancel.text = "Cancel"
 	decoy_place = Button.new()
-	decoy_place.text = "Place Decoy"
+	decoy_place.text = "Place Turret" if deployment_kind == "turret" else "Place Decoy"
 	for button in [cancel, decoy_place]:
 		button.custom_minimum_size = Vector2(110, 48)
 		actions.add_child(button)
@@ -2791,32 +2812,40 @@ func _begin_decoy_placement() -> void:
 	_update_decoy_controls()
 
 func _update_decoy_controls() -> void:
-	if not is_instance_valid(decoy_button): return
-	if not decoy_camera.is_empty() and not _decoy_available():
+	if not is_instance_valid(decoy_button) or not is_instance_valid(turret_button): return
+	if not decoy_camera.is_empty() and not _deployment_available():
 		_cancel_decoy()
-	var visible_now := decoy_camera.is_empty() and _decoy_available()
-	if decoy_button.visible != visible_now:
-		if visible_now:
-			decoy_button.reparent(screen.overview_hud.utilities, false)
-			screen.overview_hud.utilities.move_child(decoy_button, 0)
-		else:
-			decoy_button.reparent(self, false)
-		decoy_button.visible = visible_now
+	var show_decoy := decoy_camera.is_empty() and _decoy_available()
+	var show_turret := decoy_camera.is_empty() and _turret_available()
+	var row: HBoxContainer = screen.overview_hud.deployment_actions
+	if decoy_button.visible != show_decoy or turret_button.visible != show_turret or row.visible != (show_decoy or show_turret):
+		decoy_button.visible = show_decoy
+		turret_button.visible = show_turret
+		row.visible = show_decoy or show_turret
 		screen.overview_hud.queue_layout()
-	if visible_now:
-		decoy_button.text = "◎ %d" % state.decoys
-		decoy_button.modulate.a = 0.88 + 0.12 * sin(Time.get_ticks_msec() * 0.004)
+	if show_decoy: decoy_button.text = "Decoy · %d" % state.decoys
+	if show_turret: turret_button.text = "Turret · %d" % state.turret_inventory
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
-	decoy_panel.position = Vector2((star_map.size.x - decoy_panel.size.x) * 0.5, star_map.size.y - decoy_panel.size.y - 18)
+	var bottom: float = star_map.size.y - 18.0
+	for region: Rect2 in star_map.hud_regions:
+		if region.get_center().y > star_map.global_position.y + star_map.size.y * 0.5:
+			bottom = minf(bottom, region.position.y - star_map.global_position.y - 12.0)
+	decoy_panel.position = Vector2((star_map.size.x - decoy_panel.size.x) * 0.5, bottom - decoy_panel.size.y)
 	var at: Vector3 = star_map.decoy_point()
 	if at.is_equal_approx(decoy_last_point): return
 	decoy_last_point = at
-	var reason: String = state.decoy_placement(at)
-	var radius: float = state.defense.tuning.decoy_attraction_radius
+	var turret: bool = deployment_kind == "turret"
+	var reason: String = state.turret_placement(at) if turret else state.decoy_placement(at)
+	var radius: float = state.defense.tuning.turret_radius if turret else state.defense.tuning.decoy_attraction_radius
 	var positions: Array[Vector3] = []
 	if reason.is_empty():
-		for index in state.defense.decoy_targets(at, radius):
-			positions.append(state.defense.unit_for(index).position)
+		if turret:
+			for unit in state.defense.units:
+				if unit.status == "active" and unit.position.distance_to(at) <= radius:
+					positions.append(unit.position)
+		else:
+			for index in state.defense.decoy_targets(at, radius):
+				positions.append(state.defense.unit_for(index).position)
 	decoy_place.disabled = not reason.is_empty()
 	decoy_status.text = reason
 	if reason.is_empty():
@@ -2826,12 +2855,16 @@ func _update_decoy_controls() -> void:
 			_: decoy_status.text = "%d enemies in range" % positions.size()
 	star_map.decoy_preview.position = at
 	star_map.decoy_preview.draw(radius, State.Defense.point(state.navigation.position),
-		state.defense.tuning.decoy_deploy_range, positions, reason.is_empty())
+		0.0 if turret else state.defense.tuning.decoy_deploy_range, positions, reason.is_empty())
 
 func _place_decoy() -> void:
-	if decoy_camera.is_empty() or not _map_input_allowed() or not state.deploy_decoy(star_map.decoy_point()): return
+	if decoy_camera.is_empty() or not _map_input_allowed(): return
+	var at: Vector3 = star_map.decoy_point()
+	var placed: bool = state.place_turret(at) if deployment_kind == "turret" else state.deploy_decoy(at)
+	if not placed: return
 	_cancel_decoy(false)
 	star_map.sync_defense(state.defense_map_view())
+	_refresh_defense_hud()
 
 func _cancel_decoy(restore_camera: bool = true) -> void:
 	if is_instance_valid(decoy_confirmation) and decoy_confirmation.shade.visible: decoy_confirmation.dismiss()
@@ -2854,6 +2887,7 @@ func _cancel_decoy(restore_camera: bool = true) -> void:
 		decoy_panel.hide()
 		decoy_panel.queue_free()
 	decoy_camera.clear()
+	deployment_kind = "decoy"
 
 # A Control may stop receiving touch-up when strategic-time mode changes the
 # map's input state while pressed. Capture matching releases before GUI dispatch.
