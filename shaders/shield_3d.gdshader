@@ -12,6 +12,7 @@ uniform float impact_opacity = 0.9;
 uniform float fracture = 0.0;
 uniform float collapse = 0.0;
 uniform float shatter_flash = 0.0;
+uniform float shatter_veil = 1.0;
 uniform bool reactive_formation = false;
 uniform bool keep_shell = false;
 uniform bool idle_field = false;
@@ -57,7 +58,7 @@ void fragment() {
 	    + wave * 0.65,
 	    0.0, 0.95
 		);
-	ALPHA = clamp(ALPHA * (1.0 - collapse) + (fractures * 0.7 + shatter_flash * 0.75) * (1.0 - collapse), 0.0, 0.98);
+	ALPHA = clamp(ALPHA * (1.0 - collapse) + (fractures * 0.7 + shatter_flash * 0.75) * (1.0 - collapse), 0.0, 0.98) * shatter_veil;
 	if (reactive_formation) {
 		ALPHA = wave * 0.68 + rim * reveal * 0.14 * sin(formation * 3.14159);
 	}

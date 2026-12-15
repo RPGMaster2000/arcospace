@@ -7,6 +7,9 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const ImportedVFX = preload("res://scripts/effects/imported_combat_vfx.gd")
 const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
 const WeaponImpact = preload("res://scripts/effects/weapon_impact.gd")
+const Delivery = preload("res://scripts/effects/weapon_choreography.gd")
+const Attachments = preload("res://scripts/effects/weapon_attachments.gd")
+const Reaction = preload("res://scripts/effects/ship_reaction.gd")
 const BEAM_SECONDS: float = 0.45
 const Accent = preload("res://scripts/ui/battle_signal.gd")
 const Cue = preload("res://scripts/effects/combat_feedback_cue.gd")
@@ -18,6 +21,7 @@ var preview_vfx := false
 var weapon_generation := 0
 var _shield_contacts := {}
 var _hull_contacts := {}
+var _weapon_jobs: Array[Tween] = []
 var reduced_override := -1
 signal feedback_started(kind: StringName, side: String, magnitude: int)
 var imported_nodes: Array[Node] = []
@@ -138,6 +142,7 @@ func _ready() -> void:
 func _battle_vfx_changed(value: bool) -> void:
 	_sync_overdrive_ring()
 	if value: return
+	_clear_ship_impulses()
 	clear_cosmetic_cues()
 	for node in imported_nodes.duplicate():
 		if is_instance_valid(node):
@@ -188,9 +193,11 @@ func cancel_preview() -> void:
 	if is_instance_valid(board) and board.get("ship_events") != null: board.ship_events.clear()
 	weapon_generation += 1
 	_clear_ships_shields()
+	_clear_ship_impulses()
 	# These timelines belong to the standalone stage; production never calls this.
 	for tween in tweens: tween.kill()
 	tweens.clear()
+	_weapon_jobs.clear()
 	jobs = 0
 	busy = false
 	clear_cosmetic_cues()
@@ -211,6 +218,28 @@ func _clear_ships_shields() -> void:
 	for path in [player_ship_path, enemy_ship_path]:
 		var ship := get_parent().get_node_or_null(path)
 		if is_instance_valid(ship) and ship.has_method("clear_shield_effects"): ship.clear_shield_effects()
+
+
+func _clear_ship_impulses() -> void:
+	for path in [player_ship_path, enemy_ship_path]:
+		var ship := get_parent().get_node_or_null(path)
+		if is_instance_valid(ship) and ship.has_method("clear_combat_impulse"): ship.clear_combat_impulse()
+
+
+func _minimal_motion() -> bool:
+	return Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
+
+
+func _weapon_job() -> Tween:
+	var tween := _job()
+	_weapon_jobs.append(tween)
+	return tween
+
+
+func pause_weapon_playback(paused: bool) -> void:
+	for job in _weapon_jobs:
+		if paused: job.pause()
+		else: job.play()
 
 
 func _show_feedback() -> bool:
@@ -365,6 +394,9 @@ func _play_direct_damage(side: String, duration: float = BEAM_SECONDS, plasma :=
 	var style := context.get("style") as Weapon.Style
 	var charge := style.charge_seconds if style != null and context.get("variant") != "stage10" else feedback_profile.weapon_charge_seconds
 	var anticipation := minf(charge, duration * 0.27 if style != null else duration * 0.25)
+	if style != null and context.get("weapon_choreography", false):
+		anticipation = minf(duration * 0.52, maxf(0.034, charge * 0.52
+			+ duration * Delivery.profile(style, int(context.get("magnitude", 5))).x * 0.62))
 	if not context.is_empty() and context.get("variant") != "legacy":
 		_discharge(timeline, actor, target, side, defending, intercept, duration, anticipation, audio, generation, context)
 		return timeline
@@ -406,11 +438,16 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 	var effect := Weapon.new()
 	effect.name = "WeaponDischarge"
 	var family := StringName(context.get("family", Weapon.BEAM))
-	var compact := bool(context.get("compact", OS.has_feature("android"))) or (
-		Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1)
+	var minimal := _minimal_motion()
+	var compact := bool(context.get("compact", OS.has_feature("android"))) or minimal
 	var magnitude := int(context.get("magnitude", 5))
-	effect.configure(context, compact)
+	var options := context.duplicate()
+	options.minimal_motion = minimal
+	effect.configure(options, compact)
 	var profile := effect.style
+	var delivery := Delivery.profile(profile, magnitude) if effect.physical else Vector3.ZERO
+	var reaches_hull: bool = context.get("hull_hit", not intercept)
+	var attachments := Attachments.new(actor, target, intercept, reaches_hull, context.get("origin", Vector3.INF)) if effect.physical else null
 	var sound: StringName = context.get("audio_event", profile.sound if profile != null else Weapon.projectile_sound(family))
 	actor.get_parent().add_child(effect)
 	effect.hide()
@@ -424,12 +461,14 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		if not _show_feedback() or not is_instance_valid(actor) or not is_instance_valid(target):
 			current.hide()
 			return
-		var origin: Vector3 = context.get("origin", ImportedVFX.muzzle_origin(actor, target))
-		var endpoint := ImportedVFX.weapon_endpoint(origin, target, intercept, true)
+		var origin: Vector3 = attachments.origin() if attachments != null else context.get("origin", ImportedVFX.muzzle_origin(actor, target))
+		var endpoint := attachments.endpoint(origin) if attachments != null else ImportedVFX.weapon_endpoint(origin, target, intercept, true)
 		current.update_discharge(origin, endpoint, progress)
+		if attachments != null and progress < 1.0: return
 		var hull := target.get_node_or_null("Body/Hull") as Node3D
-		if hull != null and context.get("hull_hit", not intercept):
-			var hull_contact := ImportedVFX.weapon_endpoint(origin, target, false, true) if intercept else endpoint
+		if hull != null and reaches_hull:
+			var hull_contact := attachments.hull_point() if attachments != null else (
+				ImportedVFX.weapon_endpoint(origin, target, false, true) if intercept else endpoint)
 			_hull_contacts[defending] = {"point": hull.to_local(hull_contact),
 				"direction": hull.global_basis.inverse() * (hull_contact - origin)}
 		if intercept:
@@ -438,16 +477,35 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 	if context.has("origin"):
 		present_feedback(&"shield_hit", side, magnitude, false, anticipation, false, false,
 			{"anchor": context.origin, "impact": "arc", "color": effect.tint, "extent_gain": 0.60, "compact": compact})
+	elif attachments != null and family != Weapon.BOARDING and not profile.shield_fed:
+		feedback_started.emit(&"charge", side, magnitude)
+		if audio: Sound.play(feedback_profile.audio_events.get(&"charge", FeedbackProfile.CUES[&"charge"][3]),
+			self, float(context.get("gain", 1.0)))
 	elif family != Weapon.BOARDING:
 		present_feedback(&"charge", side, magnitude, audio, anticipation if profile != null else 0.0, false, false,
 			{"color": effect.tint, "gain": context.get("gain", 1.0),
 				"shield_feed": profile != null and profile.shield_fed,
 				"extent_gain": clampf(effect.size * 3.4, 0.24, 0.50) if profile != null else 1.0})
-	if anticipation > 0.0: timeline.tween_interval(anticipation)
+	if attachments != null and effect.flash != null and anticipation > 0.0 and not context.has("origin"):
+		effect.show()
+		timeline.tween_method(func(p: float):
+			var current := reference.get_ref() as Weapon
+			if generation != weapon_generation or not is_instance_valid(current) or current.is_queued_for_deletion(): return
+			var origin := attachments.origin()
+			current.update_charge(origin, attachments.endpoint(origin), p),
+			0.0, 1.0, anticipation)
+	elif anticipation > 0.0: timeline.tween_interval(anticipation)
 	timeline.tween_callback(func():
 		var current = reference.get_ref()
 		if generation != weapon_generation or current == null or current.is_queued_for_deletion() or not _show_feedback(): return
 		current.show()
+		if attachments != null and not minimal and not context.has("origin") and actor.has_method("animate_combat_impulse"):
+			var muzzle := attachments.origin()
+			var incoming := attachments.endpoint(muzzle).direction_to(muzzle)
+			var mass: float = actor.combat_motion_mass()
+			var kick := delivery.y / mass
+			actor.animate_combat_impulse(_weapon_job(), incoming, muzzle,
+				Vector3(kick, kick * 0.23, lerpf(0.22, 0.44, minf(delivery.y * 8.0, 1.0))), current.tint, not compact, true)
 		if profile != null: weapon_presented.emit(side, str(family))
 		if family != Weapon.BOARDING:
 			feedback_started.emit(&"discharge", side, magnitude)
@@ -458,9 +516,27 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		if current == null or current.is_queued_for_deletion(): return
 		if generation == weapon_generation and family == Weapon.BOARDING and audio and _show_feedback():
 			Sound.play(sound, self, float(context.get("gain", 1.0)))
-		current.hide()
-		_remove(current))
+		if delivery.z > 0.0 and generation == weapon_generation:
+			_release_discharge(current, attachments, delivery.z, generation)
+		else:
+			current.hide()
+			_remove(current))
 	if profile == null: weapon_presented.emit(side, str(family))
+
+
+func _release_discharge(effect: Weapon, attachments: Attachments, seconds: float, generation: int) -> void:
+	var reference: WeakRef = weakref(effect)
+	var tail := _weapon_job()
+	tail.tween_method(func(p: float):
+		var current := reference.get_ref() as Weapon
+		if not is_instance_valid(current) or current.is_queued_for_deletion() or generation != weapon_generation: return
+		current.release = p
+		var origin := attachments.origin()
+		current.update_discharge(origin, attachments.endpoint(origin), 1.0),
+		0.0, 1.0, seconds)
+	tail.tween_callback(func():
+		var current := reference.get_ref() as Weapon
+		if is_instance_valid(current) and not current.is_queued_for_deletion(): _remove(current))
 
 
 func _record_shield_contact(side: String, ship: Node3D, point: Vector3, incoming: Vector3) -> void:
@@ -662,6 +738,7 @@ func _play_changes(
 			shield_style = style
 		var cue_options := {"style": style, "compact": presentation.get("compact", OS.has_feature("android"))}
 		var compact: bool = cue_options.compact
+		var physical: bool = presentation.get("weapon_choreography", false)
 		if style != null and style.cue in [&"command", &"production", &"disruption"] and (
 			current.get("active_effects", {}) != old.get("active_effects", {})):
 			present_feedback(style.cue, side, 1, false, 0.22, false, false, cue_options)
@@ -710,10 +787,15 @@ func _play_changes(
 		var localized: bool = shield_delta < 0 and ship.has_method("flash_shield") \
 			and not get_parent().modifier.shields_disabled() and not presentation.get("strip", false)
 		if localized:
-			_localized_shield_hit(ship, side, -shield_delta, contacts.get(side, {}), shield_style)
+			_localized_shield_hit(ship, side, -shield_delta, contacts.get(side, {}), shield_style, physical)
+			if physical: _impulse(ship, &"collapse" if current.shields == 0 else &"shield",
+				-shield_delta, contacts.get(side, {}), ship.shield, ship.shield_rest_tint, compact)
+		if physical and hull_delta < 0:
+			_impulse(ship, &"hull", -hull_delta, contacts.get(side + "_hull", {}),
+				ship.get_node_or_null("Body/Hull"), hit_style.tint if hit_style != null else Holo.DEFAULT.hull, compact)
 		if collapse:
 			if ship.has_method("begin_shield_shatter"):
-				shatter_updates.append(ship.begin_shield_shatter(visual_settings.shield_shatter))
+				shatter_updates.append(ship.begin_shield_shatter(visual_settings.shield_shatter, physical))
 			var feedback = get_parent().get_node_or_null("ModifierDisplay")
 			if feedback != null:
 				feedback.shake_screen(
@@ -721,9 +803,9 @@ func _play_changes(
 					visual_settings.shield_shatter.shatter_shake_duration
 				)
 			if hull_delta < 0:
-				_hit(ship, true, false, side, false, contacts.get(side + "_hull", {}), -hull_delta, hit_style, compact)
+				_hit(ship, true, false, side, false, contacts.get(side + "_hull", {}), -hull_delta, hit_style, compact, physical)
 		elif hull_delta < 0 or (shield_delta < 0 and impact):
-			_hit(ship, hull_delta < 0, shield_delta < 0, side, localized, contacts.get(side + "_hull", {}), -hull_delta, hit_style, compact)
+			_hit(ship, hull_delta < 0, shield_delta < 0, side, localized, contacts.get(side + "_hull", {}), -hull_delta, hit_style, compact, physical)
 		elif shield_delta < 0 and not localized:
 			_pulse_shield(ship, false)
 		if hull_delta > 0 and not plating:
@@ -955,7 +1037,17 @@ func _pulse_icon(icon: Control, tint: Color, increase: bool) -> void:
 #region Ship feedback
 
 
-func _localized_shield_hit(ship: Node3D, side: String, magnitude: int, contact: Dictionary, style: Weapon.Style = null) -> void:
+func _impulse(ship: Node, kind: StringName, amount: int, contact: Dictionary,
+		surface: Node3D, ink: Color, compact: bool) -> void:
+	if not _show_feedback() or _minimal_motion() or surface == null or contact.is_empty() \
+			or not ship.has_method("animate_combat_impulse"): return
+	ship.animate_combat_impulse(_weapon_job(), surface.global_basis * contact.direction,
+		surface.to_global(contact.point), Reaction.response(kind, amount, ship.combat_motion_mass()),
+		ink, not compact and kind == Reaction.HULL, false)
+
+
+func _localized_shield_hit(ship: Node3D, side: String, magnitude: int, contact: Dictionary,
+		style: Weapon.Style = null, physical := false) -> void:
 	var other := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
 	var surface: MeshInstance3D = ship.shield
 	var source := ImportedVFX.beam_origin(other) if other != null else surface.to_global(Vector3.RIGHT * 4.0)
@@ -963,7 +1055,8 @@ func _localized_shield_hit(ship: Node3D, side: String, magnitude: int, contact: 
 	var direction: Vector3 = point - source if contact.is_empty() else surface.global_basis * contact.direction
 	var reduced := Preferences.ui_motion() == 0 if reduced_override < 0 else reduced_override == 1
 	var ink: Color = Color.TRANSPARENT if style == null else ship.shield_rest_tint.lerp(style.tint, 0.23)
-	ship.flash_shield(_job(), point, direction, magnitude, minf(shield_seconds, visual_settings.shield_flash_duration), ink, 1.0, reduced)
+	ship.flash_shield(_job(), point, direction, magnitude, minf(shield_seconds, visual_settings.shield_flash_duration),
+		ink, 0.78 if physical else 1.0, reduced)
 	if style != null and style.impact == "arc" and not reduced and _show_feedback():
 		var accent := WeaponImpact.new()
 		ship.add_child(accent)
@@ -977,8 +1070,9 @@ func _localized_shield_hit(ship: Node3D, side: String, magnitude: int, contact: 
 
 
 func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized := false,
-		contact: Dictionary = {}, magnitude := 4, style: Weapon.Style = null, compact_quality := false) -> void:
-	if shield_hit and Preferences.ui_motion() > 0:
+		contact: Dictionary = {}, magnitude := 4, style: Weapon.Style = null, compact_quality := false,
+		physical := false) -> void:
+	if shield_hit and not physical and Preferences.ui_motion() > 0:
 		var feedback = get_parent().get_node_or_null("ModifierDisplay")
 		if feedback != null:
 			feedback.shake_screen(
@@ -994,7 +1088,7 @@ func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized 
 				point = hull.to_global(contact.point)
 				direction = hull.global_basis * contact.direction
 			var compact := compact_quality or OS.has_feature("android") or Preferences.ui_motion() == 0
-			var effect := ImportedVFX.hull_hit(ship, hit_seconds, point, direction, magnitude, compact, style)
+			var effect := ImportedVFX.hull_hit(ship, hit_seconds, point, direction, magnitude, compact, style, physical)
 			temporary_nodes.append(effect)
 			imported_nodes.append(effect)
 			var reference: WeakRef = weakref(effect)
@@ -1006,7 +1100,7 @@ func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized 
 					0.0, 1.0, hit_seconds)
 			else:
 				job.tween_interval(hit_seconds)
-			job.finished.connect(func():
+			job.tween_callback(func():
 				var current = reference.get_ref()
 				if current != null: _remove(current))
 		var origin_3d: Vector3 = ship.body.position
@@ -1015,7 +1109,8 @@ func _hit(ship: Node, hull_hit: bool, shield_hit: bool, side: String, localized 
 				if is_instance_valid(ship):
 					ship.body.position = origin_3d
 					ship.set_hull_color(ship.base_color))
-		ship.animate_hit(_job(), hull_hit, hit_seconds)
+		if not physical: ship.animate_hit(_job(), hull_hit, hit_seconds)
+		elif hull_hit: ship.hull_impact_started.emit()
 		if shield_hit and not localized:
 			_pulse_shield(ship, false)
 		return
@@ -1144,6 +1239,7 @@ func _job() -> Tween:
 		func():
 			jobs -= 1
 			tweens.erase(tween)
+			_weapon_jobs.erase(tween)
 			if jobs == 0:
 				busy = false
 				restorations.clear()
@@ -1185,10 +1281,12 @@ func _remove(node: Node) -> void:
 func _exit_tree() -> void:
 	cancelling = true
 	_clear_ships_shields()
+	_clear_ship_impulses()
 	clear_cosmetic_cues()
 	end_card_presentation()
 	for tween in tweens:
 		tween.kill()
+	_weapon_jobs.clear()
 	for restore in restorations:
 		restore.call()
 	for node in temporary_nodes:

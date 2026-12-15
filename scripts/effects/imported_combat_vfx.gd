@@ -5,7 +5,8 @@ const Impact := preload("res://scripts/effects/weapon_impact.gd")
 const Style := preload("res://scripts/effects/weapon_style.gd")
 
 static func hull_hit(ship: Node3D, seconds: float, point := Vector3.INF,
-		incoming := Vector3.ZERO, magnitude := 4, compact := false, style: Style = null) -> Node3D:
+		incoming := Vector3.ZERO, magnitude := 4, compact := false, style: Style = null,
+		directed := false) -> Node3D:
 	var camera: Camera3D = ship.get_viewport().get_camera_3d()
 	# Put a small flash on the camera-facing surface, rather than inside the hull.
 	var hull := ship.get_node_or_null("Body/Hull") as MeshInstance3D
@@ -22,11 +23,12 @@ static func hull_hit(ship: Node3D, seconds: float, point := Vector3.INF,
 	if style != null:
 		var accent := Impact.new()
 		accent.name = "ProfileHullImpact"
-		ship.add_child(accent)
+		var anchor := ship.get_node_or_null("Body") if directed else ship
+		anchor.add_child(accent)
 		accent.global_position = contact + outward * 0.025
 		accent.look_at(accent.global_position + outward, up)
 		var scale_gain := 3.2 if style.impact == "torpedo" else 2.45
-		accent.configure(style.impact, style.tint, style.secondary, extent * scale_gain, compact)
+		accent.configure(style.impact, style.tint, style.secondary, extent * scale_gain, compact, directed)
 		return accent
 	var effect: Node3D = HIT.instantiate()
 	effect.name = "ImportedHullHit"
@@ -99,19 +101,29 @@ static func beam_origin(ship: Node3D) -> Vector3:
 
 ## Markers can be placed under the moving Body. Choose the most target-facing marker.
 static func muzzle_origin(ship: Node3D, target: Node3D) -> Vector3:
+	var mount := muzzle_marker(ship, target)
+	return mount.global_position if is_instance_valid(mount) else hull_muzzle(ship, target)
+
+
+static func muzzle_marker(ship: Node3D, target: Node3D) -> Marker3D:
 	var center := beam_origin(ship)
-	var aim := beam_origin(target)
+	var facing := center.direction_to(beam_origin(target))
 	var weapons := ship.get_node_or_null("Body/WeaponMuzzles")
+	var mark: Marker3D
 	if weapons != null:
-		var mark := center
 		var best := -INF
 		for node in weapons.get_children():
 			if node is Marker3D:
-				var score: float = (node.global_position - center).dot(center.direction_to(aim))
+				var score: float = (node.global_position - center).dot(facing)
 				if score > best:
-					mark = node.global_position
+					mark = node
 					best = score
-		if best > -INF: return mark
+	return mark
+
+
+static func hull_muzzle(ship: Node3D, target: Node3D) -> Vector3:
+	var center := beam_origin(ship)
+	var aim := beam_origin(target)
 	var hull := ship.get_node_or_null("Body/Hull") as MeshInstance3D
 	if hull == null or hull.mesh == null: return center
 	var bounds := hull.get_aabb()

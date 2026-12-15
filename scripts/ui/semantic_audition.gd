@@ -32,6 +32,25 @@ const CASES := [
 	{"id": "cargo", "label": "Cargo Raid · Materials collection", "card": Cargo, "target": {"materials": 2}},
 	{"id": "crew", "label": "Crew Capture · communications transfer", "card": CrewCapture, "target": {"crew": 3}},
 ]
+const WEAPON_CASES := [
+	{"id": "rail-light", "label": "Kinetic Salvage · full Shield absorption",
+		"card": preload("res://cards/126_kinetic_salvage.tres"), "target": {"shields": 12}},
+	{"id": "rail-heavy", "label": "Siege Driver · collapse and Hull overflow",
+		"card": preload("res://cards/30_siege_driver.tres"), "target": {"shields": 9}, "ship": 2},
+	{"id": "plasma", "label": "Plasma Strike · direct Hull impact",
+		"card": preload("res://cards/13_plasma_strike.tres"), "target": {"shields": 0}},
+	{"id": "cutting-beam", "label": "Siege Lance · sustained beam",
+		"card": preload("res://cards/85_siege_lance.tres"), "target": {"shields": 26}, "ship": 3},
+	{"id": "missile", "label": "Missile Barrage · guided salvo",
+		"card": preload("res://cards/27_missile_barrage.tres"), "target": {"shields": 12}, "actor": "enemy"},
+	{"id": "pulse-overflow", "label": "Laser Burst · overflow and second volley",
+		"card": preload("res://cards/12_laser_burst.tres"), "target": {"shields": 4}, "actor": "enemy", "ship": 4},
+	{"id": "siphon", "label": "Power Siphon · projectile and reserve recovery",
+		"card": Power, "target": {"shields": 8}},
+	{"id": "blocked", "label": "Plasma Strike · Hull guard absorbs the hit",
+		"card": preload("res://cards/13_plasma_strike.tres"), "target": {"shields": 0},
+		"effect": {"kind": "hull_guard", "amount": 10}},
+]
 
 
 static func card_for(sample: Dictionary) -> Resource:

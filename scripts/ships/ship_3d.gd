@@ -6,6 +6,7 @@ const ReactiveShield = preload("res://scripts/effects/reactive_shield.gd")
 const ShieldIdentity = preload("res://scripts/effects/shield_identity.gd")
 const SurfaceBinding = preload("res://scripts/presentation/surfaces/surface_binding.gd")
 const WeaponPresentation = preload("res://scripts/effects/weapon_presentation.gd")
+const Reaction = preload("res://scripts/effects/ship_reaction.gd")
 @export_file("*.tres") var surface_set_path: String
 ## Opt in for assemblies whose armour and hardpoints extend beyond Body/Hull.
 @export var authored_hull_contacts := false
@@ -30,6 +31,12 @@ var _rest_body_basis: Basis
 var _rest_shield_basis: Basis
 var _body_to_shield: Vector3
 var _motion_mass := 1.0
+var _reaction_shift := Vector3.ZERO
+var _reaction_rotation := Basis.IDENTITY
+var _reaction_origin := Vector3.ZERO
+var _reaction_id := 0
+var _reaction_light: OmniLight3D
+var _idle_attitude := Basis.IDENTITY
 const DESTRUCTION_BURST_SECONDS: float = 1.72
 const DESTRUCTION_BURSTS: int = 9
 var engine_boost: bool = false
@@ -88,7 +95,12 @@ func _process(delta: float) -> void:
 	# The departure director drives Body and Shield together during its boost.
 	if engine_boost: return
 	var pitch := (sin(t * 0.83) * 0.011 + sin(t * 0.46) * 0.004) / _motion_mass
-	var attitude := Basis(Vector3.BACK, 0.0 if reduced else pitch)
+	_idle_attitude = Basis(Vector3.BACK, 0.0 if reduced else pitch)
+	_align_combat_parts()
+
+
+func _align_combat_parts() -> void:
+	var attitude := _idle_attitude * _reaction_rotation
 	body.basis = attitude * _rest_body_basis
 	shield.basis = attitude * _rest_shield_basis
 	shield.position = body.position + attitude * _body_to_shield
@@ -275,7 +287,63 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 	)
 
 
-func begin_shield_shatter(settings: Resource) -> Callable:
+func animate_combat_impulse(tween: Tween, incoming: Vector3, point: Vector3,
+		amplitude: Vector3, ink: Color, illuminate: bool, firing: bool) -> void:
+	_reaction_id += 1
+	var revision := _reaction_id
+	if _reaction_shift.is_zero_approx(): _reaction_origin = body.position
+	var carried := _reaction_shift
+	var carried_rotation := _reaction_rotation.get_rotation_quaternion()
+	var direction := (global_basis.inverse() * incoming).normalized()
+	var local_point := to_local(point)
+	var arm := (local_point - body.position).normalized()
+	var torque := arm.cross(direction)
+	if torque.length_squared() < 0.03: torque = Vector3.UP.cross(direction) * 0.38
+	var axis := torque.normalized() if not torque.is_zero_approx() else Vector3.UP
+	if illuminate:
+		if not is_instance_valid(_reaction_light):
+			_reaction_light = OmniLight3D.new()
+			_reaction_light.name = "CombatContactLight"
+			_reaction_light.shadow_enabled = false
+			_reaction_light.omni_attenuation = 2.2
+			_reaction_light.light_cull_mask = $Body/Hull.layers
+			body.add_child(_reaction_light)
+		_reaction_light.position = body.to_local(point - incoming.normalized() * 0.10)
+		_reaction_light.light_color = ink
+		_reaction_light.omni_range = clampf(0.78 * sqrt(_motion_mass), 0.6, 1.25)
+	elif is_instance_valid(_reaction_light):
+		_reaction_light.hide()
+	tween.tween_method(func(p: float):
+		if revision != _reaction_id: return
+		var impulse := Reaction.envelope(p, 0.13 if firing else 0.17)
+		var previous := 1.0 - smoothstep(0.0, 0.38, p)
+		_reaction_shift = carried * previous + direction * amplitude.x * impulse
+		_reaction_rotation = Basis(Quaternion.IDENTITY.slerp(carried_rotation, previous)) \
+			* Basis(axis, impulse * amplitude.y * minf(torque.length(), 1.0))
+		body.position = _reaction_origin + _reaction_shift
+		if not engine_boost: _align_combat_parts()
+		if illuminate:
+			_reaction_light.light_energy = (0.32 if firing else 0.53) * (1.0 - smoothstep(0.0, 0.46, p))
+			_reaction_light.visible = _reaction_light.light_energy > 0.01,
+		0.0, 1.0, amplitude.z)
+	tween.tween_callback(func():
+		if revision == _reaction_id: clear_combat_impulse())
+
+
+func clear_combat_impulse() -> void:
+	_reaction_id += 1
+	if not _reaction_shift.is_zero_approx(): body.position = _reaction_origin
+	_reaction_shift = Vector3.ZERO
+	_reaction_rotation = Basis.IDENTITY
+	if is_node_ready() and not engine_boost: _align_combat_parts()
+	if is_instance_valid(_reaction_light): _reaction_light.hide()
+
+
+func combat_motion_mass() -> float:
+	return _motion_mass
+
+
+func begin_shield_shatter(settings: Resource, directional := false) -> Callable:
 	shield_effect_revision += 1
 	_shield_restoring = false
 	_idle_gain_pulse = false
@@ -288,7 +356,7 @@ func begin_shield_shatter(settings: Resource) -> Callable:
 		shatter_effect.cancel()
 	shatter_effect = preload("res://scenes/effects/shield_shatter_effect.tscn").instantiate()
 	add_child(shatter_effect)
-	shatter_effect.configure(shield, settings, shield_rest_tint)
+	shatter_effect.configure(shield, settings, shield_rest_tint, directional)
 	# The logical strength is zero; keep the collapsing bubble bright until its visual release.
 	shield_material.set_shader_parameter("strength", 1.0)
 	shield_material.set_shader_parameter("shell_emphasis", 0.0)

@@ -23,6 +23,7 @@ const NOISE := preload("res://third_party/combat_vfx/qzforge/noise.png")
 const ENVELOPE := preload("res://shaders/combat_beam_envelope.gdshader")
 const Style := preload("res://scripts/effects/weapon_style.gd")
 const Optics := preload("res://scripts/effects/weapon_optics.gd")
+const Choreography := preload("res://scripts/effects/weapon_choreography.gd")
 static var rod := CylinderMesh.new()
 static var quad := QuadMesh.new()
 static var sphere := SphereMesh.new()
@@ -46,6 +47,11 @@ var muzzle_material: ShaderMaterial
 static var cargo_packet := BoxMesh.new()
 static var signal_packet := TorusMesh.new()
 var resource_motion := ""
+var physical := false
+var minimal := false
+var release := -1.0
+var flight_progress := 0.0
+var charging := false
 
 
 func configure(options: Dictionary, compact: bool) -> void:
@@ -80,6 +86,8 @@ func configure(options: Dictionary, compact: bool) -> void:
 		meshes_configured = true
 	style = options.get("style") as Style if options.get("variant") != "stage10" else null
 	if style != null:
+		physical = options.get("weapon_choreography", false)
+		minimal = options.get("minimal_motion", false)
 		size *= style.width / float(profile[2])
 		var faction: String = options.get("faction", "")
 		tint = options.get("color", style.faction_tints.get(faction, style.tint))
@@ -190,15 +198,37 @@ func _part(mesh: Mesh, color: Color, opacity := 1.0) -> MeshInstance3D:
 	return part
 
 
-func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> void:
+func update_charge(origin: Vector3, endpoint: Vector3, progress: float) -> void:
+	charging = true
+	_place(origin, endpoint)
+	for part in packets: part.hide()
+	for part in wakes: part.hide()
+	for part in arcs: part.hide()
+	if flash == null: return
+	flash.show()
+	flash.position.z = -size * 0.7
+	var growth := smoothstep(0.0, 0.84, progress)
+	flash.scale = Vector3.ONE * size * lerpf(1.0, 4.5, growth)
+	if muzzle_material != null:
+		muzzle_material.set_shader_parameter("age", lerpf(0.83, 0.10, growth))
+
+
+func _place(origin: Vector3, endpoint: Vector3) -> void:
 	contact = endpoint
 	global_position = origin
+	reach = origin.distance_to(endpoint)
 	if origin.distance_squared_to(endpoint) < 0.00001:
 		return
 	var forward := origin.direction_to(endpoint)
 	var up := Vector3.RIGHT if absf(forward.dot(Vector3.UP)) > 0.98 else Vector3.UP
 	look_at(endpoint, up)
-	reach = origin.distance_to(endpoint)
+
+
+func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> void:
+	charging = false
+	flight_progress = progress
+	_place(origin, endpoint)
+	if reach <= 0.0: return
 	if style != null:
 		_update_style(progress)
 		return
@@ -239,6 +269,10 @@ func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> vo
 
 func _update_style(p: float) -> void:
 	var fade := 1.0 - smoothstep(0.78, 1.0, p)
+	var front := reach
+	if physical:
+		fade = 1.0 if release < 0.0 else 1.0 - smoothstep(0.0, 1.0, release)
+		if release < 0.0 and not minimal: front *= Choreography.contact_front(p)
 	if flash != null:
 		var age := clampf(p / 0.39, 0.0, 1.0)
 		flash.visible = age < 1.0
@@ -250,33 +284,35 @@ func _update_style(p: float) -> void:
 			flash.scale *= 1.0 - age * 0.84
 	match style.delivery:
 		"beam":
-			var width := size * (0.72 + sin(p * PI) * 0.38) * maxf(0.12, fade)
-			_line(core, Vector3.ZERO, Vector3.FORWARD * reach, width)
-			_line(wakes[0], Vector3.ZERO, Vector3.FORWARD * reach, width * (2.5 + 0.21 * sin(p * 29.0)))
+			var width := size * (0.72 + sin(p * PI) * 0.38) * maxf(0.02 if physical else 0.12, fade)
+			if physical: width *= lerpf(0.32, 1.0, smoothstep(0.0, 0.34, p))
+			_line(core, Vector3.ZERO, Vector3.FORWARD * front, width * (0.50 if physical else 1.0))
+			var envelope := 1.70 if physical else 2.50
+			_line(wakes[0], Vector3.ZERO, Vector3.FORWARD * front, width * (envelope + 0.21 * sin(p * 29.0)))
 		"phase":
-			var length := reach / float(packets.size())
+			var length := front / float(packets.size())
 			for i in packets.size():
-				var front := length * (i + 1)
+				var segment_tip := length * (i + 1)
 				var gap := length * (0.08 + 0.55 * pow(sin(p * 11.0 - i * 0.72), 2.0))
 				var start := Vector3.FORWARD * maxf(0.0, length * i + gap)
-				_line(packets[i], start, Vector3.FORWARD * front, size * fade)
-				_line(wakes[i], start, Vector3.FORWARD * front, size * fade * 2.22)
+				_line(packets[i], start, Vector3.FORWARD * segment_tip, size * fade)
+				_line(wakes[i], start, Vector3.FORWARD * segment_tip, size * fade * 2.22)
 		"arc":
-			_follow_arc(p, maxf(0.1, fade))
+			_follow_arc(p, maxf(0.02 if physical else 0.1, fade), front)
 		_:
 			_fly_packets(p)
 
 
-func _follow_arc(p: float, fade: float) -> void:
+func _follow_arc(p: float, fade: float, front: float) -> void:
 	var layers := 2 if style.branches == 6 and arcs.size() > 6 else 1
 	var segments := arcs.size() / layers
-	var end := Vector3.FORWARD * reach
+	var end := Vector3.FORWARD * front
 	core.hide()
 	for layer in layers:
 		var start := Vector3.ZERO
 		for i in segments:
 			var f := float(i + 1) / float(segments)
-			var wiggle := sin(PI * f) * size * (6.0 + 5.0 * layer)
+			var wiggle := sin(PI * f) * size * (6.0 + 5.0 * layer) * (0.48 if minimal else 1.0)
 			var landing := end * f + Vector3(sin(i * 3.8 + p * 29.0 + layer) * wiggle,
 				cos(i * 4.1 + p * 23.0 + layer) * wiggle, 0)
 			_line(arcs[layer * segments + i], start, landing, size * fade * (1.0 if layer == 0 else 0.57))
@@ -288,11 +324,15 @@ func _fly_packets(p: float) -> void:
 		var delay := style.stagger * i
 		var visible_progress := clampf((p - delay) / (1.0 - delay), 0.0, 1.0)
 		var progress := pow(visible_progress, style.thrust_curve)
+		if physical and style.delivery == "rail":
+			progress = pow(visible_progress, 0.82 if style.impact == "shock" else 0.94)
 		var distance := reach * progress
 		var lane := i - float(packets.size() - 1) * 0.5
 		var spread := sin(progress * PI)
-		var point := Vector3(lane * spread * style.arc_height * 0.92,
-			spread * style.arc_height * (0.7 + lane * 0.18), -distance)
+		var arc := style.arc_height * (0.45 if minimal else 1.0)
+		var lateral := Vector3(lane * arc * 0.92, arc * (0.7 + lane * 0.18), 0.0)
+		var point := lateral * spread + Vector3.FORWARD * distance
+		var tangent := (Vector3.FORWARD * reach + lateral * (PI * cos(progress * PI))).normalized()
 		var packet := packets[i]
 		if style.delivery in ["pulse", "rail"]:
 			var length := style.trail_length * (1.0 if style.delivery == "pulse" else 0.58)
@@ -309,11 +349,17 @@ func _fly_packets(p: float) -> void:
 				packet.rotation.x = PI * 0.5
 				packet.scale = Vector3.ONE * width * (1.6 + 0.65 * spread)
 			if packet.mesh == dart:
-				packet.rotation.x = -PI * 0.5
+				if physical: packet.quaternion = Quaternion(Vector3.UP, tangent)
+				else: packet.rotation.x = -PI * 0.5
 				packet.scale = Vector3(width, width * (3.4 if style.delivery == "guided" else 2.45), width)
 		packet.visible = p > delay and p < 1.0
 		if i >= wakes.size(): continue
-		var rear := point + Vector3.BACK * minf(distance, style.trail_length)
+		var wake_length := style.trail_length
+		if physical and style.delivery == "guided":
+			wake_length *= lerpf(0.32, 1.18, smoothstep(0.0, 0.66, progress))
+		elif physical and style.delivery == "orb":
+			wake_length *= 0.74 + 0.13 * sin(progress * TAU)
+		var rear := point - (tangent if physical else Vector3.FORWARD) * minf(distance, wake_length)
 		_line(wakes[i], rear, point, size * (2.25 if style.delivery in ["pulse", "rail"] else 0.92))
 		wakes[i].visible = packet.visible
 

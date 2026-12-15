@@ -44,6 +44,7 @@ var _aspect := 0.0
 var _interface_preview: Dictionary = {}
 var _command_options := Vector2i(1, 0)
 var _command_pilots := true
+var _weapon_choreography := true
 var _command_log: RichTextLabel
 var _turn_log: RichTextLabel
 var _last_command: Dictionary = {}
@@ -132,6 +133,7 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	viewport.add_child(board)
 	board.command_director.settings_override = _command_options
 	board.command_director.pilots_enabled = _command_pilots
+	board.command_director.weapon_choreography_enabled = _weapon_choreography
 	_command_log.clear()
 	board.command_resolved.connect(_show_command)
 	_turn_log.clear()
@@ -518,15 +520,23 @@ func _build_command_tab(tabs: TabContainer) -> void:
 		_command_pilots = value
 		board.command_director.pilots_enabled = value)
 	panel.add_child(pilots)
+	var weapons := CheckButton.new()
+	weapons.text = "Weapon delivery and ship reactions"
+	weapons.button_pressed = _weapon_choreography
+	weapons.toggled.connect(func(value: bool):
+		_weapon_choreography = value
+		board.command_director.weapon_choreography_enabled = value)
+	panel.add_child(weapons)
 	_button(panel, "Pause / resume beat", func(): board.command_director.toggle_pause())
 	_button(panel, "Finish choreography", func(): board.command_director.skip())
 	_button(panel, "Repeat last Bench command", _repeat_command)
 	_button(panel, "Store exchange start", store_checkpoint)
 	_button(panel, "Restore exchange start", restore_checkpoint)
-	var sample := _picker(panel, "Semantic fixture", SemanticAudition.CASES.map(func(entry): return entry.label))
+	var fixtures := SemanticAudition.WEAPON_CASES + SemanticAudition.CASES
+	var sample := _picker(panel, "Combat fixture", fixtures.map(func(entry): return entry.label))
 	_button(panel, "Prepare selected fixture", func():
 		if not _settled(): return
-		var definition: Dictionary = SemanticAudition.CASES[sample.selected]
+		var definition: Dictionary = fixtures[sample.selected]
 		SemanticAudition.prepare(board, definition, selected_side(), int(slot.value) - 1)
 		manual.set_pressed_no_signal(true)
 		status.text = str(definition.label))
