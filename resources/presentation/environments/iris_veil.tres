@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/presentation/environments/environment_profile.gd" id="Profile"]
 [ext_resource type="Resource" path="res://resources/presentation/backdrops/iris_playable.tres" id="Backdrop"]
-[ext_resource type="Resource" path="res://resources/presentation/lighting/cold_orbit.tres" id="Lighting"]
+[ext_resource type="Resource" path="res://resources/presentation/lighting/iris_cinematic.tres" id="Lighting"]
 
 [resource]
 script = ExtResource("Profile")

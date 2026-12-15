@@ -2,6 +2,8 @@ extends SceneTree
 # Run headless for isolation/integration checks; rendering also checks shaders and writes screenshots.
 const Board = preload("res://scenes/board_3d.tscn")
 const Planet = preload("res://scenes/battlefield_planetary_orbit.tscn")
+const Catalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
+const Rig = preload("res://scripts/presentation/lighting/light_rig.gd")
 var checks: int = 0
 var failures: int = 0
 func _initialize() -> void: call_deferred("run")
@@ -27,6 +29,26 @@ func run() -> void:
 		material.set_shader_parameter("space_color", Color.RED)
 		check(b.get_node("MeshInstance3D").material_override.get_shader_parameter("space_color") == old, "Editing one instance cannot recolor another")
 		check(not a.get_node("Sun").shadow_enabled and not a.get_node("RimLight").shadow_enabled, "Decorative lighting casts no shadows")
+		var profile = Catalog.for_scene(scene.resource_path)
+		var look = profile.lighting if profile != null else Catalog.modifier_lighting(scene.resource_path)
+		if look != null:
+			var rig := Rig.new(a.get_node("WorldEnvironment"), a.get_node("Sun"), a.get_node("RimLight"))
+			rig.apply(look)
+			check(rig.key.light_energy >= 3.0 and rig.fill.light_energy < rig.key.light_energy * 0.30
+				and rig.world.environment.ambient_light_energy <= 0.12, "Cinematic contrast remains directional: " + scene.resource_path)
+			if look.fill_sweep_yaw > 0.0:
+				var rest := rig.capture_audition()
+				var key_pose: Transform3D = rig.key.transform
+				var other_pose: Transform3D = b.get_node("RimLight").transform
+				rig.sample_fill_sweep(rest, look, PI * 0.5)
+				check(not rig.fill.transform.is_equal_approx(rest.fill.transform) and rig.key.transform == key_pose,
+					"Storm sweep moves the fill only")
+				check(rig.fill.light_energy <= look.fill_energy * 1.25 and b.get_node("RimLight").transform == other_pose,
+					"Storm energy is bounded and scene-local")
+				rig.sample_fill_sweep(rest, look, 0.0, 0.0)
+				check(rig.fill.transform == rest.fill.transform and rig.fill.light_energy == rest.fill.light_energy,
+					"Minimal motion restores exact authored fill")
+			rig.restore_baseline()
 		if a.has_node("Asteroids"):
 			var rocks = a.get_node("Asteroids")
 			check(rocks.get_child_count() == 8 and rocks.asteroid_count == 6, "Eight editable rocks, six initially visible")
@@ -51,19 +73,29 @@ func run() -> void:
 	var ui_snapshot: Dictionary = {}
 	for dimensions in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540)]:
 		root.size = dimensions
-		for selection in range(7):
+		for selection in range(9):
 			var board = Board.instantiate()
-			board.setup_settings = {"player_ship":0,"enemy_ship":0,"modifier":mini(selection,5)}
+			board.setup_settings = {"player_ship":0,"enemy_ship":0,"modifier":selection if selection < 8 else 0}
 			board.get_node("CardHand").rng.seed = 777
-			if selection == 6:
+			if selection == 8:
 				board.setup_settings.modifier = 0
 				board.normal_battlefield = Planet
 			root.add_child(board)
 			await settle()
 			if board.battle_effects.busy: await board.battle_effects.finished
 			var field: Node3D = board.get_node("BattleView/Viewport/Battlefield")
-			check(field.scene_file_path in ([paths[0].resource_path, Planet.resource_path] if selection == 0 else [Planet.resource_path if selection == 6 else paths[selection].resource_path]), "Normal battles randomize deep space/planet; modifier and explicit arenas remain correct")
-			check(board.modifier.kind == (0 if selection == 6 else selection), "Visual variant never introduces a modifier")
+			check(field.scene_file_path in ([paths[0].resource_path, Planet.resource_path] if selection == 0 else [Planet.resource_path if selection == 8 else paths[selection].resource_path]), "Normal battles randomize deep space/planet; modifier and explicit arenas remain correct")
+			check(board.modifier.kind == (0 if selection == 8 else selection), "Visual variant never introduces a modifier")
+			var storm = Catalog.modifier_lighting(field.scene_file_path)
+			if storm != null:
+				check(board._lighting_profile == storm and board.lighting_rig != null, "Production uses authored storm profile")
+				board._motion_allowed = true
+				board._update_environment_fill(2.0)
+				check(board._fill_sweep_active, "Production advances the slow storm fill")
+				board._motion_allowed = false
+				board._update_environment_fill(0.0)
+				check(not board._fill_sweep_active and board.lighting_rig.fill.transform == board._lighting_reference.fill.transform,
+					"Production respects minimal motion")
 			check(board.player_hull == board.player_ship_data.hull_capacity and board.enemy_hull == board.enemy_ship_data.hull_capacity, "Lighting does not change ship stats")
 			for slot in board.card_slots:
 				var card: Control = board.get_node(slot)

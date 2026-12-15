@@ -24,6 +24,8 @@ var _highlight_glow_audition: Variant = null
 var backdrop_binding: BackdropBinding
 var environment_look: EnvironmentBinding
 var _lighting_profile: LightingRig.Profile
+var _fill_sweep_phase := 0.0
+var _fill_sweep_active := false
 var _visibility_lights: Dictionary[OmniLight3D, float] = {}
 var _hull_accent_lights: Array[SpotLight3D] = []
 var destruction_started: bool = false
@@ -295,6 +297,9 @@ func _ready() -> void:
 		backdrop_binding = BackdropBinding.new(backdrop)
 		environment_look = EnvironmentBinding.new(field, backdrop_binding)
 		set_environment_profile(environment_profile)
+	elif lighting_rig != null:
+		var modifier_light := EnvironmentCatalog.modifier_lighting(field.scene_file_path) as LightingRig.Profile
+		if modifier_light != null: set_lighting_profile(modifier_light)
 	backdrop_scale = backdrop.scale
 	_classic_pose = camera.global_transform
 	_authored_pose = _classic_pose
@@ -415,6 +420,8 @@ func set_lighting_profile(profile: LightingRig.Profile) -> bool:
 	if lighting_rig == null or (is_instance_valid(cinematic_director) and cinematic_director.active):
 		return false
 	_lighting_profile = profile
+	_fill_sweep_phase = 0.0
+	_fill_sweep_active = false
 	lighting_rig.apply(profile)
 	_lighting_reference = lighting_rig.capture_audition()
 	lighting_preview_index = 0
@@ -560,6 +567,8 @@ func set_preview_lighting(index: int) -> bool:
 		or _lighting_reference.is_empty() or index < 0 or index >= LightingRig.AUDITION_NAMES.size():
 		return false
 	lighting_rig.apply_audition(_lighting_reference, index)
+	_fill_sweep_phase = 0.0
+	_fill_sweep_active = false
 	lighting_preview_index = index
 	_update_lighting_button()
 	return true
@@ -772,7 +781,25 @@ var engine_base_energy: float = 0.0
 var engine_phase: float = 0.0
 
 
+func _update_environment_fill(delta: float) -> void:
+	if lighting_rig == null or _lighting_profile == null or _lighting_reference.is_empty(): return
+	if _lighting_profile.fill_sweep_yaw <= 0.0: return
+	# The LGT audition is a static comparison; never overwrite its pose.
+	if lighting_preview_index != 0: return
+	var enabled := _motion_allowed and winner.is_empty() and not checkpoint_exit
+	if not enabled:
+		if _fill_sweep_active:
+			lighting_rig.sample_fill_sweep(_lighting_reference, _lighting_profile, 0.0, 0.0)
+			_fill_sweep_phase = 0.0
+			_fill_sweep_active = false
+		return
+	_fill_sweep_active = true
+	_fill_sweep_phase = fposmod(_fill_sweep_phase + delta * TAU / maxf(8.0, _lighting_profile.fill_sweep_period), TAU)
+	lighting_rig.sample_fill_sweep(_lighting_reference, _lighting_profile, _fill_sweep_phase)
+
+
 func _process(delta: float) -> void:
+	_update_environment_fill(delta)
 	_update_cinematic_drift(delta)
 	_update_spatial_defense(delta)
 	if is_instance_valid(cinematic_director) and cinematic_director.active and cinematic_director.kind == "introduction":

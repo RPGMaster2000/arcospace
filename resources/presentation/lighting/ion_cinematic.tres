@@ -1,0 +1,25 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/lighting/light_profile.gd" id="Profile"]
+[ext_resource type="Texture2D" path="res://third_party/poly_haven/lighting/studio_small_04_256.exr" id="Reflection"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Ion Storm — electric blue"
+key_rotation = Vector3(-23, 140, 0)
+key_color = Color(0.79, 0.85, 1, 1)
+key_energy = 3.45
+key_specular = 0.90
+fill_rotation = Vector3(16, -42, 0)
+fill_color = Color(0.22, 0.71, 1, 1)
+fill_energy = 0.85
+local_fill_energy = 0.14
+fill_sweep_yaw = 28.0
+fill_sweep_pitch = 9.0
+fill_sweep_period = 13.0
+fill_sweep_depth = 0.16
+ambient_color = Color(0.40, 0.49, 0.80, 1)
+ambient_energy = 0.12
+panorama = ExtResource("Reflection")
+reflection_energy = 0.26
+reflection_yaw = -20.0

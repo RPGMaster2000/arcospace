@@ -13,6 +13,11 @@ extends Resource
 @export var fill_color := Color(0.52, 0.66, 1.0)
 @export_range(0.0, 4.0, 0.05) var fill_energy := 0.65
 @export_range(0.0, 3.0, 0.05) var local_fill_energy := 0.55
+## Optional slow ambient sweep, anchored to the authored fill transform.
+@export_range(0.0, 45.0, 1.0) var fill_sweep_yaw := 0.0
+@export_range(0.0, 20.0, 1.0) var fill_sweep_pitch := 0.0
+@export_range(8.0, 60.0, 1.0) var fill_sweep_period := 18.0
+@export_range(0.0, 0.25, 0.01) var fill_sweep_depth := 0.0
 @export_group("Environment")
 @export var ambient_color := Color(0.56, 0.64, 0.79)
 @export_range(0.0, 2.0, 0.05) var ambient_energy := 0.34

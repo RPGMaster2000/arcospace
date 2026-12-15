@@ -6,12 +6,15 @@
 [resource]
 script = ExtResource("Profile")
 title = "Aureline Sunlight"
-key_rotation = Vector3(-38, -41, 0)
-key_color = Color(1, 0.86, 0.69, 1)
-key_energy = 2.32
-fill_color = Color(0.48, 0.66, 1, 1)
-fill_energy = 0.76
-local_fill_energy = 0.68
-ambient_energy = 0.30
+key_rotation = Vector3(-24, 132, 0)
+key_color = Color(0.94, 0.97, 1, 1)
+key_energy = 3.55
+key_specular = 0.90
+fill_rotation = Vector3(18, -38, 0)
+fill_color = Color(0.38, 0.64, 1, 1)
+fill_energy = 0.43
+local_fill_energy = 0.13
+ambient_color = Color(0.48, 0.64, 0.88, 1)
+ambient_energy = 0.09
 panorama = ExtResource("Reflection")
-reflection_energy = 0.50
+reflection_energy = 0.32

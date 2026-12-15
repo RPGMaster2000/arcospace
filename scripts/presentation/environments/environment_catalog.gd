@@ -15,6 +15,18 @@ const PROFILES := [
 ]
 
 
+## Lighting-only looks retain the authored modifier scenery and backdrop.
+const MODIFIER_LIGHTS := {
+	"res://scenes/battlefield_ion_storm.tscn": preload("res://resources/presentation/lighting/ion_cinematic.tres"),
+	"res://scenes/battlefield_metal_storm.tscn": preload("res://resources/presentation/lighting/metal_cinematic.tres"),
+	"res://scenes/battlefield_psionic_storm.tscn": preload("res://resources/presentation/lighting/psionic_cinematic.tres"),
+	"res://scenes/battlefield_temporal_rift.tscn": preload("res://resources/presentation/lighting/rift_cinematic.tres"),
+}
+
+static func modifier_lighting(scene_path: String) -> Resource:
+	return MODIFIER_LIGHTS.get(scene_path)
+
+
 static func for_scene(scene_path: String) -> Profile:
 	var index := SCENES.find(scene_path)
 	return load(PROFILES[index]) as Profile if index >= 0 else null
