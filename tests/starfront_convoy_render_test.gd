@@ -80,7 +80,10 @@ func run() -> void:
 			map.camera.pan_screen(at - map.global_position, desired)
 			await settle()
 			at = marker.get_global_rect().get_center()
-		var selectable: bool = marker.visible and map.nearest_marker(at) == Convoy.MARKER
+		var selectable: bool = marker.is_visible_in_tree() and map.nearest_marker(at) == Convoy.MARKER
+		if not selectable:
+			print("Convoy framing: marker=%s viewport=%s reserved=%s visible=%s blocked=%s hit=%s" % [
+				marker.get_global_rect(), map.get_global_rect(), map.point_is_reserved(at), marker.is_visible_in_tree(), marker.unavailable, map.nearest_marker(at)])
 		check(selectable and marker.tooltip_text.contains("40/40"), "World-anchored integrity marker is selectable after camera framing")
 		if not selectable: continue
 		if rendered and size.x == 960:

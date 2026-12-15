@@ -51,6 +51,8 @@ static func icon_for(kind: String) -> String:
 	return glyph if EMOJI_FONT.has_char(glyph.unicode_at(0)) else FALLBACKS.get(kind,"◇")
 
 var tactical := false
+# A critical contact can use a compact icon with a separately occluded name.
+var compact_contact := false
 var urgent := false
 # Starfront threat hierarchy, independent of hit arbitration and encounter state.
 var combat_contact := false
@@ -276,9 +278,9 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 	planet_name.add_theme_color_override("font_color", Color.WHITE if contrast else accent)
 	var width: float = Holo.STRATEGIC.font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+24 if is_planet else 48.0
 	custom_minimum_size = Vector2(44, 44) if lattice_tag else Vector2(maxf(48,width),78 if is_planet else 48)
-	if tactical: custom_minimum_size = Vector2(48, 48)
+	if tactical or compact_contact: custom_minimum_size = Vector2(48, 48)
 	size = custom_minimum_size
-	icon_center = Vector2(size.x*0.5,(32+size.y-4)*0.5) if is_planet and not lattice_tag and not tactical else size*0.5
+	icon_center = Vector2(size.x*0.5,(32+size.y-4)*0.5) if is_planet and not lattice_tag and not tactical and not compact_contact else size*0.5
 	completion_badge.position = Vector2(size.x-4,-8)
 	if tactical:
 		planet_name.add_theme_font_override("font", Type.face(Type.Heading))
@@ -286,6 +288,9 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 		var extent := planet_name.get_minimum_size()
 		planet_name.size = extent
 		planet_name.position = Vector2((size.x - extent.x) * 0.5, -extent.y + 3)
+	elif compact_contact:
+		planet_name.size = planet_name.get_minimum_size()
+		planet_name.position = Vector2((size.x - planet_name.size.x) * 0.5, -planet_name.size.y - 4.0)
 	elif lattice_tag:
 		var name_width := planet_name.get_minimum_size().x
 		planet_name.position = Vector2((size.x - name_width) * 0.5, -20)
@@ -294,7 +299,7 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 		planet_name.position = Vector2(6,4)
 		planet_name.size = Vector2(size.x-12,24)
 	for state in ["normal","hover","pressed","disabled","focus"]:
-		get_theme_stylebox(state).content_margin_top = 32 if is_planet and not lattice_tag and not tactical else 4
+		get_theme_stylebox(state).content_margin_top = 32 if is_planet and not lattice_tag and not tactical and not compact_contact else 4
 	_refresh_state()
 
 

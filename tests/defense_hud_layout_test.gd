@@ -177,7 +177,10 @@ func run() -> void:
 	check(host.screen.contextual_focus and host.outpost_screen.contextual, "Station opts into compact contextual command tiles")
 	if host.state.uses_skill_grid():
 		check(hud._skill_button.is_visible_in_tree(), "Station Command Center button stays visible")
-		check(hud._command_contents.is_visible_in_tree(), "Station Command Center counters stay visible")
+		check(hud._command_contents.get_parent() == hud and hud._command_contents.is_visible_in_tree(),
+			"Station Command Center counters stay visible on the stable HUD canvas")
+		check(hud._skill_button.get_global_rect().grow(1.0).encloses(hud._command_contents.get_global_rect()),
+			"Station counters remain inside the original command button")
 		check(hud._skill_button.text == "Command Center" and hud._skill_button.get_theme_color("font_color").a > 0.9,
 			"Station Command Center native title stays readable")
 		check(host.outpost_screen._sections.size() == 3 and host.outpost_screen.options.visible,

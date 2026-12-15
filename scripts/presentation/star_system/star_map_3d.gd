@@ -574,6 +574,9 @@ func _process(delta: float) -> void:
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
+		if index == Evacuation.MARKER and not defense_view.is_empty():
+			# Anchor the compact critical contact just above its actual model.
+			button.position = top - Vector2(button.size.x * 0.5, button.size.y + 4.0)
 		if defense_view.is_empty() and not button.tactical and index != Evacuation.MARKER:
 			for rect in hud_regions:
 				if not rect.intersects(button.get_global_rect().grow(14)): continue
@@ -679,11 +682,11 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> voi
 			marker.hide()
 			continue
 		placed.append(box)
-		if not marker.tactical: continue
+		if not marker.tactical and index != Evacuation.MARKER: continue
 		var label: Label = marker.planet_name
 		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
 		var label_rect := label.get_global_rect()
-		label.visible = (marker.highlighted() or marker.urgent) and bounds.encloses(label_rect) \
+		label.visible = (index == Evacuation.MARKER or marker.highlighted() or marker.urgent) and bounds.encloses(label_rect) \
 			and not placed.any(func(area: Rect2): return area.intersects(label_rect))
 		if label.visible: placed.append(label_rect)
 
@@ -1188,6 +1191,9 @@ func nearest_marker(point: Vector2) -> int:
 	for index in markers:
 		var button = markers[index]
 		if button.disabled or button.unavailable or not button.is_visible_in_tree(): continue
+		# Explicit taps inside the critical convoy icon beat adjacent world-anchor
+		# hit halos, matching its priority in the visible marker layout.
+		if index == Evacuation.MARKER and button.get_global_rect().has_point(point): return index
 		var candidate: float = button.hit_distance(point - button.global_position)
 		if candidate == INF: continue
 		if candidate < distance or (is_equal_approx(candidate,distance) and index > nearest):
@@ -1754,6 +1760,7 @@ func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String
 	objects[index] = model
 	var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
 	marker.combat_contact = not defense_view.is_empty() and index != Evacuation.MARKER
+	marker.compact_contact = index == Evacuation.MARKER
 	marker.style_tag(Color("ff4050") if marker.combat_contact else tint)
 	marker.set_label(title, glyph, true)
 	marker.contrast = true
