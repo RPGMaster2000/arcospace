@@ -63,12 +63,24 @@ func run() -> void:
 			root.size = dimensions
 			await settle()
 			map.fit_overview()
+			# fit_overview changes the camera immediately, but the marker layer
+			# projects and resolves HUD occlusion in its next _process pass.
+			# Sample the fitted camera and its markers in the same settled frame.
+			await settle()
 			var bounds := Rect2(Vector2.ZERO, Vector2(map.viewport.size))
 			var visible := 0
 			for index in state.defense.anchors:
 				var point: Vector2 = map.camera.unproject_position(map.objects[index].position)
 				check(bounds.has_point(point), "Fit projects the whole playable environment")
-				visible += int(map.markers[index].visible)
+				visible += int(map.markers[index].is_visible_in_tree())
+			if visible == 0:
+				print("Environment marker diagnostics: archetype=%s window=%s map=%s HUD=%s camera=%s focused=%s introducing=%s" % [
+					label, dimensions, map.get_global_rect(), map.hud_regions, map.camera.global_position, map.focused, map.introducing])
+				for index in state.defense.anchors:
+					var marker: Button = map.markers[index]
+					print("Destination %s: marker=%s anchor=%s shown=%s model=%s" % [index,
+						marker.get_global_rect(), map.camera.unproject_position(map.objects[index].position),
+						marker.is_visible_in_tree(), map.objects[index].visible])
 			check(visible > 0, "Destination markers retained")
 			if rendered and dimensions.x == 960:
 				await RenderingServer.frame_post_draw
