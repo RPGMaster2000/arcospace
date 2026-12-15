@@ -2,6 +2,7 @@ extends Node
 ## Owns the visual clock and reserve overlays for one confirmed exchange.
 ## The board alone commits the exchange and advances the turn.
 
+const Camera = preload("res://scripts/presentation/cameras/command_camera.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const RESERVES = preload("res://scripts/combat/ship_combat_state.gd").RESOURCES
 const PRODUCTION = preload("res://scripts/combat/ship_combat_state.gd").PRODUCTION
@@ -45,6 +46,7 @@ var active := false
 var pilots_enabled := true
 var weapon_choreography_enabled := true
 var camera_choreography_enabled := true
+var premium_camera_enabled := true
 var _camera: RefCounted
 var trap_exchange := false
 var ordered_card := false
@@ -93,8 +95,20 @@ func play_card_exchange(board: Node, card: Resource, before: Dictionary, events:
 	await _play_events(board, card, contact)
 
 
+func _options() -> Vector2i:
+	return Preferences.command_presentation() if settings_override.x < 0 else settings_override
+
+
+func premium_sequence(card: Resource, include_rapid := false) -> String:
+	if not premium_camera_enabled or not camera_choreography_enabled or not weapon_choreography_enabled:
+		return ""
+	if card == null or (not include_rapid and _options().x == 0) or Preferences.ui_motion() == 0 or Preferences.skip_cinematics():
+		return ""
+	return Camera.PREMIUM.get(card.identity_key().get_file().get_basename(), "")
+
+
 func _begin(board: Node, events: Array[Dictionary]) -> void:
-	var options := Preferences.command_presentation() if settings_override.x < 0 else settings_override
+	var options := _options()
 	_rate = SPEEDS[options.y]
 	_timing = TIMING[options.x]
 	_reveal_seconds = REVEAL_SECONDS[options.x]
@@ -160,7 +174,9 @@ func _play_events(board: Node, card: Resource, contact := Callable()) -> void:
 				if event.kind == "shield_absorption" and event.after == 0:
 					beat_time = maxf(beat_time, board.battle_effects.visual_settings.shield_shatter.shatter_burst_start)
 		if not board._command_live(): return
-		if _camera != null: _camera.consequence(event.kind)
+		if _camera != null:
+			_camera.consequence(event.kind, _impact_contact
+				if _camera.premium() and event.kind == "hull_damage" and event.amount <= -6 else Vector3.INF)
 		beat_presented.emit(event)
 		if beat_time > 0.0:
 			var cue := "payment" if event.kind == "payment" else ("last" if event == _events.back() else "")
@@ -201,7 +217,9 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 		style = WEAPONS.styles[&"short_circuit"]
 	if style.delivery in ["local", "transfer"]: style = WEAPONS.styles[&"laser_single"]
 	_hit_style = style
-	if _camera != null: _camera.prepare(event, _events, source, style.delivery)
+	if _camera != null:
+		var sequence := premium_sequence(card) if ordered_card and not is_trap and not _skipping else ""
+		_camera.prepare(event, _events, source, style.delivery, sequence)
 	if _camera == null and is_trap and _expressive and event.trap not in ["reflect", "agent", "counter"] \
 			and board.has_method("command_reaction_camera"):
 		await board.command_reaction_camera(source, 0.30, self)
@@ -211,7 +229,9 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 		"magnitude": -event.requested, "intercept": event.intercept, "hull_hit": event.can_reach_hull,
 		"weapon_choreography": _physical_exchange,
 		"command_duration": _timing.y * (0.78 if is_trap else 1.0), "scale": _weapon_scale}
-	if _camera != null and _camera.active: context.camera_sample = _camera.sample
+	if _camera != null and _camera.active:
+		context.camera_sample = _camera.sample
+		if _camera.premium(): context.camera_cut = _camera.weapon_cut
 	if is_trap and event.trap == "reflect" and _trap_contact.is_finite(): context.origin = _trap_contact
 	await board.battle_effects.fire_before_impact(source, 0.0, false, context, self)
 	if not board._command_live(): return
@@ -370,6 +390,7 @@ func play(tween: Tween) -> void:
 func skip() -> void:
 	if not active: return
 	_skipping = true
+	if _camera != null and _camera.premium(): _camera.release()
 	get_parent().battle_effects.pause_weapon_playback(false)
 	if _running != null and _running.is_valid():
 		_paused = false

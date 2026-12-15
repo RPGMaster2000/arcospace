@@ -458,6 +458,7 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 	imported_nodes.append(effect)
 	var reference: WeakRef = weakref(effect)
 	var camera_sample: Callable = context.get("camera_sample", Callable())
+	var camera_cut: Callable = context.get("camera_cut", Callable())
 	var place := func(progress: float):
 		var current := reference.get_ref() as Node3D
 		if generation != weapon_generation or current == null or current.is_queued_for_deletion(): return
@@ -478,6 +479,9 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		if intercept:
 			_record_shield_contact(defending, target, endpoint, endpoint - origin)
 	place.call(0.0)
+	if camera_cut.is_valid() and attachments != null:
+		var muzzle := attachments.origin()
+		camera_cut.call("preparation", muzzle, attachments.endpoint(muzzle))
 	if context.has("origin"):
 		present_feedback(&"shield_hit", side, magnitude, false, anticipation, false, false,
 			{"anchor": context.origin, "impact": "arc", "color": effect.tint, "extent_gain": 0.60, "compact": compact})
@@ -505,6 +509,9 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		var current = reference.get_ref()
 		if generation != weapon_generation or current == null or current.is_queued_for_deletion() or not _show_feedback(): return
 		current.show()
+		if camera_cut.is_valid() and attachments != null:
+			var muzzle := attachments.origin()
+			camera_cut.call("launch", muzzle, attachments.endpoint(muzzle))
 		if attachments != null and not minimal and not context.has("origin") and actor.has_method("animate_combat_impulse"):
 			var muzzle := attachments.origin()
 			var incoming := attachments.endpoint(muzzle).direction_to(muzzle)

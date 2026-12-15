@@ -46,6 +46,7 @@ var _command_options := Vector2i(1, 0)
 var _command_pilots := true
 var _weapon_choreography := true
 var _camera_choreography := true
+var _premium_camera := true
 var _scripted_heavy := true
 var _command_log: RichTextLabel
 var _turn_log: RichTextLabel
@@ -137,6 +138,7 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	board.command_director.pilots_enabled = _command_pilots
 	board.command_director.weapon_choreography_enabled = _weapon_choreography
 	board.command_director.camera_choreography_enabled = _camera_choreography
+	board.command_director.premium_camera_enabled = _premium_camera
 	configure_heavy_camera(_scripted_heavy)
 	_command_log.clear()
 	board.command_resolved.connect(_show_command)
@@ -544,6 +546,13 @@ func _build_command_tab(tabs: TabContainer) -> void:
 		_camera_choreography = value
 		board.command_director.camera_choreography_enabled = value)
 	panel.add_child(camera)
+	var premium := CheckButton.new()
+	premium.text = "Premium camera cuts"
+	premium.button_pressed = _premium_camera
+	premium.toggled.connect(func(value: bool):
+		_premium_camera = value
+		board.command_director.premium_camera_enabled = value)
+	panel.add_child(premium)
 	var heavy := CheckButton.new()
 	heavy.text = "Use scripted heavy camera"
 	heavy.button_pressed = _scripted_heavy
@@ -558,7 +567,8 @@ func _build_command_tab(tabs: TabContainer) -> void:
 		var owner = board.cinematic_director
 		var rig = owner.command_camera
 		shot.text = "Scripted · " + owner.kind if owner.active else (
-			"Command · %s · %s · %s" % [rig.recipe, rig.phase, rig.subject] if rig.active else "Gameplay · establishing"))
+			"Command · %s · %s · %s" % [rig.recipe, rig.phase, rig.subject] if rig.active else "Gameplay · establishing")
+		if rig.active and not rig.shot.is_empty(): shot.text += " · " + rig.shot)
 	monitor.autostart = true
 	shot.add_child(monitor)
 	_button(panel, "Pause / resume beat", func(): board.command_director.toggle_pause())

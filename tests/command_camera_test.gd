@@ -28,9 +28,13 @@ func run() -> void:
 		var original := await exchange(sample, false)
 		var directed := await exchange(sample, true)
 		for key in original: check(original[key] == directed.get(key), "%s preserves %s" % [sample.id, key])
+	for index in [1, 3, 4]:
+		await premium_exchange(Fixture.WEAPON_CASES[index])
+	await premium_preferences()
 	await ownership()
 	await interrupted(false)
 	await interrupted(true)
+	await interrupted(true, true)
 	await consecutive()
 	root.get_node("Music").play_track("", true)
 	root.get_node("Sfx").stop_all()
@@ -69,6 +73,7 @@ func exchange(sample: Dictionary, enabled: bool) -> Dictionary:
 	Fixture.prepare(board, sample, side, 0)
 	var director = board.command_director
 	director.camera_choreography_enabled = enabled
+	director.premium_camera_enabled = false
 	director.settings_override = Vector2i(1, 2)
 	var rig = board.cinematic_director.command_camera
 	var lens: Camera3D = board.battle_camera
@@ -100,14 +105,17 @@ func exchange(sample: Dictionary, enabled: bool) -> Dictionary:
 	check(results.size() == 1 and contacts.size() == (2 if sample.id == "pulse-overflow" else 1), "Single commit and ordered attacks")
 	if enabled and sample.id == "missile": check(contacts == ["Guided arc"], "Guided recipe")
 	check(not rig.active and rest.is_equal_approx(lens.global_transform) and is_equal_approx(fov, lens.fov), "Exact manual pose restored")
-	var snapshot: Dictionary = {"ships": board._both_states(), "events": results, "turns": turns, "winner": board.winner,
-		"rng": [board.modifier.rng.state, board.hand.rng.state, board.enemy_hand.rng.state],
-		"hands": [board.hand.cards, board.enemy_hand.cards].map(func(cards): return cards.map(func(card):
-			return card.identity_key() if card != null else "")), "actor": board.current_actor, "round": board.turn_number}
+	var snapshot := command_record(board, results, turns)
 	board.queue_free()
 	await process_frame
 	return snapshot
 
+
+func command_record(board: Node, results: Array, turns: Array) -> Dictionary:
+	return {"ships": board._both_states(), "events": results, "turns": turns, "winner": board.winner,
+		"rng": [board.modifier.rng.state, board.hand.rng.state, board.enemy_hand.rng.state],
+		"hands": [board.hand.cards, board.enemy_hand.cards].map(func(cards): return cards.map(func(card):
+			return card.identity_key() if card != null else "")), "actor": board.current_actor, "round": board.turn_number}
 
 func ownership() -> void:
 	var board := make_board()
@@ -143,7 +151,87 @@ func ownership() -> void:
 	await process_frame
 
 
-func interrupted(cancel: bool) -> void:
+func premium_exchange(sample: Dictionary) -> void:
+	var baseline := await exchange(sample, true)
+	var board := make_board(sample.get("ship", 0))
+	board.scripted_heavy_camera = true # Normal gameplay leaves the old camera available.
+	var side: String = sample.get("actor", "player")
+	Fixture.prepare(board, sample, side, 0)
+	board.command_director.settings_override = Vector2i(1, 2)
+	var owner = board.cinematic_director
+	var rig = owner.command_camera
+	var lens: Camera3D = board.battle_camera
+	var rest := lens.global_transform
+	var fov := lens.fov
+	var cuts: Array[String] = []
+	var poses: Array[Transform3D] = []
+	var lenses: Array[float] = []
+	var results := []
+	var turns := []
+	board.turn_effects_resolved.connect(func(outcome): turns.append(outcome))
+	rig.shot_changed.connect(func(label):
+		cuts.append(label)
+		poses.append(lens.global_transform)
+		lenses.append(lens.fov)
+		check(rig.active and not owner.active, "Premium sequence owns the single lens")
+		for ship in board._ship_bounds:
+			var box: AABB = board._ship_bounds[ship]
+			check(not box.grow(0.30).has_point(ship.to_local(lens.global_position)), "Cut clears each hull")
+		var axis: Vector3 = owner.player.global_position.direction_to(owner.enemy.global_position)
+		check(lens.global_basis.x.dot(axis) * rest.basis.x.dot(axis) > 0.0, "Cut stays on the gameplay side of the combat axis"))
+	board.battle_effects.weapon_presented.connect(func(_side, _kind):
+		check(cuts.size() == 2 and rig.phase == "launch" and results.is_empty(), "Release cuts before the weapon cue"))
+	board.command_resolved.connect(func(outcome):
+		results.append(outcome)
+		check(cuts.size() == 3 and rig.shot == "Defender impact" and rig.phase == "contact", "Actual contact cuts before the commit"))
+	check(await board._act(side, 0, false), "Premium exchange settles")
+	var expected: Array = {
+		"rail-heavy": ["Low-angle charge", "Over the shoulder"],
+		"cutting-beam": ["Hull graze", "Beam traverse"],
+		"missile": ["Launcher quarter", "Incoming salvo"],
+	}[sample.id]
+	expected.append("Defender impact")
+	if sample.id != "missile": expected.append("Hull penetration")
+	expected.append("Gameplay")
+	check(cuts == expected, "%s uses authored cuts in order: %s" % [sample.id, cuts])
+	if poses.size() >= 3:
+		for i in 2:
+			var degrees := rad_to_deg(poses[i].basis.get_rotation_quaternion().angle_to(
+				poses[i + 1].basis.get_rotation_quaternion()))
+			check(degrees >= 14.0 and absf(lenses[i] - lenses[i + 1]) >= 4.0, "Cuts change both perspective and FOV")
+	check(not rig.active and rest.is_equal_approx(lens.global_transform) and is_equal_approx(fov, lens.fov), "Premium camera restores CAM")
+	var snapshot := command_record(board, results, turns)
+	for key in baseline: check(baseline[key] == snapshot[key], "Premium %s preserves %s" % [sample.id, key])
+	board.queue_free()
+	await process_frame
+
+
+func premium_preferences() -> void:
+	var board := make_board()
+	board.scripted_heavy_camera = true
+	var rig = board.cinematic_director.command_camera
+	var director = board.command_director
+	var cuts := []
+	var scripts := []
+	rig.shot_changed.connect(func(label): cuts.append(label))
+	board.cinematic_director.started.connect(func(): scripts.append(board.cinematic_director.kind))
+	Fixture.prepare(board, Fixture.WEAPON_CASES[1], "player", 0)
+	check(await board._act("player", 0, false), "Rapid still resolves the premium card")
+	director.settings_override = Vector2i(1, 2)
+	Preferences.set_ui_motion(0)
+	Fixture.prepare(board, Fixture.WEAPON_CASES[1], "player", 0)
+	check(await board._act("player", 0, false), "Minimal Motion still resolves the premium card")
+	Preferences.set_ui_motion(2)
+	Preferences.set_skip_cinematics(true)
+	Fixture.prepare(board, Fixture.WEAPON_CASES[1], "player", 0)
+	check(await board._act("player", 0, false), "Skip Cinematics still resolves the premium card")
+	Preferences.set_skip_cinematics(false)
+	check(cuts.is_empty() and scripts.is_empty() and not rig.active, "Reduced playback modes avoid cinematic cuts")
+	board.queue_free()
+	await process_frame
+
+
+func interrupted(cancel: bool, premium := false) -> void:
 	var board := make_board()
 	Fixture.prepare(board, Fixture.WEAPON_CASES[1], "player", 0)
 	var rig = board.cinematic_director.command_camera
@@ -151,6 +239,7 @@ func interrupted(cancel: bool) -> void:
 	var rest := lens.global_transform
 	var director = board.command_director
 	director.settings_override = Vector2i(2, 0)
+	director.premium_camera_enabled = premium
 	var commits := []
 	board.command_resolved.connect(func(events): commits.append(events))
 	board._act("player", 0, false)
