@@ -150,6 +150,7 @@ static func encode(state: Resource) -> Dictionary:
 	if deck.batch.active: data.card_batch = deck.batch
 	if state.is_defense(): data.defense_poi_effects = state.poi_effects.snapshot()
 	if state.is_defense() and state.decoys > 0: data.decoys = state.decoys
+	if state.turret_inventory > 0: data.turret_inventory = state.turret_inventory
 	if state.is_defense(): data.temporal_rift_schedule = state.rifts.snapshot()
 	if not state.system_variation.is_empty(): data.system_variation = state.system_variation.duplicate(true)
 	if not state.previous_defense_environment.is_empty() and not state.is_defense():
@@ -330,6 +331,9 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if data.has("decoys"):
 		if mode != "defense" or not _integer(data.decoys, 0, State.DECOY_CAPACITY): return null
 		state.decoys = int(data.decoys)
+	if data.has("turret_inventory"):
+		if not _integer(data.turret_inventory, 0, State.TURRET_INVENTORY_CAPACITY): return null
+		state.turret_inventory = int(data.turret_inventory)
 	if data.has("defense_poi_version"):
 		if mode != "defense" or not _integer(data.defense_poi_version,1,1): return null
 		state.defense_poi_version = int(data.defense_poi_version)

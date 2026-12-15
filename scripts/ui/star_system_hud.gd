@@ -83,6 +83,7 @@ var _defense_overview_layout := false
 var _defense_backing: StyleBox
 var persistent_focus := false
 var command_dock: HBoxContainer
+var deployment_actions: HBoxContainer
 var _dock_rules: Array[VSeparator] = []
 var _command_contents: HBoxContainer
 var _command_sp: Label
@@ -299,6 +300,13 @@ func _ready() -> void:
 	command_dock.add_theme_constant_override("separation", 10)
 	panels[4].add_child(command_dock)
 	command_dock.hide()
+	deployment_actions = HBoxContainer.new()
+	deployment_actions.name = "DeploymentInventory"
+	deployment_actions.mouse_filter = MOUSE_FILTER_IGNORE
+	deployment_actions.add_theme_constant_override("separation", 6)
+	add_child(deployment_actions)
+	deployment_actions.hide()
+	deployment_actions.minimum_size_changed.connect(queue_layout)
 	for index in range(2):
 		var dock_rule := VSeparator.new()
 		dock_rule.mouse_filter = MOUSE_FILTER_IGNORE
@@ -856,6 +864,7 @@ func layout() -> void:
 	reserved.clear()
 	for panel in panels:
 		if panel.visible: reserved.append(panel.get_global_rect().grow(4))
+	_layout_deployment_actions()
 	geometry_changed.emit()
 
 # Keep the layout fixed. Fit the complete row as a single unit only when
@@ -890,7 +899,21 @@ func _layout_command_dock(inset: Vector4) -> void:
 	reserved.clear()
 	for panel in panels:
 		if panel.visible: reserved.append(panel.get_global_rect().grow(4))
+	_layout_deployment_actions()
 	geometry_changed.emit()
+
+
+func _layout_deployment_actions() -> void:
+	if not is_instance_valid(deployment_actions) or not deployment_actions.visible: return
+	var right := panels[4].get_global_rect().end.x
+	if is_instance_valid(_skill_button) and _skill_button.is_visible_in_tree():
+		right = _skill_button.get_global_rect().end.x
+	deployment_actions.scale = Vector2.ONE * dock_scale
+	deployment_actions.size = deployment_actions.get_combined_minimum_size()
+	var extent := deployment_actions.size * deployment_actions.scale
+	var top := panels[4].get_global_rect().position.y
+	deployment_actions.global_position = Vector2(maxf(global_position.x + 12.0, right - extent.x), top - extent.y - 8.0)
+	reserved.append(deployment_actions.get_global_rect().grow(4.0))
 
 
 func regions() -> Array[Rect2]:
