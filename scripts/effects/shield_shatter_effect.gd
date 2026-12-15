@@ -12,16 +12,20 @@ var burst_started: bool = false
 var intact_visible: bool = true
 var original_tint: Color
 var original_ripple: float = 1.0
+var directional_contact := false
 
 
-func configure(surface: MeshInstance3D, tuning: Resource, resting_tint: Color) -> void:
+func configure(surface: MeshInstance3D, tuning: Resource, resting_tint: Color, directional := false) -> void:
 	shield = surface
+	directional_contact = directional
 	# Freeze timings for this burst; Inspector edits affect the next sequence.
 	settings = tuning.duplicate(true)
 	original_tint = resting_tint
 	var previous_ripple = shield.material_override.get_shader_parameter("ripple_strength")
 	original_ripple = 1.0 if previous_ripple == null else float(previous_ripple)
-	shield.material_override.set_shader_parameter("tint", settings.shatter_fragment_color)
+	shield.material_override.set_shader_parameter("tint",
+		resting_tint.lerp(settings.shatter_fragment_color, 0.42) if directional else settings.shatter_fragment_color)
+	shield.material_override.set_shader_parameter("shatter_veil", 0.56 if directional else 1.0)
 	shield.material_override.set_shader_parameter(
 		"ripple_strength", maxf(original_ripple, 1.8) * 1.5
 	)
@@ -55,6 +59,9 @@ func configure(surface: MeshInstance3D, tuning: Resource, resting_tint: Color) -
 func seek(time: float) -> void:
 	if not active:
 		return
+	if directional_contact and not burst_started:
+		position = shield.position
+		rotation = shield.rotation
 	var burst: float = settings.shatter_burst_start
 	var total: float = maxf(burst + 0.01, settings.shatter_total_duration)
 	var material: ShaderMaterial = shield.material_override
@@ -71,7 +78,7 @@ func seek(time: float) -> void:
 		"collapse", clampf((time - burst) / maxf(0.01, settings.shatter_fracture_end - burst), 0, 1)
 	)
 	material.set_shader_parameter(
-		"shatter_flash", maxf(0.0, 1.0 - time / settings.shatter_flash_duration)
+		"shatter_flash", maxf(0.0, 1.0 - time / settings.shatter_flash_duration) * (0.54 if directional_contact else 1.0)
 	)
 	material.set_shader_parameter("hit", clampf(time / maxf(0.01, burst), 0.001, 0.999))
 	intact_visible = time < maxf(settings.shatter_fracture_end, burst)
@@ -114,5 +121,6 @@ func cancel() -> void:
 			shield.material_override.set_shader_parameter(key, 0.0)
 		shield.material_override.set_shader_parameter("tint", original_tint)
 		shield.material_override.set_shader_parameter("ripple_strength", original_ripple)
+		shield.material_override.set_shader_parameter("shatter_veil", 1.0)
 		get_parent().refresh_shield_visibility()
 	queue_free()

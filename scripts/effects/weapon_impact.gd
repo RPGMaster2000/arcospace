@@ -12,7 +12,7 @@ var treatment: String
 var spark_ink: Color
 
 
-func configure(kind: String, ink: Color, hot: Color, radius: float, compact: bool) -> void:
+func configure(kind: String, ink: Color, hot: Color, radius: float, compact: bool, directed := false) -> void:
 	treatment = kind
 	volume = radius
 	spark_ink = hot.lerp(ink, 0.55)
@@ -33,7 +33,7 @@ func configure(kind: String, ink: Color, hot: Color, radius: float, compact: boo
 	if kind in ["torpedo", "shock", "exotic", "shatter"] or (kind in ["blast", "plasma"] and not compact):
 		wave = Optics.quad(Optics.layer(Optics.WAVE, ink, hot))
 		add_child(wave)
-	if kind in ["shock", "arc", "embers", "breach", "shatter", "blast"]:
+	if kind in ["shock", "arc", "embers", "breach", "shatter", "blast"] or (directed and kind in ["flash", "torpedo"]):
 		rays = MeshInstance3D.new()
 		if shards.is_empty(): _make_shards()
 		rays.mesh = shards[0 if compact else 1]
@@ -43,6 +43,7 @@ func configure(kind: String, ink: Color, hot: Color, radius: float, compact: boo
 		ray_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ray_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		rays.material_override = ray_material
+		if directed: rays.rotation.y = PI
 		add_child(rays)
 	advance(0.0)
 

@@ -37,6 +37,7 @@ func run() -> void:
 		return
 	Build.unlock(Build.DEVELOPER_PIN)
 	Preferences.set_battle_vfx(true)
+	Preferences.set_ui_motion(1)
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	root.size = Vector2i(1680, 720) if "--wide" in args else Vector2i(1280, 720)
@@ -48,8 +49,10 @@ func run() -> void:
 	var compact := "--compact" in args
 	var trap_capture := "--traps" in args
 	var ordinary := "--ordinary" in args
+	var weapons := "--weapons" in args
+	var evidence := "--evidence" in args
 	var profile := Measurements.new(self, output.path_join("profile.jsonl"), {
-		"fixture": "stage12-traps" if trap_capture else ("stage12c-ordinary" if ordinary else "stage12-command"),
+		"fixture": "stage12d-weapons" if weapons else ("stage12-traps" if trap_capture else ("stage12c-ordinary" if ordinary else "stage12-command")),
 		"compact": compact, "seed": 4702,
 		"evidence": "--evidence" in args})
 	var console = lab.console
@@ -69,12 +72,13 @@ func run() -> void:
 			"actor": "player", "discard": false, "condition": 3})
 		samples.append({"name": "simultaneous", "card": Traps.fixture(Traps.TRAPS[4]), "trap": salvo,
 			"actor": "enemy", "discard": false, "condition": 4})
-	elif ordinary:
+	elif ordinary or weapons:
 		samples.clear()
-		for i in Semantic.CASES.size():
-			var fixture: Dictionary = Semantic.CASES[i]
+		var fixtures := Semantic.WEAPON_CASES if weapons else Semantic.CASES
+		for i in fixtures.size():
+			var fixture: Dictionary = fixtures[i]
 			samples.append({"name": fixture.id, "fixture": fixture,
-				"actor": "enemy" if i % 2 == 1 else "player", "discard": false})
+				"actor": fixture.get("actor", "player" if weapons or i % 2 == 0 else "enemy"), "discard": false})
 	var family := args.find("--family")
 	if family >= 0 and family + 1 < args.size():
 		var names := args[family + 1].split(",")
@@ -85,7 +89,8 @@ func run() -> void:
 		return
 	for sample in samples:
 		var baseline: Dictionary = {}
-		for mode in ["established", "choreography"]:
+		for mode in ["stage12c" if weapons else "established", "choreography"]:
+			if weapons: spec.player = sample.fixture.get("ship", 0)
 			console.start_scenario(spec)
 			var board: Node = console.board
 			var deadline := Time.get_ticks_msec() + 20000
@@ -104,23 +109,24 @@ func run() -> void:
 			design.compact = compact
 			board.audition_interface(design, false, false)
 			board.set_preview_camera(4)
-			board.command_director.pilots_enabled = mode == "choreography"
+			board.command_director.pilots_enabled = weapons or mode == "choreography"
+			board.command_director.weapon_choreography_enabled = mode == "choreography"
 			if "--cinematic" in args:
 				OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 				board.command_director.settings_override = Vector2i(2, 0)
 			if trap_capture:
 				Traps.install(board, sample.trap, "enemy" if sample.actor == "player" else "player", sample.card,
 					"--legacy" in args, sample.get("condition", 0))
-			elif ordinary:
+			elif ordinary or weapons:
 				Semantic.prepare(board, sample.fixture, sample.actor, 0)
 			else:
 				board.enemy_shields = sample.shields
 				console.inject(sample.card, "player", 0)
-			var record := await capture_action(board, sample.name + "-" + mode, "--evidence" in args,
-				sample.actor, sample.discard, trap_capture or ordinary)
+			var record := await capture_action(board, sample.name + "-" + mode, evidence,
+				sample.actor, sample.discard, trap_capture or ordinary, weapons)
 			if "--cinematic" in args: OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 			profile.write("command", record)
-			if mode == "established": baseline = record
+			if mode != "choreography": baseline = record
 			elif record.get("state") != baseline.get("state") or record.get("events") != baseline.get("events") \
 					or record.get("turn_events") != baseline.get("turn_events"):
 				fail("Production outcome differs between presentation paths for " + sample.name)
@@ -133,7 +139,8 @@ func run() -> void:
 	quit(int(failed))
 
 
-func capture_action(board: Node, name: String, evidence: bool, actor := "player", discard := false, trap := false) -> Dictionary:
+func capture_action(board: Node, name: String, evidence: bool, actor := "player", discard := false,
+		trap := false, weapons := false) -> Dictionary:
 	var view := board.battle_camera.get_viewport() as SubViewport
 	var rid := view.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
@@ -183,7 +190,7 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 	var delivery_started := 0
 	while not completed and Time.get_ticks_msec() < deadline:
 		await process_frame
-		if evidence and is_instance_valid(motion.action_card):
+		if evidence and not weapons and is_instance_valid(motion.action_card):
 			motion.action_card.modulate.a = 0.0
 		var now := Time.get_ticks_usec()
 		intervals.append((now - prior) / 1000.0)
@@ -195,7 +202,17 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 		peak_effects = maxi(peak_effects, Measurements.tracked_effects(board.battle_effects))
 		var phase := ""
 		var revealed := board.get_node_or_null("TrapPresentation")
-		if trap and revealed != null and revealed.stage == "revealed" and not captured.has("reveal"):
+		if weapons:
+			var shot = board.battle_effects.active_beam
+			if is_instance_valid(shot) and shot.visible and not shot.is_queued_for_deletion():
+				if shot.get("charging") and not captured.has("anticipation"): phase = "anticipation"
+				elif not shot.get("charging") and shot.get("release") < 0:
+					if not captured.has("launch"): phase = "launch"
+					elif shot.get("flight_progress") >= 0.53 and not captured.has("travel"): phase = "travel"
+			if committed and not captured.has("contact"): phase = "contact"
+			if phase.is_empty() and committed and not captured.has("recovery") and now - started > marks.contact_ms * 1000.0 + 330000:
+				phase = "recovery"
+		elif trap and revealed != null and revealed.stage == "revealed" and not captured.has("reveal"):
 			phase = "reveal"
 		elif trap and not capture_beats.is_empty():
 			phase = capture_beats.pop_front()
@@ -264,7 +281,7 @@ func write_catalogue() -> void:
 		fail("Could not write catalogue")
 		return
 	file.store_csv_line(PackedStringArray(["identity", "upgrade", "weapon_profile", "authored_effect_keys",
-		"conditional_branches", "trap_kind", "stage12a_playback", "stage12c_route", "stage12c_native_fixture"]))
+		"conditional_branches", "trap_kind", "stage12a_playback", "stage12c_route", "stage12c_native_fixture", "stage12d_native_fixture"]))
 	var count := 0
 	var catalogue := CardCatalogue.card_catalog()
 	for card: Resource in catalogue.values():
@@ -276,12 +293,16 @@ func write_catalogue() -> void:
 			for sample in Semantic.CASES:
 				if sample.card.identity_key() == card.identity_key() and int(sample.get("level", 0)) == level:
 					fixture_ids.append(sample.id)
+			var weapon_fixtures := PackedStringArray()
+			for sample in Semantic.WEAPON_CASES:
+				if sample.card.identity_key() == card.identity_key() and int(sample.get("level", 0)) == level:
+					weapon_fixtures.append(sample.id)
 			var route := "runtime coverage gate" if Director.Coverage.supports(variant.effects) else "established hand playback"
 			if variant.effects.has("trap"): route = "stage12b trap"
 			file.store_csv_line(PackedStringArray([identity, str(level), Weapons.cards.get(identity, "fallback"),
 				";".join(PackedStringArray(variant.effects.keys())), JSON.stringify(conditional) if not conditional.is_empty() else "",
 				variant.effects.get("trap", {}).get("kind", ""), "pilot" if Director.pilot(variant) else "established",
-				route, ";".join(fixture_ids)]))
+				route, ";".join(fixture_ids), ";".join(weapon_fixtures)]))
 			count += 1
 	print("Stage 12 card catalogue: %d identities, %d authored variants" % [catalogue.size(), count])
 

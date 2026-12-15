@@ -43,6 +43,7 @@ var settings_override := Vector2i(-1, -1)
 var recipe := ""
 var active := false
 var pilots_enabled := true
+var weapon_choreography_enabled := true
 var trap_exchange := false
 var ordered_card := false
 var _rate := 1.0
@@ -55,6 +56,7 @@ var _overlays: Dictionary = {}
 var _events: Array[Dictionary] = []
 var _reveal_seconds := 0.62
 var _expressive := false
+var _physical_exchange := false
 var _trap_contact := Vector3.INF
 var _impact_contact := Vector3.INF
 var _hit_style: Resource
@@ -95,6 +97,7 @@ func _begin(board: Node, events: Array[Dictionary]) -> void:
 	_timing = TIMING[options.x]
 	_reveal_seconds = REVEAL_SECONDS[options.x]
 	_expressive = options.x == 2 and Preferences.ui_motion() > 0
+	_physical_exchange = weapon_choreography_enabled
 	_weapon_scale = 1.0 if Preferences.ui_motion() == 0 else WEAPON_SCALE[options.x]
 	board.battle_effects.command_speed = _rate * RESPONSE_RATE[options.x]
 	board.battle_effects.feedback_speed = board.battle_effects.command_speed
@@ -197,6 +200,7 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 	var context := {"style": style, "family": style.family, "compact": board._compact_combat_effects(),
 		"faction": board._weapon_faction(source),
 		"magnitude": -event.requested, "intercept": event.intercept, "hull_hit": event.can_reach_hull,
+		"weapon_choreography": _physical_exchange,
 		"command_duration": _timing.y * (0.78 if is_trap else 1.0), "scale": _weapon_scale}
 	if is_trap and event.trap == "reflect" and _trap_contact.is_finite(): context.origin = _trap_contact
 	await board.battle_effects.fire_before_impact(source, 0.0, false, context, self)
@@ -277,9 +281,12 @@ func _change(board: Node, event: Dictionary) -> void:
 				event.kind, ordered_card)
 	else:
 		var contact: bool = event.kind in ["shield_absorption", "hull_damage"]
+		var physical: bool = _physical_exchange and contact and event.get("source_side", event.actor) != side \
+			and board.battle_effects.command_contact(side, key == "shields").is_finite()
 		board.battle_effects.play_changes(previous, _visual_ships, "", "", 0, contact, false,
 			{"command_beat": true, "actor": ("enemy" if side == "player" else "player"), "direct": contact,
 				"style": _hit_style if contact else (WEAPONS.styles[&"reinforce"] if event.kind == "shield_restore" else null),
+				"weapon_choreography": physical,
 				"strip": event.kind == "shield_strip", "plating": event.kind == "plating", "compact": board._compact_combat_effects()})
 
 
@@ -347,6 +354,7 @@ func play(tween: Tween) -> void:
 func skip() -> void:
 	if not active: return
 	_skipping = true
+	get_parent().battle_effects.pause_weapon_playback(false)
 	if _running != null and _running.is_valid():
 		_paused = false
 		_running.play()
@@ -358,6 +366,7 @@ func toggle_pause() -> bool:
 	_paused = not _paused
 	if _paused: _running.pause()
 	else: _running.play()
+	get_parent().battle_effects.pause_weapon_playback(_paused)
 	return _paused
 
 
@@ -375,3 +384,4 @@ func end(board: Node) -> void:
 	_hit_style = null
 	board.battle_effects.command_speed = 1.0
 	board.battle_effects.feedback_speed = 1.0
+	board.battle_effects.pause_weapon_playback(false)
