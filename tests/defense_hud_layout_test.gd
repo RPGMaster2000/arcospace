@@ -145,11 +145,23 @@ func run() -> void:
 	await WindowWait.until_closed(host.resource_bar.overlay.shade)
 	check(not host.resource_bar.overlay.shade.visible and Save.encode(host.state) == before_salvage,
 		"Salvage detail remains read-only")
-	var sites: Array = host.state.defense.construction_sites.keys()
-	check(not sites.is_empty(),"Valid construction site available")
-	if not sites.is_empty():
-		host.state.salvage = host.state.defense.tuning.turret_salvage_cost
-		check(host._deploy_turret(sites[0]) and hud.turret_count.text.begins_with("Turrets: 1"),"Moved counter updates after actual deployment")
+	host.state.salvage = host.state.defense.tuning.turret_salvage_cost
+	check(host._deploy_turret("") and host.state.turret_inventory == 1
+		and hud.turret_count.text.begins_with("Turrets: 0"), "Purchase stores a turret without incrementing deployed count")
+	var ship: Vector3 = Vector3(host.state.navigation.position[0], host.state.navigation.position[1], host.state.navigation.position[2])
+	var at := Vector3.INF
+	for distance in [5.0, 8.0, 11.0, 14.0, 18.0, 23.0]:
+		for i in range(32):
+			var candidate := ship + (Vector3.RIGHT * float(distance)).rotated(Vector3.UP, TAU * i / 32.0)
+			if host.state.turret_placement(candidate).is_empty():
+				at = candidate
+				break
+		if at.is_finite(): break
+	check(at.is_finite(), "Valid portable construction location available")
+	if at.is_finite():
+		check(host.state.place_turret(at) and host.state.turret_inventory == 0
+			and hud.turret_count.text.begins_with("Turrets: 1"), "Moved counter updates after actual deployment")
+		host.star_map.sync_defense(host.state.defense_map_view())
 	var parents: Array = host.resource_bar.entries.values().map(func(entry): return entry.get_parent())
 	var overview_rect: Rect2 = hud.panels[4].get_global_rect()
 	hud.persistent_focus = true

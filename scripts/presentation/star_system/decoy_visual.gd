@@ -1,6 +1,7 @@
 extends Node3D
 
 const COLOR = Color("ff754d")
+var tint := COLOR
 var lines := ImmediateMesh.new()
 var material := StandardMaterial3D.new()
 
@@ -35,7 +36,7 @@ func configure(radius: float, preview: bool) -> void:
 	draw(radius, Vector3.ZERO, 0.0, [], true)
 
 func draw(radius: float, player: Vector3, deploy_range: float, enemies: Array[Vector3], valid: bool) -> void:
-	material.albedo_color = COLOR if valid else Color("b69bb0")
+	material.albedo_color = tint if valid else Color("b69bb0")
 	lines.clear_surfaces()
 	lines.surface_begin(Mesh.PRIMITIVE_LINES)
 	_circle(Vector3.ZERO, radius, 72, Color(1, 1, 1, 0.42))

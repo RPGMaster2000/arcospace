@@ -58,16 +58,28 @@ static func free_sites(anchors: Dictionary, encounters: Array) -> Dictionary:
 		result[FREE_PREFIX + str(index)] = {"position":[at.x,at.y,at.z]}
 	return result
 
-static func valid_deployments(value: Variant, eligible: Dictionary, free_eligible: Dictionary = {}) -> bool:
+static func valid_deployments(value: Variant, eligible: Dictionary, free_eligible: Dictionary = {},
+		expansion: float = 0.0, home: Vector3 = Vector3.INF, anchors: Dictionary = {}) -> bool:
 	if not value is Dictionary or value.size() > 8: return false
 	if free_count(value) > 1 or (free_count(value) > 0 and purchased_count(value) > 2): return false
 	var positions := eligible.duplicate(true)
 	positions.merge(free_eligible)
 	for id in value:
 		var turret: Variant = value[id]
-		if not positions.has(id) or not turret is Dictionary or turret.size() != 6 or turret.get("owner") != "player": return false
+		if not turret is Dictionary or turret.size() != 6 or turret.get("owner") != "player": return false
 		if not Navigation.valid_point(turret.get("position"), false): return false
-		if _point(turret.position).distance_to(_point(positions[id].position)) > 0.001: return false
+		var at := _point(turret.position)
+		if id in ["portable_0", "portable_1"]:
+			if purchased_count(value) > 2 or absf(at.y) > 0.001 or not Layout.bounds(expansion).has_point(Vector2(at.x, at.z)): return false
+			if home.is_finite() and at.distance_to(home) <= 1.8 * 1.5 * 1.035 + 0.35: return false
+			if anchors.values().any(func(anchor): return at.distance_to(anchor) <= 1.35): return false
+			for other in value:
+				if other == id: continue
+				var record: Variant = value[other]
+				if not record is Dictionary or not Navigation.valid_point(record.get("position"), false): return false
+				if at.distance_to(_point(record.position)) <= 1.35: return false
+		else:
+			if not positions.has(id) or at.distance_to(_point(positions[id].position)) > 0.001: return false
 		var radius: Variant = turret.get("radius")
 		if not (radius is float or radius is int) or not is_finite(float(radius)) or radius < 1 or radius > 28: return false
 		if not valid_support(turret) or turret.is_empty(): return false

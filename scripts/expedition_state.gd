@@ -47,8 +47,10 @@ var defense_poi_version: int = 0
 const DefensePoiResolver = preload("res://scripts/expedition/defense_poi_resolver.gd")
 const DefensePois = preload("res://scripts/expedition/defense_poi_approaches.gd")
 const DECOY_CAPACITY := 2
+const TURRET_INVENTORY_CAPACITY := 2
 const DECOY_MAP_SETTINGS = preload("res://resources/presentation/star_system_settings.tres")
 var decoys := 0
+var turret_inventory := 0
 
 func is_defense() -> bool:
 	return game_mode == "defense"
@@ -327,11 +329,14 @@ func can_place_decoy() -> bool:
 
 func decoy_placement(at: Vector3) -> String:
 	if not can_place_decoy(): return "Decoy unavailable"
+	return _deployment_clearance(at, defense.tuning.decoy_deploy_range)
+
+func _deployment_clearance(at: Vector3, maximum_range: float) -> String:
 	if not at.is_finite() or absf(at.y) > 0.001 or not SystemLayout.bounds(layout_expansion).has_point(Vector2(at.x, at.z)):
 		return "Outside navigation bounds"
 	if navigation.position.size() != 3: return "Ship position unavailable"
 	var distance := at.distance_to(Defense.point(navigation.position))
-	if distance > defense.tuning.decoy_deploy_range: return "Outside deployment range"
+	if maximum_range > 0.0 and distance > maximum_range: return "Outside deployment range"
 	if distance < 1.0: return "Too close to your ship"
 	var sun: Dictionary = {}
 	for item in environmental_instances:
@@ -434,10 +439,49 @@ func battle_support(index: int) -> Dictionary:
 		"damage": clampi(ally.strength, settings.support_minimum_damage, settings.support_maximum_damage),
 		"interval": settings.support_round_interval}
 
+func can_purchase_turret() -> bool:
+	return is_defense() and defense != null and can_navigate() and not navigation.leg_active \
+		and not defense.complete and turret_inventory < TURRET_INVENTORY_CAPACITY \
+		and Defense.Installations.purchased_count(defense.turrets) + turret_inventory < mini(2, defense.tuning.turret_capacity) \
+		and salvage >= defense.tuning.turret_salvage_cost
+
+func purchase_turret() -> bool:
+	if not can_purchase_turret(): return false
+	salvage -= defense.tuning.turret_salvage_cost
+	turret_inventory += 1
+	progress_committed.emit()
+	return true
+
+func can_place_turret() -> bool:
+	return is_defense() and defense != null and turret_inventory > 0 and not defense.complete \
+		and can_navigate() and not navigation.leg_active \
+		and Defense.Installations.purchased_count(defense.turrets) < mini(2, defense.tuning.turret_capacity)
+
+func turret_placement(at: Vector3) -> String:
+	if not can_place_turret(): return "Turret unavailable"
+	var reason := _deployment_clearance(at, 0.0)
+	if not reason.is_empty(): return reason
+	if not defense.decoy.is_empty() and at.distance_to(Defense.point(defense.decoy.position)) <= 1.35:
+		return "Active decoy"
+	return ""
+
+func place_turret(at: Vector3) -> bool:
+	if not turret_placement(at).is_empty(): return false
+	var tuning: Resource = defense.tuning
+	var id := "portable_0" if not defense.turrets.has("portable_0") else "portable_1"
+	if defense.turrets.has(id): return false
+	defense.turrets[id] = {"type": Defense.Installations.KINETIC, "owner": "player",
+		"position": Defense.wire(at), "radius": tuning.turret_radius,
+		"damage": tuning.turret_damage, "interval": tuning.turret_round_interval}
+	turret_inventory -= 1
+	progress_committed.emit()
+	return true
+
+# Legacy explicit-site API retained for old fixtures and saved installations.
 func can_deploy_turret(site: String) -> bool:
 	return is_defense() and defense != null and can_navigate() and not navigation.leg_active \
 		and not defense.complete and defense.construction_sites.has(site) and not defense.turrets.has(site) \
-		and Defense.Installations.purchased_count(defense.turrets) < mini(2, defense.tuning.turret_capacity) and salvage >= defense.tuning.turret_salvage_cost
+		and Defense.Installations.purchased_count(defense.turrets) + turret_inventory < mini(2, defense.tuning.turret_capacity) and salvage >= defense.tuning.turret_salvage_cost
 
 func deploy_turret(site: String) -> bool:
 	if not can_deploy_turret(site): return false
@@ -514,6 +558,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	poi_effects = PoiEffects.new()
 	defense_poi_version = 0
 	decoys = 0
+	turret_inventory = 0
 	rules = configuration
 	developer_test = DeveloperLaunch.configuration(test_launch.get("mode", ""),
 		test_launch.get("stage", 0), test_launch.get("rank", -1), test_launch.get("formation", ""), test_launch.get("faction", ""), test_launch) if BuildProfile.developer_tools() else {}
