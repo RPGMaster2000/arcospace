@@ -224,6 +224,24 @@ static func frame_offset(constraints: Array[Vector3], distance: float) -> float:
 	return clampf(0.0, low, maxf(low, high))
 
 
+## Fit only the intended subjects, with a matching aim offset for the HUD flight area.
+static func fit_cut(direction: Vector3, target: Vector3, fov: float, aspect: float,
+		region: Rect2, points: PackedVector3Array, near: float) -> Transform3D:
+	var basis := facing(direction)
+	var inverse := basis.transposed()
+	var tangent := tan(deg_to_rad(fov * 0.5)) * Vector2(aspect, 1.0)
+	var sides := tangent * region.size
+	var center := (region.get_center() * 2.0 - Vector2.ONE) * Vector2(1.0, -1.0) * tangent
+	var distance := near * 2.0
+	for point in points:
+		var offset := inverse * (point - target)
+		var x := absf(offset.x + center.x * offset.z) / sides.x
+		var y := absf(offset.y + center.y * offset.z) / sides.y
+		distance = maxf(distance, offset.z + maxf(near * 2.0, maxf(x, y)))
+	var origin := target + basis * Vector3(-center.x * distance, -center.y * distance, distance)
+	return Transform3D(basis, origin)
+
+
 static func facing(direction: Vector3) -> Basis:
 	var axis := direction.normalized()
 	var up := Vector3.RIGHT if absf(axis.dot(Vector3.UP)) > 0.995 else Vector3.UP

@@ -49,7 +49,8 @@ func run() -> void:
 	var compact := "--compact" in args
 	var trap_capture := "--traps" in args
 	var ordinary := "--ordinary" in args
-	var camera := "--camera" in args
+	var premium := "--premium" in args
+	var camera := "--camera" in args or premium
 	var weapons := "--weapons" in args or (camera and not trap_capture and not ordinary)
 	var evidence := "--evidence" in args
 	var profile := Measurements.new(self, output.path_join("profile.jsonl"), {
@@ -80,6 +81,8 @@ func run() -> void:
 			var fixture: Dictionary = fixtures[i]
 			samples.append({"name": fixture.id, "fixture": fixture,
 				"actor": fixture.get("actor", "player" if weapons or i % 2 == 0 else "enemy"), "discard": false})
+	if premium:
+		samples = samples.filter(func(s): return s.name in ["rail-heavy", "missile", "cutting-beam"])
 	var family := args.find("--family")
 	if family >= 0 and family + 1 < args.size():
 		var names := args[family + 1].split(",")
@@ -90,7 +93,7 @@ func run() -> void:
 		return
 	for sample in samples:
 		var baseline: Dictionary = {}
-		for mode in ["stage12d" if camera else "stage12c" if weapons else "established", "choreography"]:
+		for mode in ["stage12e" if premium else "stage12d" if camera else "stage12c" if weapons else "established", "choreography"]:
 			if weapons: spec.player = sample.fixture.get("ship", 0)
 			console.start_scenario(spec)
 			var board: Node = console.board
@@ -112,12 +115,13 @@ func run() -> void:
 			board.set_preview_camera(4)
 			board.command_director.pilots_enabled = camera or weapons or mode == "choreography"
 			board.command_director.weapon_choreography_enabled = camera or mode == "choreography"
-			board.command_director.camera_choreography_enabled = camera and mode == "choreography"
+			board.command_director.camera_choreography_enabled = premium or (camera and mode == "choreography")
+			board.command_director.premium_camera_enabled = premium and mode == "choreography"
 			if camera:
 				# Isolate the same eight ordered commands as 12D. Exercise the
 				# production heavy threshold separately with --scripted.
 				OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
-				console.configure_heavy_camera("--scripted" in args)
+				console.configure_heavy_camera("--scripted" in args or (premium and mode == "choreography"))
 			if "--cinematic" in args:
 				OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 				board.command_director.settings_override = Vector2i(2, 0)
@@ -160,7 +164,11 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 	var turn_events: Array[Dictionary] = []
 	var capture_beats: Array[String] = []
 	var motion: Node = board.get_node("CardMotion")
-	var camera_run := "--camera" in OS.get_cmdline_user_args()
+	var premium := "--premium" in OS.get_cmdline_user_args()
+	var camera_run := premium or "--camera" in OS.get_cmdline_user_args()
+	var cuts := PackedStringArray()
+	var rig = board.cinematic_director.command_camera
+	rig.shot_changed.connect(func(label): cuts.append(label))
 	if evidence and camera_run: await capture_frame(name + "-establishing")
 	var started := Time.get_ticks_usec()
 	board.command_resolved.connect(func(outcome):
@@ -210,7 +218,6 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 			RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
 		peak_effects = maxi(peak_effects, Measurements.tracked_effects(board.battle_effects))
 		var phase := ""
-		var rig = board.cinematic_director.command_camera
 		if camera_run and rig.active:
 			marks.camera_recipe = rig.recipe
 			marks.camera_angle = maxf(marks.get("camera_angle", 0.0), rad_to_deg(
@@ -258,6 +265,8 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 	if not completed or events.is_empty():
 		fail("Action did not settle with an ordered result for " + name)
 		return {}
+	if name.ends_with("choreography") and premium and cuts.size() < 3:
+		fail("Missing premium cuts for " + name)
 	var scripted: bool = camera_run and "--scripted" in OS.get_cmdline_user_args() and marks.get("scripted") == "heavy_beam"
 	if name.ends_with("choreography") and camera_run and weapons and not scripted:
 		if not marks.has("camera_angle"): fail("No command camera owner for " + name)
@@ -279,7 +288,7 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 		var entry := event.duplicate()
 		entry.erase("exchange")
 		ordered.append(entry)
-	return marks.merged({"sample": name, "state": state, "events": ordered, "beats": beats,
+	return marks.merged({"sample": name, "cuts": Array(cuts), "state": state, "events": ordered, "beats": beats,
 		"turn_events": turn_events, "frames": intervals.size(),
 		"median_ms": Measurements.percentile(intervals, 0.5), "p95_ms": Measurements.percentile(intervals, 0.95),
 		"viewport_cpu_ms": Measurements.percentile(cpu, 0.5), "viewport_gpu_ms": Measurements.percentile(gpu, 0.5),

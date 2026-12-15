@@ -504,6 +504,9 @@ func skip_beam_checks() -> void:
 		var board := fresh()
 		await settle_board(board)
 		Preferences.set_skip_cinematics(false)
+		# Exercise the authored fallback stages. Live premium selection is
+		# covered separately by command_camera_test.
+		board.command_director.premium_camera_enabled = false
 		var director = board.cinematic_director
 		var camera_rest: Transform3D = director.camera.global_transform
 		var seen: Array[String] = []

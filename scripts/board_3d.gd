@@ -1286,11 +1286,14 @@ func _allows_ordered_card(_card: Resource) -> bool:
 	return true
 
 
-func _ordered_contact_available(exchange: Dictionary, side: String) -> bool:
-	# Authored heavy-beam staging keeps its existing camera and contact owner.
-	if _allows_heavy_camera() and exchange.resolution.direct_damage >= cinematic_settings.heavy_beam_threshold:
-		return false
-	return super._ordered_contact_available(exchange, side)
+func _ordered_contact_available(exchange: Dictionary, side: String, card: Resource = null) -> bool:
+	if not super._ordered_contact_available(exchange, side, card): return false
+	if not _allows_heavy_camera() or exchange.resolution.direct_damage < cinematic_settings.heavy_beam_threshold:
+		return true
+	# Only a sequence that can take the lens replaces the authored heavy shot.
+	return not cinematic_director.active and not cinematic_director.exiting \
+		and command_director.premium_sequence(card, true) != "" \
+		and cinematic_director.command_camera.supports_axis(cinematic_director)
 
 
 func acquire_command_camera(profile: int, events: Array[Dictionary]) -> RefCounted:

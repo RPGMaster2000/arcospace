@@ -906,7 +906,7 @@ func _resolve_after_activation(side: String, slot: int, discard: bool, card: Res
 			and battle_effects.enabled and CardPreferences.battle_vfx():
 		await _play_trap_exchange(side, slot, discard, card, exchange)
 		return
-	if ordered and _ordered_contact_available(exchange, side) and command_director.accepts(exchange, side):
+	if ordered and command_director.accepts(exchange, side) and _ordered_contact_available(exchange, side, card):
 		await _play_command_exchange(side, slot, card, exchange)
 		return
 	if reacting:
@@ -991,7 +991,7 @@ func _allows_ordered_card(card: Resource) -> bool:
 	return CommandDirector.pilot(card)
 
 
-func _ordered_contact_available(exchange: Dictionary, side: String) -> bool:
+func _ordered_contact_available(exchange: Dictionary, side: String, _card: Resource = null) -> bool:
 	var other := "enemy" if side == "player" else "player"
 	if exchange.resolution.extra_action and Execution.Skills.available(exchange.actor, "coordinated_action") > 0:
 		return false
