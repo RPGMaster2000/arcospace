@@ -4,6 +4,9 @@ const Flavor = preload("res://scripts/ui/enemy_card_flavor.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Lanes = preload("res://scripts/ui/combat_card_lanes.gd")
 const HANDOFF_FADE := 0.12
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
+const SignalAccent = preload("res://scripts/ui/battle_signal.gd")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 
 # RESPONSIBILITY: Present a card, invoke resolution at its cue, then finish motion.
 # DOES NOT: Pay costs, apply abilities, draw cards or switch turns.
@@ -19,6 +22,8 @@ var original_modulate: Color = Color.WHITE
 var lingering_cards: Array[Control] = []
 var lingering_tweens: Dictionary = {}
 var action_card: Control
+var _slot_action: Control
+var _slot_face: Control
 
 
 # Invoke the supplied resolution callback once at the visual cue; Board owns the callback and turn lock.
@@ -28,6 +33,10 @@ func animate_action(
 	if not settings.enabled:
 		Sound.play(&"card_discard" if discard else &"card_play", self)
 		await resolve.call()
+		return
+	if side == "player" and not discard and is_instance_valid(source):
+		await _activate_in_slot(card, source, resolve)
+		if present.is_valid(): present.call()
 		return
 	var bounds: Rect2 = get_parent()._battle_bounds()
 	# A flight can start in either half of the hand. Clear outgoing cues before
@@ -175,6 +184,70 @@ func animate_action(
 	source_view = null
 
 
+# The read-only face survives the authoritative slot changing to empty. It
+# shares the exact hand transform and projection, never flies over telemetry.
+func _activate_in_slot(card: Resource, source: Control, resolve: Callable) -> void:
+	clear_lingering_cards()
+	source_view = source
+	original_modulate = source.modulate
+	var pose := get_global_transform().affine_inverse() * source.get_global_transform()
+	var packet := Control.new()
+	packet.name = "PressedCard"
+	packet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	packet.position = pose.origin
+	packet.rotation = pose.get_rotation()
+	packet.scale = pose.get_scale()
+	packet.size = source.size
+	packet.z_index = 12
+	add_child(packet)
+	_slot_action = packet
+	action_card = packet
+	var face = card_scene.instantiate()
+	face.adopt_face(source, true)
+	face.card_data = card
+	packet.add_child(face)
+	face.size = source.size
+	face.set_playable(true)
+	face.set_discardable(false)
+	_ignore_input(face)
+	_slot_face = face
+	face._fit_perspective()
+	set_process(true)
+	source.modulate.a = 0.0
+	packet.modulate = Color(1.20, 1.20, 1.20)
+	var seconds := Motion.duration(minf(settings.travel_seconds, 0.16), true)
+	if seconds > 0.0:
+		SignalAccent.sweep(face, Holo.family(card.family).lightened(0.35), seconds)
+		active_tween = _new_tween()
+		active_tween.tween_property(packet, "modulate", Color(1.50, 1.50, 1.50), seconds)
+		await step_finished
+		if cancelling: return
+	Sound.play(&"card_play", self)
+	await resolve.call()
+
+
+# Board calls after the actual effect/overflow/camera sequence has completed,
+# before the authoritative refill. Nothing here changes the hand or resources.
+func finish_player_action() -> void:
+	if not is_instance_valid(_slot_action): return
+	var packet := _slot_action
+	var seconds := Motion.duration(0.22, true)
+	if seconds > 0.0 and packet.is_visible_in_tree():
+		SignalAccent.sweep(_slot_face, Color("a6eeff"), seconds, &"derez")
+		active_tween = _new_tween()
+		active_tween.tween_property(packet, "modulate:a", 0.0, seconds)
+		await step_finished
+		if cancelling: return
+	packet.hide()
+	packet.queue_free()
+	_slot_action = null
+	_slot_face = null
+	set_process(false)
+	action_card = null
+	if is_instance_valid(source_view): source_view.modulate = original_modulate
+	source_view = null
+
+
 func _center_player_card(progress: float, card: Control, start: Vector2, destination: Vector2) -> void:
 	# Both axes move through one tween. The earlier horizontal easing clears
 	# the defense tiles before the later part of the lift crosses their height.
@@ -189,7 +262,7 @@ func fade_played_player() -> void:
 
 func prepare_trap_reveal(bounds: Rect2) -> Control:
 	clear_lingering_cards(false)
-	if is_instance_valid(action_card) and action_card.visible and not Lanes.fits_pair(bounds):
+	if is_instance_valid(action_card) and action_card != _slot_action and action_card.visible and not Lanes.fits_pair(bounds):
 		action_card.hide()
 		return action_card
 	return null
@@ -255,7 +328,22 @@ func _exit_tree() -> void:
 	step_finished.emit()
 
 
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_slot_action) or not is_instance_valid(source_view): return
+	var pose := get_global_transform().affine_inverse() * source_view.get_global_transform()
+	_slot_action.position = pose.origin
+	_slot_action.rotation = pose.get_rotation()
+	_slot_action.scale = pose.get_scale()
+	_slot_action.size = source_view.size
+	_slot_face.size = source_view.size
+	var hinge: float = source_view._projection_hinge_x()
+	if not is_equal_approx(_slot_face._copied_hinge, hinge):
+		_slot_face._copied_hinge = hinge
+		_slot_face._fit_perspective()
+
+
 func _ready() -> void:
+	set_process(false)
 	resized.connect(_fit_anchors)
 	_fit_anchors()
 

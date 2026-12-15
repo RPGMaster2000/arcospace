@@ -170,10 +170,30 @@ func run() -> void:
 	await create_timer(0.7).timeout
 	await settle()
 	check(host.screen.compact_focus and host.return_button.text == "×"
-		and host.return_button.get_parent() == host.screen.sidebar,
-		"Real Starfront station uses the same fixed red exit control")
+		and host.return_button.get_parent() == host.header.get_node("Overlay"),
+		"Real Starfront station uses an inline red exit on the compact heading")
 	check(not hud.panels[4].get_global_rect().intersects(host.screen.sidebar.get_global_rect())
 		and hud.panels[4].visible, "Station window clears the persistent dock")
+	check(host.screen.contextual_focus and host.outpost_screen.contextual, "Station opts into compact contextual command tiles")
+	if host.state.uses_skill_grid():
+		check(hud._skill_button.is_visible_in_tree(), "Station Command Center button stays visible")
+		check(hud._command_contents.get_parent() == hud and hud._command_contents.is_visible_in_tree(),
+			"Station Command Center counters stay visible on the stable HUD canvas")
+		check(hud._skill_button.get_global_rect().grow(1.0).encloses(hud._command_contents.get_global_rect()),
+			"Station counters remain inside the original command button")
+		check(hud._skill_button.text == "Command Center" and hud._skill_button.get_theme_color("font_color").a > 0.9,
+			"Station Command Center native title stays readable")
+		check(host.outpost_screen._sections.size() == 3 and host.outpost_screen.options.visible,
+			"Station separates services, research and arsenal")
+		var station_before := Save.encode(host.state)
+		host.outpost_screen.select_section(1)
+		check(host.outpost_screen._sections[1].visible and not host.outpost_screen.options.visible,
+			"Research tab changes only the presentation")
+		host.outpost_screen.select_section(2)
+		check(host.outpost_screen._sections[2].visible and not host.outpost_screen._sections[1].visible,
+			"Arsenal tab reveals its own group")
+		host.outpost_screen.select_section(0)
+		check(Save.encode(host.state) == station_before, "Browsing station tabs preserves strategic state")
 	await capture("station-persistent-dock")
 	await activate(host.return_button, true)
 	check(host.view_kind == "system", "Red close uses the original guarded departure")

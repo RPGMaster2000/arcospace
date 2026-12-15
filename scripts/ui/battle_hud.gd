@@ -555,6 +555,7 @@ func fit_side_panels(view: Control) -> void:
 	var mounted: bool = design != null and design.command_console
 	var trap_rect := Rect2(header.enemy.position + header.enemy_trap.position, header.enemy_trap.size * header.enemy_trap.scale)
 	var edge_top: float = nodes["FTLPanel"].activation_bounds().end.y + 6.0
+	if mounted: edge_top = view.get_node("PlayerResource1").position.y + 84.0
 	for side in ["Player", "Enemy"]:
 		var panel: Control = player_panel if side == "Player" else enemy_panel
 		panel.expanded_compact = not view.major_overdrive.linked_resource.is_empty() if side == "Player" \
@@ -569,7 +570,7 @@ func fit_side_panels(view: Control) -> void:
 			view.size.x,
 			(view.get_node("PlayerResource1").get_rect().merge(view.get_node("PlayerResource3").get_rect())
 				if integrated_resources else nodes["FTLPanel"].get_rect()) if side == "Player" else Rect2(),
-			nodes["FTLPanel"].activation_bounds() if side == "Player" else Rect2(), _callout_style,
+			(nodes["FTLPanel"].get_rect() if mounted else nodes["FTLPanel"].activation_bounds()) if side == "Player" else Rect2(), _callout_style,
 			mounted,
 			trap_rect if mounted and side == "Enemy" else Rect2(), edge_top
 		)
@@ -586,7 +587,7 @@ func fit_side_panels(view: Control) -> void:
 		if inward_right - inward_left >= needed:
 			left_edge = inward_left
 			right_edge = inward_right
-		warnings.fit(left_edge, right_edge, nodes["FTLPanel"].activation_bounds().end.y + gap, true)
+		warnings.fit(left_edge, right_edge, edge_top, true)
 
 func refresh_panels(data: Dictionary) -> void:
 	var immediate: bool = data.presentation_locked or not data.winner.is_empty()

@@ -403,7 +403,9 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 			kind == "outcome" and map_destination != -1
 		)
 		var show_map: bool = kind == "system" or split
-		screen.map_layout(show_map and state.hull > 0, split)
+		screen.map_layout(show_map and state.hull > 0, split, inspecting, map_destination)
+		# Reapply progression after focus reparents the dock and hides the old heading.
+		_refresh_progression_buttons()
 		if is_instance_valid(star_map):
 			star_map.set_active(state.hull > 0 and show_map)
 			if kind == "system":
@@ -1517,6 +1519,7 @@ func show_outpost() -> void:
 		else:
 			show_system()
 		return
+	var previous_section: int = outpost_screen.active_section if is_instance_valid(outpost_screen) else 0
 	return_to_outpost = false
 	selected_encounter = state.SERVICE_INDEX
 	_clear("poi")
@@ -1530,6 +1533,7 @@ func show_outpost() -> void:
 	jump_button.hide()
 	outpost_screen = OutpostScreen.new()
 	outpost_screen.compact = _uses_3d_map()
+	outpost_screen.active_section = previous_section
 	view.add_child(outpost_screen)
 	outpost_screen.configure(state, screen.allows_activation)
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))

@@ -3,6 +3,7 @@ extends Button
 # RESPONSIBILITY: Render wrapping encounter buttons without expanding the gallery width.
 # Label children wrap without imposing a horizontal minimum on GridContainer.
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 var icon_label: Label
 var heading: Label
 var details: Control
@@ -10,6 +11,7 @@ var content: MarginContainer
 var accent: Color = Presentation.COLORS.special
 var selected: bool = false
 var compact := false
+var contextual := false
 var requirement_only := false
 var _measure_queued := false
 var minimum_height: float = 84.0:
@@ -77,8 +79,8 @@ func set_rich_details(value: String) -> void:
 	bold.variation_embolden = .7
 	bold.fallbacks = [Presentation.EMOJI_FONT]
 	rich.add_theme_font_override("bold_font", bold)
-	rich.add_theme_font_size_override("normal_font_size", 18 if compact else 22)
-	rich.add_theme_font_size_override("bold_font_size", 18 if compact else 22)
+	rich.add_theme_font_size_override("normal_font_size", 16 if contextual else (18 if compact else 22))
+	rich.add_theme_font_size_override("bold_font_size", 16 if contextual else (18 if compact else 22))
 	rich.text = value
 	details = rich
 	column.add_child(details)
@@ -124,7 +126,7 @@ func _measure_content() -> void:
 				icon_height
 				+ heading.get_combined_minimum_size().y
 				+ (0 if requirement_only else details.get_combined_minimum_size().y)
-				+ (10 if compact else 16)
+				+ (8 if contextual else (10 if compact else 16))
 			)
 		)
 
@@ -143,6 +145,15 @@ func refresh_style() -> void:
 		add_theme_stylebox_override(
 			key, Presentation.style(accent, selected or key == "pressed", disabled, "selection")
 		)
+	if contextual:
+		for key in ["normal", "hover", "pressed", "disabled"]:
+			var frame := Holo.instrument_frame(accent, 0.25 if key == "normal" else 0.52, 5.0)
+			frame.details = 0
+			frame.shadow_size = 0
+			frame.bg_color = Color("101e2b") if key == "normal" else Color("20394a")
+			if key == "disabled": frame.bg_color = Color("0d1722")
+			frame.border_color.a = 0.12 if key == "disabled" else (0.32 if key == "normal" else 0.85)
+			add_theme_stylebox_override(key, frame)
 	var focus = Presentation.style(Color("a8d9fc"), true, false, "focus")
 	focus.bg_color = Color.TRANSPARENT
 	add_theme_stylebox_override("focus", focus)
@@ -161,6 +172,23 @@ func set_compact(value: bool) -> void:
 		details.add_theme_font_size_override("bold_font_size",18 if value else 22)
 	else:
 		details.add_theme_font_size_override("font_size",18 if value else 20)
+
+# Contextual optical commands are denser without reducing their touch target.
+func set_contextual() -> void:
+	contextual = true
+	set_compact(true)
+	minimum_height = 48
+	heading.add_theme_font_size_override("font_size", 18)
+	if details is RichTextLabel:
+		details.add_theme_font_size_override("normal_font_size", 16)
+		details.add_theme_font_size_override("bold_font_size", 16)
+	else: details.add_theme_font_size_override("font_size", 16)
+	for edge in ["left", "right"]: content.add_theme_constant_override("margin_" + edge, 10)
+	for edge in ["top", "bottom"]: content.add_theme_constant_override("margin_" + edge, 3)
+	content.get_child(0).add_theme_constant_override("separation", 2)
+	refresh_style()
+	_queue_measure()
+
 
 # Locked actions deliberately expose only the authoritative gate, never their outcomes.
 func collapse_requirement(value: String) -> void:

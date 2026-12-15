@@ -154,12 +154,12 @@ func run() -> void:
 	var another := 2 if surge_slot != 2 else 3
 	check(await board._act("player", another, true), "Another action may commit without waiting for decorative draws")
 	board.enemy_timer.stop()
-	check(board.current_actor == "enemy" and motion.flights.has(another), "Discard replacement uses the same projected deck")
+	check(board.current_actor == "enemy" and motion.flights.has(another), "Discard replacement initializes in its own slot")
 	check(board.get_node("EnemyResource2").has_meta(&"battle_signal"), "Enemy turn income emits the same production feedback")
-	await until(func(): return visible_packets(motion) > 0 or motion.flights.is_empty(), "Ordinary replacement leaves the deck")
-	check(motion.deck.get_rect().get_center().x < motion.deck_origin(true).x, "Replacement rematerializes at its left origin")
+	await until(func(): return visible_packets(motion) > 0 or motion.flights.is_empty(), "Ordinary replacement starts its optical initialization")
+	check(not motion.deck.visible, "Replacement never rematerializes the opening projector")
 	await capture("06-replacement")
-	await until(func(): return not motion.deck.visible, "Projector retracts after the replacement")
+	await until(func(): return motion.flights.is_empty(), "Slot initialization completes")
 	check(motion.flights.is_empty() and board.hud.cards[another].visible, "Ordinary draw leaves no active animation nodes")
 
 	# Display fixture commits higher-tier cards before calling the draw presenter.
@@ -168,7 +168,7 @@ func run() -> void:
 		board.hand.cards[entry[0]] = entry[1]
 		board._present_replacement(entry[0])
 	board.refresh_display()
-	check(motion.flights.size() == 2 and motion.get_children().count(motion.deck) == 1, "Simultaneous rarity reveals share one deck")
+	check(motion.flights.size() == 2 and motion.get_children().count(motion.deck) == 1, "Simultaneous rarity reveals initialize separate slots without duplicating the deck")
 	for slot in [0, 5]:
 		var packet: Control = motion.flights[slot].packet
 		var face: Control = packet.get_child(1)
@@ -228,28 +228,19 @@ func run() -> void:
 		var replacement: Vector2 = motion.deck_origin(false)
 		check(is_equal_approx(opening.x, bounds.get_center().x) and replacement.x < opening.x,
 			"Opening origin is centered and replacement origin is on the player side")
-		board._present_replacement(0)
-		var projected: Rect2 = (motion.deck.get_transform() * Rect2(Vector2.ZERO, motion.deck.size)).grow(8)
-		check(bounds.encloses(projected), "Deck stays inside simulated asymmetric safe bounds")
 		var obstacles := ["PlayerHullLabel", "PlayerShieldsLabel", "EnemyHullLabel", "EnemyShieldsLabel",
 			"PlayerResource3", "EnemyResource1", "PowerAllocation", "FTLPanel", "PlayerTacticalPanel/ResourceHandle"]
-		for path in obstacles:
-			check(not projected.intersects(board.get_node(path).get_rect()), "Deck is clear of %s at %s" % [path, viewport])
 		for slot in board.hud.cards.size():
 			board._present_replacement(slot)
 			var packet: Control = motion.flights[slot].packet
 			var face: Control = packet.get_child(1)
-			for opening_draw in [true, false]:
-				var blocked := false
-				for step in range(21):
-					motion._pose(step / 20.0, slot, packet, face, packet.get_child(0), opening_draw)
-					var bounds_card: Rect2 = packet.get_transform() * Rect2(face.position, face.size)
-					for path in obstacles:
-						blocked = blocked or bounds_card.intersects(board.get_node(path).get_rect())
-					if step == 0:
-						check(bounds_card.get_center().is_equal_approx(motion.deck_origin(opening_draw)),
-							"The animated card starts on its projector")
-				check(not blocked, "Draw path clears telemetry at %s in slot %d (opening %s)" % [viewport, slot, opening_draw])
+			var expected: Transform2D = board.hud.cards[slot].get_global_transform()
+			for step in range(21):
+				motion._pose(step / 20.0, slot, packet, face, packet.get_child(0), false)
+				check(packet.get_global_transform().is_equal_approx(expected), "Replacement stays in slot %d at %s" % [slot, viewport])
+				for path in obstacles:
+					check(not packet.get_global_rect().intersects(board.get_node(path).get_global_rect()),
+						"Replacement clears %s at %s" % [path, viewport])
 			motion.complete_slot(slot)
 	board.queue_free()
 	await process_frame

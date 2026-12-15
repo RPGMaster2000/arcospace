@@ -109,6 +109,8 @@ func refresh_display() -> void:
 	var boons: Dictionary = expedition.boons.owned if expedition != null else {}
 	hud.update_boons(boons, is_instance_valid(overdrive_button) and not overdrive_button.disabled,
 		not winner.is_empty() or _presentation_locked())
+	# These late presentation refreshes can show controls after the first mask.
+	if is_instance_valid(cinematic_director): cinematic_director.mask_ui()
 
 
 func _visible_shields(side: String) -> int:
@@ -767,6 +769,8 @@ var engine_phase: float = 0.0
 func _process(delta: float) -> void:
 	_update_cinematic_drift(delta)
 	_update_spatial_defense(delta)
+	if is_instance_valid(cinematic_director) and cinematic_director.active and cinematic_director.kind == "introduction":
+		cinematic_director.mask_ui()
 	if not engine_light:
 		return
 	engine_phase += delta * engine_pulse_speed

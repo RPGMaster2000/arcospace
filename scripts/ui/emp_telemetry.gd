@@ -42,7 +42,7 @@ func set_round_gauge(enabled: bool, polish := false) -> void:
 	if _radial == enabled and _polished_type == polish: return
 	_radial = enabled
 	_polished_type = polish
-	_plate.visible = _horizontal or not enabled
+	_plate.visible = not _horizontal and not enabled
 	_plate.add_theme_stylebox_override("panel", _horizontal_frame if _horizontal else _frame)
 	_caption.visible = _horizontal
 	var blank := StyleBoxEmpty.new()
@@ -51,7 +51,7 @@ func set_round_gauge(enabled: bool, polish := false) -> void:
 	for child in activation_tab.get_children(): child.visible = not enabled and not _horizontal
 	if enabled: $Charge.add_theme_font_override("font", Typography.face(Typography.Price) if polish else Display)
 	else: $Charge.remove_theme_font_override("font")
-	if enabled and polish:
+	if enabled and polish and not _horizontal:
 		$Charge.add_theme_color_override("font_shadow_color", Color(0.01, 0.025, 0.05, 0.9))
 		$Charge.add_theme_constant_override("shadow_offset_y", 2)
 		$Charge.add_theme_constant_override("shadow_outline_size", 2)
@@ -144,12 +144,12 @@ func _fit() -> void:
 		$Charge.position = Vector2(59, 15)
 		$Charge.size = Vector2(maxf(2.0, size.x - 59), 29.0)
 	if _horizontal:
-		_icon.position = Vector2(15, 7)
-		_icon.size = Vector2.ONE * 19.0
-		_caption.position = Vector2(40, 4)
-		_caption.size = Vector2(38, 22)
-		$Charge.position = Vector2(80, 4)
-		$Charge.size = Vector2(maxf(2.0, size.x - 94), 22)
+		_icon.position = Vector2(4, 17)
+		_icon.size = Vector2.ONE * 17.0
+		_caption.position = Vector2(23, 15)
+		_caption.size = Vector2(35, 20)
+		$Charge.position = Vector2(maxf(58.0, size.x - 58.0), 15)
+		$Charge.size = Vector2(minf(54.0, maxf(2.0, size.x - 62.0)), 20)
 		$Charge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		$Charge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		activation_tab.position = Vector2.ZERO
@@ -355,7 +355,8 @@ func _draw() -> void:
 	var skin := Holo.DEFAULT
 	if _horizontal:
 		var tint := _tint()
-		var trace := Rect2(40.0, 29.0, maxf(1.0, size.x - 54.0), 5.0)
+		var trace := Rect2(60.0, 22.0, maxf(1.0, size.x - 122.0), 4.0)
+		draw_line(Vector2(4.0, 37.0), Vector2(size.x - 4.0, 37.0), Color(tint, 0.38), 1.0, true)
 		const SEGMENTS := 12
 		var step := trace.size.x / SEGMENTS
 		for index in SEGMENTS:

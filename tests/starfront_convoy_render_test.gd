@@ -39,6 +39,36 @@ func click(at: Vector2, touch: bool) -> void:
 		await process_frame
 
 
+func reveal_convoy(map: Control, marker: Button) -> Vector2:
+	# Window sizes and the logical canvas differ under canvas_items stretch.
+	# Work in the map's actual global rect, then convert to camera coordinates.
+	var area := map.get_global_rect()
+	var candidates: Array[Vector2] = []
+	for y in [0.50, 0.35, 0.65, 0.25, 0.75]:
+		for x in [0.50, 0.35, 0.65, 0.20, 0.80]:
+			var target := area.position + area.size * Vector2(x, y)
+			var footprint := Rect2(target - marker.size * 0.5, marker.size)
+			if not area.grow(-8.0).encloses(footprint): continue
+			if map.hud_regions.any(func(region: Rect2): return region.intersects(footprint)): continue
+			candidates.append(target)
+	var at := marker.get_global_rect().get_center()
+	for zoom_attempt in range(3):
+		for target in candidates:
+			if marker.is_visible_in_tree() and map.nearest_marker(at) == Convoy.MARKER: return at
+			var scale_to_camera := Vector2(map.viewport.size) / area.size
+			map.camera.pan_screen((at - area.position) * scale_to_camera, (target - area.position) * scale_to_camera)
+			await settle()
+			at = marker.get_global_rect().get_center()
+		# Real zoom separates nearby world anchors that remain overlapped when
+		# panning alone. No marker coordinates or strategic state are overridden.
+		if zoom_attempt < 2:
+			map.camera.zoom_by(1.8)
+			await create_timer(0.35).timeout
+			await settle()
+			at = marker.get_global_rect().get_center()
+	return at
+
+
 func run() -> void:
 	var renderer := RenderingServer.get_current_rendering_method()
 	var rendered := DisplayServer.get_name() != "headless"
@@ -71,8 +101,15 @@ func run() -> void:
 		var beacon := Rect2(Vector2.ZERO, Vector2(map.viewport.size))
 		check(beacon.has_point(map.camera.unproject_position(convoy.destination())), "Extraction framed in landscape")
 		var marker: Button = map.markers[Convoy.MARKER]
-		var at := marker.get_global_rect().get_center()
-		check(marker.visible and marker.tooltip_text.contains("40/40") and map.nearest_marker(at) == Convoy.MARKER, "Readable, selectable integrity marker")
+		var at := await reveal_convoy(map, marker)
+		var selectable: bool = marker.is_visible_in_tree() and map.nearest_marker(at) == Convoy.MARKER
+		if not selectable:
+			print("Convoy framing: marker=%s map=%s camera_viewport=%s reserved=%s regions=%s home=%s visible=%s blocked=%s hit=%s pan=%s zoom=%s" % [
+				marker.get_global_rect(), map.get_global_rect(), map.viewport.size, map.point_is_reserved(at), map.hud_regions,
+				map.defense_effects.home_panel.get_global_rect(), marker.is_visible_in_tree(), marker.unavailable,
+				map.nearest_marker(at), map.camera.pan_offset, map.camera.zoom_scale])
+		check(selectable and marker.tooltip_text.contains("40/40"), "World-anchored integrity marker is selectable after camera framing")
+		if not selectable: continue
 		if rendered and size.x == 960:
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")

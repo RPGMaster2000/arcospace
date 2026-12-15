@@ -53,6 +53,7 @@ var shield_rest_tint: Color = Color(0.2, 0.65, 1.0)
 var shield_contacts: ReactiveShield
 var shield_identity: ShieldIdentity
 var _shield_restoring := false
+var _idle_gain_pulse := false
 var _destroyed := false
 var _shield_enabled := true
 var _idle_field := false
@@ -277,6 +278,7 @@ func animate_hit(tween: Tween, hull_hit: bool, seconds: float) -> void:
 func begin_shield_shatter(settings: Resource) -> Callable:
 	shield_effect_revision += 1
 	_shield_restoring = false
+	_idle_gain_pulse = false
 	_clear_field_pulse()
 	shield_material.set_shader_parameter("idle_field", false)
 	shield_material.set_shader_parameter("keep_shell", false)
@@ -319,8 +321,8 @@ func set_shield_enabled(enabled: bool) -> void:
 
 func refresh_shield_visibility() -> void:
 	var collapsing: bool = is_instance_valid(shatter_effect) and shatter_effect.active
-	var resting := (_idle_field and _shield_enabled and shield_strength > 0 and not _destroyed
-		and not collapsing and not _shield_restoring and not persistent_shield_preview)
+	var resting := (_idle_field and _shield_enabled and (shield_strength > 0 or _idle_gain_pulse) and not _destroyed
+		and not collapsing and (not _shield_restoring or _idle_gain_pulse) and not persistent_shield_preview)
 	shield_material.set_shader_parameter("idle_field", resting)
 	shield.visible = _shield_enabled and not _destroyed and (shatter_effect.intact_visible if collapsing
 		else _shield_restoring or resting or (persistent_shield_preview and shield_strength > 0))
@@ -389,6 +391,23 @@ func animate_shield(tween: Tween, seconds: float, increase: bool = false) -> voi
 		return
 	if is_instance_valid(shatter_effect) and shatter_effect.active: shatter_effect.cancel()
 	if is_instance_valid(shield_identity): shield_identity.restoration()
+	if _idle_field and not persistent_shield_preview:
+		# Both first restoration and reinforcement use the fitted envelope.
+		shield_effect_revision += 1
+		var pulse_revision := shield_effect_revision
+		_end_shield_restoration()
+		_clear_field_pulse()
+		_shield_restoring = true
+		_idle_gain_pulse = true
+		refresh_shield_visibility()
+		shield_material.set_shader_parameter("idle_flare", 0.52)
+		tween.tween_method(func(level: float):
+			if pulse_revision == shield_effect_revision:
+				shield_material.set_shader_parameter("idle_flare", level),
+			0.52, 0.0, seconds)
+		tween.tween_callback(func():
+			if pulse_revision == shield_effect_revision: _end_shield_restoration())
+		return
 	shield_effect_revision += 1
 	var revision := shield_effect_revision
 	_shield_restoring = true
@@ -406,6 +425,8 @@ func animate_shield(tween: Tween, seconds: float, increase: bool = false) -> voi
 
 func _end_shield_restoration() -> void:
 	_shield_restoring = false
+	_idle_gain_pulse = false
+	shield_material.set_shader_parameter("idle_flare", 0.0)
 	shield_material.set_shader_parameter("formation", 1.0)
 	shield_material.set_shader_parameter("reactive_formation", false)
 	refresh_shield_visibility()

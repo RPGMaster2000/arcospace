@@ -253,15 +253,13 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 	var enemy_emp: Control = view.hud.enemy_emp
 	enemy_emp.hide()
 	if design.command_console:
-		var emp_size := Vector2(roundf(strip_width * 0.74), 40.0)
-		var emp_y := strip_y + 30.0
-		# Compact subsystem instrument, tucked under the inward end of the
-		# reserve rail; retain the entire action footprint on the player half.
-		var inward := minf(rail + gap, maxf(0.0, center - 16.0 - left - emp_size.x))
-		emp.position = Vector2(left + inward, emp_y)
+		# EMP is a thin optical readout above the player's defense lane.
+		# Retain a 48px input region without painting a 48px panel.
+		var emp_size := Vector2(minf(player_home.size.x, 244.0), 48.0)
 		emp.size = emp_size
-		# Only inset the trap when the centered status handle would share its vertical span.
-		var status_top: float = emp.activation_bounds().end.y + 6.0
+		emp.position = Vector2(player_home.position.x, player_home.position.y - emp_size.y - 3.0)
+		# Status rails keep their original header clearance, not the new EMP position.
+		var status_top: float = strip_y + 84.0
 		var status_bottom: float = view.hud.console.position.y - 9.0
 		var status_height := minf(132.0, maxf(44.0, status_bottom - status_top))
 		var rail_top := (status_top + status_bottom - status_height) * 0.5
@@ -298,7 +296,7 @@ static func _fit_aerospace(view: Control, menu: Button, allocation: Button, boun
 		log.position = Vector2(center - 205.0, hand.position.y - 36.0)
 		log.size.x = 410.0
 	view.get_node("SystemsFailureDisplay").fit(left, right,
-		emp.activation_bounds().end.y + 6.0 if design.command_console else strip_y + 47.0,
+		strip_y + 84.0 if design.command_console else strip_y + 47.0,
 		design.command_console)
 
 

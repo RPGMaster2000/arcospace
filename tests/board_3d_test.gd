@@ -56,7 +56,9 @@ func run() -> void:
 	fx.play_changes(before, board._both_states())
 	board.refresh_display()
 	await create_timer(0.06).timeout
-	check(enemy.shield.visible and float(enemy.shield_material.get_shader_parameter("formation")) < 1.0, "Shield gain must restore and pulse shell")
+	check(enemy.shield.visible and enemy.shield_material.get_shader_parameter("idle_field")
+		and float(enemy.shield_material.get_shader_parameter("idle_flare")) > 0.0,
+		"Shield gain must restore and pulse the fitted shell")
 	await fx.finished
 	check(enemy.shield.visible and enemy.shield_strength == 5
 		and enemy.shield_material.get_shader_parameter("idle_field")

@@ -101,19 +101,14 @@ func run() -> void:
 	board._begin_turn("player")
 	check(board.get_node("ModifierDisplay/FTLFlash").text == "EMP PULSE ONLINE", "Fully charged repaired FTL announces online")
 	board._fit_ftl() # Refit after screenshot frames have advanced the ship's idle motion.
-	var resources: Rect2 = board.get_node("PlayerResource1").get_rect().merge(board.get_node("PlayerResource3").get_rect())
 	var safe: Rect2 = board._battle_bounds()
-	var width := roundf(resources.size.x * 0.74)
-	var inset: float = minf(board.get_node("PlayerResource2").position.x - resources.position.x,
-		maxf(0.0, safe.get_center().x - 16.0 - resources.position.x - width))
-	check(panel._horizontal and resources.end.y <= panel.position.y
-		and panel.position.y - resources.end.y <= 5.0
-		and is_equal_approx(panel.position.x, resources.position.x + inset)
-		and is_equal_approx(panel.size.x, width)
-		and panel._plate.visible and panel._caption.visible
-		and safe.encloses(panel.get_rect()) and safe.encloses(panel.activation_bounds())
-		and panel.get_rect().end.x <= safe.get_center().x - 16.0,
-		"The compact framed EMP instrument is offset inward below the player's resource group")
+	var defense: Rect2 = board.hud.defense_origins.player
+	check(panel._horizontal and not panel._plate.visible and panel._caption.visible
+		and is_equal_approx(panel.position.x, defense.position.x)
+		and is_equal_approx(panel.get_rect().end.y + 3.0, defense.position.y)
+		and is_equal_approx(panel.size.x, minf(defense.size.x, 244.0))
+		and safe.encloses(panel.get_rect()) and safe.encloses(panel.activation_bounds()),
+		"The optical EMP strip is anchored above the friendly defense lane")
 	for tile in [board.player_hull_label, board.player_shields_label, board.get_node("PlayerResource3"), board.allocation_button]:
 		check(not panel.get_global_rect().intersects(tile.get_global_rect()), "EMP keeps clear of other combat controls")
 	check(jump.get_global_rect().end.y < board.get_node(board.card_slots[0]).position.y, "Charged EMP button clears card hand")

@@ -475,7 +475,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	feedback.defense_contrast = not defense_view.is_empty()
 	feedback.exclusion_regions = func():
 		var areas: Array = locator_exclusions.call() if locator_exclusions.is_valid() else []
-		if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel):
+		if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel) and defense_effects.home_panel.visible:
 			var rect: Rect2 = defense_effects.home_panel.get_global_rect()
 			rect.position -= global_position
 			areas.append(rect)
@@ -574,7 +574,12 @@ func _process(delta: float) -> void:
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
-		if not button.tactical and index != Evacuation.MARKER:
+		if index == Evacuation.MARKER and not defense_view.is_empty():
+			# Evacuation starts close to the homeworld, whose integrity/Defenses
+			# card occupies the upper anchor. Use a fixed lower model-relative
+			# anchor for the convoy, never a free screen slot or HUD-relative offset.
+			button.position = center + Vector2(-button.size.x * 0.5, 12.0)
+		if defense_view.is_empty() and not button.tactical and index != Evacuation.MARKER:
 			for rect in hud_regions:
 				if not rect.intersects(button.get_global_rect().grow(14)): continue
 				if button.contrast and rect.position.y < get_viewport_rect().size.y * 0.5:
@@ -596,7 +601,7 @@ func _process(delta: float) -> void:
 		label_order.reverse()
 	for index in label_order:
 		var button = markers[index]
-		if not button.visible or not button.contrast or button.tactical or index == Evacuation.MARKER: continue
+		if not defense_view.is_empty() or not button.visible or not button.contrast or button.tactical or index == Evacuation.MARKER: continue
 		if system_variation.get("version") == 2: continue
 		for other in placed_enemies:
 			if button.get_global_rect().intersects(other.get_global_rect().grow(4)):
@@ -661,39 +666,51 @@ func _defense_marker_order(index: int) -> int:
 
 
 func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> void:
-	# Selection and hover affect the name, so a second tap still lands on the same icon.
+	# Allocate actual touch targets before optional names. A long urgent
+	# label must not suppress a usable station icon in the same cluster.
 	visible.sort_custom(func(a: int, b: int):
 		var first := _defense_marker_order(a)
 		var second := _defense_marker_order(b)
 		return a < b if first == second else first > second)
+	var accepted: Array[int] = []
 	for index in visible:
-		var marker: Control = markers[index]
-		var anchor: Vector2 = marker.position + marker.anchor_point
-		var box := marker.get_global_rect()
-		if marker.tactical and not bounds.grow(16.0).has_point(anchor + global_position):
+		var marker = markers[index]
+		var anchor: Vector2 = marker.global_position + marker.anchor_point
+		var box: Rect2 = marker.get_global_rect()
+		if not bounds.grow(8.0).has_point(anchor):
 			marker.hide()
 			continue
-		var slot := _defense_marker_slot(box, bounds, placed)
-		if not slot.has_area():
-			marker.hide()
-			continue
-		marker.global_position = slot.position
-		marker.anchor_point = anchor - marker.position
-		placed.append(slot)
-	for index in visible:
-		var marker: Control = markers[index]
-		if not marker.tactical or not marker.visible: continue
+		var candidates: Array[Rect2] = [box]
+		# Service icons can choose a few fixed, nearby model-relative anchors
+		# if their preferred projection is occupied. No screen-edge clamping or
+		# floating HUD slots. Their leader always terminates at the real model.
+		if index >= 0 and not marker.combat_contact and not marker.completed:
+			var half: Vector2 = box.size * 0.5
+			for offset in [Vector2(0, half.y + 12), Vector2(-half.x - 12, 0),
+					Vector2(half.x + 12, 0), Vector2(-half.x - 12, half.y + 12),
+					Vector2(half.x + 12, half.y + 12), Vector2(0, -half.y - 12)]:
+				candidates.append(Rect2(anchor + offset - half, box.size))
+		var found := false
+		for candidate in candidates:
+			if not bounds.encloses(candidate): continue
+			if placed.any(func(area: Rect2): return area.intersects(candidate)): continue
+			marker.global_position = candidate.position
+			marker.anchor_point = anchor - marker.global_position
+			placed.append(candidate)
+			accepted.append(index)
+			found = true
+			break
+		marker.visible = found
+	# Names claim only remaining negative space, never a selectable icon.
+	for index in accepted:
+		var marker = markers[index]
+		if not marker.tactical and index != Evacuation.MARKER: continue
 		var label: Label = marker.planet_name
-		label.visible = marker.highlighted() or marker.urgent
-		if not label.visible: continue
-		var box := marker.get_global_rect()
-		var label_rect := Rect2(Vector2(box.get_center().x - label.size.x * 0.5, box.position.y - label.size.y - 4.0), label.size)
-		var slot := _defense_marker_slot(label_rect, bounds, placed)
-		var reach := box.size.y + label.size.y + 8.0
-		label.visible = slot.has_area() and label_rect.position.distance_to(slot.position) <= reach
-		if not label.visible: continue
-		label.global_position = slot.position
-		placed.append(slot)
+		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
+		var label_rect := label.get_global_rect()
+		label.visible = (index == Evacuation.MARKER or marker.highlighted() or marker.urgent) and bounds.encloses(label_rect) \
+			and not placed.any(func(area: Rect2): return area.intersects(label_rect))
+		if label.visible: placed.append(label_rect)
 
 
 static func _defense_marker_slot(box: Rect2, bounds: Rect2, placed: Array) -> Rect2:
@@ -1196,6 +1213,9 @@ func nearest_marker(point: Vector2) -> int:
 	for index in markers:
 		var button = markers[index]
 		if button.disabled or button.unavailable or not button.is_visible_in_tree(): continue
+		# Explicit taps inside the critical convoy icon beat adjacent world-anchor
+		# hit halos, matching its priority in the visible marker layout.
+		if (index == Evacuation.MARKER or not defense_view.is_empty()) and button.get_global_rect().has_point(point): return index
 		var candidate: float = button.hit_distance(point - button.global_position)
 		if candidate == INF: continue
 		if candidate < distance or (is_equal_approx(candidate,distance) and index > nearest):
@@ -1762,6 +1782,7 @@ func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String
 	objects[index] = model
 	var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
 	marker.combat_contact = not defense_view.is_empty() and index != Evacuation.MARKER
+	marker.compact_contact = index == Evacuation.MARKER
 	marker.style_tag(Color("ff4050") if marker.combat_contact else tint)
 	marker.set_label(title, glyph, true)
 	marker.contrast = true

@@ -350,13 +350,14 @@ func _build_command_counters() -> void:
 	_command_contents = HBoxContainer.new()
 	_command_contents.name = "CommandCounters"
 	_command_contents.mouse_filter = MOUSE_FILTER_IGNORE
-	_command_contents.alignment = BoxContainer.ALIGNMENT_CENTER
+	_command_contents.alignment = BoxContainer.ALIGNMENT_END
 	_command_contents.add_theme_constant_override("separation", 5)
-	_skill_button.add_child(_command_contents)
-	_command_contents.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var heading := _counter_label("Command Center", 16, Holo.DEFAULT.text)
-	heading.add_theme_font_override("font", Type.face(Type.Command))
-	_command_contents.add_child(heading)
+	_command_contents.z_index = 1
+	# Keep counters in the HUD's stable canvas, not under the button that
+	# is repeatedly borrowed/reparented across overview and destination modes.
+	add_child(_command_contents)
+	_command_contents.set_anchors_and_offsets_preset(PRESET_TOP_LEFT)
+	_skill_button.item_rect_changed.connect(func(): _fit_command_counters.call_deferred())
 	_command_sp = _counter_label("0 SP", 15, Holo.DEFAULT.muted)
 	_command_sp.custom_minimum_size.x = 41
 	_command_contents.add_child(_command_sp)
@@ -404,13 +405,32 @@ func set_progression_counters(points: int, upgrades: int) -> void:
 
 func _present_command_counters() -> void:
 	if not is_instance_valid(_command_contents): return
-	_command_contents.visible = _defense_overview_layout
+	_command_contents.visible = _defense_overview_layout and _skill_button.is_visible_in_tree()
 	_skill_button.text = "Command Center" if _defense_overview_layout else _progression_caption
+	_skill_button.alignment = HORIZONTAL_ALIGNMENT_LEFT if _defense_overview_layout else HORIZONTAL_ALIGNMENT_CENTER
 	if _defense_overview_layout:
+		# The native title is deliberately visible: do not make the entire
+		# command depend on a custom child HBox rendering after a reparent.
 		for color in ["font_color", "font_hover_color", "font_pressed_color",
 				"font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
-			_skill_button.add_theme_color_override(color, Color.TRANSPARENT)
-		_skill_button.custom_minimum_size = Vector2(_command_contents.get_combined_minimum_size().x + 24, 48)
+			_skill_button.add_theme_color_override(color, Holo.DEFAULT.muted if color == "font_disabled_color" else Holo.DEFAULT.text)
+		var font := _skill_button.get_theme_font("font")
+		var title_width := font.get_string_size("Command Center", HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_skill_button.get_theme_font_size("font_size")).x
+		_skill_button.custom_minimum_size = Vector2(ceilf(title_width) + _command_contents.get_combined_minimum_size().x + 34, 48)
+		_fit_command_counters.call_deferred()
+
+
+func _fit_command_counters() -> void:
+	if not is_instance_valid(_command_contents) or not is_instance_valid(_skill_button): return
+	_command_contents.visible = _defense_overview_layout and _skill_button.is_visible_in_tree()
+	if not _command_contents.visible: return
+	var counter_width := _command_contents.get_combined_minimum_size().x
+	var pose := get_global_transform().affine_inverse() * _skill_button.get_global_transform()
+	_command_contents.position = pose * Vector2(_skill_button.size.x - counter_width - 10.0, 0)
+	_command_contents.scale = pose.get_scale()
+	_command_contents.size = Vector2(counter_width, _skill_button.size.y)
+	_command_contents.queue_sort()
 
 
 func _borrow(control: Control, parent: Node) -> void:
@@ -457,6 +477,7 @@ func set_mode(next: Mode) -> void:
 		for button in [_jump_button] + _utility_actions + _zoom_actions:
 			if is_instance_valid(button): button.release_focus()
 	layout()
+	_fit_command_counters.call_deferred()
 
 
 func _mount_controls() -> void:
@@ -570,7 +591,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		hull_instrument.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		row.hide()
 		ship_readouts.show()
-		_resource_bar.salvage_caption = true
+		_resource_bar.salvage_caption = false
 		metagame.uppercase = true
 		resources.add_theme_constant_override("separation", 7)
 		pressure_bar.custom_minimum_size.x = 244
@@ -659,7 +680,14 @@ func _style_resources(map_style: bool) -> void:
 				var tint: Color = Holo.DEFAULT.reward if salvage else (Holo.DEFAULT.emp_color if emp else Holo.DEFAULT.friendly)
 				box = Holo.instrument_frame(tint, 0.68 if salvage else (0.18 if emp else 0.58), 11.0 if salvage or emp else 15.0)
 				if salvage:
-					box.border_color = Color(tint, 0.82)
+					# Same open readout treatment as the reserves; gold ink and
+					# a faint amber illumination retain the currency hierarchy.
+					box.details = 0
+					box.content_margin_left = 5
+					box.content_margin_right = 5
+					box.bg_color = Color(tint, 0.08)
+					box.border_color = Color(tint, 0.40 if state in ["normal", "disabled"] else 0.90)
+					if state in ["normal", "disabled"]: box.draw_center = true
 				if defense or emp:
 					box.details = 0
 					box.content_margin_left = 6.0
@@ -681,7 +709,10 @@ func _style_resources(map_style: bool) -> void:
 			label.add_theme_font_size_override("font_size", font_size)
 			label.add_theme_font_override("font", value_font)
 			if label.name == "Base":
-				if button == _resource_bar.entries.salvage: label.add_theme_color_override("font_color", Holo.DEFAULT.reward.lightened(0.18) if salvage else Color("edf3fa"))
+				if button == _resource_bar.entries.salvage:
+					label.add_theme_color_override("font_color", Holo.DEFAULT.reward.lightened(0.28) if salvage else Color("edf3fa"))
+					label.add_theme_color_override("font_outline_color", Color(Holo.DEFAULT.reward, 0.24) if salvage else Color.TRANSPARENT)
+					label.add_theme_constant_override("outline_size", 2 if salvage else 0)
 				if button == _resource_bar.entries.jump: label.add_theme_color_override("font_color", Holo.DEFAULT.emp_bright if emp else Color("edf3fa"))
 		var glyph: Control = button.get_node_or_null("Values/Glyph")
 		if is_instance_valid(glyph):
@@ -842,6 +873,7 @@ func _layout_command_dock(inset: Vector4) -> void:
 		panel.reset_size()
 	dock.size = Vector2(available / dock_scale, natural.y)
 	dock.position = Vector2(inset.x, size.y - inset.w - dock.size.y * dock_scale)
+	_fit_command_counters.call_deferred()
 	panels[0].position = Vector2(inset.x,inset.y)
 	objective_panel.position = Vector2(size.x - inset.z - objective_panel.size.x * dock_scale, inset.y)
 	if panels[0].get_global_rect().grow(8).intersects(objective_panel.get_global_rect()):
@@ -878,6 +910,7 @@ func prepare_introduction(name_value: String, number: int, geography: String = "
 	for panel in panels:
 		panel.modulate.a = 0
 		panel.mouse_filter = MOUSE_FILTER_IGNORE
+	if is_instance_valid(_command_contents): _command_contents.modulate.a = 0
 	for panel in panels:
 		for button in panel.find_children("*","BaseButton",true,false):
 			blocked_buttons[button] = [button.disabled,button.focus_mode]
@@ -896,6 +929,8 @@ func introduce(duration: float) -> bool:
 	motion.parallel().tween_property(subtitle,"modulate:a",0.0,duration*0.12)
 	for i in range(panels.size()):
 		motion.parallel().tween_property(panels[i],"modulate:a",1.0,duration*0.06).set_delay(i*duration*0.0125+duration*0.12)
+	if is_instance_valid(_command_contents):
+		motion.parallel().tween_property(_command_contents, "modulate:a", 1.0, duration*0.06).set_delay(4*duration*0.0125+duration*0.12)
 	motion.chain().tween_callback(settled.emit)
 	await settled
 	if request != revision or not is_inside_tree(): return false
@@ -915,6 +950,8 @@ func introduce_opening(duration: float) -> bool:
 	motion.parallel().tween_property(subtitle, "modulate:a", 0.0, duration * 0.18)
 	for index in panels.size():
 		motion.parallel().tween_property(panels[index], "modulate:a", 1.0, duration * 0.14).set_delay(duration * (0.18 + 0.025 * index))
+	if is_instance_valid(_command_contents):
+		motion.parallel().tween_property(_command_contents, "modulate:a", 1.0, duration * 0.14).set_delay(duration * (0.18 + 0.025 * 4))
 	# Keep input locked until the opening camera and chart have settled.
 	motion.parallel().tween_interval(duration * 0.42)
 	motion.chain().tween_callback(settled.emit)
@@ -945,6 +982,7 @@ func cancel() -> void:
 	for panel in panels:
 		panel.modulate.a = 1
 		panel.mouse_filter = MOUSE_FILTER_STOP
+	if is_instance_valid(_command_contents): _command_contents.modulate.a = 1
 	mouse_filter = MOUSE_FILTER_IGNORE
 	settled.emit()
 
@@ -1176,6 +1214,9 @@ func _sync_strategic_controls() -> void:
 	panels[4].visible = mode == Mode.OVERVIEW or _defense_overview_layout
 	if _defense_overview_layout:
 		panels[1].hide()
+		command_dock.show()
+		utilities.show()
+		_present_command_counters()
 		pressure_bar.show()
 		turret_count.show()
 	wait_button.visible = show_actions and warzone_mode

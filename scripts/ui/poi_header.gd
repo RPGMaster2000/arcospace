@@ -3,6 +3,7 @@ extends PanelContainer
 # RESPONSIBILITY: Present independently replaceable PoI artwork, backing and return action.
 # Image, backing and overlays remain separate so artwork can be replaced independently.
 var compact := false
+var contextual := false
 signal return_requested
 @export var banner_texture: Texture2D
 @export var maximum_height: float = 100.0
@@ -33,17 +34,25 @@ func configure(poi: Resource, category: String = "") -> void:
 func _fit() -> void:
 	get_node("Overlay/Placeholder").hide()
 	if compact:
-		custom_minimum_size.y = 44
+		custom_minimum_size.y = 48 if contextual else 44
 		$Overlay/Caption.hide()
-		title.add_theme_font_size_override("font_size",30)
+		var font_size := 24 if contextual else 30
+		if contextual:
+			var font := title.get_theme_font("font")
+			while font_size > 16 and font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > maxf(1.0, size.x - 70.0):
+				font_size -= 1
+		title.add_theme_font_size_override("font_size", font_size)
+		title.tooltip_text = title.text if contextual else ""
 		title.offset_left = 8
-		title.offset_right = -8
-		title.offset_top = -36
+		title.offset_right = -58 if contextual else -8
+		title.offset_top = -38 if contextual else -36
+		title.clip_text = contextual
 		$Overlay/Caption.offset_left = 8
 		$Overlay/Caption.offset_top = -58
 		$Overlay/Caption.add_theme_font_size_override("font_size",13)
 		return
 	$Overlay/Caption.show()
+	title.clip_text = false
 	title.add_theme_font_size_override("font_size",30)
 	title.offset_left = 20
 	title.offset_right = -190

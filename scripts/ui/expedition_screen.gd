@@ -42,6 +42,11 @@ var compact_focus := false
 var focus_transition := false
 var focus_motion: Tween
 var focus_backing: Panel
+var focus_link: Node2D
+var focus_anchor_index := -1
+var contextual_focus := false
+const FocusLine = preload("res://scripts/ui/holographic/callout_line.gd")
+const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 var returning_from_focus := false
 var body: HBoxContainer
 var sidebar: VBoxContainer
@@ -222,6 +227,10 @@ func _build_ui() -> void:
 	add_child(focus_backing)
 	move_child(focus_backing,1)
 	focus_backing.hide()
+	focus_link = FocusLine.new()
+	add_child(focus_link)
+	focus_link.hide()
+	set_process(false)
 
 
 func set_system_name(value: String) -> void:
@@ -230,7 +239,8 @@ func set_system_name(value: String) -> void:
 	overview_hud.refresh()
 
 func _label(text: String, font_size: int = 20) -> Label:
-	if compact_focus: font_size = mini(font_size,24)
+	if contextual_focus: font_size = mini(font_size,18)
+	elif compact_focus: font_size = mini(font_size,24)
 	var label = Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -253,9 +263,11 @@ func _sync_report_render() -> void:
 		map_layer.set_report_suspended(system_details_overlay.shade.visible)
 
 
-func map_layout(enabled: bool, focused: bool) -> void:
-	overview_hud.persistent_focus = enabled and focused and kind == "poi" and overview_hud.tactical
+func map_layout(enabled: bool, focused: bool, inspecting := false, destination_index := -1) -> void:
+	overview_hud.persistent_focus = enabled and focused and (kind == "poi" or inspecting) and overview_hud.tactical
+	focus_anchor_index = destination_index if overview_hud.persistent_focus else -1
 	_set_compact_focus(enabled and focused)
+	set_process(contextual_focus)
 	overview_hud.set_mode(EdgeHUD.Mode.FOCUS if enabled and focused else (EdgeHUD.Mode.OVERVIEW if enabled and kind == "system" else EdgeHUD.Mode.HIDDEN))
 	overview_hud._sync_strategic_controls()
 	overview_hud.queue_layout()
@@ -267,6 +279,9 @@ func map_layout(enabled: bool, focused: bool) -> void:
 	if enabled:
 		model_space.size_flags_stretch_ratio = (0.5 if kind in ["preview","chasedown"] else 0.60) if focused else 1.0
 		sidebar.size_flags_stretch_ratio = (0.5 if kind in ["preview","chasedown"] else 0.40) if focused else 0.52
+		if contextual_focus:
+			# Retain a large map presence; clamp the command card to a readable width.
+			_fit_contextual_width()
 	if returning_from_focus and enabled and not focused and not overview_hud.tactical:
 		_fade_focus(overview_hud)
 	returning_from_focus = false
@@ -294,8 +309,9 @@ func _apply_geometry() -> void:
 		_fit_focus()
 		var content_height := sidebar.get_minimum_size().y + view.get_combined_minimum_size().y
 		sidebar.custom_minimum_size.y = minf(body.size.y, content_height)
-		focus_backing.position = sidebar.global_position-global_position-Vector2(10,8)
-		focus_backing.size = sidebar.size+Vector2(20,16)
+		var pad := Vector2(6,5) if contextual_focus else Vector2(10,8)
+		focus_backing.position = sidebar.global_position-global_position-pad
+		focus_backing.size = sidebar.size+pad*2
 	_sync_map_rect()
 
 func _sync_map_rect() -> void:
@@ -305,6 +321,7 @@ func _sync_map_rect() -> void:
 		if overview_hud.active:
 			map_layer.hud_regions = overview_hud.regions().duplicate()
 			if compact_focus and return_button.visible: map_layer.hud_regions.append(return_button.get_global_rect())
+			if contextual_focus: map_layer.hud_regions.append(focus_backing.get_global_rect())
 		else: map_layer.hud_regions.clear()
 
 
@@ -332,8 +349,8 @@ func add_grid(columns: int) -> GridContainer:
 	var result = GridContainer.new()
 	result.columns = columns
 	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result.add_theme_constant_override("h_separation", 10)
-	result.add_theme_constant_override("v_separation", 10)
+	result.add_theme_constant_override("h_separation", 4 if contextual_focus else 10)
+	result.add_theme_constant_override("v_separation", 4 if contextual_focus else 10)
 	view.add_child(result)
 	grid = result
 	return result
@@ -350,7 +367,8 @@ func add_tile(
 ) -> Button:
 	var button = Tile.new()
 	button.configure(heading, details, color, centered)
-	if compact_focus: button.set_compact(true)
+	if contextual_focus: button.set_contextual()
+	elif compact_focus: button.set_compact(true)
 	button.disabled = disabled
 	button.refresh_style()
 	var revision: int = view_revision
@@ -555,6 +573,16 @@ func _set_compact_focus(enabled: bool) -> void:
 	if compact_focus == enabled: return
 	_cancel_focus_motion()
 	compact_focus = enabled
+	contextual_focus = enabled and overview_hud.tactical and overview_hud.persistent_focus
+	header.contextual = contextual_focus
+	focus_link.hide()
+	if not enabled: set_process(false)
+	var backing: Holo.Frame = focus_backing.get_theme_stylebox("panel")
+	backing.details = 0 if contextual_focus else 1
+	backing.shadow_size = 0
+	backing.border_color.a = 0.48 if contextual_focus else 0.85
+	view.add_theme_constant_override("separation", 4 if contextual_focus else 10)
+	sidebar.add_theme_constant_override("separation", 3 if contextual_focus else 4)
 	sidebar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if enabled else Control.SIZE_FILL
 	if not enabled: sidebar.custom_minimum_size.y = 0.0
 	focus_backing.visible = enabled
@@ -574,6 +602,13 @@ func _set_compact_focus(enabled: bool) -> void:
 			return_button.z_index = 110
 			if overview_hud.tactical:
 				_style_destination_close()
+			if contextual_focus:
+				return_button.reparent(header.get_node("Overlay"), false)
+				return_button.set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
+				return_button.offset_left = -50
+				return_button.offset_top = 0
+				return_button.offset_right = -2
+				return_button.offset_bottom = 44
 		else:
 			return_button.reparent(self)
 			return_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -635,7 +670,15 @@ func _restore_destination_close() -> void:
 	_return_styles.clear()
 
 
+func _fit_contextual_width() -> void:
+	if not contextual_focus: return
+	var preferred := 500.0 if kind == "preview" else 400.0
+	sidebar.size_flags_stretch_ratio = clampf(preferred / maxf(1.0, size.x), 0.28, 0.46)
+	model_space.size_flags_stretch_ratio = 1.0 - sidebar.size_flags_stretch_ratio
+
+
 func _fit_focus() -> void:
+	_fit_contextual_width()
 	var safe := preload("res://scripts/ui/battle_layout.gd").safe_insets(self)
 	var dock_bounds := Vector2(-1,-1)
 	if overview_hud._defense_overview_layout and overview_hud.persistent_focus:
@@ -657,7 +700,7 @@ func _fit_focus() -> void:
 		return_button.position = Vector2(16+safe.x,74+safe.y)
 
 func _fade_focus(target: Control) -> void:
-	var duration := HoloMotion.duration(HoloMotion.ThemeSkin.DEFAULT.panel_seconds, true)
+	var duration := HoloMotion.duration(0.13 if contextual_focus else HoloMotion.ThemeSkin.DEFAULT.panel_seconds, true)
 	if duration <= 0.0:
 		_cancel_focus_motion()
 		return
@@ -680,6 +723,21 @@ func _cancel_focus_motion() -> void:
 func _input(event: InputEvent) -> void:
 	if focus_transition and not event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
+
+
+# Keep the interface screen-readable, but attach its leader to the actual
+# destination on every map frame. No camera-driven motion of the panel itself.
+func _process(_delta: float) -> void:
+	if not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
+		focus_link.hide()
+		return
+	var model: Node3D = map_layer.objects[focus_anchor_index]
+	var anchor := Spatial.project_world(map_layer.camera, model.global_position, Rect2(Vector2.ZERO, map_layer.size))
+	if not anchor.is_finite() or not Rect2(Vector2.ZERO, size).has_point(anchor):
+		focus_link.hide()
+		return
+	focus_link.trace(anchor + map_layer.position, Rect2(focus_backing.position, focus_backing.size),
+		Holo.DEFAULT.friendly, 0.58 * sidebar.modulate.a, true, true, false)
 
 
 func _notification(what: int) -> void:
