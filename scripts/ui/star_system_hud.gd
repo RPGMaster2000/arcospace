@@ -1201,6 +1201,9 @@ func _sync_strategic_controls() -> void:
 	panels[4].visible = mode == Mode.OVERVIEW or _defense_overview_layout
 	if _defense_overview_layout:
 		panels[1].hide()
+		command_dock.show()
+		utilities.show()
+		_present_command_counters()
 		pressure_bar.show()
 		turret_count.show()
 	wait_button.visible = show_actions and warzone_mode

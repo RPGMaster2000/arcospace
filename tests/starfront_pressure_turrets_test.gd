@@ -245,7 +245,7 @@ func presentation_checks() -> void:
 		"Construction shows availability and a range preview")
 	await capture("construction")
 	var ship_marker: Vector2 = map.camera.unproject_position(map.ship.global_position)
-	check(not map.defense_effects.home_panel.get_rect().has_point(ship_marker),
+	check(not map.defense_effects.home_panel.visible or not map.defense_effects.home_panel.get_rect().has_point(ship_marker),
 		"Homeworld telemetry clears the player locator in the construction view")
 	var id: String = construction.selected
 	construction.build.pressed.emit()
@@ -257,7 +257,7 @@ func presentation_checks() -> void:
 	await process_frame
 	var panel: Control = map.defense_effects.home_panel
 	var turret_screen: Vector2 = map.camera.unproject_position(ring.global_position + Vector3.UP * 0.45)
-	check(not Rect2(panel.position, panel.size).has_point(turret_screen), "The homeworld HUD clears the turret model")
+	check(not panel.visible or not panel.get_rect().has_point(turret_screen), "The anchored homeworld HUD never covers the turret model")
 	await capture("deployed")
 	var flank: Vector3 = Vector3.UP.cross(ring.global_position).normalized()
 	state.defense.unit_for(0).position = ring.global_position + flank * 4.0

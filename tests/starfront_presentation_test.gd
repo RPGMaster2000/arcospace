@@ -287,8 +287,9 @@ func run() -> void:
 		await create_timer(0.7).timeout
 		var poi_map = exploring.star_map
 		var leave: Button = exploring.return_button
-		check(leave.is_visible_in_tree() and not leave.disabled and leave.get_parent() == exploring.screen.sidebar,
-			"Actual PoI arrival has a fixed visible Leave button")
+		check(leave.is_visible_in_tree() and not leave.disabled and leave.get_parent() == exploring.header.get_node("Overlay")
+			and leave.text == "×",
+			"Actual PoI arrival has a visible inline destination exit")
 		check(poi_map.point_is_reserved(leave.get_global_rect().get_center()), "Map reserves the Leave button")
 		var outside := Vector2(-1, -1)
 		for y_pos in range(100, 400, 30):

@@ -305,6 +305,14 @@ func _place_homeworld() -> void:
 	if map.inspection_active and map.inspection_area.is_valid():
 		var inspection: Rect2 = map.inspection_area.call()
 		home_exclusions.append(Rect2(inspection.position - map.global_position, inspection.size))
+	# A world-anchored label may disappear behind a nearby installation,
+	# but must never migrate to a screen slot or cover the model.
+	_reserve_installation(map.ship.global_position, destination)
+	if is_instance_valid(construction):
+		for ring in construction.rings.values():
+			_reserve_installation(ring.global_position + Vector3.UP * 0.45, destination)
+		if is_instance_valid(construction.preview) and construction.preview.visible:
+			_reserve_installation(construction.preview.global_position, destination)
 	# Keep the original construction interaction usable when its anchored
 	# panel is on screen; an offscreen panel must not float back into view.
 	home_panel.visible = safe.encloses(label) and not home_exclusions.any(func(area: Rect2): return area.intersects(label))

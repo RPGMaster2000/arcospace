@@ -71,8 +71,18 @@ func run() -> void:
 		var beacon := Rect2(Vector2.ZERO, Vector2(map.viewport.size))
 		check(beacon.has_point(map.camera.unproject_position(convoy.destination())), "Extraction framed in landscape")
 		var marker: Button = map.markers[Convoy.MARKER]
+		# World-anchored markers are allowed to be occluded by the dock.
+		# Pan the real camera to expose the convoy rather than relocating its marker.
 		var at := marker.get_global_rect().get_center()
-		check(marker.visible and marker.tooltip_text.contains("40/40") and map.nearest_marker(at) == Convoy.MARKER, "Readable, selectable integrity marker")
+		for fraction in [Vector2(0.50, 0.48), Vector2(0.35, 0.48), Vector2(0.65, 0.48), Vector2(0.50, 0.65)]:
+			if marker.visible and map.nearest_marker(at) == Convoy.MARKER: break
+			var desired: Vector2 = Vector2(map.viewport.size) * fraction
+			map.camera.pan_screen(at - map.global_position, desired)
+			await settle()
+			at = marker.get_global_rect().get_center()
+		var selectable: bool = marker.visible and map.nearest_marker(at) == Convoy.MARKER
+		check(selectable and marker.tooltip_text.contains("40/40"), "World-anchored integrity marker is selectable after camera framing")
+		if not selectable: continue
 		if rendered and size.x == 960:
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")

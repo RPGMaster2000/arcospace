@@ -404,6 +404,8 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 		)
 		var show_map: bool = kind == "system" or split
 		screen.map_layout(show_map and state.hull > 0, split, inspecting, map_destination)
+		# Reapply progression after focus reparents the dock and hides the old heading.
+		_refresh_progression_buttons()
 		if is_instance_valid(star_map):
 			star_map.set_active(state.hull > 0 and show_map)
 			if kind == "system":

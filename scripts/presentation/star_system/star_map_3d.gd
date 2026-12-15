@@ -475,7 +475,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	feedback.defense_contrast = not defense_view.is_empty()
 	feedback.exclusion_regions = func():
 		var areas: Array = locator_exclusions.call() if locator_exclusions.is_valid() else []
-		if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel):
+		if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel) and defense_effects.home_panel.visible:
 			var rect: Rect2 = defense_effects.home_panel.get_global_rect()
 			rect.position -= global_position
 			areas.append(rect)

@@ -176,9 +176,10 @@ func run() -> void:
 		and hud.panels[4].visible, "Station window clears the persistent dock")
 	check(host.screen.contextual_focus and host.outpost_screen.contextual, "Station opts into compact contextual command tiles")
 	if host.state.uses_skill_grid():
-		check(hud._command_contents.is_visible_in_tree() and hud._skill_button.is_visible_in_tree()
-			and hud._skill_button.get_theme_color("font_color").a > 0.9,
-			"Command Center title and counters stay visible in the station")
+		check(hud._skill_button.is_visible_in_tree(), "Station Command Center button stays visible")
+		check(hud._command_contents.is_visible_in_tree(), "Station Command Center counters stay visible")
+		check(hud._skill_button.text == "Command Center" and hud._skill_button.get_theme_color("font_color").a > 0.9,
+			"Station Command Center native title stays readable")
 		check(host.outpost_screen._sections.size() == 3 and host.outpost_screen.options.visible,
 			"Station separates services, research and arsenal")
 		var station_before := Save.encode(host.state)

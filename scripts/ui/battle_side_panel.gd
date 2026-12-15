@@ -223,6 +223,10 @@ func fit(first: Rect2, last: Rect2, hand_top: float, view_width: float, attachme
 			var drawer_right := reserved.position.x - gap
 			width = minf(width, maxf(120.0, drawer_right - edge - EDGE_WIDTH - gap))
 			drawer_x = drawer_right - width
+		# Keep the mounted player drawer above the horizontal EMP readout.
+		# Preserve the shared edge-handle center so the rails remain mirrored.
+		if _left and activation.has_area() and Rect2(Vector2(drawer_x, _drawer_top), Vector2(width, room)).intersects(activation):
+			_drawer_bottom = maxf(_drawer_top + 48.0, minf(_drawer_bottom, activation.position.y - gap))
 		drawer.position = Vector2(drawer_x, _drawer_top)
 		_layout_edge_icons()
 	_drawer_max_height = maxf(48.0, (_drawer_bottom - _drawer_top) if mounted else hand_top - drawer.position.y - 12.0)
