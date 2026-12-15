@@ -6,6 +6,7 @@ uniform vec3 space_color = vec3(0.028, 0.058, 0.11);
 uniform vec3 cloud_color = vec3(0.19, 0.29, 0.42);
 uniform vec3 accent_color = vec3(0.32, 0.38, 0.50);
 uniform float cloud_intensity : hint_range(0.0, 1.0) = 0.1;
+uniform bool classic_space = false;
 uniform float cloud_scale : hint_range(1.0, 12.0) = 4.0;
 uniform float animation_speed : hint_range(0.0, 0.1) = 0.0;
 uniform float star_density : hint_range(0.0, 1.0) = 0.14;
@@ -50,7 +51,8 @@ void fragment() {
 	float t = TIME * animation_speed;
 	vec2 p = uv * cloud_scale + vec2(variation_seed, t);
 	float n = noise(p) * 0.60 + noise(p * 2.03 + vec2(t, 4.1)) * 0.28 + noise(p * 4.1) * 0.12;
-	vec3 color = space_color + mix(cloud_color, accent_color, smoothstep(0.45, 0.8, n)) * smoothstep(0.22, 0.85, n) * cloud_intensity;
+	float cloud_mask = classic_space ? smoothstep(0.66, 0.94, n) : smoothstep(0.22, 0.85, n);
+	vec3 color = space_color + mix(cloud_color, accent_color, smoothstep(0.45, 0.8, n)) * cloud_mask * cloud_intensity;
 	vec2 cell = floor(uv * star_resolution);
 	vec2 random_position = vec2(hash(cell + variation_seed + 17.3), hash(cell.yx + variation_seed + 53.9));
 	vec2 center = mix(vec2(0.5), vec2(0.20) + random_position * 0.60, star_jitter);

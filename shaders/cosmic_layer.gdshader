@@ -9,6 +9,8 @@ uniform float patch_extent = 0.48;
 uniform float panorama_gain = 0.48;
 // Optional map-only chroma grade. Zero preserves existing materials.
 uniform float panorama_grade = 0.0;
+// Starfront only: sculpt cloud islands without a new layer or draw pass.
+uniform bool classic_space = false;
 uniform bool galaxy = false;
 // Optional map-only profiles: nebula, galaxy, dust lane, remnant, quasar.
 uniform int phenomenon = 0;
@@ -49,6 +51,9 @@ void fragment() {
  float r = length(p*vec2(1.0,2.2));
  float arms = 0.55+0.45*sin(atan(p.y*2.2,p.x)*2.0-r*25.0);
  float alpha = galaxy ? (exp(-r*11.0)*0.7+exp(-r*7.0)*arms*0.5) : cloud*edge;
+ if (classic_space && phenomenon == 0 && !galaxy && !use_texture) {
+  alpha = smoothstep(0.38,0.84,cloud) * edge;
+ }
  if (phenomenon == 2) alpha = cloud * exp(-abs(p.y + sin(p.x*9.0+variation)*0.045)*16.0) * edge;
  if (phenomenon == 3) alpha = exp(-pow((length(p)-0.28)*27.0,2.0)) * (0.35+cloud*0.65) * edge;
  if (phenomenon == 4) {
@@ -70,6 +75,10 @@ void fragment() {
   float luminance = dot(source, vec3(0.2126,0.7152,0.0722));
   vec3 chroma = max(vec3(0.0), mix(vec3(luminance),source,1.0+0.38*panorama_grade));
   float dark_floor = mix(1.0, mix(0.62,1.0,smoothstep(0.025,0.24,luminance)),panorama_grade);
+  if (classic_space) {
+   float perceptual = OUTPUT_IS_SRGB ? luminance : pow(max(luminance, 0.0), 1.0/2.2);
+   dark_floor *= smoothstep(0.045, 0.22, perceptual);
+  }
   ALBEDO = chroma * panorama_gain * dark_floor;
   ALPHA = opacity * mask * (1.0-corridor*foreground_protection);
  }

@@ -17,6 +17,9 @@ uniform bool packed_stars = false;
 uniform vec4 backdrop_grade = vec4(1.0, 1.0, 0.0, 0.0);
 uniform vec3 backdrop_light = vec3(1.0);
 uniform vec3 angular_detail = vec3(0.0);
+// Art-directed negative space, opt-in per packed backdrop. Leave stars alone.
+uniform vec2 cloud_window = vec2(0.0);
+uniform vec2 cloud_black_point = vec2(0.0);
 
 vec2 focus_uv(vec2 uv) {
 	vec2 angular_distance = abs(uv);
@@ -85,6 +88,15 @@ void fragment() {
 		float level = dot(clouds, vec3(0.2126, 0.7152, 0.0722));
 		clouds = max(vec3(0.0), mix(vec3(level), clouds, backdrop_grade.x));
 		clouds *= max(0.0, 1.0 + (level - 0.12) * (backdrop_grade.y - 1.0));
+		if (cloud_black_point.y > cloud_black_point.x) {
+			float perceptual = OUTPUT_IS_SRGB ? level : pow(max(level, 0.0), 1.0 / 2.2);
+			clouds *= smoothstep(cloud_black_point.x, cloud_black_point.y, perceptual);
+		}
+		float cloud_mask = 1.0;
+		if (cloud_window.x > 0.0 && cloud_window.y > 0.0) {
+			cloud_mask = 1.0 - smoothstep(0.42, 1.0, length((angle - 0.5) / cloud_window));
+			clouds *= cloud_mask;
+		}
 		// Feather two fixed world-direction wells around the standard ship lanes.
 		vec2 separation = vec2(abs(abs(composed_ray.x) - 0.27), composed_ray.y * 2.8);
 		float protection = (1.0 - smoothstep(0.009, 0.097, dot(separation, separation)))
@@ -100,7 +112,7 @@ void fragment() {
 				haze = pow(cloud_noise(diagonal * vec2(64.0, 36.0) + 71.8), 3.0);
 			}
 			clouds += ((points * (1.0 - protection * 0.55))
-				+ panorama_tint.rgb * (dust * angular_detail.y + haze * angular_detail.z) * (1.0 - protection) * 0.67);
+				+ panorama_tint.rgb * (dust * angular_detail.y + haze * angular_detail.z) * cloud_mask * (1.0 - protection) * 0.67);
 		}
 		clouds = (clouds * backdrop_light.z * (1.0 - protection * 0.64)
 			+ vec3(0.73, 0.83, 1.0) * stars) * backdrop_light.x;

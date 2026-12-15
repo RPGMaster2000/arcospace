@@ -16,6 +16,11 @@ extends Resource
 @export var packed_stars := false
 ## Sharp stars, faint dust and secondary cloud structure in the existing sky pass.
 @export var angular_detail := Vector3.ZERO
+## Optional angular cloud window (normalized longitude/latitude half-spans).
+## Zero preserves the original all-sky treatment. Stars are independent.
+@export var cloud_window := Vector2.ZERO
+## Soft perceptual brightness gate for clouds only. Zero disables it.
+@export var cloud_black_point := Vector2.ZERO
 ## Saturation, contrast, mip softness, and attenuation around combatants.
 @export var playable_grade := Vector4(1, 1, 0, 0)
 @export var scenic_grade := Vector4(1, 1, 0, 0)
