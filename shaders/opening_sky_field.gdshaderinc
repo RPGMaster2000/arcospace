@@ -1,6 +1,6 @@
-uniform vec4 navy : source_color = vec4(0.026, 0.052, 0.086, 1.0);
-uniform vec4 nebula : source_color = vec4(0.11, 0.18, 0.29, 1.0);
-uniform vec4 sunlight : source_color = vec4(1.0, 0.74, 0.43, 1.0);
+uniform vec4 navy : source_color = vec4(0.009, 0.018, 0.046, 1.0);
+uniform vec4 nebula : source_color = vec4(0.10, 0.17, 0.34, 1.0);
+uniform vec4 sunlight : source_color = vec4(0.72, 0.85, 1.0, 1.0);
 uniform vec4 starlight : source_color = vec4(0.63, 0.75, 0.95, 1.0);
 
 float hash(vec2 p) {
@@ -30,9 +30,9 @@ vec3 opening_sky_color(vec3 at, vec2 screen_uv) {
 	float size = mix(0.100, 0.230, pow(kind, 2.5));
 	float star = (1.0 - smoothstep(size * 0.37, size, length(fract(grid) - jitter))) * step(0.89, seed);
 	float angle = distance(at, normalize(vec3(34.0, 6.8, -93.0)));
-	float sun_haze = exp(-angle * 33.0) * 0.085;
+	float sun_haze = exp(-angle * 23.0) * 0.13;
 	float sun_core = 1.0 - smoothstep(0.013, 0.0155, angle);
-	vec3 sky_color = navy.rgb + nebula.rgb * wisps * 0.44 + starlight.rgb * star * (0.11 + 0.42 * pow(kind, 2.5));
+	vec3 sky_color = navy.rgb + nebula.rgb * pow(wisps, 2.0) * 0.62 + starlight.rgb * star * (0.11 + 0.42 * pow(kind, 2.5));
 	sky_color += sunlight.rgb * (sun_haze + sun_core * 0.84) + vec3(sun_core * 0.18);
 	// Sub-LSB dither is limited to this dark sky and never affects interface text.
 	float dither = (hash(floor(screen_uv * vec2(2191.0, 1207.0))) - 0.5) * 0.00038;

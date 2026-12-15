@@ -13,7 +13,7 @@ background_mode = 1
 background_color = Color(0.03, 0.009, 0.005, 1)
 ambient_light_source = 3
 ambient_light_color = Color(0.64, 0.43, 0.3, 1)
-ambient_light_energy = 0.60
+ambient_light_energy = 0.12
 
 [sub_resource type="StandardMaterial3D" id="EnemyMaterial"]
 albedo_color = Color(0.53, 0.24, 0.22, 1)
@@ -60,9 +60,9 @@ fov = 56.0
 size = 12.8
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=2115728314]
-transform = Transform3D(0.8207813, 0.56658334, -0.07281119, -0.39885932, 0.6596662, 0.6369862, 0.40893686, -0.49378502, 0.76742923, 0, 0, 0)
-light_color = Color(1, 0.7, 0.38, 1)
-light_energy = 2.1
+rotation = Vector3(0.028, -2.856, 0)
+light_color = Color(1, 0.82, 0.56, 1)
+light_energy = 5.2
 shadow_enabled = false
 
 [node name="PlayerShip" parent="." unique_id=2061140808 instance=ExtResource("Ship")]
@@ -130,7 +130,7 @@ mesh = SubResource("ModifierSkySphere")
 [node name="RimLight" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-25, -130, 0)
 light_color = Color(0.75, 0.24, 0.15, 1)
-light_energy = 0.35
+light_energy = 0.10
 shadow_enabled = false
 
 

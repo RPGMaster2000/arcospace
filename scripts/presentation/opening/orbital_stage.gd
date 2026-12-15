@@ -11,6 +11,7 @@ var wing: Node3D
 var _drift := 0.0
 var cloud_layer: MeshInstance3D
 var _environment: Environment
+var _hangar_ambient := 0.52
 
 
 func _ready() -> void:
@@ -26,21 +27,22 @@ func _ready() -> void:
 	cloud_layer = _mesh(veil, _material(ASCENT_SKY, {}), Vector3(0, 0, -25.6))
 	cloud_layer.hide()
 	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-29, -36, 0)
-	key.light_color = Color("ffe1b2")
-	key.light_energy = 1.75
+	key.rotation_degrees = Vector3(-12, 150, 0)
+	key.light_color = Color("d6e8ff")
+	key.light_energy = 3.2
 	add_child(key)
 	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(25, 144, 0)
-	fill.light_color = Color("8fbad2")
-	fill.light_energy = 0.50
+	fill.rotation_degrees = Vector3(-18, -38, 0)
+	fill.light_color = Color("739de8")
+	fill.light_energy = 0.20
 	add_child(fill)
-	patrol = _vessel(4, Vector3(12.0, -1.8, -29.0), 0.66)
-	wing = _vessel(1, Vector3(10.0, -3.0, -34.0), 0.29)
+	patrol = _vessel(4, Vector3(9.0, -1.8, -21.0), 0.82)
+	wing = _vessel(1, Vector3(12.0, -3.0, -29.0), 0.37)
 
 
 func configure_background(environment: Environment) -> void:
 	_environment = environment
+	_hangar_ambient = environment.ambient_light_energy
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		# The backdrop needs no reflection maps. Avoid allocating the GLES sky
 		# cubemaps, which can survive a rapid menu-to-expedition handoff.
@@ -60,13 +62,19 @@ func configure_background(environment: Environment) -> void:
 func set_active(active: bool) -> void:
 	visible = active
 	_environment.background_mode = Environment.BG_SKY if active and _environment.sky != null else Environment.BG_COLOR
+	_environment.ambient_light_energy = 0.14 if active else _hangar_ambient
 
 
 func idle(delta: float) -> void:
 	_drift += delta
 	planet.rotate_y(delta * 0.007)
-	patrol.position.x = 12.0 + sin(_drift * 0.11) * 2.9
-	wing.position.x = 10.0 + sin(_drift * 0.11 - 0.3) * 2.3
+	var phase := _drift * 0.13
+	# A slow elliptical approach creates real perspective changes, without
+	# teleporting ships or putting their silhouettes across the title text.
+	patrol.position = Vector3(8.8 + sin(phase) * 3.2, -1.6 + cos(phase) * 0.5, -20.0 + cos(phase) * 7.0)
+	wing.position = Vector3(10.5 + sin(phase - 0.65) * 3.0, -3.1 + cos(phase - 0.65) * 0.4, -28.0 + cos(phase - 0.65) * 6.0)
+	patrol.rotation_degrees.y = 47.0 + sin(phase) * 9.0
+	wing.rotation_degrees.y = 47.0 + sin(phase - 0.65) * 9.0
 
 
 func ascent() -> void:
