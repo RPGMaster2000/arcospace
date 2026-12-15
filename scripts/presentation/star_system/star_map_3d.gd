@@ -575,8 +575,10 @@ func _process(delta: float) -> void:
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
 		if index == Evacuation.MARKER and not defense_view.is_empty():
-			# Anchor the compact critical contact just above its actual model.
-			button.position = top - Vector2(button.size.x * 0.5, button.size.y + 4.0)
+			# Evacuation starts close to the homeworld, whose integrity/Defenses
+			# card occupies the upper anchor. Use a fixed lower model-relative
+			# anchor for the convoy, never a free screen slot or HUD-relative offset.
+			button.position = center + Vector2(-button.size.x * 0.5, 12.0)
 		if defense_view.is_empty() and not button.tactical and index != Evacuation.MARKER:
 			for rect in hud_regions:
 				if not rect.intersects(button.get_global_rect().grow(14)): continue
