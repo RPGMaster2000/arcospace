@@ -1242,6 +1242,17 @@ func _compact_combat_effects() -> bool:
 	return super._compact_combat_effects() or interface_design.compact
 
 
+func _allows_ordered_card(_card: Resource) -> bool:
+	return true
+
+
+func _ordered_contact_available(exchange: Dictionary, side: String) -> bool:
+	# Authored heavy-beam staging keeps its existing camera and contact owner.
+	if cinematic_director.allowed() and exchange.resolution.direct_damage >= cinematic_settings.heavy_beam_threshold:
+		return false
+	return super._ordered_contact_available(exchange, side)
+
+
 func command_reaction_camera(side: String, seconds: float, clock: Node) -> void:
 	var view_size: Vector2 = $BattleView.size
 	if view_size.x <= 0.0 or view_size.y <= 0.0: return

@@ -43,9 +43,13 @@ var style: Style
 var packets: Array[MeshInstance3D] = []
 var wakes: Array[MeshInstance3D] = []
 var muzzle_material: ShaderMaterial
+static var cargo_packet := BoxMesh.new()
+static var signal_packet := TorusMesh.new()
+var resource_motion := ""
 
 
 func configure(options: Dictionary, compact: bool) -> void:
+	resource_motion = options.get("resource_motion", "")
 	family = StringName(options.get("family", BEAM))
 	var profile: Array = PROFILES.get(family, PROFILES[BEAM])
 	tint = options.get("color", profile[0])
@@ -69,6 +73,10 @@ func configure(options: Dictionary, compact: bool) -> void:
 		dart.height = 1.0
 		dart.radial_segments = 8
 		dart.rings = 1
+		signal_packet.inner_radius = 0.34
+		signal_packet.outer_radius = 0.48
+		signal_packet.rings = 12
+		signal_packet.ring_segments = 4
 		meshes_configured = true
 	style = options.get("style") as Style if options.get("variant") != "stage10" else null
 	if style != null:
@@ -105,6 +113,8 @@ func configure(options: Dictionary, compact: bool) -> void:
 func _configure_style(compact: bool) -> void:
 	var line := style.delivery in ["beam", "phase", "arc", "rail"]
 	var head_mesh: Mesh = rod if line else sphere
+	if resource_motion == "materials": head_mesh = cargo_packet
+	elif resource_motion == "crew": head_mesh = signal_packet
 	var head_material: Material
 	if style.core == "plasma" or style.core == "ion":
 		if not compact or style.core == "ion":
@@ -133,7 +143,7 @@ func _configure_style(compact: bool) -> void:
 		shell = Optics.layer(Optics.TRAIL, tint, style.secondary)
 		shell.set_shader_parameter("gain", 1.25)
 		shell.set_shader_parameter("opacity", 0.63)
-	var has_wake := style.delivery not in ["arc", "breach"]
+	var has_wake := style.delivery not in ["arc", "breach"] and resource_motion != "crew"
 	for index in count:
 		var part := _part(head_mesh, style.secondary.lerp(tint, 0.30) * 1.2)
 		if index == 0:
@@ -292,6 +302,12 @@ func _fly_packets(p: float) -> void:
 			packet.position = point
 			var width := size * (3.4 if style.delivery == "orb" else 2.1)
 			packet.scale = Vector3(width, width, width * (1.0 if style.delivery == "orb" else 2.25))
+			if resource_motion == "materials":
+				packet.rotation = Vector3(0.35 + progress, lane, lane + progress * 2.0)
+				packet.scale = Vector3(width, width * 0.70, width * 1.15)
+			elif resource_motion == "crew":
+				packet.rotation.x = PI * 0.5
+				packet.scale = Vector3.ONE * width * (1.6 + 0.65 * spread)
 			if packet.mesh == dart:
 				packet.rotation.x = -PI * 0.5
 				packet.scale = Vector3(width, width * (3.4 if style.delivery == "guided" else 2.45), width)

@@ -84,14 +84,14 @@ func run() -> void:
 		check(RenderingServer.get_current_rendering_method() == OS.get_cmdline_user_args()[0], "Requested backend active")
 	Preferences.set_battle_vfx(true)
 	var laser := trace(Laser, state(4), "enemy")
-	check(kinds(laser) == ["payment", "shield_absorption", "hull_damage", "condition", "hull_damage"]
-		and laser[1].side == "player" and laser[4].amount == -3, "Laser resolves absorption, overflow and its conditional hit in order")
+	check(kinds(laser) == ["payment", "attack", "shield_absorption", "hull_damage", "condition", "attack", "hull_damage"]
+		and laser[2].side == "player" and laser[6].amount == -3, "Laser resolves absorption, overflow and its conditional hit in order")
 	var repair := trace(Adaptive.with_upgrade(2), state(20))
 	check(kinds(repair) == ["payment", "shield_restore", "resource", "resource"]
 		and repair[1].amount == 8 and repair[3].amount == 3, "Upgraded reinforcement precedes both reserve gains")
 	var siphon := trace(Power, state(8))
-	check(kinds(siphon) == ["payment", "shield_absorption", "resource"]
-		and siphon[0].amount == -14 and siphon[2].amount == 6 and siphon[2].before == 36,
+	check(kinds(siphon) == ["payment", "attack", "shield_absorption", "resource"]
+		and siphon[0].amount == -14 and siphon[3].amount == 6 and siphon[3].before == 36,
 		"Power Siphon records separate payment and same-resource recovery")
 	var transfer := trace(Transfer, state(6, 3))
 	check(kinds(transfer) == ["payment", "transfer"] and transfer[1].amount == -3
@@ -122,7 +122,7 @@ func run() -> void:
 	await board.action_finished
 	check(commit_readouts.size() == 1, "Skip releases the single authoritative commit")
 	if commit_readouts.size() == 1:
-		check(commit_readouts[0] == [["payment", "shield_absorption", "resource"], 42, 36],
+		check(commit_readouts[0] == [["payment", "attack", "shield_absorption", "resource"], 42, 36],
 			"Visible reserve waits for the semantic gain while the resolved exchange is committed")
 	check(not board.command_director.active and board.player_energy == 42 and board.enemy_shields == 0
 		and board.battle_effects.imported_nodes.is_empty() and board._display_snapshot().player.energy == 42,

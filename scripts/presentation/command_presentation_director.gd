@@ -6,6 +6,8 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const RESERVES = preload("res://scripts/combat/ship_combat_state.gd").RESOURCES
 const PRODUCTION = preload("res://scripts/combat/ship_combat_state.gd").PRODUCTION
 const WEAPONS = preload("res://resources/presentation/combat_weapons.tres")
+const Coverage = preload("res://scripts/presentation/command_coverage.gd")
+const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const PROFILES := ["Rapid", "Standard", "Cinematic"]
 const SPEED_LABELS := ["1×", "1.5×", "2×", "3×"]
 const SPEEDS := [1.0, 1.5, 2.0, 3.0]
@@ -42,6 +44,7 @@ var recipe := ""
 var active := false
 var pilots_enabled := true
 var trap_exchange := false
+var ordered_card := false
 var _rate := 1.0
 var _timing := Vector4.ZERO
 var _weapon_scale := 1.0
@@ -67,33 +70,23 @@ func accepts(exchange: Dictionary, side: String) -> bool:
 	if result.presentation == null or result.hull_damage.has("trap") \
 			or exchange.actor.hull <= 0 or exchange.target.hull <= 0:
 		return false
-	var other := "enemy" if side == "player" else "player"
-	# A pilot with an uninstrumented passive still uses the established playback.
-	# Validate the complete reserve chain against the confirmed exchange.
-	var reserves := {}
-	for combatant in [side, other]:
-		reserves[combatant] = {}
-		for key in RESERVES: reserves[combatant][key] = exchange.before[combatant][key]
-	for event in result.presentation.snapshot():
-		if not _is_reserve(event): continue
-		if reserves[event.side][event.stat] != event.before: return false
-		reserves[event.side][event.stat] = event.after
-		if event.kind != "transfer": continue
-		if reserves[event.actor][event.stat] != event.recipient_before: return false
-		reserves[event.actor][event.stat] = event.recipient_after
-	for key in RESERVES:
-		if reserves[side][key] != exchange.actor[key] or reserves[other][key] != exchange.target[key]:
-			return false
-	return true
+	return Coverage.observed(exchange, side, result.presentation.snapshot())
 
 
-func begin(board: Node, card: Resource, events: Array[Dictionary]) -> void:
+func play_card_exchange(board: Node, card: Resource, before: Dictionary, events: Array[Dictionary],
+		contact: Callable) -> void:
 	_begin(board, events)
-	recipe = PILOTS[card.identity_key().get_file().get_basename()]
-	for event in events:
-		if not _is_reserve(event): continue
-		_pin(event.side, event.stat, event.before)
-		if event.kind == "transfer": _pin(event.actor, event.stat, event.recipient_before)
+	ordered_card = true
+	_visual_ships = before.duplicate(true)
+	recipe = "Ordered card effects"
+	# Authority commits at contact. Keep future effects at their pre-command
+	# readouts until each actual beat reaches them.
+	for side in before:
+		for key in Coverage.STATS: _pin(side, key, before[side][key])
+		var visible_effects: Dictionary = before[side].get(Persistent.ACTIVE, {}).duplicate()
+		_visual_ships[side][Persistent.ACTIVE] = visible_effects
+		_pin(side, Persistent.ACTIVE, visible_effects)
+	await _play_events(board, card, contact)
 
 
 func _begin(board: Node, events: Array[Dictionary]) -> void:
@@ -114,7 +107,11 @@ func play_trap_exchange(board: Node, card: Resource, before: Dictionary, events:
 	trap_exchange = true
 	_visual_ships = before.duplicate(true)
 	recipe = "Reactive systems"
-	for event in events:
+	await _play_events(board, card)
+
+
+func _play_events(board: Node, card: Resource, contact := Callable()) -> void:
+	for event in _events:
 		if not board._command_live(): return
 		var beat_time := _timing.z
 		match event.kind:
@@ -123,16 +120,35 @@ func play_trap_exchange(board: Node, card: Resource, before: Dictionary, events:
 				beat_time *= 0.35
 			"attack":
 				await _attack(board, card, event)
+				if not board._command_live(): return
+				if contact.is_valid():
+					contact.call()
+					contact = Callable()
 				beat_time = 0.0
+			"effect_applied", "effect_spent":
+				_status(board, event)
+				beat_time *= 0.6
+			"skill":
+				board.battle_effects.command_subsystem(event.side, "", _skill_label(event), 0, false)
+				beat_time *= 0.45
+			"miss":
+				board.battle_effects.command_subsystem(event.actor, "quarters", tr("TARGET LOST"), 0, true)
 			"armor_prevention", "mitigation", "theft_prevention", "disruption_prevention":
 				await _intercept(board, event)
 				beat_time *= 0.75
-			"condition", "prevention":
+			"condition":
+				if not ordered_card or event.success or event.has_alternate: continue
+				board.battle_effects.command_subsystem(event.side, "", tr("FOLLOW-UP UNAVAILABLE"), 0, true)
+				beat_time *= 0.5
+			"prevention":
 				continue
 			_:
 				if not _is_stat_change(event): continue
+				if ordered_card and event.kind == "hull_damage" and not board.damage_timeline.pending.is_empty():
+					await board.damage_timeline.damage_applied
+					if not board._command_live(): return
 				await _change(board, event)
-				if event.kind in ["payment", "discard_refund"]: beat_time *= 0.55
+				if event.kind in ["payment", "discard_refund"]: beat_time = _timing.x
 				if event.kind == "shield_absorption" and event.after == 0:
 					beat_time = maxf(beat_time, board.battle_effects.visual_settings.shield_shatter.shatter_burst_start)
 		if not board._command_live(): return
@@ -172,13 +188,14 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 		style = WEAPONS.styles[TRAP_STYLES[event.trap]]
 	elif event.get("cause") == "system_shock":
 		style = WEAPONS.styles[&"short_circuit"]
-	if style.delivery == "local": style = WEAPONS.styles[&"laser_single"]
+	if style.delivery in ["local", "transfer"]: style = WEAPONS.styles[&"laser_single"]
 	_hit_style = style
 	if is_trap and _expressive and event.trap not in ["reflect", "agent", "counter"] \
 			and board.has_method("command_reaction_camera"):
 		await board.command_reaction_camera(source, 0.30, self)
 		if not board._command_live(): return
 	var context := {"style": style, "family": style.family, "compact": board._compact_combat_effects(),
+		"faction": board._weapon_faction(source),
 		"magnitude": -event.requested, "intercept": event.intercept, "hull_hit": event.can_reach_hull,
 		"command_duration": _timing.y * (0.78 if is_trap else 1.0), "scale": _weapon_scale}
 	if is_trap and event.trap == "reflect" and _trap_contact.is_finite(): context.origin = _trap_contact
@@ -209,9 +226,17 @@ func _intercept(board: Node, event: Dictionary) -> void:
 func _change(board: Node, event: Dictionary) -> void:
 	var side: String = event.side
 	var key: String = event.stat
+	if event.amount == 0:
+		if event.kind == "shield_restore" and event.requested > 0:
+			board.battle_effects.command_subsystem(side, "", tr("RESTORE SUPPRESSED"), 0, true)
+		elif event.kind in ["transfer", "drain"] and event.requested < 0:
+			board.battle_effects.command_subsystem(side, key, tr("RESERVE EMPTY"), 0, true)
+		elif event.kind == "repair" and event.requested > 0:
+			board.battle_effects.command_subsystem(side, "", tr("REPAIR BLOCKED"), 0, true)
+		return
 	if event.kind in ["transfer", "swap"]:
 		var source := side if event.amount < 0 else str(event.actor)
-		var stream: Tween = board.battle_effects.command_transfer(source, key, absi(event.amount), _timing.z,
+		var stream: Tween = board.battle_effects.command_transfer(source, key, absi(event.amount), _timing.z * 1.4,
 			board._compact_combat_effects())
 		if stream != null: await play(stream)
 	elif event.kind == "resource" and event.get("trap") == "absorb" and _trap_contact.is_finite() and event.amount > 0:
@@ -224,13 +249,16 @@ func _change(board: Node, event: Dictionary) -> void:
 		var stream: Tween = board.battle_effects.command_transfer(side, key, event.amount, _timing.z * 0.68,
 			board._compact_combat_effects(), path)
 		if stream != null: await play(stream)
+	elif ordered_card and event.kind == "resource" and event.amount > 0:
+		if event.get("cause") == "skill":
+			board.battle_effects.command_subsystem(side, key, _skill_label(event), 0, false)
+		var delivery: Tween = board.battle_effects.command_resource_arrival(side, key, event.amount,
+			_timing.z * 0.62, board._compact_combat_effects())
+		if delivery != null: await play(delivery)
+		else: await _wait(_timing.z * 0.45)
 	if not board._command_live(): return
 	if event.kind == "shield_absorption" and event.get("cause") != "trap":
 		_trap_contact = board.battle_effects.command_contact(side, true)
-	if event.amount == 0:
-		if event.kind == "shield_restore" and event.get("cause") == "trap" and event.requested > 0:
-			board.battle_effects.command_interception(side, "RESTORE SUPPRESSED", 0, Color("8ba3c5"), &"disruption")
-		return
 	var previous := _visual_ships.duplicate()
 	previous[side] = _visual_ships[side].duplicate()
 	previous[side][key] = event.before
@@ -243,15 +271,36 @@ func _change(board: Node, event: Dictionary) -> void:
 		_set_stat(recipient, key, event.recipient_after)
 	board.refresh_display()
 	if key in RESERVES:
-		board.battle_effects.present_command_reserve(side, key, event.amount, event.kind)
+		board.battle_effects.present_command_reserve(side, key, event.amount, event.kind, ordered_card)
 		if paired:
-			board.battle_effects.present_command_reserve(recipient, key, event.recipient_after - event.recipient_before, event.kind)
+			board.battle_effects.present_command_reserve(recipient, key, event.recipient_after - event.recipient_before,
+				event.kind, ordered_card)
 	else:
 		var contact: bool = event.kind in ["shield_absorption", "hull_damage"]
 		board.battle_effects.play_changes(previous, _visual_ships, "", "", 0, contact, false,
 			{"command_beat": true, "actor": ("enemy" if side == "player" else "player"), "direct": contact,
 				"style": _hit_style if contact else (WEAPONS.styles[&"reinforce"] if event.kind == "shield_restore" else null),
-				"strip": event.kind == "shield_strip", "compact": board._compact_combat_effects()})
+				"strip": event.kind == "shield_strip", "plating": event.kind == "plating", "compact": board._compact_combat_effects()})
+
+
+func _status(board: Node, event: Dictionary) -> void:
+	if not ordered_card: return
+	var effect: Dictionary = event.effect_after if not event.effect_after.is_empty() else event.effect_before
+	var state: Dictionary = _visual_ships[event.side][Persistent.ACTIVE]
+	if event.effect_after.is_empty(): state.erase(event.effect_id)
+	else: state[event.effect_id] = event.effect_after
+	board.refresh_display()
+	var effect_name := tr(str(event.effect_kind).replace("_", " ").to_upper())
+	if event.outcome == "declined":
+		board.battle_effects.command_subsystem(event.side, effect.get("stat", ""), tr("EFFECT ALREADY ACTIVE"), 0, false)
+		return
+	var caption := tr("%s USED") % effect_name if event.kind == "effect_spent" else effect_name
+	board.battle_effects.command_subsystem(event.side, effect.get("stat", ""), caption, 0,
+		event.effect_kind in Persistent.HOSTILE)
+
+
+func _skill_label(event: Dictionary) -> String:
+	return tr(str(event.get("source", "skill")).replace("_", " ").to_upper())
 
 
 func _set_stat(side: String, key: String, value: int) -> void:
@@ -271,54 +320,13 @@ func trap_displayed_hull() -> Dictionary:
 	return result
 
 
-func _pin(side: String, key: String, before: int) -> void:
+func _pin(side: String, key: String, before: Variant) -> void:
 	if not _overlays.has(side): _overlays[side] = {}
 	if not _overlays[side].has(key): _overlays[side][key] = before
 
 
 func apply_display(snapshot: Dictionary) -> void:
 	for side in _overlays: snapshot[side].merge(_overlays[side], true)
-
-
-func anticipate(board: Node) -> void:
-	for event in _events:
-		if event.kind != "payment" or event.amount == 0: continue
-		_play_reserve(board, event)
-	await _wait(_timing.x)
-
-
-func deliver(board: Node, side: String, card: Resource, exchange: Dictionary, minimum_travel: float) -> void:
-	var context: Dictionary = board._weapon_context(card, exchange.resolution, side)
-	context.command_duration = _timing.y
-	context.scale = _weapon_scale
-	await board.battle_effects.fire_before_impact(side, minimum_travel, false, context, self)
-
-
-func consequences(board: Node) -> void:
-	for event in _events:
-		if not _is_reserve(event) or event.kind == "payment" or event.amount == 0: continue
-		if event.kind == "transfer":
-			var duration := _timing.z * 1.65
-			var link: Tween = board.battle_effects.command_transfer(event.side, event.stat, -event.amount, duration,
-				board._compact_combat_effects())
-			if link != null: await play(link)
-			else: await _wait(duration)
-		_play_reserve(board, event)
-		await _wait(_timing.z * (0.65 if event.kind == "transfer" else 1.0))
-	await _wait(_timing.w)
-
-
-func _play_reserve(board: Node, event: Dictionary) -> void:
-	_overlays[event.side][event.stat] = event.after
-	if event.kind == "transfer": _overlays[event.actor][event.stat] = event.recipient_after
-	board.refresh_display()
-	board.battle_effects.present_command_reserve(event.side, event.stat, event.amount, event.kind)
-	if event.kind == "transfer":
-		board.battle_effects.present_command_reserve(event.actor, event.stat, -event.amount, "transfer")
-
-
-func _is_reserve(event: Dictionary) -> bool:
-	return event.stat in RESERVES and event.kind in ["payment", "resource", "transfer", "drain"]
 
 
 func _wait(seconds: float) -> void:
@@ -356,6 +364,7 @@ func toggle_pause() -> bool:
 func end(board: Node) -> void:
 	active = false
 	trap_exchange = false
+	ordered_card = false
 	_skipping = false
 	_paused = false
 	_events = []

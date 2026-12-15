@@ -18,7 +18,8 @@ const MAX_FUTURE_TURNS := 3
 const MAX_MAGNITUDE := 12
 
 
-static func apply(spec: Dictionary, source: String, label: String, actor: Dictionary, target: Dictionary) -> String:
+static func apply(spec: Dictionary, source: String, label: String, actor: Dictionary, target: Dictionary,
+		observer: RefCounted = null) -> String:
 	var kind: String = spec.kind
 	var hostile := kind in HOSTILE
 	var holder: Dictionary = target if hostile else actor
@@ -35,16 +36,23 @@ static func apply(spec: Dictionary, source: String, label: String, actor: Dictio
 	effect.used = false
 	var active: Dictionary = holder.get(ACTIVE, {})
 	var current: Dictionary = active.get(effect_id, {})
+	var role := "target" if hostile else "actor"
 	# One instance per mechanical slot. Weaker cards cannot extend a stronger one.
 	if not current.is_empty():
-		if effect.amount < current.amount: return "declined"
+		var declined: bool = effect.amount < current.amount
 		if effect.amount == current.amount:
-			if effect.uses < current.uses or effect.turn_ends < current.turn_ends: return "declined"
-			if _qualification(effect) != _qualification(current) and effect.uses == current.uses: return "declined"
+			declined = effect.uses < current.uses or effect.turn_ends < current.turn_ends \
+				or (_qualification(effect) != _qualification(current) and effect.uses == current.uses)
 			effect.used = current.used
+		if declined:
+			if observer != null:
+				observer.persistent("effect_applied", role, effect_id, current, current, int(spec.amount), "declined")
+			return "declined"
 	active[effect_id] = effect
 	holder[ACTIVE] = active
-	return "created" if current.is_empty() else "replaced"
+	var outcome := "created" if current.is_empty() else "replaced"
+	if observer != null: observer.persistent("effect_applied", role, effect_id, current, effect, int(spec.amount), outcome)
+	return outcome
 
 
 static func _qualification(effect: Dictionary) -> Array:
@@ -61,13 +69,15 @@ static func remove_effect(ship: Dictionary, id: String) -> void:
 	if effects.is_empty(): ship.erase(ACTIVE)
 
 
-static func spend(ship: Dictionary, id: String) -> int:
+static func spend(ship: Dictionary, id: String, observer: RefCounted = null, role := "actor") -> int:
 	var effect := get_effect(ship, id)
 	if effect.is_empty(): return 0
+	var prior := effect.duplicate() if observer != null else {}
 	effect.used = true
 	effect.uses -= 1
 	var amount: int = effect.amount
 	if effect.uses == 0: remove_effect(ship, id)
+	if observer != null: observer.persistent("effect_spent", role, id, prior, get_effect(ship, id), amount)
 	return amount
 
 
@@ -87,14 +97,14 @@ static func cost(card: Resource, actor: Dictionary) -> int:
 	return reduced
 
 
-static func consume_price(card: Resource, actor: Dictionary) -> void:
+static func consume_price(card: Resource, actor: Dictionary, observer: RefCounted = null) -> void:
 	var taxed: int = card.cost + int(get_effect(actor, "tax").get("amount", 0))
 	if eligible_discount(card, get_effect(actor, "discount")) and taxed > int(card.play_again and card.cost > 0):
-		spend(actor, "discount")
-	spend(actor, "tax")
+		spend(actor, "discount", observer)
+	spend(actor, "tax", observer)
 
 
-static func turn_end(actor: Dictionary, target: Dictionary) -> Array[Dictionary]:
+static func turn_end(actor: Dictionary, target: Dictionary, observer: RefCounted = null) -> Array[Dictionary]:
 	var expired: Array[Dictionary] = []
 	for holder in [actor, target]:
 		var opposing: bool = is_same(holder, target)
@@ -106,6 +116,8 @@ static func turn_end(actor: Dictionary, target: Dictionary) -> Array[Dictionary]
 			if effect.turn_ends == 0:
 				expired.append(effect)
 				remove_effect(holder, id)
+				if observer != null:
+					observer.persistent("effect_expired", "target" if opposing else "actor", id, effect, {}, 0)
 	var history: Dictionary = target.get(HISTORY, {})
 	if not history.is_empty():
 		history.previous_incoming = history.incoming
@@ -113,8 +125,8 @@ static func turn_end(actor: Dictionary, target: Dictionary) -> Array[Dictionary]
 	return expired
 
 
-static func income_delta(ship: Dictionary, stat: String) -> int:
-	return spend(ship, "production_boost:" + stat) - spend(ship, "production_jam:" + stat)
+static func income_delta(ship: Dictionary, stat: String, observer: RefCounted = null) -> int:
+	return spend(ship, "production_boost:" + stat, observer) - spend(ship, "production_jam:" + stat, observer)
 
 
 static func uses_history(cards: Array) -> bool:

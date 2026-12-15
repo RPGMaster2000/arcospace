@@ -233,6 +233,9 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 	var saved_target_shields: int = target.shields
 	var flare: bool = context.get("kind",0) == 3 and context.get("active",false)
 	if flare:
+		if presentation != null:
+			presentation.record("field_offline", "actor", "", 0, 0, int(modified.effects.get("shields", 0)),
+				{"cause": "solar_flare", "actor_stored": saved_actor_shields, "target_stored": saved_target_shields})
 		actor.shields = 0
 		target.shields = 0
 		modified.effects = modified.effects.duplicate(true)

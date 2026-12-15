@@ -505,11 +505,11 @@ func command_transfer(side: String, key: String, magnitude: int, duration: float
 	effect.name = "CommandTransfer"
 	var style = preload("res://resources/presentation/combat_weapons.tres").styles[&"siphon"]
 	effect.configure({"family": style.family, "style": style, "color": Holo.family(key),
-		"magnitude": magnitude, "scale": 1.3}, compact)
+		"magnitude": magnitude, "scale": 1.3, "resource_motion": key}, compact)
 	source.get_parent().add_child(effect)
 	temporary_nodes.append(effect)
 	imported_nodes.append(effect)
-	var destination := ImportedVFX.beam_origin(recipient)
+	var destination: Vector3 = path.get("destination", ImportedVFX.beam_origin(recipient))
 	var start: Vector3 = path.get("origin", ImportedVFX.beam_origin(source))
 	if path.has("collection") and not path.has("origin"):
 		var aperture := Vector3(-0.75, 0.26, 0.28) if path.collection == "reserve" else Vector3(-0.85, -0.46, 0.54)
@@ -548,17 +548,56 @@ func command_interception(side: String, caption: String, amount: int, tone: Colo
 	present_feedback(cue, side, maxi(1, amount), false, float(options.get("seconds", 0.23)), false, false, options)
 
 
-func present_command_reserve(side: String, key: String, amount: int, kind: String) -> void:
+func command_resource_arrival(side: String, key: String, amount: int, duration: float, compact: bool) -> Tween:
+	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
+	if ship == null or not ship.has_method("measure_hull"): return null
+	var index: int = RESOURCES.find(key)
+	if index < 0: return null
+	var mount := _command_subsystem_anchor(ship, PRODUCTION[index])
+	var position := ship.to_local(mount)
+	var bounds: AABB = ship.measure_hull()
+	# Cargo enters from a service berth, energy converges on the reactor, and
+	# personnel coordination expands out from the communications mount.
+	var reach := maxf(bounds.size.z * 0.48, bounds.size.x * 0.13)
+	var adjacent := ship.to_global(position + Vector3(-reach * 0.6, reach * 0.4, reach))
+	var path := {"recipient": side, "origin": mount if key == "crew" else adjacent,
+		"destination": adjacent if key == "crew" else mount}
+	return command_transfer(side, key, amount, duration, compact, path)
+
+
+func _command_subsystem_anchor(ship: Node3D, system: String) -> Vector3:
+	var mount := ship.get_node_or_null("Body/Subsystems/" + system.capitalize()) as Node3D
+	if mount != null: return mount.global_position
+	if not ship.has_method("measure_hull"): return ImportedVFX.beam_origin(ship)
+	var hull: AABB = ship.measure_hull()
+	var focus := hull.get_center()
+	var fractions: Vector3 = {"synthesizer": Vector3(-0.15, 0.40, 0.28),
+		"reactor": Vector3(-0.33, 0.38, 0.05), "quarters": Vector3(0.24, 0.47, 0.02)}.get(system, Vector3(0, 0.43, 0))
+	return ship.to_global(focus + hull.size * fractions)
+
+
+func command_subsystem(side: String, key: String, caption: String, amount: int, hostile: bool) -> void:
+	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
+	var system: String = PRODUCTION[RESOURCES.find(key)] if key in RESOURCES else key
+	var rank: int = PRODUCTION.find(system)
+	var ink: Color = Color("bf96ff") if hostile else (COLORS[rank] if rank >= 0 else Color("85dfff"))
+	var cue: StringName = &"disruption" if hostile else (&"energy" if system == "reactor" else &"command")
+	var options := {"color": ink, "extent_gain": 0.53}
+	if ship != null: options.anchor = _command_subsystem_anchor(ship, system)
+	command_interception(side, caption, amount, ink, cue, options)
+
+
+func present_command_reserve(side: String, key: String, amount: int, kind: String, delivered := false) -> void:
 	var index: int = RESOURCES.find(key)
 	var prefix := "Player" if side == "player" else "Enemy"
 	var icon: Control = get_parent().get_node(prefix + "Resource%d" % (index + 1))
 	if kind == "payment":
 		anticipate_payment(side, key)
-		_defense_delta(icon.get_node(key), amount, Holo.family(key), "SPENT")
+		_stat_delta_popup(icon, amount, false, tr("SPENT"), Holo.family(key))
 		return
 	_stat_delta_popup(icon, amount, false)
 	if amount > 0:
-		present_feedback(StringName(key), side, amount, false)
+		if not delivered: present_feedback(StringName(key), side, amount, false)
 		Sound.play([&"materials_gain", &"energy_gain", &"crew_gain"][index], self)
 		_resource_burst(icon, COLORS[index], false)
 	else:
@@ -609,6 +648,7 @@ func _play_changes(
 			player_ship_path if side == "player" else enemy_ship_path
 		)
 		var hull_delta: int = current.hull - old.hull
+		var plating: bool = presentation.get("plating", false)
 		var shield_delta: int = current.shields - old.shields
 		var destroyed: bool = current.hull <= 0 and not presentation.get("command_beat", false)
 		var style := presentation.get("style") as Weapon.Style
@@ -625,7 +665,7 @@ func _play_changes(
 		if style != null and style.cue in [&"command", &"production", &"disruption"] and (
 			current.get("active_effects", {}) != old.get("active_effects", {})):
 			present_feedback(style.cue, side, 1, false, 0.22, false, false, cue_options)
-		if hull_delta != 0 and not _ship_event(ship, hull_delta, "HULL",
+		if hull_delta != 0 and not _ship_event(ship, hull_delta, tr("PLATING") if plating else tr("HULL"),
 				Holo.DEFAULT.hull if hull_delta < 0 else Holo.DEFAULT.crew, contacts.get(side + "_hull", {}), "Body/Hull"):
 			_defense_delta(get_parent().get_node(prefix + "HullLabel"), hull_delta, Holo.DEFAULT.hull, "HULL")
 		if shield_delta != 0 and not _ship_event(ship, shield_delta, "SHD",
@@ -640,6 +680,9 @@ func _play_changes(
 			if hit_style != null and hit_style.impact in ["blast", "torpedo", "shock", "embers", "breach"]:
 				impact_sound = &"ordnance_impact"
 			Sound.play(&"ship_destroyed" if destroyed and old.hull > 0 else impact_sound, self)
+		elif hull_delta > 0 and plating:
+			present_feedback(&"production", side, hull_delta, true, 0.26, false, false,
+				{"impact": "shock", "color": Color("c4d2ec"), "extent_gain": 0.64, "compact": compact})
 		elif hull_delta > 0:
 			present_feedback(&"repair", side, hull_delta, false, 0.0, false, false, cue_options)
 			Sound.play(&"hull_repair", self)
@@ -683,7 +726,7 @@ func _play_changes(
 			_hit(ship, hull_delta < 0, shield_delta < 0, side, localized, contacts.get(side + "_hull", {}), -hull_delta, hit_style, compact)
 		elif shield_delta < 0 and not localized:
 			_pulse_shield(ship, false)
-		if hull_delta > 0:
+		if hull_delta > 0 and not plating:
 			_repair(ship)
 		if shield_delta > 0:
 			present_feedback(&"shield_restore", side, shield_delta, true, 0.0, false, true, cue_options)
@@ -713,10 +756,15 @@ func _play_changes(
 				_pulse_icon(icon, COLORS[index], false)
 			var production_delta: int = current[PRODUCTION[index]] - old[PRODUCTION[index]]
 			if production_delta != 0:
-				present_feedback(&"production" if production_delta > 0 else &"disruption", side, absi(production_delta),
-					false, 0.0, false, false, cue_options)
+				var subsystem := str(PRODUCTION[index])
+				if presentation.get("command_beat", false):
+					command_subsystem(side, subsystem, subsystem.to_upper() + (" OFFLINE" if current[subsystem] == 0 else ""),
+						production_delta, production_delta < 0)
+				else:
+					present_feedback(&"production" if production_delta > 0 else &"disruption", side, absi(production_delta),
+						false, 0.0, false, false, cue_options)
 				_resource_burst(icon, COLORS[index] if production_delta > 0 else Color(1.0, 0.25, 0.35), true)
-				if not _ship_event(ship, production_delta, PRODUCTION[index].to_upper(),
+				if not presentation.get("command_beat", false) and not _ship_event(ship, production_delta, PRODUCTION[index].to_upper(),
 						Holo.family(key) if production_delta > 0 else Holo.DEFAULT.hostile):
 					_stat_delta_popup(icon, production_delta, true, PRODUCTION[index].capitalize())
 			if production_delta != 0:
@@ -784,13 +832,16 @@ func _defense_delta(label: Label, amount: int, tint: Color, suffix: String) -> v
 	fade.finished.connect(popup.queue_free)
 
 
-func _stat_delta_popup(icon: Control, delta: int, production: bool, caption: String = "") -> void:
+func _stat_delta_popup(icon: Control, delta: int, production: bool, caption: String = "",
+		payment_ink := Color.TRANSPARENT) -> void:
 	# Lightweight readable gain/loss feedback alongside the existing shader burst.
 	var popup := Label.new()
 	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	popup.text = "%s %+d" % [caption, delta] if production else "%+d" % delta
-	popup.add_theme_font_size_override("font_size", 27 if production else 23)
-	popup.add_theme_color_override("font_color", Color(0.55, 1.0, 0.6) if delta > 0 else Color(1.0, 0.34, 0.37))
+	var payment := payment_ink.a > 0.0
+	popup.text = "%s %+d" % [caption, delta] if production else ("%+d %s" % [delta, caption] if payment else "%+d" % delta)
+	popup.add_theme_font_size_override("font_size", 19 if payment else (27 if production else 23))
+	var delta_ink := Color(0.55, 1.0, 0.6) if delta > 0 else Color(1.0, 0.34, 0.37)
+	popup.add_theme_color_override("font_color", payment_ink.lightened(0.24) if payment else delta_ink)
 	popup.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	popup.add_theme_constant_override("shadow_offset_x", 2)
 	popup.add_theme_constant_override("shadow_offset_y", 2)
@@ -798,11 +849,20 @@ func _stat_delta_popup(icon: Control, delta: int, production: bool, caption: Str
 	var anchor := _console_resource_rect(icon, production)
 	if anchor.has_area():
 		popup.position = anchor.get_center() - Vector2(popup.get_combined_minimum_size().x * 0.5, -anchor.size.y * 0.5 - 4.0)
+	if payment:
+		var board := get_parent() as Control
+		var safe: Rect2 = board._battle_bounds()
+		var local := icon.get_global_transform().affine_inverse() * board.get_global_transform()
+		var left := (local * safe.position).x
+		var right := (local * safe.end).x - popup.get_combined_minimum_size().x
+		popup.position.x = clampf(popup.position.x, left, maxf(left, right))
 	popup.z_index = 10
 	icon.add_child(popup)
 	var tween := _job()
 	tween.set_parallel(true)
-	tween.tween_property(popup, "position:y", popup.position.y - 39, 0.58).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if Preferences.ui_motion() > 0:
+		tween.tween_property(popup, "position:y", popup.position.y + (9 if payment else -39), 0.58) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(popup, "modulate:a", 0.0, 0.58)
 	tween.chain().tween_callback(func():
 		if is_instance_valid(popup): popup.queue_free())
