@@ -33,6 +33,11 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=0
+; Godot 4.7.2 Vulkan swaps Swappy modes 0 and 2 (upstream #123283).
+; 2 actually forces the pipeline on without automatic FPS downshifts.
+; Change to 0 when upgrading to the fixed 4.8+ Android templates.
+window/frame_pacing/android/enable_frame_pacing=true
+window/frame_pacing/android/swappy_mode=2
 
 [editor]
 

@@ -14,5 +14,6 @@ void fragment() {
  float granules = cells(surface_point*0.8+vec3(0,t,0))*0.7+cells(surface_point*2.6-vec3(t,0,0))*0.3;
  float edge = pow(clamp(abs(dot(normalize(NORMAL),normalize(VIEW))),0.0,1.0),0.35);
  vec3 warm = mix(vec3(0.60,0.08,0.015),vec3(1.0,0.62,0.16),smoothstep(0.12,0.90,granules));
- ALBEDO = warm * (0.30+edge*0.70);
+ ALBEDO = warm * (0.48+edge*0.88);
+ EMISSION = warm * (0.35+edge*0.55);
 }

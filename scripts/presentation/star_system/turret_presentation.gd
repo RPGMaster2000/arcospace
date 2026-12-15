@@ -112,8 +112,13 @@ func _open() -> void:
 	var panel := popup.get_node("ConstructionPanel")
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE if modern else Control.PRESET_FULL_RECT)
 	if modern:
-		panel.offset_top = -214.0
-		panel.offset_bottom = -18.0
+		# Position the construction controls above the persistent command dock.
+		var dock_top: float = map.size.y - 18.0
+		for region: Rect2 in map.hud_regions:
+			if region.get_center().y > map.size.y * 0.5:
+				dock_top = minf(dock_top, region.position.y - map.global_position.y - 12.0)
+		panel.offset_bottom = dock_top - map.size.y
+		panel.offset_top = panel.offset_bottom - 214.0
 		var camera = map.camera
 		camera_before = {"transform": camera.transform, "viewing": camera.viewing,
 			"pan": camera.pan_offset, "zoom": camera.zoom_scale, "target": camera.zoom_target}
