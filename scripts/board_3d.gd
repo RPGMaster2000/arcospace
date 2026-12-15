@@ -285,9 +285,13 @@ func _ready() -> void:
 	battle_camera = camera
 	baseline_fov = camera.fov
 	backdrop = $BattleView/Viewport/Battlefield/MeshInstance3D
-	if environment_profile != null:
+	# Profile-driven and modifier battlefields can audition their own authored
+	# light rig; Solar Flare keeps its dedicated directional stellar lighting.
+	if field.scene_file_path != BATTLEFIELDS[3].resource_path and field.has_node("Sun") and field.has_node("RimLight"):
 		lighting_rig = LightingRig.new(field.get_node("WorldEnvironment"),
 			field.get_node("Sun"), field.get_node("RimLight"))
+		_lighting_reference = lighting_rig.capture_audition()
+	if environment_profile != null and lighting_rig != null:
 		backdrop_binding = BackdropBinding.new(backdrop)
 		environment_look = EnvironmentBinding.new(field, backdrop_binding)
 		set_environment_profile(environment_profile)
@@ -380,7 +384,7 @@ func _ready() -> void:
 	for pair in [["PlayerShip", player_ship_data], ["EnemyShip", enemy_ship_data]]:
 		if pair[1] != null:
 			$BattleView/Viewport/Battlefield.get_node(pair[0]).set_hull_color(pair[1].hull_color)
-	if lighting_rig != null:
+	if environment_look != null:
 		set_revised_materials(true)
 	if _lighting_profile == DEEP_SPACE_LIGHTING:
 		_hull_accent_lights = cinematic_director.player.add_hull_accent_lights(PLAYER_HULL_LIGHT_LAYER)

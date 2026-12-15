@@ -265,8 +265,17 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+static func _title_system_key(event: InputEvent) -> bool:
+	if not event is InputEventKey: return false
+	for code in [event.keycode, event.physical_keycode]:
+		if code in [KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_VOLUMEMUTE, KEY_MEDIAPLAY,
+				KEY_MEDIASTOP, KEY_MEDIAPREVIOUS, KEY_MEDIANEXT, KEY_MEDIARECORD]:
+			return true
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(presentation_lab): return
+	if is_instance_valid(presentation_lab) or _title_system_key(event): return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		return
