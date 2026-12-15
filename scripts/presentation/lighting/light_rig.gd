@@ -152,6 +152,23 @@ func apply_audition(reference: Dictionary, index: int) -> void:
 	fill.rotation_degrees.y += yaw
 
 
+## Sample from the immutable authored audition pose, not last frame's light.
+## Zero weight restores the exact transform and energy. No light creation,
+## shadow maps, camera tracking, RNG or radiance updates during the sweep.
+func sample_fill_sweep(reference: Dictionary, profile: Profile, phase: float, weight: float = 1.0) -> void:
+	var base: Transform3D = reference.fill.transform
+	var energy: float = reference.fill.light_energy
+	if weight <= 0.0:
+		fill.transform = base
+		fill.light_energy = energy
+		return
+	var yaw := deg_to_rad(profile.fill_sweep_yaw) * sin(phase) * weight
+	var pitch := deg_to_rad(profile.fill_sweep_pitch) * sin(phase * 2.0) * weight
+	base.basis = Basis(Vector3.UP, yaw) * base.basis * Basis(Vector3.RIGHT, pitch)
+	fill.transform = base
+	fill.light_energy = energy * (1.0 + profile.fill_sweep_depth * sin(phase) * weight)
+
+
 func set_panorama(texture: Texture2D, energy: float, yaw: float) -> void:
 	var environment := world.environment
 	# Maintain the visible background. Reflection maps are authored as hidden

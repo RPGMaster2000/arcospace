@@ -1,0 +1,25 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/lighting/light_profile.gd" id="Profile"]
+[ext_resource type="Texture2D" path="res://third_party/poly_haven/lighting/studio_small_04_256.exr" id="Reflection"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Psionic Storm — magenta and indigo"
+key_rotation = Vector3(-28, 118, 0)
+key_color = Color(0.87, 0.78, 1, 1)
+key_energy = 3.4
+key_specular = 0.90
+fill_rotation = Vector3(8, -66, 0)
+fill_color = Color(0.95, 0.28, 0.72, 1)
+fill_energy = 0.82
+local_fill_energy = 0.14
+fill_sweep_yaw = 31.0
+fill_sweep_pitch = 11.0
+fill_sweep_period = 17.0
+fill_sweep_depth = 0.14
+ambient_color = Color(0.53, 0.36, 0.65, 1)
+ambient_energy = 0.12
+panorama = ExtResource("Reflection")
+reflection_energy = 0.27
+reflection_yaw = -30.0
