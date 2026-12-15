@@ -45,6 +45,8 @@ var _interface_preview: Dictionary = {}
 var _command_options := Vector2i(1, 0)
 var _command_pilots := true
 var _weapon_choreography := true
+var _camera_choreography := true
+var _scripted_heavy := true
 var _command_log: RichTextLabel
 var _turn_log: RichTextLabel
 var _last_command: Dictionary = {}
@@ -134,6 +136,8 @@ func start_scenario(spec: Dictionary, turn: Dictionary = {}, normal_scene: Packe
 	board.command_director.settings_override = _command_options
 	board.command_director.pilots_enabled = _command_pilots
 	board.command_director.weapon_choreography_enabled = _weapon_choreography
+	board.command_director.camera_choreography_enabled = _camera_choreography
+	configure_heavy_camera(_scripted_heavy)
 	_command_log.clear()
 	board.command_resolved.connect(_show_command)
 	_turn_log.clear()
@@ -501,6 +505,12 @@ func _build_trap_audition(tabs: TabContainer) -> void:
 	_button(panel, "Replay last exchange", _repeat_command)
 
 
+func configure_heavy_camera(enabled: bool) -> void:
+	# Replays can isolate delivery without the authored cut.
+	_scripted_heavy = enabled
+	board.scripted_heavy_camera = enabled
+
+
 func _build_command_tab(tabs: TabContainer) -> void:
 	var panel := _container("Choreography", tabs)
 	var director = preload("res://scripts/presentation/command_presentation_director.gd")
@@ -527,6 +537,30 @@ func _build_command_tab(tabs: TabContainer) -> void:
 		_weapon_choreography = value
 		board.command_director.weapon_choreography_enabled = value)
 	panel.add_child(weapons)
+	var camera := CheckButton.new()
+	camera.text = "Command camera choreography"
+	camera.button_pressed = _camera_choreography
+	camera.toggled.connect(func(value: bool):
+		_camera_choreography = value
+		board.command_director.camera_choreography_enabled = value)
+	panel.add_child(camera)
+	var heavy := CheckButton.new()
+	heavy.text = "Use scripted heavy camera"
+	heavy.button_pressed = _scripted_heavy
+	heavy.toggled.connect(configure_heavy_camera)
+	panel.add_child(heavy)
+	var shot := Label.new()
+	panel.add_child(shot)
+	var monitor := Timer.new()
+	monitor.wait_time = 0.12
+	monitor.timeout.connect(func():
+		if not shot.is_visible_in_tree() or not is_instance_valid(board): return
+		var owner = board.cinematic_director
+		var rig = owner.command_camera
+		shot.text = "Scripted · " + owner.kind if owner.active else (
+			"Command · %s · %s · %s" % [rig.recipe, rig.phase, rig.subject] if rig.active else "Gameplay · establishing"))
+	monitor.autostart = true
+	shot.add_child(monitor)
 	_button(panel, "Pause / resume beat", func(): board.command_director.toggle_pause())
 	_button(panel, "Finish choreography", func(): board.command_director.skip())
 	_button(panel, "Repeat last Bench command", _repeat_command)

@@ -16,6 +16,7 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 const EMP = preload("res://scripts/presentation/emp_cinematic_effect.gd")
 const IntroFont = preload("res://assets/fonts/emoji_ui.tres")
 @export var settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
+var command_camera := preload("res://scripts/presentation/cameras/command_camera.gd").new()
 var camera: Camera3D
 var player: Node3D
 var enemy: Node3D
@@ -751,6 +752,7 @@ func _finish() -> void:
 
 
 func cancel() -> void:
+	command_camera.release()
 	revision += 1
 	_finish()
 	settled.emit()

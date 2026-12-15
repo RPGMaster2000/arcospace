@@ -49,10 +49,11 @@ func run() -> void:
 	var compact := "--compact" in args
 	var trap_capture := "--traps" in args
 	var ordinary := "--ordinary" in args
-	var weapons := "--weapons" in args
+	var camera := "--camera" in args
+	var weapons := "--weapons" in args or (camera and not trap_capture and not ordinary)
 	var evidence := "--evidence" in args
 	var profile := Measurements.new(self, output.path_join("profile.jsonl"), {
-		"fixture": "stage12d-weapons" if weapons else ("stage12-traps" if trap_capture else ("stage12c-ordinary" if ordinary else "stage12-command")),
+		"fixture": "stage12e-camera" if camera else "stage12d-weapons" if weapons else ("stage12-traps" if trap_capture else ("stage12c-ordinary" if ordinary else "stage12-command")),
 		"compact": compact, "seed": 4702,
 		"evidence": "--evidence" in args})
 	var console = lab.console
@@ -89,7 +90,7 @@ func run() -> void:
 		return
 	for sample in samples:
 		var baseline: Dictionary = {}
-		for mode in ["stage12c" if weapons else "established", "choreography"]:
+		for mode in ["stage12d" if camera else "stage12c" if weapons else "established", "choreography"]:
 			if weapons: spec.player = sample.fixture.get("ship", 0)
 			console.start_scenario(spec)
 			var board: Node = console.board
@@ -107,10 +108,16 @@ func run() -> void:
 			board.enemy_energy = 3
 			var design: Resource = board.interface_design.duplicate()
 			design.compact = compact
-			board.audition_interface(design, false, false)
+			board.audition_interface(design, false, camera)
 			board.set_preview_camera(4)
-			board.command_director.pilots_enabled = weapons or mode == "choreography"
-			board.command_director.weapon_choreography_enabled = mode == "choreography"
+			board.command_director.pilots_enabled = camera or weapons or mode == "choreography"
+			board.command_director.weapon_choreography_enabled = camera or mode == "choreography"
+			board.command_director.camera_choreography_enabled = camera and mode == "choreography"
+			if camera:
+				# Isolate the same eight ordered commands as 12D. Exercise the
+				# production heavy threshold separately with --scripted.
+				OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
+				console.configure_heavy_camera("--scripted" in args)
 			if "--cinematic" in args:
 				OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 				board.command_director.settings_override = Vector2i(2, 0)
@@ -124,7 +131,7 @@ func run() -> void:
 				console.inject(sample.card, "player", 0)
 			var record := await capture_action(board, sample.name + "-" + mode, evidence,
 				sample.actor, sample.discard, trap_capture or ordinary, weapons)
-			if "--cinematic" in args: OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
+			if camera or "--cinematic" in args: OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 			profile.write("command", record)
 			if mode != "choreography": baseline = record
 			elif record.get("state") != baseline.get("state") or record.get("events") != baseline.get("events") \
@@ -153,6 +160,8 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 	var turn_events: Array[Dictionary] = []
 	var capture_beats: Array[String] = []
 	var motion: Node = board.get_node("CardMotion")
+	var camera_run := "--camera" in OS.get_cmdline_user_args()
+	if evidence and camera_run: await capture_frame(name + "-establishing")
 	var started := Time.get_ticks_usec()
 	board.command_resolved.connect(func(outcome):
 		committed = true
@@ -190,7 +199,7 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 	var delivery_started := 0
 	while not completed and Time.get_ticks_msec() < deadline:
 		await process_frame
-		if evidence and not weapons and is_instance_valid(motion.action_card):
+		if evidence and not camera_run and not weapons and is_instance_valid(motion.action_card):
 			motion.action_card.modulate.a = 0.0
 		var now := Time.get_ticks_usec()
 		intervals.append((now - prior) / 1000.0)
@@ -201,16 +210,26 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 			RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
 		peak_effects = maxi(peak_effects, Measurements.tracked_effects(board.battle_effects))
 		var phase := ""
+		var rig = board.cinematic_director.command_camera
+		if camera_run and rig.active:
+			marks.camera_recipe = rig.recipe
+			marks.camera_angle = maxf(marks.get("camera_angle", 0.0), rad_to_deg(
+				rig.rest.basis.get_rotation_quaternion().angle_to(board.battle_camera.global_basis.get_rotation_quaternion())))
+		if board.cinematic_director.active: marks.scripted = board.cinematic_director.kind
 		var revealed := board.get_node_or_null("TrapPresentation")
 		if weapons:
 			var shot = board.battle_effects.active_beam
 			if is_instance_valid(shot) and shot.visible and not shot.is_queued_for_deletion():
-				if shot.get("charging") and not captured.has("anticipation"): phase = "anticipation"
+				if shot.get("charging") and not captured.has("anticipation") and (not rig.active or rig.charge_progress > 0.64): phase = "anticipation"
 				elif not shot.get("charging") and shot.get("release") < 0:
 					if not captured.has("launch"): phase = "launch"
 					elif shot.get("flight_progress") >= 0.53 and not captured.has("travel"): phase = "travel"
 			if committed and not captured.has("contact"): phase = "contact"
-			if phase.is_empty() and committed and not captured.has("recovery") and now - started > marks.contact_ms * 1000.0 + 330000:
+			if camera_run and committed and phase.is_empty() and not captured.has("reaction") and (rig.phase in ["penetration", "overflow"] or now - started > marks.contact_ms * 1000.0 + 460000):
+				phase = "reaction"
+			if camera_run and rig.phase == "recovery" and not captured.has("recovery") and rig.recovery_progress >= 0.40:
+				phase = "recovery"
+			elif not rig.active and phase.is_empty() and committed and not captured.has("recovery") and now - started > marks.contact_ms * 1000.0 + 330000:
 				phase = "recovery"
 		elif trap and revealed != null and revealed.stage == "revealed" and not captured.has("reveal"):
 			phase = "reveal"
@@ -239,7 +258,10 @@ func capture_action(board: Node, name: String, evidence: bool, actor := "player"
 	if not completed or events.is_empty():
 		fail("Action did not settle with an ordered result for " + name)
 		return {}
-	if name.ends_with("choreography") and board.command_director.recipe.is_empty():
+	var scripted: bool = camera_run and "--scripted" in OS.get_cmdline_user_args() and marks.get("scripted") == "heavy_beam"
+	if name.ends_with("choreography") and camera_run and weapons and not scripted:
+		if not marks.has("camera_angle"): fail("No command camera owner for " + name)
+	if name.ends_with("choreography") and board.command_director.recipe.is_empty() and not scripted:
 		fail("Pilot fell back to established playback for " + name)
 	if trap and name.ends_with("choreography") and beats.is_empty():
 		fail("Command fell back to established playback for " + name)

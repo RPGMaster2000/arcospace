@@ -34,6 +34,7 @@ const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 var _beam_choreographed := false
 var _skip_destruction_camera := false
 var _camera_attack: Dictionary = {}
+var scripted_heavy_camera := true
 # Presentation latches only; rewards remain committed by Board._record_result.
 var victory_started := false
 var victory_pending := false
@@ -445,6 +446,7 @@ func set_revised_materials(enabled: bool) -> void:
 
 
 func _fit_backdrop() -> void:
+	if is_instance_valid(cinematic_director): cinematic_director.command_camera.release()
 	# Android reduces 3D supersampling without changing viewport/UI dimensions.
 	# Other platforms retain the existing display density policy.
 	var viewport: SubViewport = $BattleView/Viewport
@@ -668,7 +670,7 @@ func _load_camera_choices() -> void:
 
 func _camera_switch_allowed() -> bool:
 	return is_instance_valid(cinematic_director) and not cinematic_director.exiting and winner.is_empty() \
-		and not resolving_card and not battle_effects.busy and not _presentation_locked() and not checkpoint_exit
+		and not cinematic_director.command_camera.active and not resolving_card and not battle_effects.busy and not _presentation_locked() and not checkpoint_exit
 
 
 func _update_camera_button() -> void:
@@ -955,6 +957,9 @@ func _stop_drift() -> void:
 
 
 func _update_cinematic_drift(delta: float) -> void:
+	if is_instance_valid(cinematic_director) and cinematic_director.command_camera.active:
+		if not _motion_allowed or not _command_live(): cinematic_director.command_camera.release()
+		else: return
 	if not is_instance_valid(cinematic_director) or cinematic_director.active or cinematic_director.exiting:
 		return
 	var enabled := _drift_enabled and _motion_allowed and winner.is_empty() and not checkpoint_exit
@@ -1252,9 +1257,20 @@ func _allows_ordered_card(_card: Resource) -> bool:
 
 func _ordered_contact_available(exchange: Dictionary, side: String) -> bool:
 	# Authored heavy-beam staging keeps its existing camera and contact owner.
-	if cinematic_director.allowed() and exchange.resolution.direct_damage >= cinematic_settings.heavy_beam_threshold:
+	if _allows_heavy_camera() and exchange.resolution.direct_damage >= cinematic_settings.heavy_beam_threshold:
 		return false
 	return super._ordered_contact_available(exchange, side)
+
+
+func acquire_command_camera(profile: int, events: Array[Dictionary]) -> RefCounted:
+	var extent: Vector2 = $BattleView.size
+	if not _motion_allowed or extent.x <= 0 or extent.y <= 0 or not winner.is_empty(): return null
+	var region := Rect2(Vector2.ZERO, Vector2.ONE)
+	if interface_design.full_battlefield:
+		var frame := _flight_frame()
+		region = Rect2(frame.position / extent, frame.size / extent)
+	var rig = cinematic_director.command_camera
+	return rig if rig.acquire(cinematic_director, region, _ship_bounds, profile, events) else null
 
 
 func command_reaction_camera(side: String, seconds: float, clock: Node) -> void:
@@ -1265,8 +1281,12 @@ func command_reaction_camera(side: String, seconds: float, clock: Node) -> void:
 		seconds, clock)
 
 
+func _allows_heavy_camera() -> bool:
+	return scripted_heavy_camera and _motion_allowed and cinematic_director.allowed()
+
+
 func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictionary = {}) -> float:
-	if not cinematic_director.allowed(): return 0.0
+	if not _allows_heavy_camera(): return 0.0
 	var cinematic := false
 	if exchange.is_empty():
 		var other := "enemy" if side == "player" else "player"
