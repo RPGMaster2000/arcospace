@@ -104,6 +104,11 @@ func run() -> void:
 		and console.board.backdrop.material_override.get_shader_parameter("panorama") == Tarantula.resolve_panorama(false)
 		and console.board.backdrop.material_override.get_shader_parameter("angular_focus") == Tarantula.angular_focus,
 		"Deep Space uses the same material and environment families as the playground")
+	var deep_sky: ShaderMaterial = console.board.backdrop.material_override
+	check(deep_sky.get_shader_parameter("packed_stars") and deep_sky.get_shader_parameter("cloud_window") == Tarantula.cloud_window
+		and deep_sky.get_shader_parameter("cloud_black_point") == Tarantula.cloud_black_point
+		and Tarantula.cloud_window.x > 0.0,
+		"Production Deep Space isolates its cloud colour while retaining the independent star channel")
 	console.board.set_revised_materials(false)
 	check(combat_player.hull_material is StandardMaterial3D and Checkpoint.capture(console.board) == combat,
 		"Restoring the original hull material changes presentation only")

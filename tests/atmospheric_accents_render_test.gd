@@ -203,6 +203,11 @@ func run() -> void:
 		await settle()
 		var map: Control = host.star_map
 		var before := Save.encode(host.state)
+		var sky_material: ShaderMaterial = map.background.sky.material_override
+		check(bool(sky_material.get_shader_parameter("classic_space")), "Starfront opts into classic negative-space grading")
+		check(Vector3(sky_material.get_shader_parameter("space_color")).length() < 0.01, "Starfront empty sky is near black")
+		check(map._scene_lighting != map.settings and map._scene_lighting.ambient_light_energy < map.settings.ambient_light_energy,
+			"Starfront contrast is scene-local, leaving shared generation settings untouched")
 		var plan: Dictionary = map.atmospheric_recipe
 		if label in ["rocks", "moon", "anomaly"]:
 			check(plan.kind == label, "Production renderer constructs " + label)

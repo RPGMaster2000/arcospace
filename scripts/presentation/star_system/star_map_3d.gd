@@ -68,6 +68,8 @@ var planet_nodes: Dictionary = {}
 var orbit_nodes: Dictionary = {}
 var poi_orbit_nodes: Array[MeshInstance3D] = []
 @export var settings: Resource = preload("res://resources/presentation/star_system_settings.tres")
+var _scene_lighting: Resource
+var _map_environment: Environment
 var viewport: SubViewport
 var report_suspended := false
 var world: Node3D
@@ -184,6 +186,8 @@ func _ready() -> void:
 	environment.environment.ambient_light_color = settings.ambient_light_tint
 	environment.environment.ambient_light_energy = settings.ambient_light_energy
 	world.add_child(environment)
+	_map_environment = environment.environment
+	_scene_lighting = settings
 	sun_lens.attach(environment, settings)
 	visibility_changed.connect(func():
 		if not is_visible_in_tree(): sun_lens.disable())
@@ -248,6 +252,17 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	_station_activity = 0.0
 	configured_seed = visual_seed
 	travel_duration = duration * Layout.scale_factor(layout_expansion)
+	# Local visual calibration only. Never change the resource shared with
+	# expedition generation or other maps, nor the physical stellar radius.
+	var classic_space: bool = not defense_view.is_empty()
+	_scene_lighting = settings.duplicate() if classic_space else settings
+	if classic_space:
+		_scene_lighting.ambient_light_energy = settings.ambient_light_energy * 0.54
+		_scene_lighting.dark_side_fill = maxf(0.2, settings.dark_side_fill * 0.70)
+		_scene_lighting.day_night_contrast = minf(2.0, settings.day_night_contrast * 1.22)
+		_scene_lighting.solid_fill_energy = settings.solid_fill_energy * 0.60
+	_map_environment.background_color = Color("010102") if classic_space else settings.space_color
+	_map_environment.ambient_light_energy = _scene_lighting.ambient_light_energy
 	var cosmetic_seed: int = run_seed if run_seed != 0 else visual_seed
 	var expanded_defense := not defense_view.is_empty() and layout_expansion > 0.0
 	var solar_clearance := preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environment_instances())
@@ -295,13 +310,13 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	camera.far = 220.0 * maxf(1.0, Layout.scale_factor(layout_expansion) / 1.2) if later_geometry else 220.0
 	camera.set_layout_expansion(layout_expansion, later_geometry)
 	camera.overview(settings, true)
-	background.configure(camera,settings,VisualSystem.random_for(cosmetic_seed,system_number,"background"),VisualSystem.random_for(cosmetic_seed,system_number,"stardust"),visual_data.atmosphere_strength, system_variation)
+	background.configure(camera,settings,VisualSystem.random_for(cosmetic_seed,system_number,"background"),VisualSystem.random_for(cosmetic_seed,system_number,"stardust"),visual_data.atmosphere_strength, system_variation, classic_space)
 	for p in visual_data.planets:
 		if not visual_data.get("starless", false):
 			var orbit: MeshInstance3D = Planets.orbit(p,settings)
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
-		var planet: Node3D = Planets.build(p,settings)
+		var planet: Node3D = Planets.build(p,_scene_lighting)
 		planet.position = p.position
 		visual_root.add_child(planet)
 		planet_nodes[p.index] = planet
@@ -443,7 +458,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		system_variation, settings.atmospheric_accents, layout_expansion, environment_instances(), exclusions)
 	background.add_atmospheric_accent(atmospheric_recipe.sky, camera, not defense_view.is_empty())
 	atmospheric_nodes = AtmosphericAccents.build_world(atmospheric_recipe, visual_root,
-		planet_nodes, settings.atmospheric_accents, settings)
+		planet_nodes, settings.atmospheric_accents, _scene_lighting)
 	if not starless and settings.stellar_shafts_enabled:
 		var shafts := preload("res://scripts/presentation/star_system/stellar_shafts.gd").new()
 		visual_root.add_child(shafts)
@@ -463,10 +478,10 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		ship.queue_free()
 	ship = Models.ship(player_profile)
 	ship.scale = Vector3.ONE * settings.player_model_scale
-	camera.get_node("SolidRimFill").light_energy = settings.solid_fill_energy
+	camera.get_node("SolidRimFill").light_energy = _scene_lighting.solid_fill_energy
 	world.add_child(ship)
 	for model_root in [visual_root,destination_root,ship]:
-		Lighting.calibrate(model_root,settings,Vector3(-30, 30, 20) if starless else disc.position)
+		Lighting.calibrate(model_root,_scene_lighting,Vector3(-30, 30, 20) if starless else disc.position)
 	if is_instance_valid(feedback): feedback.queue_free()
 	feedback = preload("res://scripts/presentation/star_system/map_feedback.gd").new()
 	feedback.canvas = self
@@ -1493,7 +1508,7 @@ func tactical_focus(index: int, pursuit: bool = false, profile: Resource = null)
 		enemy = Models.ship(profile)
 		enemy.scale = Vector3.ONE*0.275
 		world.add_child(enemy)
-		Lighting.calibrate(enemy,settings,_lighting_star())
+		Lighting.calibrate(enemy,_scene_lighting,_lighting_star())
 		tactical_temporary = true
 		enemy.position = ship.position+Vector3(-3,0,0)
 		if pursuit: enemy.rotation = ship.rotation
@@ -1778,7 +1793,7 @@ func _lighting_star() -> Vector3:
 
 func _add_contact_marker(index: int, model: Node3D, title: String, glyph: String, tint: Color) -> void:
 	destination_root.add_child(model)
-	Lighting.calibrate(model,settings,_lighting_star())
+	Lighting.calibrate(model,_scene_lighting,_lighting_star())
 	objects[index] = model
 	var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
 	marker.combat_contact = not defense_view.is_empty() and index != Evacuation.MARKER
@@ -1836,7 +1851,7 @@ func _sync_missiles(records: Array, home: Vector3) -> void:
 		if not missile_ids.has(id):
 			var model := MissileVisual.build()
 			destination_root.add_child(model)
-			Lighting.calibrate(model,settings,_lighting_star())
+			Lighting.calibrate(model,_scene_lighting,_lighting_star())
 			objects[id] = model
 			var marker := preload("res://scripts/presentation/star_system/poi_marker.gd").new()
 			marker.combat_contact = true

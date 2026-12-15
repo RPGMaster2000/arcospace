@@ -29,6 +29,8 @@ func apply(profile: Profile, compact := false) -> void:
 		Vector4(0.01, 0.01, 0.01, 0.01), Vector4(0.49, 0.49, 0.49, 0.49)))
 	_override.set_shader_parameter("panorama_tint", profile.tint)
 	_override.set_shader_parameter("packed_stars", profile.packed_stars)
+	_override.set_shader_parameter("cloud_window", profile.cloud_window)
+	_override.set_shader_parameter("cloud_black_point", profile.cloud_black_point)
 	var authored: Variant = _original.get_shader_parameter("panorama_basis")
 	var basis: Basis = authored if authored is Basis else Basis.IDENTITY
 	_override.set_shader_parameter("panorama_basis", basis)
