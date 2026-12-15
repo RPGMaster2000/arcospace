@@ -29,6 +29,7 @@ func run() -> void:
 	var shield := Reaction.response(Reaction.SHIELD, 15, 0.9)
 	check(heavy.x < light.x and heavy.z > light.z and shield.x < light.x, "Mass and actual contact type change the physical response")
 	await attachments()
+	await impulse_curve()
 	for index in [0, 1, 5]:
 		var sample: Dictionary = Fixture.WEAPON_CASES[index]
 		var old := await exchange(sample, false)
@@ -86,6 +87,28 @@ func attachments() -> void:
 	await process_frame
 
 
+func impulse_curve() -> void:
+	var board := make_board()
+	var ship: Node3D = board.get_node(board.battle_effects.enemy_ship_path)
+	var rest: Vector3 = ship.body.position
+	var response := Reaction.response(Reaction.HULL, 15, ship.combat_motion_mass())
+	var direction := ship.global_basis.x.normalized()
+	var pose := ship.create_tween()
+	pose.pause()
+	ship.animate_combat_impulse(pose, direction, ship.body.to_global(Vector3.UP), response, Color.ORANGE, false, false)
+	pose.custom_step(response.z * 0.17)
+	check(ship.body.position.x > rest.x and not ship._reaction_rotation.is_equal_approx(Basis.IDENTITY),
+		"A localized impact displaces and rotates the body in the incoming direction")
+	check(ship.shield.position.is_equal_approx(ship.body.position
+		+ (ship._idle_attitude * ship._reaction_rotation) * ship._body_to_shield),
+		"The fitted Shield follows the displaced body on the same frame")
+	pose.custom_step(response.z)
+	check(ship.body.position.is_equal_approx(rest) and ship._reaction_rotation.is_equal_approx(Basis.IDENTITY),
+		"The impulse fully recovers without crossing or drifting past its starting pose")
+	board.queue_free()
+	await process_frame
+
+
 func exchange(sample: Dictionary, physical: bool, minimal := false) -> Dictionary:
 	var board := make_board(sample.get("ship", 0))
 	var side: String = sample.get("actor", "player")
@@ -104,29 +127,19 @@ func exchange(sample: Dictionary, physical: bool, minimal := false) -> Dictionar
 	var recipient: Node3D = board.get_node(board.battle_effects.enemy_ship_path if other == "enemy" else board.battle_effects.player_ship_path)
 	var actor: Node3D = board.get_node(board.battle_effects.player_ship_path if side == "player" else board.battle_effects.enemy_ship_path)
 	var rest: Vector3 = recipient.body.position
-	board._act(side, 0, false)
-	var deadline := Time.get_ticks_msec() + 12000
-	var recoil := 0.0
-	var target_displacement := 0.0
-	var ship_and_field_united := true
-	while settlements.is_empty() and Time.get_ticks_msec() < deadline:
-		await process_frame
-		recoil = maxf(recoil, actor._reaction_shift.length())
-		target_displacement = maxf(target_displacement, recipient._reaction_shift.length())
-		if physical:
-			var attitude: Basis = recipient._idle_attitude * recipient._reaction_rotation
-			var shield_position: Vector3 = recipient.body.position + attitude * recipient._body_to_shield
-			ship_and_field_united = ship_and_field_united and recipient.shield.position.is_equal_approx(shield_position)
-	check(results.size() == 1 and settlements == [side], "%s commits and settles once" % sample.id)
+	var actor_impulse: int = actor._reaction_id
+	var recipient_impulse: int = recipient._reaction_id
+	var settled: bool = await board._act(side, 0, false)
+	check(settled and results.size() == 1 and settlements == [side], "%s commits and settles once" % sample.id)
 	check(not board.command_director.active and board.battle_effects.imported_nodes.is_empty()
 		and board.battle_effects._weapon_jobs.is_empty() and board.damage_timeline.pending.is_empty(),
 		"%s clears its delivery, reaction and overflow state" % sample.id)
 	if physical:
-		check(ship_and_field_united and recipient.body.position.is_equal_approx(rest), "%s keeps the shield fitted and returns to rest" % sample.id)
+		check(recipient.body.position.is_equal_approx(rest), "%s returns to the starting Hull pose" % sample.id)
 		var blocked: bool = sample.id == "blocked"
-		check((is_zero_approx(recoil) if minimal else recoil > 0.001) and (
-			is_zero_approx(target_displacement) if minimal or blocked else target_displacement > 0.001),
-			"%s respects the motion profile and realized impact" % sample.id)
+		check((actor._reaction_id > actor_impulse) == not minimal and (
+			recipient._reaction_id > recipient_impulse) == (not minimal and not blocked),
+			"%s dispatches impulses for the motion profile and realized impact" % sample.id)
 		var expected := ["shield_absorption"] if sample.id == "rail-light" else (
 			["hull_damage"] if sample.id == "plasma" else ["shield_absorption", "hull_damage"])
 		if sample.id == "pulse-overflow": expected.append("hull_damage")
@@ -144,6 +157,7 @@ func exchange(sample: Dictionary, physical: bool, minimal := false) -> Dictionar
 
 func consecutive() -> void:
 	var board := make_board()
+	board.command_director.settings_override = Vector2i(0, 2)
 	Fixture.prepare(board, Fixture.WEAPON_CASES[0], "player", 0)
 	board.enemy_hand.cards[0] = Fixture.WEAPON_CASES[4].card
 	var sides: Array[String] = []
