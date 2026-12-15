@@ -189,14 +189,26 @@ func run() -> void:
 			SAVE.encode(host.state) == before,
 			"Opening, closing and rendering details cannot advance strategic time or RNG"
 		)
-	var sites: Array = host.state.defense.construction_sites.keys()
-	check(not sites.is_empty(),"Construction fixture has a legal site")
-	if not sites.is_empty():
-		host.state.salvage = host.state.defense.tuning.turret_salvage_cost
-		check(host._deploy_turret(sites[0]),"Actual successful purchase deploys a turret")
+	host.state.salvage = host.state.defense.tuning.turret_salvage_cost
+	check(host._deploy_turret("") and host.state.turret_inventory == 1
+		and hud.turret_count.text.begins_with("Turrets: 0"), "Actual successful purchase stores a turret")
+	var ship: Vector3 = Vector3(host.state.navigation.position[0], host.state.navigation.position[1], host.state.navigation.position[2])
+	var at := Vector3.INF
+	for distance in [5.0, 8.0, 11.0, 14.0, 18.0, 23.0]:
+		for i in range(32):
+			var candidate := ship + (Vector3.RIGHT * float(distance)).rotated(Vector3.UP, TAU * i / 32.0)
+			if host.state.turret_placement(candidate).is_empty():
+				at = candidate
+				break
+		if at.is_finite(): break
+	check(at.is_finite(), "Construction fixture has a legal portable location")
+	if at.is_finite():
+		check(host.state.place_turret(at) and host.state.turret_inventory == 0, "Inventory item deploys at the chosen point")
+		host.star_map.sync_defense(host.state.defense_map_view())
 		check(hud.turret_count.text.begins_with("Turrets: 1"),"Deployment notification refreshes the actual count")
 		var restored: Resource = SAVE.new().decode(SAVE.encode(host.state),host.state.rules)
-		check(restored != null,"Installed turret restores")
+		check(restored != null and restored.defense.turrets.has("portable_0")
+			and restored.turret_inventory == 0,"Installed portable turret restores without duplicate inventory")
 		if restored != null:
 			host.screen.set_defense_status(restored)
 			check(hud.turret_count.text.begins_with("Turrets: 1"),"Restored authoritative turret count displayed")

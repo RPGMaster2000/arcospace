@@ -256,7 +256,8 @@ func capture(name: String) -> void:
 
 func presentation_checks() -> void:
 	var state := fresh()
-	state.salvage = 40
+	var cost: int = state.defense.tuning.turret_salvage_cost
+	state.salvage = cost
 	root.size = Vector2i(1280,720)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
@@ -275,14 +276,17 @@ func presentation_checks() -> void:
 	construction.button.pressed.emit()
 	for frame in range(3): await process_frame
 	check(construction.popup.visible and not host._map_input_allowed()
-		and construction.detail.text.contains("40 Salvage"),
+		and construction.detail.text.contains("%d Salvage" % cost) and not construction.build.disabled,
 		"Construction shows availability and blocks map input")
 	check(not construction.close.get_global_rect().intersects(host.screen.overview_hud.panels[4].get_global_rect()),
 		"Construction Close clears the bottom HUD")
 	await capture("construction")
 	construction.build.pressed.emit()
-	check(state.turret_inventory == 1 and state.defense.turrets.is_empty() and construction.build.disabled,
-		"Store action buys one inventory item without placing it")
+	check(state.turret_inventory == 1 and state.defense.turrets.is_empty() and state.salvage == 0,
+		"Store action buys one inventory item at the exact cost without placing it")
+	check(construction.build.disabled, "Purchase disables when remaining Salvage is insufficient")
+	construction.build.pressed.emit()
+	check(state.turret_inventory == 1 and state.salvage == 0, "Repeated disabled purchase cannot spend or duplicate stock")
 	construction.close.pressed.emit()
 	for frame in range(5): await process_frame
 	check(host.turret_button.is_visible_in_tree() and host.turret_button.text.ends_with("1"),
