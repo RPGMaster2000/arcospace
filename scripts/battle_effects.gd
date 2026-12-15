@@ -191,6 +191,8 @@ func _sync_overdrive_ring() -> void:
 func cancel_preview() -> void:
 	var board := get_parent()
 	if is_instance_valid(board) and board.get("ship_events") != null: board.ship_events.clear()
+	if is_instance_valid(board) and is_instance_valid(board.get("cinematic_director")):
+		board.cinematic_director.command_camera.release()
 	weapon_generation += 1
 	_clear_ships_shields()
 	_clear_ship_impulses()
@@ -455,6 +457,7 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 	temporary_nodes.append(effect)
 	imported_nodes.append(effect)
 	var reference: WeakRef = weakref(effect)
+	var camera_sample: Callable = context.get("camera_sample", Callable())
 	var place := func(progress: float):
 		var current := reference.get_ref() as Node3D
 		if generation != weapon_generation or current == null or current.is_queued_for_deletion(): return
@@ -464,6 +467,7 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		var origin: Vector3 = attachments.origin() if attachments != null else context.get("origin", ImportedVFX.muzzle_origin(actor, target))
 		var endpoint := attachments.endpoint(origin) if attachments != null else ImportedVFX.weapon_endpoint(origin, target, intercept, true)
 		current.update_discharge(origin, endpoint, progress)
+		if camera_sample.is_valid(): camera_sample.call(progress, true, origin, endpoint)
 		if attachments != null and progress < 1.0: return
 		var hull := target.get_node_or_null("Body/Hull") as Node3D
 		if hull != null and reaches_hull:
@@ -492,7 +496,9 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 			var current := reference.get_ref() as Weapon
 			if generation != weapon_generation or not is_instance_valid(current) or current.is_queued_for_deletion(): return
 			var origin := attachments.origin()
-			current.update_charge(origin, attachments.endpoint(origin), p),
+			var endpoint := attachments.endpoint(origin)
+			current.update_charge(origin, endpoint, p)
+			if camera_sample.is_valid(): camera_sample.call(p, false, origin, endpoint),
 			0.0, 1.0, anticipation)
 	elif anticipation > 0.0: timeline.tween_interval(anticipation)
 	timeline.tween_callback(func():

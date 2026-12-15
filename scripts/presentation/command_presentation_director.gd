@@ -44,6 +44,8 @@ var recipe := ""
 var active := false
 var pilots_enabled := true
 var weapon_choreography_enabled := true
+var camera_choreography_enabled := true
+var _camera: RefCounted
 var trap_exchange := false
 var ordered_card := false
 var _rate := 1.0
@@ -102,6 +104,8 @@ func _begin(board: Node, events: Array[Dictionary]) -> void:
 	board.battle_effects.command_speed = _rate * RESPONSE_RATE[options.x]
 	board.battle_effects.feedback_speed = board.battle_effects.command_speed
 	_events = events
+	if camera_choreography_enabled and _physical_exchange and Preferences.ui_motion() > 0 and board.has_method("acquire_command_camera"):
+		_camera = board.acquire_command_camera(options.x, events)
 	active = true
 
 
@@ -124,6 +128,7 @@ func _play_events(board: Node, card: Resource, contact := Callable()) -> void:
 			"attack":
 				await _attack(board, card, event)
 				if not board._command_live(): return
+				if _camera != null: _camera.contact()
 				if contact.is_valid():
 					contact.call()
 					contact = Callable()
@@ -155,9 +160,12 @@ func _play_events(board: Node, card: Resource, contact := Callable()) -> void:
 				if event.kind == "shield_absorption" and event.after == 0:
 					beat_time = maxf(beat_time, board.battle_effects.visual_settings.shield_shatter.shatter_burst_start)
 		if not board._command_live(): return
+		if _camera != null: _camera.consequence(event.kind)
 		beat_presented.emit(event)
-		if beat_time > 0.0: await _wait(beat_time)
-	await _wait(_timing.w)
+		if beat_time > 0.0:
+			var cue := "payment" if event.kind == "payment" else ("last" if event == _events.back() else "")
+			await _wait(beat_time, cue)
+	await _wait(_timing.w, "recovery")
 
 
 func _is_stat_change(event: Dictionary) -> bool:
@@ -193,7 +201,8 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 		style = WEAPONS.styles[&"short_circuit"]
 	if style.delivery in ["local", "transfer"]: style = WEAPONS.styles[&"laser_single"]
 	_hit_style = style
-	if is_trap and _expressive and event.trap not in ["reflect", "agent", "counter"] \
+	if _camera != null: _camera.prepare(event, _events, source, style.delivery)
+	if _camera == null and is_trap and _expressive and event.trap not in ["reflect", "agent", "counter"] \
 			and board.has_method("command_reaction_camera"):
 		await board.command_reaction_camera(source, 0.30, self)
 		if not board._command_live(): return
@@ -202,6 +211,7 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 		"magnitude": -event.requested, "intercept": event.intercept, "hull_hit": event.can_reach_hull,
 		"weapon_choreography": _physical_exchange,
 		"command_duration": _timing.y * (0.78 if is_trap else 1.0), "scale": _weapon_scale}
+	if _camera != null and _camera.active: context.camera_sample = _camera.sample
 	if is_trap and event.trap == "reflect" and _trap_contact.is_finite(): context.origin = _trap_contact
 	await board.battle_effects.fire_before_impact(source, 0.0, false, context, self)
 	if not board._command_live(): return
@@ -336,10 +346,13 @@ func apply_display(snapshot: Dictionary) -> void:
 	for side in _overlays: snapshot[side].merge(_overlays[side], true)
 
 
-func _wait(seconds: float) -> void:
+func _wait(seconds: float, cue := "") -> void:
 	if _skipping or not is_inside_tree(): return
 	var tween := create_tween()
-	tween.tween_interval(seconds)
+	if _camera != null and _camera.active and not cue.is_empty():
+		_camera.append_hold(tween, cue, seconds)
+	else:
+		tween.tween_interval(seconds)
 	await play(tween)
 
 
@@ -347,6 +360,9 @@ func play(tween: Tween) -> void:
 	_running = tween
 	tween.set_speed_scale(30.0 if _skipping else _rate)
 	while is_inside_tree() and tween.is_valid() and (tween.is_running() or _paused):
+		if not get_parent()._command_live():
+			tween.kill()
+			break
 		await get_tree().process_frame
 	_running = null
 
@@ -371,6 +387,9 @@ func toggle_pause() -> bool:
 
 
 func end(board: Node) -> void:
+	if _camera != null:
+		_camera.release()
+		_camera = null
 	active = false
 	trap_exchange = false
 	ordered_card = false
