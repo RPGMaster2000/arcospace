@@ -243,6 +243,10 @@ func combat_depth_checks(board: Node, label: String) -> void:
 				departure_state[1] = board.turn_number
 			stage_capture(board, label + "-" + stage)
 	)
+	# Capture the authored heavy-camera fallback in both directions. The
+	# premium default for Missile Barrage is covered by command_camera_test.
+	var previous_premium_camera: bool = board.command_director.premium_camera_enabled
+	board.command_director.premium_camera_enabled = false
 	for side in ["player", "enemy"]:
 		var target := "enemy" if side == "player" else "player"
 		var card = load("res://cards/27_missile_barrage.tres")
@@ -258,6 +262,7 @@ func combat_depth_checks(board: Node, label: String) -> void:
 		)
 		await board._wait_action_presentation()
 		await wait_ready(board)
+	board.command_director.premium_camera_enabled = previous_premium_camera
 	board.hand.cards[0] = load("res://cards/27_missile_barrage.tres")
 	board.player_crew = 99
 	board.enemy_shields = 0
