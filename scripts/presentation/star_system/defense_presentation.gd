@@ -307,7 +307,10 @@ func _place_homeworld() -> void:
 		home_exclusions.append(Rect2(inspection.position - map.global_position, inspection.size))
 	# A world-anchored label may disappear behind a nearby installation,
 	# but must never migrate to a screen slot or cover the model.
-	_reserve_installation(map.ship.global_position, destination)
+	# Do not hide the Defenses entry point for the idle player's locator.
+	# During construction the popup owns the interaction independently.
+	if is_instance_valid(construction) and construction.popup.visible:
+		_reserve_installation(map.ship.global_position, destination)
 	if is_instance_valid(construction):
 		for ring in construction.rings.values():
 			_reserve_installation(ring.global_position + Vector3.UP * 0.45, destination)

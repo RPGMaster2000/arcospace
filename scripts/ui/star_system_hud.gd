@@ -419,6 +419,18 @@ func _present_command_counters() -> void:
 		_fit_command_counters()
 
 
+func _refresh_counter_visibility() -> void:
+	# Godot can retain inherited visibility on a nested CanvasItem when its
+	# owning button is reparented between hidden/visible HUD containers.
+	# Reassert after the final parent is visible, without changing its layout.
+	if not _defense_overview_layout or not is_instance_valid(_command_contents): return
+	if not _skill_button.is_visible_in_tree(): return
+	if not _command_contents.is_visible_in_tree():
+		_command_contents.hide()
+		_command_contents.show()
+		_fit_command_counters()
+
+
 func _fit_command_counters() -> void:
 	if not is_instance_valid(_command_contents) or not _defense_overview_layout: return
 	var counter_width := _command_contents.get_combined_minimum_size().x
@@ -472,6 +484,7 @@ func set_mode(next: Mode) -> void:
 		for button in [_jump_button] + _utility_actions + _zoom_actions:
 			if is_instance_valid(button): button.release_focus()
 	layout()
+	_refresh_counter_visibility.call_deferred()
 
 
 func _mount_controls() -> void:
@@ -856,6 +869,7 @@ func layout() -> void:
 # necessary; desktop uses a slightly smaller common scale, not a second layout.
 func _layout_command_dock(inset: Vector4) -> void:
 	_present_command_counters()
+	_refresh_counter_visibility()
 	var available := maxf(1.0, size.x - inset.x - inset.z)
 	var dock: Control = panels[4]
 	dock.custom_minimum_size.x = 0
