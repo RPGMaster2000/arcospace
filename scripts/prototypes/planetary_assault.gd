@@ -90,7 +90,7 @@ func _ready() -> void:
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tray)
 	for i in range(6):
-		var card := CardScene.instantiate() as Control
+		var card = CardScene.instantiate()
 		tray.add_child(card)
 		card.inspection_enabled = false
 		card.pressed.connect(_player_order.bind(i, false))
@@ -285,11 +285,11 @@ func _refresh(animate: bool) -> void:
 			Model.NAMES[i], suffix, p.hull, p.shields, e.hull, e.shields, trap]
 		lane_buttons[i].set_pressed_no_signal(i == selected)
 		lane_buttons[i].disabled = not model.active_lane(i)
-		roads[i].material_override.albedo_color = Color("354f53") if i == selected else Color("333d46")
+		(roads[i].material_override as StandardMaterial3D).albedo_color = Color("354f53") if i == selected else Color("333d46")
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	for i in cards.size():
 		var card: Resource = model.hands.player.cards[i]
-		var face: Control = cards[i]
+		var face = cards[i]
 		face.visible = card != null
 		if card == null: continue
 		var i_lane: int = model.target_lane("player", i, selected)
@@ -322,7 +322,7 @@ func _sync_world(animate: bool) -> void:
 			var group: Node3D = groups[i][side]
 			var formation: Dictionary = lane[side]
 			var count := clampi(ceili(float(formation.hull) / formation.hull_capacity * 6.0), 0, 6)
-			for j in group.get_child_count(): group.get_child(j).visible = j < count and not (side == "enemy" and lane.status == "secured")
+			for j in group.get_child_count(): (group.get_child(j) as Node3D).visible = j < count and not (side == "enemy" and lane.status == "secured")
 			var x := lerpf(-10.2, 11.0, progress)
 			if side == "enemy": x = minf(11.9, x + 3.5)
 			if animate: map_tween.tween_property(group, "position:x", x, 0.35)

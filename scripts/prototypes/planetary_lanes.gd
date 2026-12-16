@@ -57,7 +57,7 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 	begin_turn("player")
 
 static func _formation() -> Dictionary:
-	return {"hull": CAPACITY, "hull_capacity": CAPACITY, "shields": 8}
+	return {"hull": CAPACITY, "hull_capacity": CAPACITY, "shields": 8, Persistent.HISTORY: Persistent.history()}
 
 static func other(side: String) -> String:
 	return "enemy" if side == "player" else "player"

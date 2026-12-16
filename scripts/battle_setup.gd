@@ -365,7 +365,7 @@ func _open_developer_testing() -> void:
 
 func _open_planetary_assault() -> void:
 	if not BuildProfile.developer_tools(): return
-	preload("res://scripts/prototypes/planetary_assault.gd").launch.call_deferred(self, Ships.PLAYERS[selected_ship])
+	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, Ships.PLAYERS[selected_ship])
 
 
 func _open_presentation_lab() -> void:

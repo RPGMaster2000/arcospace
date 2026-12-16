@@ -617,7 +617,7 @@ func _developer_map_ready() -> bool:
 
 func _developer_planetary_assault() -> void:
 	if not _developer_map_ready(): return
-	preload("res://scripts/prototypes/planetary_assault.gd").launch.call_deferred(self, state.ship(), state.player_pool())
+	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, state.ship(), state.player_pool())
 
 
 func _developer_advance(deploy_reserve: bool) -> void:

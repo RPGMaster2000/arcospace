@@ -167,7 +167,7 @@ func _ready() -> void:
 		close()
 		presentation_lab_requested.emit())
 	launch_button = _action(actions, "Launch Test", _launch_selected, true)
-	_action(column, "Planetary assault prototype", func():
+	_action(setup_rows, "Planetary assault prototype", func():
 		close()
 		planetary_assault_requested.emit())
 	# Keep keyboard focus inside the modal, including when wrapping past the buttons.
