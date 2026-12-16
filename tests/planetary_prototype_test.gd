@@ -5,6 +5,11 @@ const Ships = preload("res://scripts/ships/ship_library.gd")
 const Plating = preload("res://cards/01_shield_plating.tres")
 const Upgrade = preload("res://cards/04_synthesizer_upgrade.tres")
 const Laser = preload("res://cards/12_laser_burst.tres")
+const Repairs = preload("res://cards/03_hull_patch.tres")
+const Disruptor = preload("res://cards/06_shield_disruptor.tres")
+const Lance = preload("res://cards/21_phase_lance.tres")
+const Turret = preload("res://cards/142_automated_turret.tres")
+const Incendiary = preload("res://cards/138_incendiary_breach.tres")
 const Trap = preload("res://cards/147_threat_response.tres")
 const Orders = preload("res://cards/134_emergency_orders.tres")
 const Tactic = preload("res://cards/159_adaptive_planning.tres")
@@ -30,10 +35,157 @@ func fresh() -> Model:
 		for family in ["materials", "energy", "crew"]: result.shared[side][family] = 50
 	return result
 
+func _checkpoint_cards() -> void:
+	var model := fresh()
+	var post := model.local_values("enemy", 1)
+	post.shields = post.armor_capacity
+	model.hands.player.cards[0] = Laser
+	model.play("player", 0, 1, false)
+	post = model.local_values("enemy", 1)
+	check(post.hull == 8 and post.shields == 1, "Checkpoint armor absorbs a normal damage card")
+	post.shields = post.armor_capacity
+	model.hands.player.cards[0] = Lance
+	model.play("player", 0, 1, false)
+	post = model.local_values("enemy", 1)
+	check(post.hull == 3 and post.shields == 2, "Hull piercing bypasses some checkpoint armor")
+	model.hands.player.cards[0] = Disruptor
+	model.play("player", 0, 1, false)
+	check(model.local_values("enemy", 1).shields == 0, "Shield-breaking cards remove checkpoint armor")
+	model.local_values("player", 1).hull = 18
+	model.hands.player.cards[0] = Repairs
+	model.play("player", 0, 1, false)
+	check(model.local_values("player", 1).hull == 23 and model.local_values("player", 1).shields == 13,
+		"Repair and armor target the selected allied formation")
+	model.hands.player.cards[0] = Turret
+	model.play("player", 0, 1, false)
+	model.hands.player.cards[1] = Trap
+	model.play("player", 1, 1, false)
+	model.hands.player.cards[2] = Incendiary
+	var order := model.play("player", 2, 1, false)
+	post = model.local_values("enemy", 1)
+	check(order.impact.enemy.hull == 0 and model.lanes[1].conquered == 1
+		and Model.checkpoint_state(model.lanes[1], 0) == "conquered", "A direct damage card conquers exactly its target")
+	check(post.designation == "Command Bunker" and post.hull == 12 and post.shields == 5
+		and post.armor_capacity == 9 and post.firepower == 4.0, "Next checkpoint deploys its own statistics")
+	check(order.impact.enemy[Model.Persistent.ACTIVE].has("repair_block")
+		and not post.has(Model.Persistent.ACTIVE) and model.lanes[1].checkpoints[0].hull == 0,
+		"Checkpoint-local debuff cannot transfer to the next objective")
+	check(model.local_values("player", 1)[Model.Persistent.ACTIVE].has("scheduled_damage")
+		and model.trap_lane("player") == 1 and model.trap_slot("player") == 1,
+		"Formation effects and lane trap survive a checkpoint change")
+	model.finish_turn()
+	post = model.local_values("enemy", 1)
+	post.hull = 4
+	post.shields = 7
+	model.hands.enemy.cards[0] = Repairs
+	model.play("enemy", 0, 1, false)
+	post = model.local_values("enemy", 1)
+	check(post.hull == 9 and post.shields == 9 and model.local_values("player", 1).hull == 23,
+		"Enemy repair supports only its current checkpoint and respects its armor ceiling")
+	model.free()
+
+	model = fresh()
+	model.hands.player.cards[0] = Trap
+	model.play("player", 0, 0, false)
+	model.finish_turn()
+	post = model.local_values("enemy", 0)
+	post.hull = 3
+	post.shields = 0
+	model.hands.enemy.cards[0] = Laser
+	order = model.play("enemy", 0, 0, false)
+	check(not order.trap.is_empty() and model.lanes[0].conquered == 1 and model.trap_slot("player") == -1,
+		"A trap reaction conquers the checkpoint and refills its original slot")
+	model.free()
+
+	model = fresh()
+	model.hands.player.cards[0] = Turret
+	model.play("player", 0, 2, false)
+	post = model.local_values("enemy", 2)
+	post.hull = 2
+	model.begin_turn("player")
+	check(model.turn_impact[2].enemy.hull == 0 and model.lanes[2].conquered == 1
+		and model.local_values("enemy", 2).hull == 14, "Scheduled damage conquers once and reports the old checkpoint")
+	model.hands.player.cards[1] = Laser
+	var energy: int = model.shared.player.energy
+	model.play("player", 1, 2, true)
+	check(model.hands.player.cards[1] == null and model.shared.player.energy == energy + 2,
+		"Discard refunds immediately and defers the refill")
+	model.finish_turn()
+	check(model.hands.player.cards[1] != null, "Discarded slot refills at the outgoing turn boundary")
+	model.free()
+
+
+func _checkpoint_rounds() -> void:
+	var immediate := fresh()
+	var staged := fresh()
+	for model in [immediate, staged]:
+		var post: Dictionary = model.local_values("enemy", 0)
+		post.hull = 1
+		post.shields = 0
+		model.finish_turn()
+	immediate.finish_turn()
+	staged.finish_turn(true)
+	check(staged.last_volley[0].after.enemy.hull == 0 and staged.lanes[0].conquered == 1
+		and staged.local_values("enemy", 0).hull == 13 and staged.local_values("enemy", 0).shields == 3,
+		"Simultaneous volley destroys the old checkpoint and leaves the new one untouched")
+	check(staged.last_volley[0].hostile_fire > 0, "Lethal exchange uses both sides' pre-impact firepower")
+	staged.finish_turn(true)
+	check(staged.round_number == 2 and staged.local_values("enemy", 0).hull == 13,
+		"A second finish call during presentation cannot resolve another exchange")
+	staged.begin_turn("player")
+	check(immediate.lanes == staged.lanes and immediate.shared == staged.shared and immediate.last_volley == staged.last_volley
+		and immediate.rng.state == staged.rng.state, "Fixed seed gives the same round with immediate or deferred presentation")
+	staged.autonomous_round()
+	check(staged.last_volley[0].before.enemy.designation == "Watchtower"
+		and staged.lanes[0].checkpoints[0].hull == 0, "Conquered checkpoints never fire again")
+	immediate.free()
+	staged.free()
+
+	var model := fresh()
+	for round_index in range(3):
+		for i in [0, 1]:
+			var post := model.local_values("enemy", i)
+			post.hull = 1
+			post.shields = 0
+		model.autonomous_round()
+		if round_index < 2:
+			check(model.secured_count() == 0 and model.outcome.is_empty(), "Intermediate conquest does not secure a lane")
+	check(model.secured_count() == 2 and model.outcome == "VICTORY", "Two final checkpoints secure victory")
+	var terminal := model.lanes.duplicate(true)
+	var reserves := model.shared.duplicate(true)
+	var rng_state := model.rng.state
+	model.begin_turn("enemy")
+	model.finish_turn()
+	model.autonomous_round()
+	check(model.lanes == terminal and model.shared == reserves and model.rng.state == rng_state
+		and model.enemy_move().is_empty() and model.play("player", 0, 2, false).is_empty(),
+		"Terminal state stops commands, income, AI and autonomous resolution")
+	model.free()
+
+	model = fresh()
+	for round_index in range(3):
+		var post := model.local_values("enemy", 0)
+		post.hull = 1
+		post.shields = 0
+		if round_index == 2:
+			model.local_values("player", 0).hull = 1
+			model.local_values("player", 0).shields = 0
+			model.local_values("player", 1).hull = 1
+			model.local_values("player", 1).shields = 0
+		model.autonomous_round()
+	check(model.lanes[0].conquered == 3 and model.lanes[0].status == "lost",
+		"Simultaneous final conquest leaves the checkpoint neutralized and the lane lost")
+	check(model.outcome == "DEFEAT" and model.lost_count() == 2, "Two destroyed allied formations cause defeat")
+	model.free()
+
+
 func run() -> void:
 	var model := fresh()
 	check(model.hands.player.card_pool == Ships.PLAYERS[0].starting_cards, "Full selected ship deck is retained")
-	check(model.lanes.all(func(lane): return lane.progress == 0.0), "Asymmetric landing starts at zero")
+	for lane in model.lanes:
+		check(lane.conquered == 0 and lane.checkpoints.size() == 3, "All lanes start at their first checkpoint")
+		check(Model.checkpoint_state(lane, 0) == "active" and Model.checkpoint_state(lane, 1) == "upcoming"
+			and Model.checkpoint_state(lane, 2) == "upcoming", "Only the forward checkpoint is active")
 	model.hands.player.cards[0] = Plating
 	var before: Dictionary = model.shared.player.duplicate()
 	check(not model.play("player", 0, 1, false).is_empty(), "Existing mixed-effect card resolves")
@@ -47,7 +199,8 @@ func run() -> void:
 	model.hands.player.cards[3] = Laser
 	var old_energy: int = model.shared.player.energy
 	check(not model.play("player", 3, 2, false).is_empty(), "Discounted attack on another lane")
-	check(model.shared.player.energy == old_energy - 3 and model.lanes[2].enemy.shields == 2 and model.lanes[0].enemy.shields == 8, "Global discount and lane-local damage")
+	check(model.shared.player.energy == old_energy - 3 and model.local_values("enemy", 2).hull == 1
+		and model.local_values("enemy", 0).shields == 1, "Global discount and lane-local damage")
 	model.hands.player.cards[4] = Trap
 	check(not model.play("player", 4, 0, false).is_empty() and model.trap_lane("player") == 0, "One armed trap bound to its lane")
 	model.hands.player.cards[5] = Trap
@@ -63,27 +216,12 @@ func run() -> void:
 	model.finish_turn()
 	check(model.current_actor == "player" and model.round_number == 2, "One autonomous exchange per complete round")
 	check(model.shared.player.materials == prior_materials + model.shared.player.synthesizer, "One income payment, not one per lane")
-	check(model.lanes.all(func(lane): return lane.progress > 0.0), "All surviving formations advance")
+	check(model.lanes[1].conquered == 0, "Surviving formations hold position until conquest")
 	check(model.last_volley.size() == 3 and model.last_volley[0].has("after"), "Round report records each autonomous exchange")
 	check(Feedback.formation_delta({"hull": 12, "shields": 4}, {"hull": 8, "shields": 0}) == "-4 HP · -4 ARM", "Feedback displays resolved health and armor deltas")
 	model.free()
-	model = fresh()
-	model.lanes[0].progress = 95.0
-	model.lanes[0].enemy.hull = 0
-	model.autonomous_round()
-	check(model.lanes[0].status == "secured" and model.secured_count() == 1 and model.outcome.is_empty(), "First breach is not instant victory")
-	check(model.last_round.contains("Infiltration"), "First breach activates global enemy firepower penalty")
-	model.lanes[1].progress = 90.0
-	model.lanes[1].enemy.hull = 0
-	model.autonomous_round()
-	check(model.outcome == "VICTORY", "Two breaches liberate the planet")
-	model.free()
-	model = fresh()
-	model.lanes[0].player.hull = 0
-	model.lanes[1].player.hull = 0
-	model.autonomous_round()
-	check(model.outcome == "DEFEAT" and model.lost_count() == 2, "Only lost formation health fails a lane")
-	model.free()
+	_checkpoint_cards()
+	_checkpoint_rounds()
 	root.size = Vector2i(1280, 720)
 	var scene = Scene.instantiate()
 	root.add_child(scene)
@@ -95,12 +233,17 @@ func run() -> void:
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
 	var music = root.get_node_or_null("Music")
 	check(music != null and music.current_track in music.BATTLE_TRACKS, "Assault starts standard battle music")
-	for group in scene.groups:
+	for lane_index in scene.groups.size():
+		var group: Dictionary = scene.groups[lane_index]
 		for side in ["player", "enemy"]:
 			var instrument = group[side].get_node("FormationInstrument")
 			check(instrument is Node3D and instrument.get_parent() == group[side], "Physical formation instruments follow their units")
-			check(instrument.health.text == "36" and instrument.armor.text == "8", "World-space readout reflects starting formation values")
+			var values: Dictionary = scene.model.local_values(side, lane_index)
+			check(instrument.health.text == str(values.hull) and instrument.armor.text == str(values.shields),
+				"World-space readout reflects authoritative starting values")
 			check(instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Readout is not a billboard")
+		check(not group.defenders[1].get_node("FormationInstrument").visible
+			and not group.defenders[2].get_node("FormationInstrument").visible, "Upcoming checkpoints have no instruments")
 	var trap_instrument = scene.groups[0].player.get_node("FormationInstrument")
 	trap_instrument.sync({"hull": 30, "hull_capacity": 36, "shields": 4, "armed_trap": {"slot": 0}}, true, true, false)
 	check(trap_instrument.trap_card.visible and trap_instrument.health.text == "30", "Armed trap is represented by a physical card above its lane")
@@ -115,14 +258,14 @@ func run() -> void:
 	check(scene.terrain.curves.size() == 3 and scene.terrain.checkpoints.size() == 3, "Three authored roads with checkpoint geometry")
 	for i in range(3):
 		var curve: Curve3D = scene.terrain.curves[i]
-		check(curve.get_baked_length() > 38.0 and scene.terrain.checkpoints[i].size() == 8, "Each curved road has four physical checkpoints")
+		check(curve.get_baked_length() > 38.0 and scene.terrain.checkpoints[i].size() == 3, "Each curved road has three physical checkpoints")
 		var at := curve.sample_baked(curve.get_baked_length() * 0.5)
 		check(scene.terrain.lane_at(at) == i, "Ground selection follows road geometry")
 		var original: Vector3 = scene.groups[i].player.position
-		var distance: float = scene.terrain.formation_distance(i,0.5,false)
+		var distance: float = scene.terrain.engagement_distance(i, 1)
 		scene._move_along_road(distance,scene.groups[i].player,i)
 		check(scene.groups[i].player.position.distance_to(curve.sample_baked(distance)) < 0.01, "Formation advances by arc length, not world X")
-		scene._move_along_road(scene.terrain.formation_distance(i,0.0,false),scene.groups[i].player,i)
+		scene._move_along_road(scene.terrain.engagement_distance(i, 0), scene.groups[i].player, i)
 		check(scene.groups[i].player.position.is_equal_approx(original), "Road sampling is reversible for presentation")
 	var initial_pose: Transform3D = scene.camera.global_transform
 	var initial_zoom: float = scene.camera.size
@@ -224,10 +367,54 @@ func run() -> void:
 	scene._set_hand_retracted(false)
 	await process_frame
 	check(scene.tray.visible and scene.pass_button.visible, "Command phase restores the hand")
+	var start: Vector3 = scene.groups[0].player.position
+	var current_defenders: Node3D = scene.groups[0].enemy
+	var depot: Dictionary = scene.model.local_values("enemy", 0)
+	depot.hull = 1
+	depot.shields = 0
+	scene.model.hands.enemy.cards.fill(null)
+	scene.model.hands.player.cards[0] = Trap
+	scene.model.shared.player[Trap.family] = 50
+	scene.model.play("player", 0, 0, false)
+	scene._refresh(false)
+	check(trap_instrument.trap_card.visible, "The model's armed trap renders on its lane")
 	scene._pass()
 	await create_timer(0.1).timeout
 	check(scene.busy and scene.model.current_actor == "enemy", "Interactive turn advances to opposing command")
+	var prior_speed := Engine.time_scale
+	Engine.time_scale = 8.0
+	var deadline := Time.get_ticks_msec() + 4500
+	var saw_retraction := false
+	var saw_advance := false
+	while scene.busy and Time.get_ticks_msec() < deadline:
+		await process_frame
+		saw_retraction = saw_retraction or (scene.hand_retracted and not scene.tray.visible)
+		var distance := float(scene.groups[0].player.get_meta("road_distance"))
+		if distance > scene.terrain.engagement_distance(0, 0) + 0.1 and distance < scene.terrain.engagement_distance(0, 1) - 0.1:
+			saw_advance = true
+			check(scene.tactical.lanes[1].enemy.shields == 3 and scene.model.local_values("enemy", 1).shields == 0,
+				"Other fronts retain pre-impact values until their own staggered presentation")
+			break
+	while scene.busy and Time.get_ticks_msec() < deadline: await process_frame
+	Engine.time_scale = prior_speed
+	check(saw_retraction and scene.tray.visible and not scene.busy, "Animated round retracts and restores the hand")
+	check(saw_advance and scene.groups[0].player.position.distance_to(
+		scene.terrain.curves[0].sample_baked(scene.terrain.engagement_distance(0, 1))) < 0.01,
+		"Conquest animates along the road and stops at the next engagement position")
+	var next_instrument = scene.groups[0].enemy.get_node("FormationInstrument")
+	check(next_instrument.visible and next_instrument.health.text == "13" and next_instrument.armor.text == "3"
+		and next_instrument.designation.text == "Watchtower" and not current_defenders.get_node("FormationInstrument").visible,
+		"Only the new checkpoint displays its live instrument after the breach")
+	check(scene.terrain.checkpoints[0][0].wreck.visible and trap_instrument.trap_card.visible
+		and scene.tactical.plates[0].heading.text.ends_with("1/3"), "Wreck, lane trap and checkpoint count remain visible")
+	scene._restart()
+	check(scene.model.lanes[0].conquered == 0 and scene.groups[0].player.position.is_equal_approx(start)
+		and scene.groups[0].enemy == current_defenders and not scene.terrain.checkpoints[0][0].wreck.visible
+		and not trap_instrument.trap_card.visible and scene.feedback.readouts.is_empty(), "Restart restores checkpoint, road, trap and feedback state")
 	scene.queue_free()
 	await process_frame
+	music.play_track("", true)
+	# Flush stopped music and scene-scoped voices through the audio mixer.
+	await create_timer(0.15).timeout
 	print("Planetary prototype: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

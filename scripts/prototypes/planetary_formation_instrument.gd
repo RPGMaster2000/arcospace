@@ -6,6 +6,8 @@ const TRAP_INK := Color("ba82ff")
 const SEGMENTS := 6
 var health: Label3D
 var armor: Label3D
+var designation: Label3D
+var plaque: Node3D
 var health_segments: Array[MeshInstance3D] = []
 var armor_segments: Array[MeshInstance3D] = []
 var trap_card: Node3D
@@ -13,6 +15,7 @@ var trap_caption: Label3D
 var ink := Color.WHITE
 var _revealing := false
 var _armed := false
+var _present := false
 var _reveal_tween: Tween
 var _flash: Tween
 var _last_hull := -1
@@ -24,16 +27,19 @@ func configure(tint: Color) -> void:
 	position = Vector3(0, 1.55, 0)
 	# Tilt a physical plaque toward the tactical camera; never billboard.
 	rotation_degrees.x = -38.0
-	_box(self, Vector3.ZERO, Vector3(2.18, 0.98, 0.10), Color("101b2c"))
-	_box(self, Vector3(-1.04, 0, 0.065), Vector3(0.055, 0.86, 0.05), ink)
-	_label(self, "HP", Vector3(-0.74, 0.27, 0.07), ink, 24)
-	_label(self, "ARM", Vector3(-0.74, -0.22, 0.07), ARMOR_INK, 22)
-	health = _label(self, "36", Vector3(0.78, 0.27, 0.07), Color.WHITE, 28)
-	armor = _label(self, "8", Vector3(0.78, -0.22, 0.07), Color.WHITE, 28)
+	plaque = Node3D.new()
+	add_child(plaque)
+	_box(plaque, Vector3.ZERO, Vector3(2.18, 0.98, 0.10), Color("101b2c"))
+	_box(plaque, Vector3(-1.04, 0, 0.065), Vector3(0.055, 0.86, 0.05), ink)
+	_label(plaque, "HP", Vector3(-0.74, 0.27, 0.07), ink, 24)
+	_label(plaque, "ARM", Vector3(-0.74, -0.22, 0.07), ARMOR_INK, 22)
+	health = _label(plaque, "36", Vector3(0.78, 0.27, 0.07), Color.WHITE, 28)
+	armor = _label(plaque, "8", Vector3(0.78, -0.22, 0.07), Color.WHITE, 28)
+	designation = _label(plaque, "", Vector3(0, 0.66, 0.07), ink, 25)
 	for i in range(SEGMENTS):
 		var x := -0.40 + float(i) * 0.175
-		health_segments.append(_box(self, Vector3(x, 0.27, 0.083), Vector3(0.145, 0.14, 0.065), ink))
-		armor_segments.append(_box(self, Vector3(x, -0.22, 0.083), Vector3(0.145, 0.14, 0.065), ARMOR_INK))
+		health_segments.append(_box(plaque, Vector3(x, 0.27, 0.083), Vector3(0.145, 0.14, 0.065), ink))
+		armor_segments.append(_box(plaque, Vector3(x, -0.22, 0.083), Vector3(0.145, 0.14, 0.065), ARMOR_INK))
 	trap_card = Node3D.new()
 	add_child(trap_card)
 	trap_card.position = Vector3(0, 1.20, 0)
@@ -94,17 +100,22 @@ func _fill(bars: Array[MeshInstance3D], value: float, color: Color) -> void:
 
 
 func sync(formation: Dictionary, present: bool, active: bool, animate: bool) -> void:
+	_present = present
 	visible = present or _revealing
+	plaque.visible = present
+	_armed = present and active and formation.has(TRAP_KEY)
+	trap_card.visible = _armed or _revealing
+	if not _revealing: trap_caption.text = "TRAP"
+	if not present: return
 	var hp := int(formation.hull)
 	var protection := int(formation.shields)
 	health.text = str(hp)
 	armor.text = str(protection)
+	designation.text = str(formation.get("designation", ""))
 	_fill(health_segments, float(hp) / maxf(1.0, formation.hull_capacity), ink)
-	_fill(armor_segments, float(protection) / maxf(8.0, protection), ARMOR_INK)
-	_armed = present and active and formation.has(TRAP_KEY)
-	trap_card.visible = _armed or _revealing
-	if not _revealing: trap_caption.text = "TRAP"
-	if animate and (_last_hull != hp or _last_armor != protection):
+	var capacity := float(formation.get("armor_capacity", maxf(8.0, protection)))
+	_fill(armor_segments, float(protection) / maxf(1.0, capacity), ARMOR_INK)
+	if animate and _last_hull >= 0 and (_last_hull != hp or _last_armor != protection):
 		if _flash != null and _flash.is_valid(): _flash.kill()
 		health.modulate = Color("ffac98") if hp < _last_hull else Color("c2ffdb")
 		armor.modulate = Color("a6d9ff")
@@ -131,4 +142,16 @@ func reveal_trap(caption: String) -> void:
 		trap_card.visible = _armed
 		trap_caption.text = "TRAP"
 		trap_caption.font_size = 20
-		visible = _last_hull > 0)
+		visible = _present)
+
+
+func reset_feedback() -> void:
+	if _reveal_tween != null and _reveal_tween.is_valid(): _reveal_tween.kill()
+	if _flash != null and _flash.is_valid(): _flash.kill()
+	_revealing = false
+	trap_card.rotation.y = 0.0
+	trap_caption.font_size = 20
+	health.modulate = Color.WHITE
+	armor.modulate = Color.WHITE
+	_last_hull = -1
+	_last_armor = -1

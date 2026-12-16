@@ -88,7 +88,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		var meter := ProgressBar.new()
 		meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		meter.show_percentage = false
-		meter.max_value = 100
+		meter.max_value = Model.Checkpoints.COUNT
 		meter.custom_minimum_size.y = 5
 		content.add_child(meter)
 		Meter.attach(meter, ALLY, Color("293c4a"))
@@ -207,16 +207,18 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		var lane: Dictionary = lanes[i]
 		var plate := plates[i]
 		var button := buttons[i]
-		var state := str(lane.status).to_upper() if not lane.status.is_empty() else "%d%%" % roundi(lane.progress)
-		plate.heading.text = "%s · %s" % [Model.NAMES[i].to_upper(), state]
+		var count := "%d/%d" % [lane.conquered, Model.Checkpoints.COUNT]
+		var state := str(lane.status).to_upper()
+		plate.heading.text = "%s · %s" % [Model.NAMES[i].to_upper(), count if state.is_empty() else state]
 		plate.heading.add_theme_color_override("font_color", highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE))
 		plate.friendly.text = "%d HP · %d ARM%s" % [lane.player.hull, lane.player.shields, " · T" if lane.player.has(preload("res://scripts/combat/traps.gd").KEY) else ""]
 		plate.hostile.text = "%d HP · %d ARM" % [lane.enemy.hull, lane.enemy.shields]
-		plate.meter.value = lane.progress
+		plate.meter.value = lane.conquered
 		button.set_pressed_no_signal(i == selected)
 		button.disabled = busy or not lane.status.is_empty() or lane.player.hull <= 0
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
-		button.accessibility_name = plate.heading.text + " · " + plate.friendly.text + " · " + plate.hostile.text
+		button.tooltip_text = str(lane.enemy.designation) + " · " + plate.hostile.text if state.is_empty() else count
+		button.accessibility_name = plate.heading.text + " · " + plate.friendly.text + " · " + button.tooltip_text
 
 func _front_points() -> Array[Vector3]:
 	var points: Array[Vector3] = []
