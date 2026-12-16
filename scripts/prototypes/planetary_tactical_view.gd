@@ -67,6 +67,8 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		var heading := _line(content, 13, Color.WHITE)
 		var friendly := _line(content, 12, ALLY)
 		var hostile := _line(content, 12, HOSTILE)
+		friendly.hide()
+		hostile.hide()
 		var meter := ProgressBar.new()
 		meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		meter.show_percentage = false
@@ -187,7 +189,7 @@ func update_view(delta: float) -> void:
 
 func _place_plates() -> void:
 	var safe := Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))
-	var extent := Vector2(clampf(size.x / 4.5, 144.0, 170.0), 65.0)
+	var extent := Vector2(clampf(size.x / 5.2, 128.0, 156.0), 34.0)
 	if safe.size.x < extent.x or safe.size.y < extent.y: return
 	var obstacles: Array[Rect2] = []
 	var subjects: Array[Rect2] = []
