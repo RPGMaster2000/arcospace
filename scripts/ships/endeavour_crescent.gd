@@ -72,6 +72,8 @@ func _ready() -> void:
 		if key == "Decals":
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	super._ready()
+	# Explicitly initialize the instance-owned shader uniform before any hit.
+	set_hull_strength(hull_strength)
 	# Decal cutouts keep the imported albedo/emission atlas. A solid damage
 	# overlay would paint the transparent portions of the window rectangles.
 	for part in details.get_children():

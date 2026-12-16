@@ -196,8 +196,10 @@ func check_crescent_prototype() -> void:
 		for vertex in part.mesh.get_faces():
 			max_radius = maxf(max_radius, first.shield.to_local(part.to_global(vertex)).length())
 	check(max_radius > 0.0 and max_radius <= 1.001, "Crescent assembled structure fits shield")
+	check(first.damage_material != second.damage_material, "Crescent damage shaders are independently owned")
+	check(first.damage_material.get_shader_parameter("damage") == 0.0 and second.damage_material.get_shader_parameter("damage") == 0.0, "Crescent damage uniforms start clear")
 	first.set_hull_strength(3)
-	check(second.damage_material.get_shader_parameter("damage") == 0.0, "Crescent damage stays instance-local")
+	check(first.damage_material.get_shader_parameter("damage") == 1.0 and second.damage_material.get_shader_parameter("damage") == 0.0, "Crescent damage stays instance-local")
 	first.free()
 	second.free()
 
