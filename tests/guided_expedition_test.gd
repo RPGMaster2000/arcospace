@@ -82,6 +82,8 @@ func opening() -> bool:
 	var guide = host.tutorial
 	for step in ["welcome", "mission", "ship", "hostiles", "homeworld", "poi"]:
 		if not await hint("opening." + step): return false
+		if step == "mission":
+			check(guide.focus.resolve("map.mission") == host.screen.overview_hud.objective_panel, "Mission highlights the current Starfront objective panel")
 		await capture("map-" + step)
 		if step == "ship":
 			for output in OUTPUTS:

@@ -3,31 +3,101 @@ extends RefCounted
 const BuildProfile = preload("res://scripts/build_profile.gd")
 const ProgressionActions = preload("res://scripts/combat/progression_actions.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
-const ESSENTIALS = ["start", "map", "battle", "resources", "defenses", "victory", "system", "rewards"]
-const ADVANCED = ["cards", "hand", "preview", "emp", "failure", "allocation", "overdrive", "effects", "modifiers", "icons"]
+const ESSENTIALS = ["start", "map", "system", "battle", "resources", "defenses", "victory", "rewards", "station", "installation"]
+const ADVANCED = ["cards", "hand", "preview", "emp", "failure", "allocation", "overdrive", "effects", "modifiers", "warzone", "icons"]
+
+
+static func topic_for_lesson(lesson: String) -> String:
+	# Strip instance-specific variants (e.g. modifier.2) before resolving help.
+	var topics := {
+		"poi": "map",
+		"time": "map",
+		"modifier": "modifiers",
+		"trap": "effects",
+		"trap_reaction": "effects",
+		"enemy_trap": "effects",
+		"allocation": "allocation",
+		"persistent": "effects",
+		"strip": "defenses",
+		"pierce": "defenses",
+		"seek": "hand",
+		"scan": "hand",
+		"jam": "hand",
+		"replace": "hand",
+		"target": "hand",
+		"failure": "failure",
+		"emp": "emp",
+		"effects": "effects",
+		"charge": "battle",
+		"tier": "cards",
+		"acquisition": "rewards",
+		"capacity": "rewards",
+		"discipline": "rewards",
+		"universal": "rewards",
+		"station": "station",
+		"merchant": "station",
+		"arsenal": "station",
+		"preparation": "station",
+		"pressure": "system",
+		"reinforcements": "system",
+		"homeworld_damage": "system",
+		"mothership": "system",
+		"missile": "system",
+		"installation": "installation",
+		"decoy": "installation",
+		"convoy": "system",
+		"hazard": "modifiers",
+		"fleet": "start",
+		"boon": "overdrive",
+		"overdrive": "overdrive",
+		"overdrive_release": "overdrive",
+		"warzone": "warzone",
+		"warzone_ship": "warzone",
+		"warzone_allied": "warzone",
+		"warzone_hostile": "warzone",
+		"warzone_facility": "warzone",
+		"lattice": "warzone",
+		"supply_cut": "warzone",
+		"capture": "warzone",
+		"facility_operation": "warzone",
+		"war_effort": "warzone",
+		"allied_engagement": "warzone",
+		"allied_losses": "warzone",
+		"hostile_reserve": "warzone",
+		"warzone_economy": "warzone",
+		"fleet_logistics": "warzone",
+		"fleet_preparations": "warzone",
+		"warzone_final": "warzone",
+	}
+	var section: String = topics.get(lesson.get_slice(".", 0), "")
+	if section == "overdrive" and not BuildProfile.overdrive_enabled(): return ""
+	return section
 
 
 static func sections(font: Font) -> Dictionary:
 	var chapters := {
-		"hand": ["Tactical commands", "Seek filters the refill for the card you played. Normal eligibility and rarity rules apply, with an ordinary refill if the filter cannot be used. A chosen replacement swaps another card without a discard refund. Scans appear in the enemy drawer and expire when the card moves or after two enemy turns. Jam prevents play for one turn and leaves discard available. Armed traps cannot be targeted."],
-		"start": ["Choose a ship", "The guided expedition begins aboard Endeavour. Completing System 1 unlocks the rest of the fleet for future expeditions. Skip Tutorials in Settings makes all six ships available immediately. Compare Hull, supplies and the starting deck when choosing a ship."],
-		"map": ["Move and inspect", "Select a destination to plan travel. Travel, waiting and timed actions advance the map. Planning, inspection and card battles pause it."],
-		"battle": ["Combat basics", "[b]Start of turn[/b] · Your production supplies Materials, Energy and Crew.\n[b]Play[/b] · Pay the card’s resource cost. The enemy acts next unless the card says Play Again.\n[b]Discard[/b] · Gain the displayed resource return and end your turn. Hold a card to inspect it.\n[b]Defend[/b] · Shields absorb most damage before Hull.\n[b]Win[/b] · Break the enemy’s Hull, outlast their Systems Failure or use EMP Pulse when available."],
-		"resources": ["Resources and production", "Materials pay for red cards, Energy for blue and Crew for green. At the start of your turn, Synthesizer makes Materials, Reactor makes Energy and Quarters makes Crew."],
-		"defenses": ["Hull and Shields", "Shields absorb ordinary damage before Hull and have no fixed capacity. Hull damage bypasses Shields. At zero Hull you lose. Repair Hull between battles when you can."],
-		"victory": ["Win a battle", "Bring enemy Hull to zero, outlast their Systems Failure, or use EMP Pulse when the encounter allows it."],
-		"system": ["Complete a system", "Starfront Defense: protect the Homeworld, neutralize the mothership and clear remaining threats.\nWarzone: support allied fleets, capture supplied territory to build War Effort, then secure the final objective.\nUse FTL when the system is secured."],
-		"rewards": ["Improve your deck", "Battle and encounter rewards can add cards or upgrade cards you own. At the deck limit, replace a card or keep your current deck. Spend Salvage at Trading Outposts."],
-		"cards": ["Play and discard cards", "Play spends the matching resource. Discard recovers one third of the cost, rounded down. Play again lets you take another action."],
-		"preview": ["Card controls", "In Tactical Selection, select a card to review its forecast and actions before committing. In Direct Play, hold a card to preview it, even if you cannot afford it. Inspect shows full effects and upgrades."],
-		"emp": ["EMP Pulse", "Charges at the start of your turns. Activate it on your turn when ready and online. Hull damage can disable it temporarily. FTL is used for travel between star systems."],
-		"failure": ["Systems Failure", "When two or more production systems reach zero, you have three of your own turns to restore enough production before you lose."],
-		"allocation": ["Power Allocation", "Favor Attack, Defense or Systems in future draws. Balanced keeps draw weighting even. Cards in your hand stay the same."],
-		"effects": ["Card effect terms", "Drain removes supplies. Steal transfers them to you. Sabotage lowers production. Swap exchanges the named supplies. If introduces a condition."],
-		"modifiers": ["Battlefield conditions", "Check active conditions before committing to a fight. Tap the condition in battle for its effects and duration."],
+		"hand": ["Tactical commands", "Seek: favors a category on the next draw.\nReplace: swaps another card without a discard refund.\nScan: reveals a card in the enemy panel temporarily.\nJam: blocks play for one turn; discard still works. Armed traps cannot be targeted."],
+		"start": ["Choose a ship", "Your first expedition starts with Endeavour. Secure System 1 to unlock the other five ships. Settings → Skip Tutorials makes the fleet available immediately."],
+		"map": ["Move and inspect", "Select a map destination to travel. Hold a marker to inspect it. Travel, waiting and timed actions advance the situation; inspection and combat pause it. Watch the objective in the upper-right."],
+		"battle": ["Combat basics", "[b]Start of turn[/b] · Production adds resources.\n[b]Play[/b] · Pay the card cost.\n[b]Discard[/b] · Gain the displayed return and draw a card.\n[b]Play Again[/b] · Take another action without extra production.\nMost actions pass the turn to the enemy."],
+		"resources": ["Resources and production", "Materials (red) come from the Synthesizer. Energy (blue) comes from the Reactor. Crew (green) comes from Quarters. Each pays for matching cards; production adds reserves at the start of normal turns."],
+		"defenses": ["Hull and Shields", "Shields absorb most damage before Hull. Some effects bypass or remove Shields. A ship loses at zero Hull. Repair Hull at stations or with repair cards."],
+		"victory": ["Win a battle", "Reduce enemy Hull to zero, keep two production systems offline until Systems Failure resolves, or use EMP Pulse when available."],
+		"system": ["Starfront Defense", "Intercept ships before they reach the Homeworld. Rising pressure brings reinforcements and the mothership. Neutralize the mothership and clear remaining threats. Follow the objective, then use FTL when ready."],
+		"rewards": ["Command Center and progression", "Ship Status shows your ship and effects. Engineering spends Skill Points on expedition-long benefits and card upgrades. Tactical Archive lets you inspect, equip and upgrade owned cards. At capacity, swap an equipped card or keep the new one in your collection. Spend Salvage at stations."],
+		"cards": ["Play and discard cards", "Play pays the matching resource. Discard refunds one third of the cost (rounded down) and ends your turn. Higher-tier cards become available later in battle."],
+		"preview": ["Card controls", "Tactical Selection: select a card to review the forecast, then choose Play, Arm Trap or Discard. Direct Play: hold a card to preview it. Inspect shows full effects and upgrades."],
+		"emp": ["EMP Pulse", "Charges on normal turns. Activate it when ready and online. Hull damage can disable it temporarily. In Starfront, allies recover the disabled enemy. FTL travel is a separate action."],
+		"failure": ["Systems Failure", "When two or more production systems reach zero, restore enough production within three of your own turns or lose."],
+		"allocation": ["Power Allocation", "Favor Offense, Defense or Systems in future draws. Balanced uses ordinary weights. Your current hand stays unchanged."],
+		"effects": ["Card effects", "Drain removes resources. Steal transfers them. Sabotage reduces production. Swap exchanges resources. Traps reserve a hand slot until triggered or disarmed. Check the effects panel for durations and triggers."],
+		"modifiers": ["Battlefield conditions", "Inspect the condition in the enemy briefing before entering combat. Select the condition in battle for its effects."],
+		"station": ["Trading stations", "Services offers repairs and preparations. Research develops your ship. Arsenal offers cards for Salvage. Check prices and duration before confirming."],
+		"installation": ["Turrets and decoys", "Buy Kinetic Turrets in Defenses. Select Turret above Command Center and confirm a clear location to deploy stored stock. Turrets support nearby combat and intercept missiles. Decoy redirects nearby hostile ships; place it within the shown range."],
+		"warzone": ["Warzone", "Support allied fleets and capture supplied territory. Use the Lattice to check connections. Hold to Wait advances strategic time. Capture and consolidate the final objective to secure the system."],
 	}
 	if BuildProfile.overdrive_enabled():
-		chapters.overdrive = ["Resource Overdrive", "Spend %d of Materials, Energy or Crew to gain %d Shields or deal %d damage. Overdrive uses your action. Shield Boost is unavailable while Shields are offline." % [
+		chapters.overdrive = ["Resource Overdrive", "Spend %d of your linked resource to gain %d Shields or deal %d damage. Charging takes your action; the effect releases next turn. Shield Boost requires online Shields." % [
 			ProgressionActions.OVERDRIVE[0].cost, ProgressionActions.OVERDRIVE[0].shields, ProgressionActions.OVERDRIVE[1].damage]]
 	var icons := PackedStringArray()
 	for key in ["hull", "shields", "materials", "energy", "crew", "synthesizer", "reactor", "quarters", "salvage", "travel", "jump"]:
