@@ -110,7 +110,20 @@ func run() -> void:
 	scene._select_lane(2)
 	check(scene.selected == 2 and scene.lane_buttons[2].button_pressed, "Lane selection reaches HUD")
 	scene.tactical.update_view(1.0)
-	check(scene.camera.size < 13.5 and absf(scene.tactical.focus.x) > 2.0, "Default camera tracks active formations rather than framing the entire pass")
+	check(scene.camera.size >= 24.0 and absf(scene.tactical.focus.x) > 2.0, "Camera starts with a spacious landing overview")
+	check(scene.map_container.size.is_equal_approx(scene.size), "Battlefield viewport fills the screen")
+	check(scene.terrain.curves.size() == 3 and scene.terrain.checkpoints.size() == 3, "Three authored roads with checkpoint geometry")
+	for i in range(3):
+		var curve: Curve3D = scene.terrain.curves[i]
+		check(curve.get_baked_length() > 38.0 and scene.terrain.checkpoints[i].size() == 8, "Each curved road has four physical checkpoints")
+		var at := curve.sample_baked(curve.get_baked_length() * 0.5)
+		check(scene.terrain.lane_at(at) == i, "Ground selection follows road geometry")
+		var original: Vector3 = scene.groups[i].player.position
+		var distance: float = scene.terrain.formation_distance(i,0.5,false)
+		scene._move_along_road(distance,scene.groups[i].player,i)
+		check(scene.groups[i].player.position.distance_to(curve.sample_baked(distance)) < 0.01, "Formation advances by arc length, not world X")
+		scene._move_along_road(scene.terrain.formation_distance(i,0.0,false),scene.groups[i].player,i)
+		check(scene.groups[i].player.position.is_equal_approx(original), "Road sampling is reversible for presentation")
 	var initial_pose: Transform3D = scene.camera.global_transform
 	var initial_zoom: float = scene.camera.size
 	var center: Vector2 = scene.map_container.size * 0.5
@@ -127,7 +140,7 @@ func run() -> void:
 	press.pressed = false
 	scene.tactical.handle_input(press, scene._select_lane)
 	scene.tactical.update_view(1.0)
-	check(not scene.camera.global_transform.is_equal_approx(initial_pose) and scene.selected == 2, "Dragging orbits without changing lane selection")
+	check(not scene.camera.global_transform.is_equal_approx(initial_pose) and scene.selected == 2, "Dragging pans without changing lane selection")
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
 	scene.tactical.zoom_by(1.2)
@@ -135,6 +148,8 @@ func run() -> void:
 	check(scene.camera.size < initial_zoom, "Zoom brings formations closer")
 	scene.tactical.zoom_by(100.0)
 	check(scene.tactical.zoom <= scene.tactical.MAX_ZOOM, "Zoom is bounded")
+	scene.tactical.pan_view(Vector2(100000,100000))
+	check(absf(scene.tactical.pan_offset.x - 6.0) <= 19.0 and absf(scene.tactical.pan_offset.y) <= 11.0, "Pan cannot drift beyond battlefield bounds")
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
@@ -144,7 +159,7 @@ func run() -> void:
 		check(not plate_rects[0].intersects(plate_rects[1]) and not plate_rects[0].intersects(plate_rects[2]) and not plate_rects[1].intersects(plate_rects[2]), "Projected lane plates do not overlap")
 	var group: Node3D = scene.groups[0].player
 	var projected: Vector2 = scene.camera.unproject_position(group.global_position) * scene.map_container.size / scene.camera.get_viewport().get_visible_rect().size
-	check(scene.tactical.lane_at(projected) == 0, "Rotated ground ray selects the correct lane")
+	check(scene.tactical.lane_at(projected) == 0, "Ground ray selects the correct curved lane")
 	scene.feedback.float_text(1, "player", "-4 HP", Color.RED)
 	scene.feedback.update_readouts(scene.camera, plate_rects, 0.1)
 	check(scene.feedback.readouts.size() == 1 and scene.feedback.readouts[0].label.visible and map_rect.encloses(scene.feedback.readouts[0].label.get_global_rect()), "Combat numbers remain readable screen-space callouts")
@@ -152,10 +167,16 @@ func run() -> void:
 	scene.feedback.show_order(Laser, "HOSTILE ORDER", false, false, Color.RED)
 	await process_frame
 	check(scene.feedback.overlay.visible and scene.feedback.face.card_data == Laser, "Hostile reveal uses original card face and description")
-	check(not scene.feedback.overlay.get_global_rect().intersects(scene.map_container.get_global_rect()), "Card reveal no longer covers the battlefield")
+	check(scene.tray.get_global_rect().grow(4.0).encloses(scene.feedback.overlay.get_global_rect()), "Card reveal stays inside the bottom command area")
 	scene.feedback.order_result("-6 ARM")
 	check(scene.feedback.result.text == "-6 ARM", "Visible resolved effect replaces preview text")
 	scene.feedback.hide_order()
+	scene._set_hand_retracted(true)
+	await process_frame
+	check(not scene.tray.visible and not scene.pass_button.visible, "Autonomous combat retracts hand and pass action")
+	scene._set_hand_retracted(false)
+	await process_frame
+	check(scene.tray.visible and scene.pass_button.visible, "Command phase restores the hand")
 	scene._pass()
 	await create_timer(0.1).timeout
 	check(scene.busy and scene.model.current_actor == "enemy", "Interactive turn advances to opposing command")

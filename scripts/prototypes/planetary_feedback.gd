@@ -16,10 +16,10 @@ var world: Node3D
 var groups: Array[Dictionary]
 var map: Control
 var reveal_area: Control
-var text_column: VBoxContainer
+var text_column: Control
 var readouts: Array[Dictionary] = []
 var card_scene: PackedScene
-var overlay: PanelContainer
+var overlay: Panel
 var title: Label
 var result: Label
 var face_mount: Control
@@ -34,7 +34,8 @@ func setup(owner: Control, field: Node3D, formations: Array[Dictionary], map_con
 	card_scene = template
 	fx_root = Node3D.new()
 	world.add_child(fx_root)
-	overlay = PanelContainer.new()
+	overlay = Panel.new()
+	overlay.clip_contents = true
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.z_index = 10
 	var style := Holo.instrument_frame(Color("698a9d"), 0.97, 8.0)
@@ -44,22 +45,26 @@ func setup(owner: Control, field: Node3D, formations: Array[Dictionary], map_con
 	style.content_margin_bottom = 8
 	overlay.add_theme_stylebox_override("panel", style)
 	host.add_child(overlay)
-	var row := HBoxContainer.new()
+	# A fixed-size panel must not inherit the wrapped labels’ minimum height.
+	# The card reveal belongs inside the command tray, never over the field.
+	var row := Control.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 12)
 	overlay.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.clip_contents = true
 	face_mount = Control.new()
 	face_mount.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(face_mount)
-	text_column = VBoxContainer.new()
+	text_column = Control.new()
 	text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text_column.add_theme_constant_override("separation", 5)
+	text_column.clip_contents = true
 	row.add_child(text_column)
 	title = Label.new()
 	title.add_theme_font_override("font", Typography.face(Typography.Command))
 	title.add_theme_font_size_override("font_size", 18)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.clip_text = true
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_column.add_child(title)
 	result = Label.new()
@@ -83,15 +88,26 @@ func _layout() -> void:
 	var area := reveal_area if is_instance_valid(reveal_area) else map
 	var bounds := area.get_global_rect()
 	if bounds.size.x < 1.0 or bounds.size.y < 1.0: return
-	var width := minf(720.0, bounds.size.x - 12.0)
-	var scale_factor := clampf(minf((bounds.size.y - 20.0) / 294.0, width * 0.26 / 198.0), 0.25, 0.74)
-	face_mount.custom_minimum_size = Vector2(198, 294) * scale_factor
+	var width := maxf(1.0, minf(720.0, bounds.size.x - 12.0))
+	var height := bounds.size.y
+	var scale_factor := clampf(minf((height - 16.0) / 294.0, width * 0.26 / 198.0), 0.0, 0.74)
+	var card_extent := Vector2(198, 294) * scale_factor
+	face_mount.position = Vector2(10,8)
+	face_mount.size = card_extent
 	if is_instance_valid(face):
 		face.scale = Vector2.ONE * scale_factor
 		face.position = Vector2.ZERO
-	text_column.custom_minimum_size.x = maxf(120.0, width - (face_mount.custom_minimum_size.x + 12.0 if face_mount.visible else 0.0) - 24.0)
+	var text_x := 10.0 + (card_extent.x + 12.0 if face_mount.visible else 0.0)
+	var text_width := maxf(1.0,width - text_x - 10.0)
+	text_column.position = Vector2(text_x,8)
+	text_column.size = Vector2(text_width,maxf(1.0,height - 16.0))
+	title.position = Vector2.ZERO
+	title.size = Vector2(text_width,26)
+	result.position = Vector2(0,30)
+	result.size = Vector2(text_width,maxf(1.0,text_column.size.y - 30.0))
+	result.max_lines_visible = maxi(1, floori(result.size.y / 23.0))
 	overlay.position = bounds.position - host.global_position + Vector2((bounds.size.x - width) * 0.5, 0)
-	overlay.size = Vector2(width, bounds.size.y)
+	overlay.size = Vector2(width,height)
 
 func clear() -> void:
 	hide_order()
