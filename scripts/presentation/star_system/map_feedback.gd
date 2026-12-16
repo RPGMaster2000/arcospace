@@ -25,6 +25,7 @@ var locator_phase := 0.0
 var offscreen := false
 @export var arrow_margin := Vector4(28, 90, 28, 180)
 var direction_arrow: Control
+var direction_caption: Label
 var exclusion_regions: Callable
 
 func _ready() -> void:
@@ -47,9 +48,20 @@ func _ready() -> void:
  direction_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
  direction_arrow.z_index = 18
  direction_arrow.draw.connect(func():
-  direction_arrow.draw_circle(Vector2.ZERO,16,Color(0.01,0.04,0.08,0.85))
+  direction_arrow.draw_circle(Vector2.ZERO,21,Color(0.01,0.04,0.08,0.95))
+  direction_arrow.draw_arc(Vector2.ZERO,20,0,TAU,32,PLAYER_INK if defense_contrast else Holo.STRATEGIC.friendly,2.0,true)
   direction_arrow.draw_colored_polygon(PackedVector2Array([Vector2(14,0),Vector2(-9,-8),Vector2(-4,0),Vector2(-9,8)]),PLAYER_INK if defense_contrast else Holo.STRATEGIC.friendly))
  canvas.add_child(direction_arrow)
+ direction_caption = Label.new()
+ direction_caption.text = "YOU"
+ direction_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ direction_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ direction_caption.add_theme_font_override("font", Holo.STRATEGIC.font)
+ direction_caption.add_theme_font_size_override("font_size", 16)
+ direction_caption.add_theme_color_override("font_color", PLAYER_INK)
+ direction_caption.add_theme_color_override("font_outline_color", Color("020611"))
+ direction_caption.add_theme_constant_override("outline_size", 5)
+ direction_arrow.add_child(direction_caption)
  identification = Models.ring(self,0.65,Color(0.3,0.85,1.0,0.5))
  identification.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
  identification.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -154,6 +166,8 @@ func update_direction(projected: Vector2, behind: bool = false) -> void:
    return
  direction_arrow.position = best
  direction_arrow.rotation = (projected-best).angle() if not behind else direction.angle()
+ direction_caption.rotation = -direction_arrow.rotation
+ direction_caption.position = Vector2(-direction_caption.size.x * 0.5, 20.0).rotated(-direction_arrow.rotation)
  direction_arrow.queue_redraw()
 
 func cancel() -> void:

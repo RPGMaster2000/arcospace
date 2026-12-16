@@ -1,5 +1,6 @@
 extends SceneTree
 const Feedback = preload("res://scripts/presentation/star_system/map_feedback.gd")
+const Edge = preload("res://scripts/presentation/star_system/edge_contacts.gd")
 var failures := 0
 var checks := 0
 func check(ok: bool, text: String) -> void:
@@ -32,6 +33,15 @@ func run() -> void:
 	check(feedback.locator_phase != phase and feedback.identification.visible, "Stationary player locator pulses")
 	feedback.update_direction(Vector2(1400,300))
 	check(feedback.direction_arrow.visible and feedback.direction_arrow.position.x <= 1252, "Offscreen player receives safe edge indicator")
+	check(feedback.direction_caption.text == "YOU", "Offscreen player has an explicit identity")
+	check(Edge.name_alpha(Vector2(640,360), Vector2(1280,720)) == 1.0, "Central PoI name is opaque")
+	check(Edge.name_alpha(Vector2(100,360), Vector2(1280,720)) == 0.0, "Outside central 75 percent PoI name is hidden")
+	var fade := Edge.name_alpha(Vector2(192,360), Vector2(1280,720))
+	check(fade > 0.0 and fade < 1.0, "PoI name feathers at the central boundary")
+	var safe := Rect2(24,24,1232,672)
+	var first := Edge.slot(Vector2(1256,360), safe, [])
+	var second := Edge.slot(Vector2(1256,360), safe, [Rect2(first-Vector2(22,22),Vector2(44,44))])
+	check(first.is_finite() and second.is_finite() and first.distance_to(second) >= 38.0, "Overlapping hostile bearings receive separate slots")
 	feedback.update_direction(Vector2(1270,300))
 	check(feedback.direction_arrow.visible, "Viewport boundary hysteresis avoids flicker")
 	feedback.update_direction(Vector2(640,360))
