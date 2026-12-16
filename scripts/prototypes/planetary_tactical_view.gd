@@ -35,6 +35,11 @@ var lanes: Array[Dictionary] = []
 var focus := Vector3.ZERO
 var fitted_size := 9.5
 var initialized := false
+var layout_dirty := true
+var last_pose := Transform3D.IDENTITY
+var last_lens_size := -1.0
+var last_map_size := Vector2.ZERO
+var last_positions: Array[Vector3] = []
 
 func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Dictionary], select_lane: Callable) -> void:
 	map = view
@@ -92,6 +97,7 @@ func reset_view() -> void:
 	fingers.clear()
 	dragged = false
 	slots.assign([-1, -1, -1])
+	layout_dirty = true
 
 func rotate_view(relative: Vector2) -> void:
 	yaw = wrapf(yaw - relative.x * 0.23, -180.0, 180.0)
@@ -102,6 +108,7 @@ func zoom_by(factor: float) -> void:
 
 func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: bool) -> void:
 	lanes = data
+	layout_dirty = true
 	selected = current
 	highlighted = cue
 	highlight_color = color
@@ -165,7 +172,18 @@ func update_view(delta: float) -> void:
 	camera.global_position = focus + offset
 	camera.look_at(focus, Vector3.UP)
 	camera.size = fitted_size / zoom
-	_place_plates()
+	# Avoid running the slot search each rendered frame once the front settles.
+	var positions: Array[Vector3] = []
+	for group in groups:
+		positions.append((group.player as Node3D).global_position)
+		positions.append((group.enemy as Node3D).global_position)
+	if layout_dirty or not last_pose.is_equal_approx(camera.global_transform) or not is_equal_approx(last_lens_size, camera.size) or not last_map_size.is_equal_approx(size) or positions != last_positions:
+		_place_plates()
+		last_pose = camera.global_transform
+		last_lens_size = camera.size
+		last_map_size = size
+		last_positions = positions
+		layout_dirty = false
 
 func _place_plates() -> void:
 	var safe := Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))

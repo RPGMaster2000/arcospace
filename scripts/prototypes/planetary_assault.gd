@@ -69,8 +69,8 @@ func _ready() -> void:
 	column.add_child(top)
 	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 17)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(top, "−", func(): tactical.zoom_by(1.0 / 1.12)).tooltip_text = "Zoom out (wheel or pinch)"
-	_button(top, "+", func(): tactical.zoom_by(1.12)).tooltip_text = "Zoom in (wheel or pinch)"
+	_button(top, "Zoom −", func(): tactical.zoom_by(1.0 / 1.12)).tooltip_text = "Zoom out (wheel or pinch)"
+	_button(top, "Zoom +", func(): tactical.zoom_by(1.12)).tooltip_text = "Zoom in (wheel or pinch)"
 	_button(top, "Reset view", func(): tactical.reset_view()).tooltip_text = "Drag the battlefield to rotate · tap a lane to select"
 	restart_button = _button(top, "Restart", _restart)
 	_button(top, "Exit to title", _exit)
@@ -312,7 +312,7 @@ func _refresh(animate: bool) -> void:
 	restart_button.disabled = busy
 	var message := model.last_order
 	if not model.last_round.is_empty(): message += "  |  " + model.last_round
-	if message.is_empty(): message = "Select a lane and play a card. Secure two fronts before losing two."
+	if message.is_empty(): message = "Select a lane and play a card. Drag to orbit · wheel/pinch to zoom. Secure two fronts before losing two."
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
 	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
 	notice.tooltip_text = notice.text
