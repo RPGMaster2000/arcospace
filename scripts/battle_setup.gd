@@ -359,7 +359,13 @@ func _open_developer_testing() -> void:
 	developer_menu.ship_name = Ships.PLAYERS[selected_ship].ship_name
 	developer_menu.launch_requested.connect(_launch_developer_test)
 	developer_menu.presentation_lab_requested.connect(_open_presentation_lab)
+	developer_menu.planetary_assault_requested.connect(_open_planetary_assault)
 	add_child(developer_menu)
+
+
+func _open_planetary_assault() -> void:
+	if not BuildProfile.developer_tools(): return
+	preload("res://scripts/prototypes/planetary_assault.gd").launch.call_deferred(self, Ships.PLAYERS[selected_ship])
 
 
 func _open_presentation_lab() -> void:
