@@ -1,5 +1,8 @@
 extends RefCounted
 ## Small, non-authoritative presentation layer; no combat RNG, no rule changes.
+const Anchor = preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const ALLY = Color("80e1ed")
@@ -12,6 +15,9 @@ var host: Control
 var world: Node3D
 var groups: Array[Dictionary]
 var map: Control
+var reveal_area: Control
+var text_column: VBoxContainer
+var readouts: Array[Dictionary] = []
 var card_scene: PackedScene
 var overlay: PanelContainer
 var title: Label
@@ -30,57 +36,76 @@ func setup(owner: Control, field: Node3D, formations: Array[Dictionary], map_con
 	world.add_child(fx_root)
 	overlay = PanelContainer.new()
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.025, 0.06, 0.09, 0.96)
-	style.border_color = Color("698a9d")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(7)
+	overlay.z_index = 10
+	var style := Holo.instrument_frame(Color("698a9d"), 0.97, 8.0)
 	style.content_margin_left = 10
 	style.content_margin_right = 10
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 	overlay.add_theme_stylebox_override("panel", style)
 	host.add_child(overlay)
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 4)
-	overlay.add_child(column)
-	title = Label.new()
-	title.add_theme_font_size_override("font_size", 16)
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(title)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	overlay.add_child(row)
 	face_mount = Control.new()
 	face_mount.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(face_mount)
+	row.add_child(face_mount)
+	text_column = VBoxContainer.new()
+	text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_column.add_theme_constant_override("separation", 5)
+	row.add_child(text_column)
+	title = Label.new()
+	title.add_theme_font_override("font", Typography.face(Typography.Command))
+	title.add_theme_font_size_override("font_size", 18)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_column.add_child(title)
 	result = Label.new()
 	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	result.add_theme_font_size_override("font_size", 14)
-	result.custom_minimum_size.x = 280
+	result.add_theme_font_size_override("font_size", 17)
+	result.max_lines_visible = 6
+	result.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(result)
+	text_column.add_child(result)
 	map.resized.connect(_layout)
 	overlay.hide()
 
+func set_reveal_area(area: Control) -> void:
+	reveal_area = area
+	reveal_area.resized.connect(_layout)
+	_layout()
+
 func _layout() -> void:
 	if not is_instance_valid(overlay): return
-	var scale_factor := clampf((map.size.y - 85.0) / 294.0, 0.32, 0.68)
+	var area := reveal_area if is_instance_valid(reveal_area) else map
+	var bounds := area.get_global_rect()
+	if bounds.size.x < 1.0 or bounds.size.y < 1.0: return
+	var width := minf(720.0, bounds.size.x - 12.0)
+	var scale_factor := clampf(minf((bounds.size.y - 20.0) / 294.0, width * 0.26 / 198.0), 0.25, 0.74)
 	face_mount.custom_minimum_size = Vector2(198, 294) * scale_factor
 	if is_instance_valid(face):
 		face.scale = Vector2.ONE * scale_factor
-		face.position.x = maxf(0.0, (face_mount.size.x - 198.0 * scale_factor) * 0.5)
-	var bounds := map.get_global_rect()
-	overlay.position = bounds.position - host.global_position + Vector2(maxf(6.0, bounds.size.x - 322.0), 6.0)
-	overlay.size.x = 310
+		face.position = Vector2.ZERO
+	text_column.custom_minimum_size.x = maxf(120.0, width - (face_mount.custom_minimum_size.x + 12.0 if face_mount.visible else 0.0) - 24.0)
+	overlay.position = bounds.position - host.global_position + Vector2((bounds.size.x - width) * 0.5, 0)
+	overlay.size = Vector2(width, bounds.size.y)
 
 func clear() -> void:
 	hide_order()
 	for item in fx_root.get_children(): item.queue_free()
+	for entry in readouts:
+		if is_instance_valid(entry.label): entry.label.queue_free()
+	readouts.clear()
 
 func show_order(card: Resource, caption: String, hidden: bool, discard: bool, color: Color) -> void:
 	hide_order()
 	title.text = caption
 	title.add_theme_color_override("font_color", color)
 	result.text = "Hidden trap" if hidden else ("Discard · reserve recovery" if discard else card.description)
+	result.tooltip_text = result.text
 	face_mount.visible = not hidden
 	if not hidden:
 		var view = card_scene.instantiate()
@@ -99,6 +124,7 @@ func support_pulse(lane: int, side: String) -> void:
 
 func order_result(text: String) -> void:
 	result.text = text
+	result.tooltip_text = text
 	_layout()
 
 func hide_order() -> void:
@@ -173,7 +199,7 @@ func tracer(lane: int, side: String, orbital: bool) -> void:
 	if direction.length_squared() < 0.001: return
 	var shot := MeshInstance3D.new()
 	var shape := BoxMesh.new()
-	shape.size = Vector3(0.075, 0.075, 0.55 if orbital else 0.32)
+	shape.size = Vector3(0.115, 0.115, 0.75 if orbital else 0.52)
 	shot.mesh = shape
 	shot.material_override = _ink(ALLY if side == "player" else ENEMY)
 	fx_root.add_child(shot)
@@ -184,20 +210,54 @@ func tracer(lane: int, side: String, orbital: bool) -> void:
 	tween.tween_callback(shot.queue_free)
 
 func float_text(lane: int, side: String, text: String, color: Color, seconds := 1.6) -> void:
-	var label := Label3D.new()
+	# Pixel-sized, world-tracked battle callouts rather than tiny 3D font meshes.
+	var label := Label.new()
 	label.text = text
-	label.font_size = 44
-	label.outline_size = 10
-	label.pixel_size = 0.009
-	label.modulate = color
-	label.outline_modulate = Color("101820")
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	fx_root.add_child(label)
-	label.position = _point(lane, side) + Vector3(0, 0.85, 0)
-	var tween := label.create_tween()
-	tween.tween_property(label, "position:y", label.position.y + 0.8, seconds)
-	tween.tween_callback(label.queue_free)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", Typography.face(Typography.Command))
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color("101820"))
+	label.add_theme_constant_override("outline_size", 6)
+	label.z_index = 8
+	host.add_child(label)
+	label.hide()
+	if readouts.size() >= 12:
+		var old: Dictionary = readouts.pop_front()
+		if is_instance_valid(old.label): old.label.queue_free()
+	readouts.append({"label": label, "lane": lane, "side": side, "age": 0.0, "seconds": seconds, "slot": -1})
+
+func update_readouts(camera: Camera3D, global_occupied: Array[Rect2], delta: float) -> void:
+	if not is_instance_valid(camera) or map.size.x < 1.0 or map.size.y < 1.0: return
+	var area := Rect2(map.get_global_rect().position - host.global_position, map.size)
+	var safe := area.grow(-5.0)
+	var occupied: Array[Rect2] = []
+	for rect in global_occupied: occupied.append(Rect2(rect.position - host.global_position, rect.size).grow(4.0))
+	for i in range(readouts.size() - 1, -1, -1):
+		var entry := readouts[i]
+		var label: Label = entry.label
+		entry.age += delta
+		if not is_instance_valid(label) or entry.age >= entry.seconds:
+			if is_instance_valid(label): label.queue_free()
+			readouts.remove_at(i)
+			continue
+		var point := Anchor.project_world(camera, _point(entry.lane, entry.side) + Vector3.UP * 0.9, area)
+		var extent := label.get_combined_minimum_size()
+		if not point.is_finite() or not area.grow(18).has_point(point):
+			label.hide()
+			continue
+		var rise := 18.0 * float(entry.age) / float(entry.seconds)
+		var preferred := point - Vector2(extent.x * 0.5, extent.y + 10.0 + rise)
+		var candidates := Anchor.negative_slots(safe, extent, preferred)
+		var empty: Array[Rect2] = []
+		var slot := Anchor.negative_slot(point, extent, safe, candidates, occupied, empty, entry.slot, 12.0)
+		label.visible = slot >= 0
+		if slot < 0: continue
+		entry.slot = slot
+		label.position = candidates[slot]
+		label.size = extent
+		label.modulate.a = 1.0 - smoothstep(float(entry.seconds) * 0.72, float(entry.seconds), float(entry.age))
+		occupied.append(Rect2(label.position, extent).grow(3.0))
 
 func _pulse(lane: int, side: String, color: Color) -> void:
 	var ring := MeshInstance3D.new()

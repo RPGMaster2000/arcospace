@@ -90,9 +90,50 @@ func run() -> void:
 	check(scene.cards.size() == 6 and scene.lane_buttons.size() == 3 and scene.groups.size() == 3, "Production card views and 3D graybox instantiate")
 	scene._select_lane(2)
 	check(scene.selected == 2 and scene.lane_buttons[2].button_pressed, "Lane selection reaches HUD")
+	scene.tactical.update_view(1.0)
+	check(scene.camera.size < 13.5 and absf(scene.tactical.focus.x) > 2.0, "Default camera tracks active formations rather than framing the entire pass")
+	var initial_pose: Transform3D = scene.camera.global_transform
+	var initial_zoom: float = scene.camera.size
+	var center: Vector2 = scene.map_container.size * 0.5
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = center
+	scene.tactical.handle_input(press, scene._select_lane)
+	var motion := InputEventMouseMotion.new()
+	motion.position = center + Vector2(70, 18)
+	motion.relative = Vector2(70, 18)
+	scene.tactical.handle_input(motion, scene._select_lane)
+	press.position = motion.position
+	press.pressed = false
+	scene.tactical.handle_input(press, scene._select_lane)
+	scene.tactical.update_view(1.0)
+	check(not scene.camera.global_transform.is_equal_approx(initial_pose) and scene.selected == 2, "Dragging orbits without changing lane selection")
+	scene.tactical.reset_view()
+	scene.tactical.update_view(1.0)
+	scene.tactical.zoom_by(1.2)
+	scene.tactical.update_view(1.0)
+	check(scene.camera.size < initial_zoom, "Zoom brings formations closer")
+	scene.tactical.zoom_by(100.0)
+	check(scene.tactical.zoom <= scene.tactical.MAX_ZOOM, "Zoom is bounded")
+	scene.tactical.reset_view()
+	scene.tactical.update_view(1.0)
+	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
+	var map_rect: Rect2 = scene.map_container.get_global_rect()
+	check(plate_rects.size() == 3 and plate_rects.all(func(rect): return map_rect.encloses(rect)), "All projected lane plates stay inside the battlefield")
+	if plate_rects.size() == 3:
+		check(not plate_rects[0].intersects(plate_rects[1]) and not plate_rects[0].intersects(plate_rects[2]) and not plate_rects[1].intersects(plate_rects[2]), "Projected lane plates do not overlap")
+	var group: Node3D = scene.groups[0].player
+	var projected: Vector2 = scene.camera.unproject_position(group.global_position) * scene.map_container.size / scene.camera.get_viewport().get_visible_rect().size
+	check(scene.tactical.lane_at(projected) == 0, "Rotated ground ray selects the correct lane")
+	scene.feedback.float_text(1, "player", "-4 HP", Color.RED)
+	scene.feedback.update_readouts(scene.camera, plate_rects, 0.1)
+	check(scene.feedback.readouts.size() == 1 and scene.feedback.readouts[0].label.visible and map_rect.encloses(scene.feedback.readouts[0].label.get_global_rect()), "Combat numbers remain readable screen-space callouts")
+	scene.feedback.clear()
 	scene.feedback.show_order(Laser, "HOSTILE ORDER", false, false, Color.RED)
 	await process_frame
 	check(scene.feedback.overlay.visible and scene.feedback.face.card_data == Laser, "Hostile reveal uses original card face and description")
+	check(not scene.feedback.overlay.get_global_rect().intersects(scene.map_container.get_global_rect()), "Card reveal no longer covers the battlefield")
 	scene.feedback.order_result("-6 ARM")
 	check(scene.feedback.result.text == "-6 ARM", "Visible resolved effect replaces preview text")
 	scene.feedback.hide_order()
