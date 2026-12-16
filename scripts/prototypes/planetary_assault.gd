@@ -8,6 +8,7 @@ const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Traps = preload("res://scripts/combat/traps.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Feedback = preload("res://scripts/prototypes/planetary_feedback.gd")
+const TacticalView = preload("res://scripts/prototypes/planetary_tactical_view.gd")
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
 const STONE = Color("555761")
@@ -34,6 +35,7 @@ var groups: Array[Dictionary] = []
 var roads: Array[MeshInstance3D] = []
 var map_tween: Tween
 var feedback: Feedback
+var tactical: TacticalView
 var phase_text := ""
 var enemy_text := ""
 var cue_lane := -1
@@ -65,8 +67,11 @@ func _ready() -> void:
 	margin.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
-	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 19)
+	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 17)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(top, "−", func(): tactical.zoom_by(1.0 / 1.12)).tooltip_text = "Zoom out (wheel or pinch)"
+	_button(top, "+", func(): tactical.zoom_by(1.12)).tooltip_text = "Zoom in (wheel or pinch)"
+	_button(top, "Reset view", func(): tactical.reset_view()).tooltip_text = "Drag the battlefield to rotate · tap a lane to select"
 	restart_button = _button(top, "Restart", _restart)
 	_button(top, "Exit to title", _exit)
 	var stats := HBoxContainer.new()
@@ -79,26 +84,25 @@ func _ready() -> void:
 	enemy_stats.add_theme_color_override("font_color", HOSTILE)
 	enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_map(column)
+	tactical = TacticalView.new()
+	add_child(tactical)
+	tactical.setup(map_container, camera, groups, _select_lane)
+	lane_buttons = tactical.buttons
 	feedback = Feedback.new()
 	feedback.setup(self, world, groups, map_container, CardScene)
-	var lane_row := HBoxContainer.new()
-	column.add_child(lane_row)
-	for i in range(3):
-		var button := _button(lane_row, "", _select_lane.bind(i))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 56
-		button.toggle_mode = true
-		lane_buttons.append(button)
 	var footer := HBoxContainer.new()
 	column.add_child(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.custom_minimum_size.y = 64
+	notice.custom_minimum_size.y = 52
+	notice.max_lines_visible = 2
+	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pass_button = _button(footer, "Pass", _pass)
 	tray = Control.new()
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tray)
+	feedback.set_reveal_area(tray)
 	for i in range(6):
 		var card = CardScene.instantiate()
 		tray.add_child(card)
@@ -129,7 +133,7 @@ func _button(parent: Control, caption: String, action: Callable) -> Button:
 
 func _fit_hand() -> void:
 	if not is_instance_valid(tray): return
-	var scale_factor := clampf(minf((size.x - 26.0) / (6.0 * 202.0), size.y * 0.32 / 294.0), 0.25, 1.0)
+	var scale_factor := clampf(minf((size.x - 26.0) / (6.0 * 202.0), size.y * 0.30 / 294.0), 0.25, 1.0)
 	var height := ceilf(294.0 * scale_factor)
 	if not is_equal_approx(tray.custom_minimum_size.y, height):
 		tray.custom_minimum_size.y = height
@@ -143,7 +147,7 @@ func _build_map(parent: Control) -> void:
 	map_container = SubViewportContainer.new()
 	map_container.stretch = true
 	map_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_container.custom_minimum_size.y = 100
+	map_container.custom_minimum_size.y = 160
 	parent.add_child(map_container)
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
@@ -167,7 +171,7 @@ func _build_map(parent: Control) -> void:
 	world.add_child(sun)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 15
+	camera.size = 9.5
 	camera.position = Vector3(0, 22, 22)
 	world.add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
@@ -205,25 +209,17 @@ func _build_map(parent: Control) -> void:
 	map_container.gui_input.connect(_map_input)
 
 func _fit_camera() -> void:
-	if not is_instance_valid(camera) or map_container.size.y <= 1: return
-	var aspect := map_container.size.x / map_container.size.y
-	camera.size = maxf(13.5, 30.0 / maxf(aspect, 0.1))
+	if is_instance_valid(tactical): tactical.update_view(0.0)
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(tactical): return
+	tactical.update_view(delta)
+	if feedback != null:
+		feedback.update_readouts(camera, tactical.occupied_rects(), delta)
 
 func _map_input(event: InputEvent) -> void:
-	var point := Vector2.ZERO
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT: point = event.position
-	elif event is InputEventScreenTouch and event.pressed: point = event.position
-	else: return
-	if map_container.size.y <= 0: return
-	var i := 0
-	var distance := INF
-	for lane in range(3):
-		var screen_point := camera.unproject_position(Vector3(0, 0, LANE_Z[lane]))
-		var delta := absf(point.y - screen_point.y)
-		if delta < distance:
-			distance = delta
-			i = lane
-	_select_lane(i)
+	if is_instance_valid(tactical) and tactical.handle_input(event, _select_lane):
+		map_container.accept_event()
 
 func _material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -247,7 +243,8 @@ func _formation_mesh(tint: Color, z: float, enemy: bool) -> Node3D:
 	world.add_child(group)
 	for i in range(6):
 		var unit := Node3D.new()
-		unit.position = Vector3(float(i / 2) * (-0.75 if not enemy else 0.75), 0, -0.62 if i % 2 == 0 else 0.62)
+		unit.position = Vector3(float(i / 2) * (-0.84 if not enemy else 0.84), 0, -0.70 if i % 2 == 0 else 0.70)
+		unit.scale = Vector3.ONE * 1.12
 		group.add_child(unit)
 		_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
 		_box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
@@ -262,6 +259,7 @@ func _restart() -> void:
 	cue_lane = -1
 	hold_positions = false
 	feedback.clear()
+	tactical.reset_view()
 	selected = 1
 	if is_instance_valid(model): model.free()
 	model = Model.new()
@@ -270,7 +268,7 @@ func _restart() -> void:
 	_refresh(false)
 
 func _select_lane(i: int) -> void:
-	if not is_instance_valid(model) or busy: return
+	if not is_instance_valid(model) or busy or not model.active_lane(i): return
 	selected = i
 	_refresh(false)
 
@@ -290,16 +288,8 @@ func _refresh(animate: bool) -> void:
 		model.round_number, model.secured_count(), " · " + model.outcome if not model.outcome.is_empty() else ""]
 	player_stats.text = _resources("player")
 	enemy_stats.text = _resources("enemy")
+	tactical.sync(model.lanes, selected, cue_lane, cue_color, busy)
 	for i in range(3):
-		var lane: Dictionary = model.lanes[i]
-		var p: Dictionary = lane.player
-		var e: Dictionary = lane.enemy
-		var suffix: String = lane.status.to_upper() if not lane.status.is_empty() else ("%d%% advance" % roundi(lane.progress))
-		var trap := " · TRAP" if p.has(Traps.KEY) else ""
-		lane_buttons[i].text = "%s · %s\n%d HP / %d ARM   vs   %d HP / %d ARM%s" % [
-			Model.NAMES[i], suffix, p.hull, p.shields, e.hull, e.shields, trap]
-		lane_buttons[i].set_pressed_no_signal(i == selected)
-		lane_buttons[i].disabled = busy or not model.active_lane(i)
 		(roads[i].material_override as StandardMaterial3D).albedo_color = cue_color.darkened(0.35) if i == cue_lane else (Color("354f53") if i == selected else Color("333d46"))
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	for i in cards.size():
@@ -325,7 +315,10 @@ func _refresh(animate: bool) -> void:
 	if message.is_empty(): message = "Select a lane and play a card. Secure two fronts before losing two."
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
 	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
+	notice.tooltip_text = notice.text
+	tray.modulate.a = 0.35 if feedback.overlay.visible else 1.0
 	_sync_world(animate)
+	if not animate: tactical.update_view(0.0)
 
 func _sync_world(animate: bool) -> void:
 	if map_tween != null and map_tween.is_valid(): map_tween.kill()
