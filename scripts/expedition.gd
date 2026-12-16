@@ -17,6 +17,7 @@ const BattleSession = preload("res://scripts/expedition/expedition_battle.gd")
 const Tutorial = preload("res://scripts/tutorial/expedition_tutorial.gd")
 const GuidedBattle = preload("res://scripts/tutorial/guided_battle.gd")
 const TutorialProgress = preload("res://scripts/tutorial/tutorial_progress.gd")
+const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
 var tutorial: Tutorial
 var persistence = Persistence.new()
 var battle_session = BattleSession.new()
@@ -288,7 +289,7 @@ func _ready() -> void:
 		else:
 			start_battle(int(marker.index), int(marker.seed), marker.get("environment", {}), marker.get("combat", {}), true)
 
-	if not resume_data.is_empty() and view_kind == "system" and _uses_3d_map():
+	if not resume_data.is_empty() and view_kind == "system" and _uses_3d_map() and not (_starfront_slice() and state.starfront_playtest_complete):
 		if opening_arrival_duration > 0.0:
 			_introduce_system(false, opening_arrival_duration)
 		elif play_system_intro:
@@ -765,7 +766,7 @@ func show_system(preserve_transition: bool = false) -> void:
 	if is_instance_valid(_return_board) and not _return_develop and not preserve_transition and state.pending_choice.is_empty():
 		_return_from_victory()
 		return
-	if not state.run_ended and state.hull > 0 and state.pending_choice.is_empty() and not state.boons.pending.is_empty():
+	if not state.run_ended and state.hull > 0 and state.pending_choice.is_empty() and not state.boons.pending.is_empty() and not (_starfront_slice() and state.can_jump()):
 		_show_major_boon()
 		return
 	if state.hull > 0 and state.chasedown_unresolved():
@@ -1033,7 +1034,35 @@ func visit(index: int) -> void:
 		show_poi(index)
 
 
+func _starfront_slice() -> bool:
+	return state != null and developer_test.is_empty() and not DevBuild.developer_tools() \
+		and state.system_number == 1 and state.is_defense()
+
+
+func _present_starfront_ending() -> void:
+	TutorialProfile.unlock_fleet()
+	playtest_milestone.present_starfront(state)
+
+
+func _finish_starfront_slice(revision: int, owner: Resource) -> void:
+	if not _presentation_current(revision, owner): return
+	# Persist the ending without generating Warzone or consuming the next-system boon.
+	state.starfront_playtest_complete = true
+	if persistence_enabled and not _save_progress():
+		state.starfront_playtest_complete = false
+		_abort_presentation(revision, owner, Phase.OVERVIEW)
+		_show_save_error()
+		return
+	_present_starfront_ending()
+	if is_instance_valid(star_map): star_map.set_active(false)
+	await _reveal_presentation(revision, owner, Phase.OVERVIEW)
+
+
 func _offer_playtest_milestone() -> bool:
+	if _starfront_slice() and state.starfront_playtest_complete:
+		_present_starfront_ending()
+		if is_instance_valid(star_map): star_map.set_active(false)
+		return true
 	if not developer_test.is_empty() or not state.is_warzone() or not state.can_jump() \
 		or state.system_number != State.CampaignSupport.WARZONE_SYSTEM or state.playtest_milestone_acknowledged:
 		return false
@@ -1042,7 +1071,7 @@ func _offer_playtest_milestone() -> bool:
 
 
 func _acknowledge_milestone() -> void:
-	if not playtest_milestone.shade.visible or state.playtest_milestone_acknowledged or not state.can_jump():
+	if playtest_milestone.starfront_ending or not playtest_milestone.shade.visible or state.playtest_milestone_acknowledged or not state.can_jump():
 		return
 	state.playtest_milestone_acknowledged = true
 	if persistence_enabled and not _save_progress():
@@ -1055,9 +1084,21 @@ func _acknowledge_milestone() -> void:
 
 func _jump() -> void:
 	if not decoy_camera.is_empty(): return
-	if transitioning or presenting_outcome or warzone_victory_banner.active or not state.can_jump():
+	if transitioning or presenting_outcome or warzone_victory_banner.active or not state.can_jump() or playtest_milestone.shade.visible:
 		return
 	state._award_system_completion()
+	if _starfront_slice():
+		if state.starfront_playtest_complete:
+			_present_starfront_ending()
+			return
+		var ending_revision := _begin_presentation(Phase.FTL)
+		var ending_owner: Resource = state
+		if is_instance_valid(star_map) and not MenuPreferences.skip_cinematics() and MenuPreferences.ui_motion() != 0:
+			if not await star_map.ftl_departure(transition):
+				_abort_presentation(ending_revision, ending_owner, Phase.OVERVIEW)
+				return
+		await _finish_starfront_slice(ending_revision, ending_owner)
+		return
 	if not state.boons.pending.is_empty():
 		_show_major_boon()
 		return
@@ -2916,7 +2957,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		opening_arrival_duration = 0.0
 		phase = Phase.OVERVIEW
 		return
-	if strategic_overview.active or transitioning: return
+	if strategic_overview.active or transitioning or playtest_milestone.shade.visible: return
 	if _wait_hold_active:
 		_end_hold_wait()
 	elif _capture_hold >= 0:

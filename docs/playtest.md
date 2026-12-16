@@ -33,7 +33,7 @@ Developer access is session-only. Choose **Lock Developer Settings** to relock i
 
 From ship selection, choose **Begin Expedition**. If a run exists, **Continue Expedition** resumes it and **New Expedition** asks before replacing it. Open **Starting Deck** to browse a ship's cards, and use **Reference** on the map or from the battle menu when you need a rule.
 
-Start with Starfront Defense. Intercept attackers before they reach the Homeworld, stop the mothership and clear the remaining threats. Use FTL when available. In Warzone, support allied fleets and capture supplied territory to unlock the final objective. After System 2, the milestone explains that later systems are still being balanced. Continue to System 3 or save and leave from the notice.
+Start with Starfront Defense. Intercept attackers before they reach the Homeworld, stop the mothership and clear the remaining threats. Use FTL when available to conclude the public playtest with a completion screen. Return to Title preserves the completed expedition; Continue shows the ending again. Developer-unlocked runs can continue to Warzone, and older saves already beyond Starfront retain their previous campaign path. The earlier System 2 milestone still serves those runs.
 
 Use **Settings → Copy Feedback Details** to copy the build, platform, ship, current system and expedition seed. Add your device model and the action or steps that led to the issue. A screenshot or a short recording helps when the issue involves touch or layout. Describe both what you expected and what happened.
 
@@ -93,5 +93,5 @@ Additional first-pass views show the [compact PoI inspection](images/playtest/af
 1. Confirm the build identifier and commit match the artifacts. Keep the standard export presets untagged.
 2. Launch from a fresh install and verify that developer options begin locked. Check New Expedition, Continue and Quit.
 3. On a physical Android device, check landscape, cutouts, card inspection and scrolling, slider drag and system Back. Check both tap and hold paths.
-4. Save once with the Warzone milestone pending and once after acknowledgement. Verify the resumed objective and rewards.
+4. Finish Starfront in a locked build, use FTL, verify the ending and Continue after returning to title. In developer mode, verify the normal transition to Warzone. Older System 2 saves retain their milestone behavior.
 5. Give testers the short feedback instructions above. Share signed APK updates with the same signing key.

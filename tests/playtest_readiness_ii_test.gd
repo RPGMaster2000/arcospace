@@ -6,6 +6,7 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Details = preload("res://scripts/ui/system_details.gd")
 const Expedition = preload("res://scenes/expedition.tscn")
+const Build = preload("res://scripts/build_profile.gd")
 
 var failures := 0
 var checks := 0
@@ -70,6 +71,7 @@ func run() -> void:
 	await verify_first_battle_help(host)
 	host.free()
 	await verify_milestone()
+	await verify_starfront_ending()
 	print("Playtest readiness II: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -225,4 +227,54 @@ func verify_milestone() -> void:
 		and next.salvage == balance + support.salvage,
 		"Milestone acknowledgement persists without changing Warzone rewards")
 	host.free()
+	codec.clear_run()
+
+
+func verify_starfront_ending() -> void:
+	var state := State.new()
+	state.start(0, Rules, 191)
+	state.defense.revealed = true
+	for unit in state.defense.units:
+		if not unit.mothership and state.defense.available(unit):
+			state.defense.neutralize(unit.encounter)
+	state.defense.neutralize(state.defense.mothership_index())
+	for unit in state.defense.units:
+		state.encounters[unit.encounter].completed = unit.status not in ["active", "reserve"]
+	state._claim_evacuation()
+	state._secure_defense()
+	check(state.can_jump(), "Starfront ending requires the real secured objective")
+	if not state.can_jump(): return
+	var codec := Save.new()
+	codec.path = "user://playtest-starfront-ending.json"
+	codec.clear_run()
+	Build.lock()
+	var host = Expedition.instantiate()
+	host.resume_data = {"state": state, "battle": {}}
+	host.save_store = codec
+	root.add_child(host)
+	await settle()
+	check(host._starfront_slice(), "Locked public build has the Starfront boundary")
+	check(not host.playtest_milestone.shade.visible, "Secured system waits for the player's FTL action")
+	var balance: int = state.salvage
+	host._jump()
+	host._jump()
+	await create_timer(0.85).timeout
+	check(state.system_number == 1 and state.starfront_playtest_complete, "Public FTL ends the slice without generating Warzone")
+	check(host.playtest_milestone.shade.visible and host.playtest_milestone.body.text.contains("Thanks for testing Arcospace"),
+		"FTL reveals the playtest ending")
+	check(not host.playtest_milestone.continue_button.visible and not host._map_input_allowed(), "Ending has no campaign continuation or map input")
+	check(state.salvage == balance, "Repeated FTL cannot grant duplicate rewards")
+	var saved = codec.load_run().get("state")
+	check(saved != null and saved.starfront_playtest_complete and saved.system_number == 1, "Ending survives the save codec")
+	host.free()
+	if saved != null:
+		var restored = Expedition.instantiate()
+		restored.resume_data = {"state": saved, "battle": {}}
+		restored.save_store = codec
+		root.add_child(restored)
+		await settle()
+		check(restored.playtest_milestone.shade.visible and restored.playtest_milestone.starfront_ending,
+			"Continue restores the ending without replaying the warp")
+		restored.free()
+	Build.unlock(Build.DEVELOPER_PIN)
 	codec.clear_run()

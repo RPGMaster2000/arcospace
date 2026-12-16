@@ -140,6 +140,7 @@ static func encode(state: Resource) -> Dictionary:
 	if state.is_warzone(): data.warzone = state.warzone.snapshot()
 	if not state.warzone_outcome.is_empty(): data.warzone_outcome = state.warzone_outcome.duplicate(true)
 	if state.playtest_milestone_acknowledged: data.playtest_milestone_acknowledged = true
+	if state.starfront_playtest_complete: data.starfront_playtest_complete = true
 	if state.ship() in [State.Deck.GANYMEDE, State.Deck.THUNDERBOLT] and deck.revised_starting_decks:
 		data.revised_starting_decks = true
 	if deck.specialized_starting_decks: data.specialized_starting_decks = true
@@ -566,6 +567,10 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 		var generator: RandomNumberGenerator = state.get(key)
 		generator.seed = int(data.rng[key].seed)
 		generator.state = int(data.rng[key].state)
+	var starfront_complete: Variant = data.get("starfront_playtest_complete", false)
+	if not starfront_complete is bool: return null
+	if starfront_complete and (state.system_number != 1 or not state.is_defense() or not state.can_jump()): return null
+	state.starfront_playtest_complete = starfront_complete
 	return state
 
 
