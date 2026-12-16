@@ -381,7 +381,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	var actual_lane := model.target_lane(side, slot, lane)
 	var card: Resource = model.hands[side].cards[slot]
 	var actor_color := ALLY if side == "player" else HOSTILE
-	var hidden := side == "enemy" and (card.effects.has("trap") or model.trap_slot(side) == slot)
+	var hidden: bool = side == "enemy" and (card.effects.has("trap") or model.trap_slot(side) == slot)
 	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", Model.NAMES[actual_lane]]
 	var display_name: String = "Hidden trap" if hidden else card.card_name
 	feedback.show_order(card, caption, hidden, discard, actor_color)
