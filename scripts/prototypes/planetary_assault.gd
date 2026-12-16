@@ -6,6 +6,8 @@ const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Traps = preload("res://scripts/combat/traps.gd")
+const Sound = preload("res://scripts/audio/sfx.gd")
+const Feedback = preload("res://scripts/prototypes/planetary_feedback.gd")
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
 const STONE = Color("555761")
@@ -31,6 +33,12 @@ var camera: Camera3D
 var groups: Array[Dictionary] = []
 var roads: Array[MeshInstance3D] = []
 var map_tween: Tween
+var feedback: Feedback
+var phase_text := ""
+var enemy_text := ""
+var cue_lane := -1
+var cue_color := Color.WHITE
+var hold_positions := false
 
 static func launch(host: Node, profile: Resource, pool: Array = []) -> void:
 	var tree := host.get_tree()
@@ -71,6 +79,8 @@ func _ready() -> void:
 	enemy_stats.add_theme_color_override("font_color", HOSTILE)
 	enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_map(column)
+	feedback = Feedback.new()
+	feedback.setup(self, world, groups, map_container, CardScene)
 	var lane_row := HBoxContainer.new()
 	column.add_child(lane_row)
 	for i in range(3):
@@ -83,7 +93,7 @@ func _ready() -> void:
 	column.add_child(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.custom_minimum_size.y = 36
+	notice.custom_minimum_size.y = 64
 	notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pass_button = _button(footer, "Pass", _pass)
 	tray = Control.new()
@@ -247,6 +257,11 @@ func _formation_mesh(tint: Color, z: float, enemy: bool) -> Node3D:
 func _restart() -> void:
 	revision += 1
 	busy = false
+	phase_text = ""
+	enemy_text = ""
+	cue_lane = -1
+	hold_positions = false
+	feedback.clear()
 	selected = 1
 	if is_instance_valid(model): model.free()
 	model = Model.new()
@@ -255,7 +270,7 @@ func _restart() -> void:
 	_refresh(false)
 
 func _select_lane(i: int) -> void:
-	if not is_instance_valid(model): return
+	if not is_instance_valid(model) or busy: return
 	selected = i
 	_refresh(false)
 
@@ -284,8 +299,8 @@ func _refresh(animate: bool) -> void:
 		lane_buttons[i].text = "%s · %s\n%d HP / %d ARM   vs   %d HP / %d ARM%s" % [
 			Model.NAMES[i], suffix, p.hull, p.shields, e.hull, e.shields, trap]
 		lane_buttons[i].set_pressed_no_signal(i == selected)
-		lane_buttons[i].disabled = not model.active_lane(i)
-		(roads[i].material_override as StandardMaterial3D).albedo_color = Color("354f53") if i == selected else Color("333d46")
+		lane_buttons[i].disabled = busy or not model.active_lane(i)
+		(roads[i].material_override as StandardMaterial3D).albedo_color = cue_color.darkened(0.35) if i == cue_lane else (Color("354f53") if i == selected else Color("333d46"))
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	for i in cards.size():
 		var card: Resource = model.hands.player.cards[i]
@@ -309,7 +324,7 @@ func _refresh(animate: bool) -> void:
 	if not model.last_round.is_empty(): message += "  |  " + model.last_round
 	if message.is_empty(): message = "Select a lane and play a card. Secure two fronts before losing two."
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
-	notice.text = message
+	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
 	_sync_world(animate)
 
 func _sync_world(animate: bool) -> void:
@@ -325,7 +340,8 @@ func _sync_world(animate: bool) -> void:
 			for j in group.get_child_count(): (group.get_child(j) as Node3D).visible = j < count and not (side == "enemy" and lane.status == "secured")
 			var x := lerpf(-10.2, 11.0, progress)
 			if side == "enemy": x = minf(11.9, x + 3.5)
-			if animate: map_tween.tween_property(group, "position:x", x, 0.35)
+			if hold_positions: continue
+			if animate: map_tween.tween_property(group, "position:x", x, 1.0)
 			else: group.position.x = x
 
 func _player_order(slot: int, discard: bool) -> void:
