@@ -25,7 +25,7 @@ const CASES := [
 	{"id": "reactor", "label": "Reactor Upgrade", "card": Upgrade},
 	{"id": "sabotage", "label": "Sabotage Operation · Reactor offline", "card": Sabotage, "target": {"reactor": 1}},
 	{"id": "jam", "label": "Reactor Blackout · persistent disruption", "card": Jam},
-	{"id": "repair-block", "label": "Hull Patch · spend repair block", "card": Repair,
+	{"id": "repair-block", "label": "Emergency Repairs · spend repair block", "card": Repair,
 		"self": {"hull": 17}, "effect": {"kind": "repair_block", "amount": 1}},
 	{"id": "skill", "label": "Reactor Upgrade · Industrial Reserve", "card": Upgrade,
 		"self": {"skill_passives": {"industrial_reserve": 4}}},

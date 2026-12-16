@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 allocation_category = "defense"
-card_name = "Hull Patch"
+card_name = "Emergency Repairs"
 family = "materials"
 cost = 7
 description = "+5 Hull. If Hull ≤20, also +5 Shields"

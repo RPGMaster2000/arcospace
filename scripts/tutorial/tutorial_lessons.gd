@@ -37,7 +37,7 @@ const OPENING := {
 const BATTLE := [
 	["First attack","Select Laser Burst. Review the Energy cost and damage forecast, then play it."],
 	["Restore Shields","Select Shield Recharge and check how many Shields it restores."],
-	["Repair Hull","Select Hull Patch to repair the damage from the last attack."],
+	["Repair Hull","Select Emergency Repairs to repair the damage from the last attack."],
 	["Improve production","Select Reactor Upgrade to earn more Energy each normal turn."],
 	["Discard a card","Select Torpedo Salvo and choose Discard. Gain Crew, draw a replacement and end your turn."],
 	["Play Again","Play Energy Surge for another action. No extra production is added."],
