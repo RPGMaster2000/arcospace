@@ -18,7 +18,7 @@ const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const EdgeContacts = preload("res://scripts/presentation/star_system/edge_contacts.gd")
-var edge_contacts = EdgeContacts.new()
+var edge_contacts: Control
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Space = preload("res://scripts/presentation/star_system/space_environment.gd")
@@ -156,6 +156,8 @@ func _fit_render_scale() -> void:
 
 
 func _ready() -> void:
+	edge_contacts = EdgeContacts.new()
+	add_child(edge_contacts)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
 	var container := SubViewportContainer.new()
@@ -498,8 +500,6 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			areas.append(rect)
 		return areas
 	world.add_child(feedback)
-	if edge_contacts.get_parent() == null:
-		add_child(edge_contacts)
 	edge_contacts.clear()
 	ship.position = _initial_ship_position() if defense_view.is_empty() else _defense_point(defense_view.start)
 	orbit_index = last_destination if objects.has(last_destination) else -1
