@@ -205,7 +205,7 @@ func _selector(column: VBoxContainer, caption: String, choices: Array, selected:
 	return selector
 
 
-func _action(row: HBoxContainer, caption: String, action: Callable, primary: bool = false) -> Button:
+func _action(row: Container, caption: String, action: Callable, primary: bool = false) -> Button:
 	var button := Button.new()
 	button.text = caption
 	button.custom_minimum_size.y = 48
