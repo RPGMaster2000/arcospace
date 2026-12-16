@@ -62,6 +62,7 @@ func setup(owner: Control, field: Node3D, formations: Array[Dictionary], map_con
 	overlay.hide()
 
 func _layout() -> void:
+	if not is_instance_valid(overlay): return
 	var scale_factor := clampf((map.size.y - 85.0) / 294.0, 0.32, 0.68)
 	face_mount.custom_minimum_size = Vector2(198, 294) * scale_factor
 	if is_instance_valid(face):
@@ -79,7 +80,7 @@ func show_order(card: Resource, caption: String, hidden: bool, discard: bool, co
 	hide_order()
 	title.text = caption
 	title.add_theme_color_override("font_color", color)
-	result.text = "Hidden trap" if hidden else ("Discard · reserve recovery" if discard else "Resolving orbital support…")
+	result.text = "Hidden trap" if hidden else ("Discard · reserve recovery" if discard else card.description)
 	face_mount.visible = not hidden
 	if not hidden:
 		var view = card_scene.instantiate()
@@ -93,12 +94,17 @@ func show_order(card: Resource, caption: String, hidden: bool, discard: bool, co
 	overlay.show()
 	_layout()
 
+func support_pulse(lane: int, side: String) -> void:
+	_pulse(lane, side, ALLY if side == "player" else ENEMY)
+
 func order_result(text: String) -> void:
 	result.text = text
 	_layout()
 
 func hide_order() -> void:
-	if is_instance_valid(face): face.queue_free()
+	if is_instance_valid(face):
+		face.hide()
+		face.queue_free()
 	face = null
 	if is_instance_valid(overlay): overlay.hide()
 

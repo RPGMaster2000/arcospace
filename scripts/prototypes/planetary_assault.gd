@@ -398,6 +398,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) > 0:
 		feedback.tracer(actual_lane, side, true)
 		Sound.play(&"weapon_discharge", self, 0.65)
+		if not (await _wait(0.45, ticket)): return {}
 	for owner in [side, Model.other(side)]:
 		var old: Dictionary = before.lanes[actual_lane][owner]
 		var now: Dictionary = after.lanes[actual_lane][owner]
@@ -409,11 +410,15 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 			feedback.formation_effect(actual_lane, owner, old, now)
 		if not reserves.is_empty():
 			messages.append(label + " reserves " + reserves)
-			feedback.shared_sounds(before.shared[owner], after.shared[owner])
+			var sound_before: Dictionary = before.shared[owner].duplicate()
+			if owner == side: sound_before[card.family] -= int(result.paid)
+			feedback.shared_sounds(sound_before, after.shared[owner])
 		var effects := Feedback.effect_delta(old, now)
 		if not effects.is_empty(): messages.append(label + " " + effects)
 		var shared_effects := Feedback.effect_delta(before.shared[owner], after.shared[owner])
 		if not shared_effects.is_empty(): messages.append(label + " " + shared_effects)
+	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) <= 0:
+		feedback.support_pulse(actual_lane, side)
 	if not result.trap.is_empty():
 		messages.append("TRAP TRIGGERED: " + str(result.trap.get("name", "Reaction")))
 		Sound.play(&"trap_trigger", self)
@@ -421,7 +426,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	if result.disarmed: messages.append("Trap disarmed")
 	if not result.tactic.is_empty(): messages.append("Hand tactic: " + str(result.tactic.get("kind", "")))
 	if result.extra: messages.append("PLAY AGAIN")
-	if int(result.paid) > 0: messages.push_front("Cost %d %s" % [result.paid, card.family.capitalize()])
+	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
 	feedback.order_result(effects_text)
 	if side == "enemy": enemy_text = display_name + " · " + Model.NAMES[actual_lane] + " · " + effects_text
@@ -478,9 +483,8 @@ func _next_round() -> void:
 		if firing: Sound.play(&"weapon_kinetic", self, 0.6)
 		if not (await _wait(0.85, ticket)): return
 		var secured_before := model.secured_count()
-		var before_round := _all_values()
 		hold_positions = true
-		model.finish_turn()
+		model.finish_turn(true)
 		var notes := PackedStringArray()
 		for volley in model.last_volley:
 			var i: int = volley.lane
@@ -498,14 +502,15 @@ func _next_round() -> void:
 			var advance := roundi(float(volley.after.progress) - float(volley.before.progress))
 			if advance > 0: feedback.float_text(i, "player", "+%d%% advance" % advance, ALLY, 1.45)
 			if model.lanes[i].status == "secured": feedback.float_text(i, "player", "SECURED", ALLY, 1.8)
-			before_round.lanes[i] = volley.after.duplicate(true)
 		if not (await _wait(1.5, ticket)): return
 		if model.secured_count() > secured_before:
 			_show_phase("INFILTRATION · Hostile autonomous firepower reduced by 25%")
 			Sound.play(&"result_reveal", self, 0.8)
 			if not (await _wait(1.4, ticket)): return
 		if model.outcome.is_empty():
-			_turn_feedback(before_round, "player")
+			var pre_income := _all_values()
+			model.begin_turn("player")
+			_turn_feedback(pre_income, "player")
 			if not (await _wait(1.15, ticket)): return
 	busy = false
 	_show_phase("ALLIED COMMAND · Select a lane and play a card" if model.outcome.is_empty() else model.outcome)

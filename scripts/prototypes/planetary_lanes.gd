@@ -197,7 +197,7 @@ func begin_turn(side: String) -> void:
 		commit(other(side), i, target, false)
 	_settle_lanes()
 
-func finish_turn() -> void:
+func finish_turn(defer_player_start := false) -> void:
 	if not outcome.is_empty(): return
 	var side := current_actor
 	Persistent.turn_end(shared[side], shared[other(side)])
@@ -214,7 +214,7 @@ func finish_turn() -> void:
 	else:
 		autonomous_round()
 		round_number += 1
-		if outcome.is_empty(): begin_turn("player")
+		if outcome.is_empty() and not defer_player_start: begin_turn("player")
 
 static func firepower(formation: Dictionary) -> float:
 	if formation.hull <= 0: return 0.0
