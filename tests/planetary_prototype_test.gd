@@ -9,6 +9,8 @@ const Trap = preload("res://cards/147_threat_response.tres")
 const Orders = preload("res://cards/134_emergency_orders.tres")
 const Tactic = preload("res://cards/159_adaptive_planning.tres")
 const Scene = preload("res://scenes/prototypes/planetary_assault.tscn")
+const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
+const BattleDesign = preload("res://resources/presentation/battle_interface.tres")
 var checks := 0
 var failures := 0
 
@@ -88,6 +90,23 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	check(scene.cards.size() == 6 and scene.lane_buttons.size() == 3 and scene.groups.size() == 3, "Production card views and 3D graybox instantiate")
+	var expected_scale := BattleLayout.hand_scale(Rect2(Vector2.ZERO, scene.size), BattleDesign.streamlined_hand, BattleDesign)
+	check(is_equal_approx(scene.cards[0].scale.x, expected_scale), "Assault uses regular battle card sizing")
+	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
+	var music = root.get_node_or_null("Music")
+	check(music != null and music.current_track in music.BATTLE_TRACKS, "Assault starts standard battle music")
+	for group in scene.groups:
+		for side in ["player", "enemy"]:
+			var instrument = group[side].get_node("FormationInstrument")
+			check(instrument is Node3D and instrument.get_parent() == group[side], "Physical formation instruments follow their units")
+			check(instrument.health.text == "36" and instrument.armor.text == "8", "World-space readout reflects starting formation values")
+			check(instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Readout is not a billboard")
+	var trap_instrument = scene.groups[0].player.get_node("FormationInstrument")
+	trap_instrument.sync({"hull": 30, "hull_capacity": 36, "shields": 4, "armed_trap": {"slot": 0}}, true, true, false)
+	check(trap_instrument.trap_card.visible and trap_instrument.health.text == "30", "Armed trap is represented by a physical card above its lane")
+	trap_instrument.sync(scene.model.lanes[0].player, true, true, false)
+	check(not trap_instrument.trap_card.visible, "Resolved or absent trap hides its card")
+	check(scene.LANE_STAGGER == 2.0, "Autonomous lane starts are separated by two seconds")
 	scene._select_lane(2)
 	check(scene.selected == 2 and scene.lane_buttons[2].button_pressed, "Lane selection reaches HUD")
 	scene.tactical.update_view(1.0)

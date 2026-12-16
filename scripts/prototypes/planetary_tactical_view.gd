@@ -64,9 +64,11 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		content.offset_right = -8
 		content.offset_top = 3
 		content.offset_bottom = -3
-		var heading := _line(content, 15, Color.WHITE)
-		var friendly := _line(content, 13, ALLY)
-		var hostile := _line(content, 13, HOSTILE)
+		var heading := _line(content, 13, Color.WHITE)
+		var friendly := _line(content, 12, ALLY)
+		var hostile := _line(content, 12, HOSTILE)
+		friendly.hide()
+		hostile.hide()
 		var meter := ProgressBar.new()
 		meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		meter.show_percentage = false
@@ -119,8 +121,8 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		var state := str(lane.status).to_upper() if not lane.status.is_empty() else "%d%%" % roundi(lane.progress)
 		plate.heading.text = "%s · %s" % [Model.NAMES[i].to_upper(), state]
 		plate.heading.add_theme_color_override("font_color", highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE))
-		plate.friendly.text = "ALLY  %d HP · %d ARM%s" % [lane.player.hull, lane.player.shields, " · T" if lane.player.has(preload("res://scripts/combat/traps.gd").KEY) else ""]
-		plate.hostile.text = "FOE   %d HP · %d ARM" % [lane.enemy.hull, lane.enemy.shields]
+		plate.friendly.text = "%d HP · %d ARM%s" % [lane.player.hull, lane.player.shields, " · T" if lane.player.has(preload("res://scripts/combat/traps.gd").KEY) else ""]
+		plate.hostile.text = "%d HP · %d ARM" % [lane.enemy.hull, lane.enemy.shields]
 		plate.meter.value = lane.progress
 		button.set_pressed_no_signal(i == selected)
 		button.disabled = busy or not lane.status.is_empty() or lane.player.hull <= 0
@@ -187,7 +189,11 @@ func update_view(delta: float) -> void:
 
 func _place_plates() -> void:
 	var safe := Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))
-	var extent := Vector2(clampf(size.x / 3.2, 150.0, 202.0), 76.0)
+	var extent := Vector2(clampf(size.x / 5.2, 128.0, 156.0), 34.0)
+	# Godot enforces the button theme minimum when assigning size. Reserve the
+	# real extent before searching, otherwise a bottom slot may overflow.
+	for button in buttons:
+		extent = extent.max(button.get_combined_minimum_size())
 	if safe.size.x < extent.x or safe.size.y < extent.y: return
 	var obstacles: Array[Rect2] = []
 	var subjects: Array[Rect2] = []

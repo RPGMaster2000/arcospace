@@ -9,6 +9,10 @@ const Traps = preload("res://scripts/combat/traps.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Feedback = preload("res://scripts/prototypes/planetary_feedback.gd")
 const TacticalView = preload("res://scripts/prototypes/planetary_tactical_view.gd")
+const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
+const BattleDesign = preload("res://resources/presentation/battle_interface.tres")
+const FormationInstrument = preload("res://scripts/prototypes/planetary_formation_instrument.gd")
+const LANE_STAGGER := 2.0
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
 const STONE = Color("555761")
@@ -58,28 +62,31 @@ func _ready() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_add_gradient(self, 0.0, 100.0)
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for edge in ["left", "right", "top", "bottom"]: margin.add_theme_constant_override("margin_" + edge, 8)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 2)
 	margin.add_child(column)
 	var top := HBoxContainer.new()
 	column.add_child(top)
-	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 17)
+	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 16)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(top, "Zoom −", func(): tactical.zoom_by(1.0 / 1.12)).tooltip_text = "Zoom out (wheel or pinch)"
-	_button(top, "Zoom +", func(): tactical.zoom_by(1.12)).tooltip_text = "Zoom in (wheel or pinch)"
-	_button(top, "Reset view", func(): tactical.reset_view()).tooltip_text = "Drag the battlefield to rotate · tap a lane to select"
-	restart_button = _button(top, "Restart", _restart)
-	_button(top, "Exit to title", _exit)
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	restart_button = _icon_button(top, "restart", "Restart assault", _restart)
+	_icon_button(top, "exit", "Exit to title", _exit)
 	var stats := HBoxContainer.new()
 	column.add_child(stats)
-	player_stats = _label(stats, "", 16)
+	player_stats = _label(stats, "", 14)
+	player_stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	player_stats.add_theme_color_override("font_color", ALLY)
 	player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	enemy_stats = _label(stats, "", 16)
+	enemy_stats = _label(stats, "", 14)
+	enemy_stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	enemy_stats.add_theme_color_override("font_color", HOSTILE)
 	enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -94,11 +101,11 @@ func _ready() -> void:
 	column.add_child(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.custom_minimum_size.y = 52
+	notice.custom_minimum_size.y = 32
 	notice.max_lines_visible = 2
 	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pass_button = _button(footer, "Pass", _pass)
+	pass_button = _icon_button(footer, "pass", "Pass turn", _pass)
 	tray = Control.new()
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(tray)
@@ -131,16 +138,61 @@ func _button(parent: Control, caption: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	return button
 
+func _add_gradient(parent: Control, top: float, height: float) -> void:
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color("040913"), Color("04091300")])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill_from = Vector2(0, 0)
+	texture.fill_to = Vector2(0, 1)
+	var veil := TextureRect.new()
+	veil.texture = texture
+	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	veil.offset_top = top
+	veil.offset_bottom = top + height
+
+
+func _icon_button(parent: Control, kind: String, description: String, action: Callable) -> Button:
+	var button := _button(parent, "", action)
+	button.custom_minimum_size = Vector2(44, 44)
+	button.tooltip_text = description
+	button.accessibility_name = description
+	button.draw.connect(_draw_action_icon.bind(button, kind))
+	return button
+
+
+func _draw_action_icon(button: Button, kind: String) -> void:
+	var at := button.size * 0.5
+	var ink := Color("7a8897") if button.disabled else Color("d7f0ff")
+	match kind:
+		"restart":
+			button.draw_arc(at, 10.0, -PI * 0.8, PI * 0.88, 24, ink, 2.2, true)
+			button.draw_colored_polygon(PackedVector2Array([at + Vector2(-11, -11), at + Vector2(-11, 0), at + Vector2(-1, -8)]), ink)
+		"exit":
+			button.draw_rect(Rect2(at + Vector2(-11, -11), Vector2(13, 22)), ink, false, 2.0)
+			button.draw_line(at + Vector2(-4, 0), at + Vector2(13, 0), ink, 2.2, true)
+			button.draw_polyline(PackedVector2Array([at + Vector2(7, -6), at + Vector2(13, 0), at + Vector2(7, 6)]), ink, 2.2, true)
+		"pass":
+			button.draw_colored_polygon(PackedVector2Array([at + Vector2(-10, -9), at + Vector2(3, 0), at + Vector2(-10, 9)]), ink)
+			button.draw_line(at + Vector2(7, -10), at + Vector2(7, 10), ink, 3.0, true)
+
+
 func _fit_hand() -> void:
 	if not is_instance_valid(tray): return
-	var scale_factor := clampf(minf((size.x - 26.0) / (6.0 * 202.0), size.y * 0.30 / 294.0), 0.25, 1.0)
-	var height := ceilf(294.0 * scale_factor)
+	# Match the regular battle interface's six-card sizing and gap policy.
+	var bounds := Rect2(Vector2.ZERO, size)
+	var scale_factor := BattleLayout.hand_scale(bounds, BattleDesign.streamlined_hand, BattleDesign)
+	var card_size := BattleLayout.CARD_SIZE * scale_factor
+	var height := ceilf(card_size.y)
 	if not is_equal_approx(tray.custom_minimum_size.y, height):
 		tray.custom_minimum_size.y = height
-	var span := 6.0 * 202.0 * scale_factor
+	var span := 6.0 * card_size.x + 5.0 * BattleLayout.CARD_GAP
 	for i in cards.size():
 		cards[i].scale = Vector2.ONE * scale_factor
-		cards[i].position = Vector2(maxf(0.0, (tray.size.x - span) * 0.5) + i * 202.0 * scale_factor, 0)
+		cards[i].position = Vector2(maxf(0.0, (tray.size.x - span) * 0.5) + i * (card_size.x + BattleLayout.CARD_GAP), 0)
 	_fit_camera()
 
 func _build_map(parent: Control) -> void:
@@ -207,6 +259,7 @@ func _build_map(parent: Control) -> void:
 			world.add_child(mountain)
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
+	_add_gradient(map_container, 0.0, 52.0)
 
 func _fit_camera() -> void:
 	if is_instance_valid(tactical): tactical.update_view(0.0)
@@ -214,6 +267,10 @@ func _fit_camera() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(tactical): return
 	tactical.update_view(delta)
+	for group in groups:
+		for side in ["player", "enemy"]:
+			var instrument = group[side].get_node("FormationInstrument")
+			instrument.orient(camera)
 	if feedback != null:
 		feedback.update_readouts(camera, tactical.occupied_rects(), delta)
 
@@ -249,6 +306,10 @@ func _formation_mesh(tint: Color, z: float, enemy: bool) -> Node3D:
 		_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
 		_box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
 		_box(unit, Vector3(-0.25 if enemy else 0.25, 0.5, 0), Vector3(0.44, 0.10, 0.10), tint.lightened(0.25))
+	var instrument := FormationInstrument.new()
+	instrument.name = "FormationInstrument"
+	instrument.configure(tint)
+	group.add_child(instrument)
 	return group
 
 func _restart() -> void:
@@ -265,6 +326,8 @@ func _restart() -> void:
 	model = Model.new()
 	add_child(model)
 	model.configure(player_profile, Ships.ENEMIES[0], player_pool)
+	var music := get_node_or_null("/root/Music")
+	if music != null: music.play_battle(0.45)
 	_refresh(false)
 
 func _select_lane(i: int) -> void:
@@ -284,10 +347,12 @@ func _refresh(animate: bool) -> void:
 			if model.active_lane(i):
 				selected = i
 				break
-	status.text = "MOUNTAIN PASS · ROUND %d · %d/2 secured%s" % [
+	status.text = "ROUND %d · %d/2 SECURED%s" % [
 		model.round_number, model.secured_count(), " · " + model.outcome if not model.outcome.is_empty() else ""]
 	player_stats.text = _resources("player")
 	enemy_stats.text = _resources("enemy")
+	player_stats.tooltip_text = player_stats.text
+	enemy_stats.tooltip_text = enemy_stats.text
 	tactical.sync(model.lanes, selected, cue_lane, cue_color, busy)
 	for i in range(3):
 		(roads[i].material_override as StandardMaterial3D).albedo_color = cue_color.darkened(0.35) if i == cue_lane else (Color("354f53") if i == selected else Color("333d46"))
@@ -324,18 +389,24 @@ func _sync_world(animate: bool) -> void:
 	if map_tween != null and map_tween.is_valid(): map_tween.kill()
 	if animate: map_tween = create_tween().set_parallel(true)
 	for i in range(3):
-		var lane: Dictionary = model.lanes[i]
-		var progress := float(lane.progress) / 100.0
-		for side in ["player", "enemy"]:
-			var group: Node3D = groups[i][side]
-			var formation: Dictionary = lane[side]
-			var count := clampi(ceili(float(formation.hull) / formation.hull_capacity * 6.0), 0, 6)
-			for j in group.get_child_count(): (group.get_child(j) as Node3D).visible = j < count and not (side == "enemy" and lane.status == "secured")
-			var x := lerpf(-10.2, 11.0, progress)
-			if side == "enemy": x = minf(11.9, x + 3.5)
-			if hold_positions: continue
-			if animate: map_tween.tween_property(group, "position:x", x, 1.0)
-			else: group.position.x = x
+		_sync_formation_lane(i, model.lanes[i], animate, map_tween if animate else null)
+
+
+func _sync_formation_lane(i: int, lane: Dictionary, animate: bool, tween: Tween = null) -> void:
+	var progress := float(lane.progress) / 100.0
+	for side in ["player", "enemy"]:
+		var group: Node3D = groups[i][side]
+		var formation: Dictionary = lane[side]
+		var present: bool = formation.hull > 0 and not (side == "enemy" and lane.status == "secured")
+		var count := clampi(ceili(float(formation.hull) / formation.hull_capacity * 6.0), 0, 6)
+		for j in range(6): (group.get_child(j) as Node3D).visible = j < count and present
+		var instrument = group.get_node("FormationInstrument")
+		instrument.sync(formation, present, lane.status.is_empty(), animate)
+		var x := lerpf(-10.2, 11.0, progress)
+		if side == "enemy": x = minf(11.9, x + 3.5)
+		if hold_positions: continue
+		if animate and tween != null: tween.tween_property(group, "position:x", x, 1.65)
+		else: group.position.x = x
 
 func _alive(ticket: int) -> bool:
 	return ticket == revision and is_inside_tree() and not is_queued_for_deletion()
@@ -413,6 +484,8 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) <= 0:
 		feedback.support_pulse(actual_lane, side)
 	if not result.trap.is_empty():
+		var trap_instrument = groups[actual_lane][Model.other(side)].get_node("FormationInstrument")
+		trap_instrument.reveal_trap(str(result.trap.get("name", "Reaction")))
 		messages.append("TRAP TRIGGERED: " + str(result.trap.get("name", "Reaction")))
 		Sound.play(&"trap_trigger", self)
 	if result.armed: messages.append("Trap armed")
@@ -467,35 +540,37 @@ func _next_round() -> void:
 		if not (await _wait(1.0, ticket)): return
 	if model.outcome.is_empty():
 		_show_phase("GROUND COMBAT · All active fronts exchange fire")
-		var firing := false
-		for i in range(3):
-			if model.active_lane(i) and model.lanes[i].enemy.hull > 0:
-				firing = true
-				feedback.tracer(i, "player", false)
-				feedback.tracer(i, "enemy", false)
-		if firing: Sound.play(&"weapon_kinetic", self, 0.6)
-		if not (await _wait(0.85, ticket)): return
 		var secured_before := model.secured_count()
-		hold_positions = true
+		# Commit exactly one simultaneous model round. Present its immutable
+		# reports separately, leaving every other formation at the pre-round pose.
 		model.finish_turn(true)
-		var notes := PackedStringArray()
-		for volley in model.last_volley:
+		var volleys: Array[Dictionary] = model.last_volley.duplicate(true)
+		for n in volleys.size():
+			var volley: Dictionary = volleys[n]
 			var i: int = volley.lane
+			cue_lane = i
+			notice.text = "GROUND COMBAT · " + Model.NAMES[i]
+			if volley.allied_fire > 0 or volley.hostile_fire > 0:
+				if volley.allied_fire > 0: feedback.tracer(i, "player", false)
+				if volley.hostile_fire > 0: feedback.tracer(i, "enemy", false)
+				Sound.play(&"weapon_kinetic", self, 0.6)
+			if not (await _wait(0.5, ticket)): return
 			for owner in ["player", "enemy"]:
 				feedback.formation_effect(i, owner, volley.before[owner], volley.after[owner])
-			notes.append("%s: %d / %d fire" % [Model.NAMES[i], volley.allied_fire, volley.hostile_fire])
-		_show_phase("GROUND COMBAT RESOLVED · " + " · ".join(notes))
-		if not (await _wait(1.65, ticket)): return
-		hold_positions = false
-		phase_text = "ADVANCE · " + model.last_round
-		_refresh(true)
-		Sound.play(&"map_departure", self, 0.5)
-		for volley in model.last_volley:
-			var i: int = volley.lane
-			var advance := roundi(float(volley.after.progress) - float(volley.before.progress))
-			if advance > 0: feedback.float_text(i, "player", "+%d%% advance" % advance, ALLY, 1.45)
-			if model.lanes[i].status == "secured": feedback.float_text(i, "player", "SECURED", ALLY, 1.8)
-		if not (await _wait(1.5, ticket)): return
+			# Only this lane reveals its new values and position at impact.
+			var lane_after: Dictionary = model.lanes[i]
+			var advance := roundi(float(lane_after.progress) - float(volley.before.progress))
+			var movement := create_tween().set_parallel(true)
+			_sync_formation_lane(i, lane_after, true, movement)
+			if advance > 0: feedback.float_text(i, "player", "+%d%% advance" % advance, ALLY, 2.0)
+			if lane_after.status == "secured": feedback.float_text(i, "player", "SECURED", ALLY, 2.0)
+			elif lane_after.status == "lost": feedback.float_text(i, "player", "LOST", HOSTILE, 2.0)
+			if n < volleys.size() - 1:
+				if not (await _wait(LANE_STAGGER - 0.5, ticket)): return
+			else:
+				if not (await _wait(2.0, ticket)): return
+		_show_phase("GROUND COMBAT RESOLVED · " + model.last_round)
+
 		if model.secured_count() > secured_before:
 			_show_phase("INFILTRATION · Hostile autonomous firepower reduced by 25%")
 			Sound.play(&"result_reveal", self, 0.8)
