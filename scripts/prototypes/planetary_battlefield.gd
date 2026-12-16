@@ -1,8 +1,9 @@
 extends Node3D
-## Authored road network, sampled by arc length. Presentation only: the model
-## still owns normalized progress, health, capture and simultaneous exchanges.
+## Authored road network, installations and engagement positions.
+const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const MAP_BOUNDS := Rect2(-23.0, -16.0, 46.0, 32.0)
-const CHECKPOINTS := [0.25, 0.50, 0.75, 1.0]
+const CHECKPOINT_SITES := [0.28, 0.57, 0.88]
+const ENGAGEMENT_GAP := 5.2
 const ROAD_WIDTHS := [3.8, 4.4, 4.0]
 const ROUTES := [
 	[Vector2(-19,-8), Vector2(-13,-10), Vector2(-6,-12), Vector2(1,-10), Vector2(9,-9), Vector2(19,-11)],
@@ -47,22 +48,10 @@ func build() -> void:
 			var dash := _box(self, curve.sample_baked(d) + Vector3(0,0.015,0), Vector3(0.70,0.025,0.065), Color("9caa9f"))
 			var tangent := direction(i,d)
 			dash.rotation.y = atan2(-tangent.z,tangent.x)
-		var beacons: Array[MeshInstance3D] = []
-		for step in CHECKPOINTS:
-			var d := float(step) * length
-			var at := curve.sample_baked(d)
-			var forward := direction(i,d)
-			var side := forward.cross(Vector3.UP).normalized()
-			var stripe := _box(self, at, Vector3(0.15,0.04,ROAD_WIDTHS[i]), Color("92938b"))
-			stripe.rotation.y = atan2(-forward.z,forward.x)
-			for sign_value in [-1,1]:
-				var foot: Vector3 = at + side * float(sign_value) * (float(ROAD_WIDTHS[i]) * 0.5 + 0.30)
-				_box(self, foot + Vector3.UP * 0.31, Vector3(0.35,0.62,0.35), Color("2c3237"))
-				var lamp := _box(self, foot + Vector3.UP * 0.72, Vector3(0.38,0.18,0.38), HOSTILE)
-				beacons.append(lamp)
-		checkpoints.append(beacons)
-		_landmark(i, curve.sample_baked(length * 0.53))
-		_gate(i, curve.sample_baked(length), HOSTILE)
+		var sites: Array[Dictionary] = []
+		for j in CHECKPOINT_SITES.size():
+			sites.append(_build_checkpoint(i, j))
+		checkpoints.append(sites)
 		_gate(i, curve.sample_baked(0), ALLY)
 		var label := Label3D.new()
 		label.text = LANDMARK_NAMES[i]
@@ -84,10 +73,13 @@ func direction(index: int, distance: float) -> Vector3:
 	return (b-a).normalized()
 
 
-func formation_distance(index: int, progress: float, enemy: bool) -> float:
-	var length := curves[index].get_baked_length()
-	var front := lerpf(3.0, length - 2.4, clampf(progress,0,1))
-	return minf(length - 0.35, front + 4.8) if enemy else front
+func checkpoint_distance(index: int, checkpoint: int) -> float:
+	return curves[index].get_baked_length() * float(CHECKPOINT_SITES[checkpoint])
+
+
+func engagement_distance(index: int, conquered: int) -> float:
+	if conquered == CHECKPOINT_SITES.size(): return checkpoint_distance(index, conquered - 1)
+	return checkpoint_distance(index, conquered) - ENGAGEMENT_GAP
 
 
 func place_formation(group: Node3D, index: int, distance: float) -> void:
@@ -122,15 +114,18 @@ func lane_at(point: Vector3) -> int:
 
 func sync_lane(index: int, lane: Dictionary, tint: Color) -> void:
 	road_materials[index].albedo_color = tint
-	for j in CHECKPOINTS.size():
-		var reached := float(lane.progress) >= float(CHECKPOINTS[j]) * 100.0
-		var color := ALLY if reached and lane.status != "lost" else HOSTILE
-		for k in range(2):
-			var material := checkpoints[index][j * 2 + k].material_override as StandardMaterial3D
-			material.albedo_color = color
-			material.emission_enabled = true
-			material.emission = color
-			material.emission_energy_multiplier = 0.7 if reached else 0.15
+	for j in checkpoints[index].size():
+		var site: Dictionary = checkpoints[index][j]
+		var state := Model.checkpoint_state(lane, j)
+		var destroyed := state == "conquered"
+		site.structure.visible = not destroyed
+		site.wreck.visible = destroyed
+		for lamp in site.lamps:
+			var material := lamp.material_override as StandardMaterial3D
+			material.albedo_color = Color("353639") if destroyed else HOSTILE
+			material.emission_enabled = state == "active"
+			material.emission = HOSTILE
+			material.emission_energy_multiplier = 0.9
 	labels[index].text = LANDMARK_NAMES[index] + (" · " + str(lane.status).to_upper() if not lane.status.is_empty() else "")
 
 
@@ -196,10 +191,38 @@ func _gate(index: int, at: Vector3, color: Color) -> void:
 		_box(self, foot + Vector3.UP * 1.78, Vector3(0.86,0.16,0.86), color)
 
 
-func _landmark(index: int, at: Vector3) -> void:
+func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
+	var distance := checkpoint_distance(index, checkpoint)
+	var at := curves[index].sample_baked(distance)
+	var forward := direction(index, distance)
 	var root := Node3D.new()
 	add_child(root)
-	root.position = at + Vector3(0,0,-4.3 if index < 2 else 4.3)
+	root.position = at
+	root.rotation.y = atan2(-forward.z, forward.x)
+	_box(root, Vector3.ZERO, Vector3(0.15, 0.04, ROAD_WIDTHS[index]), Color("92938b"))
+	var lamps: Array[MeshInstance3D] = []
+	for sign_value in [-1, 1]:
+		var foot := Vector3(0, 0, float(sign_value) * (float(ROAD_WIDTHS[index]) * 0.5 + 0.30))
+		_box(root, foot + Vector3.UP * 0.31, Vector3(0.42, 0.62, 0.42), Color("2c3237"))
+		lamps.append(_box(root, foot + Vector3.UP * 0.72, Vector3(0.45, 0.18, 0.45), HOSTILE))
+	var structure := Node3D.new()
+	structure.position.z = -4.1 if index < 2 else 4.1
+	root.add_child(structure)
+	var wreck := Node3D.new()
+	wreck.position = structure.position
+	root.add_child(wreck)
+	_box(wreck, Vector3(0, 0.2, 0), Vector3(3.6, 0.4, 2.1), Color("313335"))
+	var debris := _box(wreck, Vector3(-0.2, 0.45, 0.1), Vector3(2.6, 0.42, 1.2), Color("555049"))
+	debris.rotation = Vector3(0.18, 0.45, -0.22)
+	_build_landmark(index, structure)
+	# Stage silhouettes grow along the road while keeping the shoulders clear.
+	structure.scale.x = 0.78 + 0.16 * checkpoint
+	structure.scale.y = structure.scale.x
+	wreck.hide()
+	return {"structure": structure, "wreck": wreck, "lamps": lamps}
+
+
+func _build_landmark(index: int, root: Node3D) -> void:
 	var concrete := Color("777b78")
 	var steel := Color("424c51")
 	match index:

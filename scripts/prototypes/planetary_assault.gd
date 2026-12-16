@@ -13,6 +13,7 @@ const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
 const BattleDesign = preload("res://resources/presentation/battle_interface.tres")
 const FormationInstrument = preload("res://scripts/prototypes/planetary_formation_instrument.gd")
 const LANE_STAGGER := 2.0
+const ADVANCE_TIME := 1.65
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
 const STONE = Color("555761")
@@ -41,14 +42,12 @@ var top_hud: VBoxContainer
 var footer: HBoxContainer
 var hand_retracted := false
 var bottom_veil: TextureRect
-var map_tween: Tween
 var feedback: Feedback
 var tactical: TacticalView
 var phase_text := ""
 var enemy_text := ""
 var cue_lane := -1
 var cue_color := Color.WHITE
-var hold_positions := false
 
 static func launch(host: Node, profile: Resource, pool: Array = []) -> void:
 	var tree := host.get_tree()
@@ -251,7 +250,12 @@ func _build_map(parent: Control) -> void:
 	world.add_child(terrain)
 	terrain.build()
 	for i in range(3):
-		groups.append({"player": _formation_mesh(ALLY, 0, false), "enemy": _formation_mesh(HOSTILE, 0, true)})
+		var defenders: Array[Node3D] = []
+		for j in Model.Checkpoints.COUNT:
+			var garrison := _formation_mesh(HOSTILE, true)
+			terrain.place_formation(garrison, i, terrain.checkpoint_distance(i, j))
+			defenders.append(garrison)
+		groups.append({"player": _formation_mesh(ALLY, false), "enemy": defenders[0], "defenders": defenders})
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
 
@@ -263,8 +267,8 @@ func _process(delta: float) -> void:
 	_update_overlay_bounds()
 	tactical.update_view(delta)
 	for group in groups:
-		for side in ["player", "enemy"]:
-			var instrument = group[side].get_node("FormationInstrument")
+		for formation in [group.player] + group.defenders:
+			var instrument = formation.get_node("FormationInstrument")
 			instrument.orient(camera)
 	if feedback != null:
 		feedback.update_readouts(camera, tactical.occupied_rects() + _hud_rects(), delta)
@@ -313,9 +317,8 @@ func _box(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color) -> Mesh
 	parent.add_child(part)
 	return part
 
-func _formation_mesh(tint: Color, z: float, enemy: bool) -> Node3D:
+func _formation_mesh(tint: Color, enemy: bool) -> Node3D:
 	var group := Node3D.new()
-	group.position.z = z
 	world.add_child(group)
 	for i in range(6):
 		var unit := Node3D.new()
@@ -338,8 +341,10 @@ func _restart() -> void:
 	phase_text = ""
 	enemy_text = ""
 	cue_lane = -1
-	hold_positions = false
 	feedback.clear()
+	for group in groups:
+		for formation in [group.player] + group.defenders:
+			formation.get_node("FormationInstrument").reset_feedback()
 	_set_hand_retracted(false)
 	tactical.reset_view()
 	selected = 1
@@ -374,9 +379,8 @@ func _refresh(animate: bool) -> void:
 	enemy_stats.text = _resources("enemy")
 	player_stats.tooltip_text = player_stats.text
 	enemy_stats.tooltip_text = enemy_stats.text
-	tactical.sync(model.lanes, selected, cue_lane, cue_color, busy)
-	for i in range(3):
-		terrain.sync_lane(i, model.lanes[i], cue_color.darkened(0.35) if i == cue_lane else (Color("456060") if i == selected else Terrain.ASPHALT))
+	var fronts := model.lane_views()
+	tactical.sync(fronts, selected, cue_lane, cue_color, busy)
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	for i in cards.size():
 		var card: Resource = model.hands.player.cards[i]
@@ -403,32 +407,41 @@ func _refresh(animate: bool) -> void:
 	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
 	notice.tooltip_text = notice.text
 	tray.modulate.a = 0.35 if feedback.overlay.visible else 1.0
-	_sync_world(animate)
+	_sync_world(fronts, animate)
 	if not animate: tactical.update_view(0.0)
 
-func _sync_world(animate: bool) -> void:
-	if map_tween != null and map_tween.is_valid(): map_tween.kill()
-	if animate: map_tween = create_tween().set_parallel(true)
+func _sync_world(fronts: Array[Dictionary], animate: bool) -> void:
 	for i in range(3):
-		_sync_formation_lane(i, model.lanes[i], animate, map_tween if animate else null)
+		_sync_formation_lane(i, fronts[i], animate)
 
 
-func _sync_formation_lane(i: int, lane: Dictionary, animate: bool, tween: Tween = null) -> void:
-	var progress := float(lane.progress) / 100.0
-	for side in ["player", "enemy"]:
-		var group: Node3D = groups[i][side]
-		var formation: Dictionary = lane[side]
-		var present: bool = formation.hull > 0 and not (side == "enemy" and lane.status == "secured")
-		var count := clampi(ceili(float(formation.hull) / formation.hull_capacity * 6.0), 0, 6)
-		for j in range(6): (group.get_child(j) as Node3D).visible = j < count and present
-		var instrument = group.get_node("FormationInstrument")
-		instrument.sync(formation, present, lane.status.is_empty(), animate)
-		var distance: float = terrain.formation_distance(i, progress, side == "enemy")
-		if hold_positions: continue
-		var previous := float(group.get_meta("road_distance", distance))
-		if animate and tween != null and not is_equal_approx(previous, distance):
-			tween.tween_method(_move_along_road.bind(group, i), previous, distance, 1.65)
-		else: _move_along_road(distance, group, i)
+func _sync_formation_lane(i: int, lane: Dictionary, animate: bool) -> void:
+	var group := groups[i]
+	var checkpoint := mini(lane.conquered, Model.Checkpoints.COUNT - 1)
+	var active: bool = lane.status.is_empty()
+	var allied: Node3D = group.player
+	group.enemy = group.defenders[checkpoint]
+	var tint := cue_color.darkened(0.35) if i == cue_lane else (Color("456060") if i == selected else Terrain.ASPHALT)
+	terrain.sync_lane(i, lane, tint)
+	for j in group.defenders.size():
+		_sync_units(group.defenders[j], lane.enemy, j == checkpoint and active, active, animate)
+	_sync_units(allied, lane.player, lane.player.hull > 0, active, animate)
+	var distance: float = terrain.engagement_distance(i, lane.conquered)
+	var previous := float(allied.get_meta("road_distance", distance))
+	if lane.status == "lost": distance = previous
+	var movement: Tween = group.get("movement")
+	if movement != null and movement.is_valid(): movement.kill()
+	if animate and not is_equal_approx(previous, distance):
+		movement = allied.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		movement.tween_method(_move_along_road.bind(allied, i), previous, distance, ADVANCE_TIME)
+		group.movement = movement
+	else:
+		_move_along_road(distance, allied, i)
+
+func _sync_units(group: Node3D, formation: Dictionary, present: bool, active: bool, animate: bool) -> void:
+	var count := clampi(ceili(float(formation.hull) / formation.hull_capacity * 6.0), 0, 6)
+	for j in range(6): (group.get_child(j) as Node3D).visible = j < count and present
+	group.get_node("FormationInstrument").sync(formation, present, active, animate)
 
 
 func _move_along_road(distance: float, group: Node3D, lane: int) -> void:
@@ -442,29 +455,52 @@ func _wait(seconds: float, ticket: int) -> bool:
 	await get_tree().create_timer(seconds).timeout
 	return _alive(ticket)
 
-func _show_phase(caption: String, lane := -1, color := Color.WHITE) -> void:
+func _show_phase(caption: String, lane := -1, color := Color.WHITE, animate := false) -> void:
 	phase_text = caption
 	cue_lane = lane
 	cue_color = color
-	_refresh(false)
+	_refresh(animate)
 
 func _all_values() -> Dictionary:
-	return {"shared": model.shared.duplicate(true), "lanes": model.lanes.duplicate(true)}
+	return {"shared": model.shared.duplicate(true), "lanes": model.lane_views()}
 
-func _turn_feedback(before: Dictionary, side: String) -> void:
+func _checkpoint_feedback(i: int, before: Dictionary, after: Dictionary) -> String:
+	var conquest := ""
+	if after.conquered > before.conquered:
+		conquest = str(before.enemy.designation) + " NEUTRALIZED"
+		feedback.checkpoint_destroyed(i, conquest)
+	if after.status == "secured" and before.status != "secured":
+		feedback.float_text(i, "player", "LANE SECURED", ALLY, 2.0)
+		Sound.play(&"result_reveal", self, 0.8)
+	elif after.status == "lost" and before.status != "lost":
+		feedback.float_text(i, "player", "LANE LOST", HOSTILE, 2.0)
+	elif not conquest.is_empty():
+		feedback.float_text(i, "player", "ADVANCING", ALLY, 2.0)
+	return conquest
+
+func _turn_feedback(before: Dictionary, side: String) -> bool:
 	var after := _all_values()
 	var detail := Feedback.shared_delta(before.shared[side], after.shared[side])
 	feedback.shared_sounds(before.shared[side], after.shared[side])
 	var local := PackedStringArray()
+	var conquered := false
 	for i in range(3):
 		for owner in ["player", "enemy"]:
 			var old: Dictionary = before.lanes[i][owner]
-			var now: Dictionary = after.lanes[i][owner]
+			var now: Dictionary = model.turn_impact[i][owner]
 			var change := Feedback.formation_delta(old, now)
 			if not change.is_empty():
 				local.append("%s %s: %s" % [Model.NAMES[i], "allied" if owner == "player" else "hostile", change])
 				feedback.formation_effect(i, owner, old, now)
-	_show_phase(("%s LOGISTICS" % ("ALLIED" if side == "player" else "HOSTILE")) + (" · " + detail if not detail.is_empty() else " · No income") + (" · " + " / ".join(local) if not local.is_empty() else ""))
+		var conquest := _checkpoint_feedback(i, before.lanes[i], after.lanes[i])
+		if not conquest.is_empty():
+			conquered = true
+			local.append(conquest)
+	var caption := "%s LOGISTICS · %s" % ["ALLIED" if side == "player" else "HOSTILE",
+		detail if not detail.is_empty() else "No income"]
+	if not local.is_empty(): caption += " · " + " / ".join(local)
+	_show_phase(caption, -1, Color.WHITE, conquered)
+	return conquered
 
 func _present_order(side: String, slot: int, lane: int, discard: bool, replacement := -1) -> Dictionary:
 	if not model.can_use(side, slot, lane, discard, replacement): return {}
@@ -492,7 +528,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 		if not (await _wait(0.45, ticket)): return {}
 	for owner in [side, Model.other(side)]:
 		var old: Dictionary = before.lanes[actual_lane][owner]
-		var now: Dictionary = after.lanes[actual_lane][owner]
+		var now: Dictionary = result.impact[owner]
 		var local := Feedback.formation_delta(old, now)
 		var reserves := Feedback.shared_delta(before.shared[owner], after.shared[owner])
 		var label := "Allied" if owner == "player" else "Hostile"
@@ -518,12 +554,14 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	if result.armed: messages.append("Trap armed")
 	if result.disarmed: messages.append("Trap disarmed")
 	if not result.tactic.is_empty(): messages.append("Hand tactic: " + str(result.tactic.get("kind", "")))
+	var conquest := _checkpoint_feedback(actual_lane, before.lanes[actual_lane], after.lanes[actual_lane])
+	if not conquest.is_empty(): messages.append(conquest)
 	if result.extra: messages.append("PLAY AGAIN")
 	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
 	feedback.order_result(effects_text)
 	if side == "enemy": enemy_text = display_name + " · " + Model.NAMES[actual_lane] + " · " + effects_text
-	_show_phase(caption + " RESOLVED", actual_lane, actor_color)
+	_show_phase(caption + " RESOLVED", actual_lane, actor_color, not conquest.is_empty())
 	if not (await _wait(2.0, ticket)): return {}
 	feedback.hide_order()
 	return result
@@ -549,8 +587,8 @@ func _next_round() -> void:
 	var ticket := revision
 	var before := _all_values()
 	model.finish_turn()
-	_turn_feedback(before, "enemy")
-	if not (await _wait(1.15, ticket)): return
+	var moved := _turn_feedback(before, "enemy")
+	if not (await _wait(2.0 if moved else 1.15, ticket)): return
 	var acted := false
 	for count in range(8):
 		if not model.outcome.is_empty(): break
@@ -568,7 +606,6 @@ func _next_round() -> void:
 	if model.outcome.is_empty():
 		_set_hand_retracted(true)
 		_show_phase("GROUND COMBAT · All active fronts exchange fire")
-		var secured_before := model.secured_count()
 		# Commit exactly one simultaneous model round. Present its immutable
 		# reports separately, leaving every other formation at the pre-round pose.
 		model.finish_turn(true)
@@ -586,29 +623,24 @@ func _next_round() -> void:
 			for owner in ["player", "enemy"]:
 				feedback.formation_effect(i, owner, volley.before[owner], volley.after[owner])
 			# Only this lane reveals its new values and position at impact.
-			var lane_after: Dictionary = model.lanes[i]
-			var advance := roundi(float(lane_after.progress) - float(volley.before.progress))
-			var movement := create_tween().set_parallel(true)
-			_sync_formation_lane(i, lane_after, true, movement)
-			terrain.sync_lane(i, lane_after, Color("456060"))
-			if advance > 0: feedback.float_text(i, "player", "+%d%% advance" % advance, ALLY, 2.0)
-			if lane_after.status == "secured": feedback.float_text(i, "player", "SECURED", ALLY, 2.0)
-			elif lane_after.status == "lost": feedback.float_text(i, "player", "LOST", HOSTILE, 2.0)
+			var lane_after := model.lane_view(i)
+			var conquest := _checkpoint_feedback(i, volley.before, lane_after)
+			if not conquest.is_empty(): notice.text = conquest
+			_sync_formation_lane(i, lane_after, true)
+			var visible_fronts := tactical.lanes.duplicate()
+			visible_fronts[i] = lane_after
+			tactical.sync(visible_fronts, selected, cue_lane, cue_color, busy)
 			if n < volleys.size() - 1:
 				if not (await _wait(LANE_STAGGER - 0.5, ticket)): return
 			else:
 				if not (await _wait(2.0, ticket)): return
 		_show_phase("GROUND COMBAT RESOLVED · " + model.last_round)
 
-		if model.secured_count() > secured_before:
-			_show_phase("INFILTRATION · Hostile autonomous firepower reduced by 25%")
-			Sound.play(&"result_reveal", self, 0.8)
-			if not (await _wait(1.4, ticket)): return
 		if model.outcome.is_empty():
 			var pre_income := _all_values()
 			model.begin_turn("player")
-			_turn_feedback(pre_income, "player")
-			if not (await _wait(1.15, ticket)): return
+			moved = _turn_feedback(pre_income, "player")
+			if not (await _wait(2.0 if moved else 1.15, ticket)): return
 	busy = false
 	_set_hand_retracted(false)
 	_show_phase("ALLIED COMMAND · Select a lane and play a card" if model.outcome.is_empty() else model.outcome)

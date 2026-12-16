@@ -241,7 +241,11 @@ func float_text(lane: int, side: String, text: String, color: Color, seconds := 
 	if readouts.size() >= 12:
 		var old: Dictionary = readouts.pop_front()
 		if is_instance_valid(old.label): old.label.queue_free()
-	readouts.append({"label": label, "lane": lane, "side": side, "age": 0.0, "seconds": seconds, "slot": -1})
+	var entry := {"label": label, "lane": lane, "side": side, "age": 0.0, "seconds": seconds, "slot": -1}
+	# A checkpoint callout belongs to the installation hit, even after the
+	# lane's current target switches to another position.
+	if side == "enemy": entry.anchor = _point(lane, side)
+	readouts.append(entry)
 
 func update_readouts(camera: Camera3D, global_occupied: Array[Rect2], delta: float) -> void:
 	if not is_instance_valid(camera) or map.size.x < 1.0 or map.size.y < 1.0: return
@@ -257,7 +261,8 @@ func update_readouts(camera: Camera3D, global_occupied: Array[Rect2], delta: flo
 			if is_instance_valid(label): label.queue_free()
 			readouts.remove_at(i)
 			continue
-		var point := Anchor.project_world(camera, _point(entry.lane, entry.side) + Vector3.UP * 0.9, area)
+		var origin: Vector3 = entry.get("anchor", _point(entry.lane, entry.side))
+		var point := Anchor.project_world(camera, origin + Vector3.UP * 0.9, area)
 		var extent := label.get_combined_minimum_size()
 		if not point.is_finite() or not area.grow(18).has_point(point):
 			label.hide()
@@ -298,8 +303,22 @@ func formation_effect(lane: int, side: String, before: Dictionary, after: Dictio
 	var color := REPAIR if hp > 0 else (ENEMY if hp < 0 else ARMOR)
 	float_text(lane, side, detail, color)
 	_pulse(lane, side, color)
-	if hp < 0:
+	if hp < 0 and not (side == "enemy" and after.hull <= 0):
 		Sound.play(&"ship_destroyed" if after.hull <= 0 else &"hull_hit", host, 0.75)
 	elif hp > 0: Sound.play(&"hull_repair", host, 0.75)
 	if armor < 0: Sound.play(&"shield_break" if after.shields == 0 else &"shield_hit", host, 0.65)
 	elif armor > 0: Sound.play(&"shield_restore", host, 0.7)
+
+
+func checkpoint_destroyed(lane: int, caption: String) -> void:
+	var flash := MeshInstance3D.new()
+	flash.mesh = SphereMesh.new()
+	flash.material_override = _ink(Color("ffb75e"))
+	fx_root.add_child(flash)
+	flash.position = _point(lane, "enemy")
+	var tween := flash.create_tween().set_parallel(true)
+	tween.tween_property(flash, "scale", Vector3(3.2, 1.8, 3.2), 0.35)
+	tween.tween_property(flash, "transparency", 1.0, 0.48)
+	tween.chain().tween_callback(flash.queue_free)
+	float_text(lane, "enemy", caption, ENEMY, 2.15)
+	Sound.play(&"ship_destroyed", host, 0.85)
