@@ -1,0 +1,199 @@
+{
+  "revision": "094bff8efaaa17e2eda95830d41ef18a5457be46",
+  "window_measurements": {
+    "overview-686x384": [
+      {
+        "control": "Button",
+        "caption": "Return",
+        "rect_px": [
+          635.9,
+          6.4,
+          43.7,
+          24.5
+        ],
+        "font_em_px": 8.0
+      },
+      {
+        "control": "Label",
+        "caption": "Select a discipline to inspect its nodes.",
+        "rect_px": [
+          482.2,
+          78.4,
+          188.8,
+          11.7
+        ],
+        "font_em_px": 8.0
+      }
+    ],
+    "16-compact-ship-selection": [
+      {
+        "control": "Label",
+        "caption": "Hull 28",
+        "rect_px": [
+          375.1,
+          221.9,
+          30.4,
+          12.8
+        ],
+        "font_em_px": 9.07
+      },
+      {
+        "control": "Label",
+        "caption": "Reactor 3",
+        "rect_px": [
+          515.9,
+          262.4,
+          41.6,
+          12.8
+        ],
+        "font_em_px": 9.07
+      }
+    ],
+    "12b-compact-price": [
+      {
+        "control": "Label",
+        "caption": "Deal 20 damage. 50% bypasses Shields.",
+        "rect_px": [
+          215.0,
+          109.2,
+          71.2,
+          46.9
+        ],
+        "font_em_px": 6.7
+      },
+      {
+        "control": "Label",
+        "caption": "28 Salvage",
+        "rect_px": [
+          209.1,
+          179.6,
+          82.9,
+          11.7
+        ],
+        "font_em_px": 8.0
+      },
+      {
+        "control": "Label",
+        "caption": "28 Salvage",
+        "rect_px": [
+          486.0,
+          179.6,
+          82.9,
+          11.7
+        ],
+        "font_em_px": 8.0
+      },
+      {
+        "control": "Button",
+        "caption": "Confirm Purchase",
+        "rect_px": [
+          557.4,
+          334.9,
+          109.4,
+          32.0
+        ],
+        "font_em_px": 10.67
+      }
+    ],
+    "combat-686x384": [
+      {
+        "control": "Button",
+        "caption": "Discard +2 Energy",
+        "rect_px": [
+          16.5,
+          354.1,
+          98.2,
+          23.5
+        ],
+        "font_em_px": 7.47
+      },
+      {
+        "control": "Label",
+        "caption": "Shield Reflection",
+        "rect_px": [
+          353.1,
+          226.7,
+          90.7,
+          25.1
+        ],
+        "font_em_px": 9.6
+      },
+      {
+        "control": "Label",
+        "caption": "Trap · Shields absorb a hit: Return double the blocked damage (8–14).",
+        "rect_px": [
+          353.1,
+          290.7,
+          90.7,
+          59.7
+        ],
+        "font_em_px": 8.53
+      },
+      {
+        "control": "Button",
+        "caption": "Discard +2 Energy",
+        "rect_px": [
+          349.4,
+          354.1,
+          98.2,
+          23.5
+        ],
+        "font_em_px": 7.47
+      },
+      {
+        "control": "Label",
+        "caption": "Trap · Shields absorb a hit: Deal 8 damage. Gain 4 Energy.",
+        "rect_px": [
+          575.0,
+          290.7,
+          90.7,
+          59.7
+        ],
+        "font_em_px": 8.53
+      },
+      {
+        "control": "Label",
+        "caption": "ROUND 1",
+        "rect_px": [
+          298.7,
+          10.1,
+          88.6,
+          8.0
+        ],
+        "font_em_px": 6.4
+      },
+      {
+        "control": "Button",
+        "caption": "‹",
+        "rect_px": [
+          82.1,
+          86.7,
+          17.1,
+          25.6
+        ],
+        "font_em_px": 11.2
+      },
+      {
+        "control": "Button",
+        "caption": "‹",
+        "rect_px": [
+          602.3,
+          86.7,
+          17.1,
+          25.6
+        ],
+        "font_em_px": 11.2
+      }
+    ]
+  },
+  "runtime_traces": [
+    "UPGRADE|Weapons Requisition|scroll 380 -> 0|credit 5 -> 4|selected Weapons Requisition+",
+    "FIVE|5|balance 0",
+    "DIGITAL|region=|selection=|overview_buttons=[\"Return\"]|canvas_focus=0",
+    "DEV|4|42|true",
+    "HOLD|true",
+    "MATCH|enemy|round 9|actions 13",
+    "RECEIPT|earned 2|balance 2|credits 0",
+    "CHARGE_FRAMES [81,144,206,268,363,425,487,549,612,675,738,800,862,925,986,1048,1110,1171,1233,1295]"
+  ]
+}
