@@ -599,7 +599,8 @@ func _developer_map_actions(menu: CanvasLayer) -> void:
 	for spec in [["Step map · 5s", _developer_advance.bind(false)],
 			["Release due reserve", _developer_advance.bind(true)],
 			["Grant 10 SP + 50 Salvage", _developer_grant],
-			["Replay FTL", _developer_ftl_preview], ["Restart seeded run", _developer_restart]]:
+			["Replay FTL", _developer_ftl_preview], ["Restart seeded run", _developer_restart],
+			["Planetary prototype · exit test run", _developer_planetary_assault]]:
 		var button := Button.new()
 		button.text = spec[0]
 		button.custom_minimum_size.y = 42
@@ -612,6 +613,11 @@ func _developer_map_actions(menu: CanvasLayer) -> void:
 
 func _developer_map_ready() -> bool:
 	return DevBuild.developer_tools() and not persistence_enabled and not developer_test.is_empty() 		and state != null and phase == Phase.OVERVIEW and _map_input_allowed() 		and not state.navigation.leg_active and state.can_navigate()
+
+
+func _developer_planetary_assault() -> void:
+	if not _developer_map_ready(): return
+	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, state.ship(), state.player_pool())
 
 
 func _developer_advance(deploy_reserve: bool) -> void:
