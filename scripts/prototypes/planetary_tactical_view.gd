@@ -9,11 +9,15 @@ const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const ALLY = Color("80dce5")
 const HOSTILE = Color("f49b8b")
-const DEFAULT_YAW := 32.0
-const DEFAULT_PITCH := 38.0
-const MIN_ZOOM := 0.78
-const MAX_ZOOM := 1.38
-const LANE_Z := [-4.3, 0.0, 4.3]
+const DEFAULT_YAW := 8.0
+const DEFAULT_PITCH := 53.0
+const MIN_ZOOM := 0.82
+const MAX_ZOOM := 2.0
+const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
+var terrain: Node3D
+var pan_offset := Vector2.ZERO
+var rotation_drag := false
+var safe_area := Rect2()
 var map: SubViewportContainer
 var camera: Camera3D
 var groups: Array[Dictionary]
@@ -41,7 +45,8 @@ var last_lens_size := -1.0
 var last_map_size := Vector2.ZERO
 var last_positions: Array[Vector3] = []
 
-func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Dictionary], select_lane: Callable) -> void:
+func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Dictionary], select_lane: Callable, field: Node3D) -> void:
+	terrain = field
 	map = view
 	camera = lens
 	groups = formations
@@ -94,6 +99,8 @@ func reset_view() -> void:
 	yaw = DEFAULT_YAW
 	pitch = DEFAULT_PITCH
 	zoom = 1.0
+	pan_offset = Vector2.ZERO
+	rotation_drag = false
 	initialized = false
 	pointer = -2
 	fingers.clear()
@@ -102,11 +109,34 @@ func reset_view() -> void:
 	layout_dirty = true
 
 func rotate_view(relative: Vector2) -> void:
-	yaw = wrapf(yaw - relative.x * 0.23, -180.0, 180.0)
-	pitch = clampf(pitch + relative.y * 0.18, 25.0, 65.0)
+	yaw = clampf(yaw - relative.x * 0.15, -28.0, 28.0)
+	pitch = clampf(pitch + relative.y * 0.12, 45.0, 65.0)
+
+func set_safe_area(area: Rect2) -> void:
+	if safe_area.is_equal_approx(area): return
+	safe_area = area
+	layout_dirty = true
+
+
+func pan_view(relative: Vector2) -> void:
+	if not is_instance_valid(camera) or size.y <= 0.0: return
+	var shift := camera.global_basis.x * (-relative.x * camera.size / size.y)
+	var forward := camera.global_basis.y
+	forward.y = 0.0
+	shift += forward.normalized() * relative.y * camera.size / size.y / maxf(0.5, sin(deg_to_rad(pitch)))
+	pan_offset += Vector2(shift.x,shift.z)
+	_clamp_pan()
+
+
+func _clamp_pan() -> void:
+	var limit := Vector2(13.0,7.0) * clampf(zoom - 0.65,0.25,1.0)
+	pan_offset = pan_offset.clamp(-limit,limit)
+
 
 func zoom_by(factor: float) -> void:
-	if factor > 0.0: zoom = clampf(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+	if factor > 0.0:
+		zoom = clampf(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+		_clamp_pan()
 
 func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: bool) -> void:
 	lanes = data
@@ -146,33 +176,21 @@ func update_view(delta: float) -> void:
 	if not is_instance_valid(camera) or map.size.x < 1.0 or map.size.y < 1.0 or groups.size() != 3: return
 	position = map.get_global_rect().position - (get_parent() as Control).global_position
 	size = map.size
-	var points := _front_points()
-	if points.is_empty(): return
-	var low := points[0]
-	var high := points[0]
-	for point in points:
-		low = low.min(point)
-		high = high.max(point)
-	var goal := (low + high) * 0.5 + Vector3.UP * 0.4
+	# Fixed tactical orientation and bounded panning, independent of formation
+	# motion. The initial focus is the landing half; zoom out reveals the map.
+	_clamp_pan()
+	var goal := Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
 	var azimuth := deg_to_rad(yaw)
 	var elevation := deg_to_rad(pitch)
-	var offset := Vector3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation)) * 30.0
-	var pose := Transform3D(Basis.IDENTITY, goal + offset).looking_at(goal, Vector3.UP)
-	var horizontal := 0.0
-	var vertical := 0.0
-	for point in points:
-		var local := pose.basis.inverse() * (point - goal)
-		horizontal = maxf(horizontal, absf(local.x))
-		vertical = maxf(vertical, absf(local.y))
-	var aspect := size.x / maxf(1.0, size.y)
-	# Frame the moving formations, not the empty road leading to the objective.
-	var goal_size := maxf(8.6, maxf(2.0 * (horizontal + 2.0) / aspect, 2.0 * (vertical + 1.75)))
-	var ease := 1.0 if not initialized else 1.0 - exp(-8.0 * maxf(delta, 0.001))
-	focus = focus.lerp(goal, ease)
-	fitted_size = lerpf(fitted_size, goal_size, ease)
+	var offset := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))*50.0
+	var aspect := size.x / maxf(1.0,size.y)
+	var goal_size := maxf(27.0, 46.0 / aspect)
+	var ease := 1.0 if not initialized else 1.0 - exp(-12.0 * maxf(delta,0.001))
+	focus = focus.lerp(goal,ease)
+	fitted_size = lerpf(fitted_size,goal_size,ease)
 	initialized = true
 	camera.global_position = focus + offset
-	camera.look_at(focus, Vector3.UP)
+	camera.look_at(focus,Vector3.UP)
 	camera.size = fitted_size / zoom
 	# Avoid running the slot search each rendered frame once the front settles.
 	var positions: Array[Vector3] = []
@@ -188,7 +206,7 @@ func update_view(delta: float) -> void:
 		layout_dirty = false
 
 func _place_plates() -> void:
-	var safe := Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))
+	var safe := safe_area if safe_area.has_area() else Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))
 	var extent := Vector2(clampf(size.x / 5.2, 128.0, 156.0), 34.0)
 	# Godot enforces the button theme minimum when assigning size. Reserve the
 	# real extent before searching, otherwise a bottom slot may overflow.
@@ -244,17 +262,10 @@ func lane_at(point: Vector2) -> int:
 	if not is_instance_valid(camera) or map.size.x <= 0.0 or map.size.y <= 0.0: return -1
 	var source := point * camera.get_viewport().get_visible_rect().size / map.size
 	var hit: Variant = Plane(Vector3.UP, 0).intersects_ray(camera.project_ray_origin(source), camera.project_ray_normal(source))
-	if hit is not Vector3 or absf(hit.x) > 14.5 or absf(hit.z) > 6.5: return -1
-	var best := -1
-	var distance := INF
-	for i in range(3):
-		var gap := absf(hit.z - LANE_Z[i])
-		if gap < distance:
-			distance = gap
-			best = i
-	return best
+	if hit is not Vector3 or not is_instance_valid(terrain): return -1
+	return terrain.lane_at(hit)
 
-## Left drag / single-finger orbit; release without drag selects a lane.
+## Left drag / single-finger pan; right drag adjusts bounded orientation.
 ## Two fingers pinch, wheel and magnify gestures zoom without issuing orders.
 func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == -1: return false
@@ -266,7 +277,8 @@ func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 		if event.pressed:
 			pointer = -1
 			origin = event.position
-			dragged = event.button_index == MOUSE_BUTTON_RIGHT
+			rotation_drag = event.button_index == MOUSE_BUTTON_RIGHT
+			dragged = rotation_drag
 		elif pointer == -1:
 			if not dragged and event.button_index == MOUSE_BUTTON_LEFT:
 				var lane := lane_at(event.position)
@@ -275,7 +287,9 @@ func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 		return true
 	if event is InputEventMouseMotion and pointer == -1:
 		if event.position.distance_to(origin) >= 6.0: dragged = true
-		if dragged: rotate_view(event.relative)
+		if dragged:
+			if rotation_drag: rotate_view(event.relative)
+			else: pan_view(event.relative)
 		return true
 	if event is InputEventMagnifyGesture:
 		zoom_by(event.factor)
@@ -305,7 +319,7 @@ func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 			dragged = true
 		elif fingers.size() == 1:
 			if event.position.distance_to(origin) >= 6.0: dragged = true
-			if dragged: rotate_view(event.relative)
+			if dragged: pan_view(event.relative)
 		fingers[event.index] = event.position
 		return true
 	return false

@@ -16,7 +16,7 @@ const LANE_STAGGER := 2.0
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
 const STONE = Color("555761")
-const LANE_Z = [-4.3, 0.0, 4.3]
+const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var player_profile: Resource = Ships.PLAYERS[0]
 var player_pool: Array[Resource] = []
 var model: Model
@@ -36,7 +36,11 @@ var map_container: SubViewportContainer
 var world: Node3D
 var camera: Camera3D
 var groups: Array[Dictionary] = []
-var roads: Array[MeshInstance3D] = []
+var terrain: Node3D
+var top_hud: VBoxContainer
+var footer: HBoxContainer
+var hand_retracted := false
+var bottom_veil: TextureRect
 var map_tween: Tween
 var feedback: Feedback
 var tactical: TacticalView
@@ -62,7 +66,10 @@ func _ready() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_add_gradient(self, 0.0, 100.0)
+	_build_map(self)
+	map_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_add_gradient(self, 0.0, 110.0)
+	bottom_veil = _add_gradient(self, 0.0, 240.0, true)
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -72,15 +79,21 @@ func _ready() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 2)
 	margin.add_child(column)
+	top_hud = VBoxContainer.new()
+	top_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hud.add_theme_constant_override("separation", 2)
+	column.add_child(top_hud)
 	var top := HBoxContainer.new()
-	column.add_child(top)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hud.add_child(top)
 	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 16)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	restart_button = _icon_button(top, "restart", "Restart assault", _restart)
 	_icon_button(top, "exit", "Exit to title", _exit)
 	var stats := HBoxContainer.new()
-	column.add_child(stats)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hud.add_child(stats)
 	player_stats = _label(stats, "", 14)
 	player_stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	player_stats.add_theme_color_override("font_color", ALLY)
@@ -90,14 +103,18 @@ func _ready() -> void:
 	enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	enemy_stats.add_theme_color_override("font_color", HOSTILE)
 	enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_build_map(column)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(spacer)
 	tactical = TacticalView.new()
 	add_child(tactical)
-	tactical.setup(map_container, camera, groups, _select_lane)
+	tactical.setup(map_container, camera, groups, _select_lane, terrain)
 	lane_buttons = tactical.buttons
 	feedback = Feedback.new()
 	feedback.setup(self, world, groups, map_container, CardScene)
-	var footer := HBoxContainer.new()
+	footer = HBoxContainer.new()
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -125,6 +142,7 @@ func _ready() -> void:
 func _label(parent: Control, caption: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = caption
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
 	parent.add_child(label)
 	return label
@@ -138,21 +156,22 @@ func _button(parent: Control, caption: String, action: Callable) -> Button:
 	button.pressed.connect(action)
 	return button
 
-func _add_gradient(parent: Control, top: float, height: float) -> void:
+func _add_gradient(parent: Control, top: float, height: float, bottom := false) -> TextureRect:
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([Color("040913"), Color("04091300")])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
-	texture.fill_from = Vector2(0, 0)
-	texture.fill_to = Vector2(0, 1)
+	texture.fill_from = Vector2(0, 1) if bottom else Vector2(0, 0)
+	texture.fill_to = Vector2(0, 0) if bottom else Vector2(0, 1)
 	var veil := TextureRect.new()
 	veil.texture = texture
 	veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(veil)
-	veil.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	veil.offset_top = top
-	veil.offset_bottom = top + height
+	veil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE if bottom else Control.PRESET_TOP_WIDE)
+	veil.offset_top = -height if bottom else top
+	veil.offset_bottom = 0.0 if bottom else top + height
+	return veil
 
 
 func _icon_button(parent: Control, kind: String, description: String, action: Callable) -> Button:
@@ -228,51 +247,51 @@ func _build_map(parent: Control) -> void:
 	world.add_child(camera)
 	camera.look_at(Vector3.ZERO, Vector3.UP)
 	camera.current = true
-	_box(world, Vector3(0, -0.5, 0), Vector3(29, 1, 16), Color("555b61"))
+	terrain = Terrain.new()
+	world.add_child(terrain)
+	terrain.build()
 	for i in range(3):
-		var z: float = LANE_Z[i]
-		var road := _box(world, Vector3(0, 0.035, z), Vector3(24, 0.13, 2.85), Color("333d46"))
-		roads.append(road)
-		# Lane checkpoints and clearly marked assault destination.
-		for x in [-12.0, -6.0, 0.0, 6.0, 12.0]:
-			_box(world, Vector3(x, 0.11, z), Vector3(0.10, 0.04, 2.65), Color("b0b3b0"))
-		_box(world, Vector3(-12.2, 0.3, z), Vector3(1.0, 0.6, 2.5), ALLY)
-		_box(world, Vector3(12.2, 0.9, z), Vector3(1.1, 1.8, 2.5), HOSTILE.darkened(0.38))
-		for x in [-4.0, 4.0, 9.0]:
-			for edge in [-1, 1]:
-				_box(world, Vector3(x, 0.52, z + 1.45 * edge), Vector3(0.55, 1.0, 0.45), STONE.lightened(0.15))
-		groups.append({"player": _formation_mesh(ALLY, z, false), "enemy": _formation_mesh(HOSTILE, z, true)})
-	# Low-poly mountain walls outside and between the lanes.
-	var terrain_rng := RandomNumberGenerator.new()
-	terrain_rng.seed = 114
-	for z in [-7.0, -2.15, 2.15, 7.0]:
-		for i in range(9):
-			var mountain := MeshInstance3D.new()
-			var shape := CylinderMesh.new()
-			shape.top_radius = 0.08
-			shape.bottom_radius = terrain_rng.randf_range(0.65, 1.1)
-			shape.height = terrain_rng.randf_range(1.3, 3.4) if absf(z) > 5.0 else terrain_rng.randf_range(0.3, 0.9)
-			shape.radial_segments = 5
-			mountain.mesh = shape
-			mountain.material_override = _material(STONE.lightened(terrain_rng.randf_range(0.0, 0.22)))
-			mountain.position = Vector3(-12.0 + i * 3.0, shape.height * 0.5, z)
-			world.add_child(mountain)
+		groups.append({"player": _formation_mesh(ALLY, 0, false), "enemy": _formation_mesh(HOSTILE, 0, true)})
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
-	_add_gradient(map_container, 0.0, 52.0)
 
 func _fit_camera() -> void:
 	if is_instance_valid(tactical): tactical.update_view(0.0)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(tactical): return
+	_update_overlay_bounds()
 	tactical.update_view(delta)
 	for group in groups:
 		for side in ["player", "enemy"]:
 			var instrument = group[side].get_node("FormationInstrument")
 			instrument.orient(camera)
 	if feedback != null:
-		feedback.update_readouts(camera, tactical.occupied_rects(), delta)
+		feedback.update_readouts(camera, tactical.occupied_rects() + _hud_rects(), delta)
+
+func _hud_rects() -> Array[Rect2]:
+	var regions: Array[Rect2] = []
+	for control in [top_hud, footer, tray]:
+		if is_instance_valid(control) and control.is_visible_in_tree() and control.size.y > 0.0:
+			regions.append(control.get_global_rect())
+	return regions
+
+
+func _update_overlay_bounds() -> void:
+	if not is_instance_valid(tactical) or not is_instance_valid(footer): return
+	var map_rect := map_container.get_global_rect()
+	var top := maxf(5.0, top_hud.get_global_rect().end.y - map_rect.position.y + 4.0)
+	var bottom := footer.get_global_rect().position.y - map_rect.position.y - 4.0
+	tactical.set_safe_area(Rect2(5.0, top, maxf(1.0, map_rect.size.x - 10.0), maxf(1.0, bottom - top)))
+	bottom_veil.offset_top = -maxf(60.0, map_rect.size.y - bottom + 20.0)
+
+
+func _set_hand_retracted(value: bool) -> void:
+	hand_retracted = value
+	tray.visible = not value
+	pass_button.visible = not value
+	_update_overlay_bounds.call_deferred()
+
 
 func _map_input(event: InputEvent) -> void:
 	if is_instance_valid(tactical) and tactical.handle_input(event, _select_lane):
@@ -301,6 +320,7 @@ func _formation_mesh(tint: Color, z: float, enemy: bool) -> Node3D:
 	for i in range(6):
 		var unit := Node3D.new()
 		unit.position = Vector3(float(i / 2) * (-0.84 if not enemy else 0.84), 0, -0.70 if i % 2 == 0 else 0.70)
+		unit.set_meta("road_offset", unit.position)
 		unit.scale = Vector3.ONE * 1.12
 		group.add_child(unit)
 		_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
@@ -320,6 +340,7 @@ func _restart() -> void:
 	cue_lane = -1
 	hold_positions = false
 	feedback.clear()
+	_set_hand_retracted(false)
 	tactical.reset_view()
 	selected = 1
 	if is_instance_valid(model): model.free()
@@ -355,7 +376,7 @@ func _refresh(animate: bool) -> void:
 	enemy_stats.tooltip_text = enemy_stats.text
 	tactical.sync(model.lanes, selected, cue_lane, cue_color, busy)
 	for i in range(3):
-		(roads[i].material_override as StandardMaterial3D).albedo_color = cue_color.darkened(0.35) if i == cue_lane else (Color("354f53") if i == selected else Color("333d46"))
+		terrain.sync_lane(i, model.lanes[i], cue_color.darkened(0.35) if i == cue_lane else (Color("456060") if i == selected else Terrain.ASPHALT))
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	for i in cards.size():
 		var card: Resource = model.hands.player.cards[i]
@@ -377,7 +398,7 @@ func _refresh(animate: bool) -> void:
 	restart_button.disabled = busy
 	var message := model.last_order
 	if not model.last_round.is_empty(): message += "  |  " + model.last_round
-	if message.is_empty(): message = "Select a lane and play a card. Drag to orbit · wheel/pinch to zoom. Secure two fronts before losing two."
+	if message.is_empty(): message = "Select a lane and play a card. Drag to pan · wheel/pinch to zoom · right-drag to rotate. Secure two fronts before losing two."
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
 	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
 	notice.tooltip_text = notice.text
@@ -402,11 +423,17 @@ func _sync_formation_lane(i: int, lane: Dictionary, animate: bool, tween: Tween 
 		for j in range(6): (group.get_child(j) as Node3D).visible = j < count and present
 		var instrument = group.get_node("FormationInstrument")
 		instrument.sync(formation, present, lane.status.is_empty(), animate)
-		var x := lerpf(-10.2, 11.0, progress)
-		if side == "enemy": x = minf(11.9, x + 3.5)
+		var distance: float = terrain.formation_distance(i, progress, side == "enemy")
 		if hold_positions: continue
-		if animate and tween != null: tween.tween_property(group, "position:x", x, 1.65)
-		else: group.position.x = x
+		var previous := float(group.get_meta("road_distance", distance))
+		if animate and tween != null and not is_equal_approx(previous, distance):
+			tween.tween_method(_move_along_road.bind(group, i), previous, distance, 1.65)
+		else: _move_along_road(distance, group, i)
+
+
+func _move_along_road(distance: float, group: Node3D, lane: int) -> void:
+	group.set_meta("road_distance", distance)
+	terrain.place_formation(group, lane, distance)
 
 func _alive(ticket: int) -> bool:
 	return ticket == revision and is_inside_tree() and not is_queued_for_deletion()
@@ -539,6 +566,7 @@ func _next_round() -> void:
 		_show_phase("HOSTILE COMMAND PASSES")
 		if not (await _wait(1.0, ticket)): return
 	if model.outcome.is_empty():
+		_set_hand_retracted(true)
 		_show_phase("GROUND COMBAT · All active fronts exchange fire")
 		var secured_before := model.secured_count()
 		# Commit exactly one simultaneous model round. Present its immutable
@@ -562,6 +590,7 @@ func _next_round() -> void:
 			var advance := roundi(float(lane_after.progress) - float(volley.before.progress))
 			var movement := create_tween().set_parallel(true)
 			_sync_formation_lane(i, lane_after, true, movement)
+			terrain.sync_lane(i, lane_after, Color("456060"))
 			if advance > 0: feedback.float_text(i, "player", "+%d%% advance" % advance, ALLY, 2.0)
 			if lane_after.status == "secured": feedback.float_text(i, "player", "SECURED", ALLY, 2.0)
 			elif lane_after.status == "lost": feedback.float_text(i, "player", "LOST", HOSTILE, 2.0)
@@ -581,6 +610,7 @@ func _next_round() -> void:
 			_turn_feedback(pre_income, "player")
 			if not (await _wait(1.15, ticket)): return
 	busy = false
+	_set_hand_retracted(false)
 	_show_phase("ALLIED COMMAND · Select a lane and play a card" if model.outcome.is_empty() else model.outcome)
 	if not model.outcome.is_empty(): Sound.play(&"result_reveal", self)
 
