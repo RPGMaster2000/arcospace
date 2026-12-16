@@ -9,6 +9,11 @@ var calibration: Resource
 var pan_offset := Vector2.ZERO
 var layout_expansion := -1.0
 var scale_overview_to_bounds := false
+var overview_yaw := 0.0
+var overview_tilt := 0.0
+const MAX_OVERVIEW_YAW := 75.0
+const MIN_OVERVIEW_PITCH := 20.0
+const MAX_OVERVIEW_PITCH := 80.0
 
 
 func _process(delta: float) -> void:
@@ -16,10 +21,30 @@ func _process(delta: float) -> void:
 		return
 	zoom_scale = lerpf(zoom_scale, zoom_target, 1.0 - exp(-18.0 * delta))
 	position = _overview_position(calibration)
+	if not is_zero_approx(overview_yaw) or not is_zero_approx(overview_tilt): look_at(_overview_target(calibration), Vector3.UP)
 
 
 func _overview_position(settings: Resource) -> Vector3:
-	return _overview_target(settings) + (settings.overview_position - settings.overview_target) / zoom_scale
+	return _overview_target(settings) + _overview_direction(settings) / zoom_scale
+
+
+func _overview_direction(settings: Resource) -> Vector3:
+	var offset: Vector3 = settings.overview_position - settings.overview_target
+	if is_zero_approx(overview_yaw) and is_zero_approx(overview_tilt): return offset
+	var elevation := asin(clampf(offset.normalized().y,-1.0,1.0))
+	var pitch := deg_to_rad(clampf(rad_to_deg(elevation) + overview_tilt, MIN_OVERVIEW_PITCH, MAX_OVERVIEW_PITCH))
+	var horizontal := Vector3(offset.x,0,offset.z).normalized().rotated(Vector3.UP,deg_to_rad(overview_yaw))
+	return (horizontal * cos(pitch) + Vector3.UP * sin(pitch)) * offset.length()
+
+
+func set_overview_angles(yaw_degrees: float, tilt_degrees: float) -> void:
+	if calibration == null or viewing != &"overview" or (motion and motion.is_running()): return
+	var offset: Vector3 = calibration.overview_position - calibration.overview_target
+	var base_pitch := rad_to_deg(asin(clampf(offset.normalized().y,-1.0,1.0)))
+	overview_yaw = clampf(yaw_degrees,-MAX_OVERVIEW_YAW,MAX_OVERVIEW_YAW)
+	overview_tilt = clampf(tilt_degrees,MIN_OVERVIEW_PITCH - base_pitch,MAX_OVERVIEW_PITCH - base_pitch)
+	position = _overview_position(calibration)
+	look_at(_overview_target(calibration),Vector3.UP)
 
 
 func zoom_by(factor: float) -> void:
@@ -35,6 +60,8 @@ func set_layout_expansion(expansion: float, scale_to_bounds: bool = false) -> vo
 	scale_overview_to_bounds = scale_to_bounds
 	calibration = null
 	pan_offset = Vector2.ZERO
+	overview_yaw = 0.0
+	overview_tilt = 0.0
 
 
 func frame(position_to: Vector3, target: Vector3, duration: float, state: StringName) -> void:
@@ -109,6 +136,8 @@ func ship_view(point: Vector3) -> Transform3D:
 func fit_system(points: Array[Vector3], settings: Resource, center_on_content: bool = false) -> void:
 	calibration = settings
 	pan_offset = Vector2.ZERO
+	overview_yaw = 0.0
+	overview_tilt = 0.0
 	if center_on_content and not points.is_empty():
 		var area := Rect2(Vector2(points[0].x, points[0].z), Vector2.ZERO)
 		for point in points:

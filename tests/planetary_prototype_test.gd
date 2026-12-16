@@ -150,6 +150,53 @@ func run() -> void:
 	check(scene.tactical.zoom <= scene.tactical.MAX_ZOOM, "Zoom is bounded")
 	scene.tactical.pan_view(Vector2(100000,100000))
 	check(absf(scene.tactical.pan_offset.x - 6.0) <= 19.0 and absf(scene.tactical.pan_offset.y) <= 11.0, "Pan cannot drift beyond battlefield bounds")
+	# Real input event sequences: a multi-touch gesture must not issue an order.
+	var touch_a := InputEventScreenTouch.new()
+	touch_a.index = 0
+	touch_a.position = center - Vector2(90,0)
+	touch_a.pressed = true
+	var touch_b := InputEventScreenTouch.new()
+	touch_b.index = 1
+	touch_b.position = center + Vector2(90,0)
+	touch_b.pressed = true
+	var drag_a := InputEventScreenDrag.new()
+	drag_a.index = 0
+	var drag_b := InputEventScreenDrag.new()
+	drag_b.index = 1
+	scene.tactical.reset_view()
+	scene.tactical.handle_input(touch_a, scene._select_lane)
+	scene.tactical.handle_input(touch_b, scene._select_lane)
+	drag_a.position = touch_a.position + Vector2(4,-25)
+	scene.tactical.handle_input(drag_a, scene._select_lane)
+	drag_b.position = touch_b.position + Vector2(-4,25)
+	scene.tactical.handle_input(drag_b, scene._select_lane)
+	check(absf(scene.tactical.yaw - scene.tactical.DEFAULT_YAW) > 10.0 and is_equal_approx(scene.tactical.zoom,1.0) and is_equal_approx(scene.tactical.pitch,scene.tactical.DEFAULT_PITCH), "Two-finger twist changes only yaw")
+	touch_a.pressed = false
+	touch_b.pressed = false
+	scene.tactical.handle_input(touch_a, scene._select_lane)
+	scene.tactical.handle_input(touch_b, scene._select_lane)
+	check(scene.selected == 2, "Releasing a camera gesture does not select a lane")
+	scene.tactical.reset_view()
+	touch_a.pressed = true
+	touch_b.pressed = true
+	scene.tactical.handle_input(touch_a, scene._select_lane)
+	scene.tactical.handle_input(touch_b, scene._select_lane)
+	for step in range(1,7):
+		drag_a.position = touch_a.position + Vector2(0,step*6)
+		scene.tactical.handle_input(drag_a, scene._select_lane)
+		drag_b.position = touch_b.position + Vector2(0,step*6)
+		scene.tactical.handle_input(drag_b, scene._select_lane)
+	check(scene.tactical.pitch > scene.tactical.DEFAULT_PITCH + 5.0 and is_equal_approx(scene.tactical.yaw,scene.tactical.DEFAULT_YAW) and is_equal_approx(scene.tactical.zoom,1.0), "Parallel two-finger movement tilts without zoom or twist")
+	scene.tactical.reset_view()
+	scene.tactical.handle_input(touch_a, scene._select_lane)
+	scene.tactical.handle_input(touch_b, scene._select_lane)
+	drag_a.position = touch_a.position - Vector2(24,0)
+	scene.tactical.handle_input(drag_a, scene._select_lane)
+	drag_b.position = touch_b.position + Vector2(24,0)
+	scene.tactical.handle_input(drag_b, scene._select_lane)
+	check(scene.tactical.zoom > 1.2 and is_equal_approx(scene.tactical.yaw,scene.tactical.DEFAULT_YAW) and is_equal_approx(scene.tactical.pitch,scene.tactical.DEFAULT_PITCH), "Pinch still changes only zoom")
+	scene.tactical.rotate_view(Vector2(10000,-10000))
+	check(is_equal_approx(scene.tactical.yaw,-scene.tactical.MAX_YAW) and is_equal_approx(scene.tactical.pitch,scene.tactical.MIN_PITCH), "Desktop rotation and tilt are bounded")
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()

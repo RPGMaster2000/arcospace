@@ -15,6 +15,7 @@ const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
+const TouchCamera = preload("res://scripts/presentation/cameras/touch_camera_gesture.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const EdgeContacts = preload("res://scripts/presentation/star_system/edge_contacts.gd")
@@ -142,6 +143,12 @@ var configured_seed := 0
 var travel_direction := Vector3.ZERO
 var touches: Dictionary = {}
 var pinch_distance: float = 0.0
+var overview_gesture: int = TouchCamera.Mode.NONE
+var overview_pair_ids: Array[int] = []
+var overview_pair_start: Array[Vector2] = []
+var overview_start_yaw := 0.0
+var overview_start_tilt := 0.0
+var overview_start_zoom := 1.0
 var pinching: bool = false
 var gesture_block_until: int = 0
 var pinch_disabled: Dictionary = {}
@@ -1189,6 +1196,7 @@ func _input(event: InputEvent) -> void:
 				gesture = Gesture.PINCH
 				hold_index = -1
 				pinch_distance = _touch_distance()
+				_begin_overview_pair()
 				_block_markers()
 			# Capture presses as well as releases so native Button activation cannot duplicate the map intent.
 			get_viewport().set_input_as_handled()
@@ -1196,6 +1204,9 @@ func _input(event: InputEvent) -> void:
 			if not touches.has(event.index): return
 			var tap: bool = not hold_fired and not pinching and not dragging and event.position.distance_to(drag_origin) < settings.pan_drag_threshold
 			touches.erase(event.index)
+			if pinching:
+				_begin_overview_pair()
+				pinch_distance = _touch_distance()
 			if tap and touches.is_empty(): _touch_tap(event.position)
 			if pinching or dragging: gesture_block_until = Time.get_ticks_msec() + 180
 			if touches.is_empty(): _end_pinch()
@@ -1205,7 +1216,8 @@ func _input(event: InputEvent) -> void:
 		touches[event.index] = event.position
 		if pinching:
 			var distance: float = _touch_distance()
-			if distance > 1.0 and pinch_distance > 1.0: camera.zoom_by(distance / pinch_distance)
+			if not defense_view.is_empty(): _update_overview_pair()
+			elif distance > 1.0 and pinch_distance > 1.0: camera.zoom_by(distance / pinch_distance)
 			pinch_distance = distance
 			get_viewport().set_input_as_handled()
 		elif touches.size() == 1: _drag_map(previous, event.position)
@@ -1392,6 +1404,41 @@ func _touch_distance() -> float:
 	return points[0].distance_to(points[1]) if points.size() == 2 else 0.0
 
 
+func _begin_overview_pair() -> void:
+	overview_gesture = TouchCamera.Mode.NONE
+	overview_pair_ids.clear()
+	overview_pair_start.clear()
+	if touches.size() != 2 or defense_view.is_empty(): return
+	for id in touches:
+		overview_pair_ids.append(int(id))
+		overview_pair_start.append(touches[id])
+	overview_start_yaw = camera.overview_yaw
+	overview_start_tilt = camera.overview_tilt
+	overview_start_zoom = camera.zoom_target
+
+
+func _update_overview_pair() -> void:
+	if overview_pair_ids.size() != 2 or touches.size() != 2: return
+	var first: Vector2 = touches[overview_pair_ids[0]]
+	var second: Vector2 = touches[overview_pair_ids[1]]
+	var base := overview_pair_start[1] - overview_pair_start[0]
+	var current := second - first
+	if base.length() < 12.0 or current.length() < 8.0: return
+	var ratio := current.length() / base.length()
+	var twist := rad_to_deg(base.angle_to(current))
+	var a := first - overview_pair_start[0]
+	var b := second - overview_pair_start[1]
+	if overview_gesture == TouchCamera.Mode.NONE:
+		overview_gesture = TouchCamera.classify(a,b,ratio,twist)
+	match overview_gesture:
+		TouchCamera.Mode.PINCH:
+			camera.zoom_by(overview_start_zoom * ratio / maxf(0.001,camera.zoom_target))
+		TouchCamera.Mode.TWIST:
+			camera.set_overview_angles(overview_start_yaw - twist,overview_start_tilt)
+		TouchCamera.Mode.TILT:
+			camera.set_overview_angles(overview_start_yaw,overview_start_tilt + (a.y+b.y)*0.5*TouchCamera.TILT_SENSITIVITY)
+
+
 func _end_pinch() -> void:
 	if gesture != Gesture.CONSUMED: gesture = Gesture.IDLE
 	hold_index = -1
@@ -1401,6 +1448,7 @@ func _end_pinch() -> void:
 			markers[index].disabled = pinch_disabled[index]
 	pinch_disabled.clear()
 	touches.clear()
+	_begin_overview_pair()
 	pinching = false
 	dragging = false
 	mouse_down = false

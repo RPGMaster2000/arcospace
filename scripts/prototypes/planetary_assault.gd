@@ -398,7 +398,7 @@ func _refresh(animate: bool) -> void:
 	restart_button.disabled = busy
 	var message := model.last_order
 	if not model.last_round.is_empty(): message += "  |  " + model.last_round
-	if message.is_empty(): message = "Select a lane and play a card. Drag to pan · wheel/pinch to zoom · right-drag to rotate. Secure two fronts before losing two."
+	if message.is_empty(): message = "Select a lane and play a card. Drag to pan · pinch zoom · two-finger twist/tilt · right-drag on desktop. Secure two fronts before losing two."
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
 	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
 	notice.tooltip_text = notice.text
