@@ -17,6 +17,13 @@ func run() -> void:
 	check(["Synthesizer", "Reactor", "Quarters"].all(func(name): return chapters.resources[1].contains(name)), "Resource topic explains all three production systems")
 	check(chapters.defenses[1].contains("Shields") and chapters.defenses[1].contains("Hull")
 		and chapters.rewards[1].contains("Salvage"), "Topics explain protection and persistent currency")
+	var lessons = preload("res://scripts/tutorial/tutorial_lessons.gd")
+	for id in lessons.CONTEXT:
+		var topic: String = guide.topic_for_lesson(id)
+		check(chapters.has(topic) or (topic.is_empty() and id in ["boon", "overdrive", "overdrive_release"]), "Context help resolves: " + id)
+	check(guide.topic_for_lesson("modifier.2") == "modifiers", "Variant lessons resolve to the same topic")
+	check(chapters.rewards[1].contains("Tactical Archive") and chapters.rewards[1].contains("Engineering"), "Reference uses current progression UI")
+	check(chapters.installation[1].contains("stored stock"), "Turret reference describes inventory placement")
 	for key in chapters:
 		check(beginner.contains("[url=%s]" % key), "Every topic remains reachable from the index")
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:

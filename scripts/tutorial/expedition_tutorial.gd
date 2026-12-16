@@ -5,6 +5,7 @@ const Profile = preload("res://scripts/tutorial/tutorial_profile.gd")
 const Lessons = preload("res://scripts/tutorial/tutorial_lessons.gd")
 const GuidedBattle = preload("res://scripts/tutorial/guided_battle.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Reference = preload("res://scripts/ui/game_reference.gd")
 const Evacuation = preload("res://scripts/expedition/evacuation_convoy.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const FIRST_NODE := "endeavour/materials"
@@ -88,7 +89,8 @@ func _covered() -> bool:
 		return (board.settings_button.popup.visible or board.settings_button.information.shade.visible
 			or board.card_focus.focus.active)
 	return (host.settings_button.menu.shade.visible or host.strategic_overview.active or host.warzone_victory_banner.active
-		or host.playtest_milestone.shade.visible or host.screen.confirmation.shade.visible)
+		or host.playtest_milestone.shade.visible or host.screen.confirmation.shade.visible
+		or host.screen.resource_bar.overlay.shade.visible)
 
 
 func _set_step(value: String) -> void:
@@ -129,8 +131,9 @@ func _skip() -> void:
 
 func _reference(topic: String) -> void:
 	_complete_context(topic)
-	if is_instance_valid(host.battle): host.battle.settings_button.information.show_legend()
-	else: host.screen.legend.pressed.emit()
+	var section := Reference.topic_for_lesson(topic)
+	if is_instance_valid(host.battle): host.battle.settings_button.information.show_reference(section)
+	else: host.screen.resource_bar.overlay.show_reference(section)
 
 
 func _hide(restore_focus := false) -> void:
@@ -270,7 +273,7 @@ func _update_map(current: String) -> void:
 				elif now - _unavailable_since >= 3000:
 					host.state.guided.encounter = -1
 					_set_step("free")
-		_: _opening(current, {"map.mission":host.screen.overview_hud.metagame})
+		_: _opening(current, {"map.mission":host.screen.overview_hud.objective_panel})
 
 
 func _update_battle(board: Control) -> void:
@@ -302,7 +305,7 @@ func _update_battle(board: Control) -> void:
 			_show("opening.card.%d" % slot, entry[0], entry[1] + detail, {"combat.card":source}, Callable(), ["combat.card"])
 		elif not _finish_reviewed:
 			_show("opening.finish", "Finish the battle",
-				"The enemy is weakened. Choose an affordable attack and use its forecast to finish the encounter.",
+				"Choose an affordable attack that will finish the enemy.",
 				{"combat.enemy_hull":board.get_node("EnemyHullLabel")}, func(): _finish_reviewed = true; _hide(true))
 		else:
 			_hide()
@@ -412,10 +415,10 @@ func _update_progression(current: String) -> void:
 			if not screen.shade.visible:
 				if current == "skill_done" and not state.skills.purchased.is_empty(): _set_step("archive")
 				elif center.shade.visible:
-					_show("opening.engineering", "Engineering", "Select Engineering to develop the ship.",
+					_show("opening.engineering", "Engineering", "Select Engineering.",
 						{"command_center.engineering":center.tabs[1]}, Callable(), ["command_center.engineering"])
 				else:
-					_show("opening.open_skills", "Develop Ship", "Open Command Center to develop the ship.",
+					_show("opening.open_skills", "Develop Ship", "Open Command Center.",
 						{"map.skills":host.screen.skill_button}, Callable(), ["map.skills"])
 				return
 			if not state.skills.purchased.is_empty() and current != "skill_done":
@@ -426,7 +429,7 @@ func _update_progression(current: String) -> void:
 				"skill_region":
 					if screen.region == "endeavour": _set_step("skill_node")
 					elif not screen.region.is_empty():
-						_show("opening.skill_overview", "Fleet Command", "Return to the overview to open Endeavour’s discipline.",
+						_show("opening.skill_overview", "Fleet Command", "Return to the overview, then select Fleet Command.",
 							{"skills.overview":screen.overview_button}, Callable(), ["skills.overview"])
 					else: _opening(current, {"skills.region":_skill_anchor("endeavour"), "skills.canvas":screen.canvas}, ["skills.canvas"])
 				"skill_node", "skill_buy":
@@ -551,6 +554,7 @@ func _update_map_context() -> void:
 			if state.defense.reinforcements_spawned > 0 and _offer("reinforcements", overview.pressure_bar): return
 			if state.defense.pressure >= 20 and _offer("pressure", overview.pressure_bar,
 					" The mothership is revealed at %.0f pressure and advances at %.0f." % [state.defense.reveal_threshold(), state.defense.tuning.pressure_maximum]): return
+			if is_instance_valid(host.turret_button) and _offer("installation", host.turret_button): return
 			if is_instance_valid(host._construction_panel()) and _offer("installation", host._construction_panel()): return
 			if is_instance_valid(host.decoy_button) and _offer("decoy", host.decoy_button): return
 			if _offer("convoy", _map_marker(Evacuation.MARKER)): return
