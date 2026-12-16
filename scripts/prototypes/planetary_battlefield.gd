@@ -56,7 +56,7 @@ func build() -> void:
 			var stripe := _box(self, at, Vector3(0.15,0.04,ROAD_WIDTHS[i]), Color("92938b"))
 			stripe.rotation.y = atan2(-forward.z,forward.x)
 			for sign_value in [-1,1]:
-				var foot := at + side * float(sign_value) * (ROAD_WIDTHS[i] * 0.5 + 0.30)
+				var foot: Vector3 = at + side * float(sign_value) * (float(ROAD_WIDTHS[i]) * 0.5 + 0.30)
 				_box(self, foot + Vector3.UP * 0.31, Vector3(0.35,0.62,0.35), Color("2c3237"))
 				var lamp := _box(self, foot + Vector3.UP * 0.72, Vector3(0.38,0.18,0.38), HOSTILE)
 				beacons.append(lamp)
@@ -191,7 +191,7 @@ func _gate(index: int, at: Vector3, color: Color) -> void:
 	var d := direction(index, 0.0 if color == ALLY else curves[index].get_baked_length())
 	var side := d.cross(Vector3.UP)
 	for sign_value in [-1,1]:
-		var foot := at + side * float(sign_value) * (ROAD_WIDTHS[index] * 0.5 + 0.55)
+		var foot: Vector3 = at + side * float(sign_value) * (float(ROAD_WIDTHS[index]) * 0.5 + 0.55)
 		_box(self, foot + Vector3.UP * 0.85, Vector3(0.8,1.7,0.8), Color("43494b"))
 		_box(self, foot + Vector3.UP * 1.78, Vector3(0.86,0.16,0.86), color)
 
