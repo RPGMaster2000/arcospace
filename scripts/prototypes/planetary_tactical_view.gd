@@ -190,6 +190,10 @@ func update_view(delta: float) -> void:
 func _place_plates() -> void:
 	var safe := Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))
 	var extent := Vector2(clampf(size.x / 5.2, 128.0, 156.0), 34.0)
+	# Godot enforces the button theme minimum when assigning size. Reserve the
+	# real extent before searching, otherwise a bottom slot may overflow.
+	for button in buttons:
+		extent = extent.max(button.get_combined_minimum_size())
 	if safe.size.x < extent.x or safe.size.y < extent.y: return
 	var obstacles: Array[Rect2] = []
 	var subjects: Array[Rect2] = []
