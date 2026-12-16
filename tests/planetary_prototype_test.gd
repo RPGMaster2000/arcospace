@@ -149,7 +149,7 @@ func run() -> void:
 	scene.tactical.zoom_by(100.0)
 	check(scene.tactical.zoom <= scene.tactical.MAX_ZOOM, "Zoom is bounded")
 	scene.tactical.pan_view(Vector2(100000,100000))
-	check(absf(scene.tactical.pan_offset.x) <= 13.0 and absf(scene.tactical.pan_offset.y) <= 7.0, "Pan cannot drift beyond battlefield bounds")
+	check(absf(scene.tactical.pan_offset.x - 6.0) <= 19.0 and absf(scene.tactical.pan_offset.y) <= 11.0, "Pan cannot drift beyond battlefield bounds")
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()

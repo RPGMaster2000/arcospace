@@ -129,8 +129,13 @@ func pan_view(relative: Vector2) -> void:
 
 
 func _clamp_pan() -> void:
-	var limit := Vector2(13.0,7.0) * clampf(zoom - 0.65,0.25,1.0)
-	pan_offset = pan_offset.clamp(-limit,limit)
+	# Bound the logical focus, not an offset around the landing zone.
+	# At closer zoom every objective can be centered; at wide zoom the
+	# camera stays near the center so the map cannot disappear.
+	var reach := clampf((zoom - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM), 0.0, 1.0)
+	var limit := Vector2(lerpf(9.0, 19.0, reach), lerpf(3.0, 11.0, reach))
+	var center := Vector2(-6.0, 0.0)
+	pan_offset = (center + pan_offset).clamp(-limit, limit) - center
 
 
 func zoom_by(factor: float) -> void:
@@ -189,9 +194,18 @@ func update_view(delta: float) -> void:
 	focus = focus.lerp(goal,ease)
 	fitted_size = lerpf(fitted_size,goal_size,ease)
 	initialized = true
-	camera.global_position = focus + offset
-	camera.look_at(focus,Vector3.UP)
 	camera.size = fitted_size / zoom
+	# The battlefield is full-screen, but the command hand occupies its
+	# lower edge. Aim the tactical focus into the unobstructed area.
+	var pose := Transform3D(Basis.IDENTITY, offset).looking_at(Vector3.ZERO, Vector3.UP)
+	var aim := focus
+	if safe_area.has_area():
+		var up_on_ground := pose.basis.y
+		up_on_ground.y = 0.0
+		var vertical_shift := (safe_area.get_center().y - size.y * 0.5) * camera.size / size.y
+		aim += up_on_ground.normalized() * vertical_shift / maxf(0.5, sin(elevation))
+	camera.global_position = aim + offset
+	camera.look_at(aim, Vector3.UP)
 	# Avoid running the slot search each rendered frame once the front settles.
 	var positions: Array[Vector3] = []
 	for group in groups:

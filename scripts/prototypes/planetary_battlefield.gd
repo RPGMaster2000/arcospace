@@ -45,7 +45,8 @@ func build() -> void:
 		for j in range(2, int(length / 1.65)):
 			var d := float(j) * 1.65
 			var dash := _box(self, curve.sample_baked(d) + Vector3(0,0.015,0), Vector3(0.70,0.025,0.065), Color("9caa9f"))
-			dash.rotation.y = -direction(i,d).signed_angle_to(Vector3.RIGHT, Vector3.UP) * -1.0
+			var tangent := direction(i,d)
+			dash.rotation.y = atan2(-tangent.z,tangent.x)
 		var beacons: Array[MeshInstance3D] = []
 		for step in CHECKPOINTS:
 			var d := float(step) * length
@@ -95,7 +96,6 @@ func place_formation(group: Node3D, index: int, distance: float) -> void:
 	group.position.y = 0.12
 	# Individual vehicles align with the local road tangent. Instruments keep
 	# a separate orientation so curved roads do not rotate their readable face.
-	var heading := direction(index,distance)
 	for j in range(6):
 		var unit := group.get_child(j) as Node3D
 		var offset: Vector3 = unit.get_meta("road_offset", unit.position)
