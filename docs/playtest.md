@@ -25,7 +25,7 @@ Create the output directory before exporting. Keep Custom Features empty on both
 
 Open **Settings → Developer Access** and enter the four-digit PIN using the keypad or keyboard. Configure the PIN in `scripts/build_profile.gd` under `DEVELOPER_PIN`. The current default is `0427`. Keep it as a string to preserve leading zeroes. This local prompt prevents accidental access.
 
-Developer access is session-only. Choose **Lock Developer Settings** to relock immediately. Editor runs and exports tagged `arcospace_dev` still start with development tools available. To test the standard locked interface from source, launch with `-- --playtest`. **Developer Testing** creates a temporary expedition separate from normal saves.
+Developer access is session-only. Choose **Lock Developer Settings** to relock immediately. All standard exports (Web, Android and Windows) start with developer tools locked; use the PIN to unlock them for the current session. Editor runs retain their development defaults; launch with `-- --playtest` to exercise the locked interface from source. Custom exports explicitly tagged `arcospace_dev` retain their opt-in behavior. **Developer Testing** creates a temporary expedition separate from normal saves.
 
 **Resource Overdrive** starts disabled on every launch. Enable it explicitly in unlocked Settings. Relocking resets the toggle and removes access in active combat. One-Hit Kill remains available in developer expeditions only.
 
