@@ -71,7 +71,7 @@ func run() -> void:
 			break
 	check(is_instance_valid(marker), "An ordinary map marker is reachable")
 	if is_instance_valid(marker):
-		check(not marker.planet_name.visible and marker.text.is_empty(), "A resting marker renders a glyph without a persistent label")
+		check(marker.text.is_empty(), "A resting marker retains its compact glyph independently of name visibility")
 		marker.grab_focus()
 		check(marker.planet_name.visible or marker.secondary, "Controller focus reveals the marker identity")
 		marker.release_focus()

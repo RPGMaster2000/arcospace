@@ -17,6 +17,8 @@ const Models = preload("res://scripts/presentation/star_system/destination_model
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const EdgeContacts = preload("res://scripts/presentation/star_system/edge_contacts.gd")
+var edge_contacts: Control
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Space = preload("res://scripts/presentation/star_system/space_environment.gd")
@@ -154,6 +156,8 @@ func _fit_render_scale() -> void:
 
 
 func _ready() -> void:
+	edge_contacts = EdgeContacts.new()
+	add_child(edge_contacts)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
 	var container := SubViewportContainer.new()
@@ -496,6 +500,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			areas.append(rect)
 		return areas
 	world.add_child(feedback)
+	edge_contacts.clear()
 	ship.position = _initial_ship_position() if defense_view.is_empty() else _defense_point(defense_view.start)
 	orbit_index = last_destination if objects.has(last_destination) else -1
 	if orbit_index != -1:
@@ -629,6 +634,7 @@ func _process(delta: float) -> void:
 	elif system_variation.get("version") == 2 or not defense_view.is_empty():
 		_space_environment_markers()
 	if is_instance_valid(convoy_route_visual): convoy_route_visual.project_beacon(self)
+	_refresh_edge_contacts()
 	# Fixed positions, bounded O(n²) border emphasis only; no layout reconstruction.
 	for index in markers:
 		var button = markers[index]
@@ -640,6 +646,58 @@ func _process(delta: float) -> void:
 				behind = true
 				break
 		button.set_secondary(behind)
+
+
+func _refresh_edge_contacts() -> void:
+	if defense_view.is_empty() or focused or introducing or presentation_blocked or camera.viewing != &"overview":
+		edge_contacts.clear()
+		return
+	var subjects: Array[Dictionary] = []
+	var reserved: Array = []
+	for rect: Rect2 in hud_regions:
+		reserved.append(Rect2(rect.position - global_position, rect.size).grow(4.0))
+	if inspection_active and inspection_area.is_valid():
+		var rect: Rect2 = inspection_area.call()
+		reserved.append(Rect2(rect.position - global_position, rect.size))
+	if is_instance_valid(defense_effects) and defense_effects.home_panel.visible:
+		var rect: Rect2 = defense_effects.home_panel.get_global_rect()
+		reserved.append(Rect2(rect.position - global_position, rect.size))
+	if is_instance_valid(feedback):
+		# Use current projection, not the previous child process frame.
+		feedback.update_direction(camera.unproject_position(ship.global_position), camera.is_position_behind(ship.global_position))
+		if feedback.direction_arrow.visible:
+			reserved.append(Rect2(feedback.direction_arrow.position - Vector2(32, 32), Vector2(64, 64)))
+		else:
+			reserved.append(Rect2(camera.unproject_position(ship.global_position) - Vector2(18, 18), Vector2(36, 36)))
+	for index in markers:
+		var marker = markers[index]
+		if marker.visible:
+			var rect: Rect2 = marker.get_global_rect()
+			reserved.append(Rect2(rect.position - global_position, rect.size))
+			if marker.planet_name.visible:
+				var label_rect: Rect2 = marker.planet_name.get_global_rect()
+				reserved.append(Rect2(label_rect.position - global_position, label_rect.size))
+		if not _defense_hostile(index) or not objects[index].visible or marker.completed: continue
+		var at: Vector3 = objects[index].global_position
+		var projected := Spatial.project_world(camera, at, Rect2(Vector2.ZERO, size))
+		if marker.visible and projected.is_finite() and Rect2(Vector2.ZERO, size).grow(-8.0).has_point(projected): continue
+		var kind := "missile" if missile_ids.has(index) else ("mothership" if marker.urgent else "enemy")
+		subjects.append({"index": index, "world": at, "kind": kind})
+	# Critical contacts get first choice of unobstructed space.
+	subjects.sort_custom(func(a, b): return (0 if a.kind == "mothership" else (1 if a.kind == "missile" else 2)) < (0 if b.kind == "mothership" else (1 if b.kind == "missile" else 2)))
+	edge_contacts.refresh(camera, subjects, reserved)
+
+
+func _player_locator_hit(point: Vector2) -> bool:
+	return is_instance_valid(feedback) and feedback.direction_arrow.visible \
+		and point.distance_to(global_position + feedback.direction_arrow.position) <= 32.0
+
+
+func _recenter_player() -> void:
+	if not _zoom_enabled() or not is_instance_valid(ship): return
+	var target: Vector3 = ship.position - settings.overview_target
+	camera.pan_offset = Vector2(target.x, target.z)
+	camera.overview(settings)
 
 
 func _space_environment_markers() -> void:
@@ -723,7 +781,11 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> voi
 		var label: Label = marker.planet_name
 		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
 		var label_rect := label.get_global_rect()
-		label.visible = (index == Evacuation.MARKER or marker.highlighted() or marker.urgent) and bounds.encloses(label_rect) \
+		var alpha := 1.0 if index == Evacuation.MARKER or marker.highlighted() or marker.urgent else 0.0
+		if not marker.combat_contact and index >= 0:
+			alpha = maxf(alpha, EdgeContacts.name_alpha(marker.position + marker.anchor_point, size))
+		label.modulate.a = alpha
+		label.visible = alpha > 0.001 and not label.text.is_empty() and bounds.encloses(label_rect) \
 			and not placed.any(func(area: Rect2): return area.intersects(label_rect))
 		if label.visible: placed.append(label_rect)
 
@@ -1223,6 +1285,7 @@ func _outside_destination(point: Vector2) -> bool:
 func nearest_marker(point: Vector2) -> int:
 	if is_instance_valid(decoy_preview): return -1
 	if point_is_reserved(point) or not get_global_rect().has_point(point): return -1
+	if _player_locator_hit(point) or edge_contacts.hit(point - global_position): return -1
 	var nearest: int = -1
 	var distance: float = INF
 	for index in markers:
@@ -1253,6 +1316,10 @@ func _tap_at(point: Vector2) -> void:
 		inspection_dismissed.emit()
 		return
 	if interception_pending or point_is_reserved(point) or Time.get_ticks_msec() < gesture_block_until: return
+	if _player_locator_hit(point):
+		_recenter_player()
+		return
+	if edge_contacts.hit(point - global_position): return
 	var index: int = nearest_marker(point)
 	if index != -1:
 		travel(index)
@@ -1457,6 +1524,7 @@ func fit_overview() -> void:
 	camera.fit_system(points, settings, sector)
 
 func _hide_overview_labels() -> void:
+	edge_contacts.clear()
 	for marker in markers.values(): marker.hide()
 	for planet in planet_nodes.values(): planet.get_node("OverviewName").hide()
 	if is_instance_valid(convoy_route_visual): convoy_route_visual.extraction_label.hide()
