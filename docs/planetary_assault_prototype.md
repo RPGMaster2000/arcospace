@@ -8,7 +8,7 @@ Prototype compromises: basic stock card faces retain space terminology; local Hu
 
 Validation: `godot --headless --path . --script res://tests/planetary_prototype_test.gd`. The recurring headless suite discovers it automatically.
 
-Presentation: battle music uses the shared Music service. Hand sizing follows the regular battle layout; the compact header and lane plates leave more vertical space for the battlefield. Restart, exit and pass use icon controls with tooltips. Drag to pan, right-drag for a limited desktop orbit and wheel/pinch to zoom; no separate camera buttons.
+Presentation: battle music uses the shared Music service. Hand sizing follows the regular battle layout; the compact header and lane plates leave more vertical space for the battlefield. Restart, exit and pass use icon controls with tooltips. Drag to pan; pinch to zoom, twist two fingers to rotate, move two fingers together vertically to tilt. Desktop right-drag rotates and tilts, wheel zooms. Gesture mode locks until a finger lifts to avoid accidental mixed inputs. Yaw is bounded to ±75°, pitch to 30–80°; no separate camera buttons.
 
 Diegetic presentation: six world-space, non-billboard formation instruments show Health and Armor with depth-backed segmented bars. Lane plates retain selection/progress only. Armed traps appear as purple physical card backs; reactions temporarily reveal their name. Each autonomous round commits once; the north/central/south presentations begin two seconds apart (skipping inactive fronts), reveal only that lane's committed values at impact and overlap movement/feedback. This does not change RNG, damage, capture, or turn order.
 

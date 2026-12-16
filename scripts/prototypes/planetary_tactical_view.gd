@@ -13,6 +13,13 @@ const DEFAULT_YAW := 8.0
 const DEFAULT_PITCH := 53.0
 const MIN_ZOOM := 0.82
 const MAX_ZOOM := 2.0
+const MAX_YAW := 75.0
+const MIN_PITCH := 30.0
+const MAX_PITCH := 80.0
+const TWIST_THRESHOLD := 8.0
+const PINCH_THRESHOLD := 0.10
+const TILT_THRESHOLD := 18.0
+const TILT_SENSITIVITY := 0.22
 const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var terrain: Node3D
 var pan_offset := Vector2.ZERO
@@ -32,6 +39,13 @@ var pointer := -2
 var origin := Vector2.ZERO
 var dragged := false
 var fingers: Dictionary = {}
+enum Gesture { NONE, PINCH, TWIST, TILT }
+var gesture: Gesture = Gesture.NONE
+var pair_ids: Array[int] = []
+var pair_start: Array[Vector2] = []
+var start_yaw := DEFAULT_YAW
+var start_pitch := DEFAULT_PITCH
+var start_zoom := 1.0
 var selected := 1
 var highlighted := -1
 var highlight_color := Color.WHITE
@@ -104,13 +118,66 @@ func reset_view() -> void:
 	initialized = false
 	pointer = -2
 	fingers.clear()
+	_clear_pair()
 	dragged = false
 	slots.assign([-1, -1, -1])
 	layout_dirty = true
 
 func rotate_view(relative: Vector2) -> void:
-	yaw = clampf(yaw - relative.x * 0.15, -28.0, 28.0)
-	pitch = clampf(pitch + relative.y * 0.12, 45.0, 65.0)
+	yaw = clampf(yaw - relative.x * 0.25, -MAX_YAW, MAX_YAW)
+	pitch = clampf(pitch + relative.y * 0.20, MIN_PITCH, MAX_PITCH)
+
+
+func _clear_pair() -> void:
+	gesture = Gesture.NONE
+	pair_ids.clear()
+	pair_start.clear()
+
+
+func _begin_pair() -> void:
+	_clear_pair()
+	if fingers.size() != 2: return
+	for id in fingers:
+		pair_ids.append(int(id))
+		pair_start.append(fingers[id])
+	start_yaw = yaw
+	start_pitch = pitch
+	start_zoom = zoom
+
+
+func _update_pair() -> void:
+	if pair_ids.size() != 2 or fingers.size() != 2: return
+	var first: Vector2 = fingers[pair_ids[0]]
+	var second: Vector2 = fingers[pair_ids[1]]
+	var base := pair_start[1] - pair_start[0]
+	var current := second - first
+	if base.length() < 12.0 or current.length() < 8.0: return
+	var ratio := current.length() / base.length()
+	var twist := rad_to_deg(base.angle_to(current))
+	var a := first - pair_start[0]
+	var b := second - pair_start[1]
+	var midpoint_shift := (a + b) * 0.5
+	if gesture == Gesture.NONE:
+		# Compare normalized motion signals, and require both fingers to
+		# travel vertically before tilting. Lock the chosen gesture until
+		# a finger lifts to avoid accidental zoom during a twist or tilt.
+		var pinch_score := absf(log(ratio)) / PINCH_THRESHOLD
+		var twist_score := absf(twist) / TWIST_THRESHOLD
+		var parallel_vertical := a.y * b.y > 0.0 and minf(absf(a.y), absf(b.y)) >= 8.0 and absf(midpoint_shift.y) > absf(midpoint_shift.x) * 1.4
+		var tilt_score := absf(midpoint_shift.y) / TILT_THRESHOLD if parallel_vertical else 0.0
+		if maxf(pinch_score,maxf(twist_score,tilt_score)) < 1.0: return
+		if tilt_score >= pinch_score and tilt_score >= twist_score: gesture = Gesture.TILT
+		elif twist_score >= pinch_score: gesture = Gesture.TWIST
+		else: gesture = Gesture.PINCH
+	match gesture:
+		Gesture.PINCH:
+			zoom = clampf(start_zoom * ratio, MIN_ZOOM, MAX_ZOOM)
+			_clamp_pan()
+		Gesture.TWIST:
+			yaw = clampf(start_yaw - twist, -MAX_YAW, MAX_YAW)
+		Gesture.TILT:
+			pitch = clampf(start_pitch + midpoint_shift.y * TILT_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+
 
 func set_safe_area(area: Rect2) -> void:
 	if safe_area.is_equal_approx(area): return
@@ -280,7 +347,7 @@ func lane_at(point: Vector2) -> int:
 	return terrain.lane_at(hit)
 
 ## Left drag / single-finger pan; right drag adjusts bounded orientation.
-## Two fingers pinch, wheel and magnify gestures zoom without issuing orders.
+## Two-finger pinch zooms, twist rotates, parallel vertical drag tilts.
 func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == -1: return false
 	if event is InputEventMouseButton:
@@ -315,25 +382,27 @@ func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 				pointer = event.index
 				origin = event.position
 				dragged = false
-			else: dragged = true
+			else:
+				dragged = true
+				if fingers.size() == 2: _begin_pair()
+				else: _clear_pair()
 		else:
 			if not dragged and fingers.size() == 1 and pointer == event.index:
 				var lane := lane_at(event.position)
 				if lane >= 0: select_lane.call(lane)
 			fingers.erase(event.index)
+			_clear_pair()
 			pointer = -2 if fingers.is_empty() else int(fingers.keys()[0])
+			if fingers.size() == 2: _begin_pair()
 			if not fingers.is_empty(): dragged = true
 		return true
 	if event is InputEventScreenDrag and fingers.has(event.index):
+		fingers[event.index] = event.position
 		if fingers.size() == 2:
-			var other: Vector2 = fingers[fingers.keys()[1 - fingers.keys().find(event.index)]]
-			var previous: Vector2 = fingers[event.index]
-			var distance := previous.distance_to(other)
-			if distance > 6.0: zoom_by(event.position.distance_to(other) / distance)
+			_update_pair()
 			dragged = true
 		elif fingers.size() == 1:
 			if event.position.distance_to(origin) >= 6.0: dragged = true
 			if dragged: pan_view(event.relative)
-		fingers[event.index] = event.position
 		return true
 	return false
