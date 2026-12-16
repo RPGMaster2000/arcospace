@@ -236,6 +236,17 @@ func _ready() -> void:
 		if Preferences.set_highlight_glow(enabled) != OK:
 			highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow()))
 	extra_settings.add_child(highlight_glow_toggle)
+	if is_main_menu:
+		var crescent_toggle := CheckButton.new()
+		crescent_toggle.name = "CrescentPreview"
+		crescent_toggle.text = "Test Endeavour Crescent (restart)"
+		crescent_toggle.tooltip_text = "Try the capital ship model in hangar, expedition and combat. Restart the game to apply; stats and saves are unchanged."
+		crescent_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+		crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested())
+		crescent_toggle.toggled.connect(func(enabled: bool):
+			if Preferences.set_crescent_preview(enabled) != OK:
+				crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested()))
+		extra_settings.add_child(crescent_toggle)
 	var card_heading := Label.new()
 	card_heading.text = "Card Interaction"
 	card_heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
