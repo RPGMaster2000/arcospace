@@ -183,6 +183,16 @@ func check_crescent_prototype() -> void:
 	var other_hull := second.get_node("Body/Hull") as MeshInstance3D
 	check(hull.mesh != null and hull.mesh == other_hull.mesh, "Crescent shares immutable imported structural batches")
 	check(first.hull_material != second.hull_material, "Crescent hull effects are instance-local")
+	for key in ["Hull", "Details/Deck", "Details/Frame", "Details/Recess"]:
+		var panel := first.body.get_node_or_null(key) as MeshInstance3D
+		check(panel != null, "Crescent structural batch " + key)
+		if panel == null: continue
+		var surface := panel.material_override as BaseMaterial3D
+		check(surface != null and surface.albedo_texture != null and surface.normal_enabled and surface.normal_texture != null and surface.uv1_triplanar, "Crescent structural PBR maps " + key)
+		var normals: PackedVector3Array = panel.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		check(not normals.is_empty() and Array(normals).all(func(n): return n.length_squared() > 0.9), "Crescent unit face normals " + key)
+		var rim := panel.material_overlay as ShaderMaterial
+		check(rim != null and is_equal_approx(float(rim.get_shader_parameter("strength")), 0.12), "Crescent restrained blue rim " + key)
 	check(first.propulsion.nozzles.size() == 3 and first.engine_materials.size() == 3, "Crescent has three working authored drives")
 	check(first.body.get_node("WeaponMuzzles").get_child_count() == 6, "Crescent has six authored weapon mounts")
 	var decal := first.get_node_or_null("Body/Details/Decals") as MeshInstance3D
