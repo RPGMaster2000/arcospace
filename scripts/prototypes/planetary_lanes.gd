@@ -26,6 +26,7 @@ var current_actor := "player"
 var outcome := ""
 var last_order := ""
 var last_round := ""
+var last_volley: Array[Dictionary] = []
 
 func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = [], seed_value: int = 0) -> void:
 	if seed_value == 0: rng.randomize()
@@ -154,9 +155,13 @@ func play(side: String, slot: int, selected_lane: int, discard: bool, replacemen
 	if previous_trap >= 0 and Traps.occupied(lanes[i][opponent]) < 0:
 		hands[opponent].replace_card(previous_trap)
 	last_order = "%s %s %s · %s" % ["You" if side == "player" else "Hostile command",
-		"discarded" if discard else "played", card.card_name, NAMES[i]]
+		"discarded" if discard else ("armed" if result.armed else "played"),
+		"a hidden trap" if side == "enemy" and (result.armed or result.disarmed) else card.card_name, NAMES[i]]
 	_settle_lanes()
-	return {"extra": result.extra_action and outcome.is_empty(), "lane": i, "card": card.card_name}
+	return {"extra": result.extra_action and outcome.is_empty(), "lane": i, "card": card.card_name,
+		"paid": result.paid, "armed": result.armed, "disarmed": result.disarmed,
+		"trap": result.hull_damage.get("trap", {}).duplicate(true), "tactic": result.tactic.duplicate(true),
+		"report": result.hull_damage.duplicate(true)}
 
 func _clear_trap(i: int, side: String) -> void:
 	var local: Dictionary = lanes[i][side]
@@ -192,7 +197,7 @@ func begin_turn(side: String) -> void:
 		commit(other(side), i, target, false)
 	_settle_lanes()
 
-func finish_turn() -> void:
+func finish_turn(defer_player_start := false) -> void:
 	if not outcome.is_empty(): return
 	var side := current_actor
 	Persistent.turn_end(shared[side], shared[other(side)])
@@ -209,7 +214,7 @@ func finish_turn() -> void:
 	else:
 		autonomous_round()
 		round_number += 1
-		if outcome.is_empty(): begin_turn("player")
+		if outcome.is_empty() and not defer_player_start: begin_turn("player")
 
 static func firepower(formation: Dictionary) -> float:
 	if formation.hull <= 0: return 0.0
@@ -223,15 +228,19 @@ func _damage(formation: Dictionary, damage: int) -> void:
 	Persistent.record_hit(formation, damage, blocked, actual, 0)
 
 func autonomous_round() -> void:
+	last_volley.clear()
 	var multiplier := INFILTRATION_MULTIPLIER if secured_count() > 0 else 1.0
 	var notes := PackedStringArray()
 	for i in lanes.size():
 		if not active_lane(i): continue
 		var lane := lanes[i]
+		var entry := {"lane": i, "before": lane.duplicate(true), "allied_fire": 0, "hostile_fire": 0}
 		# Simultaneous generic fire, without card-triggered reactions.
 		if lane.enemy.hull > 0:
 			var p := roundi(firepower(lane.player) * rng.randf_range(0.85, 1.15))
 			var e := roundi(firepower(lane.enemy) * multiplier * rng.randf_range(0.85, 1.15))
+			entry.allied_fire = p
+			entry.hostile_fire = e
 			_damage(lane.enemy, p)
 			_damage(lane.player, e)
 		if lane.player.hull > 0:
@@ -240,6 +249,8 @@ func autonomous_round() -> void:
 			lane.progress = minf(100.0, lane.progress + advance)
 			notes.append("%s +%d%%" % [NAMES[i], roundi(advance)])
 		else: notes.append(NAMES[i] + " lost")
+		entry.after = lane.duplicate(true)
+		last_volley.append(entry)
 	_settle_lanes()
 	last_round = " · ".join(notes)
 	if secured_count() > 0: last_round += " · Infiltration: hostile firepower −25%"

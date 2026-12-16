@@ -6,6 +6,8 @@ const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const Traps = preload("res://scripts/combat/traps.gd")
+const Sound = preload("res://scripts/audio/sfx.gd")
+const Feedback = preload("res://scripts/prototypes/planetary_feedback.gd")
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
 const STONE = Color("555761")
@@ -31,6 +33,12 @@ var camera: Camera3D
 var groups: Array[Dictionary] = []
 var roads: Array[MeshInstance3D] = []
 var map_tween: Tween
+var feedback: Feedback
+var phase_text := ""
+var enemy_text := ""
+var cue_lane := -1
+var cue_color := Color.WHITE
+var hold_positions := false
 
 static func launch(host: Node, profile: Resource, pool: Array = []) -> void:
 	var tree := host.get_tree()
@@ -71,6 +79,8 @@ func _ready() -> void:
 	enemy_stats.add_theme_color_override("font_color", HOSTILE)
 	enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_map(column)
+	feedback = Feedback.new()
+	feedback.setup(self, world, groups, map_container, CardScene)
 	var lane_row := HBoxContainer.new()
 	column.add_child(lane_row)
 	for i in range(3):
@@ -83,7 +93,7 @@ func _ready() -> void:
 	column.add_child(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notice.custom_minimum_size.y = 36
+	notice.custom_minimum_size.y = 64
 	notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pass_button = _button(footer, "Pass", _pass)
 	tray = Control.new()
@@ -247,6 +257,11 @@ func _formation_mesh(tint: Color, z: float, enemy: bool) -> Node3D:
 func _restart() -> void:
 	revision += 1
 	busy = false
+	phase_text = ""
+	enemy_text = ""
+	cue_lane = -1
+	hold_positions = false
+	feedback.clear()
 	selected = 1
 	if is_instance_valid(model): model.free()
 	model = Model.new()
@@ -255,7 +270,7 @@ func _restart() -> void:
 	_refresh(false)
 
 func _select_lane(i: int) -> void:
-	if not is_instance_valid(model): return
+	if not is_instance_valid(model) or busy: return
 	selected = i
 	_refresh(false)
 
@@ -284,8 +299,8 @@ func _refresh(animate: bool) -> void:
 		lane_buttons[i].text = "%s · %s\n%d HP / %d ARM   vs   %d HP / %d ARM%s" % [
 			Model.NAMES[i], suffix, p.hull, p.shields, e.hull, e.shields, trap]
 		lane_buttons[i].set_pressed_no_signal(i == selected)
-		lane_buttons[i].disabled = not model.active_lane(i)
-		(roads[i].material_override as StandardMaterial3D).albedo_color = Color("354f53") if i == selected else Color("333d46")
+		lane_buttons[i].disabled = busy or not model.active_lane(i)
+		(roads[i].material_override as StandardMaterial3D).albedo_color = cue_color.darkened(0.35) if i == cue_lane else (Color("354f53") if i == selected else Color("333d46"))
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	for i in cards.size():
 		var card: Resource = model.hands.player.cards[i]
@@ -309,7 +324,7 @@ func _refresh(animate: bool) -> void:
 	if not model.last_round.is_empty(): message += "  |  " + model.last_round
 	if message.is_empty(): message = "Select a lane and play a card. Secure two fronts before losing two."
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
-	notice.text = message
+	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
 	_sync_world(animate)
 
 func _sync_world(animate: bool) -> void:
@@ -325,15 +340,113 @@ func _sync_world(animate: bool) -> void:
 			for j in group.get_child_count(): (group.get_child(j) as Node3D).visible = j < count and not (side == "enemy" and lane.status == "secured")
 			var x := lerpf(-10.2, 11.0, progress)
 			if side == "enemy": x = minf(11.9, x + 3.5)
-			if animate: map_tween.tween_property(group, "position:x", x, 0.35)
+			if hold_positions: continue
+			if animate: map_tween.tween_property(group, "position:x", x, 1.0)
 			else: group.position.x = x
 
+func _alive(ticket: int) -> bool:
+	return ticket == revision and is_inside_tree() and not is_queued_for_deletion()
+
+func _wait(seconds: float, ticket: int) -> bool:
+	await get_tree().create_timer(seconds).timeout
+	return _alive(ticket)
+
+func _show_phase(caption: String, lane := -1, color := Color.WHITE) -> void:
+	phase_text = caption
+	cue_lane = lane
+	cue_color = color
+	_refresh(false)
+
+func _all_values() -> Dictionary:
+	return {"shared": model.shared.duplicate(true), "lanes": model.lanes.duplicate(true)}
+
+func _turn_feedback(before: Dictionary, side: String) -> void:
+	var after := _all_values()
+	var detail := Feedback.shared_delta(before.shared[side], after.shared[side])
+	feedback.shared_sounds(before.shared[side], after.shared[side])
+	var local := PackedStringArray()
+	for i in range(3):
+		for owner in ["player", "enemy"]:
+			var old: Dictionary = before.lanes[i][owner]
+			var now: Dictionary = after.lanes[i][owner]
+			var change := Feedback.formation_delta(old, now)
+			if not change.is_empty():
+				local.append("%s %s: %s" % [Model.NAMES[i], "allied" if owner == "player" else "hostile", change])
+				feedback.formation_effect(i, owner, old, now)
+	_show_phase(("%s LOGISTICS" % ("ALLIED" if side == "player" else "HOSTILE")) + (" · " + detail if not detail.is_empty() else " · No income") + (" · " + " / ".join(local) if not local.is_empty() else ""))
+
+func _present_order(side: String, slot: int, lane: int, discard: bool, replacement := -1) -> Dictionary:
+	if not model.can_use(side, slot, lane, discard, replacement): return {}
+	var ticket := revision
+	var actual_lane := model.target_lane(side, slot, lane)
+	var card: Resource = model.hands[side].cards[slot]
+	var actor_color := ALLY if side == "player" else HOSTILE
+	var hidden: bool = side == "enemy" and (card.effects.has("trap") or model.trap_slot(side) == slot)
+	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", Model.NAMES[actual_lane]]
+	var display_name: String = "Hidden trap" if hidden else card.card_name
+	feedback.show_order(card, caption, hidden, discard, actor_color)
+	Sound.play(&"card_discard" if discard else &"card_play", self)
+	_show_phase(caption + " · " + display_name, actual_lane, actor_color)
+	if not (await _wait(1.45, ticket)): return {}
+	var before := _all_values()
+	var result := model.play(side, slot, lane, discard, replacement)
+	if result.is_empty():
+		feedback.hide_order()
+		return {}
+	var after := _all_values()
+	var messages := PackedStringArray()
+	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) > 0:
+		feedback.tracer(actual_lane, side, true)
+		Sound.play(&"weapon_discharge", self, 0.65)
+		if not (await _wait(0.45, ticket)): return {}
+	for owner in [side, Model.other(side)]:
+		var old: Dictionary = before.lanes[actual_lane][owner]
+		var now: Dictionary = after.lanes[actual_lane][owner]
+		var local := Feedback.formation_delta(old, now)
+		var reserves := Feedback.shared_delta(before.shared[owner], after.shared[owner])
+		var label := "Allied" if owner == "player" else "Hostile"
+		if not local.is_empty():
+			messages.append(label + " " + local)
+			feedback.formation_effect(actual_lane, owner, old, now)
+		if not reserves.is_empty():
+			messages.append(label + " reserves " + reserves)
+			var sound_before: Dictionary = before.shared[owner].duplicate()
+			if owner == side: sound_before[card.family] -= int(result.paid)
+			feedback.shared_sounds(sound_before, after.shared[owner])
+		var effects := Feedback.effect_delta(old, now)
+		if not effects.is_empty(): messages.append(label + " " + effects)
+		var shared_effects := Feedback.effect_delta(before.shared[owner], after.shared[owner])
+		if not shared_effects.is_empty(): messages.append(label + " " + shared_effects)
+	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) <= 0:
+		feedback.support_pulse(actual_lane, side)
+	if not result.trap.is_empty():
+		messages.append("TRAP TRIGGERED: " + str(result.trap.get("name", "Reaction")))
+		Sound.play(&"trap_trigger", self)
+	if result.armed: messages.append("Trap armed")
+	if result.disarmed: messages.append("Trap disarmed")
+	if not result.tactic.is_empty(): messages.append("Hand tactic: " + str(result.tactic.get("kind", "")))
+	if result.extra: messages.append("PLAY AGAIN")
+	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
+	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
+	feedback.order_result(effects_text)
+	if side == "enemy": enemy_text = display_name + " · " + Model.NAMES[actual_lane] + " · " + effects_text
+	_show_phase(caption + " RESOLVED", actual_lane, actor_color)
+	if not (await _wait(2.0, ticket)): return {}
+	feedback.hide_order()
+	return result
+
 func _player_order(slot: int, discard: bool) -> void:
-	if busy or model.current_actor != "player": return
-	var result := model.play("player", slot, selected, discard)
-	if result.is_empty(): return
-	_refresh(true)
-	if not result.extra and model.outcome.is_empty(): _next_round()
+	if busy or model.current_actor != "player" or not model.can_use("player", slot, selected, discard): return
+	busy = true
+	var ticket := revision
+	var result := await _present_order("player", slot, selected, discard)
+	if not _alive(ticket): return
+	if result.is_empty() or result.extra or not model.outcome.is_empty():
+		busy = false
+		_show_phase("ALLIED EXTRA ACTION" if result.get("extra", false) else (model.outcome if not model.outcome.is_empty() else "ALLIED COMMAND"))
+		if not model.outcome.is_empty(): Sound.play(&"result_reveal", self)
+		return
+	await _next_round()
 
 func _pass() -> void:
 	if not busy and model.current_actor == "player" and model.outcome.is_empty(): _next_round()
@@ -341,23 +454,67 @@ func _pass() -> void:
 func _next_round() -> void:
 	busy = true
 	var ticket := revision
+	var before := _all_values()
 	model.finish_turn()
-	_refresh(true)
-	# Keep opposing actions and territorial movement visible at separate beats.
-	await get_tree().create_timer(0.40).timeout
-	if ticket != revision or is_queued_for_deletion(): return
+	_turn_feedback(before, "enemy")
+	if not (await _wait(1.15, ticket)): return
+	var acted := false
 	for count in range(8):
 		if not model.outcome.is_empty(): break
 		var move := model.enemy_move()
 		if move.is_empty(): break
-		var result := model.play("enemy", move.slot, move.lane, move.discard, move.get("selected", -1))
+		var result := await _present_order("enemy", move.slot, move.lane, move.discard, move.get("selected", -1))
+		if not _alive(ticket): return
+		if result.is_empty(): break
+		acted = true
+		if not result.extra: break
+	if not acted and model.outcome.is_empty():
+		enemy_text = "Pass · no legal order"
+		_show_phase("HOSTILE COMMAND PASSES")
+		if not (await _wait(1.0, ticket)): return
+	if model.outcome.is_empty():
+		_show_phase("GROUND COMBAT · All active fronts exchange fire")
+		var firing := false
+		for i in range(3):
+			if model.active_lane(i) and model.lanes[i].enemy.hull > 0:
+				firing = true
+				feedback.tracer(i, "player", false)
+				feedback.tracer(i, "enemy", false)
+		if firing: Sound.play(&"weapon_kinetic", self, 0.6)
+		if not (await _wait(0.85, ticket)): return
+		var secured_before := model.secured_count()
+		hold_positions = true
+		model.finish_turn(true)
+		var notes := PackedStringArray()
+		for volley in model.last_volley:
+			var i: int = volley.lane
+			for owner in ["player", "enemy"]:
+				feedback.formation_effect(i, owner, volley.before[owner], volley.after[owner])
+			notes.append("%s: %d / %d fire" % [Model.NAMES[i], volley.allied_fire, volley.hostile_fire])
+		_show_phase("GROUND COMBAT RESOLVED · " + " · ".join(notes))
+		if not (await _wait(1.65, ticket)): return
+		hold_positions = false
+		phase_text = "ADVANCE · " + model.last_round
 		_refresh(true)
-		await get_tree().create_timer(0.40).timeout
-		if ticket != revision or is_queued_for_deletion(): return
-		if result.is_empty() or not result.extra: break
-	if model.outcome.is_empty(): model.finish_turn()
+		Sound.play(&"map_departure", self, 0.5)
+		for volley in model.last_volley:
+			var i: int = volley.lane
+			var advance := roundi(float(volley.after.progress) - float(volley.before.progress))
+			if advance > 0: feedback.float_text(i, "player", "+%d%% advance" % advance, ALLY, 1.45)
+			if model.lanes[i].status == "secured": feedback.float_text(i, "player", "SECURED", ALLY, 1.8)
+		if not (await _wait(1.5, ticket)): return
+		if model.secured_count() > secured_before:
+			_show_phase("INFILTRATION · Hostile autonomous firepower reduced by 25%")
+			Sound.play(&"result_reveal", self, 0.8)
+			if not (await _wait(1.4, ticket)): return
+		if model.outcome.is_empty():
+			var pre_income := _all_values()
+			model.begin_turn("player")
+			_turn_feedback(pre_income, "player")
+			if not (await _wait(1.15, ticket)): return
 	busy = false
-	_refresh(true)
+	_show_phase("ALLIED COMMAND · Select a lane and play a card" if model.outcome.is_empty() else model.outcome)
+	if not model.outcome.is_empty(): Sound.play(&"result_reveal", self)
 
 func _exit() -> void:
 	revision += 1
