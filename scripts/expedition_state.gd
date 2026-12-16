@@ -221,6 +221,7 @@ var hull: int = 0
 var salvage: int = 0
 var battles_won: int = 0
 var playtest_milestone_acknowledged := false
+var starfront_playtest_complete := false
 const SystemGenerator = preload("res://scripts/expedition/system_generator.gd")
 const Profiles = preload("res://scripts/expedition/system_profile.gd")
 const Pressure = preload("res://scripts/expedition/system_pressure.gd")
@@ -573,6 +574,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	salvage = 0
 	battles_won = 0
 	playtest_milestone_acknowledged = false
+	starfront_playtest_complete = false
 	system_number = 0
 	pressure = 0
 	ftl_access = false
@@ -852,6 +854,8 @@ func _generate_system(initial_test_launch: bool) -> bool:
 		return false
 	if not initial_test_launch and system_number > 0 and not can_jump():
 		return false
+	# Developer continuation leaves the saved public slice boundary behind.
+	starfront_playtest_complete = false
 	var post_warzone := false
 	if not initial_test_launch:
 		_award_system_completion()
