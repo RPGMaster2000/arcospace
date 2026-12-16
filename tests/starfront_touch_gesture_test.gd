@@ -52,6 +52,40 @@ func run() -> void:
 	if free_point.x >= 0:
 		await tap(free_point)
 		check(host.state.travel_destination == host.state.FREE_DESTINATION and host.state.navigation.leg_active, "Single empty-space touch initiates free travel")
+	# Synthetic two-finger samples exercise the overview gesture path without
+	# relying on a particular generated arrangement of UI and PoIs.
+	check(not map.defense_view.is_empty(), "Starfront has a defensive overview")
+	var lens = map.camera
+	lens.overview(map.settings,true)
+	var before_zoom: float = lens.zoom_target
+	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
+	map._begin_overview_pair()
+	map.touches[0] = Vector2(104,75)
+	map._update_overview_pair()
+	map.touches[1] = Vector2(276,125)
+	map._update_overview_pair()
+	check(absf(lens.overview_yaw) > 10.0 and is_equal_approx(lens.zoom_target,before_zoom) and is_zero_approx(lens.overview_tilt), "Starfront twist rotates without zooming")
+	lens.set_overview_angles(0,0)
+	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
+	map._begin_overview_pair()
+	for step in range(1,7):
+		map.touches[0] = Vector2(100,100+step*6)
+		map._update_overview_pair()
+		map.touches[1] = Vector2(280,100+step*6)
+		map._update_overview_pair()
+	check(lens.overview_tilt > 5.0 and is_zero_approx(lens.overview_yaw) and is_equal_approx(lens.zoom_target,before_zoom), "Starfront parallel drag changes pitch only")
+	lens.set_overview_angles(0,0)
+	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
+	map._begin_overview_pair()
+	map.touches[0] = Vector2(76,100)
+	map._update_overview_pair()
+	map.touches[1] = Vector2(304,100)
+	map._update_overview_pair()
+	check(lens.zoom_target > before_zoom and is_zero_approx(lens.overview_yaw) and is_zero_approx(lens.overview_tilt), "Starfront pinch retains zoom")
+	map._end_pinch()
+	check(map.touches.is_empty() and map.overview_pair_ids.is_empty(), "Gesture cleanup releases all contacts")
+	lens.set_overview_angles(1000,1000)
+	check(is_equal_approx(lens.overview_yaw,lens.MAX_OVERVIEW_YAW) and lens.position.y > 0.0, "Starfront overview angles are bounded")
 	host.queue_free()
 	await process_frame
 	print("Starfront touch gestures: %d failures" % failures)

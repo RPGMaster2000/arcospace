@@ -16,10 +16,7 @@ const MAX_ZOOM := 2.0
 const MAX_YAW := 75.0
 const MIN_PITCH := 30.0
 const MAX_PITCH := 80.0
-const TWIST_THRESHOLD := 8.0
-const PINCH_THRESHOLD := 0.10
-const TILT_THRESHOLD := 18.0
-const TILT_SENSITIVITY := 0.22
+const TouchCamera = preload("res://scripts/presentation/cameras/touch_camera_gesture.gd")
 const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var terrain: Node3D
 var pan_offset := Vector2.ZERO
@@ -40,7 +37,7 @@ var origin := Vector2.ZERO
 var dragged := false
 var fingers: Dictionary = {}
 enum Gesture { NONE, PINCH, TWIST, TILT }
-var gesture: Gesture = Gesture.NONE
+var gesture: int = Gesture.NONE
 var pair_ids: Array[int] = []
 var pair_start: Array[Vector2] = []
 var start_yaw := DEFAULT_YAW
@@ -158,17 +155,7 @@ func _update_pair() -> void:
 	var b := second - pair_start[1]
 	var midpoint_shift := (a + b) * 0.5
 	if gesture == Gesture.NONE:
-		# Compare normalized motion signals, and require both fingers to
-		# travel vertically before tilting. Lock the chosen gesture until
-		# a finger lifts to avoid accidental zoom during a twist or tilt.
-		var pinch_score := absf(log(ratio)) / PINCH_THRESHOLD
-		var twist_score := absf(twist) / TWIST_THRESHOLD
-		var parallel_vertical := a.y * b.y > 0.0 and minf(absf(a.y), absf(b.y)) >= 8.0 and absf(midpoint_shift.y) > absf(midpoint_shift.x) * 1.4
-		var tilt_score := absf(midpoint_shift.y) / TILT_THRESHOLD if parallel_vertical else 0.0
-		if maxf(pinch_score,maxf(twist_score,tilt_score)) < 1.0: return
-		if tilt_score >= pinch_score and tilt_score >= twist_score: gesture = Gesture.TILT
-		elif twist_score >= pinch_score: gesture = Gesture.TWIST
-		else: gesture = Gesture.PINCH
+		gesture = TouchCamera.classify(a, b, ratio, twist)
 	match gesture:
 		Gesture.PINCH:
 			zoom = clampf(start_zoom * ratio, MIN_ZOOM, MAX_ZOOM)
@@ -176,7 +163,7 @@ func _update_pair() -> void:
 		Gesture.TWIST:
 			yaw = clampf(start_yaw - twist, -MAX_YAW, MAX_YAW)
 		Gesture.TILT:
-			pitch = clampf(start_pitch + midpoint_shift.y * TILT_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+			pitch = clampf(start_pitch + midpoint_shift.y * TouchCamera.TILT_SENSITIVITY, MIN_PITCH, MAX_PITCH)
 
 
 func set_safe_area(area: Rect2) -> void:
