@@ -33,18 +33,33 @@ func run() -> void:
 		check(surface.get_shader_parameter("stellar_position") == star,"Translated star is used by the shader")
 		check(is_equal_approx(surface.get_shader_parameter("stellar_contrast"), settings.day_night_contrast),
 			"Planet detail preserves the authored day/night contrast")
-		check(surface.get_shader_parameter("noise") == preset.get_shader_parameter("noise"),"Existing noise and planetary variety are retained")
+		var source: NoiseTexture2D = preset.get_shader_parameter("noise")
+		var noise: NoiseTexture2D = surface.get_shader_parameter("noise")
+		check(noise.noise == source.noise and noise.width == settings.planet_noise_resolution and noise.height == noise.width,
+			"Enhanced texture retains authored noise family at configured resolution")
+		check(source.width == 128 and source.height == 128, "Shared preset texture is not resized")
+		check(float(surface.get_shader_parameter("surface_detail")) > 0.0, "Enhanced surface detail is enabled")
 		check(preset.get_shader_parameter("stellar_lighting_enabled") != true,"Other scenes' shared presets are not opted into map lighting")
-		check(surface.get_shader_parameter("minimum_roughness") == (0.72 if kind == "gas_giant" else 0.55),"Gas layers retain softer material response than rocky surfaces")
+		var expected_roughness: float = 0.72 if kind == "gas_giant" else (0.16 if kind == "terrestrial" else 0.55)
+		check(is_equal_approx(float(surface.get_shader_parameter("minimum_roughness")), expected_roughness),
+			"Gas, ocean and rocky material responses remain distinct")
+		check(is_equal_approx(float(surface.get_shader_parameter("specular_strength")), 0.48 if kind == "terrestrial" else (0.18 if kind == "gas_giant" else 0.26)), "Ocean reflection differs from gas and rock")
 		var atmosphere_count := 0
 		for mesh in planet.find_children("*","MeshInstance3D",true,false):
 			var air: ShaderMaterial = mesh.material_override as ShaderMaterial
 			if air == null or not air.shader.resource_path.ends_with("atmosphere.gdshader"): continue
 			atmosphere_count += 1
-			check(is_equal_approx(float(air.get_shader_parameter("alpha")),0.20 if kind in ["terrestrial","frozen","gas_giant"] else 0.095),"Existing material families retain distinct atmosphere strengths")
+			check(is_equal_approx(float(air.get_shader_parameter("alpha")),0.32 if kind in ["terrestrial","frozen","gas_giant"] else 0.14),"Existing material families retain distinct atmosphere strengths")
 		check(atmosphere_count == (0 if kind in ["rocky","barren"] else 1),"No new atmosphere shells or rocky-planet halos")
 		for index in range(1,6): check(colors[index-1] == preset.get_shader_parameter("color_%d" % index),"Preset colors are never mutated")
 		planet.free()
+		var legacy_settings = settings.duplicate()
+		legacy_settings.enhanced_planet_detail = false
+		var legacy: Node3D = Planets.build(specimen, legacy_settings)
+		var legacy_surface: ShaderMaterial = legacy.get_node("Surface").material_override
+		check(legacy_surface.get_shader_parameter("noise") == source, "Legacy mode retains original texture")
+		check(is_equal_approx(float(legacy_surface.get_shader_parameter("minimum_roughness")), 0.72 if kind == "gas_giant" else 0.55), "Legacy roughness retained")
+		legacy.free()
 	var original = load("res://scenes/ship_3d.tscn").instantiate()
 	root.add_child(original)
 	var map_ship: Node3D = Models.ship(preload("res://ships/player/endeavour.tres"))
