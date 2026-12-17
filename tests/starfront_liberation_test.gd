@@ -54,7 +54,7 @@ func _invasion_decoy() -> void:
 	check(fleet.decoy.affected == [0] and fleet.target_for(attacker) == at, "New invasion decoy redirects a live fighter")
 	var loaded := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
 	check(loaded != null and loaded.defense.decoy.affected == [0], "Invasion decoy survives save/load")
-	advance(state, 0.5)
+	advance(state, 1.5)
 	check(fleet.decoy.is_empty() and fleet.target_for(attacker) == home_target and fleet.integrity == 100,
 		"Diverted fighter resumes its original homeworld approach without a premature strike")
 
@@ -228,9 +228,9 @@ func run() -> void:
 	fleet.unit_for(mother).position = fleet.target_for(fleet.unit_for(mother))
 	var integrity: int = fleet.integrity
 	advance(state, 0.1)
-	check(fleet.integrity == integrity and not fleet.failed(), "Mothership arrival leaves an interception window")
+	check(fleet.integrity == integrity - 15 and not fleet.failed(), "Mothership strikes immediately and remains interceptable")
 	advance(state, 5.0)
-	check(fleet.integrity == integrity - 15, "Stationed mothership inflicts periodic damage")
+	check(fleet.integrity == integrity - 30, "Stationed mothership inflicts periodic damage")
 	fleet.integrity = 10
 	advance(state, 5)
 	check(state.run_ended and fleet.failed() and not fleet.complete, "Homeworld destruction is a terminal failure")
@@ -249,8 +249,19 @@ func run() -> void:
 	stationed.status = "active"
 	stationed.spawned = true
 	stationed.position = fleet.target_for(stationed)
+	state.encounters[stationed.encounter].completed = false
+	var defeats_before: int = invasion.defeats
+	var salvage_before: int = state.salvage
+	advance(state, 0.1)
+	check(fleet.integrity == 87 and stationed.status == "arrived" and not fleet.available(stationed), "Fighter strikes immediately and disappears")
+	check(state.encounters[stationed.encounter].completed and invasion.defeats == defeats_before and state.salvage == salvage_before, "Homeworld defense grants no player victory or salvage")
 	advance(state, 10.1)
-	check(fleet.integrity == 87, "Stationed fighters inflict eight percent after their attack interval")
+	check(fleet.integrity == 87, "Destroyed fighter cannot strike twice")
+	check(Save.new().decode(Save.encode(state), state.rules) != null, "Fighter impact survives save/load")
+	source_post.fighter = 0.0
+	advance(state, 0.01)
+	check(stationed.status == "active" and not state.encounters[stationed.encounter].completed, "Occupied planet can replace a destroyed fighter")
+	check(is_equal_approx(invasion.speed(fleet, stationed), 1.4) and is_equal_approx(fleet.missiles.speed(fleet.tuning, invasion), 2.1), "Calibrated fighter and missile speeds")
 
 	state = fresh()
 	fleet = state.defense
