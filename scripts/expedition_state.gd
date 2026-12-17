@@ -585,6 +585,8 @@ func battle_environment(index: int) -> Dictionary:
 		system_variation.has("weather"))
 	var support := battle_support(index)
 	var advantage: String = poi_effects.mothership if is_defense() and defense.unit_for(index).get("mothership",false) else ""
+	if is_defense() and defense.invasion != null:
+		advantage = ""
 	if is_defense() and defense.invasion != null and defense.invasion.all_liberated() and defense.unit_for(index).get("mothership", false):
 		advantage = "orbital_superiority:%s:%s" % [defense.invasion.rules.superiority_damage, advantage]
 	var preparations := warzone_battle_preparations(index)
@@ -1583,7 +1585,7 @@ func poi_approaches(index: int) -> Array:
 	var result: Array = []
 	var id: String = poi.resource_path.get_file().get_basename()
 	for row in (DefensePois.invasion_definitions(id) if defense.invasion != null else DefensePois.definitions(id)):
-		if defense.invasion != null and (row.reward.has("pause") or row.reward.has("reduction") or row.reward.has("pressure_relief")): continue
+		if defense.invasion != null and (row.reward.has("pause") or row.reward.has("reduction") or row.reward.has("pressure_relief") or row.reward.has("mothership")): continue
 		row.approach.set_meta("source_encounter",index)
 		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):
 			row.approach.set_meta("strategic_description", "+%d Skill Point on success" % rules.ordinary_discovery_sp)
@@ -2345,6 +2347,7 @@ func victory_salvage(result: BattleResult) -> int:
 
 
 func _defense_salvage(result: BattleResult, unit: Dictionary) -> Dictionary:
+	if defense.invasion != null and unit.get("mothership", false): return {}
 	var tuning: Resource = defense.tuning
 	var rank: int = 2 if unit.mothership else clampi(enemy_profile(encounters[active_battle]).enemy_rank, 0, 2)
 	if result.escaped_by_ftl:
@@ -2463,7 +2466,7 @@ func record_battle(result: BattleResult) -> bool:
 				if remaining.status == "secured": encounters[remaining.encounter].completed = true
 			defense_advanced.emit({"contact": -1, "arrivals": 0, "spawned": [], "convoy_reward":evacuation,
 				"evacuation":[{"type":"extracted"}] if evacuation > 0 else []})
-	if result.winner == "player":
+	if result.winner == "player" and not (is_defense() and defense.invasion != null and unit.get("mothership", false)):
 		var elite_bonus: int = elite_resource_reward(result)
 		if elite_bonus > 0:
 			add_modifiers({"materials": elite_bonus, "energy": elite_bonus, "crew": elite_bonus})
