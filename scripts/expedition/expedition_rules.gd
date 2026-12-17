@@ -10,6 +10,8 @@ class_name ExpeditionRules
 @export var warzone_campaign_enabled: bool = true
 @export var warzone_lattice_enabled: bool = true
 @export_range(1.0, 1.5, 0.01) var system_expansion: float = 1.20
+## Extra spacing for the opening planetary invasion only; other sectors retain their baseline.
+@export_range(1.0, 1.25, 0.01) var opening_invasion_spacing: float = 1.125
 @export var defense_v2: bool = true
 @export var system_variety: Resource = preload("res://scripts/expedition/system_variety_settings.gd").new()
 # Temporary opening campaign balance. Developer launches still use the faction catalog.
