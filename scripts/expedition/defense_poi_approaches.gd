@@ -91,6 +91,31 @@ static func definitions(id: String) -> Array:
 			row("Tap Exotic Energy", "+12 Energy next battle", 3, {"next_battle":{"energy":12}})]
 	return []
 
+# Modern invasion rewards use existing transaction types; historical catalogues stay intact.
+static func invasion_definitions(id: String) -> Array:
+	var rows := definitions(id)
+	match id:
+		"mining_operation":
+			rows[3] = row("Industrial Fabrication", "+12 Materials next battle", 4, {"next_battle":{"materials":12}}, "synthesizer")
+		"research_station":
+			rows[1] = row("Shield Research", "+8 Shields next battle", 3, {"next_battle":{"shields":8}})
+		"spatial_anomaly":
+			rows[3] = row("Exotic Resonance", "+3 EMP Pulse charge next battle", 3, {"next_battle":{"emp_pulse_charge":3}})
+		"distress_signal":
+			rows[2] = row("Rescue Medical Personnel", "Repair 6 Hull", 3, {"hull":6})
+		"derelict_starship":
+			rows[1] = row("Recover Shield Generator", "+10 Shields next battle", 4, {"next_battle":{"shields":10}})
+			rows[2] = row("Recover Hull Plating", "Repair 8 Hull", 4, {"hull":8})
+		"radiation_nebula":
+			rows[1] = row("Absorb Radiation", "Sacrifice 4 Hull · +18 Energy next battle", 3, {"hull":-4,"next_battle":{"energy":18}})
+			rows[2] = row("Shielded Harvest", "+12 Energy next battle", 4, {"next_battle":{"energy":12}}, "reactor")
+		"quarantined_colony":
+			rows[2] = row("Medical Assistance", "Repair 8 Hull", 4, {"hull":8})
+			rows.append(row("Emergency Reinforcements", "+12 Crew next battle", 3, {"next_battle":{"crew":12}}))
+		"unstable_wormhole":
+			rows[1] = row("Fold Space", "+50% map travel speed · 45 distance units", 3, {"fuel":45.0})
+	return rows
+
 static func production(category: String, amount: int, battles: int) -> Dictionary:
 	return {"production":{"category":category,"amount":amount,"battles":battles}}
 
