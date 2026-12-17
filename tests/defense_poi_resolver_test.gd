@@ -34,6 +34,7 @@ func check(ok: bool, message: String) -> void:
 
 func fresh(id: String, seed_value: int = 1042) -> Resource:
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.game_mode = "defense"
 	rules.log_rolls = false
 	rules.defense_tuning = rules.defense_tuning.duplicate(true)

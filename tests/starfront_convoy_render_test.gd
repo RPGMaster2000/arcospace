@@ -76,7 +76,9 @@ func run() -> void:
 		check(renderer == OS.get_cmdline_user_args()[0], "Requested renderer initialized")
 	root.size = Vector2i(960,540)
 	var state := State.new()
-	state.start(0, Rules, 39, {"mode":"defense", "stage":5, "rank":-1, "convoy_force_pursuit":true})
+	var rules := Rules.duplicate(true)
+	rules.starfront_rules = null # Historical evacuation fixture.
+	state.start(0, rules, 39, {"mode":"defense", "stage":5, "rank":-1, "convoy_force_pursuit":true})
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false

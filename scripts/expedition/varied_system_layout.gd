@@ -201,7 +201,7 @@ static func _fleet(
 				"unstructured":
 					offset = rng.randf_range(-2.7, 2.7)
 			if safe_retry:
-				offset = [1.35, -1.35, 2.5][ordinal] + rng.randf_range(-0.08, 0.08)
+				offset = [1.35, -1.35, 2.5, -2.5, 1.9][ordinal] + rng.randf_range(-0.08, 0.08)
 				radius = Layout.bounds(state.layout_expansion).end.x - 1.0
 			var at := Vector3(cos(heading + offset), 0, sin(heading + offset)) * radius
 			var eta: float = (

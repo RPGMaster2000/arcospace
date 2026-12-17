@@ -17,6 +17,11 @@ static func active_enemies(state: Resource) -> Array[Dictionary]:
 static func _arrival(state: Resource, unit: Dictionary) -> String:
 	var speed: float = state.defense._speed(unit)
 	var kind: String = state.defense.target_kind(unit)
+	if state.defense.invasion != null:
+		var invasion = state.defense.invasion
+		if invasion.attacks.has(str(unit.encounter)): return "Attacking Homeworld · Next strike in %.1fs" % invasion.attacks[str(unit.encounter)]
+		if speed <= 0.0: return "Holding position"
+		return "Homeworld in %.1fs" % (unit.position.distance_to(state.defense.home) / speed)
 	if kind == "holding": return "Holding near Homeworld · Mandatory threat"
 	if speed <= 0.0: return "Holding position"
 	if kind == "convoy":
@@ -67,9 +72,13 @@ static func text(state: Resource) -> String:
 	var rows := PackedStringArray([
 		"[b]STARFRONT %d · SYSTEM STATUS[/b]" % state.system_number,
 		defense_objective(state),
-		"Homeworld %d / %d · Pressure %.0f%%" % [state.defense.integrity, state.defense.tuning.base_integrity,
-			100 * state.defense.pressure / maxf(1, state.defense.tuning.pressure_maximum)]
+		"Homeworld %d / %d" % [state.defense.integrity, state.defense.tuning.base_integrity]
 	])
+	if state.defense.invasion != null:
+		var invasion = state.defense.invasion
+		for post in invasion.planets.values(): rows.append("%s · %s" % [post.name, "Liberated" if post.liberated else "Occupied"])
+		if invasion.all_liberated(): rows.append("Orbital Superiority: +%d%% mothership damage" % roundi(invasion.rules.superiority_damage * 100.0))
+	else: rows.append("Pressure %.0f%%" % (100 * state.defense.pressure / maxf(1, state.defense.tuning.pressure_maximum)))
 	var enemies := active_enemies(state)
 	var missiles: int = state.defense.missiles.active.size()
 	if state.system_number == 1 and not state.defense.revealed:

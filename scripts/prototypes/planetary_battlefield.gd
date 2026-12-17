@@ -14,6 +14,7 @@ const LANDMARK_NAMES := ["RIDGE PASS", "COMMAND ROAD", "INDUSTRIAL VALLEY"]
 const ALLY := Color("65d9df")
 const HOSTILE := Color("e78b78")
 const ASPHALT := Color("35434a")
+var palette := preload("res://scripts/prototypes/planetary_environments.gd").palette(0)
 var curves: Array[Curve3D] = []
 var road_materials: Array[StandardMaterial3D] = []
 var checkpoints: Array[Array] = []
@@ -34,13 +35,13 @@ static func make_curve(index: int) -> Curve3D:
 
 
 func build() -> void:
-	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), Color("a0b7c9"))
+	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), palette.ground)
 	for i in range(3):
 		var curve := make_curve(i)
 		curves.append(curve)
-		var material := _material(ASPHALT)
+		var material := _material(palette.road)
 		road_materials.append(material)
-		_strip(curve, ROAD_WIDTHS[i] + 0.65, 0.025, _material(Color("6b879f")))
+		_strip(curve, ROAD_WIDTHS[i] + 0.65, 0.025, _material(palette.shoulder))
 		_strip(curve, ROAD_WIDTHS[i], 0.045, material)
 		var length := curve.get_baked_length()
 		for j in range(2, int(length / 1.65)):
@@ -252,4 +253,25 @@ func _scenery() -> void:
 		for curve in curves: nearest = minf(nearest,curve.get_closest_point(Vector3(at.x,0.12,at.z)).distance_to(Vector3(at.x,0.12,at.z)))
 		if nearest < 4.8: continue
 		var height := rng.randf_range(0.5,2.0) if absf(at.z) < 14 else rng.randf_range(1.2,4.2)
-		_cylinder(self,at+Vector3.UP*height*0.5,rng.randf_range(0.65,1.5),height,Color("68665e").lightened(rng.randf_range(-0.08,0.10)),0.1)
+		var radius := rng.randf_range(0.65, 1.5)
+		var rock: Color = palette.rock.lightened(rng.randf_range(-0.08, 0.10))
+		match palette.decoration:
+			"dune": _cylinder(self, at + Vector3.UP * 0.28, radius * 2.0, 0.56, rock, radius * 0.65)
+			"lava":
+				_cylinder(self, at + Vector3.UP * height * 0.5, radius, height, rock, 0.1)
+				var fissure := _box(self, at + Vector3.UP * 0.03, Vector3(radius * 1.8, 0.06, 0.15), palette.accent)
+				fissure.rotation.y = rng.randf_range(0, TAU)
+				fissure.material_override.emission_enabled = true
+				fissure.material_override.emission = palette.accent
+			"vegetation":
+				_cylinder(self, at + Vector3.UP * 0.6, 0.16, 1.2, rock)
+				_cylinder(self, at + Vector3.UP * 1.4, radius * 0.6, 1.8, palette.accent, 0.13)
+			"crater":
+				_cylinder(self, at + Vector3.UP * 0.05, radius * 1.5, 0.10, rock, radius * 1.5)
+				_cylinder(self, at + Vector3.UP * 0.11, radius, 0.03, palette.accent)
+			"crystal":
+				var crystal := _box(self, at + Vector3.UP * height * 0.5, Vector3(0.45, height, 0.45), palette.accent)
+				crystal.rotation.z = 0.25
+				crystal.material_override.emission_enabled = true
+				crystal.material_override.emission = palette.accent
+			_: _cylinder(self, at + Vector3.UP * height * 0.5, radius, height, rock, 0.1)

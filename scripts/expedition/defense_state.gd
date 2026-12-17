@@ -8,6 +8,8 @@ const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
 var military: Dictionary = {}
 var geometry: Dictionary = {}
 const Missiles = preload("res://scripts/expedition/defense_missiles.gd")
+const Invasion = preload("res://scripts/expedition/starfront_invasion.gd")
+var invasion: Invasion
 var v2 := false
 var missiles := Missiles.new()
 var tuning: Resource
@@ -208,6 +210,18 @@ func mothership_destroyed() -> bool:
 func update_clear() -> void:
 	if not mothership_destroyed() or integrity <= 0:
 		return
+	if invasion != null:
+		complete = true
+		for unit in units:
+			if unit.status in ["active", "reserve"]:
+				unit.status = "secured"
+				encounter_ledger[unit.encounter].completed = true
+		missiles.active.clear()
+		missiles.pending = -1
+		missiles.countdown = 0.0
+		missiles.cooldowns.clear()
+		invasion.attacks.clear()
+		return
 	for unit in units:
 		if not unit.mothership and unit.status in ["active", "reserve"]:
 			return
@@ -229,15 +243,21 @@ func mothership_arrived() -> bool:
 	return unit_for(mothership_index()).get("status") == "arrived"
 
 func failed() -> bool:
-	if integrity <= 0 or mothership_arrived(): return true
+	if integrity <= 0: return true
+	if invasion != null: return false
+	if mothership_arrived(): return true
 	if v2 or revealed or complete: return false
 	for unit in units:
 		if not unit.mothership and unit.status == "active": return false
 	return true
-func neutralize(index: int) -> bool:
+func neutralize(index: int, defeated := true) -> bool:
 	var unit: Dictionary = unit_for(index)
 	if unit.is_empty() or not available(unit): return false
 	unit.status = "neutralized"
+	if invasion != null:
+		invasion.attacks.erase(str(index))
+		if not unit.mothership and defeated: invasion.defeats += 1
+		invasion.consider_advancement(self)
 	if convoy != null: convoy.pursuers.erase(index)
 	if not decoy.is_empty(): decoy.affected.erase(index)
 	contact = -1
@@ -281,6 +301,7 @@ func target_for(unit: Dictionary) -> Vector3:
 		"decoy": return point(decoy.position)
 		"convoy": return convoy.guidance(unit.position, _speed(unit))
 		"holding": return unit.position
+	if invasion != null: return invasion.home_target(self, unit)
 	if unit.get("punitive", false):
 		return home + (unit.route_origin - home).normalized() * 4.7
 	return home
@@ -412,6 +433,7 @@ func arrival_damage(unit: Dictionary) -> int:
 	return maxi(1, roundi(tuning.base_attack_damage * factor))
 
 func _speed(unit: Dictionary) -> float:
+	if invasion != null: return invasion.speed(self, unit)
 	if unit.get("holding", false): return 0.0
 	if unit.mothership:
 		return tuning.mothership_speed if mothership_advancing else 0.0
@@ -432,6 +454,7 @@ func moving_route(unit: Dictionary) -> Dictionary:
 var poi_effects: RefCounted # Borrowed state-owned ledger, never copied or serialized here.
 
 func relieve_pressure(amount: float) -> void:
+	if invasion != null: return
 	# Escalation and reveal are latched. Relief only adjusts the current meter.
 	pressure = maxf(0.0, pressure - maxf(0.0, amount))
 
@@ -443,6 +466,7 @@ func reveal_threshold() -> float:
 	return minf(tuning.mothership_reveal_pressure, tuning.pressure_maximum)
 
 func _advance_pressure(seconds: float) -> bool:
+	if invasion != null: return false
 	if mothership_destroyed(): return false
 	pressure = minf(tuning.pressure_maximum, pressure + seconds * pressure_rate())
 	if v2 and not revealed and pressure >= reveal_threshold() - 0.00000001:
@@ -467,6 +491,9 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 	var player_velocity: Vector3 = (to - from) / seconds
 	var elapsed: float = 0.0
 	var spawn_blocked: bool = false
+	if invasion != null and invasion.warning_pending and not carry:
+		result.escalated = true
+		invasion.warning_pending = false
 	while elapsed < seconds or ((v2 or not decoy.is_empty()) and elapsed == seconds):
 		var span: float = seconds - elapsed
 		var event_time: float = span
@@ -483,19 +510,25 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			if unit.status == "reserve" and not unit.get("punitive", false):
 				reserve = unit
 				break
-		var reinforcement_clock: bool = (not mothership_destroyed() and not reserve.is_empty()) if v2 else (not mothership_destroyed() and revealed and not reveal_pending and reinforcements_spawned < tuning.maximum_reinforcements)
+		var reinforcement_clock: bool = invasion == null and ((not mothership_destroyed() and not reserve.is_empty()) if v2 else (not mothership_destroyed() and revealed and not reveal_pending and reinforcements_spawned < tuning.maximum_reinforcements))
 		var active_limit: int = int(military.get("cap", 2)) if v2 else tuning.maximum_active_attackers
 		var can_spawn: bool = reinforcement_clock and active_attackers() < active_limit
 		if can_spawn and not spawn_blocked and reinforcement_remaining <= event_time:
 			event_time = maxf(0.0, reinforcement_remaining)
 			event_kind = "spawn"
 		var rate := pressure_rate()
-		if not mothership_destroyed() and not mothership_advancing and rate > 0:
+		if invasion == null and not mothership_destroyed() and not mothership_advancing and rate > 0:
 			var limit: float = reveal_threshold() if v2 and not revealed else tuning.pressure_maximum
 			var threshold: float = (limit - pressure) / rate
 			if threshold <= event_time:
 				event_time = maxf(0.0, threshold)
 				event_kind = "pressure"
+		var invasion_event := {}
+		if invasion != null:
+			invasion_event = invasion.event(event_time)
+			if not invasion_event.kind.is_empty():
+				event_time = invasion_event.time
+				event_kind = "invasion"
 		var punitive_due := _punitive_pending()
 		if punitive_due and active_attackers() < active_limit and convoy.punitive_remaining <= event_time:
 			event_time = convoy.punitive_remaining
@@ -561,6 +594,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 				result.decoy_changed = true
 		if v2:
 			missiles.advance(event_time, self)
+		if invasion != null: invasion.advance(event_time)
 		if reinforcement_clock:
 			reinforcement_remaining = maxf(0.0, reinforcement_remaining - event_time)
 		elapsed += event_time
@@ -570,6 +604,12 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		if revealed and not was_revealed: result.revealed = true
 		if event_kind.is_empty(): break
 		if event_kind in ["pressure", "poi_expiry"]: continue
+		if event_kind == "invasion":
+			invasion.resolve(invasion_event, self, result)
+			if failed():
+				result.position = from + player_velocity * elapsed
+				break
+			continue
 		if event_kind == "decoy_end":
 			continue
 		if event_kind == "decoy_entry":
@@ -650,6 +690,9 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			result.position = from + player_velocity * elapsed
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
 			break
+		if invasion != null:
+			invasion.arrive(event_unit)
+			continue
 		if event_unit.get("punitive", false):
 			event_unit.holding = true
 		else:
@@ -676,7 +719,7 @@ func intercept_point(index: int, player: Vector3) -> Vector3:
 		return convoy.rendezvous(player, 1.0 / tuning.seconds_per_distance)
 	var unit: Dictionary = unit_for(index)
 	if missiles.active.has(index):
-		return _intercept(missiles.position(missiles.active[index], home), home, missiles.speed(tuning), player)
+		return _intercept(missiles.position(missiles.active[index], home), home, missiles.speed(tuning, invasion), player)
 	if unit.is_empty() or not available(unit): return player
 	return _intercept(unit.position, target_for(unit), _speed(unit), player)
 
@@ -727,22 +770,34 @@ func snapshot() -> Dictionary:
 	if v2:
 		data.v2 = true
 		data.missiles = missiles.snapshot(home)
+	if invasion != null:
+		data.invasion = invasion.snapshot()
+		data.erase("pressure")
+		data.erase("maximum_pressure")
+		var mother := unit_for(mothership_index())
+		data.mothership_eta = mother.position.distance_to(target_for(mother)) / maxf(0.01, tuning.player_speed * invasion.rules.mothership_speed) if mothership_advancing else 0.0
 	if convoy != null: data.convoy = convoy.snapshot()
 	if not military.is_empty(): data.military = military.duplicate()
 	if not decoy.is_empty(): data.decoy = decoy.duplicate(true)
 	if secured_reward_claimed: data.secured_reward_claimed = true
 	return data
 func restore(data: Variant, configuration: Resource, encounters: Array, expansion: float = 0.0,
-		system: int = 1, punitive_profile: Resource = null) -> bool:
+		system: int = 1, punitive_profile: Resource = null, invasion_rules: Resource = null) -> bool:
 	if not data is Dictionary: return false
 	if not data.get("v2", false) is bool: return false
 	v2 = data.get("v2", false)
+	if data.has("invasion"):
+		if not v2 or invasion_rules == null: return false
+		invasion = Invasion.new()
+		invasion.rules = invasion_rules
 	military.clear()
 	if data.has("military"):
+		if invasion != null: return false
 		if not v2 or not Warfare.valid_plan(data.military, system): return false
 		military = data.military.duplicate()
 	layout_expansion = expansion
 	if data.has("convoy"):
+		if invasion != null: return false
 		if not v2: return false
 		convoy = Convoy.new()
 		if not convoy.restore(data.convoy, expansion, system, punitive_profile): return false
@@ -806,8 +861,10 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 			bosses += 1
 			if unit.status == "arrived" or (data.complete and unit.status != "neutralized"): return false
 		seen[index] = true
-	if bosses != 1 or initial_count < 2 or not number(data.get("contact"), -1, encounters.size()-1): return false
-	if military.is_empty():
+	if bosses != 1 or initial_count < (1 if invasion != null else 2) or not number(data.get("contact"), -1, encounters.size()-1): return false
+	if invasion != null:
+		if initial_count > 5 or reserve_count > 8: return false
+	elif military.is_empty():
 		if initial_count > (4 if v2 else 2) or (v2 and (reserve_count > 3 or (reserve_count > 0 and initial_count > 3))): return false
 	elif initial_count != military.opening or reserve_count != military.reserves \
 		or data.units.filter(func(item): return item.status == "active" and not item.mothership).size() > military.cap:
@@ -839,7 +896,7 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 	reinforcement_remaining = float(remaining)
 	deferred_seconds = float(deferred)
 	reinforcements_spawned = int(data.get("reinforcements_spawned", 0))
-	if spawned_count != reinforcements_spawned: return false
+	if invasion == null and spawned_count != reinforcements_spawned: return false
 	if spawned_count > 0 and not revealed and not v2: return false
 	if deferred_seconds > 0 and contact < 0: return false
 	units.clear()
@@ -893,6 +950,7 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		turret.radius = float(turret.radius)
 		turret.damage = int(turret.damage)
 		turret.interval = int(turret.interval)
+	if invasion != null and not invasion.restore(data.invasion, invasion_rules, self, encounters): return false
 	if v2 and (not missiles.restore(data.get("missiles"), self) or (contact >= 0 and missiles.pending >= 0)): return false
 	encounter_ledger = encounters
 	return _restore_decoy(data.get("decoy", {}))

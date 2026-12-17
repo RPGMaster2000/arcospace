@@ -116,6 +116,7 @@ func run() -> void:
 	host.persistence_enabled = false
 	host.play_system_intro = false
 	host.rules = host.rules.duplicate(true)
+	host.rules.starfront_rules = null # Historical pressure HUD fixture.
 	host.rules.game_mode = "defense"
 	host.rules.warzone_campaign_enabled = false
 	host.rules.factions.assign([Catalog.DEFAULTS[2]])

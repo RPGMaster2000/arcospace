@@ -5,7 +5,8 @@ const Approach = preload("res://scripts/expedition/encounter_approach.gd")
 const Outcome = preload("res://scripts/expedition/encounter_outcome.gd")
 const Effects = preload("res://scripts/expedition/defense_poi_effects.gd")
 
-static func description(id: String) -> String:
+static func description(id: String, invasion := false) -> String:
+	if invasion and id == "spatial_anomaly": return "A spacetime disturbance offers exotic fuel and reactor synchronization."
 	return {
 		"mining_operation":"An abandoned industrial complex holds materials, machinery and defensive equipment.",
 		"research_station":"Military archives offer card schematics, experimental weapons and mothership research.",

@@ -3,6 +3,7 @@ class_name ExpeditionRules
 
 ## Central mode selection; old saves explicitly restore exploration.
 @export_enum("exploration", "defense") var game_mode: String = "defense"
+@export var starfront_rules: Resource = preload("res://resources/starfront_rules.tres")
 @export var defense_tuning: Resource = preload("res://resources/starfront_defense_tuning.tres")
 @export var warzone_tuning: Resource = preload("res://scripts/expedition/warzone_tuning.gd").new()
 ## Defense-only campaigns retain Starfront Defense in every system.

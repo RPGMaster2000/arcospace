@@ -21,6 +21,8 @@ const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
 var tutorial: Tutorial
 var persistence = Persistence.new()
 var battle_session = BattleSession.new()
+var ground_assault: Control
+var ground_marker := {}
 # Compatibility properties forward to the component's single owner.
 var save_store:
 	get: return persistence.store
@@ -570,6 +572,8 @@ func _open_command_center(tab := -1, focus_owner: Control = null) -> void:
 func _save_progress() -> bool:
 	if strategic_overview.activity != null: _finish_strategic_action()
 	_checkpoint_navigation_position()
+	if is_instance_valid(ground_assault):
+		return not persistence.enabled or persistence.store.save_data(persistence.battle_checkpoint, ground_marker)
 	return persistence.save_progress(state, battle)
 
 
@@ -990,6 +994,10 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		if new_system and state.defense.convoy != null and state.defense.convoy.traveling():
 			capture_hud.dismiss("Evacuation underway · %d hostile pursuers" % state.defense.convoy.pursuers.size())
 		if state.defense.reveal_pending: _reveal_mothership.call_deferred()
+		if phase == Phase.OVERVIEW and state.defense.invasion != null and state.defense.invasion.warning_pending:
+			state.defense.invasion.warning_pending = false
+			capture_hud.dismiss("Mothership advancing on Homeworld", "warning")
+			if persistence_enabled: _save_progress()
 	elif state.is_warzone():
 		_set_system_name(state.system_name)
 		screen.set_warzone_status(state)
@@ -1253,6 +1261,8 @@ func show_battle_preview(index: int) -> void:
 		if inspecting:
 			view.add_child(_label("In range to intervene" if state.can_engage(index) else "Travel to engage", 15))
 	var support: Dictionary = state.battle_support(index)
+	if state.is_defense() and state.defense.invasion != null and state.defense.unit_for(index).get("mothership", false) and state.defense.invasion.all_liberated():
+		view.add_child(_label("Orbital Superiority · +%d%% attack damage" % roundi(state.defense.invasion.rules.superiority_damage * 100.0), 16))
 	if not support.is_empty():
 		if state.is_warzone():
 			view.add_child(_label("Support · %d damage / %d rounds · Half rewards" % [support.damage, support.interval], 15))
@@ -1334,6 +1344,9 @@ func approach_text(approach: Resource) -> String:
 
 
 func show_poi(index: int) -> void:
+	if not state.planetary_post(index).is_empty():
+		_show_planetary(index)
+		return
 	if transitioning or phase == Phase.EXITED:
 		return
 	if index == state.SERVICE_INDEX:
@@ -2058,7 +2071,110 @@ func _enter_battle(index: int) -> void:
 	await _reveal_presentation(revision, entering_state, Phase.BATTLE if is_instance_valid(battle) else Phase.DESTINATION)
 
 
+func _show_planetary(index: int) -> void:
+	var post: Dictionary = state.planetary_post(index)
+	_clear("poi")
+	title.text = post.name
+	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)
+	view.add_child(_label("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED", 22))
+	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
+	if post.liberated:
+		view.add_child(_label("Planetary production stopped.", 16))
+	elif post.locked or (post.attempts > 0 and not state.defense.invasion.rules.retries_enabled):
+		view.add_child(_label("Assault unavailable for this expedition.", 16))
+	elif post.cooldown > 0.0:
+		view.add_child(_label("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
+	else:
+		view.add_child(_label("Conquer two roads to liberate the planet. Stop its missile and fighter production.", 16))
+		if not inspecting:
+			var enter: Button = _button("Planetary Assault", _start_planetary.bind(index))
+			enter.disabled = not state.can_assault(index)
+			_style_combat_entry(enter)
+	return_button.show()
+	return_button.disabled = false
+
+func _start_planetary(index: int) -> void:
+	if not state.can_assault(index) or is_instance_valid(ground_assault) or is_instance_valid(battle): return
+	var post: Dictionary = state.planetary_post(index)
+	ground_marker = {"index": index, "seed": post.seed, "planetary": true}
+	persistence.battle_checkpoint = persistence.Save.encode(state)
+	if persistence.enabled and not persistence.store.save_data(persistence.battle_checkpoint, ground_marker):
+		_show_save_error()
+		return
+	state.active_battle = index
+	state.field_repairs_open = false
+	phase = Phase.BATTLE
+	screen.hide_for_battle()
+	if is_instance_valid(star_map): star_map.set_active(false)
+	var scene = preload("res://scenes/prototypes/planetary_assault.tscn").instantiate()
+	scene.expedition_mode = true
+	scene.player_profile = state.ship()
+	scene.player_pool.assign(state.player_pool())
+	scene.enemy_profile = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
+	scene.planet_name = post.name
+	scene.environment_index = int(post.environment)
+	scene.assault_seed = int(post.seed)
+	scene.player_values = state.planetary_start_values()
+	scene.identity_weights = state.acquired_draw_weights()
+	scene.assault_finished.connect(_finish_planetary.bind(index))
+	ground_assault = scene
+	add_child(scene)
+	scene.settings_button.main_menu_requested.disconnect(scene._exit)
+	scene.settings_button.main_menu_requested.connect(_save_and_quit)
+	_configure_settings_exit(scene.settings_button.menu, true)
+
+func _finish_planetary(won: bool, index: int) -> void:
+	if not is_instance_valid(ground_assault): return
+	ground_assault.hide()
+	ground_assault.queue_free()
+	ground_assault = null
+	ground_marker.clear()
+	if not state.record_planetary_result(index, won):
+		state.active_battle = -1
+		show_system()
+		return
+	phase = Phase.OVERVIEW
+	if state.run_ended:
+		show_system()
+		return
+	var owner: Resource = state
+	var ticket := _begin_presentation(Phase.INTRO)
+	_clear("system", true)
+	_show_star_map(false)
+	var cinematic := not MenuPreferences.skip_cinematics() and MenuPreferences.ui_motion() > 0
+	if is_instance_valid(star_map):
+		if cinematic: star_map.tactical_focus(index)
+		star_map.interactive = false
+		if won: star_map.planet_liberated(index)
+	var overlay := CanvasLayer.new()
+	overlay.layer = 150
+	add_child(overlay)
+	var banner := Label.new()
+	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -300
+	banner.offset_right = 300
+	banner.offset_top = 65
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_theme_font_size_override("font_size", 25)
+	banner.add_theme_color_override("font_color", Color("9fe9ff"))
+	banner.add_theme_constant_override("outline_size", 8)
+	banner.text = ("PLANET LIBERATED" if won else "ASSAULT DEFEATED") + "\n" + state.last_outcome
+	if state.defense.invasion.warning_pending:
+		banner.text += "\nMOTHERSHIP ADVANCING ON HOMEWORLD"
+		state.defense.invasion.warning_pending = false
+		if persistence_enabled: _save_progress()
+	overlay.add_child(banner)
+	if won: get_node("/root/Music").play_result(true)
+	await get_tree().create_timer((3.4 if won else 1.8) if cinematic else 0.7).timeout
+	overlay.queue_free()
+	if not _presentation_current(ticket, owner): return
+	_abort_presentation(ticket, owner, Phase.OVERVIEW)
+	show_system()
+
 func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false) -> void:
+	if not state.planetary_post(index).is_empty():
+		_start_planetary(index)
+		return
 	if is_instance_valid(battle) or presenting_outcome or phase in [Phase.FTL, Phase.EXITED]:
 		return
 	if not state.can_engage(index) or state.encounters[index].kind != "battle":
@@ -2581,10 +2697,10 @@ func _defense_updated(events: Dictionary) -> void:
 			"punitive": notice = "Mandatory punitive elite has entered the system"
 	if notice.is_empty():
 		notice_kind = "warning"
-		if events.get("homeworld_damage", 0) > 0:
-			notice = "Homeworld hit · −%d integrity" % events.homeworld_damage
-		elif events.get("escalated", false):
+		if events.get("escalated", false):
 			notice = "Mothership advancing on Homeworld"
+		elif events.get("homeworld_damage", 0) > 0:
+			notice = "Homeworld hit · −%d integrity" % events.homeworld_damage
 		elif events.get("revealed", false):
 			notice = "Mothership signal detected"
 		elif events.get("missile_contact", -1) >= 0:

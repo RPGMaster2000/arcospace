@@ -33,6 +33,7 @@ func check(ok: bool, message: String) -> void:
 
 func fresh(seed_value: int, enabled: bool = true, mode: String = "defense") -> Resource:
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.system_variety = Rules.system_variety.duplicate(true)
 	rules.system_variety.enabled = enabled
 	# Continue checking the historical profile across later stages. The geometry

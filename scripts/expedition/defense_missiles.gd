@@ -18,15 +18,16 @@ func position(missile: Dictionary, home: Vector3) -> Vector3:
 	var origin: Vector3 = missile.origin
 	return home + (origin - home).normalized() * float(missile.remaining)
 
-func speed(tuning: Resource) -> float:
+func speed(tuning: Resource, invasion: RefCounted = null) -> float:
+	if invasion != null: return maxf(0.01, tuning.player_speed * invasion.rules.missile_speed)
 	return float(tuning.enemy_speed) * float(tuning.missile_speed_multiplier)
 
 func event(fleet: RefCounted, player: Vector3, velocity: Vector3, span: float, carry: bool,
 		sweep: Callable) -> Dictionary:
 	var best := {"time": span, "kind": ""}
-	if fleet.revealed and not fleet.mothership_destroyed() and speed(fleet.tuning) > 0.0 and countdown <= span + EPSILON:
+	if fleet.invasion == null and fleet.revealed and not fleet.mothership_destroyed() and speed(fleet.tuning, fleet.invasion) > 0.0 and countdown <= span + EPSILON:
 		best = {"time": minf(span, countdown), "kind": "launch"}
-	var missile_speed := speed(fleet.tuning)
+	var missile_speed := speed(fleet.tuning, fleet.invasion)
 	var sites: Array = fleet.turrets.keys()
 	sites.sort()
 	for id in active:
@@ -60,9 +61,9 @@ static func _before(time: float, kind: String, best: Dictionary) -> bool:
 		and int(PRIORITY[kind]) > int(PRIORITY[best.kind]))
 
 func advance(seconds: float, fleet: RefCounted) -> void:
-	if fleet.revealed: countdown = maxf(0.0, countdown - seconds)
+	if fleet.invasion == null and fleet.revealed: countdown = maxf(0.0, countdown - seconds)
 	for missile in active.values():
-		missile.remaining = maxf(0.0, float(missile.remaining) - speed(fleet.tuning) * seconds)
+		missile.remaining = maxf(0.0, float(missile.remaining) - speed(fleet.tuning, fleet.invasion) * seconds)
 	for site in cooldowns:
 		cooldowns[site] = maxf(0.0, float(cooldowns[site]) - seconds)
 
@@ -78,13 +79,20 @@ func resolve(action: Dictionary, fleet: RefCounted) -> void:
 			next_id += 1
 		"impact":
 			active.erase(id)
-			fleet.integrity = maxi(0, fleet.integrity - fleet.tuning.missile_home_damage)
+			var damage: int = roundi(fleet.tuning.base_integrity * fleet.invasion.rules.missile_damage) if fleet.invasion != null else fleet.tuning.missile_home_damage
+			fleet.integrity = maxi(0, fleet.integrity - damage)
 		"shot":
 			cooldowns[action.site] = fleet.tuning.turret_missile_interval
 			active[id].hull -= fleet.tuning.turret_missile_damage
 			if active[id].hull <= 0: active.erase(id)
 		"intercept":
 			pending = id
+
+func launch_from(origin: Vector3, fleet: RefCounted) -> void:
+	var distance := origin.distance_to(fleet.home)
+	if distance <= EPSILON: return
+	active[next_id] = {"origin": origin, "remaining": distance, "hull": fleet.tuning.missile_hull}
+	next_id += 1
 
 func snapshot(home: Vector3) -> Dictionary:
 	var records: Array = []
@@ -98,7 +106,7 @@ func snapshot(home: Vector3) -> Dictionary:
 		"cooldowns": cooldowns.duplicate()}
 
 func restore(data: Variant, fleet: RefCounted) -> bool:
-	if not data is Dictionary or not data.get("active") is Array or data.active.size() > 8: return false
+	if not data is Dictionary or not data.get("active") is Array or data.active.size() > (128 if fleet.invasion != null else 8): return false
 	if not _integer(data.get("next_id"), FIRST_ID, 2147483647) or not _number(data.get("countdown"), 120.0): return false
 	next_id = int(data.next_id)
 	countdown = float(data.countdown)

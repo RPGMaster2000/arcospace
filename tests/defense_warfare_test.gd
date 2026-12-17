@@ -20,6 +20,7 @@ func check(condition: bool, title: String) -> void:
 
 func launch(stage: int, seed_value: int, formation: String = "", faction: String = "", enabled: bool = true, mode: String = "defense") -> Resource:
 	var rules := Rules.duplicate()
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.defense_tuning = Rules.defense_tuning.duplicate()
 	rules.defense_tuning.procedural_warfare = enabled
 	rules.log_rolls = false

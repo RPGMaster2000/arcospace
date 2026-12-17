@@ -357,7 +357,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 			var faction := Factions.find(configuration, state.faction_id)
 			elite = enemies.get(data.defense.convoy.get("elite"))
 			if faction == null or elite not in Factions.defense_elites(faction, int(data.system_number)): return null
-		if not state.defense.restore(data.defense, configuration.defense_tuning, entries, state.layout_expansion, int(data.system_number), elite):
+		if not state.defense.restore(data.defense, configuration.defense_tuning, entries, state.layout_expansion, int(data.system_number), elite, configuration.starfront_rules):
 			return null
 		if state.turret_inventory > 0 and State.Defense.Installations.purchased_count(state.defense.turrets) + state.turret_inventory > 2: return null
 		if later and not _valid_defense_geometry(state): return null
@@ -679,7 +679,10 @@ func _read(candidate: String) -> Dictionary:
 		if not payload.battle.is_empty():
 			if not _integer(payload.battle.get("index"), 0, payload.expedition.encounters.size() - 1): return {}
 			var entry: Dictionary = payload.expedition.encounters[int(payload.battle.index)]
-			if entry.kind != "battle" or entry.completed: return {}
+			if payload.battle.get("planetary", false):
+				var post: Dictionary = payload.expedition.get("defense", {}).get("invasion", {}).get("planets", {}).get(str(int(payload.battle.index)), {})
+				if entry.kind != "poi" or post.is_empty() or post.liberated: return {}
+			elif entry.kind != "battle" or entry.completed: return {}
 			if not payload.battle.get("seed") is String or not payload.battle.seed.is_valid_int(): return {}
 			if not _valid_environment_marker(payload.battle, payload.expedition): return {}
 	return payload
@@ -692,6 +695,10 @@ static func _valid_environment_marker(battle: Dictionary, data: Dictionary) -> b
 	var overdrive: Dictionary = battle.get("combat", {}).get("major_overdrive", {})
 	if not overdrive.is_empty() and overdrive.link != data.get("major_boons", {}).get("owned", {}).get(State.MajorBoons.OVERDRIVE):
 		return false
+	if battle.get("planetary", false):
+		var post: Dictionary = data.get("defense", {}).get("invasion", {}).get("planets", {}).get(str(int(battle.get("index", -1))), {})
+		return not post.is_empty() and not post.liberated and not post.locked and float(post.cooldown) <= 0.0 \
+			and str(battle.get("seed", "")) == post.seed and int(battle.index) == int(data.navigation_origin)
 	if not battle.has("environment"): return true
 	var snapshot: Variant = battle.environment
 	if not EnvironmentData.valid_snapshot(snapshot): return false
@@ -708,6 +715,9 @@ static func _valid_environment_marker(battle: Dictionary, data: Dictionary) -> b
 		for unit in data.defense.units:
 			if unit.encounter == index and unit.mothership: mother = true
 		if not mother: return false
+		if str(snapshot.mothership_advantage).begins_with("orbital_superiority:"):
+			var planets: Dictionary = data.defense.get("invasion", {}).get("planets", {})
+			if planets.is_empty() or not planets.values().all(func(post): return post.liberated): return false
 	if index < 0 or index >= data.encounters.size(): return false
 	return snapshot.run_seed == data.seed and snapshot.system_number == data.system_number \
 		and snapshot.encounter_index == index and snapshot.legacy_modifier == data.encounters[index].get("modifier", 0)

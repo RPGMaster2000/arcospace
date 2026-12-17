@@ -17,6 +17,7 @@ func capture(label: String) -> void:
 func fresh() -> Resource:
 	var state := State.new()
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.game_mode = "defense"
 	rules.log_rolls = false
 	state.start(0,rules,1042)

@@ -17,6 +17,7 @@ func check(ok: bool, message: String) -> void:
 
 func fresh(faction: Resource, seed_value: int = 42, warfare: bool = false) -> Resource:
 	var config := Rules.duplicate(true)
+	config.starfront_rules = null # Historical defense rules fixture.
 	# The original faction expansion contract also applies to legacy active systems.
 	# Keep those exact roster, class speed and damage assertions in their own fixture.
 	config.defense_tuning = Rules.defense_tuning.duplicate(true)

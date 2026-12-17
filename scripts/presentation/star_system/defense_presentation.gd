@@ -70,14 +70,14 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 	home.orientation = 0.0
 	home.phase = atan2(home.position.z, home.position.x)
 	data.planets = [home]
-	if geometry.get("version") == 2:
+	if geometry.get("version") == 2 or snapshot.has("invasion"):
 		for index in planetary:
 			if not data.anchors.has(index): continue
-			var orbit: Dictionary = data.poi_orbits[index]
+			var orbit: Dictionary = data.poi_orbits.get(index, VisualSystem.circular_orbit(data.anchors[index]))
 			var body: Dictionary = generated_planets[index % generated_planets.size()].duplicate(true)
 			body.merge(orbit, true)
 			body.index = data.planets.size()
-			body.name = "%s %d" % [data.name, body.index]
+			body.name = snapshot.get("invasion", {}).get("planets", {}).get(str(index), {}).get("name", "%s %d" % [data.name, body.index])
 			body.encounter = index
 			body.position = data.anchors[index]
 			body.radius = float(planet_sizes[index]) / (1.5 * 1.035)

@@ -10,6 +10,7 @@ const Traps = preload("res://scripts/combat/traps.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const AI = preload("res://scripts/enemy_ai.gd")
 const Checkpoints = preload("res://scripts/prototypes/planetary_checkpoints.gd")
+const Skills = preload("res://scripts/combat/skill_passives.gd")
 const GLOBAL_KEYS = Ship.RESOURCES + Ship.PRODUCTION
 const GLOBAL_EFFECTS = ["tax", "discount", "production_guard", "production_boost", "production_jam", "scheduled_gain"]
 const NAMES = ["North", "Central", "South"]
@@ -36,7 +37,7 @@ var last_volley: Array[Dictionary] = []
 var turn_impact: Array[Dictionary] = []
 var reinforcements: Array[Dictionary] = []
 
-func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = [], seed_value: int = 0) -> void:
+func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = [], seed_value: int = 0, player_values: Dictionary = {}, weights: Dictionary = {}) -> void:
 	if seed_value == 0: rng.randomize()
 	else: rng.seed = seed_value
 	for side in ["player", "enemy"]:
@@ -46,17 +47,24 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 		var values: Dictionary = ship.snapshot()
 		shared[side] = {}
 		for key in GLOBAL_KEYS:
-			shared[side][key] = values[key]
+			shared[side][key] = player_values.get(key, values[key]) if side == "player" else values[key]
+		if side == "player":
+			for key in [Skills.EFFECTS, Skills.USED]:
+				if player_values.has(key): shared[side][key] = player_values[key].duplicate(true)
 		var hand := Hand.new()
 		add_child(hand)
 		hand.card_pool.assign(pool if side == "player" and not pool.is_empty() else profile.starting_cards)
 		hand.signature_card = profile.signature_card
+		if side == "player": hand.identity_weights = weights.duplicate()
 		hand.rng.seed = rng.randi()
 		hand.occupied_trap_slot = trap_slot.bind(side)
 		hands[side] = hand
 	for i in range(3):
 		lanes.append({"conquered": 0, "status": "", "player": _formation(),
 			"checkpoints": Checkpoints.deploy(i), "traps": {}})
+	if not player_values.is_empty():
+		for lane in lanes:
+			lane.player.shields = maxi(0, 8 + int(player_values.get("shields", player_profile.shields)) - int(player_profile.shields))
 	hands.player.deal_player_opening()
 	hands.enemy.deal(6)
 	ai = AI.new()
@@ -153,6 +161,8 @@ static func _global_effect(id: String) -> bool:
 func snapshot(side: String, i: int, include_shared_effects := true) -> Dictionary:
 	var result := _local_snapshot(side, i)
 	for key in GLOBAL_KEYS: result[key] = shared[side][key]
+	for key in [Skills.EFFECTS, Skills.USED]:
+		if shared[side].has(key): result[key] = shared[side][key].duplicate(true)
 	if include_shared_effects:
 		var active: Dictionary = result.get(Persistent.ACTIVE, {})
 		active.merge(shared[side].get(Persistent.ACTIVE, {}).duplicate(true), true)
@@ -163,6 +173,10 @@ func commit(side: String, i: int, values: Dictionary, include_shared_effects := 
 	for key in GLOBAL_KEYS:
 		shared[side][key] = values[key]
 		values.erase(key)
+	for key in [Skills.EFFECTS, Skills.USED]:
+		if values.has(key):
+			shared[side][key] = values[key]
+			values.erase(key)
 	var local_effects := {}
 	var global_effects := {}
 	for id in values.get(Persistent.ACTIVE, {}):

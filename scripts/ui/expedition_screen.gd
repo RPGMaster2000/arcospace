@@ -818,6 +818,8 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 				detail = "Mothership · FTL objective" if state.defense.unit_for(index).get("mothership", false) else "Incoming · HOMEWORLD"
 			elif encounter.get("mandatory_boss", false):
 				detail = "Mandatory Boss · " + detail
+		var post: Dictionary = state.planetary_post(index)
+		if not post.is_empty(): detail = "Liberated" if post.liberated else "Occupied planet · Planetary Assault"
 		var tooltip: String = detail
 		var discovery: bool = state.is_warzone() and not state.warzone_discovery(index).is_empty()
 		if state.is_warzone():
@@ -831,7 +833,7 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 			{
 				"index": index,
 				"mothership": state.is_defense() and state.defense.unit_for(index).get("mothership", false),
-				"name": encounter.title,
+				"name": post.name if not post.is_empty() else encounter.title,
 				"model_kind": key,
 				"independent_discovery": discovery,
 				"fleet": state.is_warzone() and encounter.kind == "battle",
@@ -840,12 +842,12 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 				"text":
 				(
 					("✓ " if encounter.completed else icon.call(key) + " ")
-					+ encounter.title
+					+ (post.name if not post.is_empty() else encounter.title)
 					+ "\n"
 					+ ("Completed" if encounter.completed else detail)
 				),
 				"tooltip": tooltip,
-				"color": Color("d0d8df") if discovery else Presentation.COLORS[Presentation.classification(encounter)],
+				"color": (Color("44b7ff") if post.liberated else Color("ff4050")) if not post.is_empty() else (Color("d0d8df") if discovery else Presentation.COLORS[Presentation.classification(encounter)]),
 				"completed": encounter.completed,
 				"objective_marker": state.objective_marker(index)
 			}

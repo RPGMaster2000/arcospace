@@ -22,6 +22,7 @@ func check(ok: bool, message: String) -> void:
 
 func fresh(seed_value: int = 1042, modern: bool = true, reserves: int = -1, variety: bool = true) -> Resource:
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.defense_v2 = modern
 	rules.system_variety = Rules.system_variety.duplicate(true)
 	rules.system_variety.enabled = variety
