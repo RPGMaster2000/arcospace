@@ -29,6 +29,7 @@ var identity_weights := {}
 var result_sent := false
 var planet_name := ""
 var resource_rows := {}
+var top_shadows: Dictionary = {}
 var settings_button: Button
 const ADVANCE_TIME := 1.65
 const ALLY = Color("6dcbd5")
@@ -85,7 +86,6 @@ func _ready() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_map(self)
 	map_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_add_gradient(self, 0.0, 170.0)
 	bottom_veil = _add_gradient(self, 0.0, 240.0, true)
 	var margin := MarginContainer.new()
 	hud_margin = margin
@@ -117,6 +117,9 @@ func _ready() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats.add_child(gap)
 	_build_resources(stats, "enemy", HOSTILE)
+	_add_top_shadow(status)
+	_add_top_shadow(resource_rows.player.heading.get_parent())
+	_add_top_shadow(resource_rows.enemy.heading.get_parent())
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -196,6 +199,38 @@ func _button(parent: Control, caption: String, action: Callable) -> Button:
 	parent.add_child(button)
 	button.pressed.connect(action)
 	return button
+
+# Shadows are siblings behind the HUD, so they never affect container sizing.
+func _add_top_shadow(target: Control) -> void:
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(0.015, 0.025, 0.045, 0.82), Color(0.015, 0.025, 0.045, 0.55), Color(0.015, 0.025, 0.045, 0.0)])
+	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	var shadow := TextureRect.new()
+	shadow.name = "TopHudShadow"
+	shadow.texture = texture
+	shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shadow)
+	move_child(shadow, hud_margin.get_index())
+	top_shadows[target] = shadow
+
+func _update_top_shadows() -> void:
+	for target in top_shadows:
+		var shadow: TextureRect = top_shadows[target]
+		var bounds: Rect2 = target.get_global_rect()
+		if target == status:
+			var width: float = minf(bounds.size.x, status.get_theme_font("font").get_string_size(status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, status.get_theme_font_size("font_size")).x)
+			bounds.position.x += (bounds.size.x - width) * 0.5
+			bounds.size.x = width
+		bounds = bounds.grow_individual(24.0, 13.0, 24.0, 13.0)
+		shadow.position = bounds.position - global_position
+		shadow.size = bounds.size
+		shadow.visible = target.is_visible_in_tree()
 
 func _add_gradient(parent: Control, top: float, height: float, bottom := false) -> TextureRect:
 	var gradient := Gradient.new()
@@ -319,6 +354,7 @@ func _fit_camera() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(tactical): return
 	_update_overlay_bounds()
+	_update_top_shadows()
 	tactical.update_view(delta)
 	for group in groups:
 		for formation in [group.player] + group.defenders:
