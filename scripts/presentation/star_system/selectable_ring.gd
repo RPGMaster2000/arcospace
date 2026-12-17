@@ -24,6 +24,8 @@ func sync(marker: Control, body: Node3D) -> void:
 	visible = marker.visible and not marker.completed
 	# World aligned, below the visible surface rather than slicing through it.
 	position = body.position - Vector3.UP * (float(body.get_meta("radius", 0.65)) + 0.08)
+	if marker.tactical:
+		material_override.set_shader_parameter("use_ring_image", false)
 	var highlight: bool = marker.highlighted()
 	if highlight != emphasized:
 		emphasized = highlight

@@ -56,6 +56,7 @@ var compact_contact := false
 var urgent := false
 # Starfront threat hierarchy, independent of hit arbitration and encounter state.
 var combat_contact := false
+var contact_shape := "fighter"
 var category := ""
 var _paths: Array[PackedVector2Array] = []
 var hit_allowed: Callable
@@ -332,18 +333,27 @@ func _draw() -> void:
 			if live_contact:
 				# Bounded red reticle, with a bright core and a dark separation
 				# layer. Remains readable over pale nebulae and solar glow.
-				draw_arc(icon_center, 19.0, 0, TAU, 32, Color(ink, 0.30), 4.0, true)
-				draw_arc(icon_center, 18.0, 0, TAU, 32, edge, 1.6, true)
+				for segment in 4:
+					var start := float(segment) * TAU / 4.0 + 0.22
+					draw_arc(icon_center, 18.0, start, start + 1.05, 12, Color(ink, 0.48), 1.0, true)
 				ink = ink.lerp(Color.WHITE, 0.16)
 			for x in [-1, 1]:
 				for y in [-1, 1]:
 					var corner := icon_center + Vector2(x, y) * (20.0 if live_contact else 17.0)
-					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 2.2 if live_contact else 1.2, true)
-					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 2.2 if live_contact else 1.2, true)
+					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 1.4 if live_contact else 1.2, true)
+					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 1.4 if live_contact else 1.2, true)
 		else:
 			draw_circle(icon_center, 17.0, Color(ink, 0.12), true, -1.0, true)
 		draw_set_transform(icon_center, 0.0, Vector2.ONE * (0.83 if tactical else 1.0))
-		for stroke in _paths: draw_polyline(stroke, ink, 2.8 if combat_contact and not completed else (1.7 if tactical else 2.2), true)
+		if tactical and combat_contact and not completed:
+			var hull := PackedVector2Array([Vector2(0,-15),Vector2(12,10),Vector2(0,5),Vector2(-12,10),Vector2(0,-15)])
+			if contact_shape == "mothership":
+				hull = PackedVector2Array([Vector2(0,-16),Vector2(7,-8),Vector2(15,9),Vector2(7,6),Vector2(0,13),Vector2(-7,6),Vector2(-15,9),Vector2(-7,-8),Vector2(0,-16)])
+			draw_colored_polygon(hull.slice(0,hull.size()-1), Color(ink,0.18))
+			draw_polyline(hull, ink, 1.8, true)
+			draw_line(Vector2(0,-8),Vector2(0,2),ink,1.3,true)
+		else:
+			for stroke in _paths: draw_polyline(stroke, ink, 2.8 if combat_contact and not completed else (1.7 if tactical else 2.2), true)
 		draw_set_transform(Vector2.ZERO)
 
 	if lattice_tag:

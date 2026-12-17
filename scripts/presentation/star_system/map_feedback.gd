@@ -36,11 +36,16 @@ func _ready() -> void:
   var ink := PLAYER_INK if defense_contrast else Holo.STRATEGIC.friendly
   var radius := 14.0 if defense_contrast else 11.0
   player_marker.draw_circle(Vector2.ZERO,radius,Color("03101ff0") if defense_contrast else Holo.STRATEGIC.surface_depth)
-  if defense_contrast: player_marker.draw_arc(Vector2.ZERO,radius+1.0,0,TAU,32,Color(ink,0.28),4.0,true)
-  player_marker.draw_arc(Vector2.ZERO,radius,0,TAU,32,ink,2.1 if defense_contrast else 1.5,true)
+  if defense_contrast:
+   for segment in 4:
+    var start := float(segment)*TAU/4.0+0.20
+    player_marker.draw_arc(Vector2.ZERO,radius+1.0,start,start+1.10,12,Color(ink,0.75),1.2,true)
+  if not defense_contrast: player_marker.draw_arc(Vector2.ZERO,radius,0,TAU,32,ink,1.5,true)
   var glyph_scale := 1.35 if defense_contrast else 1.0
   player_marker.draw_set_transform(Vector2.ZERO,0,Vector2.ONE*glyph_scale)
-  player_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,-6),Vector2(-4,4),Vector2(0,2),Vector2(4,4)]),ink)
+  var hull := PackedVector2Array([Vector2(0,-8),Vector2(-7,6),Vector2(0,3),Vector2(7,6),Vector2(0,-8)])
+  player_marker.draw_colored_polygon(hull.slice(0,4),Color(ink,0.35) if defense_contrast else ink)
+  player_marker.draw_polyline(hull,ink,1.3,true)
   player_marker.draw_set_transform(Vector2.ZERO))
  canvas.add_child(player_marker)
  direction_arrow = Control.new()
