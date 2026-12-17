@@ -255,9 +255,18 @@ func finish_turn(defer_player_start := false) -> void:
 	hands[side].end_tactical_turn()
 	# Match ordinary battle: replacements arrive at the outgoing turn boundary.
 	hands[side].current_round = round_number + int(side == "enemy")
+	# A temporarily ineligible draw must not permanently consume a hand slot.
+	# Retry empty slots at subsequent outgoing boundaries, preserving draw rules.
+	var hand: Node = hands[side]
+	for slot in hand.cards.size():
+		if hand.cards[slot] == null and not pending[side].has(slot):
+			pending[side].append(slot)
+	var unfilled: Array = []
 	for slot in pending[side]:
-		hands[side].replace_card(slot)
-	pending[side].clear()
+		if hand.cards[slot] == null:
+			hand.replace_card(slot)
+			if hand.cards[slot] == null: unfilled.append(slot)
+	pending[side] = unfilled
 	if side == "player":
 		begin_turn("enemy")
 	else:
