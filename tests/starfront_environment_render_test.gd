@@ -22,11 +22,68 @@ func settle() -> void:
 	for frame in 4: await process_frame
 
 
+func check_opening_scattering_depth() -> void:
+	var rules = Rules.duplicate(true)
+	var state := State.new()
+	state.start(0, rules, 214)
+	var host = load("res://scenes/expedition.tscn").instantiate()
+	host.persistence_enabled = false
+	host.play_system_intro = false
+	host.rules = rules
+	host.resume_data = {"state":state, "battle":{}}
+	root.size = Vector2i(960, 540)
+	root.add_child(host)
+	await settle()
+	var map = host.star_map
+	var camera: Camera3D = map.camera
+	var field := map.visual_root.get_node_or_null("StellarShafts/SystemScatteringField") as MeshInstance3D
+	check(host.state.system_number == 1 and host.state.defense != null and field != null,
+		"Opening Starfront fixture has the production scattering field")
+	if field != null:
+		map.camera.zoom_by(100.0)
+		map.camera.zoom_scale = map.camera.zoom_target
+		map.camera.overview(map.settings, true)
+		await settle()
+		var close_far := camera.far
+		map.camera.zoom_by(0.001)
+		map.camera.zoom_scale = map.camera.zoom_target
+		map.camera.overview(map.settings, true)
+		await settle()
+		var bounds := field.custom_aabb
+		# The shader draws back faces. Check the center and both sides of
+		# the real map viewport, including a rotated and tilted overview.
+		for angles in [Vector2.ZERO, Vector2(40, -20)]:
+			map.camera.set_overview_angles(angles.x, angles.y)
+			await settle()
+			var forward := -camera.global_basis.z
+			var viewport_size := Vector2(map.viewport.size)
+			var farthest_depth := 0.0
+			for position in [Vector2(0.25, 0.5), Vector2(0.5, 0.5), Vector2(0.75, 0.5)]:
+				var ray := camera.project_ray_normal(viewport_size * position)
+				var back_face = bounds.intersects_segment(
+					field.to_local(camera.global_position + ray * 1000.0),
+					field.to_local(camera.global_position))
+				if back_face is Vector3:
+					farthest_depth = maxf(farthest_depth, forward.dot(field.to_global(back_face) - camera.global_position))
+			print("Opening Starfront far zoom %s: far=%.2f scattering depth=%.2f" % [angles, camera.far, farthest_depth])
+			check(farthest_depth > 0.0 and camera.far > farthest_depth,
+				"Full opening Starfront zoom keeps the scattering back face inside the camera")
+		map.camera.set_overview_angles(0.0, 0.0)
+		map.camera.zoom_by(100.0)
+		map.camera.zoom_scale = map.camera.zoom_target
+		map.camera.overview(map.settings, true)
+		await settle()
+		check(is_equal_approx(camera.far, close_far), "Zooming back in restores the normal far plane")
+	host.free()
+	await process_frame
+
+
 func run() -> void:
 	var rendered := DisplayServer.get_name() != "headless"
 	var method := RenderingServer.get_current_rendering_method()
 	if rendered and not OS.get_cmdline_user_args().is_empty():
 		check(method == OS.get_cmdline_user_args()[0], "Requested renderer initialized")
+	await check_opening_scattering_depth()
 	var examples := Variation.ARCHETYPES + ["binary"] if "--capture-all" in OS.get_cmdline_user_args() else ["crowded", "binary"]
 	for label in examples:
 		var archetype: String = "asymmetric" if label == "binary" else label

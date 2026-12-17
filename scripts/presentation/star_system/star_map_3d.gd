@@ -77,6 +77,8 @@ var viewport: SubViewport
 var report_suspended := false
 var world: Node3D
 var camera: Camera3D
+var _base_camera_far := 220.0
+var _stellar_field: MeshInstance3D
 var hud_regions: Array[Rect2] = []
 var external_zoom_controls := false
 var introducing := false
@@ -184,7 +186,7 @@ func _ready() -> void:
 	camera = Camera.new()
 	camera.process_priority = -1
 	camera.fov = settings.field_of_view
-	camera.far = 220
+	camera.far = _base_camera_far
 	world.add_child(camera)
 	camera.overview(settings, true)
 	var environment := WorldEnvironment.new()
@@ -318,7 +320,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	background = Space.new()
 	background.name = "BackgroundEnvironment"
 	world.add_child(background)
-	camera.far = 220.0 * maxf(1.0, Layout.scale_factor(layout_expansion) / 1.2) if later_geometry else 220.0
+	_base_camera_far = 220.0 * maxf(1.0, Layout.scale_factor(layout_expansion) / 1.2) if later_geometry else 220.0
+	camera.far = _base_camera_far
+	_stellar_field = null
 	camera.set_layout_expansion(layout_expansion, later_geometry)
 	camera.overview(settings, true)
 	background.configure(camera,settings,VisualSystem.random_for(cosmetic_seed,system_number,"background"),VisualSystem.random_for(cosmetic_seed,system_number,"stardust"),visual_data.atmosphere_strength, system_variation, classic_space)
@@ -486,6 +490,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 				major.append(objects[entry.index])
 		major.sort_custom(func(a,b): return float(a.get_meta("radius")) > float(b.get_meta("radius")))
 		shafts.configure(disc,SolarVisual.Solar.CORE_RADIUS_PER_SCALE * core_scale,major,visual_data.star_color)
+		_stellar_field = shafts.field
+		_fit_stellar_depth()
 	if is_instance_valid(ship):
 		ship.queue_free()
 	ship = Models.ship(player_profile)
@@ -548,6 +554,22 @@ func cycle_starfront_label_mode() -> void:
 	settings.starfront_label_mode = (settings.starfront_label_mode + 1) % 3
 	_name_dwell.clear()
 
+func _fit_stellar_depth() -> void:
+	if not is_instance_valid(_stellar_field): return
+	# The dust shader renders the far faces of its expanded box. Clipping
+	# those faces can erase light even while the sun itself is in frame.
+	var bounds := _stellar_field.custom_aabb
+	var field_transform := _stellar_field.global_transform
+	var forward := -camera.global_basis.z
+	var center_depth := forward.dot(field_transform * bounds.get_center() - camera.global_position)
+	var extent := bounds.size * 0.5
+	var axes := field_transform.basis
+	var radius := absf(forward.dot(axes.x)) * extent.x + absf(forward.dot(axes.y)) * extent.y + absf(forward.dot(axes.z)) * extent.z
+	var required_far := maxf(_base_camera_far, ceilf(center_depth + radius) + 1.0)
+	if camera.far != required_far:
+		camera.far = required_far
+
+
 func _process(delta: float) -> void:
 	_name_delta = delta
 	if focused or introducing or report_suspended:
@@ -576,6 +598,7 @@ func _process(delta: float) -> void:
 			camera.position = focus_target+offset+shift
 			camera.look_at(focus_target+shift,Vector3.UP)
 			orbit_velocity *= exp(-7.0*delta)
+	_fit_stellar_depth()
 	sun_lens.update(is_visible_in_tree(), viewport, camera, objects.get(-100), visual_data.get("star_color", Color.WHITE))
 	if not is_instance_valid(ship):
 		return
