@@ -114,6 +114,18 @@ func _checkpoint_cards() -> void:
 	check(model.hands.player.cards[1] != null, "Discarded slot refills at the outgoing turn boundary")
 	model.free()
 
+	model = fresh()
+	var hand: Node = model.hands.player
+	# Simulate a draw that could not fill a slot at the previous boundary.
+	hand.cards[0] = null
+	hand.cards[1] = Laser
+	model.play("player", 1, 0, false)
+	check(hand.cards[1] == null, "Played card waits for the outgoing turn boundary")
+	model.finish_turn()
+	check(hand.cards[0] != null and hand.cards[1] != null and model.pending.player.is_empty(),
+		"Outgoing boundary refills both played and previously empty slots")
+	model.free()
+
 
 func _checkpoint_rounds() -> void:
 	var immediate := fresh()
