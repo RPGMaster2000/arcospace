@@ -435,7 +435,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		button.tactical = not defense_view.is_empty()
 		button.urgent = entry.get("mothership", false)
 		button.combat_contact = button.tactical and entry.get("profile") != null
-		button.style_tag(Color("ff4050") if button.combat_contact else entry.color)
+		button.contact_shape = "mothership" if entry.get("mothership", false) else "fighter"
+		button.style_tag(Color("ff6978") if button.combat_contact else entry.color)
 		if warzone_view != null:
 			var marker_font: Font = ThemeDB.fallback_font if button.lattice_tag else Holo.STRATEGIC.font
 			button.add_theme_font_override("font", marker_font)
@@ -1943,21 +1944,17 @@ func _sync_occupied_planets(snapshot: Dictionary) -> void:
 		if halo == null:
 			halo = MeshInstance3D.new()
 			halo.name = "OccupationHalo"
-			var mesh := TorusMesh.new()
+			var mesh := PlaneMesh.new()
 			var radius: float = planet.get_meta("radius", 1.2)
-			mesh.inner_radius = radius * 1.30
-			mesh.outer_radius = radius * 1.40
-			mesh.rings = 32
-			mesh.ring_segments = 8
+			mesh.size = Vector2.ONE * radius * 3.25
 			halo.mesh = mesh
-			var material := StandardMaterial3D.new()
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			material.emission_enabled = true
+			var material := ShaderMaterial.new()
+			material.shader = preload("res://shaders/occupation_perimeter.gdshader")
 			halo.material_override = material
+			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			planet.add_child(halo)
-		var tint := Color("44b7ff") if post.liberated else Color("ff4050")
-		halo.material_override.albedo_color = tint
-		halo.material_override.emission = tint
+		var tint := Color("44b7ff") if post.liberated else Color("ff6978")
+		halo.material_override.set_shader_parameter("ring_color", tint)
 		if markers.has(index):
 			markers[index].tooltip_text = post.name + (" · Liberated" if post.liberated else " · Enemy occupied")
 			if not post.liberated and post.cooldown > 0: markers[index].tooltip_text += " · Retry in %ds" % ceili(post.cooldown)
@@ -1967,11 +1964,9 @@ func planet_liberated(index: int) -> void:
 	var halo := objects[index].get_node_or_null("OccupationHalo") as MeshInstance3D
 	if halo == null: return
 	if MotionPreferences.skip_cinematics() or MotionPreferences.ui_motion() == 0: return
-	halo.material_override.albedo_color = Color("ff4050")
-	halo.material_override.emission = Color("ff4050")
+	halo.material_override.set_shader_parameter("ring_color", Color("ff6978"))
 	var motion := halo.create_tween().set_parallel(true)
-	motion.tween_property(halo.material_override, "albedo_color", Color("44b7ff"), 1.2)
-	motion.tween_property(halo.material_override, "emission", Color("44b7ff"), 1.2)
+	motion.tween_property(halo.material_override, "shader_parameter/ring_color", Color("44b7ff"), 1.2)
 	motion.tween_property(halo, "scale", Vector3.ONE * 1.22, 0.7)
 	motion.chain().tween_property(halo, "scale", Vector3.ONE, 0.65)
 

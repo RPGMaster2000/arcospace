@@ -58,8 +58,8 @@ func run() -> void:
 		if not control.tactical: continue
 		if control.combat_contact:
 			hostile_count += 1
-			check(control.accent.s > 0.70 and control.accent.r > 0.85,
-				"Hostile markers retain strongly saturated danger ink")
+			check(control.accent.s > 0.50 and control.accent.r > 0.85 and control.accent.r > control.accent.g * 1.5 and control.accent.r > control.accent.b * 1.5,
+				"Hostile markers retain clearly red danger ink")
 		else:
 			poi_count += 1
 			check(control.accent.v < 0.92, "Ordinary destination markers are visually subordinate")
