@@ -82,6 +82,11 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 			body.position = data.anchors[index]
 			body.radius = float(planet_sizes[index]) / (1.5 * 1.035)
 			body.type = geometry.get("planet_types", {}).get(str(index), "rocky")
+			var post: Dictionary = snapshot.get("invasion", {}).get("planets", {}).get(str(index), {})
+			if not post.is_empty():
+				var theme: int = clampi(int(post.environment), 0, 5)
+				body.type = ["frozen", "desert", "volcanic", "terrestrial", "barren", "terrestrial"][theme]
+				body.alien = theme == 5
 			data.planets.append(body)
 			data.assignments[index] = body.index
 			data.poi_orbits.erase(index)
