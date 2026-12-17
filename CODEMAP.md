@@ -1,0 +1,48 @@
+# Instant starting points
+
+Baseline main: `d60065cc93e2940ab96bef22e39491f6860f05f5` (recorded 2026-12-17). Includes [#251](https://github.com/RPGMaster2000/arcospace/pull/251), [#245](https://github.com/RPGMaster2000/arcospace/pull/245) and [#252](https://github.com/RPGMaster2000/arcospace/pull/252).
+
+Use this map for the three small tasks below. Read any applicable repository instructions first. The baseline has no root AGENTS.md, README.md, CONTRIBUTING.md or previous CODEMAP.md. Start with the linked feature guidance and the named files. Search within the relevant code and tests for the requested wording or symbol. Expand only if a dependency requires it.
+
+## 1. Rename a card · [PR #251](https://github.com/RPGMaster2000/arcospace/pull/251)
+
+- The example is [cards/03_hull_patch.tres](cards/03_hull_patch.tres), whose `card_name` is now Emergency Repairs. Check [tutorial_lessons.gd](scripts/tutorial/tutorial_lessons.gd) (`BATTLE`, Repair Hull lesson) and [semantic_audition.gd](scripts/ui/semantic_audition.gd) (`Repair`, `CASES`, repair-block label) for matching current copy.
+- [ai_forecast_decisions.json](docs/refactoring/ai_forecast_decisions.json) is a live expected report. [ai_modifier_forecast_test.gd](tests/ai_modifier_forecast_test.gd) (`REPORT`, `_initialize`) records `card.card_name` and compares the entire report. Update only the intended display strings, preserving decisions, order and RNG values.
+- [deck_ownership_baseline.json](tests/deck_ownership_baseline.json) contains historical `last_outcome` text and resource identities. [deck_determinism_test.gd](tests/deck_determinism_test.gd) and [deck_ownership_test.gd](tests/deck_ownership_test.gd) exercise those historical saves. Preserve Hull Patch wording in historical receipts and archived balance records.
+- Preserve the resource path, identity ([card_data.gd](scripts/cards/card_data.gd), `identity_key`, `with_upgrade`), costs, effects, tier, upgrades, ownership, deck order and save compatibility. Avoid a global replacement.
+- Focused regression from an imported checkout: `godot --headless --path . --script res://tests/ai_modifier_forecast_test.gd`. For tutorial copy, also check `tests/guided_expedition_test.gd`. Manually inspect the card, upgraded face, tutorial prompt and Combat Bench repair-block entry. A real landscape phone is needed to judge wrapping, text legibility and tap/hold inspection.
+
+## 2. Public Starfront tutorial or ending copy · [PR #245](https://github.com/RPGMaster2000/arcospace/pull/245)
+
+- Copy lives in [tutorial_lessons.gd](scripts/tutorial/tutorial_lessons.gd) (`OPENING`, `BATTLE`, `CONTEXT`, especially pressure, mothership and homeworld), [game_reference.gd](scripts/ui/game_reference.gd) (`sections`, system topic) and [playtest_milestone.gd](scripts/ui/playtest_milestone.gd) (`present_starfront`, Return to Title). The tutorial controller [expedition_tutorial.gd](scripts/tutorial/expedition_tutorial.gd) consumes lesson IDs, sequencing and anchors.
+- Behavior guardrails in [expedition.gd](scripts/expedition.gd) are `_starfront_slice`, `_jump`, `_finish_starfront_slice`, `_present_starfront_ending`, `_offer_playtest_milestone` and `_acknowledge_milestone`. Preserve the system 1 FTL cutoff, real secured objective, completion stats, save-before-ending and Continue restoring the ending. Preserve `starfront_playtest_complete` in [expedition_state.gd](scripts/expedition_state.gd) and [expedition_save.gd](scripts/persistence/expedition_save.gd).
+- Warzone continues for developer-unlocked campaigns and eligible older saves. Keep the separate `present` System 2 milestone, `playtest_milestone_acknowledged`, Warzone help and campaign progression intact. Preserve developer access, pending Overdrive entitlement, reward rules, FTL transition and Back behavior.
+- Focused regression: `godot --headless --path . --script res://tests/playtest_readiness_ii_test.gd` (`verify_first_battle_help`, `verify_starfront_ending`, `verify_milestone`). If editing lesson copy, also run the guided expedition regression. The ending assertion checks the literal “Thanks for testing Arcospace”.
+- Follow [docs/playtest.md](docs/playtest.md) for internal access, public cutoff and distribution checks. Use locked source via `godot --path . -- --playtest`; complete Starfront, use FTL, inspect the three stats, Return to Title, then Continue. Check reduced motion and developer continuation to Warzone separately. Do not advance the frozen browser release for a copy edit. Verify layout, scrolling, touch targets, system Back and safe areas on a real phone.
+
+## 3. Developer-only Planetary Assault UI · [PR #252](https://github.com/RPGMaster2000/arcospace/pull/252)
+
+- Start with [docs/planetary_assault_prototype.md](docs/planetary_assault_prototype.md). Launch via Title → Settings → Developer Testing → Planetary assault prototype after unlocking developer access; or use the unsaved developer expedition's Planetary prototype · exit test run. Read [developer_test_menu.gd](scripts/ui/developer_test_menu.gd) (`planetary_assault_requested`), [battle_setup.gd](scripts/battle_setup.gd) (`_open_planetary_assault`), and [expedition.gd](scripts/expedition.gd) (`_developer_planetary_assault`) only if launch behavior is relevant. The scene is [planetary_assault.tscn](scenes/prototypes/planetary_assault.tscn).
+- [planetary_assault.gd](scripts/prototypes/planetary_assault.gd) owns the HUD and lifecycle (`_ready`, `_fit_hand`, `_update_overlay_bounds`, `_set_hand_retracted`, `_refresh`, `_select_lane`, `_present_order`). [planetary_tactical_view.gd](scripts/prototypes/planetary_tactical_view.gd) owns plaques and input (`_place_plates`, `lane_at`, `handle_input`, `_update_pair`).
+- For world instruments see [planetary_formation_instrument.gd](scripts/prototypes/planetary_formation_instrument.gd) (`configure`, `orient`, `sync`, `reveal_trap`). For feedback/reveal bounds see [planetary_feedback.gd](scripts/prototypes/planetary_feedback.gd) (`set_reveal_area`, `_layout`, `show_order`). [planetary_battlefield.gd](scripts/prototypes/planetary_battlefield.gd) (`lane_at`, `sync_lane`, `engagement_distance`) owns road/checkpoint geometry.
+- Treat [planetary_lanes.gd](scripts/prototypes/planetary_lanes.gd) (`lane_views`, `play`, `_settle_lanes`, `autonomous_round`) and [planetary_checkpoints.gd](scripts/prototypes/planetary_checkpoints.gd) (`deploy`) as authoritative. Preserve three checkpoints per road, two-lane win/loss, simultaneous volleys, local effects/traps, shared resources, card resolver, RNG, hand actions and existing presentation timing. Keep the prototype gated and temporary. Do not change public Starfront, Warzone, normal saves or shared camera gestures for local UI polish.
+- Focused regression: `godot --headless --path . --script res://tests/planetary_prototype_test.gd`. For rendered checks run the same script with `--rendering-method gl_compatibility` or `--rendering-method mobile --rendering-driver vulkan` in place of `--headless`. Follow the manual launch above, select each lane, play/discard, observe conquest, hand retraction, instruments and exit. On a real phone test target accuracy, pan, pinch, twist, tilt, input over HUD, readable plaques at zoom extremes and performance.
+
+## Verification limits
+
+The focused commands are routes for future edits. They were not executed for this documentation baseline. Green CI and desktop rendered tests establish automated behavior and layout coverage. Physical Android checks are required for touch feel, gesture conflicts, safe areas, practical readability and device performance. Actual phone results for these three routes and subsequent public distribution revision are unknown; verify the installed build against [docs/playtest.md](docs/playtest.md). The prototype's upgraded-pool matches and conquest audio mix remain manual follow-up from #252.
+
+## Instant brief template
+
+Copy this for one small change.
+
+```text
+Task / route: [1 card rename | 2 Starfront copy | 3 Planetary Assault UI]
+Base commit: [current main SHA]
+User-visible change: [exact before → after or screenshot + intended result]
+Starting files / symbols: [from CODEMAP; add only proven dependencies]
+Preserve: [route invariants, save identities, scope boundaries]
+Focused verification: [one relevant test + manual route]
+Physical phone check: [needed / actual result / pending]
+Deliverable: [small diff, branch/PR, test results and unknowns]
+```
