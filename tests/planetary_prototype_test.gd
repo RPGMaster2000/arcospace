@@ -191,6 +191,90 @@ func _checkpoint_rounds() -> void:
 	model.free()
 
 
+func _recovery_and_targeting() -> void:
+	var model := fresh()
+	var hand: Node = model.hands.player
+	hand.cards.fill(null)
+	hand.cards[0] = Laser
+	hand.cards[1] = Laser
+	hand.card_pool.assign([Laser])
+	model.finish_turn()
+	check(hand.cards[2] == null and model.pending.player.has(2), "Real ineligible draw stays pending without bypassing the copy cap")
+	model.finish_turn()
+	hand.card_pool.assign(Ships.PLAYERS[0].starting_cards)
+	model.finish_turn()
+	check(hand.cards.all(func(card): return card != null) and model.pending.player.is_empty(),
+		"Later eligible draws recover all previously empty slots")
+	model.free()
+
+	model = fresh()
+	model.hands.player.cards[0] = Orders
+	var lanes := model.lane_views()
+	var result := model.play("player", 0, -1, false)
+	check(result.global and result.extra and model.lane_views() == lanes, "Global discount needs no selected lane and leaves physical fronts intact")
+	model.hands.player.cards[1] = Upgrade
+	result = model.play("player", 1, -1, false)
+	check(result.global and not result.extra and model.hands.player.cards[0] == null, "Extra action keeps both played slots pending")
+	check(Model.has_local_effects(Plating.effects) and Model.has_local_effects(Upgrade.with_upgrade(2).effects),
+		"Mixed base and upgraded effects retain local targeting")
+	model.finish_turn()
+	check(model.hands.player.cards[0] != null and model.hands.player.cards[1] != null, "Extra action slots refill only at outgoing boundary")
+	model.free()
+
+
+func _reinforcement_checks() -> void:
+	var model := fresh()
+	model.lanes[0].conquered = 2
+	model.local_values("player", 0).hull = 21
+	model.local_values("player", 0).shields = 7
+	for i in [1, 2]:
+		model.local_values("player", i).hull = 10
+		model.local_values("player", i).shields = 0
+	model.local_values("enemy", 0).hull = 0
+	model._settle_lanes()
+	check(model.lanes[0].status == "secured" and model.reinforcements.size() == 2, "Final conquest redistributes once to both open roads")
+	check(model.local_values("player", 1).hull == 15 and model.local_values("player", 2).hull == 15
+		and model.local_values("player", 1).shields == 2 and model.local_values("player", 2).shields == 1, "Even distribution and deterministic odd armor remainder")
+	model._settle_lanes()
+	check(model.reinforcements.is_empty() and model.local_values("player", 1).hull == 15, "Closed lane cannot redistribute twice")
+	model.local_values("player", 1).hull = 0
+	model.local_values("enemy", 1).hull = 7
+	model.local_values("enemy", 1).shields = 3
+	var recipient := model.local_values("enemy", 2)
+	recipient.hull = 6
+	recipient.shields = 0
+	model._settle_lanes()
+	check(recipient.hull == 9 and recipient.shields == 1 and model.reinforcements.size() == 1,
+		"Losing a lane transfers only the active surviving hostile force to the last open lane")
+	model.local_values("player", 2).hull = 0
+	model._settle_lanes()
+	check(model.outcome == "DEFEAT" and model.reinforcements.is_empty(), "Terminal defeat stops reinforcements")
+	model.free()
+
+	model = fresh()
+	model.local_values("enemy", 0).hull = 0
+	model._settle_lanes()
+	check(model.lanes[0].conquered == 1 and model.reinforcements.is_empty(), "Intermediate conquest transfers nothing")
+	model.lanes[0].conquered = 2
+	model.local_values("enemy", 0).hull = 0
+	model.local_values("player", 0).hull = 0
+	model._settle_lanes()
+	check(model.lanes[0].status == "lost" and model.reinforcements.is_empty(), "Mutual final destruction transfers nothing")
+	model.free()
+
+	model = fresh()
+	model.lanes[0].conquered = 2
+	model.local_values("enemy", 0).hull = 1
+	model.local_values("enemy", 0).shields = 0
+	model.local_values("player", 1).hull = 35
+	model.local_values("player", 1).shields = 7
+	model.autonomous_round()
+	check(model.last_volley[1].after.player.hull == model.last_volley[1].settled.player.hull
+		and model.local_values("player", 1).hull <= 36 and model.local_values("player", 1).shields <= 8,
+		"Reinforcements apply after the volley report and respect capacities")
+	model.free()
+
+
 func run() -> void:
 	var model := fresh()
 	check(model.hands.player.card_pool == Ships.PLAYERS[0].starting_cards, "Full selected ship deck is retained")
@@ -234,6 +318,8 @@ func run() -> void:
 	model.free()
 	_checkpoint_cards()
 	_checkpoint_rounds()
+	_recovery_and_targeting()
+	_reinforcement_checks()
 	root.size = Vector2i(1280, 720)
 	var scene = Scene.instantiate()
 	root.add_child(scene)
@@ -355,6 +441,21 @@ func run() -> void:
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
+	scene.tactical.rotate_view(Vector2(70, 30))
+	scene.tactical.update_view(1.0)
+	check(scene.tactical.occupied_rects() == plate_rects, "Minimap remains stationary as camera rotates")
+	scene.tactical.reset_view()
+	scene.tactical.update_view(1.0)
+	var original_pan: Vector2 = scene.tactical.pan_offset
+	var original_zoom: float = scene.tactical.zoom
+	var rng_state: int = scene.model.rng.state
+	scene.tactical.begin_direction()
+	scene.tactical.direct_lane(0)
+	if scene.tactical.directing:
+		check(scene.tactical.pan_offset != original_pan, "Automatic framing follows the active engagement")
+	scene.tactical.finish_direction()
+	check(scene.tactical.pan_offset == original_pan and scene.tactical.zoom == original_zoom and scene.model.rng.state == rng_state,
+		"Directed camera returns to the previous view without consuming combat RNG")
 	var map_rect: Rect2 = scene.map_container.get_global_rect()
 	check(plate_rects.size() == 3 and plate_rects.all(func(rect): return map_rect.encloses(rect)), "All projected lane plates stay inside the battlefield")
 	if plate_rects.size() == 3:
@@ -379,6 +480,57 @@ func run() -> void:
 	scene._set_hand_retracted(false)
 	await process_frame
 	check(scene.tray.visible and scene.pass_button.visible, "Command phase restores the hand")
+	var original_name: String = scene.planet_name
+	var before_settings: Array[Dictionary] = scene.model.lane_views()
+	var before_view: Vector3 = scene.tactical.focus
+	scene.settings_button.menu.present()
+	await process_frame
+	check(paused, "Settings pause the prototype")
+	scene.settings_button.menu.dismiss()
+	await process_frame
+	check(not paused and scene.model.lane_views() == before_settings and scene.tactical.focus.is_equal_approx(before_view),
+		"Settings preserve battle and camera")
+	scene._refresh(false)
+	check(scene.planet_name == original_name and scene.resource_rows.player.values.materials.text.begins_with(str(scene.model.shared.player.materials)),
+		"Resource HUD mirrors commander state and planet identity persists")
+	var menu := preload("res://scripts/ui/developer_test_menu.gd").new()
+	menu.ship_name = Ships.PLAYERS[0].ship_name
+	root.add_child(menu)
+	var launch := []
+	menu.planetary_assault_requested.connect(func(profile, pool): launch.append([profile, pool]))
+	menu._configure_planetary_assault()
+	var editor = menu.get_child(menu.get_child_count() - 1)
+	editor.ship.select(2)
+	editor._stock()
+	editor.upgrade.select(1)
+	editor._add()
+	editor.confirmed.emit()
+	var custom := Model.new()
+	root.add_child(custom)
+	check(launch.size() == 1 and launch[0][0] == Ships.PLAYERS[2], "Developer launch signal carries the selected ship")
+	custom.configure(launch[0][0], Ships.ENEMIES[0], launch[0][1], 42)
+	check(custom.hands.player.card_pool == launch[0][1] and launch[0][1].any(func(card): return card.upgrade_level == 1),
+		"Developer pool and authored upgrade reach hand model")
+	custom.free()
+	await process_frame
+	var original_speed := Engine.time_scale
+	Engine.time_scale = 8.0
+	scene.model.hands.player.cards[0] = Orders
+	scene.model.shared.player.crew = 50
+	scene.feedback.clear()
+	scene._player_order(0, false)
+	scene.settings_button.menu.present()
+	var paused_rng: int = scene.model.rng.state
+	await create_timer(2.0, true).timeout
+	check(scene.busy and scene.model.hands.player.cards[0] == Orders and scene.model.rng.state == paused_rng,
+		"Opening settings during the reveal pauses commitment")
+	scene.settings_button.menu.dismiss()
+	var global_deadline := Time.get_ticks_msec() + 4000
+	while scene.busy and Time.get_ticks_msec() < global_deadline: await process_frame
+	Engine.time_scale = original_speed
+	check(not scene.busy and scene.model.hands.player.cards[0] == null and scene.model.current_actor == "player"
+		and scene.feedback.fx_root.get_child_count() == 0, "Global extra action commits once without arbitrary ground feedback")
+	scene._restart()
 	var start: Vector3 = scene.groups[0].player.position
 	var current_defenders: Node3D = scene.groups[0].enemy
 	var depot: Dictionary = scene.model.local_values("enemy", 0)
@@ -410,6 +562,10 @@ func run() -> void:
 	while scene.busy and Time.get_ticks_msec() < deadline: await process_frame
 	Engine.time_scale = prior_speed
 	check(saw_retraction and scene.tray.visible and not scene.busy, "Animated round retracts and restores the hand")
+	for slot in scene.cards.size():
+		var authoritative: Resource = scene.model.hands.player.cards[slot]
+		check(scene.cards[slot].visible == (authoritative != null) and (authoritative == null or scene.cards[slot].card_data.identity_key() == authoritative.identity_key()),
+			"Restored visible slot matches its authoritative hand card")
 	check(saw_advance and scene.groups[0].player.position.distance_to(
 		scene.terrain.curves[0].sample_baked(scene.terrain.engagement_distance(0, 1))) < 0.01,
 		"Conquest animates along the road and stops at the next engagement position")

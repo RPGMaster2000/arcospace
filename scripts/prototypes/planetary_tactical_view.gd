@@ -1,9 +1,8 @@
 extends Control
-## Orthographic orbital camera and projected lane instruments for the graybox.
+## Orthographic orbital camera and stationary checkpoint minimap.
 ## Reuses the holographic UI and spatial projection used by the PoI presentation.
-const Anchor = preload("res://scripts/ui/holographic/spatial_anchor.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
-const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
@@ -27,8 +26,6 @@ var camera: Camera3D
 var groups: Array[Dictionary]
 var buttons: Array[Button] = []
 var plates: Array[Dictionary] = []
-var anchors: Array[Vector2] = []
-var slots: Array[int] = [-1, -1, -1]
 var yaw := DEFAULT_YAW
 var pitch := DEFAULT_PITCH
 var zoom := 1.0
@@ -49,12 +46,10 @@ var highlight_color := Color.WHITE
 var lanes: Array[Dictionary] = []
 var focus := Vector3.ZERO
 var fitted_size := 9.5
+var displayed_zoom := 1.0
 var initialized := false
-var layout_dirty := true
-var last_pose := Transform3D.IDENTITY
-var last_lens_size := -1.0
-var last_map_size := Vector2.ZERO
-var last_positions: Array[Vector3] = []
+var directing := false
+var saved_view := Vector3.ZERO
 
 func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Dictionary], select_lane: Callable, field: Node3D) -> void:
 	terrain = field
@@ -66,35 +61,47 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 	for i in range(3):
 		var button := Button.new()
 		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(102, 40)
 		Presentation.action(button)
 		Holo.tactical_action(button, false, ALLY)
 		add_child(button)
-		button.pressed.connect(select_lane.bind(i))
+		button.pressed.connect(func():
+			select_lane.call(i)
+			focus_lane(i))
 		var content := VBoxContainer.new()
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_theme_constant_override("separation", 0)
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_left = 8
-		content.offset_right = -8
-		content.offset_top = 3
-		content.offset_bottom = -3
-		var heading := _line(content, 13, Color.WHITE)
-		var friendly := _line(content, 12, ALLY)
-		var hostile := _line(content, 12, HOSTILE)
-		friendly.hide()
-		hostile.hide()
-		var meter := ProgressBar.new()
-		meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		meter.show_percentage = false
-		meter.max_value = Model.Checkpoints.COUNT
-		meter.custom_minimum_size.y = 5
-		content.add_child(meter)
-		Meter.attach(meter, ALLY, Color("293c4a"))
+		var heading := _line(content, 12, Color.WHITE)
+		var indicators := _line(content, 15, ALLY)
 		buttons.append(button)
-		plates.append({"heading": heading, "friendly": friendly, "hostile": hostile, "meter": meter})
-		anchors.append(Vector2.ZERO)
+		plates.append({"heading": heading, "indicators": indicators})
+
+func mount_minimap(parent: Control) -> void:
+	for button in buttons: button.reparent(parent, false)
+
+func focus_lane(i: int) -> void:
+	if i < 0 or i >= groups.size(): return
+	var center: Vector3 = groups[i].player.global_position.lerp(groups[i].enemy.global_position, 0.5)
+	pan_offset = Vector2(center.x + 6.0, center.z)
+	zoom = maxf(zoom, 1.9)
+	_clamp_pan()
+
+func begin_direction() -> void:
+	saved_view = Vector3(pan_offset.x, pan_offset.y, zoom)
+	directing = Preferences.ui_motion() > 0 and not Preferences.skip_cinematics() and fingers.is_empty() and pointer == -2
+
+func direct_lane(i: int) -> void:
+	if Preferences.ui_motion() == 0 or Preferences.skip_cinematics(): finish_direction()
+	if directing: focus_lane(i)
+
+func finish_direction() -> void:
+	if directing:
+		pan_offset = Vector2(saved_view.x, saved_view.y)
+		zoom = saved_view.z
+	directing = false
+
 
 func _line(parent: Control, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -107,6 +114,7 @@ func _line(parent: Control, font_size: int, color: Color) -> Label:
 	return label
 
 func reset_view() -> void:
+	directing = false
 	yaw = DEFAULT_YAW
 	pitch = DEFAULT_PITCH
 	zoom = 1.0
@@ -117,8 +125,6 @@ func reset_view() -> void:
 	fingers.clear()
 	_clear_pair()
 	dragged = false
-	slots.assign([-1, -1, -1])
-	layout_dirty = true
 
 func rotate_view(relative: Vector2) -> void:
 	yaw = clampf(yaw - relative.x * 0.25, -MAX_YAW, MAX_YAW)
@@ -169,7 +175,6 @@ func _update_pair() -> void:
 func set_safe_area(area: Rect2) -> void:
 	if safe_area.is_equal_approx(area): return
 	safe_area = area
-	layout_dirty = true
 
 
 func pan_view(relative: Vector2) -> void:
@@ -199,7 +204,6 @@ func zoom_by(factor: float) -> void:
 
 func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: bool) -> void:
 	lanes = data
-	layout_dirty = true
 	selected = current
 	highlighted = cue
 	highlight_color = color
@@ -209,16 +213,19 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		var button := buttons[i]
 		var count := "%d/%d" % [lane.conquered, Model.Checkpoints.COUNT]
 		var state := str(lane.status).to_upper()
-		plate.heading.text = "%s · %s" % [Model.NAMES[i].to_upper(), count if state.is_empty() else state]
+		plate.heading.text = "%s %s" % [Model.NAMES[i].to_upper(), count if state.is_empty() else state]
 		plate.heading.add_theme_color_override("font_color", highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE))
-		plate.friendly.text = "%d HP · %d ARM%s" % [lane.player.hull, lane.player.shields, " · T" if lane.player.has(preload("res://scripts/combat/traps.gd").KEY) else ""]
-		plate.hostile.text = "%d HP · %d ARM" % [lane.enemy.hull, lane.enemy.shields]
-		plate.meter.value = lane.conquered
+		var markers := PackedStringArray()
+		for j in Model.Checkpoints.COUNT:
+			var checkpoint := Model.checkpoint_state(lane, j)
+			markers.append("●" if checkpoint == "conquered" else ("◆" if checkpoint == "active" else "○"))
+		plate.indicators.text = "─".join(markers)
+		plate.indicators.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else ALLY))
 		button.set_pressed_no_signal(i == selected)
 		button.disabled = busy or not lane.status.is_empty() or lane.player.hull <= 0
-		button.mouse_filter = Control.MOUSE_FILTER_IGNORE if busy else Control.MOUSE_FILTER_STOP
-		button.tooltip_text = str(lane.enemy.designation) + " · " + plate.hostile.text if state.is_empty() else count
-		button.accessibility_name = plate.heading.text + " · " + plate.friendly.text + " · " + button.tooltip_text
+		button.mouse_filter = Control.MOUSE_FILTER_STOP
+		button.tooltip_text = str(lane.enemy.designation) + " · " + count + " · " + state
+		button.accessibility_name = plate.heading.text + " · " + plate.indicators.text
 
 func _front_points() -> Array[Vector3]:
 	var points: Array[Vector3] = []
@@ -245,12 +252,14 @@ func update_view(delta: float) -> void:
 	var elevation := deg_to_rad(pitch)
 	var offset := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))*50.0
 	var aspect := size.x / maxf(1.0,size.y)
-	var goal_size := maxf(27.0, 46.0 / aspect)
-	var ease := 1.0 if not initialized else 1.0 - exp(-12.0 * maxf(delta,0.001))
+	var visible_fraction := clampf(safe_area.size.y / size.y, 0.40, 1.0) if safe_area.has_area() else 1.0
+	var goal_size := maxf(maxf(27.0, 46.0 / aspect), 20.0 / visible_fraction)
+	var ease := 1.0 if not initialized or Preferences.ui_motion() == 0 else 1.0 - exp(-12.0 * maxf(delta,0.001))
 	focus = focus.lerp(goal,ease)
 	fitted_size = lerpf(fitted_size,goal_size,ease)
 	initialized = true
-	camera.size = fitted_size / zoom
+	displayed_zoom = lerpf(displayed_zoom, zoom, ease)
+	camera.size = fitted_size / displayed_zoom
 	# The battlefield is full-screen, but the command hand occupies its
 	# lower edge. Aim the tactical focus into the unobstructed area.
 	var pose := Transform3D(Basis.IDENTITY, offset).looking_at(Vector3.ZERO, Vector3.UP)
@@ -262,71 +271,12 @@ func update_view(delta: float) -> void:
 		aim += up_on_ground.normalized() * vertical_shift / maxf(0.5, sin(elevation))
 	camera.global_position = aim + offset
 	camera.look_at(aim, Vector3.UP)
-	# Avoid running the slot search each rendered frame once the front settles.
-	var positions: Array[Vector3] = []
-	for group in groups:
-		positions.append((group.player as Node3D).global_position)
-		positions.append((group.enemy as Node3D).global_position)
-	if layout_dirty or not last_pose.is_equal_approx(camera.global_transform) or not is_equal_approx(last_lens_size, camera.size) or not last_map_size.is_equal_approx(size) or positions != last_positions:
-		_place_plates()
-		last_pose = camera.global_transform
-		last_lens_size = camera.size
-		last_map_size = size
-		last_positions = positions
-		layout_dirty = false
-
-func _place_plates() -> void:
-	var safe := safe_area if safe_area.has_area() else Rect2(Vector2(5, 5), (size - Vector2(10, 10)).max(Vector2.ONE))
-	var extent := Vector2(clampf(size.x / 5.2, 128.0, 156.0), 34.0)
-	# Godot enforces the button theme minimum when assigning size. Reserve the
-	# real extent before searching, otherwise a bottom slot may overflow.
-	for button in buttons:
-		extent = extent.max(button.get_combined_minimum_size())
-	if safe.size.x < extent.x or safe.size.y < extent.y: return
-	var obstacles: Array[Rect2] = []
-	var subjects: Array[Rect2] = []
-	for i in range(3):
-		var a: Node3D = groups[i].player
-		var e: Node3D = groups[i].enemy
-		var allied_at := Anchor.project_world(camera, a.global_position + Vector3.UP * 0.5, Rect2(Vector2.ZERO, size))
-		var enemy_at := Anchor.project_world(camera, e.global_position + Vector3.UP * 0.5, Rect2(Vector2.ZERO, size))
-		var center := (allied_at + enemy_at) * 0.5
-		if not center.is_finite(): center = safe.get_center()
-		anchors[i] = center
-		for point in [allied_at, enemy_at]:
-			if point.is_finite(): subjects.append(Rect2(point - Vector2(32, 18), Vector2(64, 36)))
-	var order: Array[int] = [highlighted if highlighted >= 0 else selected]
-	for i in range(3):
-		if i not in order: order.append(i)
-	for i in order:
-		var button := buttons[i]
-		var preferred := anchors[i] - Vector2(extent.x * 0.5, extent.y + 24.0)
-		var candidates := Anchor.negative_slots(safe, extent, preferred)
-		var slot := Anchor.negative_slot(anchors[i], extent, safe, candidates, obstacles, subjects, slots[i], 20.0)
-		button.visible = slot >= 0
-		if slot < 0: continue
-		slots[i] = slot
-		button.position = candidates[slot]
-		button.size = extent
-		obstacles.append(Rect2(button.position, button.size).grow(4.0))
-	queue_redraw()
 
 func occupied_rects() -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for button in buttons:
 		if button.visible: result.append(button.get_global_rect())
 	return result
-
-func _draw() -> void:
-	for i in buttons.size():
-		var button := buttons[i]
-		if not button.visible or not anchors[i].is_finite(): continue
-		var rect := Rect2(button.position, button.size)
-		var point := anchors[i].clamp(Vector2.ZERO, size)
-		var attach := point.clamp(rect.position, rect.end)
-		var ink := highlight_color if i == highlighted else (ALLY if i == selected else Color("829ba9"))
-		draw_line(attach, point, ink, 1.5, true)
-		draw_arc(point, 5, 0, TAU, 16, ink, 1.5, true)
 
 func lane_at(point: Vector2) -> int:
 	if not is_instance_valid(camera) or map.size.x <= 0.0 or map.size.y <= 0.0: return -1
@@ -339,6 +289,8 @@ func lane_at(point: Vector2) -> int:
 ## Two-finger pinch zooms, twist rotates, parallel vertical drag tilts.
 func handle_input(event: InputEvent, select_lane: Callable) -> bool:
 	if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == -1: return false
+	if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventMagnifyGesture:
+		directing = false
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom_by(1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)

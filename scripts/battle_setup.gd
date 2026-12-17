@@ -357,15 +357,16 @@ func _open_developer_testing() -> void:
 		return
 	developer_menu = preload("res://scripts/ui/developer_test_menu.gd").new()
 	developer_menu.ship_name = Ships.PLAYERS[selected_ship].ship_name
+	developer_menu.ship_index = selected_ship
 	developer_menu.launch_requested.connect(_launch_developer_test)
 	developer_menu.presentation_lab_requested.connect(_open_presentation_lab)
 	developer_menu.planetary_assault_requested.connect(_open_planetary_assault)
 	add_child(developer_menu)
 
 
-func _open_planetary_assault() -> void:
+func _open_planetary_assault(profile: Resource, pool: Array[Resource]) -> void:
 	if not BuildProfile.developer_tools(): return
-	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, Ships.PLAYERS[selected_ship])
+	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, profile, pool)
 
 
 func _open_presentation_lab() -> void:

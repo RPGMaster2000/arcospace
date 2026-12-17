@@ -34,13 +34,13 @@ static func make_curve(index: int) -> Curve3D:
 
 
 func build() -> void:
-	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), Color("55544f"))
+	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), Color("a0b7c9"))
 	for i in range(3):
 		var curve := make_curve(i)
 		curves.append(curve)
 		var material := _material(ASPHALT)
 		road_materials.append(material)
-		_strip(curve, ROAD_WIDTHS[i] + 0.65, 0.025, _material(Color("68665d")))
+		_strip(curve, ROAD_WIDTHS[i] + 0.65, 0.025, _material(Color("6b879f")))
 		_strip(curve, ROAD_WIDTHS[i], 0.045, material)
 		var length := curve.get_baked_length()
 		for j in range(2, int(length / 1.65)):
