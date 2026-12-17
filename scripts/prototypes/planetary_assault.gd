@@ -13,6 +13,14 @@ const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
 const BattleDesign = preload("res://resources/presentation/battle_interface.tres")
 const FormationInstrument = preload("res://scripts/prototypes/planetary_formation_instrument.gd")
 const LANE_STAGGER := 2.0
+const CONQUEST_HOLD := 1.0
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
+var planet_name := ""
+var resource_rows := {}
+var settings_button: Button
 const ADVANCE_TIME := 1.65
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
@@ -25,8 +33,6 @@ var selected := 1
 var busy := false
 var revision := 0
 var status: Label
-var player_stats: Label
-var enemy_stats: Label
 var notice: Label
 var lane_buttons: Array[Button] = []
 var cards: Array[Control] = []
@@ -39,13 +45,13 @@ var camera: Camera3D
 var groups: Array[Dictionary] = []
 var terrain: Node3D
 var top_hud: VBoxContainer
+var hud_margin: MarginContainer
 var footer: HBoxContainer
 var hand_retracted := false
 var bottom_veil: TextureRect
 var feedback: Feedback
 var tactical: TacticalView
 var phase_text := ""
-var enemy_text := ""
 var cue_lane := -1
 var cue_color := Color.WHITE
 
@@ -67,13 +73,14 @@ func _ready() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_map(self)
 	map_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_add_gradient(self, 0.0, 110.0)
+	_add_gradient(self, 0.0, 170.0)
 	bottom_veil = _add_gradient(self, 0.0, 240.0, true)
 	var margin := MarginContainer.new()
+	hud_margin = margin
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for edge in ["left", "right", "top", "bottom"]: margin.add_theme_constant_override("margin_" + edge, 8)
+	preload("res://scripts/ui/card_screen_margins.gd").fit(margin, 8)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 2)
@@ -88,20 +95,20 @@ func _ready() -> void:
 	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 16)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	settings_button = preload("res://scripts/ui/settings_button.gd").new()
+	top.add_child(settings_button)
+	settings_button.main_menu_requested.connect(_exit)
 	restart_button = _icon_button(top, "restart", "Restart assault", _restart)
 	_icon_button(top, "exit", "Exit to title", _exit)
 	var stats := HBoxContainer.new()
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_hud.add_child(stats)
-	player_stats = _label(stats, "", 14)
-	player_stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	player_stats.add_theme_color_override("font_color", ALLY)
-	player_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	enemy_stats = _label(stats, "", 14)
-	enemy_stats.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	enemy_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	enemy_stats.add_theme_color_override("font_color", HOSTILE)
-	enemy_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_resources(stats, "player", ALLY)
+	var gap := Control.new()
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats.add_child(gap)
+	_build_resources(stats, "enemy", HOSTILE)
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -115,6 +122,7 @@ func _ready() -> void:
 	footer = HBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(footer)
+	tactical.mount_minimap(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.custom_minimum_size.y = 32
@@ -157,7 +165,8 @@ func _button(parent: Control, caption: String, action: Callable) -> Button:
 
 func _add_gradient(parent: Control, top: float, height: float, bottom := false) -> TextureRect:
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color("040913"), Color("04091300")])
+	gradient.colors = PackedColorArray([Color("040913"), Color("040913e8"), Color("04091300")])
+	gradient.offsets = PackedFloat32Array([0.0, 0.58 if not bottom else 0.30, 1.0])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill_from = Vector2(0, 1) if bottom else Vector2(0, 0)
@@ -201,7 +210,8 @@ func _draw_action_icon(button: Button, kind: String) -> void:
 func _fit_hand() -> void:
 	if not is_instance_valid(tray): return
 	# Match the regular battle interface's six-card sizing and gap policy.
-	var bounds := Rect2(Vector2.ZERO, size)
+	preload("res://scripts/ui/card_screen_margins.gd").fit(hud_margin, 8)
+	var bounds := BattleLayout.safe_bounds(size, BattleLayout.safe_insets(self))
 	var scale_factor := BattleLayout.hand_scale(bounds, BattleDesign.streamlined_hand, BattleDesign)
 	var card_size := BattleLayout.CARD_SIZE * scale_factor
 	var height := ceilf(card_size.y)
@@ -228,15 +238,16 @@ func _build_map(parent: Control) -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("51616b")
+	env.background_color = Color("607d94")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("d3e2ef")
-	env.ambient_light_energy = 0.72
+	env.ambient_light_color = Color("819dc7")
+	env.ambient_light_energy = 0.50
 	environment.environment = env
 	world.add_child(environment)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-30, -42, 0)
+	sun.light_color = Color("f6e8d4")
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	world.add_child(sun)
 	camera = Camera3D.new()
@@ -252,7 +263,7 @@ func _build_map(parent: Control) -> void:
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
-			var garrison := _formation_mesh(HOSTILE, true)
+			var garrison := _formation_mesh(HOSTILE, true, j, i)
 			terrain.place_formation(garrison, i, terrain.checkpoint_distance(i, j))
 			defenders.append(garrison)
 		groups.append({"player": _formation_mesh(ALLY, false), "enemy": defenders[0], "defenders": defenders})
@@ -317,7 +328,7 @@ func _box(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color) -> Mesh
 	parent.add_child(part)
 	return part
 
-func _formation_mesh(tint: Color, enemy: bool) -> Node3D:
+func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	var group := Node3D.new()
 	world.add_child(group)
 	for i in range(6):
@@ -326,20 +337,37 @@ func _formation_mesh(tint: Color, enemy: bool) -> Node3D:
 		unit.set_meta("road_offset", unit.position)
 		unit.scale = Vector3.ONE * 1.12
 		group.add_child(unit)
-		_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
-		_box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
-		_box(unit, Vector3(-0.25 if enemy else 0.25, 0.5, 0), Vector3(0.44, 0.10, 0.10), tint.lightened(0.25))
+		if enemy:
+			_build_emplacement(unit, stage, lane, i)
+		else:
+			_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
+			_box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
+			_box(unit, Vector3(0.25, 0.5, 0), Vector3(0.44, 0.10, 0.10), tint.lightened(0.25))
 	var instrument := FormationInstrument.new()
 	instrument.name = "FormationInstrument"
 	instrument.configure(tint)
 	group.add_child(instrument)
 	return group
 
+func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int) -> void:
+	var steel := Color("455467").lerp(Color("77665f"), lane * 0.2)
+	var height := 0.24 + stage * 0.14
+	_box(unit, Vector3(0, height * 0.5, 0), Vector3(0.72, height, 0.78), steel)
+	if index % 2 == 0:
+		_box(unit, Vector3(0, height + 0.16, 0), Vector3(0.42 + stage * 0.09, 0.30, 0.42), steel.lightened(0.22))
+		_box(unit, Vector3(-0.32, height + 0.22, 0), Vector3(0.55, 0.12 + stage * 0.035, 0.14), Color("252f39"))
+	else:
+		_box(unit, Vector3(0, height + 0.22, 0), Vector3(0.22, 0.42 + stage * 0.12, 0.38 + stage * 0.08), steel.lightened(0.14))
+	var lamp := _box(unit, Vector3(-0.35, height + 0.06, 0), Vector3(0.035, 0.09, 0.22), HOSTILE)
+	var material := lamp.material_override as StandardMaterial3D
+	material.emission_enabled = true
+	material.emission = HOSTILE
+
+
 func _restart() -> void:
 	revision += 1
 	busy = false
 	phase_text = ""
-	enemy_text = ""
 	cue_lane = -1
 	feedback.clear()
 	for group in groups:
@@ -352,6 +380,9 @@ func _restart() -> void:
 	model = Model.new()
 	add_child(model)
 	model.configure(player_profile, Ships.ENEMIES[0], player_pool)
+	var cosmetic := RandomNumberGenerator.new()
+	cosmetic.randomize()
+	planet_name = Names.system_name(cosmetic.randi(), 1) + " II"
 	var music := get_node_or_null("/root/Music")
 	if music != null: music.play_battle(0.45)
 	_refresh(false)
@@ -361,11 +392,49 @@ func _select_lane(i: int) -> void:
 	selected = i
 	_refresh(false)
 
-func _resources(side: String) -> String:
-	var data: Dictionary = model.shared[side]
-	return "%s   M %d (+%d)   E %d (+%d)   C %d (+%d)" % [
-		player_profile.ship_name if side == "player" else "Occupation",
-		data.materials, data.synthesizer, data.energy, data.reactor, data.crew, data.quarters]
+func _build_resources(parent: Control, side: String, tint: Color) -> void:
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(column)
+	var heading := _label(column, "", 19)
+	heading.add_theme_font_override("font", Typography.face(Typography.Heading))
+	heading.add_theme_color_override("font_color", tint)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(row)
+	var values := {}
+	for key in Model.Ship.RESOURCES:
+		var glyph := Glyph.new()
+		glyph.kind = key
+		glyph.ink = Holo.family(key)
+		glyph.custom_minimum_size = Vector2(22, 22)
+		row.add_child(glyph)
+		var count := _label(row, "", 19)
+		count.add_theme_font_override("font", Typography.face(Typography.Reserve))
+		count.add_theme_color_override("font_color", Holo.family(key))
+		values[key] = count
+	resource_rows[side] = {"heading": heading, "values": values}
+
+
+func _refresh_resources() -> void:
+	for side in ["player", "enemy"]:
+		var row: Dictionary = resource_rows[side]
+		row.heading.text = player_profile.ship_name if side == "player" else planet_name
+		for i in Model.Ship.RESOURCES.size():
+			var key: String = Model.Ship.RESOURCES[i]
+			var label: Label = row.values[key]
+			var value := "%d +%d" % [model.shared[side][key], model.shared[side][Model.Ship.PRODUCTION[i]]]
+			if label.text != value:
+				label.text = value
+				label.modulate = Color.WHITE
+				if label.has_meta("pulse"):
+					var prior: Tween = label.get_meta("pulse")
+					if prior.is_valid(): prior.kill()
+				if preload("res://scripts/ui/menu_preferences.gd").ui_motion() > 0:
+					label.modulate = Color(1.7, 1.7, 1.7)
+					var pulse := label.create_tween()
+					pulse.tween_property(label, "modulate", Color.WHITE, 0.35)
+					label.set_meta("pulse", pulse)
 
 func _refresh(animate: bool) -> void:
 	if not model.active_lane(selected):
@@ -375,10 +444,7 @@ func _refresh(animate: bool) -> void:
 				break
 	status.text = "ROUND %d · %d/2 SECURED%s" % [
 		model.round_number, model.secured_count(), " · " + model.outcome if not model.outcome.is_empty() else ""]
-	player_stats.text = _resources("player")
-	enemy_stats.text = _resources("enemy")
-	player_stats.tooltip_text = player_stats.text
-	enemy_stats.tooltip_text = enemy_stats.text
+	_refresh_resources()
 	var fronts := model.lane_views()
 	tactical.sync(fronts, selected, cue_lane, cue_color, busy)
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
@@ -388,11 +454,13 @@ func _refresh(animate: bool) -> void:
 		face.visible = card != null
 		if card == null: continue
 		var i_lane: int = model.target_lane("player", i, selected)
+		if i_lane < 0: i_lane = selected # Terminal hand display only.
 		var price := Persistent.cost(card, model.snapshot("player", i_lane))
 		var displayed: Resource = card
 		if price != card.cost:
 			displayed = card.duplicate()
 			displayed.set_meta("payable_cost", price)
+			displayed.set_meta("card_identity", card.identity_key())
 		face.card_data = displayed
 		face.set_armed(model.trap_slot("player") == i)
 		var allowed: bool = usable and model.can_use("player", i, selected, false)
@@ -401,10 +469,9 @@ func _refresh(animate: bool) -> void:
 	pass_button.disabled = not usable
 	restart_button.disabled = busy
 	var message := model.last_order
-	if not model.last_round.is_empty(): message += "  |  " + model.last_round
-	if message.is_empty(): message = "Select a lane and play a card. Drag to pan · pinch zoom · two-finger twist/tilt · right-drag on desktop. Secure two fronts before losing two."
+	if message.is_empty(): message = "ALLIED COMMAND"
 	if not model.outcome.is_empty(): message = model.outcome + " · " + message
-	notice.text = (phase_text if not phase_text.is_empty() else message) + ("\nLAST HOSTILE ORDER: " + enemy_text if not enemy_text.is_empty() else "")
+	notice.text = phase_text if not phase_text.is_empty() else message
 	notice.tooltip_text = notice.text
 	tray.modulate.a = 0.35 if feedback.overlay.visible else 1.0
 	_sync_world(fronts, animate)
@@ -452,7 +519,7 @@ func _alive(ticket: int) -> bool:
 	return ticket == revision and is_inside_tree() and not is_queued_for_deletion()
 
 func _wait(seconds: float, ticket: int) -> bool:
-	await get_tree().create_timer(seconds).timeout
+	await get_tree().create_timer(seconds, false).timeout
 	return _alive(ticket)
 
 func _show_phase(caption: String, lane := -1, color := Color.WHITE, animate := false) -> void:
@@ -478,6 +545,14 @@ func _checkpoint_feedback(i: int, before: Dictionary, after: Dictionary) -> Stri
 		feedback.float_text(i, "player", "ADVANCING", ALLY, 2.0)
 	return conquest
 
+func _present_reinforcements() -> void:
+	for entry in model.reinforcements:
+		var text := "REINFORCEMENTS +%d HP +%d ARM" % [entry.hull, entry.shields]
+		feedback.float_text(entry.lane, entry.side, text, ALLY if entry.side == "player" else HOSTILE, 2.0)
+		if notice != null:
+			notice.text = "%s %s / REINFORCEMENTS REDISTRIBUTED" % [Model.NAMES[entry.from].to_upper(), "SECURED" if entry.side == "player" else "LOST"]
+
+
 func _turn_feedback(before: Dictionary, side: String) -> bool:
 	var after := _all_values()
 	var detail := Feedback.shared_delta(before.shared[side], after.shared[side])
@@ -500,20 +575,22 @@ func _turn_feedback(before: Dictionary, side: String) -> bool:
 		detail if not detail.is_empty() else "No income"]
 	if not local.is_empty(): caption += " · " + " / ".join(local)
 	_show_phase(caption, -1, Color.WHITE, conquered)
+	_present_reinforcements()
 	return conquered
 
 func _present_order(side: String, slot: int, lane: int, discard: bool, replacement := -1) -> Dictionary:
 	if not model.can_use(side, slot, lane, discard, replacement): return {}
 	var ticket := revision
-	var actual_lane := model.target_lane(side, slot, lane)
+	var global_order := model.is_global_order(side, slot, discard)
+	var actual_lane := model.target_lane(side, slot, lane, discard)
 	var card: Resource = model.hands[side].cards[slot]
 	var actor_color := ALLY if side == "player" else HOSTILE
 	var hidden: bool = side == "enemy" and (card.effects.has("trap") or model.trap_slot(side) == slot)
-	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", Model.NAMES[actual_lane]]
+	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", "ORBITAL" if global_order else Model.NAMES[actual_lane]]
 	var display_name: String = "Hidden trap" if hidden else card.card_name
 	feedback.show_order(card, caption, hidden, discard, actor_color)
 	Sound.play(&"card_discard" if discard else &"card_play", self)
-	_show_phase(caption + " · " + display_name, actual_lane, actor_color)
+	_show_phase(caption + " · " + display_name, -1 if global_order else actual_lane, actor_color)
 	if not (await _wait(1.45, ticket)): return {}
 	var before := _all_values()
 	var result := model.play(side, slot, lane, discard, replacement)
@@ -544,7 +621,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 		if not effects.is_empty(): messages.append(label + " " + effects)
 		var shared_effects := Feedback.effect_delta(before.shared[owner], after.shared[owner])
 		if not shared_effects.is_empty(): messages.append(label + " " + shared_effects)
-	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) <= 0:
+	if not global_order and not discard and not result.armed and int(result.report.get("direct_damage", 0)) <= 0:
 		feedback.support_pulse(actual_lane, side)
 	if not result.trap.is_empty():
 		var trap_instrument = groups[actual_lane][Model.other(side)].get_node("FormationInstrument")
@@ -560,8 +637,8 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
 	feedback.order_result(effects_text)
-	if side == "enemy": enemy_text = display_name + " · " + Model.NAMES[actual_lane] + " · " + effects_text
-	_show_phase(caption + " RESOLVED", actual_lane, actor_color, not conquest.is_empty())
+	_show_phase(caption + " RESOLVED", -1 if global_order else actual_lane, actor_color, not conquest.is_empty())
+	_present_reinforcements()
 	if not (await _wait(2.0, ticket)): return {}
 	feedback.hide_order()
 	return result
@@ -600,7 +677,6 @@ func _next_round() -> void:
 		acted = true
 		if not result.extra: break
 	if not acted and model.outcome.is_empty():
-		enemy_text = "Pass · no legal order"
 		_show_phase("HOSTILE COMMAND PASSES")
 		if not (await _wait(1.0, ticket)): return
 	if model.outcome.is_empty():
@@ -610,10 +686,13 @@ func _next_round() -> void:
 		# reports separately, leaving every other formation at the pre-round pose.
 		model.finish_turn(true)
 		var volleys: Array[Dictionary] = model.last_volley.duplicate(true)
+		tactical.begin_direction()
 		for n in volleys.size():
 			var volley: Dictionary = volleys[n]
 			var i: int = volley.lane
 			cue_lane = i
+			tactical.direct_lane(i)
+			if not (await _wait(0.25, ticket)): return
 			notice.text = "GROUND COMBAT · " + Model.NAMES[i]
 			if volley.allied_fire > 0 or volley.hostile_fire > 0:
 				if volley.allied_fire > 0: feedback.tracer(i, "player", false)
@@ -623,7 +702,7 @@ func _next_round() -> void:
 			for owner in ["player", "enemy"]:
 				feedback.formation_effect(i, owner, volley.before[owner], volley.after[owner])
 			# Only this lane reveals its new values and position at impact.
-			var lane_after := model.lane_view(i)
+			var lane_after: Dictionary = volley.settled
 			var conquest := _checkpoint_feedback(i, volley.before, lane_after)
 			if not conquest.is_empty(): notice.text = conquest
 			_sync_formation_lane(i, lane_after, true)
@@ -631,10 +710,12 @@ func _next_round() -> void:
 			visible_fronts[i] = lane_after
 			tactical.sync(visible_fronts, selected, cue_lane, cue_color, busy)
 			if n < volleys.size() - 1:
-				if not (await _wait(LANE_STAGGER - 0.5, ticket)): return
+				if not (await _wait(LANE_STAGGER - 0.75 + (CONQUEST_HOLD if not conquest.is_empty() else 0.0), ticket)): return
 			else:
-				if not (await _wait(2.0, ticket)): return
-		_show_phase("GROUND COMBAT RESOLVED · " + model.last_round)
+				if not (await _wait(1.75 + (CONQUEST_HOLD if not conquest.is_empty() else 0.0), ticket)): return
+		tactical.finish_direction()
+		_show_phase("GROUND COMBAT RESOLVED")
+		_present_reinforcements()
 
 		if model.outcome.is_empty():
 			var pre_income := _all_values()
@@ -643,7 +724,7 @@ func _next_round() -> void:
 			if not (await _wait(2.0 if moved else 1.15, ticket)): return
 	busy = false
 	_set_hand_retracted(false)
-	_show_phase("ALLIED COMMAND · Select a lane and play a card" if model.outcome.is_empty() else model.outcome)
+	_show_phase("ALLIED COMMAND" if model.outcome.is_empty() else model.outcome)
 	if not model.outcome.is_empty(): Sound.play(&"result_reveal", self)
 
 func _exit() -> void:

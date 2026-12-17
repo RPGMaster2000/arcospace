@@ -15,6 +15,12 @@ const GLOBAL_EFFECTS = ["tax", "discount", "production_guard", "production_boost
 const NAMES = ["North", "Central", "South"]
 const CAPACITY = 36
 const BASE_FIREPOWER = 6.0
+const ARMOR_REINFORCEMENT_CAPACITY := 8
+const REINFORCEMENT_HEALTH_FRACTION := 0.50
+const REINFORCEMENT_ARMOR_FRACTION := 0.50
+const GLOBAL_CARD_KEYS = GLOBAL_KEYS + ["production_other", "swap_resource", "random_gain",
+	"random_gain_other", "random_gain_range_other", "enemy_production", "drain", "steal",
+	"sabotage", "random_sabotage", "play_again", "extra_action", "hand_tactic"]
 var lanes: Array[Dictionary] = []
 var shared: Dictionary = {}
 var hands: Dictionary = {}
@@ -28,6 +34,7 @@ var last_order := ""
 var last_round := ""
 var last_volley: Array[Dictionary] = []
 var turn_impact: Array[Dictionary] = []
+var reinforcements: Array[Dictionary] = []
 
 func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = [], seed_value: int = 0) -> void:
 	if seed_value == 0: rng.randomize()
@@ -110,8 +117,35 @@ func trap_slot(side: String) -> int:
 	var i := trap_lane(side)
 	return -1 if i < 0 else int(lanes[i].traps[side].slot)
 
-func target_lane(side: String, slot: int, selected: int) -> int:
-	return trap_lane(side) if slot == trap_slot(side) and slot >= 0 else selected
+static func has_local_effects(effects: Dictionary) -> bool:
+	for key in effects:
+		if key == "conditional":
+			var condition: Dictionary = effects[key]
+			if condition.get("attribute", "hull") not in GLOBAL_KEYS: return true
+			if condition.has("compare_attribute") and condition.compare_attribute not in GLOBAL_KEYS: return true
+			if condition.has("fraction_of") and condition.fraction_of not in GLOBAL_KEYS: return true
+			if has_local_effects(condition.get("then", {})) or has_local_effects(condition.get("else", {})): return true
+		elif key == "persistent":
+			if effects[key].get("kind", "") not in GLOBAL_EFFECTS: return true
+		elif key not in GLOBAL_CARD_KEYS:
+			return true # Unknown effects remain lane-specific.
+	return false
+
+
+func is_global_order(side: String, slot: int, discard: bool) -> bool:
+	var card: Resource = hands[side].cards[slot]
+	return card != null and slot != trap_slot(side) and (discard or not has_local_effects(card.effects))
+
+
+func target_lane(side: String, slot: int, selected: int, discard := false) -> int:
+	if slot == trap_slot(side) and slot >= 0: return trap_lane(side)
+	if not is_global_order(side, slot, discard): return selected
+	# Global economic/discard orders can still provoke an opposing trap.
+	var opposing_trap := trap_lane(other(side))
+	if active_lane(opposing_trap): return opposing_trap
+	for i in lanes.size():
+		if active_lane(i) and local_values("enemy", i).hull > 0: return i
+	return -1
 
 static func _global_effect(id: String) -> bool:
 	return id.get_slice(":", 0) in GLOBAL_EFFECTS
@@ -164,7 +198,7 @@ func _action(side: String, slot: int, card: Resource, selected := -1) -> Diction
 
 func can_use(side: String, slot: int, selected_lane: int, discard: bool, replacement := -1) -> bool:
 	if not outcome.is_empty() or current_actor != side or slot < 0 or slot >= hands[side].cards.size(): return false
-	var i := target_lane(side, slot, selected_lane)
+	var i := target_lane(side, slot, selected_lane, discard)
 	if not active_lane(i) or local_values("enemy", i).hull <= 0: return false
 	var card: Resource = hands[side].cards[slot]
 	if card == null: return false
@@ -176,7 +210,8 @@ func can_use(side: String, slot: int, selected_lane: int, discard: bool, replace
 
 func play(side: String, slot: int, selected_lane: int, discard: bool, replacement := -1) -> Dictionary:
 	if not can_use(side, slot, selected_lane, discard, replacement): return {}
-	var i := target_lane(side, slot, selected_lane)
+	var global_order := is_global_order(side, slot, discard)
+	var i := target_lane(side, slot, selected_lane, discard)
 	var opponent := other(side)
 	var actor := snapshot(side, i)
 	var target := snapshot(opponent, i)
@@ -194,13 +229,13 @@ func play(side: String, slot: int, selected_lane: int, discard: bool, replacemen
 		hands[opponent].replace_card(previous_trap)
 	last_order = "%s %s %s · %s" % ["You" if side == "player" else "Hostile command",
 		"discarded" if discard else ("armed" if result.armed else "played"),
-		"a hidden trap" if side == "enemy" and (result.armed or result.disarmed) else card.card_name, NAMES[i]]
+		"a hidden trap" if side == "enemy" and (result.armed or result.disarmed) else card.card_name, "ORBITAL" if global_order else NAMES[i]]
 	var impact := lane_view(i)
 	_settle_lanes()
 	return {"extra": result.extra_action and outcome.is_empty(), "lane": i, "card": card.card_name,
 		"paid": result.paid, "armed": result.armed, "disarmed": result.disarmed,
 		"trap": result.hull_damage.get("trap", {}).duplicate(true), "tactic": result.tactic.duplicate(true),
-		"report": result.hull_damage.duplicate(true), "impact": impact}
+		"report": result.hull_damage.duplicate(true), "impact": impact, "global": global_order}
 
 func _clear_trap(i: int, side: String) -> void:
 	var traps: Dictionary = lanes[i].traps
@@ -210,6 +245,8 @@ func _clear_trap(i: int, side: String) -> void:
 	hands[side].replace_card(slot)
 
 func _settle_lanes() -> void:
+	reinforcements.clear()
+	var closed: Array[Dictionary] = []
 	for i in lanes.size():
 		var lane := lanes[i]
 		if not lane.status.is_empty(): continue
@@ -223,10 +260,35 @@ func _settle_lanes() -> void:
 		if lane.player.hull <= 0: lane.status = "lost"
 		elif lane.conquered == Checkpoints.COUNT: lane.status = "secured"
 		if not lane.status.is_empty():
+			var side := "player" if lane.status == "secured" else "enemy"
+			var survivor: Dictionary = lane.player if side == "player" else checkpoint
+			if survivor.hull > 0:
+				closed.append({"lane": i, "side": side, "hull": floori(survivor.hull * REINFORCEMENT_HEALTH_FRACTION),
+					"shields": floori(survivor.shields * REINFORCEMENT_ARMOR_FRACTION)})
 			_clear_trap(i, "player")
 			_clear_trap(i, "enemy")
 	if secured_count() >= 2: outcome = "VICTORY"
 	elif lost_count() >= 2: outcome = "DEFEAT"
+	if not outcome.is_empty(): return
+	for source in closed: _redistribute(source)
+
+
+func _redistribute(source: Dictionary) -> void:
+	var recipients: Array[int] = []
+	for i in lanes.size():
+		if active_lane(i) and local_values(source.side, i).hull > 0: recipients.append(i)
+	if recipients.is_empty(): return
+	for position in recipients.size():
+		var i := recipients[position]
+		var formation := local_values(source.side, i)
+		var entry := {"from": source.lane, "lane": i, "side": source.side, "hull": 0, "shields": 0}
+		for key in ["hull", "shields"]:
+			var capacity: int = formation.hull_capacity if key == "hull" else formation.get("armor_capacity", ARMOR_REINFORCEMENT_CAPACITY)
+			var share: int = int(source[key]) / recipients.size() + int(position < int(source[key]) % recipients.size())
+			var gain := mini(share, maxi(0, capacity - int(formation[key])))
+			formation[key] += gain
+			entry[key] = gain
+		if entry.hull > 0 or entry.shields > 0: reinforcements.append(entry)
 
 func begin_turn(side: String) -> void:
 	if not outcome.is_empty(): return
@@ -303,6 +365,13 @@ func autonomous_round() -> void:
 		last_volley.append({"lane": i, "before": before, "after": lane_view(i),
 			"allied_fire": p, "hostile_fire": e})
 	_settle_lanes()
+	# Separate the post-volley redistribution from per-lane impact reports.
+	for volley in last_volley:
+		var settled := lane_view(volley.lane)
+		for entry in reinforcements:
+			if entry.lane != volley.lane: continue
+			for key in ["hull", "shields"]: settled[entry.side][key] -= entry[key]
+		volley.settled = settled
 	var notes := PackedStringArray()
 	for i in lanes.size():
 		notes.append("%s %d/%d%s" % [NAMES[i], lanes[i].conquered, Checkpoints.COUNT,

@@ -28,6 +28,7 @@ func configure(tint: Color) -> void:
 	# Tilt a physical plaque toward the tactical camera; never billboard.
 	rotation_degrees.x = -38.0
 	plaque = Node3D.new()
+	plaque.scale = Vector3.ONE * 1.35
 	add_child(plaque)
 	_box(plaque, Vector3.ZERO, Vector3(2.18, 0.98, 0.10), Color("101b2c"))
 	_box(plaque, Vector3(-1.04, 0, 0.065), Vector3(0.055, 0.86, 0.05), ink)
@@ -42,7 +43,7 @@ func configure(tint: Color) -> void:
 		armor_segments.append(_box(plaque, Vector3(x, -0.22, 0.083), Vector3(0.145, 0.14, 0.065), ARMOR_INK))
 	trap_card = Node3D.new()
 	add_child(trap_card)
-	trap_card.position = Vector3(0, 1.20, 0)
+	trap_card.position = Vector3(0, 1.48, 0)
 	_box(trap_card, Vector3.ZERO, Vector3(0.76, 1.06, 0.10), Color("422263"))
 	_box(trap_card, Vector3(0, 0, 0.06), Vector3(0.64, 0.93, 0.035), Color("211335"))
 	_box(trap_card, Vector3(0, 0.40, 0.09), Vector3(0.48, 0.035, 0.025), TRAP_INK)

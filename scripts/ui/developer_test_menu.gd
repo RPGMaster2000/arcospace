@@ -2,7 +2,8 @@ extends CanvasLayer
 
 signal launch_requested(configuration: Dictionary)
 signal presentation_lab_requested
-signal planetary_assault_requested
+signal planetary_assault_requested(profile: Resource, pool: Array[Resource])
+var ship_index := 0
 
 const Variation = preload("res://scripts/expedition/system_variation.gd")
 const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
@@ -167,9 +168,7 @@ func _ready() -> void:
 		close()
 		presentation_lab_requested.emit())
 	launch_button = _action(actions, "Launch Test", _launch_selected, true)
-	_action(setup_rows, "Planetary assault prototype", func():
-		close()
-		planetary_assault_requested.emit())
+	_action(setup_rows, "Planetary assault prototype", _configure_planetary_assault)
 	# Keep keyboard focus inside the modal, including when wrapping past the buttons.
 	mode.focus_previous = mode.get_path_to(launch_button)
 	launch_button.focus_next = launch_button.get_path_to(mode)
@@ -182,6 +181,16 @@ func _ready() -> void:
 	_open = true
 	Motion.open_window(shade)
 	mode.grab_focus()
+
+
+func _configure_planetary_assault() -> void:
+	var editor := preload("res://scripts/prototypes/planetary_pool_editor.gd").new()
+	editor.initial_ship = ship_index
+	add_child(editor)
+	editor.launch_requested.connect(func(profile: Resource, pool: Array[Resource]):
+		close()
+		planetary_assault_requested.emit(profile, pool))
+	editor.popup_centered(Vector2i(600, 440))
 
 
 func _selector(column: VBoxContainer, caption: String, choices: Array, selected: int) -> OptionButton:
