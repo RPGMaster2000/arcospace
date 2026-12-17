@@ -47,6 +47,9 @@ var terrain: Node3D
 var top_hud: VBoxContainer
 var hud_margin: MarginContainer
 var footer: HBoxContainer
+var command_row: HBoxContainer
+var lane_stack: VBoxContainer
+var action_stack: VBoxContainer
 var hand_retracted := false
 var bottom_veil: TextureRect
 var feedback: Feedback
@@ -95,11 +98,7 @@ func _ready() -> void:
 	status = _label(top, "MOUNTAIN PASS · PLANETARY ASSAULT", 16)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	settings_button = preload("res://scripts/ui/settings_button.gd").new()
-	top.add_child(settings_button)
-	settings_button.main_menu_requested.connect(_exit)
-	restart_button = _icon_button(top, "restart", "Restart assault", _restart)
-	_icon_button(top, "exit", "Exit to title", _exit)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var stats := HBoxContainer.new()
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_hud.add_child(stats)
@@ -122,17 +121,42 @@ func _ready() -> void:
 	footer = HBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(footer)
-	tactical.mount_minimap(footer)
 	notice = _label(footer, "", 14)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.custom_minimum_size.y = 32
 	notice.max_lines_visible = 2
 	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pass_button = _icon_button(footer, "pass", "Pass turn", _pass)
+	command_row = HBoxContainer.new()
+	command_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	command_row.add_theme_constant_override("separation", 6)
+	column.add_child(command_row)
+	lane_stack = VBoxContainer.new()
+	lane_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lane_stack.add_theme_constant_override("separation", 0)
+	command_row.add_child(lane_stack)
+	tactical.mount_minimap(lane_stack)
+	for button in lane_buttons:
+		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tray = Control.new()
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(tray)
+	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	command_row.add_child(tray)
+	action_stack = VBoxContainer.new()
+	action_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	action_stack.alignment = BoxContainer.ALIGNMENT_END
+	action_stack.add_theme_constant_override("separation", 0)
+	command_row.add_child(action_stack)
+	var actions := HBoxContainer.new()
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_theme_constant_override("separation", 2)
+	action_stack.add_child(actions)
+	settings_button = preload("res://scripts/ui/settings_button.gd").new()
+	actions.add_child(settings_button)
+	settings_button.main_menu_requested.connect(_exit)
+	restart_button = _icon_button(actions, "restart", "Restart assault", _restart)
+	_icon_button(actions, "exit", "Exit to title", _exit)
+	pass_button = _icon_button(actions, "pass", "Pass turn", _pass)
 	feedback.set_reveal_area(tray)
 	for i in range(6):
 		var card = CardScene.instantiate()
@@ -213,6 +237,9 @@ func _fit_hand() -> void:
 	preload("res://scripts/ui/card_screen_margins.gd").fit(hud_margin, 8)
 	var bounds := BattleLayout.safe_bounds(size, BattleLayout.safe_insets(self))
 	var scale_factor := BattleLayout.hand_scale(bounds, BattleDesign.streamlined_hand, BattleDesign)
+	# Reserve actual side-control widths before fitting six cards.
+	var available := bounds.size.x - 16.0 - lane_stack.get_combined_minimum_size().x - action_stack.get_combined_minimum_size().x - 12.0
+	scale_factor = minf(scale_factor, maxf(0.1, (available - 5.0 * BattleLayout.CARD_GAP) / (6.0 * BattleLayout.CARD_SIZE.x)))
 	var card_size := BattleLayout.CARD_SIZE * scale_factor
 	var height := ceilf(card_size.y)
 	if not is_equal_approx(tray.custom_minimum_size.y, height):
@@ -286,7 +313,7 @@ func _process(delta: float) -> void:
 
 func _hud_rects() -> Array[Rect2]:
 	var regions: Array[Rect2] = []
-	for control in [top_hud, footer, tray]:
+	for control in [top_hud, footer, tray, action_stack]:
 		if is_instance_valid(control) and control.is_visible_in_tree() and control.size.y > 0.0:
 			regions.append(control.get_global_rect())
 	return regions
@@ -304,6 +331,7 @@ func _update_overlay_bounds() -> void:
 func _set_hand_retracted(value: bool) -> void:
 	hand_retracted = value
 	tray.visible = not value
+	lane_stack.visible = not value
 	pass_button.visible = not value
 	_update_overlay_bounds.call_deferred()
 

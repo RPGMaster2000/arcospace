@@ -327,7 +327,10 @@ func run() -> void:
 	await process_frame
 	check(scene.cards.size() == 6 and scene.lane_buttons.size() == 3 and scene.groups.size() == 3, "Production card views and 3D graybox instantiate")
 	var expected_scale := BattleLayout.hand_scale(Rect2(Vector2.ZERO, scene.size), BattleDesign.streamlined_hand, BattleDesign)
-	check(is_equal_approx(scene.cards[0].scale.x, expected_scale), "Assault uses regular battle card sizing")
+	check(scene.cards[0].scale.x <= expected_scale, "Assault fits cards within the regular battle scale cap")
+	check(is_equal_approx(scene.lane_stack.size.y, scene.tray.size.y), "Lane stack matches card tray height")
+	check(scene.lane_stack.get_global_rect().end.x <= scene.tray.get_global_rect().position.x and scene.tray.get_global_rect().end.x <= scene.action_stack.get_global_rect().position.x, "Lane selector, cards and controls occupy separate horizontal regions")
+	check(scene.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Round status is centered")
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
 	var music = root.get_node_or_null("Music")
 	check(music != null and music.current_track in music.BATTLE_TRACKS, "Assault starts standard battle music")
@@ -476,10 +479,10 @@ func run() -> void:
 	scene.feedback.hide_order()
 	scene._set_hand_retracted(true)
 	await process_frame
-	check(not scene.tray.visible and not scene.pass_button.visible, "Autonomous combat retracts hand and pass action")
+	check(not scene.tray.visible and not scene.lane_stack.visible and not scene.pass_button.visible, "Autonomous combat retracts hand and pass action")
 	scene._set_hand_retracted(false)
 	await process_frame
-	check(scene.tray.visible and scene.pass_button.visible, "Command phase restores the hand")
+	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible, "Command phase restores the hand")
 	var original_name: String = scene.planet_name
 	var before_settings: Array[Dictionary] = scene.model.lane_views()
 	var before_view: Vector3 = scene.tactical.focus
