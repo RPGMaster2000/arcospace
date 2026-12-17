@@ -300,7 +300,7 @@ func run() -> void:
 	root.add_child(host)
 	await process_frame
 	var halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
-	check(halo != null and halo.material_override.albedo_color == Color("ff4050"), "Occupied strategic planet has a red halo")
+	check(halo != null and halo.material_override is ShaderMaterial and halo.material_override.get_shader_parameter("ring_color") == Color("ff6978"), "Occupied strategic planet has a red halo")
 	check(not host.screen.overview_hud.pressure_bar.visible, "Invasion HUD removes the pressure meter")
 	host.show_poi(index)
 	host._start_planetary(index)
@@ -318,7 +318,7 @@ func run() -> void:
 		await create_timer(3.65).timeout
 		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
 		var allied_halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
-		check(allied_halo != null and allied_halo.material_override.albedo_color == Color("44b7ff"), "Liberated strategic planet has a blue halo")
+		check(allied_halo != null and allied_halo.material_override is ShaderMaterial and allied_halo.material_override.get_shader_parameter("ring_color") == Color("44b7ff"), "Liberated strategic planet has a blue halo")
 	host.queue_free()
 	await process_frame
 	var palettes := {}
