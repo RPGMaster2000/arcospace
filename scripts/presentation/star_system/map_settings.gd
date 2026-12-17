@@ -83,6 +83,9 @@ extends Resource
 @export var imported_planets: bool = true
 @export var atmospheres_enabled: bool = true
 @export var clouds_enabled: bool = true
+## Shared noise textures per preset; lower to 128 for constrained GPUs.
+@export_enum("128:128", "256:256", "512:512") var planet_noise_resolution: int = 512
+@export var enhanced_planet_detail := true
 @export_group("Stardust")
 @export var stardust_enabled: bool = true
 @export_range(0, 160, 8) var stardust_density: int = 48

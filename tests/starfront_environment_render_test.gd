@@ -57,8 +57,16 @@ func run() -> void:
 			check(planet.position.distance_to(state.defense.anchors[index]) < 0.001, "Rendered planet at authoritative destination")
 			check(is_equal_approx(float(planet.get_meta("radius")) * 1.035, float(radii[index])),
 				"Rendered planet matches clearance radius")
-			check(map.visual_data.planets[map.visual_data.assignments[index]].type == state.system_variation.planet_types[str(index)],
-				"Correct planetary PoI appearance")
+			var expected_type: String = state.system_variation.planet_types[str(index)]
+			var post: Dictionary = state.defense.snapshot().get("invasion", {}).get("planets", {}).get(str(index), {})
+			var alien := false
+			if not post.is_empty():
+				var theme: int = int(post.environment)
+				expected_type = ["frozen", "desert", "volcanic", "terrestrial", "barren", "terrestrial"][theme]
+				alien = theme == 5
+			var appearance: Dictionary = map.visual_data.planets[map.visual_data.assignments[index]]
+			check(appearance.type == expected_type and appearance.get("alien", false) == alien,
+				"Planetary PoI appearance matches committed ground theme or ordinary geometry")
 		for dimensions in ([Vector2i(960, 540), Vector2i(686, 384)] if label == "binary" else [Vector2i(960, 540)]):
 			root.size = dimensions
 			await settle()

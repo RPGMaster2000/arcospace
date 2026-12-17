@@ -90,6 +90,10 @@ func run() -> void:
 		var planet = Planets.build(specimen,map.settings)
 		map.world.add_child(planet)
 		check(planet.get_node("Surface").material_override.shader.resource_path.ends_with("body.gdshader"),"Imported material "+kind)
+		var surface: ShaderMaterial = planet.get_node("Surface").material_override
+		var noise: NoiseTexture2D = surface.get_shader_parameter("noise")
+		check(noise.width == map.settings.planet_noise_resolution and noise.height == noise.width, "Configured shared noise resolution "+kind)
+		check(surface.get_shader_parameter("surface_detail") > 0.0, "Enhanced surface detail "+kind)
 		await settle()
 		planet.free()
 	var reduced = map.settings.duplicate()

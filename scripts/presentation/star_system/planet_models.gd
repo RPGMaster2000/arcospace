@@ -11,6 +11,19 @@ const PRESETS = {
 	"volcanic": preload("res://third_party/naejimer_planets/materials/lava.tres"),
 	"gas_giant": preload("res://third_party/naejimer_planets/materials/gaseous.tres")}
 
+static var _noise_cache: Dictionary = {}
+
+static func detailed_noise(source: NoiseTexture2D, resolution: int) -> NoiseTexture2D:
+	if resolution == source.width: return source
+	var key := "%s:%d" % [source.resource_path, resolution]
+	if not _noise_cache.has(key):
+		var copy := source.duplicate() as NoiseTexture2D
+		copy.width = resolution
+		copy.height = resolution
+		copy.generate_mipmaps = true
+		_noise_cache[key] = copy
+	return _noise_cache[key]
+
 const MINERAL_TINTS := {"rocky": Color("c49c7a"), "barren": Color("95a7bf")}
 const ATMOSPHERE_TINTS := {
 	"terrestrial": Color("67bcff"), "frozen": Color("8ed8eb"),
@@ -37,9 +50,26 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 	var material: ShaderMaterial
 	if settings.imported_planets:
 		material = PRESETS[data.type].duplicate()
+		if settings.enhanced_planet_detail:
+			var source := material.get_shader_parameter("noise") as NoiseTexture2D
+			if source != null:
+				material.set_shader_parameter("noise", detailed_noise(source, settings.planet_noise_resolution))
+			material.set_shader_parameter("surface_detail", 0.24)
+			material.set_shader_parameter("palette_blend", 0.012)
 		material.set_shader_parameter("minimum_roughness",0.72 if data.type == "gas_giant" else 0.55)
 		material.set_shader_parameter("specular_strength",0.18 if data.type == "gas_giant" else 0.26)
 		material.set_shader_parameter("rim_fill", 0.17 if settings.refined_world else 0.12)
+		if settings.enhanced_planet_detail and data.type == "terrestrial":
+			material.set_shader_parameter("minimum_roughness", 0.16)
+			material.set_shader_parameter("specular_strength", 0.48)
+			material.set_shader_parameter("color_1", Color("174d91"))
+			material.set_shader_parameter("color_3", Color("638d52"))
+			material.set_shader_parameter("color_4", Color("355e39"))
+		if settings.enhanced_planet_detail and data.get("alien", false):
+			material.set_shader_parameter("color_1", Color("146e78"))
+			material.set_shader_parameter("color_2", Color("a0e3c9"))
+			material.set_shader_parameter("color_3", Color("9765ae"))
+			material.set_shader_parameter("color_4", Color("533c78"))
 		var rng = Data.random_for(data.material_seed, 0, "material")
 		material.set_shader_parameter("noise_scale", rng.randf_range(0.8, 2.3) / data.radius)
 		material.set_shader_parameter("noise_offset", Vector3(rng.randf()*20, rng.randf()*20, rng.randf()*20))
@@ -65,7 +95,11 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 		clouds.shader = preload("res://third_party/naejimer_planets/shaders/clouds.gdshader")
 		clouds.set_shader_parameter("noise_texture", material.get_shader_parameter("noise"))
 		clouds.set_shader_parameter("brightness", 0.65)
-		clouds.set_shader_parameter("threshold", 1.3)
+		clouds.set_shader_parameter("threshold", 1.08 if settings.enhanced_planet_detail else 1.3)
+		if settings.enhanced_planet_detail:
+			clouds.set_shader_parameter("soft_edges", 0.16)
+			clouds.set_shader_parameter("brightness", 0.95)
+			clouds.set_shader_parameter("speed", 0.012)
 		Lighting.shader(clouds,settings)
 		cloud.material_override = clouds
 	if settings.imported_planets:
@@ -82,6 +116,9 @@ static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: 
 	atmosphere.set_shader_parameter("color_2", ATMOSPHERE_TINTS[kind])
 	atmosphere.set_shader_parameter("alpha", 0.20 if dense_air else 0.095)
 	atmosphere.set_shader_parameter("intensity", 1.55 if dense_air else 0.9)
+	if settings.enhanced_planet_detail:
+		atmosphere.set_shader_parameter("alpha", 0.32 if dense_air else 0.14)
+		atmosphere.set_shader_parameter("intensity", 2.2 if dense_air else 1.25)
 	var falloff := 4.7 if kind == "gas_giant" else 5.6
 	atmosphere.set_shader_parameter("amount", falloff * (1.15 if settings.refined_world else 1.0))
 	atmosphere.set_shader_parameter("emit", true)

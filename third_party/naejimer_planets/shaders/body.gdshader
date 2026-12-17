@@ -54,13 +54,19 @@ void vertex() {
 uniform float minimum_roughness = 0.0;
 uniform float specular_strength = 0.5;
 uniform float rim_fill = 0.0;
+uniform float surface_detail = 0.0;
+uniform float palette_blend = 0.0;
 void fragment() {
 	vec3 triplanar_pos_clone = triplanar_pos;
 	if (noise_gaseous) {
 		triplanar_pos_clone = vec3(triplanar_pos.x * sin(0.1), triplanar_pos.y, triplanar_pos.z * sin(0.1));
 	}
 	vec4 color = triplanar_texture(noise, triplanar_power_normal, triplanar_pos_clone);
-	float roughness = 0.0;
+	float detail = 0.5;
+	if (surface_detail > 0.0) {
+		detail = triplanar_texture(noise, triplanar_power_normal, triplanar_pos_clone * 4.7 + vec3(0.37)).r;
+	}
+	float roughness = surface_detail > 0.0 ? 0.85 : 0.0;
 	float d = max(max(color.r, color.g), color.b);
 	if (d < color_1_treshold) {
 		color = color_1;
@@ -84,7 +90,14 @@ void fragment() {
 	if (bool(emit)) {
 		EMISSION = color.rgb * emit;
 	}
-	ALBEDO = color.rgb;
+	if (palette_blend > 0.0) {
+		vec3 palette = mix(color_1.rgb, color_2.rgb, smoothstep(color_1_treshold - palette_blend, color_1_treshold + palette_blend, d));
+		palette = mix(palette, color_3.rgb, smoothstep(color_2_treshold - palette_blend, color_2_treshold + palette_blend, d));
+		palette = mix(palette, color_4.rgb, smoothstep(color_3_treshold - palette_blend, color_3_treshold + palette_blend, d));
+		palette = mix(palette, color_5.rgb, smoothstep(color_4_treshold - palette_blend, color_4_treshold + palette_blend, d));
+		color.rgb = palette;
+	}
+	ALBEDO = color.rgb * (1.0 + (detail - 0.5) * surface_detail);
 	ROUGHNESS = max(roughness,minimum_roughness);
 	SPECULAR = specular_strength;
 	if (stellar_lighting_enabled) {
