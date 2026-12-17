@@ -280,6 +280,8 @@ func run() -> void:
 	result.player_hull = state.hull
 	result.battles_won = state.battles_won + 1
 	check(state.record_battle(result) and fleet.complete and not fleet.failed() and not fleet.invasion.all_liberated(), "Early mothership defeat secures Starfront without full liberation")
+	check(not result.salvage_rewards.has("standard") and not result.salvage_rewards.has("victory") and not result.salvage_rewards.has("engineering") and result.skill_points == 0 and state.pending_choice.is_empty(), "Mothership grants system completion only, not ordinary battle loot")
+	check(fleet.tuning.turret_salvage_cost == 24, "Purchased turret price is calibrated to 24 Salvage")
 
 	state = fresh(false)
 	fleet = state.defense
