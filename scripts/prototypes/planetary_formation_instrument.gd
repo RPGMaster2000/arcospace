@@ -3,13 +3,10 @@ extends Node3D
 const TRAP_KEY := "armed_trap"
 const ARMOR_INK := Color("77b9ff")
 const TRAP_INK := Color("ba82ff")
-const SEGMENTS := 6
 var health: Label3D
 var armor: Label3D
 var designation: Label3D
 var plaque: Node3D
-var health_segments: Array[MeshInstance3D] = []
-var armor_segments: Array[MeshInstance3D] = []
 var trap_card: Node3D
 var trap_caption: Label3D
 var ink := Color.WHITE
@@ -34,13 +31,9 @@ func configure(tint: Color) -> void:
 	_box(plaque, Vector3(-1.04, 0, 0.065), Vector3(0.055, 0.86, 0.05), ink)
 	_label(plaque, "HP", Vector3(-0.74, 0.27, 0.07), ink, 24)
 	_label(plaque, "ARM", Vector3(-0.74, -0.22, 0.07), ARMOR_INK, 22)
-	health = _label(plaque, "36", Vector3(0.78, 0.27, 0.07), Color.WHITE, 28)
-	armor = _label(plaque, "8", Vector3(0.78, -0.22, 0.07), Color.WHITE, 28)
+	health = _label(plaque, "36", Vector3(0.35, 0.27, 0.07), Color.WHITE, 40)
+	armor = _label(plaque, "8", Vector3(0.35, -0.22, 0.07), Color.WHITE, 36)
 	designation = _label(plaque, "", Vector3(0, 0.66, 0.07), ink, 25)
-	for i in range(SEGMENTS):
-		var x := -0.40 + float(i) * 0.175
-		health_segments.append(_box(plaque, Vector3(x, 0.27, 0.083), Vector3(0.145, 0.14, 0.065), ink))
-		armor_segments.append(_box(plaque, Vector3(x, -0.22, 0.083), Vector3(0.145, 0.14, 0.065), ARMOR_INK))
 	trap_card = Node3D.new()
 	add_child(trap_card)
 	trap_card.position = Vector3(0, 1.48, 0)
@@ -94,12 +87,6 @@ func orient(camera: Camera3D) -> void:
 	elif direction.z < -0.35: rotation_degrees.y = 180.0
 
 
-func _fill(bars: Array[MeshInstance3D], value: float, color: Color) -> void:
-	for i in bars.size():
-		var material := bars[i].material_override as StandardMaterial3D
-		material.albedo_color = color if value * bars.size() > float(i) else Color("293747")
-
-
 func sync(formation: Dictionary, present: bool, active: bool, animate: bool) -> void:
 	_present = present
 	visible = present or _revealing
@@ -113,9 +100,6 @@ func sync(formation: Dictionary, present: bool, active: bool, animate: bool) -> 
 	health.text = str(hp)
 	armor.text = str(protection)
 	designation.text = str(formation.get("designation", ""))
-	_fill(health_segments, float(hp) / maxf(1.0, formation.hull_capacity), ink)
-	var capacity := float(formation.get("armor_capacity", maxf(8.0, protection)))
-	_fill(armor_segments, float(protection) / maxf(1.0, capacity), ARMOR_INK)
 	if animate and _last_hull >= 0 and (_last_hull != hp or _last_armor != protection):
 		if _flash != null and _flash.is_valid(): _flash.kill()
 		health.modulate = Color("ffac98") if hp < _last_hull else Color("c2ffdb")
