@@ -75,8 +75,18 @@ func home_target(fleet: RefCounted, unit: Dictionary) -> Vector3:
 	# Stay outside the homeworld surface, with a larger berth for the mothership.
 	return fleet.home + direction * (5.5 if unit.mothership else 3.8)
 
-func arrive(unit: Dictionary) -> void:
-	attacks[str(unit.encounter)] = maxf(0.1, rules.mothership_attack_interval if unit.mothership else rules.fighter_attack_interval)
+func arrive(unit: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
+	# Fighters make one strike and are destroyed by homeworld defenses.
+	# Only the mothership remains in orbit for repeated attacks.
+	var amount: float = rules.mothership_damage if unit.mothership else rules.fighter_damage
+	fleet.integrity = maxi(0, fleet.integrity - roundi(fleet.tuning.base_integrity * amount))
+	result.arrivals += 1
+	if unit.mothership:
+		attacks[str(unit.encounter)] = maxf(0.1, rules.mothership_attack_interval)
+	else:
+		attacks.erase(str(unit.encounter))
+		unit.status = "arrived"
+		fleet.encounter_ledger[unit.encounter].completed = true
 
 func event(span: float) -> Dictionary:
 	var next := {"time": span, "kind": ""}
@@ -100,10 +110,8 @@ func advance(seconds: float) -> void:
 func resolve(action: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
 	if action.kind == "attack":
 		var unit: Dictionary = fleet.unit_for(action.unit)
-		var amount: float = rules.mothership_damage if unit.mothership else rules.fighter_damage
-		fleet.integrity = maxi(0, fleet.integrity - roundi(fleet.tuning.base_integrity * amount))
-		attacks[str(action.unit)] = maxf(0.1, rules.mothership_attack_interval if unit.mothership else rules.fighter_attack_interval)
-		result.arrivals += 1
+		# Old saves may contain stationed fighters. Resolve their pending strike once.
+		arrive(unit, fleet, result)
 		return
 	var post := planet(action.planet)
 	var origin: Vector3 = fleet.anchors[action.planet]
@@ -116,7 +124,7 @@ func resolve(action: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
 		post.fighter = _delay(rules.fighter_interval)
 		for index in post.fighters:
 			var unit: Dictionary = fleet.unit_for(int(index))
-			if unit.status not in ["reserve", "neutralized"]: continue
+			if unit.status not in ["reserve", "neutralized", "arrived"]: continue
 			unit.position = origin
 			unit.route_origin = origin
 			unit.status = "active"

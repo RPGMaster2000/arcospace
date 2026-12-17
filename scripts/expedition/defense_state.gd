@@ -691,7 +691,10 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
 			break
 		if invasion != null:
-			invasion.arrive(event_unit)
+			invasion.arrive(event_unit, self, result)
+			if failed():
+				result.position = from + player_velocity * elapsed
+				break
 			continue
 		if event_unit.get("punitive", false):
 			event_unit.holding = true
