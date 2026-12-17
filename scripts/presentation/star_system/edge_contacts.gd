@@ -5,14 +5,17 @@ const RADIUS := 19.0
 var contacts: Array[Dictionary] = []
 
 
-# Central 75% of each viewport dimension; feather the outer 5% of the full
+# Central 40% of each viewport dimension; feather the outer 5% of the full
 # dimension so names appear smoothly while panning or zooming.
 static func name_alpha(point: Vector2, dimensions: Vector2) -> float:
 	if not point.is_finite() or dimensions.x <= 0.0 or dimensions.y <= 0.0: return 0.0
 	var uv := point / dimensions
 	var edge := minf(minf(uv.x, 1.0 - uv.x), minf(uv.y, 1.0 - uv.y))
-	return smoothstep(0.125, 0.175, edge)
+	return smoothstep(0.30, 0.35, edge)
 
+
+static func name_dwell(previous: float, alpha: float, delta: float) -> float:
+	return minf(0.5, previous + maxf(delta, 0.0)) if alpha > 0.0 else 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

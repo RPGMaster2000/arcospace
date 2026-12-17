@@ -534,7 +534,23 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	interactive = true
 
 
+var _name_dwell: Dictionary = {}
+var _name_delta := 0.0
+
+func _starfront_name_alpha(key: int, point: Vector2) -> float:
+	var alpha := EdgeContacts.name_alpha(point, size)
+	var elapsed := EdgeContacts.name_dwell(float(_name_dwell.get(key, 0.0)), alpha, _name_delta)
+	_name_dwell[key] = elapsed
+	return alpha if elapsed >= 0.5 else 0.0
+
+func cycle_starfront_label_mode() -> void:
+	settings.starfront_label_mode = (settings.starfront_label_mode + 1) % 3
+	_name_dwell.clear()
+
 func _process(delta: float) -> void:
+	_name_delta = delta
+	if focused or introducing or report_suspended:
+		_name_dwell.clear()
 	if gesture == Gesture.PRESS and hold_index != -1 and not hold_fired and Time.get_ticks_msec() - hold_started >= hold_threshold_msec:
 		hold_fired = true
 		gesture = Gesture.HOLD
@@ -575,7 +591,10 @@ func _process(delta: float) -> void:
 	zoom_controls.visible = _zoom_enabled() and not external_zoom_controls
 	if is_instance_valid(feedback): feedback.suppressed = introducing or presentation_blocked
 	for p in visual_data.get("planets",[]):
-		planet_nodes[p.index].get_node("OverviewName").visible = p.encounter == -1 and not focused and not introducing
+		var show_name: bool = p.encounter == -1 and not focused and not introducing
+		if not defense_view.is_empty() and settings.starfront_label_mode != 0 and p.index != 0:
+			show_name = show_name and settings.starfront_label_mode == 1 and camera.zoom_scale > settings.default_zoom * 1.25
+		planet_nodes[p.index].get_node("OverviewName").visible = show_name
 		planet_nodes[p.index].get_node("Surface").rotate_y(delta*p.rotation_speed)
 	if traveling and travel_direction.length_squared() > 0.0:
 		_face(travel_direction, delta * 7.0)
@@ -781,6 +800,8 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> voi
 			found = true
 			break
 		marker.visible = found
+	for key in _name_dwell.keys():
+		if not accepted.has(key): _name_dwell.erase(key)
 	# Names claim only remaining negative space, never a selectable icon.
 	for index in accepted:
 		var marker = markers[index]
@@ -789,8 +810,14 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> voi
 		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
 		var label_rect := label.get_global_rect()
 		var alpha := 1.0 if index == Evacuation.MARKER or marker.highlighted() or marker.urgent else 0.0
-		if not marker.combat_contact and index >= 0:
-			alpha = maxf(alpha, EdgeContacts.name_alpha(marker.position + marker.anchor_point, size))
+		var post: Dictionary = defense_view.get("invasion", {}).get("planets", {}).get(str(index), {})
+		if settings.starfront_label_mode == 0:
+			if not marker.combat_contact and index >= 0: alpha = 1.0
+		elif settings.starfront_label_mode == 1:
+			if not post.is_empty() and not post.get("liberated", false):
+				alpha = 1.0
+			elif index >= 0 and not marker.combat_contact:
+				alpha = maxf(alpha, _starfront_name_alpha(index, marker.position + marker.anchor_point))
 		label.modulate.a = alpha
 		label.visible = alpha > 0.001 and not label.text.is_empty() and bounds.encloses(label_rect) \
 			and not placed.any(func(area: Rect2): return area.intersects(label_rect))
