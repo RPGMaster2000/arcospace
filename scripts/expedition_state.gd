@@ -1581,7 +1581,8 @@ func poi_approaches(index: int) -> Array:
 	if not is_defense() or defense_poi_version != 1 or index == SERVICE_INDEX:
 		return poi.approaches
 	var result: Array = []
-	for row in DefensePois.definitions(poi.resource_path.get_file().get_basename()):
+	var id: String = poi.resource_path.get_file().get_basename()
+	for row in (DefensePois.invasion_definitions(id) if defense.invasion != null else DefensePois.definitions(id)):
 		if defense.invasion != null and (row.reward.has("pause") or row.reward.has("reduction") or row.reward.has("pressure_relief")): continue
 		row.approach.set_meta("source_encounter",index)
 		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):

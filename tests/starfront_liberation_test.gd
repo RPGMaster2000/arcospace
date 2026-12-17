@@ -321,6 +321,11 @@ func run() -> void:
 		check(allied_halo != null and allied_halo.material_override is ShaderMaterial and allied_halo.material_override.get_shader_parameter("ring_color") == Color("44b7ff"), "Liberated strategic planet has a blue halo")
 	host.queue_free()
 	await process_frame
+	var catalogue = preload("res://scripts/expedition/defense_poi_approaches.gd")
+	check(catalogue.invasion_definitions("derelict_starship")[1].reward.next_battle.shields == 10, "Derelict offers starting Shields")
+	check(catalogue.invasion_definitions("radiation_nebula")[1].reward.hull == -4 and catalogue.invasion_definitions("radiation_nebula")[1].reward.next_battle.energy == 18, "Radiation offers explicit Hull tradeoff")
+	check(catalogue.invasion_definitions("quarantined_colony")[2].approach.requirement.is_empty(), "Colony repair has no production gate")
+	check(catalogue.definitions("derelict_starship")[1].reward.has("cards"), "Historical reward catalogue unchanged")
 	var palettes := {}
 	for environment_index in range(6):
 		var assault = preload("res://scenes/prototypes/planetary_assault.tscn").instantiate()
