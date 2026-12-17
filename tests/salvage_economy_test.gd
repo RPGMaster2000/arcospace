@@ -24,6 +24,7 @@ func check(ok: bool, message: String) -> void:
 
 func fresh() -> ExpeditionState:
 	var config: Resource = Rules.duplicate(true)
+	config.starfront_rules = null # Historical defense rules fixture.
 	config.game_mode = "defense"
 	config.warzone_campaign_enabled = false
 	config.defense_tuning.enemy_speed = 0.0

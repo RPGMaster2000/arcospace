@@ -201,7 +201,9 @@ static func _generate_defense(state: Resource) -> void:
 		for profile in Ships.ENEMIES:
 			if profile.enemy_rank == 0: ordinary.append(profile)
 	var v2: bool = state.rules.defense_v2
-	var attackers := _starting_attackers(state) if v2 else 2
+	var historical_test: bool = not state.developer_test.get("formation", "").is_empty() or state.developer_test.has("convoy_integrity") or state.developer_test.get("convoy_force_pursuit", false)
+	var invasion: bool = v2 and state.rules.starfront_rules != null and not historical_test
+	var attackers: int = state.rules.starfront_rules.initial_fighters if invasion else (_starting_attackers(state) if v2 else 2)
 	for i in range(attackers + 1):
 		var mother := i == attackers
 		# Retain the old draw site so unrelated gameplay RNG remains exact.
@@ -228,6 +230,16 @@ static func _generate_defense(state: Resource) -> void:
 			selected.append(independent[local.randi_range(0, independent.size() - 1)])
 	if later:
 		selected = VariedLayout.select_pois(state, selected)
+	if invasion:
+		var invasion_model = preload("res://scripts/expedition/starfront_invasion.gd")
+		var suitable: Array = selected.filter(func(poi): return invasion_model.suitable(poi))
+		for poi in state.rules.pois:
+			if suitable.size() >= 2: break
+			if not invasion_model.suitable(poi) or poi in selected: continue
+			var replacement := selected.find_custom(func(item): return not invasion_model.suitable(item))
+			if replacement >= 0: selected[replacement] = poi
+			else: selected.append(poi)
+			suitable.append(poi)
 	var slots: Array = []
 	for poi in selected:
 		slots.append(state.encounters.size())
@@ -238,7 +250,7 @@ static func _generate_defense(state: Resource) -> void:
 	state.station_production_purchases = 0
 	state.service_revision += 1
 	var reserves: Array = []
-	var reserve_count: int = clampi(state.rules.defense_tuning.v2_maximum_reinforcements, 0, 3) if v2 else state.rules.defense_tuning.maximum_reinforcements
+	var reserve_count: int = 0 if invasion else (clampi(state.rules.defense_tuning.v2_maximum_reinforcements, 0, 3) if v2 else state.rules.defense_tuning.maximum_reinforcements)
 	for i in range(reserve_count):
 		state._enemy_index(ordinary) # Preserve the historical reserve selection draw.
 		var slot: int = attackers + 1 + i
@@ -260,9 +272,9 @@ static func _generate_defense(state: Resource) -> void:
 		state.system_variation = Variation.canonical(state.system_variation)
 	var initial := range(attackers)
 	var placed := false
-	if v2 and state.system_number >= 3 and state.rules.defense_tuning.procedural_warfare:
+	if not invasion and v2 and state.system_number >= 3 and state.rules.defense_tuning.procedural_warfare:
 		placed = _deploy_warfare(state, faction, initial, reserves, attackers, slots, facing, flank, poi_phase, previous)
-	if later and not state.rules.defense_tuning.procedural_warfare:
+	if later and (invasion or not state.rules.defense_tuning.procedural_warfare):
 		for attempt in 3:
 			state.system_variation.placement_attempt = float(attempt)
 			placed = _deploy_defense(state, initial + [attackers], reserves, slots, facing, flank, poi_phase, v2)
@@ -275,10 +287,13 @@ static func _generate_defense(state: Resource) -> void:
 					" · seed ", state.seed_used)
 			state.system_variation = legacy_environment
 			state.layout_expansion = state.rules.system_expansion
-			if state.rules.defense_tuning.procedural_warfare:
+			if not invasion and state.rules.defense_tuning.procedural_warfare:
 				placed = _deploy_warfare(state, faction, initial, reserves, attackers, slots, facing, flank, poi_phase, previous)
 		if not placed:
 			_deploy_defense(state, initial + [attackers], reserves, slots, facing, flank, poi_phase, v2)
+	if invasion:
+		state.defense.invasion = preload("res://scripts/expedition/starfront_invasion.gd").new()
+		state.defense.invasion.configure(state)
 	state.previous_defense_environment = state.system_variation.get("archetype", "")
 	if not overrides.is_empty() and state.system_variation.get("version") == 2:
 		print("Starfront environment seed=%d system=%d %s / %s / %s / %s / %s" % [state.seed_used,

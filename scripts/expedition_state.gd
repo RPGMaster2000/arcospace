@@ -55,6 +55,71 @@ var turret_inventory := 0
 func is_defense() -> bool:
 	return game_mode == "defense"
 
+func planetary_post(index: int) -> Dictionary:
+	return defense.invasion.planet(index) if is_defense() and defense != null and defense.invasion != null else {}
+
+func can_assault(index: int) -> bool:
+	return not planetary_post(index).is_empty() and not defense.complete and can_visit(index) and navigation_origin == index and defense.invasion.can_assault(index)
+
+func planetary_start_values() -> Dictionary:
+	var setup := BattleSetup.new()
+	configure_player_start(setup)
+	for key in RESOURCES + PRODUCTION + ["shields"]:
+		pending_bonuses.erase(key)
+		pending_penalties.erase(key)
+	arsenal.shields = 0
+	return setup.player_state.snapshot()
+
+func record_planetary_result(index: int, won: bool) -> bool:
+	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
+	var post := planetary_post(index)
+	if not defense.invasion.can_assault(index): return false
+	var config: Resource = defense.invasion.rules
+	active_battle = -1
+	post.attempts += 1
+	var title: String = post.name
+	if won:
+		post.liberated = true
+		var ordinary: int = Ships.ENEMIES[int(post.deck)].destruction_salvage_reward + maxi(0, defense.tuning.victory_salvage_bonus.x)
+		var reward: int = ordinary * config.liberation_salvage_multiplier
+		salvage += reward
+		var points := grant_skill_points(config.liberation_skill_points)
+		post.reward = _planetary_bonus(config, ordinary)
+		last_outcome = "%s\n+%d Salvage · +%d Skill Points\n%s" % [title, reward, points, post.reward]
+		defense.invasion.consider_advancement(defense)
+	else:
+		var damage := mini(hull - 1, roundi(hull_capacity() * config.defeat_hull_fraction))
+		hull = maxi(1, hull - damage)
+		last_outcome = "%s remains occupied · -%d ship Hull" % [title, damage]
+	poi_effects.completed_battle()
+	_commit_activity_time(config.assault_seconds)
+	if not won:
+		post.cooldown = maxf(0.0, config.retry_seconds)
+		post.locked = not config.retries_enabled
+	progress_committed.emit()
+	return true
+
+func _planetary_bonus(config: Resource, ordinary: int) -> String:
+	var bonus: Vector4 = config.bonus_weights.max(Vector4.ZERO)
+	if hull >= hull_capacity(): bonus.x = 0.0
+	if upgrade_candidates().is_empty(): bonus.y = 0.0
+	if player_pool().size() > deck_limit() or available_reward_cards().is_empty(): bonus.w = 0.0
+	var total := bonus.x + bonus.y + bonus.z + bonus.w
+	var roll: float = defense.invasion.rng.randf() * total
+	if roll < bonus.x:
+		var before := hull
+		hull = mini(hull_capacity(), hull + roundi(hull_capacity() * config.restoration_fraction))
+		return "+%d Hull restored" % (hull - before)
+	if roll < bonus.x + bonus.y:
+		start_upgrade_event(1)
+		return "Free card upgrade"
+	if roll >= bonus.x + bonus.y + bonus.z and bonus.w > 0.0:
+		_deck.start_card_reward(ship(), rules, defense.invasion.rng, 1)
+		if pending_choice == "card": return "Free card selection"
+	var extra: int = ordinary * config.additional_salvage_multiplier
+	salvage += extra
+	return "+%d bonus Salvage" % extra
+
 func is_warzone() -> bool:
 	return game_mode == "warzone"
 
@@ -383,6 +448,8 @@ func resolve_missile(index: int, approach: String, present: Callable = Callable(
 			pending_bonuses.emp_pulse_charge = int(pending_bonuses.get("emp_pulse_charge", 0)) - 1
 			seconds = defense.tuning.missile_emp_seconds
 		_: return false
+	if defense.invasion != null:
+		seconds *= defense.invasion.rules.interception_seconds / maxf(0.01, defense.tuning.missile_intercept_seconds)
 	defense.missiles.active.erase(index)
 	defense.missiles.pending = -1
 	defense.update_clear()
@@ -518,6 +585,8 @@ func battle_environment(index: int) -> Dictionary:
 		system_variation.has("weather"))
 	var support := battle_support(index)
 	var advantage: String = poi_effects.mothership if is_defense() and defense.unit_for(index).get("mothership",false) else ""
+	if is_defense() and defense.invasion != null and defense.invasion.all_liberated() and defense.unit_for(index).get("mothership", false):
+		advantage = "orbital_superiority:%s:%s" % [defense.invasion.rules.superiority_damage, advantage]
 	var preparations := warzone_battle_preparations(index)
 	if support.is_empty() and advantage.is_empty() and preparations.is_empty(): return snapshot
 	var combined := snapshot.duplicate(true)
@@ -965,7 +1034,7 @@ func _generate_system(initial_test_launch: bool) -> bool:
 
 	navigation.reset_system()
 	if is_defense():
-		preload("res://scripts/expedition/convoy_generation.gd").generate(self)
+		if defense.invasion == null: preload("res://scripts/expedition/convoy_generation.gd").generate(self)
 		navigation.checkpoint_position(Defense.wire(defense.start))
 	if is_warzone(): navigation.checkpoint_position(Defense.wire(warzone.start_position(layout_expansion)))
 	# A new system ends the leg but preserves the exploration risk cooldown.
@@ -1205,6 +1274,10 @@ func ftl_status() -> String:
 	if is_defense():
 		if defense.complete: return "FTL READY · SYSTEM LIBERATED"
 		if defense.mothership_destroyed(): return "MOTHERSHIP DESTROYED · CLEAR REMAINING FORCES"
+		if defense.invasion != null:
+			if defense.invasion.attacks.has(str(defense.mothership_index())): return "MOTHERSHIP ATTACKING HOMEWORLD"
+			if defense.mothership_advancing: return "MOTHERSHIP ADVANCING · ETA %.1fs" % defense.snapshot().mothership_eta
+			return "MOTHERSHIP HOLDING POSITION"
 		if defense.mothership_advancing:
 			return "MOTHERSHIP ADVANCING · ETA %.1fs" % (defense.unit_for(defense.mothership_index()).position.distance_to(defense.home) / defense.tuning.mothership_speed)
 		if defense.v2:
@@ -1500,7 +1573,7 @@ func arrive_destination(index: int) -> void:
 func poi_description(index: int) -> String:
 	var poi: Resource = encounter_at(index).poi
 	if is_defense() and defense_poi_version == 1 and index != SERVICE_INDEX:
-		return DefensePois.description(poi.resource_path.get_file().get_basename())
+		return DefensePois.description(poi.resource_path.get_file().get_basename(), defense.invasion != null)
 	return poi.description
 
 func poi_approaches(index: int) -> Array:
@@ -1509,6 +1582,7 @@ func poi_approaches(index: int) -> Array:
 		return poi.approaches
 	var result: Array = []
 	for row in DefensePois.definitions(poi.resource_path.get_file().get_basename()):
+		if defense.invasion != null and (row.reward.has("pause") or row.reward.has("reduction") or row.reward.has("pressure_relief")): continue
 		row.approach.set_meta("source_encounter",index)
 		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):
 			row.approach.set_meta("strategic_description", "+%d Skill Point on success" % rules.ordinary_discovery_sp)
@@ -1557,6 +1631,7 @@ func locked_reason(approach: Resource) -> String:
 # Validate/pay the approach, roll its outcome and complete the PoI before applying rewards.
 # forced_roll is a deterministic test hook; normal play uses this expedition's RNG.
 func resolve_approach(index: int, approach_index: int, forced_roll: float = -1.0, present: Callable = Callable()) -> bool:
+	if not planetary_post(index).is_empty(): return false
 	if index == SERVICE_INDEX or not can_visit(index) or objective_locked(index) or encounter_at(index).kind != "poi":
 		return false
 	if is_warzone() and not _at_warzone_discovery(index): return false
@@ -1911,7 +1986,7 @@ func purchase_service(slot: int, revision: int, repair_amount: int = 0, card_ind
 			station_production_purchases += 1
 		last_outcome += describe_outcome(outcome)
 		_apply_outcome(outcome)
-	_spend_activity_time(rules.defense_tuning.poi_seconds, progress_committed.emit, present)
+	_spend_activity_time(0.0 if is_defense() and defense.invasion != null else rules.defense_tuning.poi_seconds, progress_committed.emit, present)
 	return true
 
 
@@ -2428,7 +2503,7 @@ func record_battle(result: BattleResult) -> bool:
 
 	var before_activity := salvage
 	var convoy_was_claimed: bool = is_defense() and defense.convoy != null and defense.convoy.reward_claimed
-	_commit_activity_time(rules.defense_tuning.battle_seconds)
+	_commit_activity_time(defense.invasion.rules.battle_seconds if is_defense() and defense.invasion != null else rules.defense_tuning.battle_seconds)
 	if is_warzone():
 		result.strategic_summary = warzone.intervention_summary(warzone_contact.id, ally_id, ally_strength, report_start, true, result.escaped_by_ftl)
 	var extra := salvage - before_activity

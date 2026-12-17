@@ -72,6 +72,7 @@ var economy: BoxContainer
 var identity_rule: HSeparator
 var identity_slash: Label
 var pressure_value: Label
+var invasion_layout := false
 var tactical := false
 var _ftl_available := false
 var objective_panel: PanelContainer
@@ -1064,6 +1065,7 @@ func set_metagame(profile: String, pressure: int, access: String) -> void:
 func set_defense_status(state: Resource) -> void:
 	defense_mode = true
 	warzone_mode = false
+	invasion_layout = state.defense.invasion != null
 	var ratio := clampf(state.defense.pressure / maxf(1.0,state.defense.tuning.pressure_maximum),0,1)
 	pressure_value.text = "PRESSURE    %d / %d" % [int(state.defense.pressure),int(state.defense.tuning.pressure_maximum)]
 	metagame.text = ""
@@ -1085,6 +1087,10 @@ func set_defense_status(state: Resource) -> void:
 	pressure_fill.set_tint(pressure_tint)
 	pressure_value.add_theme_color_override("font_color", pressure_tint)
 	metagame.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	if invasion_layout:
+		var invasion = state.defense.invasion
+		pressure_value.text = "Orbital Superiority · +%d%% damage" % roundi(invasion.rules.superiority_damage * 100.0) if invasion.all_liberated() else "Liberate occupied planets"
+		pressure_value.add_theme_color_override("font_color", Holo.DEFAULT.friendly)
 	if not tactical: metagame.text = pressure_value.text + "\n" + metagame.text
 	pressure_bar.tooltip_text = "Pressure %.1f / %.1f" % [state.defense.pressure,state.defense.tuning.pressure_maximum]
 	turret_count.text = "Turrets: %d%s" % [state.defense.turrets.size(), " · Travel +50%" if state.poi_effects.fuel > 0 else ""]
@@ -1228,7 +1234,8 @@ func _sync_strategic_controls() -> void:
 		_jump_button.visible = panels[3].visible
 	for node in [pressure_bar,pressure_gap,turret_count]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
-	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout
+	pressure_bar.visible = defense_mode and mode == Mode.OVERVIEW and not invasion_layout
+	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout and not invasion_layout
 	pressure_value.visible = _defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW and tactical)
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
 	panels[1].visible = show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible)
@@ -1240,7 +1247,7 @@ func _sync_strategic_controls() -> void:
 		command_dock.show()
 		utilities.show()
 		_present_command_counters()
-		pressure_bar.show()
+		pressure_bar.visible = not invasion_layout
 		turret_count.show()
 	wait_button.visible = show_actions and warzone_mode
 	lattice_button.visible = show_actions and warzone_mode and lattice_mode

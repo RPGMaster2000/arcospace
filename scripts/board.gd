@@ -1925,6 +1925,9 @@ func _other_combat_effects() -> Dictionary:
 	elif not support.is_empty():
 		player.append(rows.row("Kinetic Turret", "%d damage every %d rounds" % [support.damage, support.interval], "Active", "attack", skin.friendly, "", "buff"))
 	var advantage: String = battle_environment.get("mothership_advantage", "")
+	if advantage.begins_with("orbital_superiority:"):
+		player.append(rows.row("Orbital Superiority", "+%d%% attack damage" % roundi(float(advantage.get_slice(":", 1)) * 100.0), "Active", "attack", skin.friendly, "", "buff"))
+	if advantage.begins_with("orbital_superiority:"): advantage = advantage.get_slice(":", 2)
 	if not advantage.is_empty():
 		player.append(rows.row("Mothership advantage", "Attacks bypass Shields" if advantage == "penetration" else "Attack damage ×1.5",
 			"Active", "pierce" if advantage == "penetration" else "attack", skin.friendly, "", "buff"))

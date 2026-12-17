@@ -19,6 +19,7 @@ func check(condition: bool, description: String) -> void:
 
 func launch(stage: int, seed_value: int, overrides := {}, simulation_fixture := false) -> Resource:
 	var rules := Rules.duplicate()
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.log_rolls = false
 	if simulation_fixture:
 		rules.defense_tuning = Rules.defense_tuning.duplicate()

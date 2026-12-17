@@ -551,8 +551,8 @@ func _update_map_context() -> void:
 				if _offer("missile", marker): return
 			if state.defense.integrity < state.defense.tuning.base_integrity and _offer("homeworld_damage", overview.metagame,
 					" World integrity is %d/%d." % [state.defense.integrity, state.defense.tuning.base_integrity]): return
-			if state.defense.reinforcements_spawned > 0 and _offer("reinforcements", overview.pressure_bar): return
-			if state.defense.pressure >= 20 and _offer("pressure", overview.pressure_bar,
+			if state.defense.invasion == null and state.defense.reinforcements_spawned > 0 and _offer("reinforcements", overview.pressure_bar): return
+			if state.defense.invasion == null and state.defense.pressure >= 20 and _offer("pressure", overview.pressure_bar,
 					" The mothership is revealed at %.0f pressure and advances at %.0f." % [state.defense.reveal_threshold(), state.defense.tuning.pressure_maximum]): return
 			if is_instance_valid(host.turret_button) and _offer("installation", host.turret_button): return
 			if is_instance_valid(host._construction_panel()) and _offer("installation", host._construction_panel()): return

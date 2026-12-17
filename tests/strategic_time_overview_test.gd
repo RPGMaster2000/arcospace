@@ -9,6 +9,7 @@ const Expedition = preload("res://scenes/expedition.tscn")
 
 func fresh(mode: String) -> State:
 	var rules := Rules.duplicate()
+	if mode == "defense": rules.starfront_rules = null # Historical pressure clock fixture.
 	rules.warzone_tuning = rules.warzone_tuning.duplicate()
 	rules.warzone_tuning.wait_seconds = 10
 	var state := State.new()

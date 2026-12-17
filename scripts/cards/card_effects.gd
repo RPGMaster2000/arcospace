@@ -217,8 +217,11 @@ static func _apply_effects(
 			-int(effects.get("break_shields", 0)))
 	var damage: int = int(effects.get("damage", 0))
 	if effects.has("retaliation"): damage += Persistent.retaliation(actor, int(effects.retaliation))
-	if attack_advantage == "damage": damage = floori(damage * 1.5 + 0.5)
-	var pierce: float = 1.0 if attack_advantage == "penetration" else float(effects.get("pierce", 0.0))
+	var orbital := attack_advantage.begins_with("orbital_superiority:")
+	var research := attack_advantage.get_slice(":", 2) if orbital else attack_advantage
+	if research == "damage": damage = floori(damage * 1.5 + 0.5)
+	if orbital: damage = floori(damage * (1.0 + float(attack_advantage.get_slice(":", 1))) + 0.5)
+	var pierce: float = 1.0 if research == "penetration" else float(effects.get("pierce", 0.0))
 	if damage > 0 and not action.get("attacked", false):
 		action.attacked = true
 		if action.get("landed", false) and int(enemy.hull) > 0:

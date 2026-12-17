@@ -19,6 +19,7 @@ func capture(label: String) -> void:
 func run() -> void:
 	root.size = Vector2i(1280,720)
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical arrival-damage fixture.
 	rules.game_mode = "defense"
 	rules.log_rolls = false
 	var state := State.new()

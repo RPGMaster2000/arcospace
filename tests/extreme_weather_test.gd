@@ -196,6 +196,7 @@ func modifier_resolution(current: Resource) -> void:
 
 func run() -> void:
 	var current := Rules.duplicate()
+	current.starfront_rules = null # Compare the original PR #125 fleet and weather scheduler.
 	current.log_rolls = false
 	var old := current.duplicate()
 	old.system_variety = current.system_variety.duplicate()

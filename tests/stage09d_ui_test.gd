@@ -42,7 +42,7 @@ func run() -> void:
 	var before := Save.encode(host.state)
 	check(hud.tactical and hud.identifier.get_theme_font("font") == Type.face(Type.Identity),
 		"Starfront uses the tactical identity font")
-	check(not hud.title.visible and not hud.subtitle.visible and hud.metagame.text == "Protect the Homeworld",
+	check(not hud.title.visible and not hud.subtitle.visible and hud.metagame.text == "Neutralize the mothership" and not hud.pressure_bar.visible,
 		"The resting UI leaves the central title area clear")
 	for row in [["materials", "synthesizer"], ["energy", "reactor"], ["crew", "quarters"]]:
 		var entry: Button = host.screen.resource_bar.entries[row[0]]

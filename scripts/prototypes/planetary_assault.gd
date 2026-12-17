@@ -18,6 +18,15 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
+signal assault_finished(won: bool)
+const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
+var environment_index := 0
+var expedition_mode := false
+var enemy_profile: Resource = Ships.ENEMIES[0]
+var assault_seed := 0
+var player_values := {}
+var identity_weights := {}
+var result_sent := false
 var planet_name := ""
 var resource_rows := {}
 var settings_button: Button
@@ -155,7 +164,8 @@ func _ready() -> void:
 	actions.add_child(settings_button)
 	settings_button.main_menu_requested.connect(_exit)
 	restart_button = _icon_button(actions, "restart", "Restart assault", _restart)
-	_icon_button(actions, "exit", "Exit to title", _exit)
+	_icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _exit)
+	restart_button.visible = not expedition_mode
 	pass_button = _icon_button(actions, "pass", "Pass turn", _pass)
 	feedback.set_reveal_area(tray)
 	for i in range(6):
@@ -264,16 +274,21 @@ func _build_map(parent: Control) -> void:
 	viewport.add_child(world)
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
+	var palette := Environments.palette(environment_index)
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("607d94")
+	env.background_color = palette.sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("819dc7")
-	env.ambient_light_energy = 0.50
+	env.ambient_light_color = palette.ambient
+	env.ambient_light_energy = 0.22 if environment_index == 4 else 0.50
+	if environment_index in [1, 2, 5]:
+		env.fog_enabled = true
+		env.fog_light_color = palette.sky
+		env.fog_density = 0.006
 	environment.environment = env
 	world.add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-30, -42, 0)
-	sun.light_color = Color("f6e8d4")
+	sun.light_color = palette.sun
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
 	world.add_child(sun)
@@ -286,6 +301,7 @@ func _build_map(parent: Control) -> void:
 	camera.current = true
 	terrain = Terrain.new()
 	world.add_child(terrain)
+	terrain.palette = palette
 	terrain.build()
 	for i in range(3):
 		var defenders: Array[Node3D] = []
@@ -407,10 +423,11 @@ func _restart() -> void:
 	if is_instance_valid(model): model.free()
 	model = Model.new()
 	add_child(model)
-	model.configure(player_profile, Ships.ENEMIES[0], player_pool)
-	var cosmetic := RandomNumberGenerator.new()
-	cosmetic.randomize()
-	planet_name = Names.system_name(cosmetic.randi(), 1) + " II"
+	model.configure(player_profile, enemy_profile, player_pool, assault_seed, player_values, identity_weights)
+	if not expedition_mode:
+		var cosmetic := RandomNumberGenerator.new()
+		cosmetic.randomize()
+		planet_name = Names.system_name(cosmetic.randi(), 1) + " II"
 	var music := get_node_or_null("/root/Music")
 	if music != null: music.play_battle(0.45)
 	_refresh(false)
@@ -516,7 +533,7 @@ func _sync_formation_lane(i: int, lane: Dictionary, animate: bool) -> void:
 	var active: bool = lane.status.is_empty()
 	var allied: Node3D = group.player
 	group.enemy = group.defenders[checkpoint]
-	var tint := cue_color.darkened(0.35) if i == cue_lane else (Color("456060") if i == selected else Terrain.ASPHALT)
+	var tint: Color = cue_color.darkened(0.35) if i == cue_lane else (Color("456060") if i == selected else terrain.palette.road)
 	terrain.sync_lane(i, lane, tint)
 	for j in group.defenders.size():
 		_sync_units(group.defenders[j], lane.enemy, j == checkpoint and active, active, animate)
@@ -680,7 +697,9 @@ func _player_order(slot: int, discard: bool) -> void:
 	if result.is_empty() or result.extra or not model.outcome.is_empty():
 		busy = false
 		_show_phase("ALLIED EXTRA ACTION" if result.get("extra", false) else (model.outcome if not model.outcome.is_empty() else "ALLIED COMMAND"))
-		if not model.outcome.is_empty(): Sound.play(&"result_reveal", self)
+		if not model.outcome.is_empty():
+			Sound.play(&"result_reveal", self)
+			_finish_expedition_result()
 		return
 	await _next_round()
 
@@ -753,8 +772,21 @@ func _next_round() -> void:
 	busy = false
 	_set_hand_retracted(false)
 	_show_phase("ALLIED COMMAND" if model.outcome.is_empty() else model.outcome)
-	if not model.outcome.is_empty(): Sound.play(&"result_reveal", self)
+	if not model.outcome.is_empty():
+		Sound.play(&"result_reveal", self)
+		_finish_expedition_result()
+
+func _finish_expedition_result() -> void:
+	if not expedition_mode or result_sent: return
+	var ticket := revision
+	if await _wait(1.4, ticket): _exit()
 
 func _exit() -> void:
+	if expedition_mode:
+		if result_sent: return
+		result_sent = true
+		revision += 1
+		assault_finished.emit(model.outcome == "VICTORY")
+		return
 	revision += 1
 	get_tree().change_scene_to_file("res://scenes/battle_setup.tscn")

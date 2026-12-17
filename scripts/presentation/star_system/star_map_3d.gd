@@ -1859,6 +1859,7 @@ func _defense_hostile(index: int) -> bool:
 	return false
 func sync_defense(snapshot: Dictionary) -> void:
 	defense_view = snapshot
+	_sync_occupied_planets(snapshot)
 	_sync_temporal_rifts(snapshot.get("temporal_rifts", []))
 	var beacon: Dictionary = snapshot.get("decoy", {})
 	if is_instance_valid(active_decoy) and (beacon.is_empty() or active_decoy.get_parent() != visual_root):
@@ -1897,11 +1898,55 @@ func sync_defense(snapshot: Dictionary) -> void:
 		if modifier_source.is_valid():
 			var modifier: int = modifier_source.call(index)
 			if modifier != 0: markers[index].tooltip_text += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
-		if unit.mothership and snapshot.get("mothership_advancing", false):
+		if snapshot.get("invasion", {}).get("attacks", {}).has(str(index)):
+			markers[index].tooltip_text += "\nAttacking Homeworld · Next strike %.1fs" % snapshot.invasion.attacks[str(index)]
+		elif unit.mothership and snapshot.get("mothership_advancing", false):
 			markers[index].tooltip_text += "\nAdvancing · ETA %.1fs" % snapshot.mothership_eta
 		visual_data.anchors[index] = target
 	if is_instance_valid(defense_effects): defense_effects.refresh(snapshot)
 
+
+func _sync_occupied_planets(snapshot: Dictionary) -> void:
+	for key in snapshot.get("invasion", {}).get("planets", {}):
+		var index := int(key)
+		var post: Dictionary = snapshot.invasion.planets[key]
+		if not objects.has(index): continue
+		var planet: Node3D = objects[index]
+		var halo := planet.get_node_or_null("OccupationHalo") as MeshInstance3D
+		if halo == null:
+			halo = MeshInstance3D.new()
+			halo.name = "OccupationHalo"
+			var mesh := TorusMesh.new()
+			var radius: float = planet.get_meta("radius", 1.2)
+			mesh.inner_radius = radius * 1.30
+			mesh.outer_radius = radius * 1.40
+			mesh.rings = 32
+			mesh.ring_segments = 8
+			halo.mesh = mesh
+			var material := StandardMaterial3D.new()
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.emission_enabled = true
+			halo.material_override = material
+			planet.add_child(halo)
+		var tint := Color("44b7ff") if post.liberated else Color("ff4050")
+		halo.material_override.albedo_color = tint
+		halo.material_override.emission = tint
+		if markers.has(index):
+			markers[index].tooltip_text = post.name + (" · Liberated" if post.liberated else " · Enemy occupied")
+			if not post.liberated and post.cooldown > 0: markers[index].tooltip_text += " · Retry in %ds" % ceili(post.cooldown)
+
+func planet_liberated(index: int) -> void:
+	if not objects.has(index): return
+	var halo := objects[index].get_node_or_null("OccupationHalo") as MeshInstance3D
+	if halo == null: return
+	if MotionPreferences.skip_cinematics() or MotionPreferences.ui_motion() == 0: return
+	halo.material_override.albedo_color = Color("ff4050")
+	halo.material_override.emission = Color("ff4050")
+	var motion := halo.create_tween().set_parallel(true)
+	motion.tween_property(halo.material_override, "albedo_color", Color("44b7ff"), 1.2)
+	motion.tween_property(halo.material_override, "emission", Color("44b7ff"), 1.2)
+	motion.tween_property(halo, "scale", Vector3.ONE * 1.22, 0.7)
+	motion.chain().tween_property(halo, "scale", Vector3.ONE, 0.65)
 
 func _lighting_star() -> Vector3:
 	return objects[-100].position if objects.has(-100) else Vector3(-30, 30, 20)

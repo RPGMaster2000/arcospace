@@ -13,6 +13,7 @@ func check(ok: bool, text: String) -> void:
 func fresh(id: String, seed_value: int = 1042) -> Resource:
 	var state := State.new()
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical defense rules fixture.
 	rules.game_mode = "defense"
 	rules.log_rolls = false
 	state.start(0,rules,seed_value)

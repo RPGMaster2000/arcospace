@@ -172,6 +172,8 @@ static func _fleet(
 	var original_positions: Array = fleet.units.map(func(unit): return unit.position)
 	var failed := false
 	var ordinal := 0
+	var maximum_radius := Layout.bounds(state.layout_expansion).end.x - 1.0
+	var minimum_radius := minf(outer + 5.55, maximum_radius)
 	for unit in fleet.units:
 		if unit.mothership or unit.status == "reserve":
 			continue
@@ -179,7 +181,7 @@ static func _fleet(
 		for attempt in RETRIES:
 			var offset := side * rng.randf_range(0.95, 2.6)
 			var radius := rng.randf_range(
-				maxf(outer + 5.55, 22), Layout.bounds(state.layout_expansion).end.x - 1
+				minf(maxf(minimum_radius, 22.0), maximum_radius), maximum_radius
 			)
 			match formation:
 				"clustered":
@@ -189,20 +191,20 @@ static func _fleet(
 				"staggered":
 					radius = clampf(
 						23 + ordinal * 4.0 + rng.randf_range(-1, 1),
-						outer + 5.55,
-						Layout.bounds(state.layout_expansion).end.x - 1
+						minimum_radius,
+						maximum_radius
 					)
 				"vanguard":
 					radius = clampf(
 						29.0 - 5.0 * (fleet.speed_multiplier(unit) - 1.0) + rng.randf_range(-1, 1),
-						outer + 5.55,
-						Layout.bounds(state.layout_expansion).end.x - 1
+						minimum_radius,
+						maximum_radius
 					)
 				"unstructured":
 					offset = rng.randf_range(-2.7, 2.7)
 			if safe_retry:
-				offset = [1.35, -1.35, 2.5][ordinal] + rng.randf_range(-0.08, 0.08)
-				radius = Layout.bounds(state.layout_expansion).end.x - 1.0
+				offset = [1.35, -1.35, 2.5, -2.5, 1.9][ordinal] + rng.randf_range(-0.08, 0.08)
+				radius = maximum_radius
 			var at := Vector3(cos(heading + offset), 0, sin(heading + offset)) * radius
 			var eta: float = (
 				at.distance_to(fleet.home)

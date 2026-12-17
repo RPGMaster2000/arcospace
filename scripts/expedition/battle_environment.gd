@@ -151,7 +151,13 @@ static func valid_snapshot(value: Variant) -> bool:
 	if value.get("version") != 1 or value.get("type") not in TYPES: return false
 	if not value.get("instance_id") is String or value.instance_id.length() > 128: return false
 	if not _intensity(value.get("intensity")): return false
-	if value.get("mothership_advantage", "") not in ["", "penetration", "damage"]: return false
+	var advantage: Variant = value.get("mothership_advantage", "")
+	if not advantage is String: return false
+	if advantage not in ["", "penetration", "damage"]:
+		if not advantage.begins_with("orbital_superiority:"): return false
+		var factor: String = advantage.get_slice(":", 1)
+		if not factor.is_valid_float() or float(factor) < 0.0 or float(factor) > 5.0: return false
+		if advantage.get_slice(":", 2) not in ["", "damage", "penetration"]: return false
 	if value.has("preparations"):
 		var packages: Variant = value.preparations
 		if not packages is Dictionary or packages.size() != 2 or not Preparation.valid(packages.get("player")) \

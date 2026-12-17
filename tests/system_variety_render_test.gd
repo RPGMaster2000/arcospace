@@ -46,6 +46,7 @@ func run() -> void:
 	for seed_value in range(1, 201):
 		var state := State.new()
 		var rules: Resource = Rules.duplicate(true)
+		rules.starfront_rules = null # Historical defense rules fixture.
 		rules.log_rolls = false
 		state.start(0, rules, seed_value)
 		var profile: Dictionary = state.system_variation
@@ -83,6 +84,7 @@ func run() -> void:
 		host.persistence_enabled = false
 		host.play_system_intro = false
 		host.rules = Rules.duplicate(true)
+		host.rules.starfront_rules = null # Match the historical seed sweep above.
 		host.rules.debug_seed = examples[label]
 		host.rules.log_rolls = false
 		root.add_child(host)
