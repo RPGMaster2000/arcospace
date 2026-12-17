@@ -39,7 +39,55 @@ func arrive(state: State, index: int) -> void:
 	state.update_navigation_position(State.Defense.wire(state.defense.anchors[index]))
 	state.arrive_destination(index)
 
+func _invasion_decoy() -> void:
+	var state := fresh()
+	var fleet = state.defense
+	for unit in fleet.units:
+		if not unit.mothership and unit.status == "active" and unit.encounter != 0:
+			state.encounters[unit.encounter].completed = true
+			fleet.neutralize(unit.encounter, false)
+	var at: Vector3 = fleet.start + Vector3.RIGHT * 4.0
+	var attacker: Dictionary = fleet.unit_for(0)
+	attacker.position = at + Vector3.RIGHT * 2.0
+	var home_target: Vector3 = fleet.target_for(attacker)
+	fleet.place_decoy(at)
+	check(fleet.decoy.affected == [0] and fleet.target_for(attacker) == at, "New invasion decoy redirects a live fighter")
+	var loaded := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
+	check(loaded != null and loaded.defense.decoy.affected == [0], "Invasion decoy survives save/load")
+	advance(state, 0.5)
+	check(fleet.decoy.is_empty() and fleet.target_for(attacker) == home_target and fleet.integrity == 100,
+		"Diverted fighter resumes its original homeworld approach without a premature strike")
+
+func _invasion_weather() -> void:
+	var a := State.new()
+	var b := State.new()
+	var config := {"mode": "defense", "stage": 5, "rank": -1, "environment": "unstable"}
+	a.start(0, Rules, 214, config)
+	b.start(0, Rules, 214, config)
+	advance(a, 18.75)
+	for step in range(150): advance(b, 0.125)
+	var live := State.TemporalRift.active_all(a.environmental_instances)
+	var split := State.TemporalRift.active_all(b.environmental_instances)
+	var schedule_a: Dictionary = a.rifts.snapshot()
+	var schedule_b: Dictionary = b.rifts.snapshot()
+	check(is_equal_approx(schedule_a.remaining, schedule_b.remaining), "Weather clock is partition-independent")
+	schedule_a.remaining = schedule_b.remaining
+	check(schedule_a == schedule_b and a.defense.integrity == b.defense.integrity,
+		"Invasion weather scheduler and homeworld damage agree across time partitions")
+	check(live.size() == split.size() and not live.is_empty(), "Moving invasion routes produce a live rift")
+	for i in mini(live.size(), split.size()):
+		var record: Dictionary = live[i].duplicate(true)
+		# Fractional spans can produce a sub-picosecond floating-point difference.
+		check(is_equal_approx(record.simulation.remaining, split[i].simulation.remaining), "Rift lifetime is partition-independent")
+		record.simulation.remaining = split[i].simulation.remaining
+		check(record == split[i], "Rift geometry, ID and RNG-derived attributes are partition-independent")
+	var loaded := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(a))), Rules)
+	check(loaded != null and State.TemporalRift.active_all(loaded.environmental_instances).size() == live.size(),
+		"Live invasion weather survives save/load")
+
 func run() -> void:
+	_invasion_decoy()
+	_invasion_weather()
 	for two in [false, true]:
 		var state := fresh(two)
 		var fleet = state.defense
@@ -47,15 +95,24 @@ func run() -> void:
 		check(invasion != null and invasion.planets.size() == (2 if two else 1), "Configured number of occupied planets")
 		check(fleet.revealed and fleet.available(fleet.unit_for(fleet.mothership_index())) and fleet.active_attackers() == 4, "Four fighters and visible mothership at start")
 		check(fleet.snapshot() == fresh(two).defense.snapshot(), "Seed controls occupation, deck, environment and schedules")
-		var loaded: Resource = Save.new().decode(Save.encode(state), state.rules)
+		var wire := JSON.stringify(Save.encode(state))
+		var loaded: Resource = Save.new().decode(JSON.parse_string(wire), state.rules)
 		check(loaded != null, "New invasion roundtrips through expedition codec")
 		if loaded != null:
-			check(loaded.defense.invasion.snapshot() == invasion.snapshot(), "Planet assignments and launch clocks roundtrip")
+			check(JSON.stringify(Save.encode(loaded)) == wire, "Planet assignments, numeric types and clocks roundtrip exactly")
 
 	for seed_value in range(1, 21):
 		var varied := State.new()
 		varied.start(0, Rules, seed_value)
 		check(varied.defense.invasion.planets.size() in [1, 2] and Save.new().decode(Save.encode(varied), Rules) != null, "Seed %d generates a saveable occupied sector" % seed_value)
+	for fixture in [[4, 104], [5, 38], [5, 67]]:
+		var compact := State.new()
+		compact.start(fixture[1] % 6, Rules, fixture[1], {"mode": "defense", "stage": fixture[0], "rank": -1})
+		var bounds := State.SystemLayout.bounds(compact.layout_expansion)
+		check(compact.defense.units.all(func(unit): return bounds.has_point(Vector2(unit.position.x, unit.position.z))), "Compact weather fleet remains in navigable bounds")
+		var wire := JSON.stringify(Save.encode(compact))
+		var decoded := Save.new().decode(JSON.parse_string(wire), Rules)
+		check(decoded != null and JSON.stringify(Save.encode(decoded)) == wire, "Compact weather sector roundtrips exactly")
 	var state := fresh()
 	var fleet = state.defense
 	var invasion = fleet.invasion

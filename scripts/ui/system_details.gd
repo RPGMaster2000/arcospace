@@ -21,7 +21,9 @@ static func _arrival(state: Resource, unit: Dictionary) -> String:
 		var invasion = state.defense.invasion
 		if invasion.attacks.has(str(unit.encounter)): return "Attacking Homeworld · Next strike in %.1fs" % invasion.attacks[str(unit.encounter)]
 		if speed <= 0.0: return "Holding position"
-		return "Homeworld in %.1fs" % (unit.position.distance_to(state.defense.home) / speed)
+		var target: Vector3 = state.defense.target_for(unit)
+		var eta: float = unit.position.distance_to(target) / speed
+		return "Tactical Decoy in %.1fs" % eta if kind == "decoy" else "Homeworld in %.1fs" % eta
 	if kind == "holding": return "Holding near Homeworld · Mandatory threat"
 	if speed <= 0.0: return "Holding position"
 	if kind == "convoy":
@@ -64,6 +66,7 @@ static func evacuation_details(state: Resource) -> PackedStringArray:
 static func defense_objective(state: Resource) -> String:
 	if state.can_jump(): return "System secured. Use FTL to continue."
 	if state.defense.mothership_destroyed(): return "Clear the remaining threats to unlock FTL."
+	if state.defense.invasion != null: return "Protect the Homeworld, liberate occupied planets and destroy the mothership."
 	if state.defense.revealed: return "Neutralize the mothership and protect the Homeworld."
 	return "Protect the Homeworld. Intercept attackers and watch for the mothership."
 

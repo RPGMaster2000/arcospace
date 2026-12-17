@@ -54,8 +54,9 @@ func run() -> void:
 			await process_frame
 			continue
 		result.skip()
-		var heading := "MOTHERSHIP DESTROYED" if boss else ("VESSEL DISABLED" if outcome == "emp" else "VICTORY")
+		var heading := "SYSTEM SECURED" if boss else ("VESSEL DISABLED" if outcome == "emp" else "VICTORY")
 		check(result.banner.text == heading,"Correct heading for "+outcome)
+		if boss: check(state.system_objective_complete() and state.defense.mothership_destroyed(), "Mothership victory secures the invasion immediately")
 		check(result.summary.earned == state.salvage-balance and result.summary.balance == state.salvage,"Summary uses committed earned reward and balance")
 		if outcome == "systems_failure": check(result.subtitle.text == "Enemy Systems Disabled","Systems Failure does not imply hull destruction")
 		if outcome == "emp": check(result.subtitle.text.contains("neutralized") and result.summary.upgrades == 0,"EMP describes recovery without inventing upgrade rewards")

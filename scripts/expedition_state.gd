@@ -1274,6 +1274,10 @@ func ftl_status() -> String:
 	if is_defense():
 		if defense.complete: return "FTL READY · SYSTEM LIBERATED"
 		if defense.mothership_destroyed(): return "MOTHERSHIP DESTROYED · CLEAR REMAINING FORCES"
+		if defense.invasion != null:
+			if defense.invasion.attacks.has(str(defense.mothership_index())): return "MOTHERSHIP ATTACKING HOMEWORLD"
+			if defense.mothership_advancing: return "MOTHERSHIP ADVANCING · ETA %.1fs" % defense.snapshot().mothership_eta
+			return "MOTHERSHIP HOLDING POSITION"
 		if defense.mothership_advancing:
 			return "MOTHERSHIP ADVANCING · ETA %.1fs" % (defense.unit_for(defense.mothership_index()).position.distance_to(defense.home) / defense.tuning.mothership_speed)
 		if defense.v2:

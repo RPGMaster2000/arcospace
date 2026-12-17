@@ -29,7 +29,8 @@ func configure(state: Resource) -> void:
 			"fighter": _opening_delay(rules.first_fighter, ordinal, count), "fighters": []}
 		for slot in range(rules.fighters_per_planet):
 			var id: int = state.encounters.size()
-			var profile: Resource = state.DeveloperLaunch.enemy(state, Ships.ENEMIES[deck], id, Factions.find(state.rules, state.faction_id))
+			var faction: Resource = Factions.find(state.rules, state.faction_id)
+			var profile: Resource = state.DeveloperLaunch.enemy(state, Factions.enemy(state, faction, id), id, faction)
 			state.encounters.append({"kind": "battle", "enemy": maxi(0, Ships.ENEMIES.find(profile)), "enemy_data": profile,
 				"system_number": state.system_number, "modifier": 0, "title": profile.ship_name, "completed": false})
 			fleet.units.append({"encounter": id, "position": fleet.anchors[index], "route_origin": fleet.anchors[index],
@@ -153,7 +154,13 @@ func restore(data: Variant, config: Resource, fleet: RefCounted, entries: Array)
 			var value: Variant = post.get(clock)
 			if not (value is int or value is float) or not is_finite(float(value)) or value < 0 or value > 10000: return false
 		if post.liberated != not post.reward.is_empty() or (post.locked and (post.liberated or post.attempts == 0)): return false
-		planets[str(index)] = post.duplicate(true)
+		var restored: Dictionary = post.duplicate(true)
+		for key_name in ["attempts", "deck", "environment"]: restored[key_name] = int(restored[key_name])
+		var fighters: Array = []
+		for id in restored.fighters: fighters.append(int(id))
+		restored.fighters = fighters
+		for clock in ["missile", "fighter", "cooldown"]: restored[clock] = float(restored[clock])
+		planets[str(index)] = restored
 	for unit in fleet.units:
 		if unit.reinforcement and not seen.has(int(unit.encounter)): return false
 	for key in data.attacks:

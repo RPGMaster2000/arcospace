@@ -19,6 +19,7 @@ func check(ok: bool, message: String) -> void:
 
 func fresh() -> Resource:
 	var rules: Resource = Rules.duplicate(true)
+	rules.starfront_rules = null # Historical two-attacker decoy timing fixture.
 	rules.defense_tuning = Rules.defense_tuning.duplicate(true)
 	rules.defense_tuning.v2_maximum_reinforcements = 0
 	rules.log_rolls = false

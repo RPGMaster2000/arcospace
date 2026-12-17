@@ -33,7 +33,9 @@ func run() -> void:
 			if entry.index == state.SERVICE_INDEX:
 				check(entry.model_kind == "trading_outpost" and not entry.completed, "Outpost retains its free-return presentation")
 			else:
-				check(entry.name == state.encounters[entry.index].title and entry.completed == state.encounters[entry.index].completed, "Entries retain authoritative encounter identity and completion")
+				var post: Dictionary = state.planetary_post(entry.index)
+				var name: String = state.encounters[entry.index].title if post.is_empty() else post.name
+				check(entry.name == name and entry.completed == state.encounters[entry.index].completed, "Entries retain authoritative encounter identity and completion")
 		check(Save.encode(state) == before, "Map presentation does not change gameplay, cards, navigation or RNG")
 		var screen = Screen.new()
 		root.add_child(screen)
