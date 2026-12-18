@@ -65,6 +65,9 @@ func build() -> void:
 		add_child(label)
 		labels.append(label)
 	_scenery()
+	var weather = preload("res://scripts/prototypes/planetary_weather.gd").new()
+	add_child(weather)
+	weather.configure(palette)
 
 
 func direction(index: int, distance: float) -> Vector3:
