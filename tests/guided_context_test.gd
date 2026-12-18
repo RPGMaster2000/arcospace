@@ -91,6 +91,7 @@ func system_lessons() -> void:
 	var host := open(state)
 	await lesson(host, "mothership")
 	check(state.defense.revealed, "Mothership explanation follows a legitimate pressure reveal")
+	end_lesson(host, "mothership")
 	host.queue_free()
 	await process_frame
 	var completed := STATE.new()
