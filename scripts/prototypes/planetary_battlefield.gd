@@ -34,7 +34,12 @@ static func make_curve(index: int) -> Curve3D:
 	return curve
 
 
-func build() -> void:
+func build(canyon_trial := false) -> void:
+	if canyon_trial:
+		var canyon := preload("res://scripts/prototypes/planetary_canyon.gd").new()
+		canyon.name = "LiteTerrainCanyon"
+		add_child(canyon)
+		canyon.build()
 	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), palette.ground)
 	for i in range(3):
 		var curve := make_curve(i)

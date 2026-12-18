@@ -18,6 +18,7 @@ const MAX_PITCH := 80.0
 const TouchCamera = preload("res://scripts/presentation/cameras/touch_camera_gesture.gd")
 const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var terrain: Node3D
+var explore_canyon := false
 var pan_offset := Vector2.ZERO
 var rotation_drag := false
 var safe_area := Rect2()
@@ -127,8 +128,8 @@ func reset_view() -> void:
 	dragged = false
 
 func rotate_view(relative: Vector2) -> void:
-	yaw = clampf(yaw - relative.x * 0.25, -MAX_YAW, MAX_YAW)
-	pitch = clampf(pitch + relative.y * 0.20, MIN_PITCH, MAX_PITCH)
+	yaw = _bound_yaw(yaw - relative.x * 0.25)
+	pitch = _bound_pitch(pitch + relative.y * 0.20)
 
 
 func _clear_pair() -> void:
@@ -164,12 +165,12 @@ func _update_pair() -> void:
 		gesture = TouchCamera.classify(a, b, ratio, twist)
 	match gesture:
 		Gesture.PINCH:
-			zoom = clampf(start_zoom * ratio, MIN_ZOOM, MAX_ZOOM)
+			zoom = _bound_zoom(start_zoom * ratio)
 			_clamp_pan()
 		Gesture.TWIST:
-			yaw = clampf(start_yaw - twist, -MAX_YAW, MAX_YAW)
+			yaw = _bound_yaw(start_yaw - twist)
 		Gesture.TILT:
-			pitch = clampf(start_pitch + midpoint_shift.y * TouchCamera.TILT_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+			pitch = _bound_pitch(start_pitch + midpoint_shift.y * TouchCamera.TILT_SENSITIVITY)
 
 
 func set_safe_area(area: Rect2) -> void:
@@ -187,7 +188,21 @@ func pan_view(relative: Vector2) -> void:
 	_clamp_pan()
 
 
+func _bound_yaw(value: float) -> float:
+	return wrapf(value, -180.0, 180.0) if explore_canyon else clampf(value, -MAX_YAW, MAX_YAW)
+
+func _bound_pitch(value: float) -> float:
+	return clampf(value, 16.0 if explore_canyon else MIN_PITCH, 86.0 if explore_canyon else MAX_PITCH)
+
+func _bound_zoom(value: float) -> float:
+	return clampf(value, 0.62 if explore_canyon else MIN_ZOOM, 2.8 if explore_canyon else MAX_ZOOM)
+
 func _clamp_pan() -> void:
+	if explore_canyon:
+		var center := Vector2(-6.0, 0.0)
+		var limit := Vector2(30.0, 21.0)
+		pan_offset = (center + pan_offset).clamp(-limit, limit) - center
+		return
 	# Bound the logical focus, not an offset around the landing zone.
 	# At closer zoom every objective can be centered; at wide zoom the
 	# camera stays near the center so the map cannot disappear.
@@ -199,7 +214,7 @@ func _clamp_pan() -> void:
 
 func zoom_by(factor: float) -> void:
 	if factor > 0.0:
-		zoom = clampf(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+		zoom = _bound_zoom(zoom * factor)
 		_clamp_pan()
 
 func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: bool) -> void:

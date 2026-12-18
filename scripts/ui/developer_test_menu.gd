@@ -2,7 +2,7 @@ extends CanvasLayer
 
 signal launch_requested(configuration: Dictionary)
 signal presentation_lab_requested
-signal planetary_assault_requested(profile: Resource, pool: Array[Resource])
+signal planetary_assault_requested(profile: Resource, pool: Array[Resource], map_index: int)
 var ship_index := 0
 
 const Variation = preload("res://scripts/expedition/system_variation.gd")
@@ -187,9 +187,9 @@ func _configure_planetary_assault() -> void:
 	var editor := preload("res://scripts/prototypes/planetary_pool_editor.gd").new()
 	editor.initial_ship = ship_index
 	add_child(editor)
-	editor.launch_requested.connect(func(profile: Resource, pool: Array[Resource]):
+	editor.launch_requested.connect(func(profile: Resource, pool: Array[Resource], map_index: int):
 		close()
-		planetary_assault_requested.emit(profile, pool))
+		planetary_assault_requested.emit(profile, pool, map_index))
 	editor.popup_centered(Vector2i(600, 440))
 
 

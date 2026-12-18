@@ -506,9 +506,12 @@ func run() -> void:
 	menu.ship_name = Ships.PLAYERS[0].ship_name
 	root.add_child(menu)
 	var launch := []
-	menu.planetary_assault_requested.connect(func(profile, pool): launch.append([profile, pool]))
+	menu.planetary_assault_requested.connect(func(profile, pool, map_index): launch.append([profile, pool, map_index]))
 	menu._configure_planetary_assault()
 	var editor = menu.get_child(menu.get_child_count() - 1)
+	var map_count: int = editor.battlefield.item_count
+	check(map_count == 7 and editor.battlefield.selected == 0, "Developer picker starts on the stock map and offers all seven maps")
+	editor.battlefield.select(map_count - 1)
 	editor.ship.select(2)
 	editor._stock()
 	editor.upgrade.select(1)
@@ -521,6 +524,27 @@ func run() -> void:
 	check(custom.hands.player.card_pool == launch[0][1] and launch[0][1].any(func(card): return card.upgrade_level == 1),
 		"Developer pool and authored upgrade reach hand model")
 	custom.free()
+	var canyon = Scene.instantiate()
+	canyon.environment_index = int(launch[0][2])
+	root.add_child(canyon)
+	await process_frame
+	var canyon_mesh := canyon.terrain.get_node_or_null("LiteTerrainCanyon") as MeshInstance3D
+	check(canyon_mesh != null and canyon_mesh.mesh.get_aabb().size.y > 10.0, "Developer map choice mounts the LiteTerrain relief")
+	if canyon_mesh != null:
+		var array_mesh := canyon_mesh.mesh as ArrayMesh
+		var field: PackedVector3Array = array_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var clear := true
+		for point in field:
+			if absf(point.x) <= 29.0 and absf(point.z) <= 22.0:
+				clear = clear and point.y < 0.0
+		check(clear, "Canyon terrain stays below the playable roads")
+	check(canyon.terrain.curves[0].get_baked_points() == scene.terrain.curves[0].get_baked_points(), "Canyon leaves authored lane geometry unchanged")
+	check(canyon.tactical.explore_canyon and not scene.tactical.explore_canyon, "Only the canyon trial unlocks the exploratory camera")
+	canyon.tactical.rotate_view(Vector2(-480.0, -250.0))
+	canyon.tactical.zoom_by(0.1)
+	check(absf(canyon.tactical.yaw) > 90.0 and canyon.tactical.pitch < 25.0 and canyon.tactical.zoom < 0.82,
+		"Canyon supports a wider orbit, tilt and zoom-out")
+	canyon.queue_free()
 	await process_frame
 	var original_speed := Engine.time_scale
 	Engine.time_scale = 8.0
