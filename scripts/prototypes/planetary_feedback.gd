@@ -213,17 +213,39 @@ func tracer(lane: int, side: String, orbital: bool) -> void:
 	var start := _point(lane, side) if not orbital else finish + Vector3(-1.5 if side == "player" else 1.5, 6.0, 0)
 	var direction := finish - start
 	if direction.length_squared() < 0.001: return
-	var shot := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = Vector3(0.115, 0.115, 0.75 if orbital else 0.52)
-	shot.mesh = shape
-	shot.material_override = _ink(ALLY if side == "player" else ENEMY)
+	var ink := ALLY if side == "player" else ENEMY
+	var optics = preload("res://scripts/effects/weapon_optics.gd")
+	if not orbital:
+		var muzzle: ShaderMaterial = optics.layer(optics.WAVE, ink, Color.WHITE)
+		var flash: MeshInstance3D = optics.quad(muzzle)
+		fx_root.add_child(flash)
+		flash.position = start
+		flash.look_at_from_position(start, finish, Vector3.UP)
+		flash.scale = Vector3.ONE * 1.6
+		var burst := flash.create_tween()
+		burst.tween_method(func(age: float): muzzle.set_shader_parameter("age", age), 0.0, 1.0, 0.18)
+		burst.tween_callback(flash.queue_free)
+	var material: ShaderMaterial = optics.layer(optics.ORB, ink, Color.WHITE)
+	var shot: MeshInstance3D = optics.quad(material)
 	fx_root.add_child(shot)
 	shot.position = start
-	shot.look_at_from_position(start, finish, Vector3.UP)
+	shot.scale = Vector3(0.85, 0.85, 0.85)
 	var tween := shot.create_tween()
-	tween.tween_property(shot, "position", finish, 0.38 if orbital else 0.5)
+	tween.tween_property(shot, "position", finish, 0.24 if orbital else 0.30)
+	tween.tween_callback(_weapon_impact.bind(finish, ink))
 	tween.tween_callback(shot.queue_free)
+
+func _weapon_impact(point: Vector3, ink: Color) -> void:
+	var optics = preload("res://scripts/effects/weapon_optics.gd")
+	var material: ShaderMaterial = optics.layer(optics.RADIANT, ink, Color.WHITE)
+	var flash: MeshInstance3D = optics.quad(material)
+	fx_root.add_child(flash)
+	flash.position = point
+	flash.scale = Vector3.ONE * 1.8
+	var tween := flash.create_tween().set_parallel(true)
+	tween.tween_property(flash, "scale", Vector3.ONE * 2.4, 0.35)
+	tween.tween_method(func(age: float): material.set_shader_parameter("age", age), 0.0, 1.0, 0.35)
+	tween.chain().tween_callback(flash.queue_free)
 
 func float_text(lane: int, side: String, text: String, color: Color, seconds := 1.6) -> void:
 	# Pixel-sized, world-tracked battle callouts rather than tiny 3D font meshes.
