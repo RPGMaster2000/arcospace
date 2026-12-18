@@ -19,5 +19,5 @@ static func palette(index: int) -> Dictionary:
 	var result := {}
 	var keys := ["ground", "road", "shoulder", "rock", "sky", "ambient", "sun", "accent"]
 	for i in keys.size(): result[keys[i]] = Color(values[i])
-	result.decoration = DECORATION[clampi(index, 0, DECORATION.size() - 1)]
+	result.decoration = "dune" if index == CANYON_TRIAL else DECORATION[clampi(index, 0, DECORATION.size() - 1)]
 	return result
