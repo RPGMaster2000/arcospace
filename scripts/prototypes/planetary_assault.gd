@@ -589,8 +589,9 @@ func _sync_formation_lane(i: int, lane: Dictionary, animate: bool) -> void:
 	var movement: Tween = group.get("movement")
 	if movement != null and movement.is_valid(): movement.kill()
 	if animate and not is_equal_approx(previous, distance):
+		allied.set_meta("dust_distance", previous)
 		movement = allied.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		movement.tween_method(_move_along_road.bind(allied, i), previous, distance, ADVANCE_TIME)
+		movement.tween_method(_advance_with_dust.bind(allied, i), previous, distance, ADVANCE_TIME)
 		group.movement = movement
 	else:
 		_move_along_road(distance, allied, i)
@@ -600,6 +601,16 @@ func _sync_units(group: Node3D, formation: Dictionary, present: bool, active: bo
 	for j in range(6): (group.get_child(j) as Node3D).visible = j < count and present
 	group.get_node("FormationInstrument").sync(formation, present, active, animate)
 
+
+# Only animated advances emit dust; initial placement and refreshes stay quiet.
+func _advance_with_dust(distance: float, group: Node3D, lane: int) -> void:
+	_move_along_road(distance, group, lane)
+	var last := float(group.get_meta("dust_distance", distance))
+	if absf(distance - last) < 1.0: return
+	group.set_meta("dust_distance", distance)
+	var heading: Vector3 = terrain.direction(lane, distance) * signf(distance - last)
+	var point := group.position - heading * 0.9 + Vector3.UP * 0.3
+	feedback.movement_dust(point, heading, terrain.palette.shoulder)
 
 func _move_along_road(distance: float, group: Node3D, lane: int) -> void:
 	group.set_meta("road_distance", distance)

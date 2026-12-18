@@ -231,6 +231,75 @@ func _hud_gain(anchor: Control, color: Color, production: bool) -> void:
 	burst.finished.connect(burst.queue_free)
 	burst.emitting = true
 
+
+# QZForge Movement Smooth v1.1.0 (CC0, owner-confirmed). The vendor shaders
+# read normalized particle age from COLOR.r; no addon timeline is needed.
+func movement_dust(point: Vector3, heading: Vector3, tint: Color) -> void:
+	var dust := CPUParticles3D.new()
+	dust.emitting = false
+	dust.one_shot = true
+	dust.amount = 8
+	dust.lifetime = 0.8
+	dust.explosiveness = 1.0
+	dust.local_coords = false
+	dust.direction = -heading + Vector3.UP * 0.35
+	dust.spread = 45.0
+	dust.gravity = Vector3(0, 0.25, 0)
+	dust.initial_velocity_min = 0.5
+	dust.initial_velocity_max = 1.5
+	dust.scale_amount_min = 0.55
+	dust.scale_amount_max = 1.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	dust.emission_sphere_radius = 0.45
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.BLACK, Color.WHITE])
+	dust.color_ramp = fade
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://third_party/combat_vfx/qzforge/move_smoke.gdshader")
+	material.set_shader_parameter("noise_tex", preload("res://third_party/combat_vfx/qzforge/noise.png"))
+	material.set_shader_parameter("col_light", tint.lightened(0.55))
+	material.set_shader_parameter("col_mid", tint.lightened(0.25))
+	material.set_shader_parameter("col_dark", tint.darkened(0.15))
+	material.set_shader_parameter("col_rim", tint.darkened(0.35))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.2, 1.2)
+	quad.material = material
+	dust.mesh = quad
+	dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx_root.add_child(dust)
+	dust.position = point
+	dust.finished.connect(dust.queue_free)
+	dust.emitting = true
+
+	var debris := CPUParticles3D.new()
+	debris.emitting = false
+	debris.one_shot = true
+	debris.amount = 4
+	debris.lifetime = 0.45
+	debris.explosiveness = 1.0
+	debris.direction = -heading + Vector3.UP
+	debris.spread = 35.0
+	debris.gravity = Vector3(0, -6, 0)
+	debris.initial_velocity_min = 1.0
+	debris.initial_velocity_max = 2.0
+	var chip := BoxMesh.new()
+	chip.size = Vector3(0.07, 0.05, 0.09)
+	debris.color_ramp = fade
+	var chip_material := ShaderMaterial.new()
+	chip_material.shader = preload("res://third_party/combat_vfx/qzforge/move_chunk.gdshader")
+	chip_material.set_shader_parameter("noise_tex", preload("res://third_party/combat_vfx/qzforge/noise.png"))
+	chip_material.set_shader_parameter("col_yellow", tint.lightened(0.45))
+	chip_material.set_shader_parameter("col_orange", tint.lightened(0.2))
+	chip_material.set_shader_parameter("col_red", tint)
+	chip_material.set_shader_parameter("col_deep", tint.darkened(0.4))
+	chip.material = chip_material
+	debris.mesh = chip
+	debris.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fx_root.add_child(debris)
+	debris.position = point
+	debris.finished.connect(debris.queue_free)
+	debris.emitting = true
+
 func restoration(lane: int, side: String, hp: int, armor: int) -> void:
 	var optics = preload("res://scripts/effects/weapon_optics.gd")
 	if hp > 0:
