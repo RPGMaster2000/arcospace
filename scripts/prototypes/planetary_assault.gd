@@ -630,6 +630,7 @@ func _present_reinforcements() -> void:
 	for entry in model.reinforcements:
 		var text := "REINFORCEMENTS +%d HP +%d ARM" % [entry.hull, entry.shields]
 		feedback.float_text(entry.lane, entry.side, text, ALLY if entry.side == "player" else HOSTILE, 2.0)
+		feedback.restoration(entry.lane, entry.side, entry.hull, entry.shields)
 		if notice != null:
 			notice.text = "%s %s / REINFORCEMENTS REDISTRIBUTED" % [Model.NAMES[entry.from].to_upper(), "SECURED" if entry.side == "player" else "LOST"]
 
@@ -637,7 +638,7 @@ func _present_reinforcements() -> void:
 func _turn_feedback(before: Dictionary, side: String) -> bool:
 	var after := _all_values()
 	var detail := Feedback.shared_delta(before.shared[side], after.shared[side])
-	feedback.shared_sounds(before.shared[side], after.shared[side])
+	feedback.shared_sounds(before.shared[side], after.shared[side], resource_rows[side].values)
 	var local := PackedStringArray()
 	var conquered := false
 	for i in range(3):
@@ -695,9 +696,12 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 			feedback.formation_effect(actual_lane, owner, old, now)
 		if not reserves.is_empty():
 			messages.append(label + " reserves " + reserves)
-			var sound_before: Dictionary = before.shared[owner].duplicate()
-			if owner == side: sound_before[card.family] -= int(result.paid)
-			feedback.shared_sounds(sound_before, after.shared[owner])
+		var sound_before: Dictionary = before.shared[owner].duplicate()
+		if owner == side: sound_before[card.family] -= int(result.paid)
+		if not reserves.is_empty():
+			feedback.shared_sounds(sound_before, after.shared[owner], resource_rows[owner].values)
+		else:
+			feedback.shared_gains(sound_before, after.shared[owner], resource_rows[owner].values)
 		var effects := Feedback.effect_delta(old, now)
 		if not effects.is_empty(): messages.append(label + " " + effects)
 		var shared_effects := Feedback.effect_delta(before.shared[owner], after.shared[owner])

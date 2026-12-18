@@ -25,6 +25,7 @@ var result: Label
 var face_mount: Control
 var face: Control
 var fx_root: Node3D
+var hud_fx: Node2D
 
 func setup(owner: Control, field: Node3D, formations: Array[Dictionary], map_control: Control, template: PackedScene) -> void:
 	host = owner
@@ -34,6 +35,9 @@ func setup(owner: Control, field: Node3D, formations: Array[Dictionary], map_con
 	card_scene = template
 	fx_root = Node3D.new()
 	world.add_child(fx_root)
+	hud_fx = Node2D.new()
+	hud_fx.z_index = 9
+	host.add_child(hud_fx)
 	overlay = Panel.new()
 	overlay.clip_contents = true
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,6 +116,7 @@ func _layout() -> void:
 func clear() -> void:
 	hide_order()
 	for item in fx_root.get_children(): item.queue_free()
+	for item in hud_fx.get_children(): item.queue_free()
 	for entry in readouts:
 		if is_instance_valid(entry.label): entry.label.queue_free()
 	readouts.clear()
@@ -178,7 +183,13 @@ static func effect_delta(before: Dictionary, after: Dictionary) -> String:
 		if not current.has(key): changes.append(str(old[key].get("kind", key)).replace("_", " ").capitalize() + " spent")
 	return " · ".join(changes)
 
-func shared_sounds(before: Dictionary, after: Dictionary) -> void:
+func shared_gains(before: Dictionary, after: Dictionary, anchors: Dictionary) -> void:
+	for i in KEYS.size():
+		if int(after.get(KEYS[i], 0)) > int(before.get(KEYS[i], 0)) and anchors.has(KEYS[i % 3]):
+			_hud_gain(anchors[KEYS[i % 3]], Holo.family(KEYS[i % 3]), i >= 3)
+
+func shared_sounds(before: Dictionary, after: Dictionary, anchors: Dictionary = {}) -> void:
+	shared_gains(before, after, anchors)
 	var gains := [&"materials_gain", &"energy_gain", &"crew_gain"]
 	var lost := false
 	var production_up := false
@@ -194,6 +205,72 @@ func shared_sounds(before: Dictionary, after: Dictionary) -> void:
 	if lost: Sound.play(&"resource_drain", host, 0.55)
 	if production_up: Sound.play(&"production_gain", host, 0.75)
 	if production_down: Sound.play(&"production_loss", host, 0.75)
+
+# Cosmetic particle emitters do not use combat RNG.
+func _hud_gain(anchor: Control, color: Color, production: bool) -> void:
+	var burst := CPUParticles2D.new()
+	burst.emitting = false
+	burst.one_shot = true
+	burst.amount = 32 if production else 14
+	burst.lifetime = 1.65 if production else 0.85
+	burst.explosiveness = 0.85
+	burst.direction = Vector2.UP
+	burst.spread = 65.0 if production else 35.0
+	burst.gravity = Vector2(0, -22)
+	burst.initial_velocity_min = 24.0
+	burst.initial_velocity_max = 78.0 if production else 48.0
+	burst.scale_amount_min = 0.25
+	burst.scale_amount_max = 0.65 if production else 0.4
+	burst.texture = preload("res://third_party/combat_vfx/kenney/spark.png")
+	burst.color = color
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	burst.color_ramp = fade
+	hud_fx.add_child(burst)
+	burst.global_position = anchor.get_global_rect().get_center() + Vector2(0, 12)
+	burst.finished.connect(burst.queue_free)
+	burst.emitting = true
+
+func restoration(lane: int, side: String, hp: int, armor: int) -> void:
+	var optics = preload("res://scripts/effects/weapon_optics.gd")
+	if hp > 0:
+		# Rising green and white additive sparks around the receiving formation.
+		var sparks := CPUParticles3D.new()
+		sparks.emitting = false
+		sparks.one_shot = true
+		sparks.amount = 28
+		sparks.lifetime = 1.35
+		sparks.explosiveness = 0.7
+		sparks.direction = Vector3.UP
+		sparks.spread = 38.0
+		sparks.gravity = Vector3(0, 0.8, 0)
+		sparks.initial_velocity_min = 0.7
+		sparks.initial_velocity_max = 1.8
+		sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		sparks.emission_sphere_radius = 0.65
+		var mesh := QuadMesh.new()
+		mesh.size = Vector2(0.24, 0.24)
+		mesh.material = optics.compact_flash(REPAIR, true)
+		sparks.mesh = mesh
+		fx_root.add_child(sparks)
+		sparks.position = _point(lane, side)
+		sparks.finished.connect(sparks.queue_free)
+		sparks.emitting = true
+	if armor > 0:
+		# Two staggered QZForge waves expand horizontally around the formation.
+		for i in range(2):
+			var material: ShaderMaterial = optics.layer(optics.WAVE, ARMOR, Color.WHITE)
+			var wave: MeshInstance3D = optics.quad(material)
+			fx_root.add_child(wave)
+			wave.position = _point(lane, side) + Vector3(0, -0.25 + i * 0.45, 0)
+			wave.rotation.x = -PI * 0.5
+			wave.scale = Vector3.ONE * 3.2
+			wave.hide()
+			var tween := wave.create_tween()
+			tween.tween_interval(i * 0.18)
+			tween.tween_callback(wave.show)
+			tween.tween_method(func(age: float): material.set_shader_parameter("age", age), 0.0, 1.0, 0.95)
+			tween.tween_callback(wave.queue_free)
 
 func _ink(color: Color) -> StandardMaterial3D:
 	var ink := StandardMaterial3D.new()
@@ -324,7 +401,8 @@ func formation_effect(lane: int, side: String, before: Dictionary, after: Dictio
 	if detail.is_empty(): return
 	var color := REPAIR if hp > 0 else (ENEMY if hp < 0 else ARMOR)
 	float_text(lane, side, detail, color)
-	_pulse(lane, side, color)
+	if hp < 0 or armor < 0: _pulse(lane, side, color)
+	restoration(lane, side, hp, armor)
 	if hp < 0 and not (side == "enemy" and after.hull <= 0):
 		Sound.play(&"ship_destroyed" if after.hull <= 0 else &"hull_hit", host, 0.75)
 	elif hp > 0: Sound.play(&"hull_repair", host, 0.75)
