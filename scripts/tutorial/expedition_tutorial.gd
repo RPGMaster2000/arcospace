@@ -82,6 +82,7 @@ func _process(_delta: float) -> void:
 
 func _covered() -> bool:
 	if not is_instance_valid(host) or get_tree().paused: return true
+	if is_instance_valid(host.ground_assault): return true
 	var board: Control = host.battle
 	var inspection := get_tree().root.get_node_or_null("CardInspection")
 	if inspection != null and inspection.is_open(): return true
@@ -495,6 +496,21 @@ func _complete_context(id: String) -> void:
 	_hide(true)
 
 
+# Choose only a visible, actionable occupied planet. Historical or completed
+# Starfront sectors have no invasion guidance.
+func _occupied_planet_hint_target() -> Control:
+	var state: Resource = host.state
+	var invasion: RefCounted = state.defense.invasion
+	if invasion == null or state.defense.complete: return null
+	for key in invasion.planets:
+		var index := int(key)
+		if not invasion.can_assault(index) or not state.can_visit(index): continue
+		var marker := _map_marker(index)
+		if is_instance_valid(marker) and marker.is_visible_in_tree() and marker.size.x > 0.0:
+			return marker
+	return null
+
+
 func _update_map_context() -> void:
 	if host.phase in [host.Phase.TRAVELING, host.Phase.RESOLVING, host.Phase.FTL, host.Phase.INTRO]:
 		_hide()
@@ -556,6 +572,10 @@ func _update_map_context() -> void:
 				if _offer("missile", marker): return
 			if state.defense.integrity < state.defense.tuning.base_integrity and _offer("homeworld_damage", overview.metagame,
 					" World integrity is %d/%d." % [state.defense.integrity, state.defense.tuning.base_integrity]): return
+			if state.defense.invasion != null and not state.defense.complete:
+				if state.defense.invasion.all_liberated():
+					if _offer("orbital_superiority", overview.pressure_value): return
+				elif _offer("occupied_planet", _occupied_planet_hint_target()): return
 			if state.defense.invasion == null and state.defense.reinforcements_spawned > 0 and _offer("reinforcements", overview.pressure_bar): return
 			if state.defense.invasion == null and state.defense.pressure >= 20 and _offer("pressure", overview.pressure_bar,
 					" The mothership is revealed at %.0f pressure and advances at %.0f." % [state.defense.reveal_threshold(), state.defense.tuning.pressure_maximum]): return

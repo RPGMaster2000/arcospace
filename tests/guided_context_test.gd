@@ -26,6 +26,7 @@ func run() -> void:
 	root.size = Vector2i(1280, 720)
 	await combat_lessons()
 	await system_lessons()
+	await invasion_lessons()
 	await warzone_lesson()
 	print("Guided context: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
@@ -90,6 +91,7 @@ func system_lessons() -> void:
 	var host := open(state)
 	await lesson(host, "mothership")
 	check(state.defense.revealed, "Mothership explanation follows a legitimate pressure reveal")
+	end_lesson(host, "mothership")
 	host.queue_free()
 	await process_frame
 	var completed := STATE.new()
@@ -101,6 +103,29 @@ func system_lessons() -> void:
 	end_lesson(host, "fleet")
 	await lesson(host, "boon")
 	check(completed.boons.overdrive_link().is_empty(), "Boon guidance leaves the permanent family choice to the player")
+	host.queue_free()
+	await process_frame
+
+
+func invasion_lessons() -> void:
+	var state := STATE.new()
+	state.start(0, RULES, 42, {}, STATE.SkillProgress.GRID)
+	var invasion: RefCounted = state.defense.invasion
+	check(invasion != null, "Normal Starfront starts with an invasion")
+	if invasion == null: return
+	var host := open(state)
+	await lesson(host, "occupied_planet")
+	var marker: Control = host.tutorial.focus.resolve("context.target")
+	var selected := -1
+	for key in invasion.planets:
+		if host.star_map.markers.get(int(key)) == marker: selected = int(key)
+	check(selected >= 0 and state.can_visit(selected), "Planet lesson highlights a visitable occupied planet")
+	check(state.active_battle < 0 and state.battles_won == 0, "Opening the planet lesson does not start combat")
+	end_lesson(host, "occupied_planet")
+	check(PROFILE.seen("occupied_planet"), "The occupied planet lesson is recorded once")
+	if selected >= 0:
+		invasion.planet(selected).cooldown = 1.0
+		check(host.tutorial._occupied_planet_hint_target() != marker, "A retry cooldown prevents highlighting that planet")
 	host.queue_free()
 	await process_frame
 

@@ -44,6 +44,8 @@ var busy := false
 var revision := 0
 var status: Label
 var notice: Label
+var help_button: Button
+var help_overlay: CanvasLayer
 var lane_buttons: Array[Button] = []
 var cards: Array[Control] = []
 var tray: Control
@@ -139,6 +141,12 @@ func _ready() -> void:
 	notice.max_lines_visible = 2
 	notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_overlay = preload("res://scripts/ui/info_overlay.gd").new()
+	add_child(help_overlay)
+	help_button = _button(footer, "?", help_overlay.show_reference.bind("assault"))
+	help_button.custom_minimum_size = Vector2(44, 44)
+	help_button.tooltip_text = "Planetary Assault help"
+	help_button.accessibility_name = help_button.tooltip_text
 	command_row = HBoxContainer.new()
 	command_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	command_row.add_theme_constant_override("separation", 6)
@@ -170,6 +178,7 @@ func _ready() -> void:
 	_icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _exit)
 	restart_button.visible = not expedition_mode
 	pass_button = _icon_button(actions, "pass", "Pass turn", _pass)
+	pass_button.tooltip_text = "Pass turn and resolve combat across the lanes."
 	feedback.set_reveal_area(tray)
 	for i in range(6):
 		var card = CardScene.instantiate()

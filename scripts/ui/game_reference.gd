@@ -3,7 +3,7 @@ extends RefCounted
 const BuildProfile = preload("res://scripts/build_profile.gd")
 const ProgressionActions = preload("res://scripts/combat/progression_actions.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
-const ESSENTIALS = ["start", "map", "system", "battle", "resources", "defenses", "victory", "rewards", "station", "installation"]
+const ESSENTIALS = ["start", "map", "system", "assault", "battle", "resources", "defenses", "victory", "rewards", "station", "installation"]
 const ADVANCED = ["cards", "hand", "preview", "emp", "failure", "allocation", "overdrive", "effects", "modifiers", "warzone", "icons"]
 
 
@@ -43,6 +43,8 @@ static func topic_for_lesson(lesson: String) -> String:
 		"homeworld_damage": "system",
 		"mothership": "system",
 		"missile": "system",
+		"occupied_planet": "assault",
+		"orbital_superiority": "system",
 		"installation": "installation",
 		"decoy": "installation",
 		"convoy": "system",
@@ -84,6 +86,7 @@ static func sections(font: Font) -> Dictionary:
 		"defenses": ["Hull and Shields", "Shields absorb most damage before Hull. Some effects bypass or remove Shields. A ship loses at zero Hull. Repair Hull at stations or with repair cards."],
 		"victory": ["Win a battle", "Reduce enemy Hull to zero, keep two production systems offline until Systems Failure resolves, or use EMP Pulse when available."],
 		"system": ["Starfront Defense", "Defend the Homeworld and defeat the mothership to secure Starfront. You can engage it immediately. Liberating occupied planets is optional: it stops new launches from each planet, but threats already on the map remain. Liberating them all grants Orbital Superiority and prompts the mothership to advance; defeating enough hostile ships also prompts its advance. Follow the objective, then use FTL when ready. The first Starfront departure concludes the public playtest."],
+		"assault": ["Planetary Assault", "Select a lane to direct your next card. Play or discard cards and use Pass Turn when ready for the formations to fight. Destroy the checkpoints along two lanes to win. In Starfront, victory stops new launches from that planet. Defeat or withdrawal leaves the planet occupied and costs ship Hull. Check the planet panel to see whether you can retry."],
 		"rewards": ["Command Center and progression", "Ship Status shows your ship and effects. Engineering spends Skill Points on expedition-long benefits and card upgrades. Tactical Archive lets you inspect, equip and upgrade owned cards. At capacity, swap an equipped card or keep the new one in your collection. Spend Salvage at stations."],
 		"cards": ["Play and discard cards", "Play pays the matching resource. Discard refunds one third of the cost (rounded down) and ends your turn. Higher-tier cards become available later in battle."],
 		"preview": ["Card controls", "Tactical Selection: select a card to review the forecast, then choose Play, Arm Trap or Discard. Direct Play: hold a card to preview it. Inspect shows full effects and upgrades."],
