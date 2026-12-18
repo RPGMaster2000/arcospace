@@ -311,14 +311,22 @@ func formation_effect(lane: int, side: String, before: Dictionary, after: Dictio
 
 
 func checkpoint_destroyed(lane: int, caption: String) -> void:
+	# Reuse the shipped QZForge radiant explosion at the destroyed checkpoint.
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://third_party/combat_vfx/qzforge/explosion_radiant.gdshader")
+	material.set_shader_parameter("turbulence", preload("res://third_party/combat_vfx/qzforge/noise.png"))
+	material.set_shader_parameter("age", 0.0)
 	var flash := MeshInstance3D.new()
-	flash.mesh = SphereMesh.new()
-	flash.material_override = _ink(Color("ffb75e"))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(4.5, 4.5)
+	flash.mesh = quad
+	flash.material_override = material
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fx_root.add_child(flash)
 	flash.position = _point(lane, "enemy")
 	var tween := flash.create_tween().set_parallel(true)
-	tween.tween_property(flash, "scale", Vector3(3.2, 1.8, 3.2), 0.35)
-	tween.tween_property(flash, "transparency", 1.0, 0.48)
+	tween.tween_property(flash, "scale", Vector3.ONE * 1.5, 0.8)
+	tween.tween_property(material, "shader_parameter/age", 1.0, 0.8)
 	tween.chain().tween_callback(flash.queue_free)
 	float_text(lane, "enemy", caption, ENEMY, 2.15)
 	Sound.play(&"ship_destroyed", host, 0.85)
