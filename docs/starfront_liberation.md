@@ -25,3 +25,9 @@ The developer-only standalone Planetary Assault remains temporary. The frozen br
 Run `godot --headless --path . --script res://tests/starfront_liberation_test.gd` and the existing Planetary Assault regression. Run the scene checks in Compatibility and Mobile rendering modes for desktop verification. Phone touch, reduced-motion experience, audio and practical deck balance require device playtests.
 
 A four-seed idealized strategy probe assumed victories in every combat and used actual movement and action timing. Direct mothership routes finished at 100% Homeworld integrity, liberation-first routes at 68–100%, and routes clearing the opening fleet before liberation at 85–90%. Adding 30 strategic seconds of detours before intervention caused Homeworld destruction in every sample. These outcomes show a strong cost for delaying defense, while the middle and thorough-play balance bands still need representative playtesting.
+
+## Developer-only battlefield preview
+
+From the title screen, open Settings → Developer Testing → Planetary assault prototype → Battlefield. Select any of the six stock maps or **Copper Canyon · LiteTerrain trial**, then Launch assault. This does not start or overwrite an expedition. The copper terraces and horizon use a fixed LiteTerrain seed; the three authored roads, checkpoints, hit testing and encounter rules are unchanged.
+
+Copper Canyon temporarily allows a full orbit, lower tilt and wider zoom and pan. Right-drag or use the existing two-finger twist/tilt gestures; wheel or pinch to zoom. For a device comparison, use the same deck on Desert world and Copper Canyon. Check the first-load hitch, visibility of checkpoint markers at the default view, and framing at the wider angles. This is a bounded visual trial, not an open-world terrain or an Android performance claim.

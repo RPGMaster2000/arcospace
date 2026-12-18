@@ -70,10 +70,11 @@ var phase_text := ""
 var cue_lane := -1
 var cue_color := Color.WHITE
 
-static func launch(host: Node, profile: Resource, pool: Array = []) -> void:
+static func launch(host: Node, profile: Resource, pool: Array = [], map_index := 0) -> void:
 	var tree := host.get_tree()
 	var old := tree.current_scene
 	var scene = load("res://scenes/prototypes/planetary_assault.tscn").instantiate()
+	scene.environment_index = clampi(map_index, 0, Environments.CANYON_TRIAL)
 	scene.player_profile = profile
 	scene.player_pool.assign(pool)
 	tree.root.add_child(scene)
@@ -128,6 +129,7 @@ func _ready() -> void:
 	column.add_child(spacer)
 	tactical = TacticalView.new()
 	add_child(tactical)
+	tactical.explore_canyon = _canyon_trial()
 	tactical.setup(map_container, camera, groups, _select_lane, terrain)
 	lane_buttons = tactical.buttons
 	feedback = Feedback.new()
@@ -324,10 +326,10 @@ func _build_map(parent: Control) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = palette.ambient
 	env.ambient_light_energy = 0.22 if environment_index == 4 else 0.50
-	if environment_index in [1, 2, 5]:
+	if environment_index in [1, 2, 5] or _canyon_trial():
 		env.fog_enabled = true
 		env.fog_light_color = palette.sky
-		env.fog_density = 0.006
+		env.fog_density = 0.012 if _canyon_trial() else 0.006
 	environment.environment = env
 	world.add_child(environment)
 	var sun := DirectionalLight3D.new()
@@ -346,7 +348,7 @@ func _build_map(parent: Control) -> void:
 	terrain = Terrain.new()
 	world.add_child(terrain)
 	terrain.palette = palette
-	terrain.build()
+	terrain.build(_canyon_trial())
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
@@ -356,6 +358,10 @@ func _build_map(parent: Control) -> void:
 		groups.append({"player": _formation_mesh(ALLY, false), "enemy": defenders[0], "defenders": defenders})
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
+
+func _canyon_trial() -> bool:
+	return not expedition_mode and environment_index == Environments.CANYON_TRIAL
+
 
 func _fit_camera() -> void:
 	if is_instance_valid(tactical): tactical.update_view(0.0)

@@ -364,9 +364,9 @@ func _open_developer_testing() -> void:
 	add_child(developer_menu)
 
 
-func _open_planetary_assault(profile: Resource, pool: Array[Resource]) -> void:
+func _open_planetary_assault(profile: Resource, pool: Array[Resource], map_index: int) -> void:
 	if not BuildProfile.developer_tools(): return
-	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, profile, pool)
+	preload("res://scripts/prototypes/planetary_assault.gd").launch(self, profile, pool, map_index)
 
 
 func _open_presentation_lab() -> void:
