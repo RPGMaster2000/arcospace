@@ -449,6 +449,13 @@ func run() -> void:
 	check(is_equal_approx(scene.tactical.yaw,-scene.tactical.MAX_YAW) and is_equal_approx(scene.tactical.pitch,scene.tactical.MIN_PITCH), "Desktop rotation and tilt are bounded")
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
+	for i in range(3):
+		var lane := scene.model.lane_view(i) as Dictionary
+		var strength: Label = scene.tactical.plates[i].strength
+		check(strength.text == "ALLY %dH %dA  ·  DEF %dH %dA" % [lane.player.hull, lane.player.shields, lane.enemy.hull, lane.enemy.shields],
+			"Lane button displays authoritative allied and defending Hull and Armor")
+		check(scene.lane_buttons[i].get_global_rect().encloses(strength.get_global_rect().grow(-.1)),
+			"Lane telemetry fits inside its touch button")
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
 	scene.tactical.rotate_view(Vector2(70, 30))
 	scene.tactical.update_view(1.0)
@@ -538,7 +545,39 @@ func run() -> void:
 			if absf(point.x) <= 29.0 and absf(point.z) <= 22.0:
 				clear = clear and point.y < 0.0
 		check(clear, "Canyon terrain stays below the playable roads")
-	check(canyon.terrain.curves[0].get_baked_points() == scene.terrain.curves[0].get_baked_points(), "Canyon leaves authored lane geometry unchanged")
+	for i in range(3):
+		var route: Curve3D = canyon.terrain.curves[i]
+		var distance := route.get_baked_length() * 0.46
+		var point := route.sample_baked(distance)
+		check(route.get_baked_points() != scene.terrain.curves[i].get_baked_points()
+			and canyon.terrain.checkpoints[i].size() == 3, "Copper Canyon route %d is distinct and keeps three checkpoints" % i)
+		var pick_ok := true
+		for fraction in [.14, .26, .46, .62, .83]:
+			var sample := route.sample_baked(route.get_baked_length() * fraction)
+			pick_ok = pick_ok and canyon.terrain.lane_at_ray(sample + Vector3.UP * 30.0, Vector3.DOWN) == i
+		check(pick_ok, "Copper Canyon route %d is pickable over its bends" % i)
+		canyon._move_along_road(distance, canyon.groups[i].player, i)
+		check(canyon.groups[i].player.position.is_equal_approx(point), "Formations stay on the authored Copper Canyon surface")
+	check(canyon.terrain.curves[0].get_point_position(2).y > 2.0
+		and is_equal_approx(canyon.terrain.curves[1].get_point_position(2).y,.12),
+		"Relay Ridge rises while the paved Command Road remains level")
+	for name_prefix in ["RidgeRelay", "CommandGantry", "RefineryWall", "RefinerySlab"]:
+		var found := false
+		for node: Node in canyon.terrain.get_children():
+			if str(node.name).begins_with(name_prefix) and not node.find_children("*", "MeshInstance3D", true, false).is_empty():
+				found = true
+		check(found, "Copper Canyon instantiates textured MegaKit landmark " + name_prefix)
+	canyon.tactical.update_view(1.0)
+	check(canyon.camera.projection == Camera3D.PROJECTION_PERSPECTIVE
+		and scene.camera.projection == Camera3D.PROJECTION_ORTHOGONAL
+		and is_equal_approx(canyon.camera.fov, 38.0)
+		and (canyon.camera.position - canyon.tactical.focus).length() < 50.0,
+		"Copper Canyon alone starts with a closer, wider perspective camera")
+	for i in range(3):
+		var route: Curve3D = canyon.terrain.curves[i]
+		var point := route.sample_baked(route.get_baked_length() * .28)
+		var canyon_screen_point: Vector2 = canyon.camera.unproject_position(point) * canyon.tactical.map.size / canyon.camera.get_viewport().get_visible_rect().size
+		check(canyon.tactical.lane_at(canyon_screen_point) == i, "Perspective screen picking follows Copper Canyon route %d" % i)
 	check(canyon.tactical.explore_canyon and not scene.tactical.explore_canyon, "Only the canyon trial unlocks the exploratory camera")
 	canyon.tactical.rotate_view(Vector2(-480.0, -250.0))
 	canyon.tactical.zoom_by(0.1)

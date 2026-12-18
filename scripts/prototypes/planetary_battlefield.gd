@@ -1,5 +1,6 @@
 extends Node3D
 ## Authored road network, installations and engagement positions.
+const Copper = preload("res://scripts/prototypes/planetary_canyon_routes.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const MAP_BOUNDS := Rect2(-23.0, -16.0, 46.0, 32.0)
 const CHECKPOINT_SITES := [0.28, 0.57, 0.88]
@@ -19,22 +20,30 @@ var curves: Array[Curve3D] = []
 var road_materials: Array[StandardMaterial3D] = []
 var checkpoints: Array[Array] = []
 var labels: Array[Label3D] = []
+var copper_routes := false
+var pick_faces: Array[PackedVector3Array] = []
 
 
-static func make_curve(index: int) -> Curve3D:
+static func make_curve(index: int, canyon_trial := false) -> Curve3D:
 	var curve := Curve3D.new()
 	curve.bake_interval = 0.16
-	var points: Array = ROUTES[index]
+	var points: Array = []
+	if canyon_trial:
+		points = Copper.POINTS[index]
+	else:
+		for p: Vector2 in ROUTES[index]:
+			points.append(Vector3(p.x, 0.12, p.y))
 	for i in points.size():
-		var p: Vector2 = points[i]
-		var before: Vector2 = points[maxi(0, i - 1)]
-		var after: Vector2 = points[mini(points.size() - 1, i + 1)]
+		var p: Vector3 = points[i]
+		var before: Vector3 = points[maxi(0, i - 1)]
+		var after: Vector3 = points[mini(points.size() - 1, i + 1)]
 		var tangent := (after - before) / 6.0
-		curve.add_point(Vector3(p.x, 0.12, p.y), Vector3(-tangent.x,0,-tangent.y), Vector3(tangent.x,0,tangent.y))
+		curve.add_point(p, -tangent, tangent)
 	return curve
 
 
 func build(canyon_trial := false) -> void:
+	copper_routes = canyon_trial
 	if canyon_trial:
 		var canyon := preload("res://scripts/prototypes/planetary_canyon.gd").new()
 		canyon.name = "LiteTerrainCanyon"
@@ -42,25 +51,32 @@ func build(canyon_trial := false) -> void:
 		canyon.build()
 	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), palette.ground)
 	for i in range(3):
-		var curve := make_curve(i)
+		var curve := make_curve(i, canyon_trial)
 		curves.append(curve)
-		var material := _material(palette.road)
+		var material := _material(Copper.SURFACES[i] if canyon_trial else palette.road)
 		road_materials.append(material)
-		_strip(curve, ROAD_WIDTHS[i] + 0.65, 0.025, _material(palette.shoulder))
-		_strip(curve, ROAD_WIDTHS[i], 0.045, material)
+		var width: float = ROAD_WIDTHS[i]
+		_strip(curve, width + 0.65, 0.025, _material(Copper.EDGES[i] if canyon_trial else palette.shoulder))
+		_strip(curve, width, 0.045, material)
+		if canyon_trial:
+			pick_faces.append(_route_faces(curve, width + 1.8, 0.045))
+			if i != 1:
+				_build_route_shoulders(curve, width + .65, Copper.EDGES[i])
+			Copper.decorate(self, i, curve, width)
 		var length := curve.get_baked_length()
-		for j in range(2, int(length / 1.65)):
-			var d := float(j) * 1.65
-			var dash := _box(self, curve.sample_baked(d) + Vector3(0,0.015,0), Vector3(0.70,0.025,0.065), Color("9caa9f"))
-			var tangent := direction(i,d)
-			dash.rotation.y = atan2(-tangent.z,tangent.x)
+		if not canyon_trial or i == 1:
+			for j in range(2, int(length / 1.65)):
+				var d := float(j) * 1.65
+				var dash := _box(self, curve.sample_baked(d) + Vector3(0,0.015,0), Vector3(0.70,0.025,0.065), Color("9caa9f"))
+				var tangent := direction(i,d)
+				dash.rotation.y = atan2(-tangent.z,tangent.x)
 		var sites: Array[Dictionary] = []
 		for j in CHECKPOINT_SITES.size():
 			sites.append(_build_checkpoint(i, j))
 		checkpoints.append(sites)
 		_gate(i, curve.sample_baked(0), ALLY)
 		var label := Label3D.new()
-		label.text = LANDMARK_NAMES[i]
+		label.text = _landmark_name(i)
 		label.font_size = 30
 		label.pixel_size = 0.016
 		label.modulate = Color("e9e9dc")
@@ -94,7 +110,6 @@ func engagement_distance(index: int, conquered: int) -> float:
 func place_formation(group: Node3D, index: int, distance: float) -> void:
 	var curve := curves[index]
 	group.position = curve.sample_baked(clampf(distance,0,curve.get_baked_length()))
-	group.position.y = 0.12
 	# Individual vehicles align with the local road tangent. Instruments keep
 	# a separate orientation so curved roads do not rotate their readable face.
 	for j in range(6):
@@ -104,7 +119,6 @@ func place_formation(group: Node3D, index: int, distance: float) -> void:
 		var tangent := direction(index, along)
 		var point := curve.sample_baked(along) + tangent.cross(Vector3.UP) * offset.z
 		unit.position = point - group.position
-		unit.position.y = 0
 		unit.rotation.y = atan2(-tangent.z,tangent.x)
 
 
@@ -113,8 +127,8 @@ func lane_at(point: Vector3) -> int:
 	var closest := -1
 	var distance := INF
 	for i in curves.size():
-		var p := curves[i].get_closest_point(Vector3(point.x,0.12,point.z))
-		var gap := p.distance_to(Vector3(point.x,0.12,point.z))
+		var p := curves[i].get_closest_point(point if copper_routes else Vector3(point.x,0.12,point.z))
+		var gap := Vector2(p.x,p.z).distance_to(Vector2(point.x,point.z))
 		if gap <= ROAD_WIDTHS[i] * 0.5 + 0.9 and gap < distance:
 			closest = i
 			distance = gap
@@ -123,6 +137,8 @@ func lane_at(point: Vector3) -> int:
 
 func sync_lane(index: int, lane: Dictionary, tint: Color) -> void:
 	road_materials[index].albedo_color = tint
+	if copper_routes:
+		road_materials[index].albedo_color = Copper.SURFACES[index] if tint == palette.road else Copper.SURFACES[index].lerp(tint, .43)
 	for j in checkpoints[index].size():
 		var site: Dictionary = checkpoints[index][j]
 		var state := Model.checkpoint_state(lane, j)
@@ -135,7 +151,7 @@ func sync_lane(index: int, lane: Dictionary, tint: Color) -> void:
 			material.emission_enabled = state == "active"
 			material.emission = HOSTILE
 			material.emission_energy_multiplier = 0.9
-	labels[index].text = LANDMARK_NAMES[index] + (" · " + str(lane.status).to_upper() if not lane.status.is_empty() else "")
+	labels[index].text = _landmark_name(index) + (" · " + str(lane.status).to_upper() if not lane.status.is_empty() else "")
 
 
 func _material(color: Color) -> StandardMaterial3D:
@@ -169,26 +185,76 @@ func _cylinder(parent: Node3D, at: Vector3, radius: float, height: float, color:
 	parent.add_child(node)
 
 
-func _strip(curve: Curve3D, width: float, elevation: float, material: StandardMaterial3D) -> void:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+func _landmark_name(index: int) -> String:
+	return Copper.NAMES[index] if copper_routes else LANDMARK_NAMES[index]
+
+
+# Use the actual raised route surfaces, not the flat floor, for orbit-camera picking.
+func lane_at_ray(origin: Vector3, direction_vector: Vector3) -> int:
+	if not copper_routes:
+		var hit: Variant = Plane(Vector3.UP, 0).intersects_ray(origin, direction_vector)
+		return lane_at(hit) if hit is Vector3 else -1
+	var closest := -1
+	var depth := INF
+	for lane in pick_faces.size():
+		var faces := pick_faces[lane]
+		for k in range(0, faces.size(), 3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(origin, direction_vector, faces[k], faces[k+1], faces[k+2])
+			if hit is Vector3 and origin.distance_squared_to(hit) < depth:
+				closest = lane
+				depth = origin.distance_squared_to(hit)
+	return closest
+
+
+func _route_faces(curve: Curve3D, width: float, elevation: float) -> PackedVector3Array:
+	var faces := PackedVector3Array()
 	var points := curve.get_baked_points()
 	var previous := PackedVector3Array()
 	for i in points.size():
 		var tangent := (points[mini(i+1,points.size()-1)] - points[maxi(i-1,0)]).normalized()
-		var lateral := tangent.cross(Vector3.UP) * width * 0.5
-		var at := Vector3(points[i].x,elevation,points[i].z)
+		var lateral := tangent.cross(Vector3.UP).normalized() * width * 0.5
+		var at := points[i] + Vector3.UP * (elevation - 0.12)
 		var pair := PackedVector3Array([at-lateral,at+lateral])
 		if not previous.is_empty():
-			for vertex in [previous[0],pair[0],previous[1],previous[1],pair[0],pair[1]]:
-				surface.set_normal(Vector3.UP)
-				surface.add_vertex(vertex)
+			faces.append_array(PackedVector3Array([previous[0],pair[0],previous[1],previous[1],pair[0],pair[1]]))
 		previous = pair
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = surface.commit()
+	return faces
+
+
+func _strip(curve: Curve3D, width: float, elevation: float, material: StandardMaterial3D) -> void:
+	_surface(_route_faces(curve, width, elevation), material)
+
+
+func _surface(faces: PackedVector3Array, material: StandardMaterial3D) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vertex in faces:
+		surface.add_vertex(vertex)
+	surface.generate_normals()
+	var node := MeshInstance3D.new()
+	node.mesh = surface.commit()
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.material_override = material
-	add_child(mesh)
+	node.material_override = material
+	add_child(node)
+
+
+func _build_route_shoulders(curve: Curve3D, width: float, color: Color) -> void:
+	var points := curve.get_baked_points()
+	var faces := PackedVector3Array()
+	for sign_value in [-1, 1]:
+		var previous := PackedVector3Array()
+		for i in points.size():
+			var side := (points[mini(i+1,points.size()-1)] - points[maxi(i-1,0)]).cross(Vector3.UP).normalized() * float(sign_value)
+			var top := points[i] + side * width * .5 - Vector3.UP * .098
+			var foot := top + side * (.55 + maxf(top.y, 0.0) * .55)
+			foot.y = -0.02
+			var pair := PackedVector3Array([top, foot])
+			if not previous.is_empty():
+				var quad := PackedVector3Array([previous[0],pair[0],previous[1],previous[1],pair[0],pair[1]])
+				if sign_value == 1: quad.reverse()
+				faces.append_array(quad)
+			previous = pair
+	_surface(faces, _material(color))
 
 
 func _gate(index: int, at: Vector3, color: Color) -> void:
@@ -216,6 +282,7 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 		lamps.append(_box(root, foot + Vector3.UP * 0.72, Vector3(0.45, 0.18, 0.45), HOSTILE))
 	var structure := Node3D.new()
 	structure.position.z = -4.1 if index < 2 else 4.1
+	if copper_routes: structure.position.y = minf(0.0, .12 - at.y)
 	root.add_child(structure)
 	var wreck := Node3D.new()
 	wreck.position = structure.position
@@ -258,7 +325,9 @@ func _scenery() -> void:
 	for i in range(88):
 		var at := Vector3(rng.randf_range(-24,24),0,rng.randf_range(-18,18))
 		var nearest := INF
-		for curve in curves: nearest = minf(nearest,curve.get_closest_point(Vector3(at.x,0.12,at.z)).distance_to(Vector3(at.x,0.12,at.z)))
+		for curve in curves:
+			var point := curve.get_closest_point(Vector3(at.x,0.12,at.z))
+			nearest = minf(nearest, Vector2(at.x,at.z).distance_to(Vector2(point.x,point.z)))
 		if nearest < 4.8: continue
 		var height := rng.randf_range(0.5,2.0) if absf(at.z) < 14 else rng.randf_range(1.2,4.2)
 		var radius := rng.randf_range(0.65, 1.5)
