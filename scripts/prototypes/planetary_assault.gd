@@ -702,7 +702,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	var after := _all_values()
 	var messages := PackedStringArray()
 	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) > 0:
-		feedback.tracer(actual_lane, side, true)
+		feedback.card_tracer(actual_lane, side, card)
 		Sound.play(&"weapon_discharge", self, 0.65)
 		if not (await _wait(0.45, ticket)): return {}
 	for owner in [side, Model.other(side)]:

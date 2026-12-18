@@ -365,6 +365,59 @@ func _point(lane: int, side: String) -> Vector3:
 	var group: Node3D = groups[lane][side]
 	return group.position + Vector3(0, 0.65, 0)
 
+# Collapse the existing starship delivery profiles into two orbital visuals.
+static func card_uses_torpedo(card: Resource) -> bool:
+	var catalog = preload("res://resources/presentation/combat_weapons.tres")
+	var style = catalog.for_card(card)
+	return style != null and style.delivery in ["guided", "orb", "pod", "breach", "rail"]
+
+
+func card_tracer(lane: int, side: String, card: Resource) -> void:
+	var target_side := "enemy" if side == "player" else "player"
+	var finish := _point(lane, target_side)
+	var start := finish + Vector3(-1.5 if side == "player" else 1.5, 6.0, 0)
+	var ink := ALLY if side == "player" else ENEMY
+	var root := Node3D.new()
+	fx_root.add_child(root)
+	root.position = start
+	root.look_at(finish, Vector3.FORWARD)
+	var reach := start.distance_to(finish)
+	var torpedo := card_uses_torpedo(card)
+	var core := MeshInstance3D.new()
+	var shell := MeshInstance3D.new()
+	var rod := CylinderMesh.new()
+	rod.top_radius = 0.5
+	rod.bottom_radius = 0.5
+	rod.height = 1.0
+	rod.radial_segments = 12
+	core.mesh = rod
+	shell.mesh = rod
+	core.material_override = _ink(Color.WHITE)
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow.albedo_color = Color(ink, 0.65)
+	shell.material_override = glow
+	for part in [core, shell]:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(part)
+		part.rotation.x = PI * 0.5
+	var tween := root.create_tween()
+	tween.tween_method(func(p: float):
+		var front := reach * p if torpedo else reach * minf(p * 5.0, 1.0)
+		var length := minf(front, 0.65) if torpedo else front
+		var wake := minf(front, 1.6) if torpedo else front
+		var fade := 1.0 if torpedo else maxf(0.03, 1.0 - smoothstep(0.25, 1.0, p))
+		core.position.z = -front + length * 0.5
+		core.scale = Vector3(0.14 * fade, maxf(0.001, length), 0.14 * fade)
+		shell.position.z = -front + wake * 0.5
+		shell.scale = Vector3(0.32 * fade, maxf(0.001, wake), 0.32 * fade)
+	, 0.0, 1.0, 0.24)
+	tween.tween_callback(_weapon_impact.bind(finish, ink))
+	tween.tween_callback(root.queue_free)
+
+
 func tracer(lane: int, side: String, orbital: bool) -> void:
 	var target_side := "enemy" if side == "player" else "player"
 	var finish := _point(lane, target_side)
