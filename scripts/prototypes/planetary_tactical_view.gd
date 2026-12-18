@@ -1,5 +1,5 @@
 extends Control
-## Orthographic orbital camera and stationary checkpoint minimap.
+## Orbital camera and stationary checkpoint minimap.
 ## Reuses the holographic UI and spatial projection used by the PoI presentation.
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
@@ -10,6 +10,8 @@ const ALLY = Color("80dce5")
 const HOSTILE = Color("f49b8b")
 const DEFAULT_YAW := 8.0
 const DEFAULT_PITCH := 53.0
+const CANYON_FOV := 38.0
+const CANYON_FRAMING := 0.91
 const MIN_ZOOM := 0.82
 const MAX_ZOOM := 2.0
 const MAX_YAW := 75.0
@@ -62,7 +64,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 	for i in range(3):
 		var button := Button.new()
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(102, 40)
+		button.custom_minimum_size = Vector2(192, 52)
 		Presentation.action(button)
 		Holo.tactical_action(button, false, ALLY)
 		add_child(button)
@@ -75,9 +77,10 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var heading := _line(content, 12, Color.WHITE)
-		var indicators := _line(content, 15, ALLY)
+		var indicators := _line(content, 14, ALLY)
+		var strength := _line(content, 11, Color.WHITE)
 		buttons.append(button)
-		plates.append({"heading": heading, "indicators": indicators})
+		plates.append({"heading": heading, "indicators": indicators, "strength": strength})
 
 func mount_minimap(parent: Control) -> void:
 	for button in buttons: button.reparent(parent, false)
@@ -236,13 +239,17 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 			markers.append("●" if checkpoint == "conquered" else ("◆" if checkpoint == "active" else "○"))
 		plate.indicators.text = "─".join(markers)
 		plate.indicators.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else ALLY))
+		var allied_strength := "%dH %dA" % [lane.player.hull, lane.player.shields]
+		var enemy_strength := "%dH %dA" % [lane.enemy.hull, lane.enemy.shields]
+		plate.strength.text = "ALLY %s  ·  DEF %s" % [allied_strength, enemy_strength] if state.is_empty() else "ALLY " + allied_strength
 		button.set_pressed_no_signal(i == selected)
 		button.disabled = busy or not lane.status.is_empty() or lane.player.hull <= 0
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
 		button.tooltip_text = str(lane.enemy.designation) + " · " + count
 		if not state.is_empty(): button.tooltip_text += " · " + state
 		if not button.disabled: button.tooltip_text += "\nSelect this lane to direct your next card."
-		button.accessibility_name = plate.heading.text + " · " + plate.indicators.text
+		button.accessibility_name = plate.heading.text + " · " + plate.indicators.text + " · Allied hull %d, armor %d" % [lane.player.hull, lane.player.shields]
+		if state.is_empty(): button.accessibility_name += " · Defender hull %d, armor %d" % [lane.enemy.hull, lane.enemy.shields]
 
 func _front_points() -> Array[Vector3]:
 	var points: Array[Vector3] = []
@@ -267,7 +274,7 @@ func update_view(delta: float) -> void:
 	var goal := Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
 	var azimuth := deg_to_rad(yaw)
 	var elevation := deg_to_rad(pitch)
-	var offset := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))*50.0
+	var orbit := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))
 	var aspect := size.x / maxf(1.0,size.y)
 	var visible_fraction := clampf(safe_area.size.y / size.y, 0.40, 1.0) if safe_area.has_area() else 1.0
 	var goal_size := maxf(maxf(27.0, 46.0 / aspect), 20.0 / visible_fraction)
@@ -277,6 +284,14 @@ func update_view(delta: float) -> void:
 	initialized = true
 	displayed_zoom = lerpf(displayed_zoom, zoom, ease)
 	camera.size = fitted_size / displayed_zoom
+	var distance := 50.0
+	if explore_canyon:
+		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		camera.fov = CANYON_FOV
+		# Match the familiar zoom scale, then pull in slightly. A wider lens offsets
+		# some of the dolly so foreground relief reads without losing outer routes.
+		distance = minf(camera.size * CANYON_FRAMING / (2.0 * tan(deg_to_rad(CANYON_FOV * 0.5))), 44.0 / displayed_zoom)
+	var offset := orbit * distance
 	# The battlefield is full-screen, but the command hand occupies its
 	# lower edge. Aim the tactical focus into the unobstructed area.
 	var pose := Transform3D(Basis.IDENTITY, offset).looking_at(Vector3.ZERO, Vector3.UP)
@@ -284,7 +299,8 @@ func update_view(delta: float) -> void:
 	if safe_area.has_area():
 		var up_on_ground := pose.basis.y
 		up_on_ground.y = 0.0
-		var vertical_shift := (safe_area.get_center().y - size.y * 0.5) * camera.size / size.y
+		var vertical_span := 2.0 * distance * tan(deg_to_rad(CANYON_FOV * 0.5)) if explore_canyon else camera.size
+		var vertical_shift := (safe_area.get_center().y - size.y * 0.5) * vertical_span / size.y
 		aim += up_on_ground.normalized() * vertical_shift / maxf(0.5, sin(elevation))
 	camera.global_position = aim + offset
 	camera.look_at(aim, Vector3.UP)
@@ -298,9 +314,8 @@ func occupied_rects() -> Array[Rect2]:
 func lane_at(point: Vector2) -> int:
 	if not is_instance_valid(camera) or map.size.x <= 0.0 or map.size.y <= 0.0: return -1
 	var source := point * camera.get_viewport().get_visible_rect().size / map.size
-	var hit: Variant = Plane(Vector3.UP, 0).intersects_ray(camera.project_ray_origin(source), camera.project_ray_normal(source))
-	if hit is not Vector3 or not is_instance_valid(terrain): return -1
-	return terrain.lane_at(hit)
+	if not is_instance_valid(terrain): return -1
+	return terrain.lane_at_ray(camera.project_ray_origin(source), camera.project_ray_normal(source))
 
 ## Left drag / single-finger pan; right drag adjusts bounded orientation.
 ## Two-finger pinch zooms, twist rotates, parallel vertical drag tilts.
