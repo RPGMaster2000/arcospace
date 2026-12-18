@@ -370,7 +370,7 @@ func _icon(key: String) -> String:
 
 
 # Rebuild only the current exploration view while keeping ExpeditionState and map destination alive.
-func _clear(kind: String, preserve_transition: bool = false) -> void:
+func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: bool = false) -> void:
 	_end_hold_wait(false, false)
 	_stop_capture_hold("", false)
 	_cancel_decoy()
@@ -415,7 +415,7 @@ func _clear(kind: String, preserve_transition: bool = false) -> void:
 				star_map.overview()
 			else:
 				star_map.interactive = inspecting
-				if split and not inspecting:
+				if split and not inspecting and not skip_map_focus:
 					star_map.focus(map_destination)
 					if kind == "outcome":
 						var context: Dictionary = state.encounter_at(map_destination)
@@ -1353,7 +1353,14 @@ func show_poi(index: int) -> void:
 		show_outpost()
 		return
 	selected_encounter = index
-	_clear("poi")
+	var encounter: Dictionary = state.encounter_at(index)
+	var poi: Resource = encounter.get("poi")
+	var derelict_arrival: bool = not inspecting and state.is_defense() and state.navigation_origin == index \
+		and poi != null and poi.resource_path == "res://encounters/derelict_starship.tres" \
+		and is_instance_valid(star_map) and is_instance_valid(star_map.viewport)
+	_clear("poi", false, derelict_arrival)
+	if derelict_arrival:
+		screen.present_derelict_arrival(star_map, "%d:%d" % [state.system_number, index])
 	if state.is_warzone() and not state.warzone_objective(index).is_empty():
 		_show_warzone_objective(index)
 		return
