@@ -17,6 +17,8 @@ func run() -> void:
 	check(["Synthesizer", "Reactor", "Quarters"].all(func(name): return chapters.resources[1].contains(name)), "Resource topic explains all three production systems")
 	check(chapters.defenses[1].contains("Shields") and chapters.defenses[1].contains("Hull")
 		and chapters.rewards[1].contains("Salvage"), "Topics explain protection and persistent currency")
+	check(chapters.system[1].contains("optional") and chapters.system[1].contains("already on the map remain"),
+		"Starfront reference distinguishes optional liberation from the victory condition and existing threats")
 	var lessons = preload("res://scripts/tutorial/tutorial_lessons.gd")
 	for id in lessons.CONTEXT:
 		var topic: String = guide.topic_for_lesson(id)

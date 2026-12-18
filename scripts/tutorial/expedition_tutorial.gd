@@ -273,7 +273,9 @@ func _update_map(current: String) -> void:
 				elif now - _unavailable_since >= 3000:
 					host.state.guided.encounter = -1
 					_set_step("free")
-		_: _opening(current, {"map.mission":host.screen.overview_hud.objective_panel})
+		_:
+			var goal := " Defeat the mothership to secure Starfront." if host.state.defense.invasion != null else ""
+			_opening(current, {"map.mission":host.screen.overview_hud.objective_panel}, [], goal)
 
 
 func _update_battle(board: Control) -> void:
@@ -545,7 +547,10 @@ func _update_map_context() -> void:
 	elif host.view_kind == "system":
 		if state.is_defense():
 			var overview: Control = screen.overview_hud
-			if state.defense.revealed and _offer("mothership", _map_marker(state.defense.mothership_index())): return
+			var mothership_note := ""
+			if state.defense.invasion != null:
+				mothership_note = " You can engage it now. Liberating every occupied planet is optional and earns Orbital Superiority."
+			if state.defense.revealed and _offer("mothership", _map_marker(state.defense.mothership_index()), mothership_note): return
 			for key in state.defense.missiles.active:
 				var marker: Control = _map_marker(int(key))
 				if _offer("missile", marker): return
