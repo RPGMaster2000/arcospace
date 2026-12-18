@@ -54,6 +54,9 @@ var model_space: Control
 var map_layer: Control
 var derelict_arrival: Control
 var _derelict_seen: Dictionary = {}
+var port_visit: Control
+var _port_departure: Control
+var _last_port_key := ""
 
 var hull_pulse_period: float = 1.45
 var hull_pulse_scale: float = 1.03
@@ -316,6 +319,8 @@ func _apply_geometry() -> void:
 		focus_backing.size = sidebar.size+pad*2
 	if is_instance_valid(derelict_arrival):
 		derelict_arrival.fit_wreck(Rect2(model_space.global_position - global_position, model_space.size))
+	if is_instance_valid(port_visit):
+		port_visit.fit_port(Rect2(model_space.global_position - global_position, model_space.size))
 	_sync_map_rect()
 
 func present_derelict_arrival(map: Control, visit_key: String) -> void:
@@ -340,8 +345,38 @@ func _end_derelict(restore_map := false) -> void:
 	derelict_arrival = null
 
 
+func present_port_visit(map: Control, visit_key: String, marker: Vector2) -> void:
+	if is_instance_valid(_port_departure): _port_departure.dismiss(false)
+	var texture: Texture2D = map.viewport.get_texture()
+	map.set_active(false)
+	port_visit = preload("res://scripts/presentation/star_system/outpost_arrival.gd").new()
+	add_child(port_visit)
+	move_child(port_visit, map.get_index() + 1)
+	var motion := HoloMotion.duration(1.0) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
+	port_visit.present(texture, marker, motion, _last_port_key == visit_key)
+	_last_port_key = visit_key
+	set_port_visit_visible(true)
+	_request_layout()
+
+
+func set_port_visit_visible(active: bool) -> void:
+	port_visit.set_port_visible(active)
+	if active:
+		_cancel_focus_motion()
+		focus_link.hide()
+
+
+func end_port_visit(restore_map: bool) -> void:
+	if not is_instance_valid(port_visit):
+		if not restore_map and is_instance_valid(_port_departure): _port_departure.dismiss(false)
+		return
+	port_visit.dismiss(restore_map)
+	_port_departure = port_visit if restore_map else null
+	port_visit = null
+
+
 func _sync_map_rect() -> void:
-	if is_instance_valid(derelict_arrival): return
+	if is_instance_valid(derelict_arrival) or (is_instance_valid(port_visit) and port_visit.visible): return
 	if is_instance_valid(map_layer) and is_instance_valid(body):
 		map_layer.position = Vector2.ZERO if overview_hud.active or compact_focus else body.global_position-global_position
 		map_layer.size = size if overview_hud.active or compact_focus else body.size
@@ -551,6 +586,7 @@ func allows_activation() -> bool:
 
 
 func hide_for_battle() -> void:
+	end_port_visit(false)
 	_end_derelict()
 	_set_compact_focus(false)
 	overview_hud.set_mode(EdgeHUD.Mode.HIDDEN)
@@ -757,7 +793,7 @@ func _input(event: InputEvent) -> void:
 # Keep the interface screen-readable, but attach its leader to the actual
 # destination on every map frame. No camera-driven motion of the panel itself.
 func _process(_delta: float) -> void:
-	if is_instance_valid(derelict_arrival) or not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
+	if is_instance_valid(port_visit) or is_instance_valid(derelict_arrival) or not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
 		focus_link.hide()
 		return
 	var model: Node3D = map_layer.objects[focus_anchor_index]
