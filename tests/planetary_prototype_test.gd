@@ -332,6 +332,12 @@ func run() -> void:
 	check(scene.lane_stack.get_global_rect().end.x <= scene.tray.get_global_rect().position.x and scene.tray.get_global_rect().end.x <= scene.action_stack.get_global_rect().position.x, "Lane selector, cards and controls occupy separate horizontal regions")
 	check(scene.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Round status is centered")
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
+	var before_help := var_to_str(scene.model.lanes)
+	scene.help_button.pressed.emit()
+	check(scene.help_overlay.shade.visible and scene.help_overlay.body.text.contains("along two lanes"),
+		"Assault help is available on tap and explains the win condition")
+	check(var_to_str(scene.model.lanes) == before_help and not scene.busy, "Opening help does not act or advance the assault")
+	scene.help_overlay.dismiss()
 	var music = root.get_node_or_null("Music")
 	check(music != null and music.current_track in music.BATTLE_TRACKS, "Assault starts standard battle music")
 	for lane_index in scene.groups.size():

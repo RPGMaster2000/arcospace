@@ -2088,6 +2088,7 @@ func _show_planetary(index: int) -> void:
 		view.add_child(_label("Conquer two roads to liberate the planet. Stop its missile and fighter production.", 16))
 		if not inspecting:
 			var enter: Button = _button("Planetary Assault", _start_planetary.bind(index))
+			enter.tooltip_text = "Capture two lanes to end new launches from this planet."
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
 	return_button.show()

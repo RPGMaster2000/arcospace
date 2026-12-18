@@ -224,7 +224,9 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		button.set_pressed_no_signal(i == selected)
 		button.disabled = busy or not lane.status.is_empty() or lane.player.hull <= 0
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
-		button.tooltip_text = str(lane.enemy.designation) + " · " + count + " · " + state
+		button.tooltip_text = str(lane.enemy.designation) + " · " + count
+		if not state.is_empty(): button.tooltip_text += " · " + state
+		if not button.disabled: button.tooltip_text += "\nSelect this lane to direct your next card."
 		button.accessibility_name = plate.heading.text + " · " + plate.indicators.text
 
 func _front_points() -> Array[Vector3]:
