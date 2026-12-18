@@ -52,6 +52,8 @@ var body: HBoxContainer
 var sidebar: VBoxContainer
 var model_space: Control
 var map_layer: Control
+var derelict_arrival: Control
+var _derelict_seen: Dictionary = {}
 
 var hull_pulse_period: float = 1.45
 var hull_pulse_scale: float = 1.03
@@ -312,9 +314,34 @@ func _apply_geometry() -> void:
 		var pad := Vector2(6,5) if contextual_focus else Vector2(10,8)
 		focus_backing.position = sidebar.global_position-global_position-pad
 		focus_backing.size = sidebar.size+pad*2
+	if is_instance_valid(derelict_arrival):
+		derelict_arrival.fit_wreck(Rect2(model_space.global_position - global_position, model_space.size))
 	_sync_map_rect()
 
+func present_derelict_arrival(map: Control, visit_key: String) -> void:
+	var frozen: Texture2D = map.viewport.get_texture()
+	# Keep the map mounted without drawing or processing it. The texture is
+	# already on the GPU; the vignette never reads pixels back to the CPU.
+	map.set_active(false)
+	derelict_arrival = preload("res://scripts/presentation/star_system/derelict_arrival.gd").new()
+	add_child(derelict_arrival)
+	move_child(derelict_arrival, map.get_index() + 1)
+	var motion := HoloMotion.duration(0.46, true) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
+	derelict_arrival.present(frozen, motion, _derelict_seen.has(visit_key))
+	_derelict_seen[visit_key] = true
+	_cancel_focus_motion()
+	focus_link.hide()
+	_request_layout()
+
+
+func _end_derelict(restore_map := false) -> void:
+	if not is_instance_valid(derelict_arrival): return
+	derelict_arrival.dismiss(restore_map)
+	derelict_arrival = null
+
+
 func _sync_map_rect() -> void:
+	if is_instance_valid(derelict_arrival): return
 	if is_instance_valid(map_layer) and is_instance_valid(body):
 		map_layer.position = Vector2.ZERO if overview_hud.active or compact_focus else body.global_position-global_position
 		map_layer.size = size if overview_hud.active or compact_focus else body.size
@@ -383,6 +410,7 @@ func add_tile(
 
 # Query-only State input: the controller has already established field-repair eligibility.
 func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable) -> void:
+	_end_derelict(kind == "system")
 	var combat_entry = sidebar.get_node_or_null("CombatEntry")
 	if combat_entry != null:
 		sidebar.remove_child(combat_entry)
@@ -523,6 +551,7 @@ func allows_activation() -> bool:
 
 
 func hide_for_battle() -> void:
+	_end_derelict()
 	_set_compact_focus(false)
 	overview_hud.set_mode(EdgeHUD.Mode.HIDDEN)
 	resource_bar.set_heartbeat(false)
@@ -728,7 +757,7 @@ func _input(event: InputEvent) -> void:
 # Keep the interface screen-readable, but attach its leader to the actual
 # destination on every map frame. No camera-driven motion of the panel itself.
 func _process(_delta: float) -> void:
-	if not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
+	if is_instance_valid(derelict_arrival) or not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
 		focus_link.hide()
 		return
 	var model: Node3D = map_layer.objects[focus_anchor_index]

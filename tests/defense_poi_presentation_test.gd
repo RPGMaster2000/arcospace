@@ -29,6 +29,73 @@ func host_for(state: Resource) -> Node:
 	host.resume_data = {"state":state,"battle":{}}
 	root.add_child(host)
 	return host
+func derelict_arrival() -> void:
+	var preferences = preload("res://scripts/ui/menu_preferences.gd")
+	var initial_motion: int = preferences.ui_motion()
+	var skip: bool = preferences.skip_cinematics()
+	preferences.set_ui_motion(1)
+	preferences.set_skip_cinematics(false)
+	var state := fresh()
+	var index := -1
+	for slot in state.encounters.size():
+		if state.encounters[slot].kind == "poi":
+			index = slot
+			break
+	check(index >= 0, "Derelict test has a destination")
+	if index < 0: return
+	var derelict = preload("res://encounters/derelict_starship.tres")
+	state.encounters[index].poi = derelict
+	state.encounters[index].title = derelict.title
+	var host = host_for(state)
+	for frame in range(8): await process_frame
+	host.inspecting = true
+	host.show_poi(index)
+	check(not is_instance_valid(host.screen.derelict_arrival), "Map inspection never launches the derelict vignette")
+	host.inspecting = false
+	host.show_system()
+	host.phase = host.Phase.TRAVELING
+	host.visit(index)
+	var arrival: Control = host.screen.derelict_arrival
+	check(is_instance_valid(arrival) and host.phase == host.Phase.DESTINATION, "Ordinary derelict arrival opens the vignette")
+	check(host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"The live Starfront render is parked before the wreck renders")
+	check(host.screen.allows_activation(), "The approach options can be used before the reveal completes")
+	var saved_pressure: float = state.defense.pressure
+	var saved_rng: int = state.rng.state
+	var option: Button
+	for button in host.approach_buttons:
+		if not button.disabled:
+			option = button
+			break
+	check(is_instance_valid(option), "An existing derelict choice remains enabled")
+	if is_instance_valid(option):
+		option.pressed.emit()
+		check(host.confirmation.shade.visible, "Immediate selection opens the normal confirmation panel")
+		host.screen.cancel_approach()
+	for frame in range(16): await process_frame
+	if is_instance_valid(arrival):
+		check(arrival.wreck_picture.get_global_rect().end.x <= host.screen.sidebar.get_global_rect().position.x + 1.0,
+			"The wreck stays to the left of the existing options")
+		check(arrival.wreck_view.size.x <= 512, "The wreck uses a bounded low-resolution viewport")
+	await capture("derelict-arrival")
+	check(state.defense.pressure == saved_pressure and state.rng.state == saved_rng,
+		"Vignette animation and selecting/canceling never advance strategy")
+	host.return_button.pressed.emit()
+	check(host.view_kind == "system" and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+		"Leave restores the live Starfront renderer immediately")
+	for frame in range(8): await process_frame
+	preferences.set_ui_motion(0)
+	host.phase = host.Phase.TRAVELING
+	host.visit(index)
+	arrival = host.screen.derelict_arrival
+	check(is_instance_valid(arrival) and not arrival.animate and arrival.wreck_view.render_target_update_mode != SubViewport.UPDATE_ALWAYS,
+		"Reduced Motion presents a static wreck without a running second renderer")
+	host.return_button.pressed.emit()
+	host.free()
+	preferences.set_skip_cinematics(skip)
+	preferences.set_ui_motion(initial_motion)
+	await process_frame
+
 func run() -> void:
 	root.size = Vector2i(1280,720)
 	DirAccess.make_dir_recursive_absolute(DIRECTORY)
@@ -85,6 +152,7 @@ func run() -> void:
 		root.size = Vector2i(1280,720)
 		host.free()
 		await process_frame
+	await derelict_arrival()
 	# A real production journey crosses the fuel boundary in one travel command.
 	var state := fresh()
 	state.poi_effects.fuel = 2
