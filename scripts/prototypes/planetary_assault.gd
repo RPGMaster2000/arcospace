@@ -69,6 +69,8 @@ var tactical: TacticalView
 var phase_text := ""
 var cue_lane := -1
 var cue_color := Color.WHITE
+const Bookends = preload("res://scripts/prototypes/planetary_bookends.gd")
+var bookends: Bookends
 
 static func launch(host: Node, profile: Resource, pool: Array = [], map_index := 0) -> void:
 	var tree := host.get_tree()
@@ -177,7 +179,7 @@ func _ready() -> void:
 	actions.add_child(settings_button)
 	settings_button.main_menu_requested.connect(_exit)
 	restart_button = _icon_button(actions, "restart", "Restart assault", _restart)
-	_icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _exit)
+	_icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _request_exit)
 	restart_button.visible = not expedition_mode
 	pass_button = _icon_button(actions, "pass", "Pass turn", _pass)
 	pass_button.tooltip_text = "Pass turn and resolve combat across the lanes."
@@ -193,6 +195,9 @@ func _ready() -> void:
 	tray.resized.connect(_fit_hand)
 	_restart()
 	_fit_hand.call_deferred()
+	bookends = Bookends.new()
+	add_child(bookends)
+	bookends.arrive(self)
 
 func _label(parent: Control, caption: String, font_size: int) -> Label:
 	var label := Label.new()
@@ -371,6 +376,7 @@ func _process(delta: float) -> void:
 	_update_overlay_bounds()
 	_update_top_shadows()
 	tactical.update_view(delta)
+	if is_instance_valid(bookends): bookends.apply_camera(camera, groups)
 	for group in groups:
 		for formation in [group.player] + group.defenders:
 			var instrument = formation.get_node("FormationInstrument")
@@ -460,6 +466,7 @@ func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int) -> void
 
 
 func _restart() -> void:
+	if is_instance_valid(bookends): bookends.cancel()
 	revision += 1
 	busy = false
 	phase_text = ""
@@ -845,9 +852,22 @@ func _next_round() -> void:
 func _finish_expedition_result() -> void:
 	if not expedition_mode or result_sent: return
 	var ticket := revision
+	if is_instance_valid(bookends): bookends.depart(self, model.outcome)
+	if await _wait(1.4 if Bookends.enabled() else 0.01, ticket): _exit()
+
+func _request_exit() -> void:
+	if not expedition_mode or not Bookends.enabled():
+		_exit()
+		return
+	if result_sent or (is_instance_valid(bookends) and bookends.departing): return
+	revision += 1
+	busy = true
+	var ticket := revision
+	bookends.depart(self, model.outcome)
 	if await _wait(1.4, ticket): _exit()
 
 func _exit() -> void:
+	if is_instance_valid(bookends): bookends.cancel()
 	if expedition_mode:
 		if result_sent: return
 		result_sent = true
