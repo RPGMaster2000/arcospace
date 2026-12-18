@@ -223,7 +223,7 @@ func tracer(lane: int, side: String, orbital: bool) -> void:
 		flash.look_at_from_position(start, finish, Vector3.UP)
 		flash.scale = Vector3.ONE * 1.6
 		var burst := flash.create_tween()
-		burst.tween_property(muzzle, "shader_parameter/age", 1.0, 0.18)
+		burst.tween_method(func(age: float): muzzle.set_shader_parameter("age", age), 0.0, 1.0, 0.18)
 		burst.tween_callback(flash.queue_free)
 	var material: ShaderMaterial = optics.layer(optics.ORB, ink, Color.WHITE)
 	var shot: MeshInstance3D = optics.quad(material)
@@ -244,7 +244,7 @@ func _weapon_impact(point: Vector3, ink: Color) -> void:
 	flash.scale = Vector3.ONE * 1.8
 	var tween := flash.create_tween().set_parallel(true)
 	tween.tween_property(flash, "scale", Vector3.ONE * 2.4, 0.35)
-	tween.tween_property(material, "shader_parameter/age", 1.0, 0.35)
+	tween.tween_method(func(age: float): material.set_shader_parameter("age", age), 0.0, 1.0, 0.35)
 	tween.chain().tween_callback(flash.queue_free)
 
 func float_text(lane: int, side: String, text: String, color: Color, seconds := 1.6) -> void:
