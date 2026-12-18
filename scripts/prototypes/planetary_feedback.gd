@@ -318,17 +318,29 @@ func restoration(lane: int, side: String, hp: int, armor: int) -> void:
 		sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 		sparks.emission_sphere_radius = 0.65
 		var mesh := QuadMesh.new()
-		mesh.size = Vector2(0.24, 0.24)
-		mesh.material = optics.compact_flash(REPAIR, true)
+		mesh.size = Vector2(0.48, 0.48)
+		var age_ramp := Gradient.new()
+		age_ramp.colors = PackedColorArray([Color.BLACK, Color.WHITE])
+		sparks.color_ramp = age_ramp
+		var healing := ShaderMaterial.new()
+		healing.shader = preload("res://third_party/combat_vfx/qzforge/character_fx_glint.gdshader")
+		healing.set_shader_parameter("col_core", Color.WHITE)
+		healing.set_shader_parameter("col_yellow", REPAIR)
+		mesh.material = healing
+		sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sparks.mesh = mesh
 		fx_root.add_child(sparks)
 		sparks.position = _point(lane, side)
 		sparks.finished.connect(sparks.queue_free)
 		sparks.emitting = true
 	if armor > 0:
-		# Two staggered QZForge waves expand horizontally around the formation.
+		# Two staggered QZForge Character FX rings expand horizontally around the formation.
 		for i in range(2):
-			var material: ShaderMaterial = optics.layer(optics.WAVE, ARMOR, Color.WHITE)
+			var material := ShaderMaterial.new()
+			material.shader = preload("res://third_party/combat_vfx/qzforge/character_fx_ring.gdshader")
+			material.set_shader_parameter("col_core", Color.WHITE)
+			material.set_shader_parameter("col_yellow", ARMOR.lightened(0.3))
+			material.set_shader_parameter("col_orange", ARMOR)
 			var wave: MeshInstance3D = optics.quad(material)
 			fx_root.add_child(wave)
 			wave.position = _point(lane, side) + Vector3(0, -0.25 + i * 0.45, 0)
