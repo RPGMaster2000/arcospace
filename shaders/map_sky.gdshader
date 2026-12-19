@@ -34,6 +34,7 @@ uniform float nebula_black_floor = 0.16;
 uniform float nebula_exposure = 0.0;
 uniform float nebula_source_gain = 1.0;
 uniform float nebula_filament_peak : hint_range(0.38, 0.80) = 0.62;
+uniform vec3 nebula_highlight_tint = vec3(1.0);
 uniform vec2 nebula_uv_scale = vec2(5.0, 4.0);
 uniform vec2 nebula_uv_offset = vec2(0.0);
 uniform float nebula_bank_slope = 0.62;
@@ -88,11 +89,21 @@ void fragment() {
 			float body = smoothstep(nebula_black_floor, max(nebula_black_floor + 0.18, 0.66), source_level);
 			float knots = smoothstep(0.47, 0.81,
 				noise(panorama * vec2(15.0, 18.0) + nebula_uv_offset * 9.0) * 0.72 + n * 0.28);
-			float peak = pow(body, 3.2) * mix(0.20, 1.0, knots) * saturated;
+			float peak = pow(body, 2.8) * mix(0.27, 1.0, knots) * saturated;
 			// A cool muted body and a few bright knots share the same texture.
 			vec3 ink = mix(vec3(y), painted, mix(0.32, 0.92, body * saturated)) / max(glow, 0.001);
 			float ambient = body * body * (0.024 + 0.065 * saturated);
-			color += ink * (ambient + peak * nebula_filament_peak);
+			// Hue belongs to the lit gas, not the space floor or analytic stars.
+			vec3 tint = nebula_highlight_tint / max(max(nebula_highlight_tint.r,
+				max(nebula_highlight_tint.g, nebula_highlight_tint.b)), 0.001);
+			ink = mix(ink, tint * max(ink.r, max(ink.g, ink.b)), peak * 0.42);
+			vec3 gas = ink * (ambient + peak * nebula_filament_peak);
+			// The source has white star cores inside colored halos. A
+			// saturation-only boost erased the cores but lit the halos,
+			// turning those stars into dark holes. A separate luminance
+			// shoulder restores bright cores without lifting neutral fog.
+			float core = smoothstep(0.42, 0.98, y) * (1.0 - saturated) * 0.73;
+			color += max(gas, vec3(core));
 		} else {
 			vec2 chart_pos = (SCREEN_UV - vec2(0.5, 0.49)) / vec2(0.43, 0.40);
 			float chart_distance = length(chart_pos);
