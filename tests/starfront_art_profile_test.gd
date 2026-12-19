@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Art = preload("res://resources/presentation/starfront_art_profile.tres")
 const MapSettings = preload("res://scripts/presentation/star_system/map_settings.gd")
 const EnvironmentScene = preload("res://scripts/presentation/star_system/space_environment.gd")
@@ -75,6 +76,35 @@ func run() -> void:
 		check(repeat.atmospheric_accent.material_override.get_shader_parameter("source_texture") == asset
 			and repeat.atmospheric_accent.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == styled.atmospheric_accent.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
 			"Same seed yields the same panorama and framing")
+	var saved_cutout := Preferences.celestial_cutouts()
+	check(not saved_cutout and styled.get_node_or_null("CelestialCutoutPreview") == null,
+		"The normal Starfront sky is unchanged by the off-by-default preview")
+	var settings_menu = preload("res://scripts/ui/settings_menu.gd").new()
+	root.add_child(settings_menu)
+	settings_menu.present()
+	var preview := settings_menu.find_child("CelestialCutouts", true, false) as CheckButton
+	check(is_instance_valid(preview) and not preview.button_pressed, "Graphics exposes a separate opt-in control")
+	if is_instance_valid(preview):
+		preview.button_pressed = true
+		var art_layer := styled.get_node_or_null("CelestialCutoutPreview")
+		check(is_instance_valid(art_layer) and art_layer.visible and art_layer.get_child_count() == 2
+			and sky.get_shader_parameter("nebula_bank_enabled") == false and not styled.atmospheric_accent.visible,
+			"Preview uses just two cutout layers in place of the existing nebula and photo")
+		if is_instance_valid(art_layer):
+			var cloud := art_layer.get_node("NebulaFilament").material_override as ShaderMaterial
+			var body := art_layer.get_node("DistantCelestialBody").material_override as ShaderMaterial
+			var image := (body.get_shader_parameter("source_texture") as Texture2D).get_image()
+			check(cloud.get_shader_parameter("cutout_mode") == 2 and body.get_shader_parameter("cutout_mode") == 1
+				and cloud.get_shader_parameter("opacity") == 1.0 and body.get_shader_parameter("opacity") == 1.0
+				and image != null and image.get_pixel(0, 0).a == 0.0,
+				"Materials use full opacity; distant planet uses its actual transparent PNG")
+			check(not normal.has_node("CelestialCutoutPreview"), "Preview does not change ordinary sky modes")
+			preview.button_pressed = false
+			check(not art_layer.visible and sky.get_shader_parameter("nebula_bank_enabled") == true
+				and styled.atmospheric_accent.visible, "Turning the preview off restores the current backdrop")
+	Preferences.set_celestial_cutouts(saved_cutout)
+	settings_menu.dismiss()
+	settings_menu.free()
 	var layer := {"size": [30, 20], "kind": 0, "color": Color("365382"), "opacity": 0.14,
 		"rotation": 0.0, "variation": 1.0, "yaw": 0.5, "pitch": 0.15}
 	var busy := backdrop(camera, settings, true, [layer, layer])

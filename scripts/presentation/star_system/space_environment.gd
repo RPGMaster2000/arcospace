@@ -1,5 +1,7 @@
 extends Node3D
 # One camera-relative sky in the existing viewport; no independent update loop.
+const Cutouts = preload("res://scripts/presentation/star_system/celestial_cutouts.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Accents = preload("res://scripts/presentation/star_system/atmospheric_accents.gd")
 var sky: MeshInstance3D
@@ -19,6 +21,8 @@ const NEBULA_TILES = [
 var classic_space := false
 var _art: Resource
 var _art_seed := 0
+var _cutout_group: Node3D
+var _cutout_mode := false
 
 func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false) -> void:
 	settings = calibration
@@ -115,6 +119,9 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(node)
 			dust.append(node)
+	if _art:
+		Preferences.events.celestial_cutouts_changed.connect(_refresh_cutouts)
+		_refresh_cutouts(Preferences.celestial_cutouts())
 	set_active(true)
 
 func _configure_nebula_bank(space: ShaderMaterial) -> void:
@@ -134,6 +141,18 @@ func _configure_nebula_bank(space: ShaderMaterial) -> void:
 	space.set_shader_parameter("nebula_uv_offset", Vector2(nebula_rng.randf(), nebula_rng.randf()))
 	space.set_shader_parameter("nebula_bank_slope", 0.62 if nebula_rng.randf() < 0.5 else -0.62)
 	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
+
+
+func _refresh_cutouts(enabled: bool) -> void:
+	if not is_inside_tree() or not is_instance_valid(sky) or not _art: return
+	_cutout_mode = enabled
+	sky.material_override.set_shader_parameter("nebula_bank_enabled", not enabled and _art.nebula_bank_enabled)
+	for layer in layers:
+		layer.visible = not enabled
+	if enabled and not is_instance_valid(_cutout_group):
+		_cutout_group = Cutouts.build(self, dust_basis, origin, _art_seed)
+	if is_instance_valid(_cutout_group):
+		_cutout_group.visible = enabled
 
 
 func set_active(enabled: bool) -> void:
@@ -214,6 +233,7 @@ func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense
 	node.material_override = material
 	node.extra_cull_margin = 1000
 	atmospheric_accent = node
+	node.visible = not _cutout_mode
 	layers.append(node)
 
 # The same far-depth, direction-stable layer pipeline as the calibrated sky.

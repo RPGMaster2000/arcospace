@@ -65,6 +65,7 @@ class Events extends RefCounted:
 	signal cinematic_drift_changed(enabled: bool)
 	signal highlight_glow_changed(enabled: bool)
 	signal stellar_shafts_changed(enabled: bool)
+	signal celestial_cutouts_changed(enabled: bool)
 	signal shield_fields_changed(enabled: bool)
 static var events := Events.new()
 static var _presentation_switches: Dictionary[String, bool] = {}
@@ -105,6 +106,16 @@ static func highlight_glow() -> bool:
 static func set_highlight_glow(enabled: bool) -> Error:
 	var error := _save_presentation_switch("highlight_glow", enabled)
 	if error == OK: events.highlight_glow_changed.emit(enabled)
+	return error
+
+
+static func celestial_cutouts() -> bool:
+	return _presentation_switch("celestial_cutouts", false)
+
+
+static func set_celestial_cutouts(enabled: bool) -> Error:
+	var error := _save_presentation_switch("celestial_cutouts", enabled)
+	if error == OK: events.celestial_cutouts_changed.emit(enabled)
 	return error
 
 
