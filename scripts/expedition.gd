@@ -1257,16 +1257,23 @@ func _chasedown_response(index: int) -> void:
 #region Approaches and outposts
 
 
-func show_battle_preview(index: int) -> void:
+func show_battle_preview(index: int, contact_reason := "") -> void:
 	if transitioning or phase == Phase.EXITED:
 		return
 	if not (state.can_visit(index) if inspecting else state.can_engage(index)):
 		return
-	_clear("preview")
+	var assessment: bool = state.is_defense() and not inspecting and state.defense.contact == index
+	_clear("preview", false, assessment)
 	if state.is_defense(): return_button.hide()
 	var encounter: Dictionary = state.encounters[index]
 	var enemy: Resource = state.enemy_profile(encounter)
 	if _uses_3d_map() and not inspecting: star_map.tactical_focus(index)
+	if assessment:
+		var reason := contact_reason
+		if reason.is_empty():
+			reason = "Contact locked"
+		var threat := screen.SystemDetails.contact_details(state, state.defense.unit_for(index)).get_slice("\n", 0)
+		screen.present_contact_assessment(enemy, reason, threat, _enter_battle.bind(index))
 	_add_tactical_briefing(encounter, enemy, false, index)
 	if state.is_warzone():
 		var fleet: Dictionary = state.warzone_fleet(index)
@@ -1286,6 +1293,9 @@ func show_battle_preview(index: int) -> void:
 			view.add_child(_label("Support · %d damage / %d rounds · Half rewards" % [support.damage, support.interval], 15))
 		else:
 			view.add_child(_label("Friendly Turret Support · %d damage every %d rounds" % [support.damage, support.interval], 15))
+	if assessment:
+		screen.attach_contact_intel()
+		return
 	# Inspection only shows enemy information; entering combat requires arrival.
 	if not inspecting:
 		var enter = _button("Enter Combat", _enter_battle.bind(index))
@@ -2770,7 +2780,8 @@ func _defense_updated(events: Dictionary) -> void:
 		elif events.get("missile_contact", -1) >= 0: _show_missile(events.missile_contact)
 		else:
 			map_destination = events.contact
-			show_battle_preview(events.contact)
+			var reason := "Contact you selected" if events.get("requested_contact", false) else "Intercepted in transit"
+			show_battle_preview(events.contact, reason)
 	elif events.get("target_lost", false):
 		star_map.apply_navigation_position(State.Defense.point(state.navigation.position))
 		map_destination = -1

@@ -1749,8 +1749,53 @@ func tactical_focus(index: int, pursuit: bool = false, profile: Resource = null)
 		feedback.tactical = true
 		feedback.moving = pursuit
 
+# Compose the locked pair inside the actual scenery pane. The existing
+# tactical snapshot continues to own the models and the battle handoff.
+func fit_contact_assessment(area: Rect2) -> void:
+	if not is_instance_valid(tactical_enemy) or area.size.x < 1.0 or area.size.y < 1.0: return
+	if not tactical_snapshot.has("assessment_grade") and is_instance_valid(background.sky):
+		var sky: ShaderMaterial = background.sky.material_override
+		var cloud: float = sky.get_shader_parameter("cloud_intensity")
+		var exposure: float = sky.get_shader_parameter("nebula_exposure")
+		tactical_snapshot.assessment_grade = [sky, cloud, exposure]
+		sky.set_shader_parameter("cloud_intensity", cloud * 0.70)
+		sky.set_shader_parameter("nebula_exposure", exposure - 0.24)
+		var service_light := OmniLight3D.new()
+		service_light.position = ship.position + Vector3(-0.5, 0.45, 0.6)
+		service_light.light_color = Color("ffc790").lerp(settings.ambient_light_tint, 0.25)
+		service_light.omni_range = 1.8
+		service_light.light_energy = 0.95
+		world.add_child(service_light)
+		tactical_snapshot.assessment_light = service_light
+	var target := (ship.position + tactical_enemy.position) * 0.5
+	var separation := tactical_enemy.position - ship.position
+	var across := Vector3(separation.x, 0, separation.z).normalized()
+	if across.is_zero_approx(): across = Vector3.RIGHT
+	var eye := (across.cross(Vector3.UP) + Vector3.UP * 0.37).normalized()
+	var basis := Basis.looking_at(-eye, Vector3.UP)
+	var radius := maxf(_ship_extent(ship), _ship_extent(tactical_enemy))
+	var pane := area.size / size
+	var tangent := tan(deg_to_rad(camera.fov * 0.5))
+	var aspect := size.aspect()
+	var horizontal := (separation.length() * 0.5 + radius * 1.25) / (tangent * aspect * pane.x * 0.92)
+	var vertical := radius * 1.6 / (tangent * pane.y)
+	var distance := maxf(2.5, maxf(horizontal, vertical))
+	var center := area.get_center() / size
+	var shift := basis.x * (0.5 - center.x) * distance * tangent * aspect * 2.0
+	shift += basis.y * (center.y - 0.5) * distance * tangent * 2.0
+	camera.frame(target + eye * distance + shift, target + shift, 0.0, &"tactical")
+
+
 func _restore_tactical() -> void:
 	if tactical_snapshot.is_empty(): return
+	if tactical_snapshot.has("assessment_grade"):
+		var grade: Array = tactical_snapshot.assessment_grade
+		grade[0].set_shader_parameter("cloud_intensity", grade[1])
+		grade[0].set_shader_parameter("nebula_exposure", grade[2])
+		var service_light: OmniLight3D = tactical_snapshot.assessment_light
+		if is_instance_valid(service_light):
+			service_light.hide()
+			service_light.queue_free()
 	if is_instance_valid(ship): ship.transform = tactical_snapshot.ship
 	orbit_index = tactical_snapshot.orbit
 	if is_instance_valid(tactical_enemy):

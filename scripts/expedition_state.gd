@@ -166,6 +166,8 @@ func _advance_strategy(seconds: float, from: Vector3, to: Vector3, carry: bool, 
 	var target: Dictionary = defense.unit_for(travel_destination) if not carry else {}
 	var target_lost: bool = not target.is_empty() and not defense.available(target)
 	events.target_lost = target_lost
+	# Capture the player's intent before the contact closes the navigation leg.
+	if events.contact >= 0: events.requested_contact = travel_destination == events.contact
 	if events.contact >= 0 or events.missile_contact >= 0 or defense.failed() or target_lost:
 		navigation.checkpoint_position(Defense.wire(events.position))
 		navigation.stop()

@@ -230,7 +230,8 @@ func _update_map(current: String) -> void:
 			return
 		var enter: Control = host.screen.find_child("CombatEntry", true, false)
 		if current == "briefing":
-			_opening(current, {"map.briefing":host.screen.view})
+			var summary: Control = host.screen.contact_summary
+			_opening(current, {"map.briefing":summary if is_instance_valid(summary) else host.screen.view})
 		elif is_instance_valid(enter):
 			_opening(current, {"map.enter":enter}, ["map.enter"])
 		return

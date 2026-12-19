@@ -8,7 +8,7 @@ const OPENING := {
 	"homeworld":["Homeworld integrity","This tracks damage to the planet, not your ship.","poi"],
 	"poi":["Points of Interest","Visit these locations for resources, discoveries and other rewards.","intercept"],
 	"intercept":["First contact","Select the highlighted hostile to intercept it.",""],
-	"briefing":["Enemy briefing","Check enemy Hull, Shields, resources and production before entering combat.","enter"],
+	"briefing":["Enemy briefing","Check the contact and your options. Enemy Intel shows Hull, Shields, resources and production.","enter"],
 	"enter":["Enter combat","Select Enter Combat to begin.",""],
 	"turns":["Take turns","Play or discard a card. Your opponent acts next unless a card grants Play Again.","victory_hull"],
 	"victory_hull":["Destroy the enemy","Reduce enemy Hull to zero to win.","victory_emp"],
