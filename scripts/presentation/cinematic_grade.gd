@@ -155,7 +155,9 @@ func open_panel() -> void:
 
 func _ensure_panel() -> void:
 	if is_instance_valid(_panel): return
-	_panel = preload("res://scripts/ui/cinematic_grade_panel.gd").new()
+	# Load the optional developer UI after startup; on a fresh checkout the
+	# autoload can initialize before the editor has indexed UI classes.
+	_panel = load("res://scripts/ui/cinematic_grade_panel.gd").new()
 	add_child(_panel)
 
 func _update_shortcut() -> void:

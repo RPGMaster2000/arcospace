@@ -71,15 +71,31 @@ func check_opening_readability(map: Control) -> void:
 		"Homeworld callout has dedicated backing to separate it from the sky")
 
 
-func capture_opening_color_pair(map: Control) -> void:
+func capture_opening_color_comparisons(map: Control) -> void:
 	if DisplayServer.get_name() == "headless": return
 	var target := "res://.godot/testlogs/starfront-color"
 	if DirAccess.make_dir_recursive_absolute(target) != OK: return
+	var old_size := root.size
+	root.size = Vector2i(1920, 864)
+	await settle()
 	var sky := map.background.sky.material_override as ShaderMaterial
 	var previous_pause := paused
 	paused = true
 	await RenderingServer.frame_post_draw
 	var new_sky := root.get_texture().get_image()
+	# Isolate resolution from differences between the two supplied archives.
+	# This is a downsample of the identical 1024px source, not the old art.
+	var texture := sky.get_shader_parameter("nebula_bank_texture") as Texture2D
+	var source_512 := texture.get_image() if texture != null else null
+	var low_sky: Image
+	if source_512 != null and not source_512.is_empty():
+		source_512.clear_mipmaps()
+		source_512.resize(512, 512, Image.INTERPOLATE_LANCZOS)
+		source_512.generate_mipmaps()
+		sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(source_512))
+		await RenderingServer.frame_post_draw
+		low_sky = root.get_texture().get_image()
+		sky.set_shader_parameter("nebula_bank_texture", texture)
 	var reference := {
 		"nebula_punctuated": false, "fine_stars": false, "star_resolution": 220.0,
 		"star_density": 0.095, "star_brightness": 0.38, "star_size": 0.70,
@@ -94,6 +110,8 @@ func capture_opening_color_pair(map: Control) -> void:
 	var feathered := root.get_texture().get_image()
 	for key: String in saved: sky.set_shader_parameter(key, saved[key])
 	paused = previous_pause
+	root.size = old_size
+	await settle()
 	var renderer := RenderingServer.get_current_rendering_method()
 	if new_sky == null or feathered == null or new_sky.is_empty() or feathered.is_empty():
 		check(false, "Fixed-camera Starfront A/B produced two images")
@@ -101,6 +119,9 @@ func capture_opening_color_pair(map: Control) -> void:
 	check(new_sky.save_png("%s/%s-punctuated.png" % [target, renderer]) == OK
 		and feathered.save_png("%s/%s-291-sky-reference.png" % [target, renderer]) == OK,
 		"Fixed-camera Starfront A/B saves both new art and #291 shader calibration reference")
+	check(low_sky != null and not low_sky.is_empty()
+		and low_sky.save_png("%s/%s-punctuated-512-downsample.png" % [target, renderer]) == OK,
+		"Save a same-palette 512px render to isolate source resolution from art changes")
 
 
 func check_opening_scattering_depth() -> void:
@@ -117,7 +138,7 @@ func check_opening_scattering_depth() -> void:
 	await settle()
 	var map = host.star_map
 	check_opening_readability(map)
-	await capture_opening_color_pair(map)
+	await capture_opening_color_comparisons(map)
 	var saved_shafts := Preferences.stellar_shafts()
 	check(not saved_shafts and not map.visual_root.has_node("StellarShafts"),
 		"Default opening Starfront has no scattering volume")
