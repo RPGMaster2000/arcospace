@@ -49,6 +49,10 @@ func run() -> void:
 		and normal.sky.material_override.get_shader_parameter("nebula_bank_enabled") != true,
 		"The centered mask is configured only on Starfront skies")
 	var art: Resource = Art
+	check(is_equal_approx(sky.get_shader_parameter("nebula_edge_boost"), Art.nebula_edge_boost)
+		and is_equal_approx(sky.get_shader_parameter("nebula_fade_variation"), Art.nebula_fade_variation)
+		and Art.nebula_chart_protection > 0.5 and Art.nebula_chart_protection < 0.76,
+		"The live default feathers and brightens the outskirts while allowing more color through a still-protected center")
 	var previous_choice: int = art.nebula_bank_choice
 	var choices := {}
 	for index in range(1, 4):
