@@ -18,7 +18,7 @@ func run() -> void:
 	scene.advance()
 	check(scene.phase == scene.Phase.CAMERA_TRANSITION, "Repeated input cannot overlap transition")
 	await create_timer(0.6).timeout
-	check(scene.phase == scene.Phase.SHIP_SELECTION and scene.camera.transform.is_equal_approx(scene.selection_anchor.transform), "Authored camera destination reached")
+	check(scene.phase == scene.Phase.SHIP_SELECTION and scene.camera.transform.is_equal_approx(scene._selection_pose()), "Authored camera destination reached at the first radial berth")
 	check(scene.hangar.visible and not scene.orbit.visible, "Covered handoff activates one environment")
 	scene.queue_free()
 	await process_frame

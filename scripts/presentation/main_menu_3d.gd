@@ -8,11 +8,11 @@ signal departure_finished
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Transitions = preload("res://scripts/presentation/opening/cinematic_transition.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Drydock = preload("res://scripts/presentation/opening/orbital_drydock.gd")
 
 # Showcase-only scale; restore the authored model under the covered orbital cut.
 const HANGAR_SHIP_SCALE := 1.8
-const HANGAR_HULL_FLOOR := 0.78
-const EXIT_CLEAR_TRACK := 18.5
+const HANGAR_HULL_FLOOR := 0.62
 
 enum Phase { INTRO_BACKGROUND, INTRO_LOGO, PRESS_TO_PLAY, CAMERA_TRANSITION, SHIP_SELECTION, LAUNCHING, LOADING }
 @export_group("Title")
@@ -52,7 +52,7 @@ var _launch_audio := false
 @onready var logo: Control = $Title/Logo
 @onready var prompt: Label = $Title/Prompt
 @onready var curtain: ColorRect = $Title/Curtain
-@onready var hangar = $Hangar
+@onready var hangar: Drydock = $Hangar
 @onready var orbit = get_node_or_null("OrbitalStage")
 
 
@@ -121,6 +121,11 @@ func _process(delta: float) -> void:
 			prompt.modulate.a = 0.82 + cos(_elapsed * 2.15) * 0.14
 	elif phase == Phase.SHIP_SELECTION and selected_model != null:
 		hangar.idle(delta)
+		if camera_tween == null or not camera_tween.is_running():
+			var base := _selection_pose()
+			# Small, local drift never changes the bay or the focal point.
+			camera.transform = base
+			camera.position += base.basis * Vector3(sin(_elapsed * 0.64) * 0.17, cos(_elapsed * 0.49) * 0.11, 0)
 		_set_thrust(0.12 + sin(_elapsed * 1.9) * 0.035)
 
 
@@ -151,6 +156,8 @@ func advance() -> void:
 		phase_tween.parallel().tween_property(logo, "modulate:a", 0.0, seconds * 0.36)
 		phase_tween.tween_callback(_show_hangar)
 		Transitions.tint(phase_tween, curtain, Color(Transitions.NIGHT, 0), seconds * 0.58)
+		if not reduced_motion():
+			phase_tween.parallel().tween_method(_establish_drydock, 0.0, 1.0, seconds * 0.58)
 		phase_tween.tween_callback(func():
 			phase = Phase.SHIP_SELECTION
 			selection_ready.emit())
@@ -159,7 +166,6 @@ func advance() -> void:
 func _show_hangar() -> void:
 	if orbit != null: orbit.set_active(false)
 	hangar.show()
-	if hangar.dust != null: hangar.dust.visible = not reduced_motion()
 	$Fleet.show()
 	camera.transform = _selection_pose()
 	hangar_entered.emit()
@@ -172,8 +178,8 @@ func populate(profiles: Array) -> void:
 		var mount := Node3D.new()
 		mount.name = profile.ship_name
 		$Fleet.add_child(mount)
-		mount.position = Vector3(hangar.bay_center(index), 0.86, 0)
-		mount.rotation_degrees.y = -90.0
+		var bay: Transform3D = hangar.berth_frame(index)
+		mount.transform = bay * Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(0, 0.86, 0))
 		var model: Node3D = profile.model_scene.instantiate()
 		mount.add_child(model)
 		model.set_meta("hangar_original_scale", model.scale)
@@ -192,8 +198,39 @@ func populate(profiles: Array) -> void:
 
 
 func _selection_pose() -> Transform3D:
-	var shift := Vector3(hangar.bay_center(selected_index), 0, 0)
-	return Transform3D(selection_anchor.basis, selection_anchor.position + shift)
+	var local_pose := Transform3D(selection_anchor.basis, selection_anchor.position - hangar.position)
+	return hangar.transform * hangar.berth_frame(selected_index) * local_pose
+
+
+func _establish_drydock(amount: float) -> void:
+	var basis: Basis = hangar.berth_frame(selected_index).basis
+	var wide: Vector3 = hangar.position + basis * Vector3(46, 57, 84)
+	var high_angle: Vector3 = hangar.position + basis * Vector3(15, 25, 50)
+	var target := _selection_pose()
+	var t := smoothstep(0.0, 1.0, amount)
+	# Curve down to the selected berth after showing the hex and planet.
+	var via := wide.lerp(high_angle, t).lerp(high_angle.lerp(target.origin, t), t)
+	camera.transform = Transitions.shot(camera, via, hangar.position.lerp(_berth_focus(), t))
+	if amount >= 1.0: camera.transform = target
+
+
+func _berth_focus() -> Vector3:
+	return hangar.position + (hangar.berth_frame(selected_index) * Vector3(0, -0.10, 0))
+
+
+func _orbit_selection(amount: float, from: Transform3D, to: Transform3D) -> void:
+	var start := from.origin - hangar.position
+	var finish := to.origin - hangar.position
+	var first := atan2(start.x, start.z)
+	var last := atan2(finish.x, finish.z)
+	var angle := lerp_angle(first, last, amount)
+	var lift := sin(amount * PI)
+	var radius := lerpf(Vector2(start.x, start.z).length(), Vector2(finish.x, finish.z).length(), amount) + lift * 4.0
+	# A chord cuts through the station when players quickly jump several bays.
+	# Travel at the same orbital radius instead; retarget from the current shot.
+	var at := hangar.position + Vector3(sin(angle) * radius, lerpf(start.y, finish.y, amount) + lift * 4.6, cos(angle) * radius)
+	camera.transform = Transform3D(from.basis.slerp(to.basis, amount), at)
+	if amount >= 1.0: camera.transform = to
 
 
 func select_ship(index: int, immediate: bool = false) -> void:
@@ -210,7 +247,8 @@ func select_ship(index: int, immediate: bool = false) -> void:
 		camera.transform = _selection_pose()
 	else:
 		camera_tween = create_tween()
-		Transitions.move_camera(camera_tween, camera, _selection_pose(), selection_duration)
+		camera_tween.tween_method(_orbit_selection.bind(camera.transform, _selection_pose()),
+			0.0, 1.0, selection_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _set_thrust(power: float) -> void:
@@ -254,9 +292,10 @@ func depart() -> void:
 
 
 func _swing_to_departure(amount: float, start: Vector3, camera_start: Vector3) -> void:
-	var rear := start + Vector3(2.42, 2.3, -6.8)
+	var basis: Basis = hangar.berth_frame(selected_index).basis
+	var rear := start + basis * Vector3(2.42, 2.3, -6.8)
 	var at := camera_start.lerp(rear, amount) + Vector3(0.0, sin(amount * PI) * 0.55, 0.0)
-	var aim := Vector3(start.x, -0.10, start.z).lerp(start + Vector3(-0.3, 0.66, 4.1), amount)
+	var aim := Vector3(start.x, -0.10, start.z).lerp(start + basis * Vector3(-0.3, 0.66, 4.1), amount)
 	camera.transform = Transitions.shot(camera, at, aim)
 
 
@@ -267,24 +306,25 @@ func _engage_engines() -> void:
 
 
 func _lift_departure(amount: float, start: Vector3) -> void:
-	selected_model.global_position = start + Vector3(0, 1.22, 1.3) * amount
+	var basis: Basis = hangar.berth_frame(selected_index).basis
+	selected_model.global_position = start + basis * Vector3(0, 1.22, 1.3) * amount
 
 
 func _follow_departure(amount: float, start: Vector3) -> void:
 	var track := 1.3 + amount * 8.0 + amount * amount * 25.0
-	# Stay below the lintel until the enlarged stern has cleared the opening.
-	var climb := smoothstep(EXIT_CLEAR_TRACK, 34.3, track) * 2.15
-	var at := start + Vector3(0, 1.22 + climb, track)
+	var basis: Basis = hangar.berth_frame(selected_index).basis
+	# Free climb into vacuum after the open guide rails.
+	var climb := smoothstep(6.5, 28.0, track) * 2.15
+	var at := start + basis * Vector3(0, 1.22 + climb, track)
 	selected_model.global_position = at
-	var camera_at := start + Vector3(lerpf(2.42, 1.92, amount), 2.30 + amount * 3.6, -6.8 + (track - 1.3) * 0.79)
-	camera.transform = Transitions.shot(camera, camera_at, at + Vector3(0, 0.65, 4.5))
+	var camera_at := start + basis * Vector3(lerpf(2.42, 1.92, amount), 2.30 + amount * 3.6, -6.8 + (track - 1.3) * 0.79)
+	camera.transform = Transitions.shot(camera, camera_at, at + basis * Vector3(0, 0.65, 4.5))
 
 
 func _enter_orbit() -> void:
 	get_node("/root/Music").crossfade_to("starsystem", 1.65)
 	atmospheric_shot = true
 	hangar.hide()
-	hangar.dust.hide()
 	# The curtain is opaque here: do not carry the display scale into the orbital shot.
 	var model: Node3D = selected_model.get_child(0)
 	model.scale = model.get_meta("hangar_original_scale")

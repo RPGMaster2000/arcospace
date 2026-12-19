@@ -74,8 +74,8 @@ func run() -> void:
 	var serialized := Save.encode(menu.launch_data.state)
 	await create_timer(0.40).timeout
 	var mount: Node3D = menu.showcase.selected_model
-	var door: Node3D = menu.showcase.hangar.doors[2]
-	check(door.get_child(0).position.x < -2.10 and mount.position.y > 0.86, "Door motion and lift begin in the active bay")
+	var clamps: Node3D = menu.showcase.hangar.clamps[2]
+	check(clamps.get_child(0).position.x < -menu.showcase.hangar.CLAMP_X and mount.position.y > 0.86, "Clamps release and lift begins in the active berth")
 	await menu.showcase.departure_finished
 	check(menu.showcase.atmospheric_shot and mount.get_parent() == menu.showcase, "Original ship continues into the orbital shot")
 	check(parked_model.scale.is_equal_approx(authored_scale), "Orbital cut restores the original non-hangar scale")

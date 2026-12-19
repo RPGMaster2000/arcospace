@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/presentation/main_menu_3d.gd" id="Script"]
 [ext_resource type="Script" path="res://scripts/presentation/opening/orbital_stage.gd" id="Orbit"]
-[ext_resource type="Script" path="res://scripts/presentation/opening/launch_hangar.gd" id="Hangar"]
+[ext_resource type="Script" path="res://scripts/presentation/opening/orbital_drydock.gd" id="Hangar"]
 [ext_resource type="FontFile" path="res://assets/fonts/ui/Exo2.ttf" id="Exo"]
 [ext_resource type="FontVariation" path="res://assets/fonts/ui/display_font.tres" id="Display"]
 
@@ -43,7 +43,7 @@ visible = false
 [node name="TitleView" type="Marker3D" parent="."]
 
 [node name="ShipSelectionView" type="Marker3D" parent="."]
-position = Vector3(195.6, 3.75, 8.5)
+position = Vector3(197.8, 5.45, 11.9)
 
 [node name="Camera3D" type="Camera3D" parent="."]
 current = true
