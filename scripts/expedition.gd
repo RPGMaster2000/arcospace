@@ -1630,12 +1630,13 @@ func show_outpost(arrived_by_map := false) -> void:
 	else: return_button.tooltip_text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
 	if is_instance_valid(screen.port_visit):
-		header.title.add_theme_color_override("font_color", Color("e8f3fa"))
+		screen.style_encounter_panel("DOCKED AT STATION")
 	if _uses_3d_map() and not state.uses_skill_grid() and not is_instance_valid(screen.port_visit):
 		view.add_child(_label(state.service.poi.description, 18))
 	jump_button.hide()
 	outpost_screen = OutpostScreen.new()
 	outpost_screen.compact = _uses_3d_map()
+	outpost_screen.cinematic = is_instance_valid(screen.port_visit)
 	outpost_screen.active_section = previous_section
 	view.add_child(outpost_screen)
 	outpost_screen.configure(state, screen.allows_activation)

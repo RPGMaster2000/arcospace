@@ -70,6 +70,7 @@ func run() -> void:
 	_host._inspect_marker(SERVICE)
 	check(_host.inspecting and not is_instance_valid(_host.screen.port_visit),
 		"Station inspection keeps its normal map view")
+	check(_host.header.encounter_caption.is_empty(), "Inspection keeps its original header")
 	_host._dismiss_inspection()
 	if await dock():
 		await verify_visit(state)
@@ -92,6 +93,14 @@ func verify_visit(state: Resource) -> void:
 		"The live map is parked while the bounded port renders")
 	await capture("arrival")
 	for frame in 4: await process_frame
+	var repair = _host.outpost_screen.buttons[0]
+	check(_host.return_button.text == "Leave" and _host.return_button.size.y >= 48
+		and _host.header.encounter_caption == "DOCKED AT STATION" and not _host.header.image.visible,
+		"The live trade visit uses a labeled, banner-free encounter header")
+	check(is_instance_valid(repair.encounter_price) and repair.encounter_price.text == "%d Salvage / Hull" % state.station_hull_unit_cost()
+		and repair.details.text.begins_with("Hull ")
+		and repair.encounter_terms.text == ("Immediate" if state.defense.invasion != null else ""),
+		"Repair separates unit price, condition and timing")
 	var pose: Transform3D = port.traffic[0].transform
 	var trade_bounds: Rect2 = _host.screen.sidebar.get_global_rect()
 	await create_timer(1.0).timeout
@@ -165,7 +174,8 @@ func verify_visit(state: Resource) -> void:
 	state.salvage = 0
 	_host.show_outpost()
 	outpost = _host.outpost_screen
-	check(outpost.buttons[0].disabled and outpost.buttons[0].details.text.contains("Requires"),
+	check(outpost.buttons[0].disabled and is_instance_valid(outpost.buttons[0].encounter_terms)
+		and outpost.buttons[0].encounter_terms.text == "Requires %d more Salvage" % state.service_cost(0),
 		"An unaffordable repair shows the lock reason")
 	outpost.buttons[0].pressed.emit()
 	outpost.confirm_button.pressed.emit()
@@ -178,6 +188,11 @@ func verify_visit(state: Resource) -> void:
 	var sidebar_bounds: Rect2 = _host.screen.sidebar.get_global_rect()
 	check(compact_bounds.encloses(leave_bounds) and sidebar_bounds.end.x <= compact_bounds.end.x,
 		"Trade and Leave stay inside the compact viewport (%s, %s, %s)" % [compact_bounds, leave_bounds, sidebar_bounds])
+	var price_bounds: Rect2 = outpost.buttons[0].encounter_price.get_global_rect()
+	var name_bounds: Rect2 = outpost.buttons[0].heading.get_global_rect()
+	check(leave_bounds.position.x >= _host.header.title.get_global_rect().end.x
+		and price_bounds.position.x >= name_bounds.end.x and price_bounds.end.x <= sidebar_bounds.end.x,
+		"Leave and price columns stay clear of headings in the compact viewport")
 	await capture("compact")
 	_host.return_button.pressed.emit()
 	await wait_for_departure(port)
@@ -201,6 +216,7 @@ func check_live_map() -> void:
 	check(_host.view_kind == "system" and _host.star_map.interactive
 		and _host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"Leave immediately restores the interactive live map")
+	check(_host.header.encounter_caption.is_empty(), "Leaving clears the encounter styling")
 
 
 func wait_for_departure(port: Control) -> void:

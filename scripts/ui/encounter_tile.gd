@@ -13,6 +13,9 @@ var selected: bool = false
 var compact := false
 var contextual := false
 var requirement_only := false
+var encounter_price: Label
+var encounter_terms: Label
+var _encounter_heading: HBoxContainer
 var _measure_queued := false
 var minimum_height: float = 84.0:
 	set(value):
@@ -87,6 +90,39 @@ func set_rich_details(value: String) -> void:
 	refresh_style()
 
 
+# The price stays aligned at the right; outcomes and eligibility wrap below it.
+func set_encounter_readout(price: String, outcome: String, terms := "", lock := "") -> void:
+	var type := preload("res://scripts/ui/holographic/typography.gd")
+	var column: VBoxContainer = heading.get_parent()
+	_encounter_heading = HBoxContainer.new()
+	_encounter_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_encounter_heading.add_theme_constant_override("separation", 12)
+	column.add_child(_encounter_heading)
+	column.move_child(_encounter_heading, 0)
+	heading.reparent(_encounter_heading, false)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_theme_font_override("font", type.face(type.Command))
+	encounter_price = _label(price, 16)
+	encounter_price.autowrap_mode = TextServer.AUTOWRAP_OFF
+	encounter_price.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	encounter_price.add_theme_font_override("font", type.face(type.Price))
+	encounter_price.modulate = Color("ffd699")
+	_encounter_heading.add_child(encounter_price)
+	encounter_price.visible = not price.is_empty()
+	set_rich_details(preload("res://scripts/ui/expedition_text.gd").highlight_outcome(outcome))
+	details.visible = not outcome.is_empty()
+	encounter_terms = _label(lock if not lock.is_empty() else terms, 15)
+	encounter_terms.add_theme_font_override("font", type.face(type.Body))
+	encounter_terms.modulate = Color("ffcbad") if not lock.is_empty() else Color("a6c1d5")
+	column.add_child(encounter_terms)
+	encounter_terms.visible = not encounter_terms.text.is_empty()
+	for edge in ["top", "bottom"]: content.add_theme_constant_override("margin_" + edge, 7)
+	for edge in ["left", "right"]: content.add_theme_constant_override("margin_" + edge, 12)
+	column.add_theme_constant_override("separation", 4)
+	minimum_height = 56
+	_queue_measure()
+
+
 func _ready() -> void:
 	resized.connect(_queue_measure)
 	_observe_content()
@@ -120,6 +156,9 @@ func _measure_content() -> void:
 		var icon_height: float = (
 			icon_label.get_combined_minimum_size().y + 4 if is_instance_valid(icon_label) else 0
 		)
+		if is_instance_valid(_encounter_heading):
+			custom_minimum_size.y = maxf(minimum_height, content.get_combined_minimum_size().y)
+			return
 		custom_minimum_size.y = maxf(
 			minimum_height,
 			(

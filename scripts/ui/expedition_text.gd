@@ -40,13 +40,21 @@ static func highlight_outcome(value: String) -> String:
 
 
 static func approach_text(state: Resource, approach: Resource, contextual: bool = false, index: int = -1) -> String:
+	var parts := approach_parts(state, approach, contextual, index)
+	var lines: PackedStringArray = parts.outcome
+	if not parts.terms.is_empty(): lines.append(" · ".join(parts.terms))
+	if not parts.lock.is_empty(): lines.append("LOCKED — " + parts.lock)
+	return "\n".join(lines)
+
+
+static func approach_parts(state: Resource, approach: Resource, contextual: bool, index: int, separate_price := false) -> Dictionary:
 	var lines := PackedStringArray()
 	var terms := PackedStringArray()
 	var reason: String = state.locked_reason(approach)
 	var has_requirement: bool = not approach.requirement.is_empty()
 	if has_requirement and reason.is_empty():
 		terms.append("Requires %s %d" % [state.LABELS[approach.requirement], approach.minimum_production])
-	if approach.salvage_cost > 0 and not reason.begins_with("Requires %d Salvage" % approach.salvage_cost):
+	if not separate_price and approach.salvage_cost > 0 and not reason.begins_with("Requires %d Salvage" % approach.salvage_cost):
 		terms.append("Cost %d Salvage" % approach.salvage_cost)
 		if contextual: terms.append("Available: %d" % state.salvage)
 	if approach.has_meta("strategic_reward"):
@@ -69,11 +77,18 @@ static func approach_text(state: Resource, approach: Resource, contextual: bool 
 			lines.append(reward if not reward.is_empty() else "No reward")
 		var time := activity_time(state)
 		if not time.is_empty(): terms.append(time)
-	if not terms.is_empty():
-		lines.append(" · ".join(terms))
-	if not reason.is_empty():
-		lines.append("LOCKED — " + reason)
-	return "\n".join(lines)
+	return {"outcome": lines, "terms": terms, "lock": reason}
+
+
+static func encounter_requirement(requirement: RefCounted, labels: Dictionary) -> String:
+	var contract = preload("res://scripts/expedition/approach_requirement.gd")
+	if requirement.kind == contract.Kind.SALVAGE:
+		return salvage_shortfall(requirement.required, requirement.current)
+	return requirement_text(requirement, labels)
+
+
+static func salvage_shortfall(required: int, current: int) -> String:
+	return "Requires %d more Salvage" % maxi(0, required - current)
 
 
 static func activity_time(state: Resource) -> String:

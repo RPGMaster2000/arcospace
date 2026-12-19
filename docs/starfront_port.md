@@ -6,13 +6,15 @@ Three small Arcospace hull meshes supply the local traffic. The Endeavour traces
 
 The normal right-hand trade panel retains its price, quantity, eligibility and confirmation paths. Station trade refreshes retain the same port view. When a trade calls for a strategic clock presentation, the live map presents the action and the exterior resumes afterward. Both accessibility settings present a still port and keep the trade controls available immediately.
 
+The live visit uses the same padded header and labeled Leave control as the Derelict. Prices sit to the right of service names, separate from the result and requirements. Repair shows a per-point price, and an unaffordable service shows the Salvage shortfall. Inspection retains its original layout.
+
 The map supplies its last viewport texture, with a single 384 × 216 blur pass and a 768 × 432 exterior with linear filtering. A 28° camera gives the station more screen space without changing its docking paths. The port stops rendering while the strategic clock has the map and releases its traffic at the end of the return fade. Static visits render the exterior once.
 
 ## Native captures
 
 Matched Compatibility captures use seed 1042, the same actual map route, the retained station service menu, and a 960 × 432 window. The additional compact image shows the current progression menu at 686 × 384 with unaffordable repairs.
 
-These captures are from the original encounter overhaul, before the 768 × 432 foreground pass.
+These captures are from the original encounter overhaul, before the 768 × 432 foreground and shared panel passes.
 
 | State | Main | Port visit |
 |---|---|---|
