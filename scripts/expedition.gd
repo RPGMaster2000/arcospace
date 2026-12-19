@@ -36,6 +36,10 @@ var playtest_milestone: CanvasLayer
 var warzone_victory_banner: WarzoneVictoryBanner
 var _warzone_victory_seen := 0
 var _strategic_shutdown := false
+const StarfrontHandoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
+var _starfront_handoff: StarfrontHandoff
+var _starfront_return: Dictionary = {}
+var _starfront_entry_seen: int
 var _return_board: Node
 var _return_owner: Resource
 var _return_develop := false
@@ -455,6 +459,7 @@ func _cancel_presentation() -> void:
 	# Invalidate first: cancellation wakes waiters synchronously.
 	_presentation_revision += 1
 	if _aftermath_running: _discard_return_board()
+	_clear_starfront_handoff()
 	if is_instance_valid(screen):
 		screen.cancel_pending()
 	if is_instance_valid(outcome_flash):
@@ -507,6 +512,7 @@ func start_expedition(progression_version := State.SkillProgress.GRID) -> bool:
 		_show_save_error()
 		return false
 	_discard_return_board()
+	_starfront_return = {}
 	_cancel_presentation()
 	phase = Phase.OVERVIEW
 	if is_instance_valid(star_map) and star_map.get_parent() == screen:
@@ -827,6 +833,7 @@ func show_system(preserve_transition: bool = false) -> void:
 		return
 	if use_star_map or state.is_defense() or state.is_warzone():
 		_show_star_map()
+		_present_starfront_return()
 		return
 	screen.present_system_grid(state, _icon, _grid_travel)
 	if not developer_test.is_empty(): _set_system_name(state.system_name)
@@ -2112,6 +2119,10 @@ func _enter_battle(index: int) -> void:
 	if not _uses_3d_map() or not is_instance_valid(star_map):
 		start_battle(index)
 		return
+	if _is_starfront_contact(index) and is_instance_valid(screen.contact_summary) \
+			and is_instance_valid(star_map.tactical_enemy):
+		_enter_starfront_contact(index)
+		return
 	var revision: int = _begin_presentation(Phase.BATTLE_ENTRY)
 	var entering_state: Resource = state
 	if not await star_map.battle_entry(transition):
@@ -2123,6 +2134,84 @@ func _enter_battle(index: int) -> void:
 	if not is_instance_valid(battle):
 		star_map.overview()
 	await _reveal_presentation(revision, entering_state, Phase.BATTLE if is_instance_valid(battle) else Phase.DESTINATION)
+
+
+func _is_starfront_contact(index: int) -> bool:
+	return state.is_defense() and state.developer_test.is_empty() and state.defense.contact == index
+
+
+func _animate_starfront_handoff() -> bool:
+	return DisplayServer.get_name() != "headless" and not MenuPreferences.skip_cinematics() and MenuPreferences.ui_motion() > 0
+
+
+func _clear_starfront_handoff() -> void:
+	if is_instance_valid(_starfront_handoff):
+		if is_instance_valid(battle) and battle.starfront_handoff:
+			battle.frame_starfront_entry(1.0, Vector2.ZERO)
+		_starfront_handoff.hide()
+		_starfront_handoff.queue_free()
+	_starfront_handoff = null
+
+
+func _enter_starfront_contact(index: int) -> void:
+	var revision := _begin_presentation(Phase.BATTLE_ENTRY)
+	var owner: Resource = state
+	var animated := _animate_starfront_handoff()
+	var first: bool = _starfront_entry_seen != state.get_instance_id() and state.battles_won == 0
+	var map_camera: Camera3D = star_map.camera
+	var output := map_camera.get_viewport().get_visible_rect().size
+	var player_at := map_camera.unproject_position(star_map.ship.global_position)
+	var enemy_at := map_camera.unproject_position(star_map.tactical_enemy.global_position)
+	var center := (player_at + enemy_at) * 0.5 / output.max(Vector2.ONE)
+	var engine := map_camera.unproject_position(star_map.ship.global_position - star_map.ship.global_basis.x)
+	var direction := 1.0 if engine.x <= player_at.x else -1.0
+	_clear_starfront_handoff()
+	if DisplayServer.get_name() != "headless":
+		_starfront_handoff = StarfrontHandoff.new()
+		add_child(_starfront_handoff)
+		_starfront_handoff.hold(star_map.viewport.get_texture())
+	start_battle(index, -1, {}, {}, false, true)
+	if not is_instance_valid(battle):
+		_clear_starfront_handoff()
+		phase = Phase.DESTINATION
+		return
+	_starfront_entry_seen = state.get_instance_id()
+	# The map is parked by start_battle before the 3D board starts rendering.
+	await get_tree().process_frame
+	if not _presentation_current(revision, owner): return
+	if is_instance_valid(_starfront_handoff):
+		if animated: battle.frame_starfront_entry(0.0, center)
+		var duration := _starfront_handoff.reveal(battle, center, direction, animated, first)
+		if not await transition.pause(duration): return
+		if not _presentation_current(revision, owner): return
+	_clear_starfront_handoff()
+	phase = Phase.BATTLE
+
+
+func _present_starfront_return() -> void:
+	if _starfront_return.is_empty(): return
+	var receipt := _starfront_return
+	_starfront_return = {}
+	if receipt.owner != state or receipt.system != state.system_number or not is_instance_valid(star_map):
+		return
+	var map = star_map
+	var camera = map.camera
+	# Keep the existing overview bearing, zoom and pan. Recenter only when the
+	# player's actual return position would otherwise be off screen.
+	camera.overview(map.settings, true)
+	var at: Vector3 = map.ship.global_position
+	var projected: Vector2 = camera.unproject_position(at)
+	if camera.is_position_behind(at) or not camera.get_viewport().get_visible_rect().grow(-32).has_point(projected):
+		camera.pan_offset = Vector2(at.x - map.settings.overview_target.x, at.z - map.settings.overview_target.z)
+		camera.overview(map.settings, true)
+	if map.markers.has(receipt.index) and state.can_visit(receipt.index):
+		map._select_destination(receipt.index)
+	var animated := _animate_starfront_handoff()
+	if animated:
+		map.feedback.acknowledge(at, 1.0, Color("8edbec"))
+	_starfront_handoff = StarfrontHandoff.new()
+	add_child(_starfront_handoff)
+	_starfront_handoff.present_return(receipt.message, animated)
 
 
 func _show_planetary(index: int) -> void:
@@ -2226,7 +2315,7 @@ func _finish_planetary(won: bool, index: int) -> void:
 	_abort_presentation(ticket, owner, Phase.OVERVIEW)
 	show_system()
 
-func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false) -> void:
+func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false, starfront_entry := false) -> void:
 	if not state.planetary_post(index).is_empty():
 		_start_planetary(index)
 		return
@@ -2261,6 +2350,8 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 		_battle_finished, _restart_from_battle, _exit_from_battle, checkpoint.environment)
 	battle.expedition_develop.connect(_develop_after_battle.bind(battle))
 	battle.resume_combat = combat
+	battle.starfront_handoff = starfront_entry or (restoring and _is_starfront_contact(index))
+	if restoring and battle.starfront_handoff: _starfront_entry_seen = state.get_instance_id()
 	battle.battle_progress_committed.connect(func():
 		if not _save_progress(): _show_save_error())
 	if not state.developer_test.is_empty():
@@ -2276,10 +2367,20 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 		source = battle
 	if not is_instance_valid(source) or source != battle or phase == Phase.EXITED or not is_inside_tree() or is_queued_for_deletion():
 		return
+	var index: int = state.active_battle
 	state.active_battle = -1
+	if source.starfront_handoff and source.expedition_result_committed and not state.run_ended:
+		var name: String = source.enemy_ship_data.ship_name
+		var message := "EMP ESCAPE · %s CONTACT CLEARED" % name.to_upper() if source.escaped_by_ftl else "%s NEUTRALIZED" % name.to_upper()
+		_starfront_return = {"owner": state, "system": state.system_number, "index": index, "message": message}
+	if (source.starfront_handoff or source.victory_ready) and source.lethal_music_pending and not source.result_music_started:
+		# Continue can beat the delayed cue even when Starfront releases the board immediately.
+		source.lethal_music_pending = false
+		source.result_music_started = true
+		get_node("/root/Music").play_result(true, source.enemy_ship_data.enemy_rank if source.enemy_ship_data != null else 0)
 	# Keep the already-committed battle solely as a presentation backdrop while
 	# mandatory upgrades or the optional Develop Ship screen are resolved.
-	if source.victory_ready and source.cinematic_director.allowed() and _uses_3d_map() and not state.run_ended:
+	if not source.starfront_handoff and source.victory_ready and source.cinematic_director.allowed() and _uses_3d_map() and not state.run_ended:
 		_return_board = source
 		_return_owner = state
 		_return_develop = develop
@@ -2287,12 +2388,6 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 		source.hide()
 		source.process_mode = Node.PROCESS_MODE_DISABLED
 		source.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
-		# A quick Continue can beat the music delay. Resolve the cue now, before
-		# disabling the board's scene-owned tween.
-		if source.lethal_music_pending and not source.result_music_started:
-			source.lethal_music_pending = false
-			source.result_music_started = true
-			get_node("/root/Music").play_result(true, source.enemy_ship_data.enemy_rank if source.enemy_ship_data != null else 0)
 	else:
 		_remove_battle()
 	phase = Phase.OVERVIEW
@@ -2499,6 +2594,7 @@ func _exit() -> void:
 
 func _prepare_departure() -> void:
 	_discard_return_board()
+	_starfront_return = {}
 	_stop_capture_hold("", false)
 	_cancel_presentation()
 	phase = Phase.EXITED
