@@ -21,10 +21,11 @@ const NEBULA_TILES = [
 var classic_space := false
 var _art: Resource
 var _art_seed := 0
+var ambient_palette := Color.WHITE
 var _cutout_group: Node3D
 var _cutout_mode := false
 
-func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false) -> void:
+func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false, system_name: String = "") -> void:
 	settings = calibration
 	classic_space = defense_grade
 	_art = StarfrontArt if defense_grade else null
@@ -56,7 +57,7 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	space.set_shader_parameter("star_size", _art.star_size if _art else 1.0)
 	space.set_shader_parameter("variation_seed",rng.randf_range(1,99))
 	space.set_shader_parameter("cloud_intensity", (_art.cloud_intensity if _art else 0.15) * settings.background_strength * atmosphere_strength)
-	if _art and _art.nebula_bank_enabled: _configure_nebula_bank(space)
+	if _art: _configure_nebula_bank(space, system_name)
 	sky.material_override = space
 	sky.extra_cull_margin = 1000.0
 	var sparse: bool = rng.randf()<0.3
@@ -129,13 +130,20 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 			_refresh_grade(grade.sky_parameters())
 	set_active(true)
 
-func _configure_nebula_bank(space: ShaderMaterial) -> void:
+func _configure_nebula_bank(space: ShaderMaterial, system_name: String) -> void:
 	var nebula_rng := RandomNumberGenerator.new()
 	nebula_rng.seed = _art_seed ^ 0x37A5
 	var index: int = _art.nebula_bank_choice - 1
-	if index < 0: index = nebula_rng.randi_range(0, NEBULA_TILES.size() - 1)
+	if index < 0:
+		index = _art.preferred_bank(system_name, nebula_rng.randi_range(0, NEBULA_TILES.size() - 1))
 	index = clampi(index, 0, NEBULA_TILES.size() - 1)
-	space.set_shader_parameter("nebula_bank_enabled", true)
+	var palette: Array = _art.system_palette(index)
+	var shadow: Color = _art.cloud_color.lerp(palette[0], 0.70)
+	var highlight: Color = palette[1]
+	ambient_palette = palette[2]
+	space.set_shader_parameter("cloud_color", Vector3(shadow.r, shadow.g, shadow.b))
+	space.set_shader_parameter("nebula_highlight_tint", Vector3(highlight.r, highlight.g, highlight.b))
+	space.set_shader_parameter("nebula_bank_enabled", _art.nebula_bank_enabled)
 	space.set_shader_parameter("nebula_bank_texture", NEBULA_TILES[index])
 	space.set_shader_parameter("nebula_bank_gain", _art.nebula_bank_gain)
 	space.set_shader_parameter("nebula_bank_peak", _art.nebula_bank_peak)
