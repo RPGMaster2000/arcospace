@@ -49,7 +49,8 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 		space.set_shader_parameter(entry[0], Vector3(ink.r, ink.g, ink.b))
 	space.set_shader_parameter("classic_space", classic_space)
 	space.set_shader_parameter("star_density", _art.star_density if _art else settings.star_density)
-	space.set_shader_parameter("star_resolution",220.0)
+	space.set_shader_parameter("star_resolution", _art.star_resolution if _art else 220.0)
+	space.set_shader_parameter("fine_stars", _art != null)
 	space.set_shader_parameter("star_brightness", _art.star_brightness if _art else settings.star_brightness)
 	space.set_shader_parameter("star_jitter",0.9)
 	space.set_shader_parameter("star_size", _art.star_size if _art else 1.0)
@@ -122,6 +123,10 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	if _art:
 		Preferences.events.celestial_cutouts_changed.connect(_refresh_cutouts)
 		_refresh_cutouts(Preferences.celestial_cutouts())
+		var grade := get_node_or_null("/root/CinematicGrade")
+		if grade != null:
+			grade.changed.connect(_refresh_grade)
+			_refresh_grade(grade.sky_parameters())
 	set_active(true)
 
 func _configure_nebula_bank(space: ShaderMaterial) -> void:
@@ -137,12 +142,24 @@ func _configure_nebula_bank(space: ShaderMaterial) -> void:
 	space.set_shader_parameter("nebula_chart_protection", _art.nebula_chart_protection)
 	space.set_shader_parameter("nebula_edge_boost", _art.nebula_edge_boost)
 	space.set_shader_parameter("nebula_fade_variation", _art.nebula_fade_variation)
-	space.set_shader_parameter("nebula_texture_mask", _art.nebula_texture_mask)
+	space.set_shader_parameter("nebula_punctuated", _art.nebula_punctuated)
+	# Relative highlight levels of the three licensed source tiles.
+	space.set_shader_parameter("nebula_source_gain", [1.50, 1.08, 1.34][index])
+	space.set_shader_parameter("nebula_black_floor", _art.nebula_black_floor)
 	space.set_shader_parameter("nebula_filament_peak", _art.nebula_filament_peak)
 	space.set_shader_parameter("nebula_uv_scale", Vector2(maxf(1.0, roundf(_art.nebula_uv_scale.x)), maxf(0.5, _art.nebula_uv_scale.y)))
 	space.set_shader_parameter("nebula_uv_offset", Vector2(nebula_rng.randf(), nebula_rng.randf()))
 	space.set_shader_parameter("nebula_bank_slope", 0.62 if nebula_rng.randf() < 0.5 else -0.62)
 	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
+
+func _refresh_grade(values: Vector4) -> void:
+	if not is_instance_valid(sky) or not _art: return
+	var material := sky.material_override as ShaderMaterial
+	material.set_shader_parameter("nebula_exposure", values.x)
+	material.set_shader_parameter("nebula_black_floor", clampf(_art.nebula_black_floor + values.y, 0.01, 0.56))
+	material.set_shader_parameter("nebula_filament_peak", _art.nebula_filament_peak * values.z)
+	material.set_shader_parameter("star_brightness", _art.star_brightness * values.w)
+
 
 
 func _refresh_cutouts(enabled: bool) -> void:

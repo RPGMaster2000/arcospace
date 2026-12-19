@@ -13,6 +13,7 @@ uniform float star_density : hint_range(0.0, 1.0) = 0.14;
 uniform float star_resolution : hint_range(50.0, 500.0) = 95.0;
 uniform float star_size : hint_range(0.4, 1.3) = 1.0;
 uniform float star_jitter : hint_range(0.0, 1.0) = 0.0;
+uniform bool fine_stars = false;
 uniform float star_brightness : hint_range(0.0, 1.0) = 0.35;
 uniform float streak_intensity : hint_range(0.0, 1.0) = 0.0;
 uniform float rift_intensity : hint_range(0.0, 1.0) = 0.0;
@@ -28,7 +29,10 @@ uniform float nebula_bank_peak = 0.38;
 uniform float nebula_chart_protection = 0.68;
 uniform float nebula_edge_boost : hint_range(0.0, 0.7) = 0.34;
 uniform float nebula_fade_variation : hint_range(0.0, 0.65) = 0.42;
-uniform float nebula_texture_mask : hint_range(0.0, 1.0) = 0.0;
+uniform bool nebula_punctuated = false;
+uniform float nebula_black_floor = 0.16;
+uniform float nebula_exposure = 0.0;
+uniform float nebula_source_gain = 1.0;
 uniform float nebula_filament_peak : hint_range(0.38, 0.80) = 0.62;
 uniform vec2 nebula_uv_scale = vec2(5.0, 4.0);
 uniform vec2 nebula_uv_offset = vec2(0.0);
@@ -75,51 +79,72 @@ void fragment() {
 		// Cap baked stars without flattening the lower-luminance filaments.
 		vec3 copper = vec3(glow, glow * 0.42, glow * 0.23);
 		painted = mix(painted, copper, nebula_copper_mix * smoothstep(0.04, 0.26, chroma));
-		vec2 chart_pos = (SCREEN_UV - vec2(0.5, 0.49)) / vec2(0.43, 0.40);
-		float chart_distance = length(chart_pos);
-		float perimeter = smoothstep(0.72, 1.38, chart_distance);
-		float peak_gain = min(nebula_bank_gain * (1.0 + nebula_edge_boost * perimeter),
-			nebula_bank_peak / max(glow, 0.001));
-		// Feather the shoulder with broad, stationary cloud contours, not pixel grain.
-		// Keep the quiet core undisturbed and reuse the world-space sky noise for detail.
-		float shoulder = smoothstep(0.42, 0.85, chart_distance);
-		float contour = (noise(chart_pos * vec2(2.2, 2.9) + nebula_uv_offset * 6.0) - 0.5) * 0.75
-			+ (n - 0.5) * 0.25;
-		float chart = 1.0 - smoothstep(0.40, 1.36, chart_distance + contour * nebula_fade_variation * shoulder);
-		float diagonal = abs(SCREEN_UV.y - 0.50 + (SCREEN_UV.x - 0.50) * nebula_bank_slope);
-		float bank = mix(0.33, 1.0, 1.0 - smoothstep(0.14, 0.56, diagonal));
-		if (nebula_texture_mask > 0.0) {
-			// Use the original texture sample as part of the feather. Saturated
-			// filaments get headroom; sharp neutral stars keep the original cap.
-			float filament = smoothstep(0.14, 0.56, chroma / max(glow, 0.001))
-				* smoothstep(0.04, 0.24, glow);
-			float release = smoothstep(0.50, 1.24, chart_distance + contour * nebula_fade_variation);
-			float headroom = nebula_texture_mask * release * filament;
-			chart *= 1.0 - headroom * 0.46;
-			bank = mix(bank, 1.0, nebula_texture_mask * release * (0.32 + 0.46 * filament));
-			float cap = mix(nebula_bank_peak, max(nebula_filament_peak, nebula_bank_peak), headroom);
-			float lift = 1.0 + nebula_texture_mask * 0.07 + headroom * 0.65;
-			peak_gain = min(nebula_bank_gain * (1.0 + nebula_edge_boost * perimeter) * lift,
-				cap / max(glow, 0.001));
+		if (nebula_punctuated) {
+			// A black point and a soft shoulder on the source, not a grey mask
+			// or a screen-shaped hole. Dark pixels contribute almost no light.
+			float y = dot(painted, vec3(0.2126, 0.7152, 0.0722));
+			float saturated = smoothstep(0.15, 0.56, chroma / max(glow, 0.001));
+			float source_level = mix(y, glow, 0.66) * nebula_source_gain * exp2(nebula_exposure);
+			float body = smoothstep(nebula_black_floor, max(nebula_black_floor + 0.18, 0.66), source_level);
+			float knots = smoothstep(0.47, 0.81,
+				noise(panorama * vec2(15.0, 18.0) + nebula_uv_offset * 9.0) * 0.72 + n * 0.28);
+			float peak = pow(body, 3.2) * mix(0.20, 1.0, knots) * saturated;
+			// A cool muted body and a few bright knots share the same texture.
+			vec3 ink = mix(vec3(y), painted, mix(0.32, 0.92, body * saturated)) / max(glow, 0.001);
+			float ambient = body * body * (0.024 + 0.065 * saturated);
+			color += ink * (ambient + peak * nebula_filament_peak);
+		} else {
+			vec2 chart_pos = (SCREEN_UV - vec2(0.5, 0.49)) / vec2(0.43, 0.40);
+			float chart_distance = length(chart_pos);
+			float perimeter = smoothstep(0.72, 1.38, chart_distance);
+			float peak_gain = min(nebula_bank_gain * (1.0 + nebula_edge_boost * perimeter),
+				nebula_bank_peak / max(glow, 0.001));
+			// Feather the shoulder with broad, stationary cloud contours, not pixel grain.
+			// Keep the quiet core undisturbed and reuse the world-space sky noise for detail.
+			float shoulder = smoothstep(0.42, 0.85, chart_distance);
+			float contour = (noise(chart_pos * vec2(2.2, 2.9) + nebula_uv_offset * 6.0) - 0.5) * 0.75
+				+ (n - 0.5) * 0.25;
+			float chart = 1.0 - smoothstep(0.40, 1.36, chart_distance + contour * nebula_fade_variation * shoulder);
+			float diagonal = abs(SCREEN_UV.y - 0.50 + (SCREEN_UV.x - 0.50) * nebula_bank_slope);
+			float bank = mix(0.33, 1.0, 1.0 - smoothstep(0.14, 0.56, diagonal));
+			color += painted * peak_gain * bank * (1.0 - chart * nebula_chart_protection);
 		}
-		color += painted * peak_gain * bank * (1.0 - chart * nebula_chart_protection);
 	}
 	vec2 cell = floor(uv * star_resolution);
 	vec2 random_position = vec2(hash(cell + variation_seed + 17.3), hash(cell.yx + variation_seed + 53.9));
 	vec2 center = mix(vec2(0.5), vec2(0.20) + random_position * 0.60, star_jitter);
 	vec2 spot = fract(uv * star_resolution) - center;
-	float radius = mix(0.14, mix(0.085, 0.175, pow(hash(cell + 92.7), 2.0)), star_jitter);
-	float edge = max(length(fwidth(uv * star_resolution)) * 0.5, 0.015);
-	// Keep distant stars legible on compact output without expanding them into
-	// large halos. Their positions remain fixed in the world-relative field.
-	radius *= star_size;
-	radius = max(radius, min(edge, 0.16) * star_jitter * star_size);
-	float stars = (1.0 - smoothstep(max(0.0, radius - edge), radius + edge, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
-	stars *= mix(1.0, 0.42 + pow(random_position.y, 3.0) * 0.58, star_jitter);
-	if (star_jitter == 0.0) {
-		stars = (1.0 - smoothstep(0.025, 0.14, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
-	}
+	float stars = 0.0;
 	vec3 star_color = mix(vec3(0.53, 0.70, 0.94), vec3(1.0, 0.84, 0.64), random_position.x * 0.6);
+	if (fine_stars) {
+		// Rasterize analytic point cores at the actual render pixel footprint
+		// rather than baking blurry dots into the cloud texture.
+		vec2 pixel = max(fwidth(uv * star_resolution), vec2(0.001));
+		float footprint = max(pixel.x, pixel.y);
+		float core = max(0.048 * star_size, min(0.23, footprint * 0.34));
+		float softness = clamp(footprint * 0.33, 0.009, 0.19);
+		float present = step(1.0 - star_density, hash(cell + variation_seed));
+		float rare = step(0.983, hash(cell + 71.9));
+		float spread = min(0.24, core + rare * 0.045);
+		stars = present * (1.0 - smoothstep(max(0.0, spread - softness), spread + softness, length(spot)));
+		stars *= mix(0.31, 1.0, pow(random_position.y, 2.4));
+		float axes = min(abs(spot.x), abs(spot.y));
+		float rays = (1.0 - smoothstep(0.006, max(0.02, softness * 0.77), axes))
+			* (1.0 - smoothstep(0.09, 0.35, max(abs(spot.x), abs(spot.y))));
+		stars += present * rare * (stars * 0.52 + rays * 0.27);
+	} else {
+		float radius = mix(0.14, mix(0.085, 0.175, pow(hash(cell + 92.7), 2.0)), star_jitter);
+		float edge = max(length(fwidth(uv * star_resolution)) * 0.5, 0.015);
+		// Keep distant stars legible on compact output without expanding them into
+		// large halos. Their positions remain fixed in the world-relative field.
+		radius *= star_size;
+		radius = max(radius, min(edge, 0.16) * star_jitter * star_size);
+		stars = (1.0 - smoothstep(max(0.0, radius - edge), radius + edge, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
+		stars *= mix(1.0, 0.42 + pow(random_position.y, 3.0) * 0.58, star_jitter);
+		if (star_jitter == 0.0) {
+			stars = (1.0 - smoothstep(0.025, 0.14, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
+		}
+	}
 	color += star_color * stars * star_brightness;
 	// Sparse, gently moving streaks rather than full-screen lightning flashes.
 	float streak = exp(-abs(uv.y - 0.45 - sin(uv.x * 4.0 + t) * 0.16 - sin(uv.x * 15.0 - t) * 0.015) * 230.0);

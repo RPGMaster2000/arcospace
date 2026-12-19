@@ -71,6 +71,38 @@ func check_opening_readability(map: Control) -> void:
 		"Homeworld callout has dedicated backing to separate it from the sky")
 
 
+func capture_opening_color_pair(map: Control) -> void:
+	if DisplayServer.get_name() == "headless": return
+	var target := "res://.godot/testlogs/starfront-color"
+	if DirAccess.make_dir_recursive_absolute(target) != OK: return
+	var sky := map.background.sky.material_override as ShaderMaterial
+	var previous_pause := paused
+	paused = true
+	await RenderingServer.frame_post_draw
+	var new_sky := root.get_texture().get_image()
+	var reference := {
+		"nebula_punctuated": false, "fine_stars": false, "star_resolution": 220.0,
+		"star_density": 0.095, "star_brightness": 0.38, "star_size": 0.70,
+		"space_color": Vector3(0.002, 0.004, 0.008),
+		"cloud_intensity": float(sky.get_shader_parameter("cloud_intensity")) * 0.105 / Art.cloud_intensity,
+	}
+	var saved := {}
+	for key: String in reference:
+		saved[key] = sky.get_shader_parameter(key)
+		sky.set_shader_parameter(key, reference[key])
+	await RenderingServer.frame_post_draw
+	var feathered := root.get_texture().get_image()
+	for key: String in saved: sky.set_shader_parameter(key, saved[key])
+	paused = previous_pause
+	var renderer := RenderingServer.get_current_rendering_method()
+	if new_sky == null or feathered == null or new_sky.is_empty() or feathered.is_empty():
+		check(false, "Fixed-camera Starfront A/B produced two images")
+		return
+	check(new_sky.save_png("%s/%s-punctuated.png" % [target, renderer]) == OK
+		and feathered.save_png("%s/%s-291-sky-reference.png" % [target, renderer]) == OK,
+		"Fixed-camera Starfront A/B saves both new art and #291 shader calibration reference")
+
+
 func check_opening_scattering_depth() -> void:
 	var rules = Rules.duplicate(true)
 	var state := State.new()
@@ -85,6 +117,7 @@ func check_opening_scattering_depth() -> void:
 	await settle()
 	var map = host.star_map
 	check_opening_readability(map)
+	await capture_opening_color_pair(map)
 	var saved_shafts := Preferences.stellar_shafts()
 	check(not saved_shafts and not map.visual_root.has_node("StellarShafts"),
 		"Default opening Starfront has no scattering volume")
