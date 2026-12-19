@@ -44,6 +44,7 @@ var _settings_scroll: ScrollContainer
 var _developer_button: Button
 var _force_ftue_button: Button
 var _lens_toggle: CheckButton
+var _grade_button: Button
 var _overdrive_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
@@ -306,6 +307,12 @@ func _ready() -> void:
 		BuildProfile.set_overdrive(value)
 		developer_settings_changed.emit())
 	extra_settings.add_child(_overdrive_toggle)
+	_grade_button = _button("Cinematic Grade Lab")
+	_grade_button.tooltip_text = "Live scene-only color grading, local presets and before/after captures."
+	_grade_button.pressed.connect(func():
+		dismiss()
+		get_node("/root/CinematicGrade").open_panel())
+	extra_settings.add_child(_grade_button)
 	_developer_button = _button("Developer Access")
 	_developer_button.pressed.connect(_toggle_developer_access)
 	extra_settings.add_child(_developer_button)
@@ -510,6 +517,8 @@ func configure_feedback(details: Callable) -> void:
 
 func _refresh_developer_controls() -> void:
 	var enabled := BuildProfile.developer_tools()
+	_grade_button.visible = enabled
+	get_node("/root/CinematicGrade").settings_access_changed()
 	highlight_glow_toggle.visible = enabled
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
 	_lens_toggle.visible = enabled

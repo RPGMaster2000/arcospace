@@ -25,6 +25,7 @@ UiTypography="*res://scripts/ui/ui_typography.gd"
 Music="*res://scripts/music.gd"
 Sfx="*res://scripts/audio/sfx.gd"
 BackInput="*res://scripts/ui/back_input.gd"
+CinematicGrade="*res://scripts/presentation/cinematic_grade.gd"
 
 [display]
 

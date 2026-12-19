@@ -43,9 +43,9 @@ func run() -> void:
 		and normal.atmospheric_accent == null, "Non-Starfront maps retain the original presentation")
 	var tile := sky.get_shader_parameter("nebula_bank_texture") as Texture2D
 	check(sky.get_shader_parameter("nebula_bank_enabled") == true and tile != null
-		and tile.get_width() == 512 and tile.get_height() == 512
+		and tile.get_width() == 1024 and tile.get_height() == 1024
 		and tile.resource_path.begins_with("res://third_party/screaming_brain_space/"),
-		"The live Starfront sky inherits one compact CC0 nebula tile")
+		"The live Starfront sky inherits one native 1024px CC0 nebula tile")
 	check(is_equal_approx(sky.get_shader_parameter("nebula_chart_protection"), Art.nebula_chart_protection)
 		and normal.sky.material_override.get_shader_parameter("nebula_bank_enabled") != true,
 		"The centered mask is configured only on Starfront skies")
@@ -54,17 +54,20 @@ func run() -> void:
 		and is_equal_approx(sky.get_shader_parameter("nebula_fade_variation"), Art.nebula_fade_variation)
 		and Art.nebula_chart_protection > 0.5 and Art.nebula_chart_protection < 0.76,
 		"The live default feathers and brightens the outskirts while allowing more color through a still-protected center")
-	check(is_equal_approx(sky.get_shader_parameter("nebula_texture_mask"), Art.nebula_texture_mask)
-		and is_equal_approx(sky.get_shader_parameter("nebula_filament_peak"), Art.nebula_filament_peak)
-		and Art.nebula_texture_mask > 0.0 and Art.nebula_filament_peak > Art.nebula_bank_peak,
-		"Starfront enables the textured feather and gives saturated filaments separate peak headroom")
+	check(sky.get_shader_parameter("nebula_punctuated") == true
+		and sky.get_shader_parameter("fine_stars") == true
+		and sky.get_shader_parameter("star_resolution") > 400.0
+		and is_equal_approx(sky.get_shader_parameter("nebula_black_floor"), Art.nebula_black_floor),
+		"Starfront uses a graded source and fine procedural stars at render resolution")
 	var previous_choice: int = art.nebula_bank_choice
 	var choices := {}
 	for index in range(1, 4):
 		art.nebula_bank_choice = index
 		var candidate := backdrop(camera, settings, true)
 		var texture := candidate.sky.material_override.get_shader_parameter("nebula_bank_texture") as Texture2D
-		if texture != null: choices[texture.resource_path] = true
+		if texture != null:
+			choices[texture.resource_path] = true
+			check(texture.get_size() == Vector2(1024, 1024), "Each seeded palette loads at native 1024px")
 		candidate.free()
 	art.nebula_bank_choice = previous_choice
 	check(choices.size() == 3, "All three texture choices work through the actual environment")

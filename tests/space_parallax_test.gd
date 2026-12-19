@@ -113,38 +113,38 @@ func run() -> void:
  bold.configure(camera, settings, rng, null, 1.0, {}, true)
  for layer in bold.dust: layer.hide()
  var bold_sky: ShaderMaterial = bold.sky.material_override
- var textured_sky: Image = await picture()
+ var punctuated: Image = await picture()
  var stable_sky: Image = await picture()
- check(difference(textured_sky, stable_sky) == 0.0, "Textured feather adds no motion to a stationary sky")
- var mask: float = bold_sky.get_shader_parameter("nebula_texture_mask")
- bold_sky.set_shader_parameter("nebula_texture_mask", 0.0)
+ check(difference(punctuated, stable_sky) == 0.0, "Punctuated sky and fine star cores do not flicker on a fixed camera")
+ var original_texture := bold_sky.get_shader_parameter("nebula_bank_texture") as Texture2D
+ # Equal-opacity source chips: weak gray is below the black point, while
+ # a bright saturated filament is retained without lifting the weak chip.
+ var chip := Image.create_empty(4,4,false,Image.FORMAT_RGBA8)
+ chip.fill(Color(0.13, 0.13, 0.13))
+ bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(chip))
+ var near_black: Image = await picture()
+ bold_sky.set_shader_parameter("nebula_punctuated", false)
+ var old_fog: Image = await picture()
+ check(difference(near_black, old_fog) > 0.008 and nebula_center(near_black) + 0.004 < nebula_center(old_fog),
+  "A dim uniform source stays near black instead of washing the chart at the same opacity")
+ bold_sky.set_shader_parameter("nebula_punctuated", true)
+ chip.fill(Color(0.17, 0.62, 0.89))
+ bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(chip))
+ var highlights: Image = await picture()
+ var nominal_peak: float = bold_sky.get_shader_parameter("nebula_filament_peak")
+ bold_sky.set_shader_parameter("nebula_filament_peak", 0.0)
+ var no_peak: Image = await picture()
+ check(difference(highlights, no_peak) > 0.02 and nebula_center(highlights) > nebula_center(near_black) + 0.03,
+  "Bright colored knots survive the black-point grade and respond to peak control")
+ chip.fill(Color(0.89, 0.89, 0.89))
+ bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(chip))
+ var without_neutral_boost: Image = await picture()
+ bold_sky.set_shader_parameter("nebula_filament_peak", nominal_peak)
+ check(difference(without_neutral_boost, await picture()) == 0.0, "Neutral baked stars get no filament highlight boost")
+ bold_sky.set_shader_parameter("nebula_bank_texture", original_texture)
+ bold_sky.set_shader_parameter("nebula_punctuated", false)
  var protected_sky: Image = await picture()
- check(difference(textured_sky, protected_sky) > 0.0005
-  and nebula_center(textured_sky) >= nebula_center(protected_sky)
-  and nebula_center(textured_sky) - nebula_center(protected_sky) < 0.015,
-  "The textured default lifts the bank without a comparable brightness jump in the chart core")
- # Isolate the headroom rule with equally bright textures: one colored, one white.
- var filament_peak: float = bold_sky.get_shader_parameter("nebula_filament_peak")
- var nebula_texture := bold_sky.get_shader_parameter("nebula_bank_texture") as Texture2D
- var color_chip := Image.create(4,4,false,Image.FORMAT_RGBA8)
- color_chip.fill(Color(0.8, 0.22, 0.08))
- bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(color_chip))
- bold_sky.set_shader_parameter("nebula_texture_mask", mask)
- var sample_x := int(root.size.x * 0.93)
- var sample_y := int(root.size.y * 0.19)
- var rich: Image = await picture()
- bold_sky.set_shader_parameter("nebula_filament_peak", bold_sky.get_shader_parameter("nebula_bank_peak"))
- var capped: Image = await picture()
- check(rich.get_pixel(sample_x, sample_y).r > capped.get_pixel(sample_x, sample_y).r + 0.03,
-  "Saturated filaments can exceed the old outer peak")
- color_chip.fill(Color(0.8, 0.8, 0.8))
- bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(color_chip))
- var neutral_capped: Image = await picture()
- bold_sky.set_shader_parameter("nebula_filament_peak", filament_peak)
- var neutral: Image = await picture()
- check(difference(neutral, neutral_capped) == 0.0, "Neutral baked stars get no extra peak headroom")
- bold_sky.set_shader_parameter("nebula_bank_texture", nebula_texture)
- bold_sky.set_shader_parameter("nebula_texture_mask", 0.0)
+ check(difference(punctuated, protected_sky) > 0.002, "The real seed no longer uses the broad #291 bank treatment")
  var boost: float = bold_sky.get_shader_parameter("nebula_edge_boost")
  bold_sky.set_shader_parameter("nebula_edge_boost", 0.0)
  var no_boost: Image = await picture()
@@ -247,4 +247,48 @@ func run() -> void:
  world_quad.free()
  print("Celestial layer pixel checks: %d failures" % failures)
  camera.free()
+ await verify_cinematic_grade()
  quit(1 if failures else 0)
+
+func verify_cinematic_grade() -> void:
+ var service := root.get_node("CinematicGrade")
+ var build := preload("res://scripts/build_profile.gd")
+ build._unlocked = true
+ var env := WorldEnvironment.new()
+ env.environment = Environment.new()
+ env.environment.background_mode = Environment.BG_COLOR
+ env.environment.background_color = Color(0.22, 0.27, 0.40)
+ root.add_child(env)
+ var camera := Camera3D.new()
+ root.add_child(camera)
+ camera.current = true
+ var swatch := MeshInstance3D.new()
+ var quad := QuadMesh.new()
+ quad.size = Vector2(8, 8)
+ swatch.mesh = quad
+ swatch.position.z = -4.0
+ var paint := StandardMaterial3D.new()
+ paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+ paint.albedo_color = Color(0.22, 0.27, 0.40)
+ swatch.material_override = paint
+ root.add_child(swatch)
+ var hud := ColorRect.new()
+ hud.color = Color(0.9, 0.22, 0.18)
+ hud.size = Vector2(70, 50)
+ root.add_child(hud)
+ service.set_enabled(false)
+ var original: Image = await picture()
+ service.set_grade({"exposure": 0.7, "gamma_b": 0.15, "saturation": 0.7})
+ service.set_enabled(true)
+ var changed: Image = await picture()
+ check(difference(original, changed) > 0.015 and original.get_pixel(20,20) == changed.get_pixel(20,20),
+  "Scene-only native grading is visible through the renderer and leaves the HUD pixel unchanged")
+ service.compare_original(true)
+ check(difference(original, await picture()) == 0.0, "Original A/B restores the exact frame")
+ service.set_enabled(false)
+ service.compare_original(false)
+ hud.free()
+ swatch.free()
+ camera.free()
+ env.free()
+ build._unlocked = false
