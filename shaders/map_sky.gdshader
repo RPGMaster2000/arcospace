@@ -25,7 +25,9 @@ uniform bool nebula_bank_enabled = false;
 uniform sampler2D nebula_bank_texture : filter_linear_mipmap, repeat_enable;
 uniform float nebula_bank_gain = 1.9;
 uniform float nebula_bank_peak = 0.38;
-uniform float nebula_chart_protection = 0.76;
+uniform float nebula_chart_protection = 0.68;
+uniform float nebula_edge_boost : hint_range(0.0, 0.7) = 0.34;
+uniform float nebula_fade_variation : hint_range(0.0, 0.65) = 0.42;
 uniform vec2 nebula_uv_scale = vec2(5.0, 4.0);
 uniform vec2 nebula_uv_offset = vec2(0.0);
 uniform float nebula_bank_slope = 0.62;
@@ -71,9 +73,17 @@ void fragment() {
 		// Cap baked stars without flattening the lower-luminance filaments.
 		vec3 copper = vec3(glow, glow * 0.42, glow * 0.23);
 		painted = mix(painted, copper, nebula_copper_mix * smoothstep(0.04, 0.26, chroma));
-		float peak_gain = min(nebula_bank_gain, nebula_bank_peak / max(glow, 0.001));
 		vec2 chart_pos = (SCREEN_UV - vec2(0.5, 0.49)) / vec2(0.43, 0.40);
-		float chart = 1.0 - smoothstep(0.52, 1.30, length(chart_pos));
+		float chart_distance = length(chart_pos);
+		float perimeter = smoothstep(0.72, 1.38, chart_distance);
+		float peak_gain = min(nebula_bank_gain * (1.0 + nebula_edge_boost * perimeter),
+			nebula_bank_peak / max(glow, 0.001));
+		// Feather the shoulder with broad, stationary cloud contours, not pixel grain.
+		// Keep the quiet core undisturbed and reuse the world-space sky noise for detail.
+		float shoulder = smoothstep(0.42, 0.85, chart_distance);
+		float contour = (noise(chart_pos * vec2(2.2, 2.9) + nebula_uv_offset * 6.0) - 0.5) * 0.75
+			+ (n - 0.5) * 0.25;
+		float chart = 1.0 - smoothstep(0.40, 1.36, chart_distance + contour * nebula_fade_variation * shoulder);
 		float diagonal = abs(SCREEN_UV.y - 0.50 + (SCREEN_UV.x - 0.50) * nebula_bank_slope);
 		float bank = mix(0.33, 1.0, 1.0 - smoothstep(0.14, 0.56, diagonal));
 		color += painted * peak_gain * bank * (1.0 - chart * nebula_chart_protection);

@@ -20,7 +20,9 @@ extends Resource
 @export_enum("Seeded mix", "Blue filament", "Violet / Copper", "Green curtain") var nebula_bank_choice := 0
 @export_range(0.0, 3.0, 0.01) var nebula_bank_gain := 1.9
 @export_range(0.0, 0.60, 0.01) var nebula_bank_peak := 0.38
-@export_range(0.0, 1.0, 0.01) var nebula_chart_protection := 0.76
+@export_range(0.0, 1.0, 0.01) var nebula_chart_protection := 0.68
+@export_range(0.0, 0.7, 0.01) var nebula_edge_boost := 0.34
+@export_range(0.0, 0.65, 0.01) var nebula_fade_variation := 0.42
 @export var nebula_uv_scale := Vector2(5.0, 4.0)
 
 @export_group("Panorama")
