@@ -3,6 +3,7 @@ extends SceneTree
 const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Variation = State.SystemVariation
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var failures := 0
 var checks := 0
 
@@ -35,10 +36,14 @@ func check_opening_scattering_depth() -> void:
 	root.add_child(host)
 	await settle()
 	var map = host.star_map
+	var saved_shafts := Preferences.stellar_shafts()
+	check(not saved_shafts and not map.visual_root.has_node("StellarShafts"),
+		"Default opening Starfront has no scattering volume")
+	check(Preferences.set_stellar_shafts(true) == OK, "Explicitly opt in for the clipping fixture")
 	var camera: Camera3D = map.camera
 	var field := map.visual_root.get_node_or_null("StellarShafts/SystemScatteringField") as MeshInstance3D
 	check(host.state.system_number == 1 and host.state.defense != null and field != null,
-		"Opening Starfront fixture has the production scattering field")
+		"Opted-in opening Starfront has the production scattering field")
 	if field != null:
 		map.camera.zoom_by(100.0)
 		map.camera.zoom_scale = map.camera.zoom_target
@@ -74,6 +79,8 @@ func check_opening_scattering_depth() -> void:
 		map.camera.overview(map.settings, true)
 		await settle()
 		check(is_equal_approx(camera.far, close_far), "Zooming back in restores the normal far plane")
+	check(Preferences.set_stellar_shafts(saved_shafts) == OK, "Restore the graphics preference after the fixture")
+	check(not map.visual_root.has_node("StellarShafts"), "Restoring OFF removes the clipping fixture volume")
 	host.free()
 	await process_frame
 

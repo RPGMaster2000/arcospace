@@ -57,8 +57,12 @@ illumination, shadow map, texture noise, additional light or per-frame material
 allocation. Tiny static alpha dither reduces gradient banding. Transparent priority
 -20 keeps atmospheric and PoI ribbons legible.
 
-Defaults: `stellar_shafts_enabled=true`, `stellar_dust_density=0.007`; opacity is
-capped at 0.42. The single field may cover the full viewport, so analytical fragment
+The volume is off by default, including for settings files that predate this
+option. Enable **Settings → Graphics & Presentation → Experimental stellar
+light shafts** to mount it on the current star system, or switch it back off
+to remove the volume draw. The choice is saved locally, independent of the
+ordinary corona, lens flare, and lighting. Starless sectors never add the effect.
+When enabled, the map uses its existing `stellar_dust_density=0.0016` and opacity is capped at 0.42. The single field may cover the full viewport, so analytical fragment
 work and depth resolving are real costs despite the single draw. Physical Android
 thermal/frame-time measurements remain outstanding. Mobile Vulkan and GL are both
 tested; their tone mapping yields different apparent brightness.

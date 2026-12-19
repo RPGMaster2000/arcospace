@@ -91,7 +91,12 @@ func verify_playtest_profile() -> void:
 	var settings: CanvasLayer = title.settings_button.menu
 	settings.present()
 	check(not settings.main_menu_button.visible, "Playtest title has no developer launch or disabled menu button")
-	check(settings.extra_settings.get_children().all(func(control): return not control is CheckButton or not control.visible or not control.text.to_lower().contains("experimental")), "Settings hide experimental controls")
+	var shafts: CheckButton = settings.stellar_shafts_toggle
+	check(shafts.is_visible_in_tree() and not shafts.button_pressed,
+		"The public stellar shafts option is visible but off by default")
+	check(settings.extra_settings.get_children().all(func(control):
+		return control == shafts or not control is CheckButton or not control.visible or not control.text.to_lower().contains("experimental")),
+		"Settings hide all other experimental controls before developer unlock")
 	check(not settings.highlight_glow_toggle.visible, "Experimental battle glow is hidden before developer unlock")
 	check(settings.build_label.text == "Build " + Build.identification(), "Visible build ID matches the release identifier")
 	title._open_developer_testing()
@@ -119,6 +124,7 @@ func verify_playtest_profile() -> void:
 	check(not Build.developer_tools() and not Build.overdrive_enabled() and not settings.main_menu_button.visible,
 		"Relock immediately removes developer controls and resets Overdrive")
 	check(not settings.highlight_glow_toggle.visible, "Relock hides experimental battle glow")
+	check(shafts.is_visible_in_tree() and not shafts.button_pressed, "Relock leaves the public option accessible and off")
 
 	settings.dismiss()
 	title.free()
