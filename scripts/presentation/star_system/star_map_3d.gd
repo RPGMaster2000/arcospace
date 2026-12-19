@@ -79,6 +79,9 @@ var world: Node3D
 var camera: Camera3D
 var _base_camera_far := 220.0
 var _stellar_field: MeshInstance3D
+var _stellar_shafts: Node3D
+var _stellar_radius := 0.0
+var _stellar_occluders: Array = []
 var hud_regions: Array[Rect2] = []
 var external_zoom_controls := false
 var introducing := false
@@ -165,6 +168,7 @@ func _fit_render_scale() -> void:
 
 
 func _ready() -> void:
+	MotionPreferences.events.stellar_shafts_changed.connect(_sync_stellar_shafts)
 	edge_contacts = EdgeContacts.new()
 	add_child(edge_contacts)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -323,6 +327,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	_base_camera_far = 220.0 * maxf(1.0, Layout.scale_factor(layout_expansion) / 1.2) if later_geometry else 220.0
 	camera.far = _base_camera_far
 	_stellar_field = null
+	_stellar_shafts = null
+	_stellar_occluders.clear()
 	camera.set_layout_expansion(layout_expansion, later_geometry)
 	camera.overview(settings, true)
 	background.configure(camera,settings,VisualSystem.random_for(cosmetic_seed,system_number,"background"),VisualSystem.random_for(cosmetic_seed,system_number,"stardust"),visual_data.atmosphere_strength, system_variation, classic_space)
@@ -475,23 +481,14 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	background.add_atmospheric_accent(atmospheric_recipe.sky, camera, not defense_view.is_empty())
 	atmospheric_nodes = AtmosphericAccents.build_world(atmospheric_recipe, visual_root,
 		planet_nodes, settings.atmospheric_accents, _scene_lighting)
-	if not starless and settings.stellar_shafts_enabled:
-		var shafts := preload("res://scripts/presentation/star_system/stellar_shafts.gd").new()
-		visual_root.add_child(shafts)
-		shafts.strength = settings.stellar_dust_density
-		var bounds := Layout.bounds(layout_expansion, settings.system_bounds)
-		var navigation_radius := 0.0
-		for corner in [bounds.position,bounds.end,Vector2(bounds.position.x,bounds.end.y),Vector2(bounds.end.x,bounds.position.y)]:
-			navigation_radius = maxf(navigation_radius,corner.length())
-		shafts.field_radius = maxf(44.0,navigation_radius*1.40)
-		var major: Array = planet_nodes.values()
+	if not starless:
+		_stellar_radius = SolarVisual.Solar.CORE_RADIUS_PER_SCALE * core_scale
+		_stellar_occluders = planet_nodes.values()
 		for entry in entries:
-			if entry.get("model_kind", "") == "gas_giant" and objects.has(entry.index) and not major.has(objects[entry.index]):
-				major.append(objects[entry.index])
-		major.sort_custom(func(a,b): return float(a.get_meta("radius")) > float(b.get_meta("radius")))
-		shafts.configure(disc,SolarVisual.Solar.CORE_RADIUS_PER_SCALE * core_scale,major,visual_data.star_color)
-		_stellar_field = shafts.field
-		_fit_stellar_depth()
+			if entry.get("model_kind", "") == "gas_giant" and objects.has(entry.index) and not _stellar_occluders.has(objects[entry.index]):
+				_stellar_occluders.append(objects[entry.index])
+		_stellar_occluders.sort_custom(func(a,b): return float(a.get_meta("radius")) > float(b.get_meta("radius")))
+		_sync_stellar_shafts(MotionPreferences.stellar_shafts())
 	if is_instance_valid(ship):
 		ship.queue_free()
 	ship = Models.ship(player_profile)
@@ -553,6 +550,32 @@ func _starfront_name_alpha(key: int, point: Vector2) -> float:
 func cycle_starfront_label_mode() -> void:
 	settings.starfront_label_mode = (settings.starfront_label_mode + 1) % 3
 	_name_dwell.clear()
+
+# Live quality toggle: only mount/unmount the optional draw, never rebuild the map.
+func _sync_stellar_shafts(enabled: bool) -> void:
+	if not is_instance_valid(visual_root) or not objects.has(-100): return
+	if not enabled:
+		if is_instance_valid(_stellar_shafts):
+			visual_root.remove_child(_stellar_shafts)
+			_stellar_shafts.queue_free()
+			_stellar_shafts = null
+			_stellar_field = null
+			camera.far = _base_camera_far
+		return
+	if is_instance_valid(_stellar_shafts): return
+	var shafts := preload("res://scripts/presentation/star_system/stellar_shafts.gd").new()
+	visual_root.add_child(shafts)
+	shafts.strength = settings.stellar_dust_density
+	var bounds := Layout.bounds(layout_expansion, settings.system_bounds)
+	var navigation_radius := 0.0
+	for corner in [bounds.position, bounds.end, Vector2(bounds.position.x, bounds.end.y), Vector2(bounds.end.x, bounds.position.y)]:
+		navigation_radius = maxf(navigation_radius, corner.length())
+	shafts.field_radius = maxf(44.0, navigation_radius * 1.40)
+	shafts.configure(objects[-100], _stellar_radius, _stellar_occluders, visual_data.star_color)
+	_stellar_shafts = shafts
+	_stellar_field = shafts.field
+	_fit_stellar_depth()
+
 
 func _fit_stellar_depth() -> void:
 	if not is_instance_valid(_stellar_field): return

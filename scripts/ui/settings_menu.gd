@@ -28,6 +28,7 @@ var battle_vfx_toggle: CheckButton
 var shield_fields_toggle: CheckButton
 var cinematic_drift_toggle: CheckButton
 var highlight_glow_toggle: CheckButton
+var stellar_shafts_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var card_interaction: OptionButton
@@ -236,6 +237,16 @@ func _ready() -> void:
 		if Preferences.set_highlight_glow(enabled) != OK:
 			highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow()))
 	extra_settings.add_child(highlight_glow_toggle)
+	stellar_shafts_toggle = CheckButton.new()
+	stellar_shafts_toggle.name = "StellarShafts"
+	stellar_shafts_toggle.text = "Experimental stellar light shafts"
+	stellar_shafts_toggle.tooltip_text = "Adds star-lit dust and shadow shafts to the system map. Off by default; recommended only on faster devices."
+	stellar_shafts_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts())
+	stellar_shafts_toggle.toggled.connect(func(enabled: bool):
+		if Preferences.set_stellar_shafts(enabled) != OK:
+			stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts()))
+	extra_settings.add_child(stellar_shafts_toggle)
 	if is_main_menu:
 		var crescent_toggle := CheckButton.new()
 		crescent_toggle.name = "CrescentPreview"
@@ -424,6 +435,7 @@ func present() -> void:
 	shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields())
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
+	stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	card_interaction.select(Preferences.card_interaction())
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())

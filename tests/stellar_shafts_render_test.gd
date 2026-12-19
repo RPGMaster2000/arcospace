@@ -2,6 +2,7 @@ extends SceneTree
 ## Identical camera fixtures capture the baseline and the calibrated map.
 const Fixture = preload("res://tests/stellar_scattering_fixture.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 var failures := 0
 var checks := 0
@@ -52,6 +53,42 @@ func run() -> void:
 	for frame in range(16): await process_frame
 	map = host.star_map
 	var saved: Dictionary = Save.encode(host.state)
+	var saved_shafts := Preferences.stellar_shafts()
+	check(not saved_shafts and not map.visual_root.has_node("StellarShafts"),
+		"A normal system without an explicit preference has no scattering volume")
+	var menu = preload("res://scripts/ui/settings_menu.gd").new()
+	root.add_child(menu)
+	menu.present()
+	var toggle := menu.find_child("StellarShafts", true, false) as CheckButton
+	check(is_instance_valid(toggle) and toggle.is_visible_in_tree() and not toggle.button_pressed,
+		"The ordinary Graphics & Presentation menu shows an unchecked opt-in")
+	if not is_instance_valid(toggle):
+		menu.free()
+		host.free()
+		quit(1)
+		return
+	var initial_camera: Transform3D = map.camera.transform
+	var initial_ship: Transform3D = map.ship.transform
+	var initial_sun: Node3D = map.objects[-100]
+	toggle.button_pressed = true
+	var config := ConfigFile.new()
+	check(config.load(Preferences.PATH) == OK and config.get_value("presentation", "stellar_shafts", false),
+		"Using the visible toggle writes the ON preference to disk")
+	check(map.visual_root.has_node("StellarShafts") and map.camera.transform == initial_camera
+		and map.ship.transform == initial_ship and map.objects[-100] == initial_sun,
+		"Opt-in mounts only the volume without resetting the prepared map")
+	toggle.button_pressed = false
+	check(not map.visual_root.has_node("StellarShafts") and is_equal_approx(map.camera.far, map._base_camera_far)
+		and config.load(Preferences.PATH) == OK and not config.get_value("presentation", "stellar_shafts", true),
+		"Opt-out removes the draw, restores camera depth and persists OFF")
+	toggle.button_pressed = true
+	menu.dismiss()
+	menu.free()
+	if not map.visual_root.has_node("StellarShafts"):
+		Preferences.set_stellar_shafts(saved_shafts)
+		host.free()
+		quit(1)
+		return
 	host.process_mode = Node.PROCESS_MODE_DISABLED
 	map.set_process(false)
 	map.camera.set_process(false)
@@ -248,6 +285,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 	var output := FileAccess.open("res://.godot/testlogs/lighting-" + ("before" if baseline else "after") + "-" + RenderingServer.get_current_rendering_method() + ".json",FileAccess.WRITE)
 	output.store_string(JSON.stringify(metrics,"  "))
+	Preferences.set_stellar_shafts(saved_shafts)
 	host.free()
 	await process_frame
 	print("Star-system lighting: %d checks, %d failures" % [checks,failures])
