@@ -2,6 +2,8 @@ extends RefCounted
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
 const Data = preload("res://scripts/presentation/star_system/visual_system.gd")
+const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
+const ART_PALETTES := [Color("56aabf"), Color("cda171"), Color("8c7fb5"), Color("a6b0bd")]
 const PRESETS = {
 	"rocky": preload("res://third_party/naejimer_planets/materials/no_atmosphere.tres"),
 	"barren": preload("res://third_party/naejimer_planets/materials/no_atmosphere.tres"),
@@ -39,7 +41,7 @@ static func sphere(radius: float) -> SphereMesh:
 	mesh.rings = 16
 	return mesh
 
-static func build(data: Dictionary, settings: Resource) -> Node3D:
+static func build(data: Dictionary, settings: Resource, starfront_art := false) -> Node3D:
 	var root = Node3D.new()
 	root.name = "Planet%d" % data.index
 	root.scale = Vector3.ONE*1.5
@@ -71,15 +73,24 @@ static func build(data: Dictionary, settings: Resource) -> Node3D:
 			material.set_shader_parameter("color_3", Color("9765ae"))
 			material.set_shader_parameter("color_4", Color("533c78"))
 		var rng = Data.random_for(data.material_seed, 0, "material")
-		material.set_shader_parameter("noise_scale", rng.randf_range(0.8, 2.3) / data.radius)
+		var pattern_range: Vector2 = StarfrontArt.noise_scale_range if starfront_art else Vector2(0.8, 2.3)
+		material.set_shader_parameter("noise_scale", rng.randf_range(pattern_range.x, pattern_range.y) / data.radius)
 		material.set_shader_parameter("noise_offset", Vector3(rng.randf()*20, rng.randf()*20, rng.randf()*20))
-		var hue: float = rng.randf_range(-0.025,0.025)
-		var brightness: float = rng.randf_range(0.85,1.08)
+		# Expand cosmetic freedom without replacing the planet's material family.
+		var hue_span: float = StarfrontArt.planetary_hue_span if starfront_art else 0.025
+		if starfront_art and data.type == "terrestrial": hue_span *= 0.45
+		var value_range: Vector2 = StarfrontArt.brightness_range if starfront_art else Vector2(0.85, 1.08)
+		var hue: float = rng.randf_range(-hue_span, hue_span)
+		var brightness: float = rng.randf_range(value_range.x, value_range.y)
+		var ink: Color = ART_PALETTES[rng.randi_range(0, ART_PALETTES.size() - 1)] if starfront_art else Color.WHITE
 		for index in range(1,6):
 			var key: String = "color_%d" % index
 			var color: Color = material.get_shader_parameter(key)
 			if MINERAL_TINTS.has(data.type):
 				color = color.lerp(MINERAL_TINTS[data.type] * Color(color.v, color.v, color.v, 1.0), 0.45)
+			if starfront_art and data.type != "terrestrial":
+				var accent := Color.from_hsv(ink.h, ink.s * color.s, color.v)
+				color = color.lerp(accent, StarfrontArt.planetary_palette_mix)
 			var value := clampf((color.v - 0.5) * 1.08 + 0.5, 0.0, 1.0)
 			material.set_shader_parameter(key, Color.from_hsv(
 				fposmod(color.h + hue, 1.0), minf(color.s * 1.03, 1.0), minf(value * brightness, 1.0)))

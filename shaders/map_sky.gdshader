@@ -11,6 +11,7 @@ uniform float cloud_scale : hint_range(1.0, 12.0) = 4.0;
 uniform float animation_speed : hint_range(0.0, 0.1) = 0.0;
 uniform float star_density : hint_range(0.0, 1.0) = 0.14;
 uniform float star_resolution : hint_range(50.0, 500.0) = 95.0;
+uniform float star_size : hint_range(0.4, 1.3) = 1.0;
 uniform float star_jitter : hint_range(0.0, 1.0) = 0.0;
 uniform float star_brightness : hint_range(0.0, 1.0) = 0.35;
 uniform float streak_intensity : hint_range(0.0, 1.0) = 0.0;
@@ -61,7 +62,8 @@ void fragment() {
 	float edge = max(length(fwidth(uv * star_resolution)) * 0.5, 0.015);
 	// Keep distant stars legible on compact output without expanding them into
 	// large halos. Their positions remain fixed in the world-relative field.
-	radius = max(radius, min(edge, 0.16) * star_jitter);
+	radius *= star_size;
+	radius = max(radius, min(edge, 0.16) * star_jitter * star_size);
 	float stars = (1.0 - smoothstep(max(0.0, radius - edge), radius + edge, length(spot))) * step(1.0 - star_density, hash(cell + variation_seed));
 	stars *= mix(1.0, 0.42 + pow(random_position.y, 3.0) * 0.58, star_jitter);
 	if (star_jitter == 0.0) {
