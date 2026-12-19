@@ -11,6 +11,8 @@ const Sound = preload("res://scripts/audio/sfx.gd")
 const TABS := ["Ship Status", "Engineering", "Tactical Archive"]
 enum Tab { STATUS, ENGINEERING, ARCHIVE }
 var shade := ColorRect.new()
+var transition_veil := ColorRect.new()
+var transition_material := ShaderMaterial.new()
 var backdrop := ShaderMaterial.new()
 var margin := MarginContainer.new()
 var body := Control.new()
@@ -84,6 +86,13 @@ func _ready() -> void:
 	body.add_child(status)
 	status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	status.engineering_requested.connect(select_tab.bind(Tab.ENGINEERING))
+	transition_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	transition_veil.z_index = 100
+	transition_material.shader = preload("res://third_party/easytransition/diagonal.gdshader")
+	transition_veil.material = transition_material
+	shade.add_child(transition_veil)
+	transition_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	transition_veil.hide()
 	shade.hide()
 	status.hide()
 	shade.resized.connect(_fit)
@@ -175,6 +184,7 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 	var seconds := Motion.duration(0.30)
 	if seconds > 0:
 		Motion.start(shade, &"window").tween_property(shade, "modulate:a", 1.0, seconds)
+		_play_wipe(1.0, 0.0, seconds)
 	select_tab(active if target < 0 else target)
 	Sound.play(&"ui_confirm", self)
 
@@ -244,12 +254,26 @@ func _header_text(compact: bool) -> void:
 	location.tooltip_text = state.system_name
 
 
+func _play_wipe(from: float, to: float, seconds: float) -> void:
+	Motion.stop(transition_veil, &"wipe")
+	transition_material.set_shader_parameter("progress", from)
+	transition_veil.show()
+	var tween := Motion.start(transition_veil, &"wipe").set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_method(func(value: float): transition_material.set_shader_parameter("progress", value), from, to, seconds)
+	tween.tween_callback(transition_veil.hide)
+
+
 func request_close() -> void:
+	if not shade.visible or Motion.window_closing(shade): return
+	var seconds := Motion.duration(Motion.WINDOW_CLOSE_SECONDS)
+	if seconds > 0.0: _play_wipe(float(transition_material.get_shader_parameter("progress")) if transition_veil.visible else 0.0, 1.0, seconds)
 	Motion.close_window(shade, dismiss)
 
 
 func dismiss() -> void:
 	if not shade.visible: return
+	Motion.stop(transition_veil, &"wipe")
+	transition_veil.hide()
 	Motion.reset_window(shade)
 	shade.hide()
 	status.hide()
