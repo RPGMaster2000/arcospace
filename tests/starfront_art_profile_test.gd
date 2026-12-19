@@ -40,6 +40,25 @@ func run() -> void:
 		"Starfront stars use restrained, independently editable size, density and gain")
 	check(is_equal_approx(normal.sky.material_override.get_shader_parameter("star_size"), 1.0)
 		and normal.atmospheric_accent == null, "Non-Starfront maps retain the original presentation")
+	var tile := sky.get_shader_parameter("nebula_bank_texture") as Texture2D
+	check(sky.get_shader_parameter("nebula_bank_enabled") == true and tile != null
+		and tile.get_width() == 512 and tile.get_height() == 512
+		and tile.resource_path.begins_with("res://third_party/screaming_brain_space/"),
+		"The live Starfront sky inherits one compact CC0 nebula tile")
+	check(is_equal_approx(sky.get_shader_parameter("nebula_chart_protection"), Art.nebula_chart_protection)
+		and normal.sky.material_override.get_shader_parameter("nebula_bank_enabled") != true,
+		"The centered mask is configured only on Starfront skies")
+	var art: Resource = Art
+	var previous_choice: int = art.nebula_bank_choice
+	var choices := {}
+	for index in range(1, 4):
+		art.nebula_bank_choice = index
+		var candidate := backdrop(camera, settings, true)
+		var texture := candidate.sky.material_override.get_shader_parameter("nebula_bank_texture") as Texture2D
+		if texture != null: choices[texture.resource_path] = true
+		candidate.free()
+	art.nebula_bank_choice = previous_choice
+	check(choices.size() == 3, "All three texture choices work through the actual environment")
 	check(is_instance_valid(styled.atmospheric_accent) and styled.layers.size() == 1,
 		"A quiet Starfront sky uses one localized licensed panorama")
 	if is_instance_valid(styled.atmospheric_accent):

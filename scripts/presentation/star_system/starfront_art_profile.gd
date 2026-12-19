@@ -15,6 +15,14 @@ extends Resource
 @export_range(0.0, 0.35, 0.005) var cloud_intensity := 0.105
 @export_range(0.0, 2.0, 0.01) var generated_layer_gain := 1.12
 
+@export_group("CC0 nebula banks")
+@export var nebula_bank_enabled := true
+@export_enum("Seeded mix", "Blue filament", "Violet / Copper", "Green curtain") var nebula_bank_choice := 0
+@export_range(0.0, 3.0, 0.01) var nebula_bank_gain := 1.9
+@export_range(0.0, 0.60, 0.01) var nebula_bank_peak := 0.38
+@export_range(0.0, 1.0, 0.01) var nebula_chart_protection := 0.76
+@export var nebula_uv_scale := Vector2(5.0, 4.0)
+
 @export_group("Panorama")
 @export var add_quiet_sky_panorama := true
 @export_enum("Seeded mix", "Nebula", "Galaxy") var panorama_choice := 0

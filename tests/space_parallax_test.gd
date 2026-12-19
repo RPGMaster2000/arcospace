@@ -17,6 +17,15 @@ func difference(a: Image, b: Image) -> float:
    var second := b.get_pixel(x,y)
    total += absf(first.r-second.r)+absf(first.g-second.g)+absf(first.b-second.b)
  return total/(a.get_width()*a.get_height()*0.75)
+func nebula_center(image: Image) -> float:
+ var total := 0.0
+ var count := 0
+ for y in range(image.get_height() * 4 / 10, image.get_height() * 6 / 10, 4):
+  for x in range(image.get_width() * 4 / 10, image.get_width() * 6 / 10, 4):
+   total += image.get_pixel(x, y).get_luminance()
+   count += 1
+ return total / maxf(float(count), 1.0)
+
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
  if DisplayServer.get_name()=="headless":
@@ -96,6 +105,23 @@ func run() -> void:
  check(difference(panned,zoomed)>0.00001,"White points show depth change during zoom")
  print("Space parallax pixels: sky pan difference %.8f; debris pan difference %.8f; %d failures" % [sky_error,pan_error,failures])
  environment.free()
+ # Check real CC0 pixels in the opaque Starfront sky on both rendering backends.
+ camera.transform = Transform3D.IDENTITY
+ rng.seed = 982
+ var bold = preload("res://scripts/presentation/star_system/space_environment.gd").new()
+ root.add_child(bold)
+ bold.configure(camera, settings, rng, null, 1.0, {}, true)
+ for layer in bold.dust: layer.hide()
+ var bold_sky: ShaderMaterial = bold.sky.material_override
+ var protected_sky: Image = await picture()
+ bold_sky.set_shader_parameter("nebula_chart_protection", 0.0)
+ var exposed_sky: Image = await picture()
+ bold_sky.set_shader_parameter("nebula_bank_enabled", false)
+ var old_sky: Image = await picture()
+ check(difference(protected_sky, old_sky) > 0.001, "CC0 bank contributes visible color with the tactical mask on")
+ check(nebula_center(exposed_sky) > nebula_center(protected_sky) + 0.001,
+  "The tactical mask visibly darkens the chart center without removing the bank")
+ bold.free()
  # Isolate procedural nebulae, galaxies and replacement PNG-style textures.
  for kind in range(3):
   camera.transform = Transform3D.IDENTITY

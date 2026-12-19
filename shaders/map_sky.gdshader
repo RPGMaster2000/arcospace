@@ -20,6 +20,16 @@ uniform vec2 feature_center = vec2(0.66, 0.50);
 uniform float variation_seed = 1.0;
 uniform vec3 reference_origin;
 uniform float parallax : hint_range(0.0, 0.5) = 0.12;
+// These authored tiles are sampled as display color and converted with the rest of the sky.
+uniform bool nebula_bank_enabled = false;
+uniform sampler2D nebula_bank_texture : filter_linear_mipmap, repeat_enable;
+uniform float nebula_bank_gain = 1.9;
+uniform float nebula_bank_peak = 0.38;
+uniform float nebula_chart_protection = 0.76;
+uniform vec2 nebula_uv_scale = vec2(5.0, 4.0);
+uniform vec2 nebula_uv_offset = vec2(0.0);
+uniform float nebula_bank_slope = 0.62;
+uniform float nebula_copper_mix = 0.0;
 // Author the backdrop in display color so a low-energy cloud does not lift
 // the whole map when Mobile blends in linear space.
 vec3 display_to_linear(vec3 color) {
@@ -54,6 +64,20 @@ void fragment() {
 	float n = noise(p) * 0.60 + noise(p * 2.03 + vec2(t, 4.1)) * 0.28 + noise(p * 4.1) * 0.12;
 	float cloud_mask = classic_space ? smoothstep(0.66, 0.94, n) : smoothstep(0.22, 0.85, n);
 	vec3 color = space_color + mix(cloud_color, accent_color, smoothstep(0.45, 0.8, n)) * cloud_mask * cloud_intensity;
+	if (nebula_bank_enabled) {
+		vec3 painted = texture(nebula_bank_texture, panorama * nebula_uv_scale + nebula_uv_offset).rgb;
+		float glow = max(painted.r, max(painted.g, painted.b));
+		float chroma = glow - min(painted.r, min(painted.g, painted.b));
+		// Cap baked stars without flattening the lower-luminance filaments.
+		vec3 copper = vec3(glow, glow * 0.42, glow * 0.23);
+		painted = mix(painted, copper, nebula_copper_mix * smoothstep(0.04, 0.26, chroma));
+		float peak_gain = min(nebula_bank_gain, nebula_bank_peak / max(glow, 0.001));
+		vec2 chart_pos = (SCREEN_UV - vec2(0.5, 0.49)) / vec2(0.43, 0.40);
+		float chart = 1.0 - smoothstep(0.52, 1.30, length(chart_pos));
+		float diagonal = abs(SCREEN_UV.y - 0.50 + (SCREEN_UV.x - 0.50) * nebula_bank_slope);
+		float bank = mix(0.33, 1.0, 1.0 - smoothstep(0.14, 0.56, diagonal));
+		color += painted * peak_gain * bank * (1.0 - chart * nebula_chart_protection);
+	}
 	vec2 cell = floor(uv * star_resolution);
 	vec2 random_position = vec2(hash(cell + variation_seed + 17.3), hash(cell.yx + variation_seed + 53.9));
 	vec2 center = mix(vec2(0.5), vec2(0.20) + random_position * 0.60, star_jitter);
