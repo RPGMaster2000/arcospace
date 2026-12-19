@@ -22,6 +22,7 @@ const EdgeContacts = preload("res://scripts/presentation/star_system/edge_contac
 var edge_contacts: Control
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
 const Space = preload("res://scripts/presentation/star_system/space_environment.gd")
 const AtmosphericAccents = preload("res://scripts/presentation/star_system/atmospheric_accents.gd")
 var atmospheric_recipe: Dictionary = {}
@@ -274,10 +275,11 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	var classic_space: bool = not defense_view.is_empty()
 	_scene_lighting = settings.duplicate() if classic_space else settings
 	if classic_space:
-		_scene_lighting.ambient_light_energy = settings.ambient_light_energy * 0.54
-		_scene_lighting.dark_side_fill = maxf(0.2, settings.dark_side_fill * 0.70)
-		_scene_lighting.day_night_contrast = minf(2.0, settings.day_night_contrast * 1.22)
-		_scene_lighting.solid_fill_energy = settings.solid_fill_energy * 0.60
+		_scene_lighting.ambient_light_energy = settings.ambient_light_energy * StarfrontArt.ambient_gain
+		_scene_lighting.dark_side_fill = maxf(0.2, settings.dark_side_fill * StarfrontArt.night_fill_gain)
+		_scene_lighting.day_night_contrast = minf(2.0, settings.day_night_contrast * StarfrontArt.day_night_contrast_gain)
+		_scene_lighting.solid_fill_energy = settings.solid_fill_energy * StarfrontArt.solid_fill_gain
+		_scene_lighting.directional_rim_intensity = minf(0.3, settings.directional_rim_intensity * StarfrontArt.limb_gain)
 	_map_environment.background_color = Color("010102") if classic_space else settings.space_color
 	_map_environment.ambient_light_energy = _scene_lighting.ambient_light_energy
 	var cosmetic_seed: int = run_seed if run_seed != 0 else visual_seed
@@ -356,6 +358,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	for index in visual_data.poi_orbits:
 		var orbit: MeshInstance3D = Planets.orbit(visual_data.poi_orbits[index], settings)
 		orbit.name = "DestinationOrbit%d" % index
+		orbit.set_meta("destination_index", index)
 		visual_root.add_child(orbit)
 		poi_orbit_nodes.append(orbit)
 	var starless: bool = visual_data.get("starless", false)
@@ -390,8 +393,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		world.get_node("SunLight").light_energy = settings.sunlight_energy * (float(stellar[2]) if later_geometry else 1.0)
 		world.get_node("SunLight").light_color = Color.WHITE.lerp(visual_data.star_color, 0.35) if layout_expansion > 0.0 else Color(1.0, 0.88, 0.70)
 		material.set_shader_parameter("core_scale", core_scale)
-		material.set_shader_parameter("corona_spread", settings.sun_corona_spread)
-		material.set_shader_parameter("corona_strength", settings.sun_corona_strength * (float(stellar[3]) if later_geometry else 1.0))
+		material.set_shader_parameter("corona_spread", settings.sun_corona_spread * (StarfrontArt.corona_spread_gain if classic_space else 1.0))
+		material.set_shader_parameter("corona_strength", settings.sun_corona_strength * (float(stellar[3]) if later_geometry else 1.0) * (StarfrontArt.corona_strength_gain if classic_space else 1.0))
 		material.set_shader_parameter("core_whitening", settings.sun_core_whitening)
 		material.set_shader_parameter("map_corona_visibility", true)
 		material.set_shader_parameter("flare_intensity", 0.026)
@@ -481,6 +484,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	background.add_atmospheric_accent(atmospheric_recipe.sky, camera, not defense_view.is_empty())
 	atmospheric_nodes = AtmosphericAccents.build_world(atmospheric_recipe, visual_root,
 		planet_nodes, settings.atmospheric_accents, _scene_lighting)
+	if classic_space: _refresh_orbit_ink()
 	if not starless:
 		_stellar_radius = SolarVisual.Solar.CORE_RADIUS_PER_SCALE * core_scale
 		_stellar_occluders = planet_nodes.values()
@@ -926,13 +930,7 @@ func _space_lattice_names(visible_markers: Array[Control]) -> void:
 
 func _select_destination(index: int) -> void:
 	selected_index = index
-	var planet: int = visual_data.get("assignments",{}).get(index,-1)
-	for key in orbit_nodes:
-		var color: Color = settings.orbit_color
-		if key==planet:
-			color = Color(Holo.STRATEGIC.friendly.darkened(0.35), 0.7)
-		orbit_nodes[key].material_override.set_shader_parameter("line_color",color)
-		orbit_nodes[key].material_override.set_shader_parameter("line_width",settings.orbit_line_width*(1.25 if key==planet else 1.0))
+	_refresh_orbit_ink()
 	for key in markers:
 		var marker = markers[key]
 		marker.set_state(marker.completed,marker.unavailable,key==index)
@@ -1652,6 +1650,27 @@ func _hide_overview_labels() -> void:
 	if is_instance_valid(convoy_route_visual): convoy_route_visual.extraction_label.hide()
 
 
+# Only the selected orbit is bright, and only its shader parameters change.
+func _refresh_orbit_ink(amount := 1.0) -> void:
+	var planet: int = visual_data.get("assignments", {}).get(selected_index, -1)
+	var starfront := not defense_view.is_empty()
+	var idle: Color = settings.orbit_color
+	var selected_ink := Color(Holo.STRATEGIC.friendly.darkened(0.35), 0.7)
+	if starfront:
+		idle.a *= StarfrontArt.inactive_orbit_gain
+		selected_ink = StarfrontArt.selected_orbit_color
+	for key in orbit_nodes:
+		_style_orbit(orbit_nodes[key], selected_ink if key == planet else idle, key == planet, amount)
+	for orbit in poi_orbit_nodes:
+		var selected: bool = starfront and selected_index >= 0 and orbit.get_meta("destination_index", -1) == selected_index
+		_style_orbit(orbit, selected_ink if selected else idle, selected, amount)
+
+
+func _style_orbit(orbit: MeshInstance3D, ink: Color, selected: bool, amount: float) -> void:
+	orbit.material_override.set_shader_parameter("line_color", Color(ink, ink.a * amount))
+	orbit.material_override.set_shader_parameter("line_width", settings.orbit_line_width * (1.25 if selected else 1.0))
+
+
 func begin_introduction(opening_seconds := 0.0) -> void:
 	cancel_presentation()
 	introducing = true
@@ -1668,9 +1687,12 @@ func begin_introduction(opening_seconds := 0.0) -> void:
 
 func _draw_opening_chart(amount: float) -> void:
 	opening_ink = amount
-	for orbit in orbit_nodes.values() + poi_orbit_nodes:
-		var ink: Color = settings.orbit_color
-		orbit.material_override.set_shader_parameter("line_color", Color(ink, ink.a * amount))
+	if not defense_view.is_empty():
+		_refresh_orbit_ink(amount)
+	else:
+		for orbit in orbit_nodes.values() + poi_orbit_nodes:
+			var ink: Color = settings.orbit_color
+			orbit.material_override.set_shader_parameter("line_color", Color(ink, ink.a * amount))
 	for marker in markers.values():
 		marker.modulate.a = amount
 

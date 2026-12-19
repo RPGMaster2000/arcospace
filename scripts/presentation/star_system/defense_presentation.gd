@@ -1,5 +1,6 @@
 extends Node3D
 
+const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Line = preload("res://scripts/ui/holographic/callout_line.gd")
@@ -154,6 +155,7 @@ func configure(source: Control) -> void:
 	home_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	home_panel.custom_minimum_size = Vector2(188, 38)
 	var backing := Holo.instrument_frame(Holo.DEFAULT.friendly, 0.56, 16.0)
+	backing.bg_color.a = StarfrontArt.homeworld_plate_opacity
 	backing.content_margin_top = 5.0
 	backing.content_margin_bottom = 5.0
 	backing.content_margin_right = 10.0
