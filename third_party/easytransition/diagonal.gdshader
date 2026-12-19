@@ -6,7 +6,7 @@ render_mode blend_mix;
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 transition_color : source_color = vec4(0.025, 0.07, 0.11, 1.0);
 void fragment() {
-	float d = (UV.x + UV.y) * 0.5;
+	float d = 1.0 - (UV.x + UV.y * 0.24) / 1.24;
 	float edge = progress * 1.12 - 0.06;
 	float alpha = 1.0 - smoothstep(edge - 0.025, edge + 0.025, d);
 	float rim = 1.0 - smoothstep(0.0, 0.012, abs(d - edge));
