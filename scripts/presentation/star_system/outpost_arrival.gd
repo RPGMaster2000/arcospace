@@ -1,5 +1,6 @@
 extends Control
 ## A visual berth for the existing Starfront Trading Outpost.
+const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
 const STATION = preload("res://third_party/viktor_stations/trading_outpost.tscn")
 const PANEL_SCENE = preload("res://third_party/kenney_station_details/structure-panel.glb")
 const ENDEAVOUR = preload("res://assets/spacecraft/stage11/endeavour_hull.obj")
@@ -136,9 +137,7 @@ func _image(parent: Node, texture: Texture2D) -> TextureRect:
 
 func _build_port() -> void:
 	port_view = SubViewport.new()
-	port_view.size = Vector2i(512, 288)
-	port_view.own_world_3d = true
-	port_view.transparent_bg = true
+	Foreground.configure(port_view)
 	add_child(port_view)
 	var world := Node3D.new()
 	port_view.add_child(world)
@@ -163,14 +162,15 @@ func _build_port() -> void:
 	warm.omni_range = 1.85
 	world.add_child(warm)
 	_camera = Camera3D.new()
-	_camera.fov = 33.0
+	# Let the station fill more of its window without changing the map-to-berth aim.
+	_camera.fov = 28.0
 	_camera.position = Vector3(2.6, 3.48, 8.45)
 	world.add_child(_camera)
 	_camera.look_at(Vector3(-0.15, 0.03, 0), Vector3.UP)
 	_camera.current = true
 	picture = _image(self, port_view.get_texture())
 	picture.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	Foreground.configure_picture(picture)
 
 
 func _build_station(world: Node3D) -> void:

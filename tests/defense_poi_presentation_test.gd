@@ -76,7 +76,10 @@ func derelict_arrival() -> void:
 	if is_instance_valid(arrival):
 		check(arrival.wreck_picture.get_global_rect().end.x <= host.screen.sidebar.get_global_rect().position.x + 1.0,
 			"The wreck stays to the left of the existing options")
-		check(arrival.wreck_view.size.x <= 512, "The wreck uses a bounded low-resolution viewport")
+		check(arrival.wreck_view.size == Vector2i(768, 432) and arrival.get_children().any(func(node): return node is SubViewport and node.size == Vector2i(384, 216)),
+			"The sharper wreck stays bounded without increasing the map blur pass")
+		check(arrival.wreck_picture.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR,
+			"The wreck uses linear scaling without changing the panel or map")
 	await capture("derelict-arrival")
 	check(state.defense.pressure == saved_pressure and state.rng.state == saved_rng,
 		"Vignette animation and selecting/canceling never advance strategy")

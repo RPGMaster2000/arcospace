@@ -4,11 +4,13 @@ A real Starfront visit carries the destination marker into the wreck’s amber s
 
 The first reveal takes 0.78 seconds. Repeat visits use an 0.18-second crossfade. Leave restores the live map immediately while the visual layer fades over 0.17 seconds. Skip Cinematics and Reduced Motion show the still composition with immediate controls and return. The existing map arrival sound supplies the cue.
 
-The encounter samples the existing map texture, blurs it once at 384 × 216, and renders the wreck at 512 × 288. The wreck parks its viewport after the reveal. The bow fracture uses the existing Marauder meshes and naval atlas. A handful of opaque spars and fragments give the camera move parallax. Input and navigation stay with the expedition.
+The encounter samples the existing map texture, blurs it once at 384 × 216, and renders the wreck at 768 × 432 with linear filtering. The camera framing is unchanged. The wreck parks its viewport after the reveal. The bow fracture uses the existing Marauder meshes and naval atlas. A handful of opaque spars and fragments give the camera move parallax. Input and navigation stay with the expedition.
 
 ## Desktop evidence
 
 The 960 × 432 Compatibility captures use the same seed 1042 historical Starfront fixture and a real map travel command. The first shot catches the opening map frame and the second shows the settled panel. Timing values above are authored durations. Comparable frame-time and handset hitch measurements are pending.
+
+These captures are from the original encounter overhaul, before the 768 × 432 foreground pass.
 
 | State | Prototype | Overhaul |
 |---|---|---|
