@@ -28,3 +28,20 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var planetary_palette_mix := 0.20
 @export var noise_scale_range := Vector2(0.53, 2.85)
 @export var brightness_range := Vector2(0.77, 1.12)
+
+@export_group("Map object separation")
+@export_range(0.0, 1.0, 0.01) var ambient_gain := 0.70
+@export_range(0.0, 1.0, 0.01) var night_fill_gain := 0.82
+@export_range(1.0, 1.4, 0.01) var day_night_contrast_gain := 1.12
+@export_range(0.0, 1.0, 0.01) var solid_fill_gain := 0.78
+@export_range(0.8, 1.5, 0.01) var limb_gain := 1.14
+@export_range(0.5, 1.0, 0.01) var corona_spread_gain := 0.84
+@export_range(0.0, 1.0, 0.01) var corona_strength_gain := 0.88
+
+@export_group("Tactical contrast")
+@export_range(0.15, 1.0, 0.01) var inactive_orbit_gain := 0.72
+@export var selected_orbit_color := Color(0.42, 0.88, 0.98, 0.74)
+@export var marker_name_color := Color("dceaf2")
+@export var priority_name_color := Color("f5fcff")
+@export_range(0.0, 1.0, 0.01) var secondary_reticle_ink := 0.71
+@export_range(0.0, 1.0, 0.01) var homeworld_plate_opacity := 0.84

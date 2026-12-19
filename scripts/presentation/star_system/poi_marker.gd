@@ -1,5 +1,6 @@
 extends Button
 
+const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Meter = preload("res://scripts/ui/holographic/segmented_meter.gd")
@@ -239,13 +240,21 @@ func _refresh_state() -> void:
 		add_theme_color_override(key,foreground.lightened(0.1) if emphasis else foreground)
 	end_bulk_theme_override()
 	if planet_name != null:
-		planet_name.add_theme_color_override("font_color", Color("ffe4a2") if lattice_tag and warzone_importance == 2 else (Color.WHITE if contrast else foreground))
+		planet_name.add_theme_color_override("font_color", _name_ink(foreground))
 		if lattice_tag:
 			planet_name.visible = not planet_name.text.is_empty() and (emphasis or (lattice_show_name and not lattice_name_occluded))
 		elif tactical:
 			planet_name.visible = (emphasis or urgent) and not secondary
 	z_index = priority()*10
 	queue_redraw()
+
+
+func _name_ink(faction_ink: Color) -> Color:
+	if tactical:
+		if highlighted() or urgent: return StarfrontArt.priority_name_color
+		return StarfrontArt.marker_name_color.darkened(0.18) if completed else StarfrontArt.marker_name_color
+	if lattice_tag and warzone_importance == 2: return Color("ffe4a2")
+	return Color.WHITE if contrast else faction_ink
 
 
 func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> void:
@@ -276,7 +285,7 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 		add_child(completion_badge)
 	planet_name.text = value if is_planet or tactical else ""
 	planet_name.visible = is_planet
-	planet_name.add_theme_color_override("font_color", Color.WHITE if contrast else accent)
+	planet_name.add_theme_color_override("font_color", _name_ink(accent))
 	var width: float = Holo.STRATEGIC.font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+24 if is_planet else 48.0
 	custom_minimum_size = Vector2(44, 44) if lattice_tag else Vector2(maxf(48,width),78 if is_planet else 48)
 	if tactical or compact_contact: custom_minimum_size = Vector2(48, 48)
@@ -328,7 +337,9 @@ func _draw() -> void:
 		if tactical:
 			var bright := highlighted() or urgent
 			var live_contact := combat_contact and not completed
-			var edge := Color(ink, 1.0 if live_contact or bright else (0.28 if completed or secondary else 0.43))
+			var edge_alpha := 1.0 if bright else (
+				StarfrontArt.secondary_reticle_ink if live_contact else (0.28 if completed or secondary else 0.43))
+			var edge := Color(ink, edge_alpha)
 			draw_circle(icon_center, 19.0 if live_contact else 17.0, Color("081321ed" if live_contact else "081321aa"), true, -1.0, true)
 			if live_contact:
 				# Bounded red reticle, with a bright core and a dark separation
@@ -336,7 +347,7 @@ func _draw() -> void:
 				for segment in 4:
 					var start := float(segment) * TAU / 4.0 + 0.22
 					draw_arc(icon_center, 18.0, start, start + 1.05, 12, Color(ink, 0.48), 1.0, true)
-				ink = ink.lerp(Color.WHITE, 0.16)
+				ink = ink.lerp(Color.WHITE, 0.24 if bright else 0.12)
 			for x in [-1, 1]:
 				for y in [-1, 1]:
 					var corner := icon_center + Vector2(x, y) * (20.0 if live_contact else 17.0)
