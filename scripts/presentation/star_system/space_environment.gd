@@ -9,11 +9,16 @@ var origin := Vector3.ZERO
 var dust_basis := Basis.IDENTITY
 var settings: Resource
 var atmospheric_accent: MeshInstance3D
+const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
 var classic_space := false
+var _art: Resource
+var _art_seed := 0
 
 func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false) -> void:
 	settings = calibration
 	classic_space = defense_grade
+	_art = StarfrontArt if defense_grade else null
+	_art_seed = rng.seed
 	origin = camera.position
 	dust_basis = camera.basis
 	var backdrop := QuadMesh.new()
@@ -25,21 +30,29 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	space.render_priority = -128
 	space.set_shader_parameter("reference_origin",origin)
 	space.set_shader_parameter("parallax",settings.starfield_parallax)
-	for entry in [["space_color", settings.space_color], ["cloud_color", settings.nebula_color], ["accent_color", settings.nebula_accent]]:
+	for entry in [
+		["space_color", _art.space_color if _art else settings.space_color],
+		["cloud_color", _art.cloud_color if _art else settings.nebula_color],
+		["accent_color", _art.accent_color if _art else settings.nebula_accent]
+	]:
 		var ink: Color = entry[1]
 		space.set_shader_parameter(entry[0], Vector3(ink.r, ink.g, ink.b))
 	space.set_shader_parameter("classic_space", classic_space)
-	if classic_space: space.set_shader_parameter("space_color", Vector3(0.0015, 0.002, 0.003))
-	space.set_shader_parameter("star_density", settings.star_density * (0.82 if classic_space else 1.0))
+	space.set_shader_parameter("star_density", _art.star_density if _art else settings.star_density)
 	space.set_shader_parameter("star_resolution",220.0)
-	space.set_shader_parameter("star_brightness", minf(1.0, settings.star_brightness * (1.5 if classic_space else 1.0)))
+	space.set_shader_parameter("star_brightness", _art.star_brightness if _art else settings.star_brightness)
 	space.set_shader_parameter("star_jitter",0.9)
+	space.set_shader_parameter("star_size", _art.star_size if _art else 1.0)
 	space.set_shader_parameter("variation_seed",rng.randf_range(1,99))
-	space.set_shader_parameter("cloud_intensity", (0.065 if classic_space else 0.15) * settings.background_strength * atmosphere_strength)
+	space.set_shader_parameter("cloud_intensity", (_art.cloud_intensity if _art else 0.15) * settings.background_strength * atmosphere_strength)
 	sky.material_override = space
 	sky.extra_cull_margin = 1000.0
 	var sparse: bool = rng.randf()<0.3
-	for specification in (settings.background_layers if variation.is_empty() else []):
+	var authored_layers: Array = settings.background_layers if variation.is_empty() else []
+	# A photo patch takes the secondary slot on legacy Starfront skies.
+	if _art and _art.add_quiet_sky_panorama and _art.panorama_opacity > 0.0:
+		authored_layers = authored_layers.slice(0, 1)
+	for specification in authored_layers:
 		if specification == null: continue
 		var quad = QuadMesh.new()
 		quad.size = specification.apparent_size
@@ -73,10 +86,10 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 		for level in range(2):
 			var mesh = QuadMesh.new()
 			# Soft white points, with finite pixel footprints at both depth layers.
-			mesh.size = Vector2.ONE*(0.035 if level == 0 else 0.045)
+			mesh.size = Vector2.ONE*(0.035 if level == 0 else 0.045) * (_art.dust_size if _art else 1.0)
 			var material = ShaderMaterial.new()
 			material.shader = preload("res://shaders/stardust.gdshader")
-			material.set_shader_parameter("opacity",settings.stardust_opacity * (0.70 if classic_space else 1.0))
+			material.set_shader_parameter("opacity",_art.dust_opacity if _art else settings.stardust_opacity)
 			material.set_shader_parameter("reference_origin",origin)
 			material.set_shader_parameter("reference_basis",dust_basis)
 			material.set_shader_parameter("parallax",settings.stardust_parallax*(1.0 if level==0 else 0.5))
@@ -105,8 +118,22 @@ func set_active(enabled: bool) -> void:
 # Localized spherical panorama sampling in the existing far-depth layer pipeline.
 # No full-sky replacement, new viewport, camera callback or gameplay object.
 func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense_grade: bool = false) -> void:
-	if specification.is_empty():
-		return
+	var fallback := specification.is_empty()
+	if fallback:
+		# In quiet Starfront skies, add one off-axis image from the existing pack.
+		# A busy sky retains its authored layers; do not stack another landmark.
+		if not _art or not _art.add_quiet_sky_panorama or _art.panorama_opacity <= 0.0 or layers.size() >= 2:
+			return
+		var art_rng := RandomNumberGenerator.new()
+		art_rng.seed = _art_seed
+		var palette := ["nebula", "galaxy"]
+		var choice: int = _art.panorama_choice - 1
+		var key: String = palette[art_rng.randi_range(0, palette.size() - 1) if choice < 0 else choice]
+		specification = {
+			"asset": key, "yaw": art_rng.randf_range(0.17, 0.28) * (-1 if art_rng.randf() < 0.5 else 1),
+			"pitch": art_rng.randf_range(0.065, 0.13), "roll": art_rng.randf_range(-0.45, 0.45),
+			"extent": _art.panorama_extent, "opacity": _art.panorama_opacity, "brightness": 1.0
+		}
 	var direction: Vector3 = (
 		camera.basis
 		* Vector3(
@@ -144,16 +171,19 @@ func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense
 	# Grade only the existing localized licensed panorama, not the entire
 	# starfield. Keep dark pixels dark; richer gas and core highlights can
 	# show through the soft angular mask without washing out map telemetry.
-	material.set_shader_parameter("panorama_gain", specification.brightness * panorama_gain * (1.60 if defense_grade else 1.0))
+	var grade_gain := 1.60 if defense_grade else 1.0
+	if _art: grade_gain = _art.panorama_gain * (1.10 if fallback else grade_gain)
+	material.set_shader_parameter("panorama_gain", specification.brightness * panorama_gain * grade_gain)
 	material.set_shader_parameter("panorama_grade", 1.0 if defense_grade else 0.0)
 	material.set_shader_parameter("classic_space", defense_grade)
 	material.set_shader_parameter("tint", Color.WHITE)
-	var opacity: float = specification.opacity * settings.background_strength
+	var opacity: float = float(specification.opacity) * settings.background_strength
+	if _art: opacity = minf(opacity, _art.panorama_opacity * settings.background_strength)
 	material.set_shader_parameter("opacity", minf(0.70, opacity * 1.35) if defense_grade else opacity * 0.44)
 	material.set_shader_parameter("camera_relative", true)
 	material.set_shader_parameter("sky_direction", direction)
 	material.set_shader_parameter("sky_parallax", 0.0)
-	material.set_shader_parameter("foreground_protection", 0.82)
+	material.set_shader_parameter("foreground_protection", _art.foreground_protection if _art else 0.82)
 	material.render_priority = -90
 	node.material_override = material
 	node.extra_cull_margin = 1000
@@ -174,7 +204,7 @@ func _add_generated_layer(specification: Dictionary, atmosphere_strength: float)
 	material.set_shader_parameter("galaxy", int(specification.kind) == 1)
 	material.set_shader_parameter("tint", Color(specification.color))
 	var opacity: float = float(specification.opacity) * settings.background_strength * atmosphere_strength
-	material.set_shader_parameter("opacity", minf(0.70, opacity * 1.65) if classic_space else opacity)
+	material.set_shader_parameter("opacity", minf(0.42, opacity * _art.generated_layer_gain) if _art else opacity)
 	material.set_shader_parameter("rotation", float(specification.rotation))
 	material.set_shader_parameter("variation", float(specification.variation))
 	material.set_shader_parameter("camera_relative", true)

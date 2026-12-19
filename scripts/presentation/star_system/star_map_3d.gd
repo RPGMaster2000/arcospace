@@ -331,7 +331,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			var orbit: MeshInstance3D = Planets.orbit(p,settings)
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
-		var planet: Node3D = Planets.build(p,_scene_lighting)
+		var planet: Node3D = Planets.build(p, _scene_lighting, classic_space)
 		planet.position = p.position
 		visual_root.add_child(planet)
 		planet_nodes[p.index] = planet
