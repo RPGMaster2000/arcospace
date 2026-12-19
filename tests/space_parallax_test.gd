@@ -114,6 +114,24 @@ func run() -> void:
  for layer in bold.dust: layer.hide()
  var bold_sky: ShaderMaterial = bold.sky.material_override
  var protected_sky: Image = await picture()
+ var stable_sky: Image = await picture()
+ check(difference(protected_sky, stable_sky) == 0.0, "Feathering adds no motion to a stationary sky")
+ var boost: float = bold_sky.get_shader_parameter("nebula_edge_boost")
+ bold_sky.set_shader_parameter("nebula_edge_boost", 0.0)
+ var no_boost: Image = await picture()
+ check(difference(protected_sky, no_boost) > 0.0001 and absf(nebula_center(protected_sky) - nebula_center(no_boost)) < 0.0005,
+  "The perimeter boost adds visible color without whitening the chart center")
+ bold_sky.set_shader_parameter("nebula_edge_boost", boost)
+ var feather: float = bold_sky.get_shader_parameter("nebula_fade_variation")
+ bold_sky.set_shader_parameter("nebula_fade_variation", 0.0)
+ var plain_fade: Image = await picture()
+ check(difference(protected_sky, plain_fade) > 0.00004 and absf(nebula_center(protected_sky) - nebula_center(plain_fade)) < 0.0005,
+  "The irregular feather alters the shoulder, not the quiet core")
+ bold_sky.set_shader_parameter("nebula_fade_variation", feather)
+ bold_sky.set_shader_parameter("nebula_chart_protection", 0.76)
+ var darker_center: Image = await picture()
+ check(nebula_center(protected_sky) > nebula_center(darker_center) + 0.0001,
+  "The default allows slightly more nebula color through the chart center")
  bold_sky.set_shader_parameter("nebula_chart_protection", 0.0)
  var exposed_sky: Image = await picture()
  bold_sky.set_shader_parameter("nebula_bank_enabled", false)
