@@ -1,5 +1,6 @@
 extends Control
 ## Owns the visual bookends and a bounded wreck render. The expedition owns input.
+const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
 const REVEAL_SECONDS := 0.78
 const REPEAT_SECONDS := 0.18
 const RETURN_SECONDS := 0.17
@@ -137,9 +138,7 @@ func _part(parent: Node3D, mesh: Mesh, material: Material, position := Vector3.Z
 
 func _build_wreck() -> void:
 	wreck_view = SubViewport.new()
-	wreck_view.size = Vector2i(512, 288)
-	wreck_view.own_world_3d = true
-	wreck_view.transparent_bg = true
+	Foreground.configure(wreck_view)
 	add_child(wreck_view)
 	var world := Node3D.new()
 	wreck_view.add_child(world)
@@ -194,5 +193,5 @@ func _build_wreck() -> void:
 	_camera.current = true
 	wreck_picture = _image(self, wreck_view.get_texture())
 	wreck_picture.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	wreck_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	Foreground.configure_picture(wreck_picture)
 	wreck_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if animate else SubViewport.UPDATE_ONCE

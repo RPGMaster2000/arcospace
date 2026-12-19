@@ -101,6 +101,24 @@ func verify_visit(state: Resource) -> void:
 		"Moving traffic leaves the trade panel still")
 	check(port.picture.get_global_rect().end.x <= _host.screen.sidebar.get_global_rect().position.x + 1.0,
 		"The exterior and trade hit targets occupy separate areas")
+	check(port.port_view.size == Vector2i(768, 432) and port.get_children().any(func(node): return node is SubViewport and node.size == Vector2i(384, 216))
+		and port.picture.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR,
+		"The port has a sharper foreground and retains its bounded soft background")
+	# The two dock ends should spread farther apart than at the old 33-degree FOV,
+	# while staying inside the image. Traffic may naturally travel out of frame.
+	var dock_camera: Camera3D = port.port_view.get_camera_3d()
+	var near_dock := Vector3(2.65, 0.06, 0.06)
+	var far_dock := Vector3(-2.27, 0.29, -1.10)
+	var near_point := dock_camera.unproject_position(near_dock)
+	var far_point := dock_camera.unproject_position(far_dock)
+	var actual_span := absf(near_point.x - far_point.x)
+	var actual_fov := dock_camera.fov
+	dock_camera.fov = 33.0
+	var old_span := absf(dock_camera.unproject_position(near_dock).x - dock_camera.unproject_position(far_dock).x)
+	dock_camera.fov = actual_fov
+	var field := Rect2(Vector2.ZERO, Vector2(port.port_view.size)).grow(-12.0)
+	check(actual_span > old_span * 1.15 and field.has_point(near_point) and field.has_point(far_point),
+		"The station fills more of the view without clipping the dock ends")
 	await capture("settled")
 	_host.return_button.pressed.emit()
 	check_live_map()
