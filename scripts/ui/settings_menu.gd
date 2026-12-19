@@ -29,6 +29,7 @@ var shield_fields_toggle: CheckButton
 var cinematic_drift_toggle: CheckButton
 var highlight_glow_toggle: CheckButton
 var stellar_shafts_toggle: CheckButton
+var celestial_cutouts_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var card_interaction: OptionButton
@@ -247,6 +248,16 @@ func _ready() -> void:
 		if Preferences.set_stellar_shafts(enabled) != OK:
 			stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts()))
 	extra_settings.add_child(stellar_shafts_toggle)
+	celestial_cutouts_toggle = CheckButton.new()
+	celestial_cutouts_toggle.name = "CelestialCutouts"
+	celestial_cutouts_toggle.text = "Celestial cutout preview"
+	celestial_cutouts_toggle.tooltip_text = "Compare separate transparent scenery with the usual Starfront backdrop. Does not change the map."
+	celestial_cutouts_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts())
+	celestial_cutouts_toggle.toggled.connect(func(enabled: bool):
+		if Preferences.set_celestial_cutouts(enabled) != OK:
+			celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts()))
+	extra_settings.add_child(celestial_cutouts_toggle)
 	if is_main_menu:
 		var crescent_toggle := CheckButton.new()
 		crescent_toggle.name = "CrescentPreview"
@@ -436,6 +447,7 @@ func present() -> void:
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
 	stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts())
+	celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	card_interaction.select(Preferences.card_interaction())
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
