@@ -371,6 +371,10 @@ func _icon(key: String) -> String:
 
 # Rebuild only the current exploration view while keeping ExpeditionState and map destination alive.
 func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: bool = false) -> void:
+	var keep_port: bool = is_instance_valid(screen.port_visit) and not inspecting and (
+		(kind == "poi" and selected_encounter == state.SERVICE_INDEX) or (kind == "outcome" and return_to_outpost))
+	var departing_port: bool = is_instance_valid(screen.port_visit) and kind == "system"
+	if not keep_port: screen.end_port_visit(departing_port)
 	_end_hold_wait(false, false)
 	_stop_capture_hold("", false)
 	_cancel_decoy()
@@ -410,12 +414,18 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 		# Reapply progression after focus reparents the dock and hides the old heading.
 		_refresh_progression_buttons()
 		if is_instance_valid(star_map):
-			star_map.set_active(state.hull > 0 and show_map)
+			star_map.set_active(state.hull > 0 and show_map and not keep_port)
+			if keep_port:
+				screen.set_port_visit_visible(true)
 			if kind == "system":
 				star_map.overview()
+				if departing_port and star_map.visible and star_map.objects.has(state.SERVICE_INDEX) \
+					and MenuPreferences.ui_motion() > 0 and not MenuPreferences.skip_cinematics():
+					var dock: Node3D = star_map.objects[state.SERVICE_INDEX]
+					star_map.feedback.acknowledge(dock.position, float(dock.get_meta("radius", 0.65)), Color("ffc586"))
 			else:
 				star_map.interactive = inspecting
-				if split and not inspecting and not skip_map_focus:
+				if split and not inspecting and not skip_map_focus and not keep_port:
 					star_map.focus(map_destination)
 					if kind == "outcome":
 						var context: Dictionary = state.encounter_at(map_destination)
@@ -674,10 +684,13 @@ func _run_strategic_action(action: Callable) -> bool:
 	var previous_phase := phase
 	var owner: Resource = state
 	var present := Callable()
-	if is_instance_valid(star_map) and star_map.visible and not is_instance_valid(battle) \
-		and MenuPreferences.strategic_time_overview():
+	if is_instance_valid(star_map) and (star_map.visible or is_instance_valid(screen.port_visit)) \
+		and not is_instance_valid(battle) and MenuPreferences.strategic_time_overview():
 		present = func(activity, settle):
 			_begin_presentation(Phase.RESOLVING)
+			if is_instance_valid(screen.port_visit):
+				screen.set_port_visit_visible(false)
+				star_map.set_active(true)
 			strategic_overview.begin(activity, settle, star_map, screen)
 			if state.is_warzone(): _warzone_updated(false)
 	if not action.call(present):
@@ -687,6 +700,9 @@ func _run_strategic_action(action: Callable) -> bool:
 		if owner != state or phase == Phase.EXITED or not is_inside_tree():
 			return false
 		phase = previous_phase
+		if is_instance_valid(screen.port_visit):
+			star_map.set_active(false)
+			screen.set_port_visit_visible(true)
 	return not _strategic_shutdown
 
 
@@ -1038,6 +1054,8 @@ func visit(index: int) -> void:
 	state.identify_objective(index)
 	if state.encounter_at(index).kind == "battle":
 		show_battle_preview(index)
+	elif index == state.SERVICE_INDEX:
+		show_outpost(true)
 	else:
 		show_poi(index)
 
@@ -1583,7 +1601,7 @@ func _stop_capture_hold(message: String, restore_overview: bool = true) -> void:
 		if not _application_suspended: state.progress_committed.emit()
 
 
-func show_outpost() -> void:
+func show_outpost(arrived_by_map := false) -> void:
 	if transitioning or phase == Phase.EXITED:
 		return
 	if not state.can_visit(state.SERVICE_INDEX):
@@ -1595,13 +1613,25 @@ func show_outpost() -> void:
 	var previous_section: int = outpost_screen.active_section if is_instance_valid(outpost_screen) else 0
 	return_to_outpost = false
 	selected_encounter = state.SERVICE_INDEX
-	_clear("poi")
+	var port_arrival: bool = arrived_by_map and not inspecting and state.is_defense() \
+		and state.navigation_origin == state.SERVICE_INDEX and is_instance_valid(star_map)
+	var marker_origin := Vector2(0.35, 0.53)
+	if port_arrival and star_map.markers.has(state.SERVICE_INDEX):
+		var marker: Control = star_map.markers[state.SERVICE_INDEX]
+		if marker.visible:
+			var center := marker.get_global_rect().get_center() - screen.global_position
+			marker_origin = (center / screen.size).clamp(Vector2.ZERO, Vector2.ONE)
+	_clear("poi", false, port_arrival)
+	if port_arrival:
+		screen.present_port_visit(star_map, "%d:%d" % [state.get_instance_id(), state.system_number], marker_origin)
 	return_button.show()
 	return_button.disabled = false
 	if not (state.is_defense() and screen.compact_focus): return_button.text = "Leave Station"
 	else: return_button.tooltip_text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
-	if _uses_3d_map() and not state.uses_skill_grid():
+	if is_instance_valid(screen.port_visit):
+		header.title.add_theme_color_override("font_color", Color("e8f3fa"))
+	if _uses_3d_map() and not state.uses_skill_grid() and not is_instance_valid(screen.port_visit):
 		view.add_child(_label(state.service.poi.description, 18))
 	jump_button.hide()
 	outpost_screen = OutpostScreen.new()
@@ -1619,7 +1649,7 @@ func show_outpost() -> void:
 	# Preserve existing control accessors while the component owns their lifecycle.
 	if _uses_3d_map():
 		outpost_screen.options.columns = 1
-	ui.set_deferred("size", size)
+	if not is_instance_valid(screen.port_visit): ui.set_deferred("size", size)
 
 
 func _progression_station_service(service_id: String, revision: int) -> void:
