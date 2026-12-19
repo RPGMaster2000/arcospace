@@ -5,6 +5,8 @@ uniform bool use_texture = false;
 // Opt-in map accent: sample a localized angular window of an existing panorama.
 // Defaults preserve every existing layer and encounter material.
 uniform bool panorama_patch = false;
+// 0: existing art, 1: raw PNG alpha, 2: cloud silhouette from a CC0 tile.
+uniform int cutout_mode = 0;
 uniform float patch_extent = 0.48;
 uniform float panorama_gain = 0.48;
 // Optional map-only chroma grade. Zero preserves existing materials.
@@ -66,6 +68,17 @@ void fragment() {
  ALBEDO = tint.rgb * (use_texture ? image.rgb : vec3(1.0));
  float corridor = 1.0-smoothstep(0.55,1.15,length((SCREEN_UV-vec2(0.5,0.48))/vec2(0.42,0.36)));
  ALPHA = opacity * (use_texture ? image.a : alpha) * edge * (1.0-corridor*foreground_protection);
+ if (cutout_mode == 1) {
+  ALPHA = opacity * image.a;
+ } else if (cutout_mode == 2) {
+  float ribbon = abs(p.y + sin(p.x*7.0 + variation)*0.10 + sin(p.x*17.0)*0.034);
+  float taper = 1.0 - smoothstep(0.24, 0.49, abs(p.x));
+  float silhouette = taper * (1.0 - smoothstep(0.06, 0.27, ribbon + (cloud-0.5)*0.15));
+  float signal = max(image.r, max(image.g, image.b));
+  vec3 copper = vec3(signal, signal*0.49, signal*0.30);
+  ALBEDO = tint.rgb * mix(image.rgb, copper, 0.42) * 1.35;
+  ALPHA = opacity * image.a * silhouette * smoothstep(0.035, 0.28, signal);
+ }
  if (panorama_patch) {
   vec2 panorama_uv = UV;
   vec2 dx = dFdx(panorama_uv), dy = dFdy(panorama_uv);

@@ -12,3 +12,8 @@ Adjust [starfront_art_profile.tres](../resources/presentation/starfront_art_prof
 - **Tactical contrast:** subdued orbit guides give way to a brighter selected guide; faction colors still identify icons while labels use neutral ink. Priority contacts and the Homeworld callout keep stronger contrast. Selection still uses the original anchors and hit regions.
 
 For a matched A/B, use the same Starfront seed, renderer and camera, and start with the opening overview. Also compare a close zoom and a view with the sun offscreen, with the same brightness and the same shafts setting. The hull, route, objective, and HUD should still be distinguishable if the backdrop is colorful. Run `godot --headless --path . --script res://tests/starfront_art_profile_test.gd` for component and seed coverage. The OnePlus remains the reference for practical readability.
+
+
+## Alternate cutout preview
+
+Turn on **Settings → Graphics & Presentation → Celestial cutout preview** in Starfront. It defaults off and can be flipped during the same visit. In preview, one violet/copper cloud uses shader feathering on the existing CC0 source tile, and a distant moon or gas giant uses a verified transparent PNG. Both material opacities are 100%; individual pixels remain transparent. The directions are fixed to the sky at entry and leave the center clear by composition, without the screen-centered nebula mask on these two layers. The backdrop has no collision, click targets, or save-game fields. Ordinary Starfront is restored when the option is turned off. This is separate from the #291 tuning PR.

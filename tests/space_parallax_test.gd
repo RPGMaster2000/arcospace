@@ -178,6 +178,21 @@ func run() -> void:
  root.add_child(world_quad)
  var world_visible: Image = await picture()
  check(world_visible.get_pixel(480,270).r>0.5,"Encounter celestial objects retain normal world-space rendering")
+ # At opacity 1 the genuine PNG still shows sky in its transparent corners.
+ world_material.set_shader_parameter("cutout_mode",1)
+ world_material.set_shader_parameter("tint",Color.WHITE)
+ world_material.set_shader_parameter("source_texture",preload("res://third_party/screaming_brain_planets/blue-giant.png"))
+ var planet: Image = await picture()
+ var planet_corner := Vector2i(camera.unproject_position(Vector3(0.90,0.90,-5.0)))
+ world_quad.hide()
+ var empty_sky: Image = await picture()
+ check(planet.get_pixelv(planet_corner).is_equal_approx(empty_sky.get_pixelv(planet_corner))
+  and planet.get_pixel(480,270).b > empty_sky.get_pixel(480,270).b + 0.03,
+  "At full material opacity the planet is visible but its PNG corners stay transparent")
+ world_quad.show()
+ world_material.set_shader_parameter("cutout_mode",0)
+ world_material.set_shader_parameter("tint",Color.RED)
+ world_material.set_shader_parameter("source_texture",ImageTexture.create_from_image(white))
  world_quad.position.x = 10
  var world_moved: Image = await picture()
  var moved_center := world_moved.get_pixel(480,270)
