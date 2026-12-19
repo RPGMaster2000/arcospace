@@ -44,7 +44,7 @@ func derelict_arrival() -> void:
 	check(index >= 0, "Derelict test has a destination")
 	if index < 0: return
 	var derelict = preload("res://encounters/derelict_starship.tres")
-	state.salvage = 0
+	state.decoys = state.DECOY_CAPACITY
 	state.encounters[index].poi = derelict
 	state.encounters[index].title = derelict.title
 	var host = host_for(state)
@@ -87,18 +87,15 @@ func derelict_arrival() -> void:
 		"The wreck uses the same labeled, banner-free encounter header")
 	check(host.return_button.get_global_rect().position.x >= host.header.title.get_global_rect().end.x,
 		"Leave does not overlap the wreck title")
-	var choices: Array = state.poi_approaches(index)
-	for slot in choices.size():
-		var tile = host.approach_buttons[slot]
-		var choice = choices[slot]
-		check(is_instance_valid(tile.encounter_price) and tile.encounter_price.visible == (choice.salvage_cost > 0),
-			"Only paid wreck actions have a separate price")
-		if choice.salvage_cost > 0:
-			check(tile.encounter_price.text == "%d Salvage" % choice.salvage_cost
-				and tile.encounter_price.get_global_rect().position.x >= tile.heading.get_global_rect().end.x,
-				"The wreck price matches the real cost and stays clear of the option name")
-			check(tile.disabled and tile.encounter_terms.text == "Requires %d more Salvage" % choice.salvage_cost
-				and not tile.details.visible, "Unaffordable wreck actions show the shortfall without exposing the outcome")
+	var salvage_tile = host.approach_buttons[0]
+	check(is_instance_valid(salvage_tile.encounter_price) and not salvage_tile.encounter_price.visible
+		and salvage_tile.details.text.contains("+10 Salvage")
+		and salvage_tile.encounter_terms.text == "2 strategic seconds",
+		"The free salvage option separates its reward from the time and shows no price")
+	var decoy = host.approach_buttons[3]
+	check(decoy.disabled and is_instance_valid(decoy.encounter_terms)
+		and decoy.encounter_terms.text == "Tactical Decoy inventory full" and not decoy.details.visible,
+		"The locked wreck choice keeps its exact eligibility reason without exposing its outcome")
 	await capture("derelict-arrival")
 	check(state.defense.pressure == saved_pressure and state.rng.state == saved_rng,
 		"Vignette animation and selecting/canceling never advance strategy")
