@@ -4,6 +4,7 @@ Adjust [starfront_art_profile.tres](../resources/presentation/starfront_art_prof
 
 - **Stars:** density, footprint, brightness, and dust size/opacity are independent. If the screen feels busy, shrink the dust before dimming distant stars further.
 - **Sky color:** keep the neutral floor dark and concentrate color in the cloud accents. The procedural layer gain is separate from photographed panorama brightness.
+- **CC0 nebula banks:** tune the broad backdrop texture separately from the occasional galaxy/nebula photo crop. The seeded palettes use three 512px textures from [Screaming Brain Studios](../third_party/screaming_brain_space/README.md), sampled in the existing sky draw. Set the gain, cap bright baked stars or reduce the bank under the tactical overlay; leave the central mask on for the default build. Pin a palette for comparisons.
 - **Panorama:** choose the seed-driven licensed mix or pin Nebula/Galaxy for comparison. Foreground protection fades imagery behind the central chart. Quiet skies use one off-axis crop from the existing Willosuna panoramas; two or more generated layers retain their own composition. Reference artwork was used for art direction only, not imported.
 - **Planet surfaces:** vary hue, palette mix, noise scale and brightness independently. Worlds can look more different while retaining their family, position, radius and orbit. This does not loosen navigational spacing, regenerate a save, or change which planets are playable.
 

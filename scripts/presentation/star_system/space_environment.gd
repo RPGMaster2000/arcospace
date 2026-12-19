@@ -10,6 +10,12 @@ var dust_basis := Basis.IDENTITY
 var settings: Resource
 var atmospheric_accent: MeshInstance3D
 const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
+# Choose a single CC0 tile; the existing sky draw samples it directly.
+const NEBULA_TILES = [
+	preload("res://third_party/screaming_brain_space/blue-2.png"),
+	preload("res://third_party/screaming_brain_space/purple-6.png"),
+	preload("res://third_party/screaming_brain_space/green-6.png"),
+]
 var classic_space := false
 var _art: Resource
 var _art_seed := 0
@@ -45,6 +51,7 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	space.set_shader_parameter("star_size", _art.star_size if _art else 1.0)
 	space.set_shader_parameter("variation_seed",rng.randf_range(1,99))
 	space.set_shader_parameter("cloud_intensity", (_art.cloud_intensity if _art else 0.15) * settings.background_strength * atmosphere_strength)
+	if _art and _art.nebula_bank_enabled: _configure_nebula_bank(space)
 	sky.material_override = space
 	sky.extra_cull_margin = 1000.0
 	var sparse: bool = rng.randf()<0.3
@@ -109,6 +116,23 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 			add_child(node)
 			dust.append(node)
 	set_active(true)
+
+func _configure_nebula_bank(space: ShaderMaterial) -> void:
+	var nebula_rng := RandomNumberGenerator.new()
+	nebula_rng.seed = _art_seed ^ 0x37A5
+	var index: int = _art.nebula_bank_choice - 1
+	if index < 0: index = nebula_rng.randi_range(0, NEBULA_TILES.size() - 1)
+	index = clampi(index, 0, NEBULA_TILES.size() - 1)
+	space.set_shader_parameter("nebula_bank_enabled", true)
+	space.set_shader_parameter("nebula_bank_texture", NEBULA_TILES[index])
+	space.set_shader_parameter("nebula_bank_gain", _art.nebula_bank_gain)
+	space.set_shader_parameter("nebula_bank_peak", _art.nebula_bank_peak)
+	space.set_shader_parameter("nebula_chart_protection", _art.nebula_chart_protection)
+	space.set_shader_parameter("nebula_uv_scale", Vector2(maxf(1.0, roundf(_art.nebula_uv_scale.x)), maxf(0.5, _art.nebula_uv_scale.y)))
+	space.set_shader_parameter("nebula_uv_offset", Vector2(nebula_rng.randf(), nebula_rng.randf()))
+	space.set_shader_parameter("nebula_bank_slope", 0.62 if nebula_rng.randf() < 0.5 else -0.62)
+	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
+
 
 func set_active(enabled: bool) -> void:
 	# All sky/debris placement uses render-camera matrices. No pre-draw callbacks.
