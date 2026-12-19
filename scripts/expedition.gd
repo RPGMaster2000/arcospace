@@ -1376,9 +1376,15 @@ func show_poi(index: int) -> void:
 	var derelict_arrival: bool = not inspecting and state.is_defense() and state.navigation_origin == index \
 		and poi != null and poi.resource_path == "res://encounters/derelict_starship.tres" \
 		and is_instance_valid(star_map) and is_instance_valid(star_map.viewport)
+	var marker_origin := Vector2(0.35, 0.5)
+	if derelict_arrival and star_map.markers.has(index):
+		var marker: Control = star_map.markers[index]
+		if marker.visible:
+			var center := marker.get_global_rect().get_center() - screen.global_position
+			marker_origin = (center / screen.size).clamp(Vector2.ZERO, Vector2.ONE)
 	_clear("poi", false, derelict_arrival)
 	if derelict_arrival:
-		screen.present_derelict_arrival(star_map, "%d:%d" % [state.system_number, index])
+		screen.present_derelict_arrival(star_map, "%d:%d" % [state.system_number, index], marker_origin)
 	if state.is_warzone() and not state.warzone_objective(index).is_empty():
 		_show_warzone_objective(index)
 		return

@@ -53,6 +53,8 @@ var sidebar: VBoxContainer
 var model_space: Control
 var map_layer: Control
 var derelict_arrival: Control
+var _derelict_departure: Control
+var _derelict_backing: StyleBox
 var _derelict_seen: Dictionary = {}
 var port_visit: Control
 var _port_departure: Control
@@ -323,7 +325,8 @@ func _apply_geometry() -> void:
 		port_visit.fit_port(Rect2(model_space.global_position - global_position, model_space.size))
 	_sync_map_rect()
 
-func present_derelict_arrival(map: Control, visit_key: String) -> void:
+func present_derelict_arrival(map: Control, visit_key: String, marker_origin: Vector2) -> void:
+	if is_instance_valid(_derelict_departure): _derelict_departure.dismiss(false)
 	var frozen: Texture2D = map.viewport.get_texture()
 	# Keep the map mounted without drawing or processing it. The texture is
 	# already on the GPU; the vignette never reads pixels back to the CPU.
@@ -331,8 +334,13 @@ func present_derelict_arrival(map: Control, visit_key: String) -> void:
 	derelict_arrival = preload("res://scripts/presentation/star_system/derelict_arrival.gd").new()
 	add_child(derelict_arrival)
 	move_child(derelict_arrival, map.get_index() + 1)
-	var motion := HoloMotion.duration(0.46, true) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
-	derelict_arrival.present(frozen, motion, _derelict_seen.has(visit_key))
+	var motion := HoloMotion.duration(1.0) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
+	derelict_arrival.present(frozen, motion, _derelict_seen.has(visit_key), marker_origin)
+	_derelict_backing = focus_backing.get_theme_stylebox("panel")
+	var plate := Holo.instrument_frame(Color("7cb6c9"), 0.88, 12.0)
+	plate.bg_color = Color("101b26f0")
+	focus_backing.add_theme_stylebox_override("panel", plate)
+	return_button.tooltip_text = "Leave Derelict Starship"
 	_derelict_seen[visit_key] = true
 	_cancel_focus_motion()
 	focus_link.hide()
@@ -340,8 +348,14 @@ func present_derelict_arrival(map: Control, visit_key: String) -> void:
 
 
 func _end_derelict(restore_map := false) -> void:
-	if not is_instance_valid(derelict_arrival): return
+	if not is_instance_valid(derelict_arrival):
+		if not restore_map and is_instance_valid(_derelict_departure): _derelict_departure.dismiss(false)
+		return
+	focus_backing.add_theme_stylebox_override("panel", _derelict_backing)
+	_derelict_backing = null
+	header.image.show()
 	derelict_arrival.dismiss(restore_map)
+	_derelict_departure = derelict_arrival if restore_map else null
 	derelict_arrival = null
 
 
@@ -975,6 +989,8 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	approach_note.text = ""
 	confirm_button.text = "Confirm Action"
 	header.configure(poi)
+	var wreck_visit := is_instance_valid(derelict_arrival)
+	if wreck_visit: header.image.hide()
 	if state.is_defense(): header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
 	else: header.title.remove_theme_font_override("font")
 	if state.objective_locked(index):
@@ -992,11 +1008,14 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		var key: String = Presentation.approach_key(poi, slot, approach)
 		var requirement = state.approach_requirement(approach)
 		var details := Text.approach_text(state, approach, map_3d, index)
+		var accent: Color = Presentation.COLORS[Presentation.classification(state.encounter_at(index))]
+		if wreck_visit: accent = Holo.DEFAULT.friendly if slot == 0 else Color("8baabc")
+		var heading: String = approach.title if wreck_visit else icon.call(key) + "  " + approach.title
 		var button = add_tile(
 			options,
-			icon.call(key) + "  " + approach.title,
+			heading,
 			details,
-			Presentation.COLORS[Presentation.classification(state.encounter_at(index))],
+			accent,
 			select_approach.bind(slot),
 			requirement.is_locked()
 		)

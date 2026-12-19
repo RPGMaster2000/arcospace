@@ -3,7 +3,7 @@ const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 var checks := 0
 var failures := 0
-const DIRECTORY = "res://.godot/testlogs/defense-strategic-pois"
+var capture_directory := "res://.godot/testlogs/defense-strategic-pois"
 func check(ok: bool, text: String) -> void:
 	checks += 1
 	if not ok:
@@ -13,7 +13,7 @@ func _initialize() -> void: call_deferred("run")
 func capture(label: String) -> void:
 	if DisplayServer.get_name() == "headless": return
 	await RenderingServer.frame_post_draw
-	check(root.get_texture().get_image().save_png(DIRECTORY+"/"+label+"-"+RenderingServer.get_current_rendering_method()+".png") == OK, "Production capture saved")
+	check(root.get_texture().get_image().save_png(capture_directory+"/"+label+"-"+RenderingServer.get_current_rendering_method()+".png") == OK, "Production capture saved")
 func fresh() -> Resource:
 	var state := State.new()
 	var rules: Resource = Rules.duplicate(true)
@@ -53,8 +53,8 @@ func derelict_arrival() -> void:
 	check(not is_instance_valid(host.screen.derelict_arrival), "Map inspection never launches the derelict vignette")
 	host.inspecting = false
 	host.show_system()
-	host.phase = host.Phase.TRAVELING
-	host.visit(index)
+	await travel_to_derelict(host, index)
+	await capture("derelict-opening")
 	var arrival: Control = host.screen.derelict_arrival
 	check(is_instance_valid(arrival) and host.phase == host.Phase.DESTINATION, "Ordinary derelict arrival opens the vignette")
 	check(host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
@@ -72,7 +72,7 @@ func derelict_arrival() -> void:
 		option.pressed.emit()
 		check(host.confirmation.shade.visible, "Immediate selection opens the normal confirmation panel")
 		host.screen.cancel_approach()
-	for frame in range(16): await process_frame
+	await create_timer(0.9).timeout
 	if is_instance_valid(arrival):
 		check(arrival.wreck_picture.get_global_rect().end.x <= host.screen.sidebar.get_global_rect().position.x + 1.0,
 			"The wreck stays to the left of the existing options")
@@ -83,22 +83,83 @@ func derelict_arrival() -> void:
 	host.return_button.pressed.emit()
 	check(host.view_kind == "system" and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"Leave restores the live Starfront renderer immediately")
-	for frame in range(8): await process_frame
-	preferences.set_ui_motion(0)
-	host.phase = host.Phase.TRAVELING
-	host.visit(index)
+	await travel_to_derelict(host, index)
 	arrival = host.screen.derelict_arrival
-	check(is_instance_valid(arrival) and not arrival.animate and arrival.wreck_view.render_target_update_mode != SubViewport.UPDATE_ALWAYS,
-		"Reduced Motion presents a static wreck without a running second renderer")
+	var repeat_camera: Camera3D = arrival.wreck_view.get_camera_3d()
+	var repeat_pose := repeat_camera.transform
+	await process_frame
+	check(repeat_camera.transform == repeat_pose and host.screen.allows_activation(),
+		"Repeat arrival keeps the wreck camera still and the choices active")
 	host.return_button.pressed.emit()
+	check(host.view_kind == "system" and host.star_map.interactive
+		and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+		"Leave during the repeat fade immediately restores the interactive map")
+	var fade_deadline := Time.get_ticks_msec() + 3000
+	while is_instance_valid(arrival) and Time.get_ticks_msec() < fade_deadline:
+		await process_frame
+	check(not is_instance_valid(arrival), "Departure releases the wreck and its render targets")
+
+	for settings in [[0, false], [1, true]]:
+		preferences.set_ui_motion(settings[0])
+		preferences.set_skip_cinematics(settings[1])
+		await travel_to_derelict(host, index)
+		arrival = host.screen.derelict_arrival
+		check(is_instance_valid(arrival) and not arrival.animate and host.screen.allows_activation()
+			and arrival.wreck_view.render_target_update_mode != SubViewport.UPDATE_ALWAYS,
+			"Either accessibility setting presents a static, immediately interactive wreck")
+		host.return_button.pressed.emit()
+		check(host.view_kind == "system" and host.star_map.interactive, "Static visit returns to an interactive map")
+
+	preferences.set_ui_motion(1)
+	preferences.set_skip_cinematics(false)
+	await travel_to_derelict(host, index)
+	arrival = host.screen.derelict_arrival
+	var salvage: int = state.salvage
+	var reward: Dictionary = state.poi_approaches(index)[0].get_meta("strategic_reward")
+	var expected: int = salvage + int(reward.salvage)
+	host.approach_buttons[0].pressed.emit()
+	check(host.confirmation.shade.visible, "A choice can open confirmation during arrival")
+	host.confirm_button.pressed.emit()
+	host.confirm_button.pressed.emit()
+	var resolve_deadline := Time.get_ticks_msec() + 10000
+	while (host.presenting_outcome or not state.encounters[index].completed) and Time.get_ticks_msec() < resolve_deadline:
+		await process_frame
+	check(state.encounters[index].completed and state.salvage == expected,
+		"Confirming during arrival grants the normal completion and reward exactly once")
+	host.show_system()
+	check(host.view_kind == "system" and host.star_map.interactive
+		and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+		"Resolved visit returns to a live and interactive map")
+	check(not host.star_map.markers.has(index) or host.star_map.markers[index].completed,
+		"The live map reflects the completed Derelict")
 	host.free()
 	preferences.set_skip_cinematics(skip)
 	preferences.set_ui_motion(initial_motion)
 	await process_frame
 
+func travel_to_derelict(host: Node, index: int) -> void:
+	var map = host.star_map
+	# Start near the target so this fixture only exercises the approach leg.
+	var position: Vector3 = map.objects[index].position + Vector3(3.0, 0.0, 0.0)
+	host.state.navigation.checkpoint_position([position.x, position.y, position.z])
+	map.apply_navigation_position(position)
+	map.travel(index)
+	var deadline := Time.get_ticks_msec() + 12000
+	while host.phase == host.Phase.TRAVELING and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(host.state.navigation_origin == index and host.phase == host.Phase.DESTINATION,
+		"The live map travel leg arrives at the wreck")
+
+
 func run() -> void:
-	root.size = Vector2i(1280,720)
-	DirAccess.make_dir_recursive_absolute(DIRECTORY)
+	root.size = Vector2i(960,432) if "--phone" in OS.get_cmdline_user_args() else Vector2i(1280,720)
+	if "--baseline" in OS.get_cmdline_user_args(): capture_directory += "-baseline"
+	DirAccess.make_dir_recursive_absolute(capture_directory)
+	if "--derelict-only" in OS.get_cmdline_user_args():
+		await derelict_arrival()
+		print("Derelict visit: %d checks, %d failures" % [checks, failures])
+		quit(1 if failures else 0)
+		return
 	for id in ["mining_operation","research_station","spatial_anomaly"]:
 		var state := fresh()
 		var index := -1
@@ -149,7 +210,7 @@ func run() -> void:
 		root.size = Vector2i(960,540)
 		for frame in range(8): await process_frame
 		if host.view_kind == "poi": check(root.get_visible_rect().encloses(host.screen.sidebar.get_global_rect()), "Small viewport retains a bounded existing PoI sidebar")
-		root.size = Vector2i(1280,720)
+		root.size = Vector2i(960,432) if "--phone" in OS.get_cmdline_user_args() else Vector2i(1280,720)
 		host.free()
 		await process_frame
 	await derelict_arrival()
