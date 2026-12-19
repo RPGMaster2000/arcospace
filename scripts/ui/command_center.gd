@@ -13,6 +13,8 @@ enum Tab { STATUS, ENGINEERING, ARCHIVE }
 var shade := ColorRect.new()
 var transition_veil := ColorRect.new()
 var transition_material := ShaderMaterial.new()
+var activation_parts: Array[Control] = []
+var activation_tween: Tween
 var backdrop := ShaderMaterial.new()
 var margin := MarginContainer.new()
 var body := Control.new()
@@ -181,16 +183,18 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 	else: grid._refresh()
 	grid_dirty = false
 	Motion.open_window(shade)
-	var seconds := Motion.duration(0.30)
+	var seconds := Motion.duration(0.38)
 	if seconds > 0:
 		Motion.start(shade, &"window").tween_property(shade, "modulate:a", 1.0, seconds)
 		_play_wipe(1.0, 0.0, seconds)
 	select_tab(active if target < 0 else target)
+	_activate_components()
 	Sound.play(&"ui_confirm", self)
 
 
 func select_tab(index: int) -> void:
 	if not shade.visible or Motion.window_closing(shade): return
+	_reset_activation()
 	if index != Tab.ARCHIVE: archive.close_workspace()
 	var pages := [status, grid.shade, archive.shade]
 	for i in pages.size():
@@ -254,6 +258,32 @@ func _header_text(compact: bool) -> void:
 	location.tooltip_text = state.system_name
 
 
+func _reset_activation() -> void:
+	if activation_tween != null and activation_tween.is_valid(): activation_tween.kill()
+	for part in activation_parts:
+		if is_instance_valid(part): part.modulate.a = 1.0
+	activation_parts.clear()
+
+
+func _activate_components() -> void:
+	_reset_activation()
+	if Motion.duration(0.1) <= 0.0: return
+	activation_parts.assign([return_button, tabs[0], tabs[1], tabs[2], salvage, location])
+	var page: Control = [status, grid.shade, archive.shade][active]
+	# Animate visible top-level content groups, not every nested label.
+	for child in page.get_children():
+		if child is Control and child.visible and activation_parts.size() < 12:
+			activation_parts.append(child)
+	activation_tween = create_tween().set_parallel(true).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	for i in activation_parts.size():
+		var part := activation_parts[i]
+		part.modulate.a = 0.0
+		var delay := 0.09 + float(i) * 0.025
+		activation_tween.tween_property(part, "modulate:a", 0.85, 0.045).set_delay(delay)
+		activation_tween.tween_property(part, "modulate:a", 0.48, 0.035).set_delay(delay + 0.045)
+		activation_tween.tween_property(part, "modulate:a", 1.0, 0.09).set_delay(delay + 0.08)
+
+
 func _play_wipe(from: float, to: float, seconds: float) -> void:
 	Motion.stop(transition_veil, &"wipe")
 	transition_material.set_shader_parameter("progress", from)
@@ -265,6 +295,7 @@ func _play_wipe(from: float, to: float, seconds: float) -> void:
 
 func request_close() -> void:
 	if not shade.visible or Motion.window_closing(shade): return
+	_reset_activation()
 	var seconds := Motion.duration(Motion.WINDOW_CLOSE_SECONDS)
 	if seconds > 0.0: _play_wipe(float(transition_material.get_shader_parameter("progress")) if transition_veil.visible else 0.0, 1.0, seconds)
 	Motion.close_window(shade, dismiss)
@@ -272,6 +303,7 @@ func request_close() -> void:
 
 func dismiss() -> void:
 	if not shade.visible: return
+	_reset_activation()
 	Motion.stop(transition_veil, &"wipe")
 	transition_veil.hide()
 	Motion.reset_window(shade)
