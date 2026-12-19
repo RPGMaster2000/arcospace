@@ -53,6 +53,10 @@ func run() -> void:
 		and is_equal_approx(sky.get_shader_parameter("nebula_fade_variation"), Art.nebula_fade_variation)
 		and Art.nebula_chart_protection > 0.5 and Art.nebula_chart_protection < 0.76,
 		"The live default feathers and brightens the outskirts while allowing more color through a still-protected center")
+	check(is_equal_approx(sky.get_shader_parameter("nebula_texture_mask"), Art.nebula_texture_mask)
+		and is_equal_approx(sky.get_shader_parameter("nebula_filament_peak"), Art.nebula_filament_peak)
+		and Art.nebula_texture_mask > 0.0 and Art.nebula_filament_peak > Art.nebula_bank_peak,
+		"Starfront enables the textured feather and gives saturated filaments separate peak headroom")
 	var previous_choice: int = art.nebula_bank_choice
 	var choices := {}
 	for index in range(1, 4):

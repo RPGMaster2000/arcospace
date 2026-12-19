@@ -130,6 +130,8 @@ func _configure_nebula_bank(space: ShaderMaterial) -> void:
 	space.set_shader_parameter("nebula_chart_protection", _art.nebula_chart_protection)
 	space.set_shader_parameter("nebula_edge_boost", _art.nebula_edge_boost)
 	space.set_shader_parameter("nebula_fade_variation", _art.nebula_fade_variation)
+	space.set_shader_parameter("nebula_texture_mask", _art.nebula_texture_mask)
+	space.set_shader_parameter("nebula_filament_peak", _art.nebula_filament_peak)
 	space.set_shader_parameter("nebula_uv_scale", Vector2(maxf(1.0, roundf(_art.nebula_uv_scale.x)), maxf(0.5, _art.nebula_uv_scale.y)))
 	space.set_shader_parameter("nebula_uv_offset", Vector2(nebula_rng.randf(), nebula_rng.randf()))
 	space.set_shader_parameter("nebula_bank_slope", 0.62 if nebula_rng.randf() < 0.5 else -0.62)

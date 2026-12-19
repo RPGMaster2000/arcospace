@@ -23,6 +23,8 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var nebula_chart_protection := 0.68
 @export_range(0.0, 0.7, 0.01) var nebula_edge_boost := 0.34
 @export_range(0.0, 0.65, 0.01) var nebula_fade_variation := 0.42
+@export_range(0.0, 1.0, 0.01) var nebula_texture_mask := 0.80
+@export_range(0.38, 0.80, 0.01) var nebula_filament_peak := 0.62
 @export var nebula_uv_scale := Vector2(5.0, 4.0)
 
 @export_group("Panorama")

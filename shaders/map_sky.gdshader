@@ -28,6 +28,8 @@ uniform float nebula_bank_peak = 0.38;
 uniform float nebula_chart_protection = 0.68;
 uniform float nebula_edge_boost : hint_range(0.0, 0.7) = 0.34;
 uniform float nebula_fade_variation : hint_range(0.0, 0.65) = 0.42;
+uniform float nebula_texture_mask : hint_range(0.0, 1.0) = 0.0;
+uniform float nebula_filament_peak : hint_range(0.38, 0.80) = 0.62;
 uniform vec2 nebula_uv_scale = vec2(5.0, 4.0);
 uniform vec2 nebula_uv_offset = vec2(0.0);
 uniform float nebula_bank_slope = 0.62;
@@ -86,6 +88,20 @@ void fragment() {
 		float chart = 1.0 - smoothstep(0.40, 1.36, chart_distance + contour * nebula_fade_variation * shoulder);
 		float diagonal = abs(SCREEN_UV.y - 0.50 + (SCREEN_UV.x - 0.50) * nebula_bank_slope);
 		float bank = mix(0.33, 1.0, 1.0 - smoothstep(0.14, 0.56, diagonal));
+		if (nebula_texture_mask > 0.0) {
+			// Use the original texture sample as part of the feather. Saturated
+			// filaments get headroom; sharp neutral stars keep the original cap.
+			float filament = smoothstep(0.14, 0.56, chroma / max(glow, 0.001))
+				* smoothstep(0.04, 0.24, glow);
+			float release = smoothstep(0.50, 1.24, chart_distance + contour * nebula_fade_variation);
+			float headroom = nebula_texture_mask * release * filament;
+			chart *= 1.0 - headroom * 0.46;
+			bank = mix(bank, 1.0, nebula_texture_mask * release * (0.32 + 0.46 * filament));
+			float cap = mix(nebula_bank_peak, max(nebula_filament_peak, nebula_bank_peak), headroom);
+			float lift = 1.0 + nebula_texture_mask * 0.07 + headroom * 0.65;
+			peak_gain = min(nebula_bank_gain * (1.0 + nebula_edge_boost * perimeter) * lift,
+				cap / max(glow, 0.001));
+		}
 		color += painted * peak_gain * bank * (1.0 - chart * nebula_chart_protection);
 	}
 	vec2 cell = floor(uv * star_resolution);
