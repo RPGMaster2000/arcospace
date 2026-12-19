@@ -44,6 +44,7 @@ func derelict_arrival() -> void:
 	check(index >= 0, "Derelict test has a destination")
 	if index < 0: return
 	var derelict = preload("res://encounters/derelict_starship.tres")
+	state.salvage = 0
 	state.encounters[index].poi = derelict
 	state.encounters[index].title = derelict.title
 	var host = host_for(state)
@@ -51,6 +52,7 @@ func derelict_arrival() -> void:
 	host.inspecting = true
 	host.show_poi(index)
 	check(not is_instance_valid(host.screen.derelict_arrival), "Map inspection never launches the derelict vignette")
+	check(host.header.encounter_caption.is_empty(), "Remote inspection keeps the original header")
 	host.inspecting = false
 	host.show_system()
 	await travel_to_derelict(host, index)
@@ -80,12 +82,30 @@ func derelict_arrival() -> void:
 			"The sharper wreck stays bounded without increasing the map blur pass")
 		check(arrival.wreck_picture.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR,
 			"The wreck uses linear scaling without changing the panel or map")
+	check(host.return_button.text == "Leave" and host.return_button.size.y >= 48
+		and host.header.encounter_caption == "DERELICT SIGNAL" and not host.header.image.visible,
+		"The wreck uses the same labeled, banner-free encounter header")
+	check(host.return_button.get_global_rect().position.x >= host.header.title.get_global_rect().end.x,
+		"Leave does not overlap the wreck title")
+	var choices: Array = state.poi_approaches(index)
+	for slot in choices.size():
+		var tile = host.approach_buttons[slot]
+		var choice = choices[slot]
+		check(is_instance_valid(tile.encounter_price) and tile.encounter_price.visible == (choice.salvage_cost > 0),
+			"Only paid wreck actions have a separate price")
+		if choice.salvage_cost > 0:
+			check(tile.encounter_price.text == "%d Salvage" % choice.salvage_cost
+				and tile.encounter_price.get_global_rect().position.x >= tile.heading.get_global_rect().end.x,
+				"The wreck price matches the real cost and stays clear of the option name")
+			check(tile.disabled and tile.encounter_terms.text == "Requires %d more Salvage" % choice.salvage_cost
+				and not tile.details.visible, "Unaffordable wreck actions show the shortfall without exposing the outcome")
 	await capture("derelict-arrival")
 	check(state.defense.pressure == saved_pressure and state.rng.state == saved_rng,
 		"Vignette animation and selecting/canceling never advance strategy")
 	host.return_button.pressed.emit()
 	check(host.view_kind == "system" and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"Leave restores the live Starfront renderer immediately")
+	check(host.header.encounter_caption.is_empty(), "Leaving clears the encounter styling")
 	await travel_to_derelict(host, index)
 	arrival = host.screen.derelict_arrival
 	var repeat_camera: Camera3D = arrival.wreck_view.get_camera_3d()

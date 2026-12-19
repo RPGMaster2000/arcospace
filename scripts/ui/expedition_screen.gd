@@ -54,7 +54,7 @@ var model_space: Control
 var map_layer: Control
 var derelict_arrival: Control
 var _derelict_departure: Control
-var _derelict_backing: StyleBox
+var _encounter_backing: StyleBox
 var _derelict_seen: Dictionary = {}
 var port_visit: Control
 var _port_departure: Control
@@ -336,24 +336,51 @@ func present_derelict_arrival(map: Control, visit_key: String, marker_origin: Ve
 	move_child(derelict_arrival, map.get_index() + 1)
 	var motion := HoloMotion.duration(1.0) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
 	derelict_arrival.present(frozen, motion, _derelict_seen.has(visit_key), marker_origin)
-	_derelict_backing = focus_backing.get_theme_stylebox("panel")
-	var plate := Holo.instrument_frame(Color("7cb6c9"), 0.88, 12.0)
-	plate.bg_color = Color("101b26f0")
-	focus_backing.add_theme_stylebox_override("panel", plate)
-	return_button.tooltip_text = "Leave Derelict Starship"
 	_derelict_seen[visit_key] = true
 	_cancel_focus_motion()
 	focus_link.hide()
 	_request_layout()
 
 
+# Only the two live cinematic visits use this treatment; map inspection does not.
+func style_encounter_panel(caption: String) -> void:
+	_encounter_backing = focus_backing.get_theme_stylebox("panel")
+	var plate := Holo.instrument_frame(Color("7cb6c9"), 0.88, 12.0)
+	plate.bg_color = Color("101b26f0")
+	plate.details = 0
+	focus_backing.add_theme_stylebox_override("panel", plate)
+	header.encounter_caption = caption
+	header.image.hide()
+	header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
+	header.title.add_theme_color_override("font_color", Color("edf7ff"))
+	Holo.tactical_action(return_button, false, Color("9bb9cd"), true)
+	return_button.text = "Leave"
+	return_button.tooltip_text = "Leave " + header.title.text
+	return_button.accessibility_name = return_button.tooltip_text
+	return_button.custom_minimum_size = Vector2(76, 48)
+	return_button.offset_left = -86
+	return_button.offset_right = -8
+	return_button.offset_top = 8
+	return_button.offset_bottom = 56
+	header._fit()
+	view.add_theme_constant_override("separation", 8)
+	_request_layout()
+
+
+func _reset_encounter_panel() -> void:
+	if _encounter_backing == null: return
+	focus_backing.add_theme_stylebox_override("panel", _encounter_backing)
+	_encounter_backing = null
+	header.encounter_caption = ""
+	header.title.remove_theme_font_override("font")
+	header.image.show()
+	header._fit()
+
+
 func _end_derelict(restore_map := false) -> void:
 	if not is_instance_valid(derelict_arrival):
 		if not restore_map and is_instance_valid(_derelict_departure): _derelict_departure.dismiss(false)
 		return
-	focus_backing.add_theme_stylebox_override("panel", _derelict_backing)
-	_derelict_backing = null
-	header.image.show()
 	derelict_arrival.dismiss(restore_map)
 	_derelict_departure = derelict_arrival if restore_map else null
 	derelict_arrival = null
@@ -459,6 +486,7 @@ func add_tile(
 
 # Query-only State input: the controller has already established field-repair eligibility.
 func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable) -> void:
+	_reset_encounter_panel()
 	_end_derelict(kind == "system")
 	var combat_entry = sidebar.get_node_or_null("CombatEntry")
 	if combat_entry != null:
@@ -600,6 +628,7 @@ func allows_activation() -> bool:
 
 
 func hide_for_battle() -> void:
+	_reset_encounter_panel()
 	end_port_visit(false)
 	_end_derelict()
 	_set_compact_focus(false)
@@ -728,9 +757,10 @@ func _style_destination_close() -> void:
 		frame.border_color.a = 0.45 if state == "disabled" else 0.90
 		frame.set_content_margin_all(4)
 		return_button.add_theme_stylebox_override(state, frame)
-	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
+	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		_return_styles.colors[color] = return_button.get_theme_color(color)
-		return_button.add_theme_color_override(color, Color("ff9298") if color == "font_disabled_color" else Color("ffe4e5"))
+		if color != "font_hover_pressed_color":
+			return_button.add_theme_color_override(color, Color("ff9298") if color == "font_disabled_color" else Color("ffe4e5"))
 	return_button.add_theme_font_override("font", ThemeDB.fallback_font)
 	return_button.add_theme_font_size_override("font_size", 26)
 	return_button.custom_minimum_size = Vector2(48,44)
@@ -990,26 +1020,25 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	confirm_button.text = "Confirm Action"
 	header.configure(poi)
 	var wreck_visit := is_instance_valid(derelict_arrival)
-	if wreck_visit: header.image.hide()
 	if state.is_defense(): header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
 	else: header.title.remove_theme_font_override("font")
+	if wreck_visit: style_encounter_panel("DERELICT SIGNAL")
 	if state.objective_locked(index):
 		var prerequisite: int = state.encounters[index].objective_prerequisite
 		add_tile(view, "Activate " + state.encounters[prerequisite].title + " first", "", Presentation.COLORS.special, Callable(), true)
 		return
 	var risk: String = state.pressure_risk_description(index)
-	if not risk.is_empty(): view.add_child(_label(risk, 16))
-	if map_3d:
-		view.add_child(_label(state.poi_description(index), 18))
+	if not risk.is_empty(): _add_poi_note(risk, 16, wreck_visit)
+	if map_3d: _add_poi_note(state.poi_description(index), 18, wreck_visit)
 	var options = add_grid(1 if map_3d else 2)
 	var approaches: Array = state.poi_approaches(index)
 	for slot in range(approaches.size()):
 		var approach: Resource = approaches[slot]
 		var key: String = Presentation.approach_key(poi, slot, approach)
 		var requirement = state.approach_requirement(approach)
-		var details := Text.approach_text(state, approach, map_3d, index)
+		var details := "" if wreck_visit else Text.approach_text(state, approach, map_3d, index)
 		var accent: Color = Presentation.COLORS[Presentation.classification(state.encounter_at(index))]
-		if wreck_visit: accent = Holo.DEFAULT.friendly if slot == 0 else Color("8baabc")
+		if wreck_visit: accent = Color("7cb6c9")
 		var heading: String = approach.title if wreck_visit else icon.call(key) + "  " + approach.title
 		var button = add_tile(
 			options,
@@ -1021,7 +1050,13 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		)
 		if state.is_defense():
 			button.heading.add_theme_font_override("font", TacticalType.face(TacticalType.Command))
-		if map_3d and requirement.is_locked() and not approach.has_meta("strategic_reward"):
+		if wreck_visit:
+			var parts := Text.approach_parts(state, approach, map_3d, index, true)
+			var lock: String = Text.encounter_requirement(requirement, state.LABELS)
+			var price := "%d Salvage" % approach.salvage_cost if approach.salvage_cost > 0 else ""
+			button.set_encounter_readout(price, "\n".join(parts.outcome) if lock.is_empty() else "",
+				" · ".join(parts.terms) if lock.is_empty() else "", lock)
+		elif map_3d and requirement.is_locked() and not approach.has_meta("strategic_reward"):
 			button.heading.text = approach.title
 			button.collapse_requirement(Text.requirement_text(requirement, state.LABELS))
 		else:
@@ -1035,12 +1070,28 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 			Presentation.COLORS.special,
 			select_approach.bind(-2)
 		)
+		if wreck_visit: survey.set_encounter_readout("", survey.details.text, Text.activity_time(state))
 		approach_buttons.append(survey)
 
 	if inspecting:
 		return_button.hide()
 		for option in approach_buttons: option.disabled = true
 		confirm_button.disabled = true
+
+
+func _add_poi_note(value: String, font_size: int, cinematic: bool) -> void:
+	var note := _label(value, font_size)
+	if not cinematic:
+		view.add_child(note)
+		return
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for edge in ["left", "right"]: margin.add_theme_constant_override("margin_" + edge, 12)
+	margin.add_theme_constant_override("margin_bottom", 4)
+	view.add_child(margin)
+	note.add_theme_font_override("font", TacticalType.face(TacticalType.Body))
+	note.add_theme_color_override("font_color", Color("bfd2e3"))
+	margin.add_child(note)
 
 
 func present_rewards(state: Resource, visual_settings: Resource, map_3d: bool,

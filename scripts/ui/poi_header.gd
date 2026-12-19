@@ -4,6 +4,7 @@ extends PanelContainer
 # Image, backing and overlays remain separate so artwork can be replaced independently.
 var compact := false
 var contextual := false
+var encounter_caption := ""
 signal return_requested
 @export var banner_texture: Texture2D
 @export var maximum_height: float = 100.0
@@ -33,6 +34,29 @@ func configure(poi: Resource, category: String = "") -> void:
 
 func _fit() -> void:
 	get_node("Overlay/Placeholder").hide()
+	if not encounter_caption.is_empty():
+		custom_minimum_size.y = 68
+		var caption: Label = $Overlay/Caption
+		caption.text = encounter_caption
+		caption.add_theme_color_override("font_color", Color("9ac1d7"))
+		caption.add_theme_font_size_override("font_size", 12)
+		caption.offset_left = 12
+		caption.offset_top = -59
+		caption.offset_bottom = -42
+		caption.show()
+		title.offset_left = 12
+		title.offset_right = -98
+		title.offset_top = -40
+		var font_size := 27
+		var font := title.get_theme_font("font")
+		while font_size > 16 and font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > maxf(1, size.x - 110):
+			font_size -= 1
+		title.add_theme_font_size_override("font_size", font_size)
+		title.clip_text = true
+		title.tooltip_text = title.text
+		return
+	$Overlay/Caption.remove_theme_color_override("font_color")
+	$Overlay/Caption.offset_bottom = -43
 	if compact:
 		custom_minimum_size.y = 48 if contextual else 44
 		$Overlay/Caption.hide()

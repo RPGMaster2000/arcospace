@@ -11,6 +11,7 @@ const Tile = preload("res://scripts/ui/encounter_tile.gd")
 const Repairs = preload("res://scripts/repair_rules.gd")
 var compact := false
 var contextual := false
+var cinematic := false
 var active_section := 0
 var _sections: Array[Control] = []
 var _section_buttons: Array[Button] = []
@@ -87,7 +88,8 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		options.add_theme_constant_override("v_separation", 4)
 	_allows_activation = allows_activation
 	revision = state.service_revision
-	var time := Text.activity_time(state)
+	# Active invasion charges no strategic time for services; do not imply otherwise.
+	var time := "" if cinematic and state.is_defense() and state.defense.invasion != null else Text.activity_time(state)
 	var terms := PackedStringArray()
 	if compact or state.uses_skill_grid(): terms.append("%d Salvage available" % state.salvage)
 	if not time.is_empty():
@@ -99,8 +101,18 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		readout.add_theme_font_size_override("font_size", 16 if contextual else 18)
 		readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(readout)
-		move_child(readout, 0)
+		if cinematic:
+			var margin := MarginContainer.new()
+			margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for edge in ["left", "right"]: margin.add_theme_constant_override("margin_" + edge, 12)
+			margin.add_theme_constant_override("margin_bottom", 4)
+			readout.add_theme_color_override("font_color", Color("bfd2e3"))
+			add_child(margin)
+			move_child(margin, 0)
+			margin.add_child(readout)
+		else:
+			add_child(readout)
+			move_child(readout, 0)
 	note.text = ""
 	if state.uses_skill_grid() and not contextual:
 		_section("Ship Services")
@@ -110,7 +122,9 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		if state.uses_skill_grid() and (approach.success.card_reward or approach.success.production_choice > 0):
 			continue
 		var details: String
+		var price := "%d Salvage" % state.service_cost(slot)
 		if approach.success.hull > 0:
+			price = "%d Salvage / %s" % [state.station_hull_unit_cost(), "plating" if state.station_plating_mode() else "Hull"]
 			details = (
 				"%d Salvage per %s · Immediate\nHull %d/%d · Plating %d/%d"
 				% [
@@ -138,7 +152,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		)
 		button.disabled = not reason.is_empty()
 		button.refresh_style()
-		button.set_rich_details(Text.highlight_outcome(details))
+		if not cinematic: button.set_rich_details(Text.highlight_outcome(details))
 		if contextual: button.set_contextual()
 		elif compact: button.set_compact(true)
 		button.pressed.connect(
@@ -146,6 +160,17 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 				if is_inside_tree() and not button.disabled and _allows_activation.call():
 					select_service(slot)
 		)
+		if cinematic:
+			var outcome: String = details.get_slice("\n", 1) if approach.success.hull > 0 else state.describe_outcome(approach.success)
+			var lock := reason
+			if reason.begins_with("Requires %d Salvage (" % int(state.service_cost(slot))):
+				lock = Text.salvage_shortfall(state.service_cost(slot), state.salvage)
+			if approach.success.card_reward:
+				var offer_prices: Array = state.service_card_offers(slot).map(func(card): return state.service_card_cost(slot, card))
+				price = "From %d Salvage" % int(offer_prices.min()) if not offer_prices.is_empty() else ""
+				if not offer_prices.is_empty() and reason.begins_with("Requires"):
+					lock = Text.salvage_shortfall(int(offer_prices.min()), state.salvage)
+			button.set_encounter_readout(price, outcome, "Immediate" if approach.success.hull > 0 and time.is_empty() else "", lock)
 		options.add_child(button)
 		buttons.append(button)
 	if state.uses_skill_grid():
@@ -225,6 +250,7 @@ func _progression_tile(id: String, caption: String, details: String, parent: Con
 	var pending: bool = not _state.arsenal.random_offers.is_empty()
 	var cost: int = _state.station_progression_price(id)
 	var tile := Tile.new()
+	var outcome := details
 	if id == "random" and pending:
 		details = "%d Salvage paid · Choose your card" % _state.rules.random_arsenal_price
 	elif id != "merchant":
@@ -237,6 +263,17 @@ func _progression_tile(id: String, caption: String, details: String, parent: Con
 	tile.pressed.connect(func():
 		if _state != null and _allows_activation.call():
 			progression_service_requested.emit(id, revision))
+	if cinematic:
+		var price := "%d Salvage" % cost if cost >= 0 else ""
+		var lock := ""
+		var terms := ""
+		if id == "random" and pending:
+			price = "%d Salvage paid" % _state.rules.random_arsenal_price
+			terms = "Choose your card"
+		elif tile.disabled:
+			lock = "Choose your Random Arsenal card first" if id == "merchant" else (
+				Text.salvage_shortfall(cost, _state.salvage) if cost >= 0 else "Unavailable")
+		tile.set_encounter_readout(price, "" if id == "random" and pending else outcome, terms, lock)
 	parent.add_child(tile)
 
 
