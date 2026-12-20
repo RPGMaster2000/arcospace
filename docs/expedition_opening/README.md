@@ -1,5 +1,28 @@
 # Cinematic opening and expedition launch
 
+## Orbital drydock
+
+Ship selection now takes place outside a hexagonal orbital station. Each of the
+six ship profiles has an open berth facing outward, with a deck, retracting
+clamps, guide lamps and a small service drone flying to the side of the launch
+lane. The planet is centered below the station. The title still uses its existing
+orbit, and the saved expedition and covered launch handoff are unchanged.
+
+Each ship choice follows the station's exterior on the shortest arc, settles
+on the selected hull, then drifts gently. Reduced Motion and Skip Cinematics
+retain the immediate selection and skip paths. The drydock reuses the repository's
+Kenney fittings, Quaternius pipes and plates, and AmbientCG-textured structural
+materials. The world still uses one viewport and no new textures or shadow maps.
+
+For checks, run the cinematic fleet, launch, touch and visual tests. The fleet
+fixture sweeps all six imported hulls against the actual drydock geometry, and
+the visual suite captures the wide station, six ship framings and departure.
+Android framing and frame pacing still need a handset check.
+
+## Archived indoor-hangar reference
+
+The footage and screenshots below show the previous indoor build.
+
 [Watch the continuous opening with in-game audio](./media/expedition-opening.mp4). Godot 4.7.2 rendered the footage at 1280 × 720 and 30 frames per second on desktop Mobile Vulkan. The downloadable 960 × 540 MP4 contains the same continuous frames and the Godot stereo mix.
 
 | Stage | Mobile Vulkan at 1280 × 720 | GL Compatibility at 686 × 384 |
@@ -21,7 +44,7 @@ The fixture spends about five seconds showing the title and browsing the hangar,
 ## Scene ownership and accessibility
 
 - `battle_setup.gd` validates the selected ship and commits the expedition through the existing save path before starting the presentation. It prepares the packed expedition scene during the covered title-to-hangar handoff. Continue uses the existing saved ship and battle marker through a brief dark dissolve. A scene-owned transition cover restores the prior pause state on either reveal or exit.
-- `main_menu_3d.gd` directs the title, launch bay and orbital shot in a single menu viewport. The hangar module owns shared structural meshes, the moving crane, one shadowing service light and the selected bay's doors. The orbit module owns the procedural planet, cloud layer and patrol ships. The `CinematicTransition` helpers provide camera interpolation, cover animation and destination handoff with pause cleanup.
+- `main_menu_3d.gd` directs the title, launch bay and orbital shot in a single menu viewport. The archived hangar module owned shared structural meshes, the moving crane, one shadowing service light and the selected bay's doors. The orbit module owns the procedural planet, cloud layer and patrol ships. The `CinematicTransition` helpers provide camera interpolation, cover animation and destination handoff with pause cleanup.
 - The launch lock starts after the save succeeds. Skip Launch and Escape go directly to the same committed run. Skip Cinematics and reduced-motion preferences use the shorter route. The live expedition owns the pullback, HUD, marker and orbit fades. Its existing introduction phase holds strategic input until the camera settles.
 - The persistent audio service crossfades title, hangar and map music. The launch reuses the event catalog, a scene-owned engine loop and the existing Music and SFX buses.
 - Vulkan uses Godot's dedicated sky background. GL draws the same procedural field on a depth-tested backdrop without allocating sky reflection maps. The hangar uses procedural shader materials and shared geometry. Android uses a smaller mote count and smooth fill without a dynamic shadow map. The two desktop backends were checked using the shipping viewport stretch. Physical Android performance and touch targets still need device validation. [Godot sky shader reference](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/sky_shader.html)
