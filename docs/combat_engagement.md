@@ -27,11 +27,31 @@ The interface projects one exclusive choice. The existing reserve penalty cap, z
 
 The full-screen comparison frames the player and hostile vessels above mirrored compact intelligence, segmented Hull meters and resource glyphs. It includes actual starting reserves, production, pending preparation and EMP information, enemy doctrine, Homeworld urgency and explicit hazard effects and schedules. The countermeasure row appears only for eligible forced contact. Settings are available during assessment.
 
-Normal arrival uses roughly 0.6 seconds of contact acquisition, 0.8 seconds of strategic approach, a 0.8 second diagonal reveal, 1.2 seconds establishing the battle pair, and 0.55 seconds of staggered holographic activation. Authorization retracts the intelligence in about 0.5 seconds, then uses a 2.8 second gentle lateral camera/ship maneuver with an engine accent, a 0.48 second systems-online beat, and the production 1.65 second HUD and opening-hand animation. The combat track crossfades during authorization. Cancellation takes about 1.9 seconds. Reduced Motion/Skip Cinematics use direct settlement and the existing reduced/instant HUD boot.
+Normal arrival uses roughly 0.6 seconds of contact acquisition, 0.8 seconds of strategic approach, a 0.8 second diagonal reveal, 1.2 seconds establishing the battle pair, and 0.55 seconds of staggered holographic activation. Authorization retracts the intelligence in about 0.5 seconds, then uses a 2.8 second approach-driven camera/ship maneuver with an engine accent, a 0.48 second systems-online beat, and the production 1.65 second HUD and opening-hand animation. The combat track crossfades during authorization. Cancellation takes about 1.9 seconds. Reduced Motion/Skip Cinematics use direct settlement and the existing reduced/instant HUD boot.
 
 The frozen entry environment selects the existing asteroid, storm, solar, rift or deep-space arena. Normal contacts close to an existing planet use the authored orbital arena with the nearby planet name, type, seed, material, cloud and atmosphere composition. Gas giants use the existing high-quality ringed orbital asset. The local star tint softens the production light rig, and the light fill keeps ship identity readable. Contact appearance metadata is optional and validated in the saved environment, so old saves decode normally. Asteroid and storm mechanics retain the existing round scheduler.
 
 The production shield restoration and engine components are reused as complete effects. Original publisher archive files for the imported VFX packs were not present in the checkout. The runtime provenance files and existing compositions are available under `third_party/combat_vfx`; no claim is made about unexamined archive layers. No light-shaft or external asset dependency is introduced.
+
+## Approach-driven entrances
+
+At the swept contact instant, DefenseState computes the signed XZ-plane angle from incoming player velocity to the contact's position relative to the player. The optional bearing lives in the existing defense snapshot, so the preview cannot reroll on camera movement, countermeasure selection or Continue. Its sign mirrors port/starboard; positive rotates +X toward +Z in the map plane, independent of the map camera. Absolute angles up to 45 degrees select front, from above 45 to below 135 degrees select flank, and 135 through 180 degrees select rear. Zero/near-zero velocity, coincident centers, and historical contacts without the field select a stable neutral profile.
+
+`scripts/presentation/star_system/engagement_choreography.gd` holds the angle limits, four keyframe times, normalized ship translation/turn/bank tracks, camera distance/yaw/shoulder anchors and the fixed 2.8-second maneuver duration. The front track breaks past the other ship, both mirrored flank tracks sweep outward, and the rear track reverses pursuit. The forced rear player waits through the first 12% of the maneuver while the pursuer moves. Assessment uses each track's initial pose, with camera-only motion during arrival. The board owns the ship root pose until settlement; normal engine/idle presentation continues and normal combat idle resumes from the precise authored rest transforms. Hull-bound fitting and a separation guard support varying hull sizes. Reduced Motion and Skip Cinematics set the static assessment and directly settle to the combat pose. The existing card/HUD boot begins at the same authorization boundary.
+
+### Angle comparison captures
+
+All captures use the same seed, vessels, environment and 1280 × 720 landscape resolution with full motion and opening-hand animation enabled. Each row is captured from the actual contact and authorization route.
+
+| Approach | Assessment | Mid-maneuver | Combat ready |
+| --- | --- | --- | --- |
+| Front | [Assessment](angle_entrances/front-assessment.webp) | [Maneuver](angle_entrances/front-maneuver.webp) | [Combat](angle_entrances/front-combat.webp) |
+| Flank +90° | [Assessment](angle_entrances/flank-right-assessment.webp) | [Maneuver](angle_entrances/flank-right-maneuver.webp) | [Combat](angle_entrances/flank-right-combat.webp) |
+| Flank -90° | [Assessment](angle_entrances/flank-left-assessment.webp) | [Maneuver](angle_entrances/flank-left-maneuver.webp) | [Combat](angle_entrances/flank-left-combat.webp) |
+| Rear, forced | [Assessment](angle_entrances/rear-assessment.webp) | [Maneuver](angle_entrances/rear-maneuver.webp) | [Combat](angle_entrances/rear-combat.webp) |
+| Neutral fallback | [Assessment](angle_entrances/fallback-assessment.webp) | [Maneuver](angle_entrances/fallback-maneuver.webp) | [Combat](angle_entrances/fallback-combat.webp) |
+
+`tests/starfront_angle_entrance_test.gd` covers angle boundaries, handedness, real contact intent and save roundtrips, selection/pose stability, forced pursuit order, same-instance combat, exact settlement and accessibility. Its headless geometry cases sample all mirrored tracks on large and small hulls. The rendered runner exercises normal timing and produces the comparison screenshots. Physical OnePlus motion comfort, audio and practical hull readability remain manual checks.
 
 ## Desktop captures
 

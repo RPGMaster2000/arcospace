@@ -1,14 +1,17 @@
 extends RefCounted
 ## Owns transient Starfront assessment presentation. Expedition owns save and battle entry.
+const Scan = preload("res://scripts/ui/engagement_scan.gd")
 const Assessment = preload("res://scripts/ui/engagement_assessment.gd")
 const Adapter = preload("res://scripts/combat/battle_adapter.gd")
 const Handoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
 const Guided = preload("res://scripts/tutorial/guided_battle.gd")
 const Sfx = preload("res://scripts/audio/sfx.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Choreography = preload("res://scripts/presentation/star_system/engagement_choreography.gd")
 
 var board: Node
 var panel: Assessment
+var scan: Scan
 var index := -1
 var camera_receipt: Dictionary = {}
 var cover: CanvasLayer
@@ -36,6 +39,7 @@ func _wait(host: Node, seconds: float, revision: int, owner: Resource) -> bool:
 
 func _skip(host: Node) -> void:
 	skip = true
+	if is_instance_valid(scan): scan.skip_motion()
 	if camera_motion != null and camera_motion.is_valid(): camera_motion.kill()
 	host.transition.cancel()
 
@@ -122,6 +126,8 @@ func open(host: Node, contact: int) -> void:
 	host.screen.kind = "preview"
 	board = host.BOARD.instantiate()
 	board.engagement_preview = true
+	board.engagement_bearing = owner.defense.contact_bearing
+	board.engagement_forced = not owner.defense.contact_voluntary
 	board.starfront_handoff = true
 	Adapter.configure(board, setup)
 	host.add_child(board)
@@ -132,6 +138,13 @@ func open(host: Node, contact: int) -> void:
 	var faction: Resource = host._faction_profile()
 	panel.configure(owner, contact, setup, faction.display_name if faction != null else "Hostile", local.name)
 	panel.hide()
+	scan = Scan.new()
+	scan.camera = board.battle_camera
+	scan.target = board.cinematic_director.enemy
+	scan.hull = board._ship_bounds.get(scan.target, AABB())
+	scan.view = board.get_node("BattleView")
+	scan.readouts = panel.lower
+	panel.add_child(scan)
 	panel.response_selected.connect(func(choice: int):
 		if panel.locked or host.phase != host.Phase.DESTINATION: return
 		var projected := _project_setup(owner, contact, snapshot, choice)
@@ -149,6 +162,7 @@ func open(host: Node, contact: int) -> void:
 		if not await _wait(host, 0.78, revision, owner): return
 	_clear_cover()
 	panel.show()
+	scan.present(not skip)
 	if not skip:
 		panel.skip.show()
 		camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -177,6 +191,7 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	panel.project(setup)
 	board.project_engagement(setup)
 	Sfx.play(&"ui_confirm", panel, 0.82)
+	scan.dismiss(not skip)
 	await panel.retract(not skip, "COMBAT AUTHORIZED" if choices.is_empty() else choices[response].title.to_upper())
 	if not _current(host, revision, owner): return
 	panel.skip.show()
@@ -187,8 +202,8 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		board.cinematic_director.enemy.engine_boost = true
 		Sfx.play(&"ship_departure", board, 0.64)
 		camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, 1.0, 2.8)
-		if not await _wait(host, 2.8, revision, owner): return
+		camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, 1.0, Choreography.SECONDS)
+		if not await _wait(host, Choreography.SECONDS, revision, owner): return
 	board.settle_engagement(1.0, board.engagement_orbit)
 	board.cinematic_director.player.engine_boost = false
 	board.cinematic_director.enemy.engine_boost = false
@@ -209,13 +224,16 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		owner.defense.contact_response = previous
 		board.opening_music_prepared = false
 		board.get_node("/root/Music").crossfade_to("starsystem", 0.5)
+		board.frame_engagement(0.65 if not skip else 0.0)
 		panel.show()
+		scan.present(false)
 		panel.context.text = "CONTACT ASSESSMENT"
 		await panel.reveal(false)
 		host.phase = host.Phase.DESTINATION
 		return
 	panel.queue_free()
 	panel = null
+	scan = null
 	board = null
 	index = -1
 	camera_receipt.clear()
@@ -227,9 +245,11 @@ func withdraw(host: Node) -> void:
 	var owner: Resource = host.state
 	var revision: int = host._begin_presentation(host.Phase.BATTLE_ENTRY)
 	skip = not animated()
+	scan.dismiss(not skip)
 	await panel.retract(not skip, "WITHDRAWING")
 	if not _current(host, revision, owner): return
 	if not owner.withdraw_contact(index):
+		scan.present(false)
 		await panel.reveal(false)
 		host.phase = host.Phase.DESTINATION
 		return
@@ -273,5 +293,6 @@ func dispose() -> void:
 		board.queue_free()
 	board = null
 	panel = null
+	scan = null
 	index = -1
 	camera_receipt.clear()

@@ -38,6 +38,8 @@ const POI_RADII = [19.0, 10.0, 16.0, 7.0, 16.0, 10.0, 19.0, 13.0]
 var contact: int = -1
 # Contact intent and authorization survive the existing pre-battle checkpoint.
 var contact_voluntary := false
+# Signed map-plane contact bearing, captured at the swept hit. Null denotes an unknown heading.
+var contact_bearing: Variant = null
 var contact_response := -1
 var withdrawn_contact := -1
 var reinforcement_remaining: float = 0.0
@@ -269,6 +271,7 @@ func neutralize(index: int, defeated := true) -> bool:
 	if not decoy.is_empty(): decoy.affected.erase(index)
 	contact = -1
 	contact_voluntary = false
+	contact_bearing = null
 	contact_response = -1
 	if withdrawn_contact == index: withdrawn_contact = -1
 	if unit.mothership:
@@ -286,6 +289,13 @@ func neutralize(index: int, defeated := true) -> bool:
 		reveal_pending = true
 	update_clear()
 	return true
+static func approach_bearing(velocity: Vector3, relative: Vector3) -> Variant:
+	var heading := Vector2(velocity.x, velocity.z)
+	var sight := Vector2(relative.x, relative.z)
+	if heading.length_squared() < 0.000001 or sight.length_squared() < 0.0001: return null
+	return roundf(rad_to_deg(heading.angle_to(sight)) * 10000.0) / 10000.0
+
+
 # Earliest swept relative-sphere contact, independent of sample length/frame rate.
 static func hit_time(relative: Vector3, velocity: Vector3, radius: float, limit: float) -> float:
 	var c: float = relative.length_squared() - radius * radius
@@ -751,6 +761,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			contact_response = -1
 			result.contact = contact
 			result.position = from + player_velocity * elapsed
+			contact_bearing = approach_bearing(player_velocity, event_unit.position - result.position)
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
 			break
 		if invasion != null:
@@ -891,6 +902,7 @@ func snapshot() -> Dictionary:
 	if not decoy.is_empty(): data.decoy = decoy.duplicate(true)
 	if secured_reward_claimed: data.secured_reward_claimed = true
 	if contact >= 0 and contact_voluntary: data.contact_voluntary = true
+	if contact >= 0 and contact_bearing != null: data.contact_bearing = contact_bearing
 	if contact >= 0 and contact_response >= 0: data.contact_response = contact_response
 	if withdrawn_contact >= 0: data.withdrawn_contact = withdrawn_contact
 	return data
@@ -1000,6 +1012,9 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 	if not data.get("contact_voluntary", false) is bool: return false
 	if not number(data.get("contact_response", -1), -1, 100) or not number(data.get("withdrawn_contact", -1), -1, encounters.size() - 1): return false
 	contact_voluntary = data.get("contact_voluntary", false)
+	var bearing: Variant = data.get("contact_bearing")
+	if bearing != null and (contact < 0 or not (bearing is float or bearing is int) or not is_finite(float(bearing)) or absf(float(bearing)) > 180.0): return false
+	contact_bearing = float(bearing) if bearing != null else null
 	contact_response = int(data.get("contact_response", -1))
 	withdrawn_contact = int(data.get("withdrawn_contact", -1))
 	if (contact < 0 and (contact_voluntary or contact_response >= 0)) or (contact_voluntary and contact_response >= 0): return false

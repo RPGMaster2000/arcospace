@@ -47,7 +47,12 @@ var victory_ready := false
 var starfront_handoff := false
 # A parked, battle-quality deployment can be promoted without rebuilding its World3D.
 var engagement_preview := false
+const EngagementChoreography = preload("res://scripts/presentation/star_system/engagement_choreography.gd")
 var engagement_orbit := 0.0
+var engagement_bearing: Variant = null
+var engagement_forced := false
+var engagement_profile: Dictionary = {}
+var engagement_progress := 0.0
 var _engagement_controls: Dictionary = {}
 var _engagement_ship_rest: Dictionary = {}
 var victory_transition: CanvasLayer
@@ -381,7 +386,10 @@ func _ready() -> void:
 		engine_base_energy = engine_light.light_energy
 	if engagement_preview:
 		_prepare_engagement_ship_visuals()
-		for ship in [cinematic_director.player, cinematic_director.enemy]: _engagement_ship_rest[ship] = ship.transform
+		for ship in [cinematic_director.player, cinematic_director.enemy]:
+			_engagement_ship_rest[ship] = ship.transform
+			ship.engagement_pose_owned = true
+		engagement_profile = EngagementChoreography.select(engagement_bearing)
 		for child in get_children():
 			if child == $BattleView or not child is CanvasItem: continue
 			_engagement_controls[child] = [child.visible, child.process_mode]
@@ -450,7 +458,10 @@ func authorize_engagement() -> void:
 			child.visible = _engagement_controls[child][0]
 			child.process_mode = _engagement_controls[child][1]
 	_engagement_controls.clear()
-	for ship in _engagement_ship_rest: ship.transform = _engagement_ship_rest[ship]
+	for ship in _engagement_ship_rest:
+		ship.transform = _engagement_ship_rest[ship]
+		ship.rest_position = ship.position
+		ship.engagement_pose_owned = false
 	_engagement_ship_rest.clear()
 	_restore_classic_camera()
 	_initialize_combat_board()
@@ -472,36 +483,75 @@ func present_engagement_shields(setup: RefCounted) -> void:
 
 func frame_engagement(orbit: float) -> void:
 	engagement_orbit = orbit
-	if _engagement_ship_rest.size() == 2:
-		var axis: Vector3 = (_engagement_ship_rest[cinematic_director.enemy].origin - _engagement_ship_rest[cinematic_director.player].origin).normalized()
-		for ship in _engagement_ship_rest:
-			var rest: Transform3D = _engagement_ship_rest[ship]
-			var sign_value := -1.0 if ship == cinematic_director.player else 1.0
-			var maneuver := Basis(Vector3.UP, deg_to_rad(orbit * 7.0 * sign_value))
-			ship.transform = Transform3D(maneuver * rest.basis, rest.origin + axis * orbit * sign_value * 0.28)
-	var center: Vector3 = cinematic_director.player.global_position.lerp(cinematic_director.enemy.global_position, 0.5)
-	var turn := Basis(Vector3.UP, deg_to_rad(orbit * 8.0))
-	battle_camera.global_transform = Transform3D(turn * _classic_pose.basis, center + turn * (_classic_pose.origin - center))
-	var close_scale := 0.95 if enemy_ship_data.enemy_rank == 2 else 0.84
-	battle_camera.fov = _classic_fov * (close_scale + absf(orbit) * 0.07)
-	# Fit actual authored hull geometry at the current orbit, including unusually
-	# large elite hulls and compact viewport aspect ratios.
-	var extent := battle_camera.get_viewport().get_visible_rect().size
-	if extent.x > 0.0 and extent.y > 0.0:
-		var tangent := tan(deg_to_rad(battle_camera.fov * 0.5))
-		for ship in _ship_bounds:
-			var bounds: AABB = _ship_bounds[ship]
-			for corner in 8:
-				var point := battle_camera.to_local(ship.to_global(bounds.get_endpoint(corner)))
-				if point.z < -0.05:
-					tangent = maxf(tangent, absf(point.x) / (-point.z * extent.aspect() * 0.94))
-					tangent = maxf(tangent, absf(point.y) / (-point.z * 0.94))
-		battle_camera.fov = rad_to_deg(2.0 * atan(tangent))
+	engagement_progress = 0.0
+	_sample_engagement(0.0, orbit)
 
 
 func settle_engagement(progress: float, start_orbit: float) -> void:
-	frame_engagement(lerpf(start_orbit, 0.0, progress))
-	battle_camera.fov = lerpf(battle_camera.fov, _classic_fov, progress)
+	engagement_progress = clampf(progress, 0.0, 1.0)
+	_sample_engagement(engagement_progress, start_orbit * (1.0 - engagement_progress))
+
+
+func _sample_engagement(progress: float, orbit: float) -> void:
+	if _engagement_ship_rest.size() != 2 or engagement_profile.is_empty(): return
+	var player: Node3D = cinematic_director.player
+	var enemy: Node3D = cinematic_director.enemy
+	var p: Transform3D = _engagement_ship_rest[player]
+	var e: Transform3D = _engagement_ship_rest[enemy]
+	if progress >= 1.0:
+		player.transform = p
+		enemy.transform = e
+		battle_camera.global_transform = _classic_pose
+		battle_camera.fov = _classic_fov
+		return
+	var separation := p.origin.distance_to(e.origin)
+	var axis := (e.origin - p.origin).normalized()
+	var across := axis.cross(Vector3.UP).normalized()
+	var motion := EngagementChoreography.sample(engagement_profile, progress, engagement_forced)
+	for pair in [[player, p, motion.player], [enemy, e, motion.enemy]]:
+		var rest: Transform3D = pair[1]
+		var key: Vector4 = pair[2]
+		var yaw := Basis(Vector3.UP, deg_to_rad(key.z))
+		var bank := Basis(Vector3.RIGHT, deg_to_rad(key.w))
+		pair[0].transform = Transform3D(yaw * rest.basis * bank, rest.origin + (axis * key.x + across * key.y) * separation)
+	# Keep hulls apart even when a large model approaches the crossing point.
+	# The authored combat distance is the upper bound on this clearance guard.
+	var minimum := minf(separation, (_ship_bounds[player].size.length() * player.scale.abs().length() / sqrt(3.0) + _ship_bounds[enemy].size.length() * enemy.scale.abs().length() / sqrt(3.0)) * 0.5 + 0.25)
+	var difference: Vector3 = enemy.position - player.position
+	if difference.length() < minimum:
+		var direction: Vector3 = difference.normalized() if not difference.is_zero_approx() else across * engagement_profile.mirror
+		var clearance := direction * (minimum - difference.length()) * 0.5
+		player.position -= clearance
+		enemy.position += clearance
+	var center := player.global_position.lerp(enemy.global_position, 0.5)
+	var rest_center: Vector3 = player.get_parent().to_global(p.origin.lerp(e.origin, 0.5))
+	var camera_key: Vector3 = motion.camera
+	var turn := Basis(Vector3.UP, deg_to_rad(camera_key.x + orbit * 4.0))
+	var orientation := turn * _classic_pose.basis
+	var rest_local := _classic_pose.affine_inverse() * rest_center
+	# Center the pair horizontally during the approach, then bring back the
+	# authored HUD composition. The action occupies the middle of the screen
+	# while intelligence is retracted.
+	var horizontal := -rest_local.x * smoothstep(0.65, 1.0, progress)
+	var vertical := -rest_local.y * (1.0 - sin(PI * progress))
+	var offset := orientation * Vector3(horizontal, vertical, -rest_local.z) * camera_key.y
+	battle_camera.global_transform = Transform3D(orientation, center + offset + orientation.x * separation * camera_key.z)
+	battle_camera.fov = _classic_fov * lerpf(0.90, 1.0, progress)
+	_fit_engagement_hulls()
+
+
+func _fit_engagement_hulls() -> void:
+	var extent := battle_camera.get_viewport().get_visible_rect().size
+	if extent.x <= 0.0 or extent.y <= 0.0: return
+	var tangent := tan(deg_to_rad(battle_camera.fov * 0.5))
+	for ship in _ship_bounds:
+		var bounds: AABB = _ship_bounds[ship]
+		for corner in 8:
+			var point := battle_camera.to_local(ship.to_global(bounds.get_endpoint(corner)))
+			if point.z < -0.05:
+				tangent = maxf(tangent, absf(point.x) / (-point.z * extent.aspect() * 0.88))
+				tangent = maxf(tangent, absf(point.y) / (-point.z * 0.88))
+	battle_camera.fov = rad_to_deg(2.0 * atan(tangent))
 
 
 # Environment changes stay inside the presentation owners.
@@ -554,6 +604,10 @@ func set_revised_materials(enabled: bool) -> void:
 
 
 func _fit_backdrop() -> void:
+	# Fit the final gameplay camera against the authored poses, then restore the
+	# current deployment sample below (including a resize mid-maneuver).
+	if engagement_preview:
+		for ship in _engagement_ship_rest: ship.transform = _engagement_ship_rest[ship]
 	if is_instance_valid(cinematic_director): cinematic_director.command_camera.release()
 	# Android reduces 3D supersampling without changing viewport/UI dimensions.
 	# Other platforms retain the existing display density policy.
@@ -606,7 +660,8 @@ func _fit_backdrop() -> void:
 		_restore_classic_camera()
 		_apply_preview_camera()
 	_fit_ftl()
-	if engagement_preview and is_instance_valid(cinematic_director): frame_engagement(engagement_orbit)
+	if engagement_preview and is_instance_valid(cinematic_director):
+		_sample_engagement(engagement_progress, engagement_orbit * (1.0 - engagement_progress))
 
 
 func _install_camera_button() -> void:
