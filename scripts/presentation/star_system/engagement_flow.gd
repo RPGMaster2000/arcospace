@@ -6,6 +6,7 @@ const Handoff = preload("res://scripts/presentation/star_system/combat_handoff.g
 const Guided = preload("res://scripts/tutorial/guided_battle.gd")
 const Sfx = preload("res://scripts/audio/sfx.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Choreography = preload("res://scripts/presentation/star_system/engagement_choreography.gd")
 
 var board: Node
 var panel: Assessment
@@ -122,6 +123,8 @@ func open(host: Node, contact: int) -> void:
 	host.screen.kind = "preview"
 	board = host.BOARD.instantiate()
 	board.engagement_preview = true
+	board.engagement_bearing = owner.defense.contact_bearing
+	board.engagement_forced = not owner.defense.contact_voluntary
 	board.starfront_handoff = true
 	Adapter.configure(board, setup)
 	host.add_child(board)
@@ -187,8 +190,8 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		board.cinematic_director.enemy.engine_boost = true
 		Sfx.play(&"ship_departure", board, 0.64)
 		camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, 1.0, 2.8)
-		if not await _wait(host, 2.8, revision, owner): return
+		camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, 1.0, Choreography.SECONDS)
+		if not await _wait(host, Choreography.SECONDS, revision, owner): return
 	board.settle_engagement(1.0, board.engagement_orbit)
 	board.cinematic_director.player.engine_boost = false
 	board.cinematic_director.enemy.engine_boost = false
@@ -209,6 +212,7 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		owner.defense.contact_response = previous
 		board.opening_music_prepared = false
 		board.get_node("/root/Music").crossfade_to("starsystem", 0.5)
+		board.frame_engagement(0.65 if not skip else 0.0)
 		panel.show()
 		panel.context.text = "CONTACT ASSESSMENT"
 		await panel.reveal(false)
