@@ -52,6 +52,8 @@ var base_color: Color
 var damage_material: ShaderMaterial
 var hull_strength: int = 30
 var rest_position: Vector3
+# The deployment director temporarily owns the root pose; propulsion and body idle remain live.
+var engagement_pose_owned := false
 var hover_time: float = 0.0
 var shield_strength: int = 10
 var shatter_effect: Node3D
@@ -91,7 +93,8 @@ func _process(delta: float) -> void:
 	var drift := (sin(t * 0.91) * 0.029 + sin(t * 0.37) * 0.024) / sqrt(_motion_mass)
 	if not reduced and hull_strength > 0 and hull_strength < 5:
 		drift += sin(t * 51.0) * (0.008 / _motion_mass)
-	position = rest_position if reduced else rest_position + Vector3.UP * drift
+	if not engagement_pose_owned:
+		position = rest_position if reduced else rest_position + Vector3.UP * drift
 	# The departure director drives Body and Shield together during its boost.
 	if engine_boost: return
 	var pitch := (sin(t * 0.83) * 0.011 + sin(t * 0.46) * 0.004) / _motion_mass
