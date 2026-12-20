@@ -91,6 +91,8 @@ const SELECTION_DURATION := 0.18
 const SELECTION_SPARK = preload("res://third_party/combat_vfx/kenney/spark.png")
 var _selection_tween: Tween
 var _selection_progress := 1.0
+var _label_tween: Tween
+var _label_progress := 1.0
 
 
 func set_warzone_readout(progress: float, tint: Color, clash: bool, strength: float = -1.0) -> void:
@@ -198,7 +200,9 @@ func set_state(is_completed: bool, blocked: bool, is_selected: bool) -> void:
 	unavailable = blocked
 	var selection_changed := selected != is_selected
 	selected = is_selected
-	if selection_changed: _animate_selection()
+	if selection_changed:
+		_animate_selection()
+		_animate_label()
 	if visual_change: _refresh_state()
 	else: queue_redraw()
 
@@ -217,6 +221,52 @@ func _animate_selection() -> void:
 func _set_selection_progress(value: float) -> void:
 	_selection_progress = value if Preferences.ui_motion() != 0 else 1.0
 	queue_redraw()
+
+
+# Keep the real label and its measured bounds intact; flicker glyph opacity only.
+func _animate_label() -> void:
+	if _label_tween != null: _label_tween.kill()
+	_label_progress = 1.0
+	if tactical and selected and not combat_contact and Preferences.ui_motion() != 0 and is_inside_tree():
+		_label_progress = 0.0
+		_label_tween = create_tween()
+		_label_tween.tween_method(_set_label_progress, 0.0, 1.0, 0.25)
+	_set_label_progress(_label_progress)
+
+
+func _set_label_progress(value: float) -> void:
+	_label_progress = value if Preferences.ui_motion() != 0 else 1.0
+	if is_instance_valid(planet_name):
+		planet_name.self_modulate.a = 0.0 if _label_progress < 1.0 and selected and not combat_contact else 1.0
+	queue_redraw()
+
+
+func _draw_contextual_label() -> void:
+	if not tactical or not selected or combat_contact or not is_instance_valid(planet_name) or not planet_name.visible: return
+	var progress := _label_progress if Preferences.ui_motion() != 0 else 1.0
+	var plate := Rect2(planet_name.position - Vector2(6, 2), planet_name.size + Vector2(12, 4))
+	var ink := Color(accent.lightened(0.35), 0.85)
+	draw_rect(plate, Color("071b2ae8"))
+	draw_line(plate.position, plate.position + Vector2(plate.size.x * progress, 0), ink, 1.5, true)
+	draw_line(plate.end, plate.end - Vector2(plate.size.x * progress, 0), ink, 1.0, true)
+	draw_line(plate.position, plate.position + Vector2(0, 6), ink, 1.5, true)
+	draw_line(plate.end, plate.end - Vector2(0, 6), ink, 1.5, true)
+	for y in range(4, int(plate.size.y), 5):
+		draw_line(plate.position + Vector2(1, y), plate.position + Vector2(plate.size.x - 1, y), Color(ink, 0.06))
+	if progress >= 1.0: return
+	var font := planet_name.get_theme_font("font")
+	var font_size := planet_name.get_theme_font_size("font_size")
+	var value := planet_name.text
+	var baseline := planet_name.position.y + (planet_name.size.y - font.get_height(font_size)) * 0.5 + font.get_ascent(font_size)
+	var origin := planet_name.position.x + (planet_name.size.x - font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) * 0.5
+	for i in value.length():
+		var prefix := value.substr(0, i)
+		var x := origin + font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var settled := float(i + 1) / maxf(1.0, float(value.length())) <= progress
+		var alpha := 1.0 if settled else (0.25 if (i + int(progress * 12.0)) % 3 == 0 else 0.75)
+		draw_string(font, Vector2(x, baseline), value.substr(i, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(StarfrontArt.priority_name_color, alpha))
+	var spark_at := plate.position + Vector2(plate.size.x * progress, 0)
+	draw_texture_rect(SELECTION_SPARK, Rect2(spark_at - Vector2(5, 5), Vector2(10, 10)), false, Color(ink, 1.0 - progress))
 
 
 func set_secondary(value: bool) -> void:
@@ -349,6 +399,7 @@ func set_lattice_name_occluded(value: bool) -> void:
 	planet_name.visible = not planet_name.text.is_empty() and (highlighted() or (lattice_show_name and not value))
 
 func _draw() -> void:
+	_draw_contextual_label()
 	if not category.is_empty():
 		var ink: Color = CATEGORY_INK.get(category, accent.lightened(0.26))
 		if combat_contact: ink = accent
