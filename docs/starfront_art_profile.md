@@ -57,3 +57,19 @@ few filaments and large areas stay close to black; no screen oval in this mode.
 Stars are analytic, pixel-antialiased cores with rare bright points; they are
 evaluated at the actual 3D viewport resolution, not baked into a sky texture.
 No reference artwork was added to the repository.
+
+### System color identities
+
+Starfront selects a cosmetic palette with its seeded nebula bank. Belel uses
+blue shadows and strands against warm stellar light; Capella uses violet shadows
+and emerald strands. Other names keep the seeded blue, violet/copper or
+violet/emerald mix. A manual bank selection takes priority. Color is in the
+clouds, filaments and a subtle local object fill, not a tint over the whole view.
+Tactical icons, the near-black sky floor, and the sun texture are unchanged.
+The optional Grade Lab still applies only when you enable it.
+
+Bright, nearly neutral centers baked into the nebula photos use a separate
+luminance shoulder. That prevents the chroma-based filament boost from turning
+their colored halos into rings with black centers. The boost still leaves dim
+gray sky near black. Rendered CI exports 1920×864 opening overviews for Belel
+and Capella on both map renderers.

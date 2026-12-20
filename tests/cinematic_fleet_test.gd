@@ -6,47 +6,76 @@ func check(value: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 func _initialize() -> void: call_deferred("run")
-# Sweep the actual production lift/fly-out functions for every imported hull.
-# Conservative AABB enclosure against the hangar's real solid BoxMesh geometry.
+# Sweep real production poses in each radial berth's local frame. Batches
+# contribute each actual mesh transform, not one misleading group AABB.
 func check_hangar_clearance(showcase: Node3D) -> void:
 	var hangar = showcase.hangar
-	var solids: Array[MeshInstance3D] = []
-	for part in hangar.find_children("*", "MeshInstance3D", true, false):
-		if part.mesh is BoxMesh:
-			solids.append(part)
 	for index in showcase.models.size():
 		showcase.select_ship(index, true)
+		var bay: Node3D = hangar.bays[index]
 		var mount: Node3D = showcase.models[index]
 		var model: Node3D = mount.get_child(0)
 		var baseline: Node3D = Ships.PLAYERS[index].model_scene.instantiate()
-		check(model.scale.is_equal_approx(baseline.scale * showcase.HANGAR_SHIP_SCALE), "Hangar-only enlargement: " + mount.name)
+		check(model.scale.is_equal_approx(baseline.scale * showcase.HANGAR_SHIP_SCALE), "Drydock-only enlargement: " + mount.name)
 		baseline.free()
 		var start := mount.global_position
 		var local_hull: AABB = model.measure_hull()
 		var collision := false
-		# Check the worst forward position of the moving service carriage at rest.
-		hangar.carriages[index].position.z = -3.38
-		collision = hull_intersects_hangar(model, local_hull, solids)
+		hangar.carriages[index].position.z = -3.0
+		collision = hull_intersects_berth(bay, model, local_hull)
 		for step in range(41):
 			var amount := float(step) / 40.0
 			hangar.launch_open(amount)
 			showcase._lift_departure(amount, start)
-			collision = hull_intersects_hangar(model, local_hull, solids) or collision
+			collision = hull_intersects_berth(bay, model, local_hull) or collision
 		for step in range(81):
 			showcase._follow_departure(float(step) / 80.0, start)
-			collision = hull_intersects_hangar(model, local_hull, solids) or collision
-		check(not collision, "Parked hull and swept launch path clear all hangar solids: " + mount.name)
+			collision = hull_intersects_berth(bay, model, local_hull) or collision
+		check(not collision, "Parked hull and swept radial launch clear their berth: " + mount.name)
 		mount.global_position = start
 		hangar.launch_open(0.0)
 	showcase.select_ship(0, true)
 
-func hull_intersects_hangar(model: Node3D, local_hull: AABB, solids: Array[MeshInstance3D]) -> bool:
-	var hull: AABB = model.global_transform * local_hull
-	for part in solids:
-		var solid: AABB = part.global_transform * part.get_aabb()
-		if hull.intersects(solid):
+
+func hull_intersects_berth(bay: Node3D, model: Node3D, local_hull: AABB) -> bool:
+	var inverse := bay.global_transform.affine_inverse()
+	var hull: AABB = (inverse * model.global_transform) * local_hull
+	# Stay outside the central hub and inside this berth's angular wedge.
+	var berth_radius: float = bay.position.length()
+	if hull.position.z + berth_radius < 20.0: return true
+	if maxf(absf(hull.position.x), absf(hull.end.x)) > (hull.position.z + berth_radius) * tan(PI / 6.0):
+		return true
+	for part in bay.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh != null and hull.intersects((inverse * part.global_transform) * part.mesh.get_aabb()):
 			return true
+	for batch in bay.find_children("*", "MultiMeshInstance3D", true, false):
+		var local: Transform3D = inverse * batch.global_transform
+		for pose: Transform3D in batch.get_meta("assembly_poses", []):
+			if hull.intersects((local * pose) * batch.multimesh.mesh.get_aabb()):
+				return true
 	return false
+
+
+func check_orbit(showcase: Node3D) -> void:
+	showcase.select_ship(0, true)
+	var origin: Transform3D = showcase.camera.transform
+	showcase.select_ship(3, true)
+	var goal: Transform3D = showcase._selection_pose()
+	var center: Vector3 = showcase.hangar.position
+	var minimum := Vector2(origin.origin.x - center.x, origin.origin.z - center.z).length() - 0.01
+	for i in range(21):
+		showcase._orbit_selection(float(i) / 20.0, origin, goal)
+		var at: Vector3 = showcase.camera.position - center
+		check(Vector2(at.x, at.z).length() >= minimum, "Opposite berths orbit outside the station")
+	check(showcase.camera.transform.is_equal_approx(goal), "Orbit ends exactly at the selected ship framing")
+	var dock = showcase.hangar
+	var drone: Node3D = dock.drones[0]
+	var before := drone.position
+	dock.idle(1.0)
+	check(not before.is_equal_approx(drone.position) and absf(drone.position.x) > 6.3, "Service traffic stays outside the launch corridor")
+	check(dock.get_node("PlanetBelow").position.y < -60.0, "Planet is underneath the drydock")
+	showcase.select_ship(0, true)
+
 
 func run() -> void:
 	var menu = load("res://scenes/battle_setup.tscn").instantiate()
@@ -57,8 +86,12 @@ func run() -> void:
 	var hangar = menu.showcase.hangar
 	for index in menu.showcase.models.size():
 		var mount: Node3D = menu.showcase.models[index]
-		check(is_equal_approx(mount.position.x, hangar.bay_center(index)) and mount.basis.x.is_equal_approx(Vector3.BACK),
-			"Each ship occupies the matching bay and faces its launch door")
+		var frame: Transform3D = hangar.berth_frame(index)
+		var bay: Node3D = hangar.bays[index]
+		check(bay.transform.is_equal_approx(frame) and (mount.position * Vector3(1, 0, 1)).is_equal_approx(frame.origin)
+			and mount.basis.x.is_equal_approx(frame.basis.z),
+			"Each ship occupies the matching radial berth and faces open space")
+	check(hangar.bays.size() == 6 and hangar.drones.size() == 6, "Six production berths each have service traffic")
 	menu.showcase.skip_cinematics = true
 	menu.showcase.advance()
 	menu.showcase.advance()
@@ -83,7 +116,8 @@ func run() -> void:
 	for step in range(12): menu._navigate(-1)
 	check(menu.selected_ship == 0 and menu.previous_ship.disabled, "Rapid retarget ends at left boundary")
 	await create_timer(0.65).timeout
-	check(menu.showcase.camera.position.is_equal_approx(menu.showcase.selection_anchor.position), "Latest selection camera target")
+	check(menu.showcase.camera.position.is_equal_approx(menu.showcase._selection_pose().origin), "Latest selection camera target")
+	check_orbit(menu.showcase)
 	check_hangar_clearance(menu.showcase)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw

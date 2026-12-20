@@ -47,6 +47,11 @@ func run() -> void:
 	menu.showcase.phase_tween.pause()
 	menu.showcase.phase_tween.custom_step(menu.showcase.camera_transition_duration + 0.1)
 	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Hangar selection becomes ready")
+	menu.showcase.set_process(false)
+	menu.showcase._establish_drydock(0.0)
+	await capture("03-orbital-drydock-overview")
+	menu.showcase.select_ship(0, true)
+	menu.showcase.set_process(true)
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540), Vector2i(1560,720), Vector2i(1680,720), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
@@ -79,7 +84,7 @@ func run() -> void:
 	var launch: Tween = menu.showcase.phase_tween
 	launch.pause()
 	launch.custom_step(0.33)
-	await capture("04-doors-opening")
+	await capture("04-clamps-releasing")
 	launch.custom_step(0.38)
 	await capture("05-accelerating")
 	launch.custom_step(0.43)

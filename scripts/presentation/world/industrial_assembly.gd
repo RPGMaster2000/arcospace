@@ -43,7 +43,7 @@ func _add(mesh: Mesh, material: Material, pose: Transform3D) -> void:
 	_groups[key].append(pose)
 
 
-func mount(parent: Node3D, title: String, shadows := false) -> Node3D:
+func mount(parent: Node3D, title: String, shadows := false, retain_poses := false) -> Node3D:
 	var assembly := Node3D.new()
 	assembly.name = title
 	parent.add_child(assembly)
@@ -65,6 +65,9 @@ func mount(parent: Node3D, title: String, shadows := false) -> Node3D:
 			instances.set_instance_transform(i, transforms[i])
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = instances
+		# Headless rendering discards GPU instance transforms. Keep CPU
+		# poses only for callers that verify physical clearance.
+		if retain_poses: batch.set_meta("assembly_poses", transforms)
 		batch.material_override = key[1]
 		batch.cast_shadow = int(shadows)
 		assembly.add_child(batch)
