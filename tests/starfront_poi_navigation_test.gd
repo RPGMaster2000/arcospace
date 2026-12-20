@@ -202,16 +202,27 @@ func map_path() -> void:
 	deadline = Time.get_ticks_msec() + 18000
 	while map.traveling and Time.get_ticks_msec() < deadline: await process_frame
 	check(not map.traveling and not route.visible and map.ship.position.distance_to(from) < 0.001, "Arrival clears the route and settles at the intended position")
+	# A slow frame can cross a tween waypoint. A chord between two rendered
+	# samples is not the path the ship took. Observe the actual tween boundaries.
+	var boundaries: Array[Vector3] = [from]
+	map.travel_boundary.connect(func(): boundaries.append(map.ship.position))
 	map.travel_to_position(to)
-	previous = from
-	clear = true
+	var final_path: PackedVector3Array = route.points.duplicate()
+	var samples_clear := true
 	deadline = Time.get_ticks_msec() + 18000
 	while map.traveling and Time.get_ticks_msec() < deadline:
 		await process_frame
 		var point: Vector3 = map.ship.position
-		clear = clear and Routes.clear_segment(previous, point, obstacles)
-		previous = point
-	check(clear and not map.traveling and map.ship.position.distance_to(to) < 0.001, "Complete normal travel follows the clear detour to its destination")
+		samples_clear = samples_clear and Routes.clear_segment(point, point, obstacles)
+	check(not map.traveling and map.ship.position.distance_to(to) < 0.001, "Complete normal travel arrives at its destination")
+	var boundaries_clear := boundaries.size() > 2 and boundaries[-1].distance_to(to) < 0.001
+	for i in range(1, boundaries.size()):
+		boundaries_clear = boundaries_clear and Routes.clear_segment(boundaries[i - 1], boundaries[i], obstacles)
+	var waypoint := 1
+	for point in boundaries:
+		if waypoint < final_path.size() and point.distance_to(final_path[waypoint]) < 0.001:
+			waypoint += 1
+	check(samples_clear and boundaries_clear and final_path.size() > 2 and waypoint == final_path.size(), "Normal travel stays clear and visits every detour waypoint in order")
 	check(not route.visible and State.Defense.point(state.navigation.position).distance_to(to) < 0.001, "The authoritative navigation checkpoint settles at the projected destination")
 	map.cancel_presentation()
 	host.queue_free()
