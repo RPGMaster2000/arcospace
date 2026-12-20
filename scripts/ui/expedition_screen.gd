@@ -42,6 +42,8 @@ var compact_focus := false
 var focus_transition := false
 var focus_motion: Tween
 var focus_backing: Panel
+var contact_summary: VBoxContainer
+var contact_intel: VBoxContainer
 var focus_link: Node2D
 var focus_anchor_index := -1
 var contextual_focus := false
@@ -102,6 +104,7 @@ func _ready() -> void:
 	for key in ["normal_font_size","bold_font_size"]: system_details_overlay.body.add_theme_font_size_override(key,18)
 	resized.connect(_request_layout)
 	body.item_rect_changed.connect(_request_layout)
+	model_space.item_rect_changed.connect(_request_layout)
 	sidebar.item_rect_changed.connect(_request_layout)
 	view.resized.connect(_request_layout)
 	view.minimum_size_changed.connect(_request_layout)
@@ -324,6 +327,8 @@ func _apply_geometry() -> void:
 	if is_instance_valid(port_visit):
 		port_visit.fit_port(Rect2(model_space.global_position - global_position, model_space.size))
 	_sync_map_rect()
+	if is_instance_valid(contact_summary) and is_instance_valid(map_layer) and map_layer.camera.viewing == &"tactical":
+		map_layer.fit_contact_assessment(Rect2(model_space.global_position - map_layer.global_position, model_space.size))
 
 func present_derelict_arrival(map: Control, visit_key: String, marker_origin: Vector2) -> void:
 	if is_instance_valid(_derelict_departure): _derelict_departure.dismiss(false)
@@ -487,6 +492,15 @@ func add_tile(
 # Query-only State input: the controller has already established field-repair eligibility.
 func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable) -> void:
 	_reset_encounter_panel()
+	if is_instance_valid(contact_summary):
+		sidebar.remove_child(contact_summary)
+		contact_summary.queue_free()
+		contact_summary = null
+	contact_intel = null
+	var intel_button := sidebar.get_node_or_null("ContactIntel")
+	if intel_button != null:
+		sidebar.remove_child(intel_button)
+		intel_button.queue_free()
 	_end_derelict(kind == "system")
 	var combat_entry = sidebar.get_node_or_null("CombatEntry")
 	if combat_entry != null:
@@ -988,6 +1002,56 @@ func style_combat_entry(button: Button) -> void:
 		style.bg_color = Color("893846") if key == "normal" else Color("ac4c5d")
 		button.add_theme_stylebox_override(key,style)
 	button.add_theme_color_override("font_color",Color("ffbaba"))
+
+
+# Keep the action and context above the scrollable, optional intelligence.
+func present_contact_assessment(enemy: Resource, reason: String, threat: String, enter: Callable) -> void:
+	_cancel_focus_motion()
+	contact_summary = VBoxContainer.new()
+	contact_summary.name = "ContactAssessment"
+	contact_summary.add_theme_constant_override("separation", 6)
+	sidebar.add_child(contact_summary)
+	sidebar.move_child(contact_summary, scroll.get_index())
+	var context := _label(reason.to_upper() + "  ·  STRATEGIC TIME PAUSED", 17)
+	context.name = "ContactContext"
+	context.add_theme_font_override("font", TacticalType.face(TacticalType.Heading))
+	context.add_theme_color_override("font_color", Holo.DEFAULT.hostile)
+	contact_summary.add_child(context)
+	var identity := _label(enemy.ship_name, 30)
+	identity.add_theme_font_size_override("font_size", 30)
+	identity.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
+	contact_summary.add_child(identity)
+	var details: String = enemy.subtitle
+	if not threat.is_empty(): details += "\n" + threat
+	details += "\nCombat required to clear contact."
+	var status := _label(details, 18)
+	status.add_theme_font_override("font", TacticalType.face(TacticalType.Body))
+	contact_summary.add_child(status)
+	var action := add_action("Enter Combat", enter, false, 52)
+	action.name = "CombatEntry"
+	action.reparent(sidebar, false)
+	sidebar.move_child(action, scroll.get_index())
+	style_combat_entry(action)
+	_request_layout()
+
+
+func attach_contact_intel() -> void:
+	contact_intel = VBoxContainer.new()
+	var sections := view.get_children()
+	view.add_child(contact_intel)
+	for section in sections: section.reparent(contact_intel, false)
+	contact_intel.hide()
+	var toggle := Button.new()
+	toggle.name = "ContactIntel"
+	toggle.text = "Enemy Intel"
+	toggle.toggle_mode = true
+	Holo.tactical_action(toggle)
+	sidebar.add_child(toggle)
+	sidebar.move_child(toggle, scroll.get_index())
+	toggle.toggled.connect(func(open: bool):
+		contact_intel.visible = open
+		toggle.text = "Hide Enemy Intel" if open else "Enemy Intel"
+		_request_layout())
 
 
 func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resource, pursuit: bool, index: int = -1) -> void:
