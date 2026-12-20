@@ -127,7 +127,6 @@ func open(host: Node, contact: int) -> void:
 	board = host.BOARD.instantiate()
 	board.engagement_preview = true
 	board.engagement_bearing = owner.defense.contact_bearing
-	board.engagement_forced = not owner.defense.contact_voluntary
 	board.starfront_handoff = true
 	Adapter.configure(board, setup)
 	host.add_child(board)
@@ -198,12 +197,23 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	if not skip:
 		board.get_node("/root/Music").play_battle(1.7)
 		board.opening_music_prepared = true
-		board.cinematic_director.player.engine_boost = true
-		board.cinematic_director.enemy.engine_boost = true
-		Sfx.play(&"ship_departure", board, 0.64)
-		camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, 1.0, Choreography.SECONDS)
-		if not await _wait(host, Choreography.SECONDS, revision, owner): return
+		var duration := Choreography.SECONDS
+		if board.engagement_profile.name == "rear":
+			duration = Choreography.Rear.SECONDS
+			var boost_at := Choreography.Rear.BUILDUP / duration
+			# Rear trajectory owns easing and thrust. A linear clock preserves
+			# the matched speeds through its boost, turn and braking joins.
+			camera_motion = board.create_tween().set_trans(Tween.TRANS_LINEAR)
+			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, boost_at, Choreography.Rear.BUILDUP)
+			camera_motion.tween_callback(func(): Sfx.play(&"ship_departure", board, 0.76))
+			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), boost_at, 1.0, duration - Choreography.Rear.BUILDUP)
+		else:
+			board.cinematic_director.player.engine_boost = true
+			board.cinematic_director.enemy.engine_boost = true
+			Sfx.play(&"ship_departure", board, 0.64)
+			camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, 1.0, duration)
+		if not await _wait(host, duration, revision, owner): return
 	board.settle_engagement(1.0, board.engagement_orbit)
 	board.cinematic_director.player.engine_boost = false
 	board.cinematic_director.enemy.engine_boost = false
