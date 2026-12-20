@@ -87,6 +87,9 @@ var in_clash := false
 var fleet_strength := -1.0
 var forecast: Dictionary = {}
 var _pulse := 0.0
+const SELECTION_DURATION := 0.18
+var _selection_tween: Tween
+var _selection_progress := 1.0
 
 
 func set_warzone_readout(progress: float, tint: Color, clash: bool, strength: float = -1.0) -> void:
@@ -192,9 +195,28 @@ func set_state(is_completed: bool, blocked: bool, is_selected: bool) -> void:
 	var visual_change: bool = completed!=is_completed or selected!=is_selected
 	completed = is_completed
 	unavailable = blocked
+	var selection_changed := selected != is_selected
 	selected = is_selected
+	if selection_changed: _animate_selection()
 	if visual_change: _refresh_state()
 	else: queue_redraw()
+
+# Animate only drawn geometry, never the marker's hit area or movement.
+func _animate_selection() -> void:
+	if _selection_tween != null:
+		_selection_tween.kill()
+	_selection_progress = 1.0
+	if tactical and selected and Preferences.ui_motion() != 0 and is_inside_tree():
+		_selection_progress = 0.0
+		_selection_tween = create_tween()
+		_selection_tween.tween_method(_set_selection_progress, 0.0, 1.0, SELECTION_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	queue_redraw()
+
+
+func _set_selection_progress(value: float) -> void:
+	_selection_progress = value if Preferences.ui_motion() != 0 else 1.0
+	queue_redraw()
+
 
 func set_secondary(value: bool) -> void:
 	if secondary==value: return
@@ -350,9 +372,15 @@ func _draw() -> void:
 				ink = ink.lerp(Color.WHITE, 0.24 if bright else 0.12)
 			for x in [-1, 1]:
 				for y in [-1, 1]:
-					var corner := icon_center + Vector2(x, y) * (20.0 if live_contact else 17.0)
+					var corner_radius := 20.0 if live_contact else 17.0
+					if selected: corner_radius += lerpf(10.0, 3.0, _selection_progress)
+					var corner := icon_center + Vector2(x, y) * corner_radius
 					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 1.4 if live_contact else 1.2, true)
 					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 1.4 if live_contact else 1.2, true)
+			if selected:
+				for segment in 4:
+					var angle := float(segment) * TAU / 4.0 + 0.18
+					draw_arc(icon_center, 21.0, angle, angle + 1.12, 12, Color(ink, 0.65), 1.2, true)
 		else:
 			draw_circle(icon_center, 17.0, Color(ink, 0.12), true, -1.0, true)
 		draw_set_transform(icon_center, 0.0, Vector2.ONE * (0.83 if tactical else 1.0))
