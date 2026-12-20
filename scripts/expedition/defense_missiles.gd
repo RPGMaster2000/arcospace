@@ -2,7 +2,8 @@ extends RefCounted
 
 const FIRST_ID = 1000
 const EPSILON = 0.000001
-const PRIORITY = {"": 0, "launch": 1, "impact": 2, "intercept": 3, "shot": 4}
+const PRIORITY = {"": 0, "waypoint": 1, "launch": 2, "impact": 3, "intercept": 4, "shot": 5}
+const Routes = preload("res://scripts/expedition/poi_navigation.gd")
 const Navigation = preload("res://scripts/expedition/navigation_state.gd")
 const Layout = preload("res://scripts/expedition/system_layout.gd")
 var active: Dictionary = {}
@@ -15,8 +16,17 @@ static func point(wire: Array) -> Vector3:
 	return Vector3(wire[0], wire[1], wire[2])
 
 func position(missile: Dictionary, home: Vector3) -> Vector3:
+	if missile.has("path"): return Routes.leg(missile.path, float(missile.remaining)).position
 	var origin: Vector3 = missile.origin
 	return home + (origin - home).normalized() * float(missile.remaining)
+
+func remaining_path(missile: Dictionary, home: Vector3) -> PackedVector3Array:
+	if not missile.has("path"): return PackedVector3Array([position(missile, home), home])
+	var points: PackedVector3Array = missile.path
+	var leg := Routes.leg(points, float(missile.remaining))
+	var result := PackedVector3Array([leg.position])
+	result.append_array(points.slice(leg.index))
+	return result
 
 func speed(tuning: Resource, invasion: RefCounted = null) -> float:
 	if invasion != null: return maxf(0.01, tuning.player_speed * invasion.rules.missile_speed)
@@ -32,11 +42,21 @@ func event(fleet: RefCounted, player: Vector3, velocity: Vector3, span: float, c
 	sites.sort()
 	for id in active:
 		var missile: Dictionary = active[id]
-		var at := position(missile, fleet.home)
-		var motion: Vector3 = (fleet.home - at).normalized() * missile_speed
-		var arrival := float(missile.remaining) / missile_speed if missile_speed > 0.0 else INF
-		if _before(arrival, "impact", best):
-			best = {"time": minf(arrival, span), "kind": "impact", "id": id}
+		var at: Vector3
+		var next: Vector3 = fleet.home
+		var distance: float = missile.remaining
+		var kind := "impact"
+		if missile.has("path"):
+			var leg := Routes.leg(missile.path, distance)
+			at = leg.position
+			next = leg.target
+			distance = at.distance_to(next)
+			if leg.index < missile.path.size() - 1: kind = "waypoint"
+		else: at = position(missile, fleet.home)
+		var motion: Vector3 = (next - at).normalized() * missile_speed
+		var arrival := distance / missile_speed if missile_speed > 0.0 else INF
+		if _before(arrival, kind, best):
+			best = {"time": minf(arrival, span), "kind": kind, "id": id}
 		if not carry:
 			var hit: float = sweep.call(player - at, velocity - motion,
 				fleet.tuning.interception_radius, minf(span, arrival))
@@ -89,9 +109,11 @@ func resolve(action: Dictionary, fleet: RefCounted) -> void:
 			pending = id
 
 func launch_from(origin: Vector3, fleet: RefCounted) -> void:
-	var distance := origin.distance_to(fleet.home)
+	var path: PackedVector3Array = fleet.navigation_path(origin, fleet.home)
+	var distance := Routes.length(path)
 	if distance <= EPSILON: return
 	active[next_id] = {"origin": origin, "remaining": distance, "hull": fleet.tuning.missile_hull}
+	if fleet.invasion != null: active[next_id].path = path
 	next_id += 1
 
 func snapshot(home: Vector3) -> Dictionary:
@@ -100,8 +122,13 @@ func snapshot(home: Vector3) -> Dictionary:
 		var missile: Dictionary = active[id]
 		var origin: Vector3 = missile.origin
 		var at := position(missile, home)
-		records.append({"id": id, "origin": [origin.x, origin.y, origin.z], "position": [at.x, at.y, at.z],
-			"remaining": missile.remaining, "hull": missile.hull})
+		var record := {"id": id, "origin": [origin.x, origin.y, origin.z], "position": [at.x, at.y, at.z],
+			"remaining": missile.remaining, "hull": missile.hull}
+		if missile.has("path"):
+			var wire: Array = []
+			for p in missile.path: wire.append([p.x, p.y, p.z])
+			record.path = wire
+		records.append(record)
 	return {"active": records, "pending": pending, "next_id": next_id, "countdown": countdown,
 		"cooldowns": cooldowns.duplicate()}
 
@@ -118,11 +145,29 @@ func restore(data: Variant, fleet: RefCounted) -> bool:
 		if active.has(id) or not Navigation.valid_point(record.get("origin"), false): return false
 		var origin := point(record.origin)
 		if not Layout.bounds(fleet.layout_expansion).has_point(Vector2(origin.x, origin.z)): return false
-		if not _number(record.get("remaining"), origin.distance_to(fleet.home) + EPSILON): return false
+		var path := PackedVector3Array([origin, fleet.home])
+		if record.has("path"):
+			if fleet.invasion == null or not record.path is Array or record.path.size() < 2 or record.path.size() > 256: return false
+			path.clear()
+			for p in record.path:
+				if not Navigation.valid_point(p, false): return false
+				path.append(point(p))
+			if not path[0].is_equal_approx(origin) or not path[-1].is_equal_approx(fleet.home): return false
+			for i in range(1, path.size()):
+				if not Layout.bounds(fleet.layout_expansion).has_point(Routes.flat(path[i])): return false
+				if not Routes.clear_segment(path[i - 1], path[i], fleet.route_obstacles(), i == 1, i == path.size() - 1): return false
+		if not _number(record.get("remaining"), Routes.length(path) + EPSILON): return false
 		if not _integer(record.get("hull"), 1, 100): return false
 		var missile := {"origin": origin, "remaining": float(record.remaining), "hull": int(record.hull)}
+		if record.has("path"): missile.path = path
 		if not Navigation.valid_point(record.get("position"), false): return false
 		if point(record.position).distance_to(position(missile, fleet.home)) > 0.001: return false
+		if fleet.invasion != null and not record.has("path"):
+			var new_path: PackedVector3Array = fleet.navigation_path(point(record.position), fleet.home)
+			if new_path.size() > 1:
+				missile.origin = new_path[0]
+				missile.path = new_path
+				missile.remaining = Routes.length(new_path)
 		active[id] = missile
 	for site in data.cooldowns:
 		if not fleet.turrets.has(site) or not _number(data.cooldowns[site], 30.0): return false

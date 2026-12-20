@@ -56,6 +56,11 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 - A Godot setup or download error before tests run is not evidence that the patch failed. Name the affected job and report the behavior as unverified. Likewise, a green desktop export does not prove phone touch behavior. Keep the public Starfront slice and Developer Testing cases separate.
 - **A passing regression is only as broad as its setup.** [#254](https://github.com/RPGMaster2000/arcospace/pull/254) proved that an already-empty Planetary Assault hand slot can refill at an outgoing turn boundary when a draw is possible. It did not trigger the original failure to refill on the phone or prove that this lifecycle gap caused it. Treat it as a defensive fix. To close the original report, record the affected build, deck and action sequence, then check the same scenario before and after the patch on the affected phone or with a faithful regression.
 
+## Starfront PoI navigation
+
+- `scripts/expedition/poi_navigation.gd` owns the direct-path check, map-plane obstacle clearance and deterministic visibility graph. `defense_state.gd` supplies the static collision radii, enemy paths and swept waypoint boundaries. The same calculated player path drives ship travel and `route_projection.gd`; the shader only reveals and trims that path. Missile saves carry their planned route and remaining distance. Legacy defense and Warzone retain their existing movement rules.
+- Focused check: `tests/starfront_poi_navigation_test.gd`. Also run Starfront liberation, assessment, combat handoff, presentation, temporal rift and Warzone regressions. Review the rendered route at landscape resolution and check immediate redirection and Reduced Motion on a phone.
+
 ## Starfront planetary liberation
 
 - Start with [docs/starfront_liberation.md](docs/starfront_liberation.md). Tune `resources/starfront_rules.tres` and `scripts/expedition/starfront_rules.gd` for occupation, launch schedules, movement, damage, rewards, and retry time.

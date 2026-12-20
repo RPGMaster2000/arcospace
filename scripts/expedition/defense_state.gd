@@ -31,6 +31,7 @@ var pressure: float = 0.0
 var mothership_advancing: bool = false
 var construction_sites: Dictionary = {}
 var turrets: Dictionary = {}
+const Routes = preload("res://scripts/expedition/poi_navigation.gd")
 const Installations = preload("res://scripts/expedition/defense_installations.gd")
 const POI_RADII = [19.0, 10.0, 16.0, 7.0, 16.0, 10.0, 19.0, 13.0]
 
@@ -52,6 +53,8 @@ func deploy(configuration: Resource, angle: float, indices: Array, poi_indices: 
 		hostile_offset: float = 0.7, poi_phase: float = 0.35, expansion: float = 0.0,
 		planetary: Array = [], orbit_seed: int = 0, diversified: bool = false,
 		planet_sizes: Dictionary = {}, clearance: float = 0.0) -> void:
+	_route_obstacles.clear()
+	_unit_routes.clear()
 	tuning = configuration
 	v2 = diversified
 	layout_expansion = expansion
@@ -456,12 +459,56 @@ func _speed(unit: Dictionary) -> float:
 		return tuning.mothership_speed if mothership_advancing else 0.0
 	return tuning.enemy_speed * speed_multiplier(unit)
 
+# Static gameplay geometry is shared by the player and hostile units.
+var _route_obstacles: Array = []
+var _unit_routes: Dictionary = {}
+
+func route_obstacles() -> Array:
+	if _route_obstacles.is_empty():
+		_route_obstacles = [{"position": Vector3.ZERO, "radius": stellar_clearance()},
+			{"position": home, "radius": 2.8 + Routes.MARGIN}]
+		var radii := Layout.planetary_radii(encounter_ledger, geometry.get("planet_scales", {}))
+		for key in anchors:
+			_route_obstacles.append({"position": anchors[key], "radius": float(radii.get(key, 1.2)) + Routes.MARGIN})
+	return _route_obstacles
+
+func navigation_path(from: Vector3, to: Vector3) -> PackedVector3Array:
+	if invasion == null: return PackedVector3Array([from, to])
+	return Routes.path(from, to, route_obstacles(), Layout.bounds(layout_expansion))
+
+func player_path(from: Vector3, to: Vector3, index: int) -> PackedVector3Array:
+	if invasion != null and index == -3:
+		to = Routes.outside(to, route_obstacles(), from)
+	return navigation_path(from, to)
+
+func _unit_path(unit: Dictionary) -> PackedVector3Array:
+	var target := target_for(unit)
+	var at: Vector3 = unit.position
+	if invasion == null: return PackedVector3Array([at, target])
+	var id: int = unit.encounter
+	var path: PackedVector3Array = _unit_routes.get(id, PackedVector3Array())
+	# Reuse the remaining leg until it has been consumed or the target changes.
+	if path.size() >= 2 and path[-1].is_equal_approx(target):
+		while path.size() > 2 and at.distance_to(path[1]) < Routes.EPSILON:
+			path.remove_at(0)
+		if Geometry3D.get_closest_point_to_segment(at, path[0], path[1]).distance_to(at) < Routes.EPSILON:
+			_unit_routes[id] = path
+			return path
+	path = navigation_path(at, target)
+	_unit_routes[id] = path
+	return path
+
+func _unit_waypoint(unit: Dictionary) -> Vector3:
+	if invasion != null and _speed(unit) <= 0.0: return unit.position
+	var path := _unit_path(unit)
+	return path[1] if path.size() > 1 else unit.position
+
 func moving_route(unit: Dictionary) -> Dictionary:
 	if not available(unit): return {}
 	var speed := _speed(unit)
 	if speed <= 0.0: return {}
-	var target := target_for(unit)
-	var origin: Vector3 = unit.route_origin
+	var target := _unit_waypoint(unit)
+	var origin: Vector3 = _unit_path(unit)[0] if invasion != null else unit.route_origin
 	# Use the original route ray to suppress rounding drift from Vector3 motion
 	# samples. A repositioned unit still uses its actual route to the target.
 	if Geometry3D.get_closest_point_to_segment(unit.position, origin, target).distance_squared_to(unit.position) > 0.000001:
@@ -554,10 +601,12 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		for unit in units:
 			if not available(unit): continue
 			var pursuing := target_kind(unit) == "convoy"
-			var target: Vector3 = target_for(unit)
+			var final_target := target_for(unit)
+			var target: Vector3 = _unit_waypoint(unit)
+			var waypoint := invasion != null and not target.is_equal_approx(final_target)
 			var speed: float = _speed(unit)
 			var velocity: Vector3 = (target - unit.position).normalized() * speed
-			var arrival: float = unit.position.distance_to(target) / speed if speed > 0 else INF
+			var arrival: float = unit.position.distance_to(target) / speed if speed > 0 and (not waypoint or not target.is_equal_approx(unit.position)) else INF
 			if pursuing:
 				# Solve the actual relative swept contact against the live
 				# convoy, limiting prediction to the current uniform leg.
@@ -573,12 +622,13 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 				event_unit = unit
 				event_kind = "contact"
 			elif arrival <= event_time:
+				if waypoint and not event_kind.is_empty() and arrival >= event_time - 0.000001: continue
 				if pursuing and event_kind == "contact" and arrival >= event_time - 0.000001: continue
 				var diverted: bool = not decoy.is_empty() and decoy.affected.has(unit.encounter)
 				if diverted and arrival == event_time and event_kind in ["contact", "decoy_end"]: continue
 				event_time = arrival
 				event_unit = unit
-				event_kind = "decoy_end" if diverted else ("convoy_attack" if pursuing else "arrival")
+				event_kind = "waypoint" if waypoint else ("decoy_end" if diverted else ("convoy_attack" if pursuing else "arrival"))
 			if not decoy.is_empty() and not unit.mothership and speed > 0 and not decoy.affected.has(unit.encounter):
 				var entry := hit_time(unit.position - point(decoy.position), velocity, decoy.radius, minf(event_time, arrival))
 				if is_finite(entry) and (entry < event_time or event_kind.is_empty()):
@@ -593,7 +643,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		var missile_event: Dictionary = {}
 		if v2:
 			missile_event = missiles.event(self, from + player_velocity * elapsed, player_velocity, event_time, carry, hit_time)
-			if not missile_event.kind.is_empty():
+			if not missile_event.kind.is_empty() and (missile_event.kind != "waypoint" or event_kind.is_empty() or missile_event.time < event_time - 0.000001):
 				event_time = missile_event.time
 				event_kind = "missile"
 		# Observe the consumed span with the current fleet and velocities. Events
@@ -601,7 +651,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		if observe_span.is_valid(): observe_span.call(event_time)
 		for unit in units:
 			if available(unit):
-				unit.position = unit.position.move_toward(target_for(unit), _speed(unit) * event_time)
+				unit.position = unit.position.move_toward(_unit_waypoint(unit), _speed(unit) * event_time)
 		if convoy != null:
 			convoy.travel_span(event_time)
 			if punitive_due:
@@ -624,7 +674,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		if poi_effects != null: poi_effects.advance_seconds(event_time)
 		if revealed and not was_revealed: result.revealed = true
 		if event_kind.is_empty(): break
-		if event_kind in ["pressure", "poi_expiry"]: continue
+		if event_kind in ["pressure", "poi_expiry", "waypoint"]: continue
 		if event_kind == "invasion":
 			invasion.resolve(invasion_event, self, result)
 			if failed():
@@ -746,9 +796,49 @@ func intercept_point(index: int, player: Vector3) -> Vector3:
 		return convoy.rendezvous(player, 1.0 / tuning.seconds_per_distance)
 	var unit: Dictionary = unit_for(index)
 	if missiles.active.has(index):
+		if invasion != null:
+			return _route_intercept(missiles.remaining_path(missiles.active[index], home), missiles.speed(tuning, invasion), player)
 		return _intercept(missiles.position(missiles.active[index], home), home, missiles.speed(tuning, invasion), player)
 	if unit.is_empty() or not available(unit): return player
+	if invasion != null:
+		if _speed(unit) <= 0.0: return unit.position
+		var path := _unit_path(unit).duplicate()
+		path[0] = unit.position
+		return _route_intercept(path, _speed(unit), player)
 	return _intercept(unit.position, target_for(unit), _speed(unit), player)
+
+# Earliest reachable point on the moving target's remaining route; travel to
+# the candidate includes the player's own detours, at the same strategic speed.
+func _travel_distance(from: Vector3, to: Vector3) -> float:
+	var path := navigation_path(from, to)
+	return Routes.length(path) if path.size() > 1 else INF
+
+func _route_intercept(path: PackedVector3Array, speed: float, player: Vector3) -> Vector3:
+	if path.size() < 2 or speed <= 0.0: return path[0]
+	if path.size() == 2:
+		var direct := _intercept(path[0], path[1], speed, player)
+		if Routes.clear_segment(player, direct, route_obstacles(), true, true): return direct
+	var elapsed := 0.0
+	for i in range(1, path.size()):
+		var duration := path[i - 1].distance_to(path[i]) / speed
+		var end_time := elapsed + duration
+		# Faster configured enemies can briefly cross a reachable stretch and
+		# then outrun it. Test interior times as well as the leg endpoint.
+		var samples := 8 if speed * tuning.seconds_per_distance >= 1.0 else 1
+		for sample in range(1, samples + 1):
+			var high := float(sample) / samples
+			var endpoint := path[i - 1].lerp(path[i], high)
+			if _travel_distance(player, endpoint) * tuning.seconds_per_distance > elapsed + duration * high: continue
+			var low := float(sample - 1) / samples
+			for iteration in 8:
+				var fraction := (low + high) * 0.5
+				var candidate := path[i - 1].lerp(path[i], fraction)
+				if _travel_distance(player, candidate) * tuning.seconds_per_distance <= elapsed + duration * fraction:
+					high = fraction
+				else: low = fraction
+			return path[i - 1].lerp(path[i], high)
+		elapsed = end_time
+	return path[-1]
 
 func _intercept(at: Vector3, target: Vector3, speed: float, player: Vector3) -> Vector3:
 	if speed <= 0.0: return at
@@ -802,7 +892,11 @@ func snapshot() -> Dictionary:
 		data.erase("pressure")
 		data.erase("maximum_pressure")
 		var mother := unit_for(mothership_index())
-		data.mothership_eta = mother.position.distance_to(target_for(mother)) / maxf(0.01, tuning.player_speed * invasion.rules.mothership_speed) if mothership_advancing else 0.0
+		data.mothership_eta = 0.0
+		if mothership_advancing and _speed(mother) > 0.0:
+			var route := _unit_path(mother).duplicate()
+			route[0] = mother.position
+			data.mothership_eta = Routes.length(route) / _speed(mother)
 	if convoy != null: data.convoy = convoy.snapshot()
 	if not military.is_empty(): data.military = military.duplicate()
 	if not decoy.is_empty(): data.decoy = decoy.duplicate(true)
@@ -815,6 +909,8 @@ func snapshot() -> Dictionary:
 func restore(data: Variant, configuration: Resource, encounters: Array, expansion: float = 0.0,
 		system: int = 1, punitive_profile: Resource = null, invasion_rules: Resource = null) -> bool:
 	if not data is Dictionary: return false
+	_route_obstacles.clear()
+	_unit_routes.clear()
 	if not data.get("v2", false) is bool: return false
 	v2 = data.get("v2", false)
 	if data.has("invasion"):
@@ -992,8 +1088,8 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		turret.damage = int(turret.damage)
 		turret.interval = int(turret.interval)
 	if invasion != null and not invasion.restore(data.invasion, invasion_rules, self, encounters): return false
-	if v2 and (not missiles.restore(data.get("missiles"), self) or (contact >= 0 and missiles.pending >= 0)): return false
 	encounter_ledger = encounters
+	if v2 and (not missiles.restore(data.get("missiles"), self) or (contact >= 0 and missiles.pending >= 0)): return false
 	return _restore_decoy(data.get("decoy", {}))
 static func number(value: Variant, low: int, high: int) -> bool:
 	return (value is float or value is int) and is_finite(float(value)) and value == floor(value) and value >= low and value <= high
