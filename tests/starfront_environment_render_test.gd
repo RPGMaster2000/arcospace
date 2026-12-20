@@ -3,6 +3,7 @@ extends SceneTree
 const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Variation = State.SystemVariation
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 const Art = preload("res://resources/presentation/starfront_art_profile.tres")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var failures := 0
@@ -188,12 +189,55 @@ func check_opening_scattering_depth() -> void:
 	await process_frame
 
 
+func check_system_palettes(rendered: bool, method: String) -> void:
+	for system_name in ["Belel", "Capella"]:
+		var seed_value := -1
+		for candidate in range(1, 2000):
+			if Names.system_name(candidate, 1) == system_name:
+				seed_value = candidate
+				break
+		check(seed_value > 0, "Find an opening seed for " + system_name)
+		if seed_value < 0: continue
+		var state := State.new()
+		state.start(0, Rules, seed_value)
+		var host = load("res://scenes/expedition.tscn").instantiate()
+		host.persistence_enabled = false
+		host.play_system_intro = false
+		host.rules = Rules
+		host.resume_data = {"state":state, "battle":{}}
+		root.size = Vector2i(1920, 864) if rendered else Vector2i(960, 540)
+		root.add_child(host)
+		await settle()
+		var map = host.star_map
+		var sky: ShaderMaterial = map.background.sky.material_override
+		var tile: Texture2D = sky.get_shader_parameter("nebula_bank_texture")
+		var index := 0 if system_name == "Belel" else 2
+		var palette: Array = Art.system_palette(index)
+		var tint: Color = palette[1]
+		check(map.visual_data.name == system_name and tile.resource_path.ends_with(
+			"blue-2.png" if index == 0 else "green-6.png"), "Named sky bank selected in live Starfront: " + system_name)
+		check(sky.get_shader_parameter("nebula_highlight_tint") == Vector3(tint.r, tint.g, tint.b)
+			and map._map_environment.ambient_light_color == map.settings.ambient_light_tint.lerp(palette[2], 0.28)
+			and map._map_environment.adjustment_enabled == false,
+			"Authored ambient and sky identity, without forcing a custom grade: " + system_name)
+		if rendered:
+			await RenderingServer.frame_post_draw
+			var folder := "res://.godot/testlogs/starfront-color"
+			var image := root.get_texture().get_image()
+			check(DirAccess.make_dir_recursive_absolute(folder) == OK and image.get_size() == Vector2i(1920, 864)
+				and image.save_png("%s/%s-%s-system-grade.png" % [folder, method, system_name.to_lower()]) == OK,
+				"Save the named opening Starfront palette: " + system_name)
+		host.free()
+		await process_frame
+
+
 func run() -> void:
 	var rendered := DisplayServer.get_name() != "headless"
 	var method := RenderingServer.get_current_rendering_method()
 	if rendered and not OS.get_cmdline_user_args().is_empty():
 		check(method == OS.get_cmdline_user_args()[0], "Requested renderer initialized")
 	await check_opening_scattering_depth()
+	await check_system_palettes(rendered, method)
 	var examples := Variation.ARCHETYPES + ["binary"] if "--capture-all" in OS.get_cmdline_user_args() else ["crowded", "binary"]
 	for label in examples:
 		var archetype: String = "asymmetric" if label == "binary" else label

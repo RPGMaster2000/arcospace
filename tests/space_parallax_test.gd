@@ -141,6 +141,18 @@ func run() -> void:
  var without_neutral_boost: Image = await picture()
  bold_sky.set_shader_parameter("nebula_filament_peak", nominal_peak)
  check(difference(without_neutral_boost, await picture()) == 0.0, "Neutral baked stars get no filament highlight boost")
+ # Reproduce the Capella ring inversion: the baked core is brighter
+ # than its teal halo in the source, but the old chroma gate made it darker.
+ bold_sky.set_shader_parameter("star_brightness", 0.0)
+ chip.fill(Color(0.10, 0.69, 0.66))
+ bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(chip))
+ var teal_halo: Image = await picture()
+ chip.fill(Color(0.96, 0.99, 1.0))
+ bold_sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(chip))
+ var luminous_core: Image = await picture()
+ check(nebula_center(luminous_core) > nebula_center(teal_halo) + 0.04,
+  "The nearly white core stays brighter than its teal halo instead of rendering as a sky hole")
+ bold_sky.set_shader_parameter("star_brightness", bold._art.star_brightness)
  bold_sky.set_shader_parameter("nebula_bank_texture", original_texture)
  bold_sky.set_shader_parameter("nebula_punctuated", false)
  var protected_sky: Image = await picture()
