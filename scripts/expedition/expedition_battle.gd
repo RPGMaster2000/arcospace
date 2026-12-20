@@ -8,8 +8,8 @@ var current: Node
 
 # Configure before the controller adds the board to the tree, as required by Board._ready.
 func create(scene: PackedScene, state: Resource, index: int, battle_seed: int,
-		finished: Callable, restarted: Callable, exited: Callable, environment: Dictionary = {}) -> Node:
-	current = scene.instantiate()
+		finished: Callable, restarted: Callable, exited: Callable, environment: Dictionary = {}, deployment: Node = null) -> Node:
+	current = scene.instantiate() if deployment == null else deployment
 	current.expedition = state
 	var setup = state.prepare_battle(index, null, environment)
 	if Guided.applies(state, index): Guided.configure(setup)

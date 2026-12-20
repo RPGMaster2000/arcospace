@@ -17,6 +17,7 @@ const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_bi
 const ShipEventReadouts = preload("res://scripts/ui/ship_event_readouts.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
+const ContactLook = preload("res://scripts/presentation/environments/contact_look.gd")
 const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
 var lighting_rig: LightingRig
 var ship_events: ShipEventReadouts
@@ -44,6 +45,11 @@ var emp_presented := false
 var emp_pending := false
 var victory_ready := false
 var starfront_handoff := false
+# A parked, battle-quality deployment can be promoted without rebuilding its World3D.
+var engagement_preview := false
+var engagement_orbit := 0.0
+var _engagement_controls: Dictionary = {}
+var _engagement_ship_rest: Dictionary = {}
 var victory_transition: CanvasLayer
 var lethal_cue_started := false
 var lethal_music_pending := false
@@ -61,6 +67,7 @@ const VICTORY_MUSIC_DELAY := 1.45
 
 
 func refresh_display() -> void:
+	if engagement_preview: return
 	if (
 		not winner.is_empty() and result_cause == "hull" and not escaped_by_ftl
 		and (player_hull <= 0 or enemy_hull <= 0) and not destruction_started
@@ -196,7 +203,10 @@ func _enter_tree() -> void:
 		if selection == 0 and normal_battlefield != null
 		else BATTLEFIELDS[selection]
 	)
-	if selection == 0 and normal_battlefield == null:
+	var contact_look: Dictionary = battle_environment.get("local_presentation", {})
+	if selection == 0 and normal_battlefield == null and not contact_look.is_empty():
+		scene = PLANETARY_BATTLEFIELD if contact_look.orbit else BATTLEFIELDS[0]
+	elif selection == 0 and normal_battlefield == null:
 		var visual_rng := RandomNumberGenerator.new()
 		visual_rng.randomize()
 		if visual_rng.randi_range(0, 1) == 1:
@@ -369,12 +379,31 @@ func _ready() -> void:
 	engine_light = get_node_or_null("BattleView/Viewport/Battlefield/PlayerShip/Body/OmniLight3D")
 	if engine_light:
 		engine_base_energy = engine_light.light_energy
+	if engagement_preview:
+		_prepare_engagement_ship_visuals()
+		for ship in [cinematic_director.player, cinematic_director.enemy]: _engagement_ship_rest[ship] = ship.transform
+		for child in get_children():
+			if child == $BattleView or not child is CanvasItem: continue
+			_engagement_controls[child] = [child.visible, child.process_mode]
+			child.hide()
+			child.process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	_initialize_combat_board()
+	_prepare_engagement_ship_visuals()
+	_install_active_controls()
+
+
+func _initialize_combat_board() -> void:
 	super._ready()
 	ship_events = ShipEventReadouts.new()
 	ship_events.camera = battle_camera
 	ship_events.flight_area = _flight_frame
 	ship_events.hulls = _ship_bounds
 	add_child(ship_events)
+
+
+func _prepare_engagement_ship_visuals() -> void:
+	var camera := battle_camera
 	# Modifier scenery opts into the same isolated, shadowless hull fills.
 	if (
 		camera.get_parent().scene_file_path in [BATTLEFIELDS[0].resource_path, PLANETARY_BATTLEFIELD.resource_path]
@@ -392,12 +421,10 @@ func _ready() -> void:
 			$BattleView/Viewport/Battlefield.get_node(pair[0]).set_hull_color(pair[1].hull_color)
 	if environment_look != null:
 		set_revised_materials(true)
+	ContactLook.apply(self, battle_environment.get("local_presentation", {}))
 	if _lighting_profile == DEEP_SPACE_LIGHTING:
 		_hull_accent_lights = cinematic_director.player.add_hull_accent_lights(PLAYER_HULL_LIGHT_LAYER)
 		_update_visibility_lights()
-	_install_camera_button()
-	_install_lighting_button()
-	_install_discard_button()
 	_apply_ship_detail_quality()
 	for ship in [cinematic_director.player, cinematic_director.enemy]:
 		_ship_bounds[ship] = ship.measure_hull()
@@ -405,8 +432,76 @@ func _ready() -> void:
 	_hud_mounts["emp"] = _mount_ship_readout(cinematic_director.player, _ship_bounds[cinematic_director.player],
 		"HUDEMPAnchor", Vector3(0.12, -0.09, 0.18))
 	_configure_shield_identity()
+
+
+func _install_active_controls() -> void:
+	_install_camera_button()
+	_install_lighting_button()
+	_install_discard_button()
 	_fit_ftl()
 	_update_hand_face()
+
+
+func authorize_engagement() -> void:
+	if not engagement_preview: return
+	engagement_preview = false
+	for child in _engagement_controls:
+		if is_instance_valid(child):
+			child.visible = _engagement_controls[child][0]
+			child.process_mode = _engagement_controls[child][1]
+	_engagement_controls.clear()
+	for ship in _engagement_ship_rest: ship.transform = _engagement_ship_rest[ship]
+	_engagement_ship_rest.clear()
+	_restore_classic_camera()
+	_initialize_combat_board()
+	_install_active_controls()
+
+
+func project_engagement(setup: RefCounted) -> void:
+	if not engagement_preview: return
+	for pair in [[cinematic_director.player, setup.player_state], [cinematic_director.enemy, setup.enemy_state]]:
+		pair[0].set_hull_strength(pair[1].hull)
+		pair[0].set_shield_strength(pair[1].shields)
+
+
+func present_engagement_shields(setup: RefCounted) -> void:
+	if not CardPreferences.battle_vfx(): return
+	for pair in [[cinematic_director.player, setup.player_state], [cinematic_director.enemy, setup.enemy_state]]:
+		if pair[1].shields > 0: pair[0].animate_shield(create_tween(), 0.44, true)
+
+
+func frame_engagement(orbit: float) -> void:
+	engagement_orbit = orbit
+	if _engagement_ship_rest.size() == 2:
+		var axis: Vector3 = (_engagement_ship_rest[cinematic_director.enemy].origin - _engagement_ship_rest[cinematic_director.player].origin).normalized()
+		for ship in _engagement_ship_rest:
+			var rest: Transform3D = _engagement_ship_rest[ship]
+			var sign_value := -1.0 if ship == cinematic_director.player else 1.0
+			var maneuver := Basis(Vector3.UP, deg_to_rad(orbit * 7.0 * sign_value))
+			ship.transform = Transform3D(maneuver * rest.basis, rest.origin + axis * orbit * sign_value * 0.28)
+	var center: Vector3 = cinematic_director.player.global_position.lerp(cinematic_director.enemy.global_position, 0.5)
+	var turn := Basis(Vector3.UP, deg_to_rad(orbit * 8.0))
+	battle_camera.global_transform = Transform3D(turn * _classic_pose.basis, center + turn * (_classic_pose.origin - center))
+	var close_scale := 0.95 if enemy_ship_data.enemy_rank == 2 else 0.84
+	battle_camera.fov = _classic_fov * (close_scale + absf(orbit) * 0.07)
+	# Fit actual authored hull geometry at the current orbit, including unusually
+	# large elite hulls and compact viewport aspect ratios.
+	var extent := battle_camera.get_viewport().get_visible_rect().size
+	if extent.x > 0.0 and extent.y > 0.0:
+		var tangent := tan(deg_to_rad(battle_camera.fov * 0.5))
+		for ship in _ship_bounds:
+			var bounds: AABB = _ship_bounds[ship]
+			for corner in 8:
+				var point := battle_camera.to_local(ship.to_global(bounds.get_endpoint(corner)))
+				if point.z < -0.05:
+					tangent = maxf(tangent, absf(point.x) / (-point.z * extent.aspect() * 0.94))
+					tangent = maxf(tangent, absf(point.y) / (-point.z * 0.94))
+		battle_camera.fov = rad_to_deg(2.0 * atan(tangent))
+
+
+func settle_engagement(progress: float, start_orbit: float) -> void:
+	frame_engagement(lerpf(start_orbit, 0.0, progress))
+	battle_camera.fov = lerpf(battle_camera.fov, _classic_fov, progress)
 
 
 # Environment changes stay inside the presentation owners.
@@ -448,6 +543,7 @@ func audition_highlight_glow(enabled: Variant = null) -> void:
 func _update_visibility_lights() -> void:
 	for light: OmniLight3D in _visibility_lights:
 		light.light_energy = _lighting_profile.local_fill_energy if _lighting_profile != null else _visibility_lights[light]
+		if battle_environment.has("local_presentation"): light.light_energy = maxf(0.28, light.light_energy)
 	for light in _hull_accent_lights:
 		light.visible = _lighting_profile == DEEP_SPACE_LIGHTING and cinematic_director.player.body.visible
 
@@ -510,6 +606,7 @@ func _fit_backdrop() -> void:
 		_restore_classic_camera()
 		_apply_preview_camera()
 	_fit_ftl()
+	if engagement_preview and is_instance_valid(cinematic_director): frame_engagement(engagement_orbit)
 
 
 func _install_camera_button() -> void:
@@ -801,6 +898,7 @@ func _update_environment_fill(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_environment_fill(delta)
+	if engagement_preview: return
 	_update_cinematic_drift(delta)
 	_update_spatial_defense(delta)
 	if is_instance_valid(cinematic_director) and cinematic_director.active and cinematic_director.kind == "introduction":
@@ -1249,24 +1347,9 @@ func _configure_shield_identity() -> void:
 		ship.configure_idle_shield_field(faint)
 
 
-# Match the assessment's center of interest without moving live ships or HUD controls.
-func frame_starfront_entry(progress: float, center: Vector2) -> void:
-	battle_camera.h_offset = 0.0
-	battle_camera.v_offset = 0.0
-	if progress >= 1.0: return
-	var viewport_size := battle_camera.get_viewport().get_visible_rect().size
-	if viewport_size.x < 1.0 or viewport_size.y < 1.0: return
-	var pair: Vector3 = cinematic_director.player.global_position.lerp(cinematic_director.enemy.global_position, 0.5)
-	var current := battle_camera.unproject_position(pair) / viewport_size
-	var shift := (center - current).clamp(Vector2(-0.15, -0.10), Vector2(0.15, 0.10))
-	var depth := maxf(0.0, -battle_camera.to_local(pair).z)
-	var height := depth * tan(deg_to_rad(battle_camera.fov * 0.5)) * 2.0
-	battle_camera.h_offset = -shift.x * height * viewport_size.aspect() * (1.0 - progress)
-	battle_camera.v_offset = shift.y * height * (1.0 - progress)
-
-
 func _begin_battle_presentation() -> void:
 	if starfront_handoff:
+		if CardPreferences.skip_cinematics(): interface_motion.boot_started = true
 		await super._begin_battle_presentation()
 		return
 	await cinematic_director.introduction(

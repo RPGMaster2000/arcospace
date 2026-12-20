@@ -62,3 +62,10 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 - `starfront_invasion.gd` owns the planet ledger, production, attack timers and ship defeat trigger. `defense_state.gd` runs the existing shared swept strategic clock. `system_generator.gd` seeds the new roster. Historical active sectors retain the old behavior until the next generation.
 - `expedition_state.gd` owns the assault result transaction and `expedition.gd` mounts the existing Planetary Assault scene. `planetary_environments.gd` sets its cosmetic presets. The expedition save codec preserves the invasion ledger and entry checkpoint.
 - Focused verification: `godot --headless --path . --script res://tests/starfront_liberation_test.gd`. The same test exercises scene integration under both desktop renderers. Keep the public FTL cutoff, frozen browser revision, and Warzone progression intact.
+
+## Starfront combat engagement
+
+- Start with [docs/combat_engagement.md](docs/combat_engagement.md). The committed-contact route in `scripts/expedition.gd` delegates to `scripts/presentation/star_system/engagement_flow.gd` and `scripts/ui/engagement_assessment.gd`.
+- `defense_state.gd` owns persisted contact intent, response and withdrawal overlap. `expedition_state.gd` owns `preview_battle_setup`, `prepare_battle` and the existing modifier ledger. Keep checkpoint-before-consumption in `expedition_persistence.gd`; keep the existing response rules in `expedition_rules.gd`.
+- `board_3d.gd` builds the preview World3D and promotes it at authorization; `contact_look.gd` applies cosmetic orbit/lighting context. `expedition_battle.gd` binds the same board to the existing result route. Keep one rendering viewport active and avoid any preview combat initialization.
+- Focused regressions: `tests/starfront_assessment_test.gd`, `tests/starfront_combat_handoff_test.gd` (headless, Compatibility, Vulkan Mobile). Retain historical chasedown, guided training, save/resume, Warzone and ordinary board regressions. Real Android verification remains necessary.

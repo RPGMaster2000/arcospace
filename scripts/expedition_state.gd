@@ -167,7 +167,9 @@ func _advance_strategy(seconds: float, from: Vector3, to: Vector3, carry: bool, 
 	var target_lost: bool = not target.is_empty() and not defense.available(target)
 	events.target_lost = target_lost
 	# Capture the player's intent before the contact closes the navigation leg.
-	if events.contact >= 0: events.requested_contact = travel_destination == events.contact
+	if events.contact >= 0:
+		events.requested_contact = travel_destination == events.contact
+		defense.contact_voluntary = events.requested_contact and not defense.unit_for(events.contact).get("punitive", false)
 	if events.contact >= 0 or events.missile_contact >= 0 or defense.failed() or target_lost:
 		navigation.checkpoint_position(Defense.wire(events.position))
 		navigation.stop()
@@ -1400,6 +1402,30 @@ func can_engage(index: int) -> bool:
 	return unit.is_empty() or defense.contact == index
 
 
+func can_withdraw_contact(index: int) -> bool:
+	return is_defense() and defense.contact == index and defense.contact_voluntary \
+		and defense.contact_response < 0 and active_battle < 0 and not run_ended \
+		and defense.deferred_seconds <= 0.0 and pending_choice.is_empty()
+
+
+func withdraw_contact(index: int) -> bool:
+	if not can_withdraw_contact(index): return false
+	defense.withdrawn_contact = index
+	defense.contact = -1
+	defense.contact_voluntary = false
+	progress_committed.emit()
+	return true
+
+
+func contact_countermeasures(index: int) -> Array[Dictionary]:
+	if is_defense() and defense.contact == index and not defense.contact_voluntary:
+		# Preserve the explicitly authored opening exercise; its starting values
+		# and guaranteed hand are part of the tutorial contract.
+		if system_number == 1 and battles_won == 0 and guided.get("encounter", -1) == index: return []
+		return rules.chasedown_responses
+	return []
+
+
 # Roll once at actual movement initiation; arrival, menus and battle returns never call this.
 # Independent RNG leaves authored encounter generation and PoI outcome rolls unchanged.
 func can_navigate() -> bool:
@@ -1408,6 +1434,7 @@ func can_navigate() -> bool:
 
 func begin_travel(destination: int, forced_roll: float = -1.0) -> bool:
 	if not can_navigate() or not can_visit(destination): return false
+	if is_defense() and defense.withdrawn_contact == destination: defense.withdrawn_contact = -1
 	return _begin_navigation(destination, [], forced_roll)
 
 
@@ -1732,7 +1759,7 @@ func modifier_value(key: String) -> int:
 
 ## Populate the detached player state before opponent-specific encounter effects.
 ## Preview callers do not open encounters or consume pending preparations.
-func configure_player_start(setup: BattleSetup) -> void:
+func configure_player_start(setup: BattleSetup, extra: Dictionary = {}) -> void:
 	setup.player_state = ShipState.new()
 	setup.player_state.configure_profile(ship())
 	if uses_skill_grid():
@@ -1752,9 +1779,9 @@ func configure_player_start(setup: BattleSetup) -> void:
 			if not setup.start_adjustments.has("Production upgrades"): setup.start_adjustments["Production upgrades"] = {}
 			setup.start_adjustments["Production upgrades"][key] = production_upgrades[key]
 	for key in RESOURCES + ["shields"]:
-		var starting := starting_value(ship(), key)
+		var starting := starting_value(ship(), key, int(extra.get(key, 0)))
 		setup.player_state.set(key, starting + int(permanent.get(key, 0)))
-		var adjustment: int = starting - int(ship().get(key))
+		var adjustment: int = starting_value(ship(), key) - int(ship().get(key))
 		if adjustment != 0:
 			if not setup.start_adjustments.has("Battle-start adjustments"): setup.start_adjustments["Battle-start adjustments"] = {}
 			setup.start_adjustments["Battle-start adjustments"][key] = adjustment
@@ -1767,12 +1794,12 @@ func configure_player_start(setup: BattleSetup) -> void:
 
 
 ## Resource penalties cap against unmodified ship starts, before normal turn income.
-func starting_value(profile: Resource, key: String) -> int:
+func starting_value(profile: Resource, key: String, extra: int = 0) -> int:
 	var base: int = int(profile.get(key))
-	var penalty: int = absi(int(pending_penalties.get(key, 0)))
+	var penalty: int = absi(int(pending_penalties.get(key, 0))) + maxi(0, -extra)
 	if key in RESOURCES:
 		penalty = mini(penalty, floori(base * 0.5))
-	return maxi(0, base + int(pending_bonuses.get(key, 0)) - penalty)
+	return maxi(0, base + int(pending_bonuses.get(key, 0)) + maxi(0, extra) - penalty)
 
 
 func describe_modifiers(values: Dictionary) -> String:
@@ -2271,9 +2298,22 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 	if is_warzone() and not can_engage(index): return null
 	if is_defense() and not defense.unit_for(index).is_empty() and not can_engage(index):
 		return null
+	var choice: int = defense.contact_response if is_defense() and defense.contact == index else -1
+	var setup := preview_battle_setup(index, enemy_data, environment, choice)
 	last_poi_success = -1
 	active_battle = index
 	field_repairs_open = false
+	arsenal.shields = 0
+	if not setup.environment.get("preparations", {}).is_empty() and is_warzone() and warzone.is_lattice() and warzone.economy != null:
+		warzone.player_preparation.clear()
+		warzone.fleet_preparations.erase(str(warzone_fleet(index).id))
+	pending_bonuses.clear()
+	pending_penalties.clear()
+	return setup
+
+
+# The same detached setup supplies assessment intelligence and authoritative entry.
+func preview_battle_setup(index: int, enemy_data: Resource = null, environment: Dictionary = {}, response: int = -1) -> BattleSetup:
 	var setup = BattleSetup.new()
 	setup.encounter_index = index
 	setup.system_number = system_number
@@ -2291,8 +2331,18 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 		setup.chasedown_charge_cap = encounter.get("chasedown", false) and encounter.get("response", -1) == 1
 	setup.environment = battle_environment(index) if environment.is_empty() else EnvironmentData.snapshot(environment)
 	setup.modifier = EnvironmentData.modifier_id(setup.environment)
-	configure_player_start(setup)
-	arsenal.shields = 0
+	var options := contact_countermeasures(index)
+	var countermeasure: Dictionary = options[response] if response >= 0 and response < options.size() else {}
+	var extra: Dictionary = countermeasure.get("modifiers", {})
+	configure_player_start(setup, extra)
+	if not countermeasure.is_empty():
+		setup.player_state.hull = maxi(1, setup.player_state.hull + int(countermeasure.get("hull", 0)))
+		setup.chasedown_charge_cap = response == 1
+		var applied := extra.duplicate()
+		for key in RESOURCES + ["shields"]:
+			if extra.has(key): applied[key] = starting_value(ship(), key, int(extra[key])) - starting_value(ship(), key)
+		if countermeasure.get("hull", 0) != 0: applied.hull = setup.player_state.hull - hull
+		setup.start_adjustments[countermeasure.title] = applied
 	if setup.enemy_profile != null:
 		setup.enemy_state = ShipState.new()
 		setup.enemy_state.configure_profile(setup.enemy_profile)
@@ -2301,12 +2351,10 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 		and setup.enemy_state != null:
 		CombatPreparation.apply(setup.player_state, preparations.player, preparations.enemy)
 		CombatPreparation.apply(setup.enemy_state, preparations.enemy, preparations.player)
-		warzone.player_preparation.clear()
-		warzone.fleet_preparations.erase(str(warzone_fleet(index).id))
 	setup.salvage = salvage
 	setup.battles_won = battles_won
 	if is_defense(): setup.emp_victory_message = "Enemy systems disabled. Allied recovery forces have secured the vessel."
-	setup.emp_charge = modifier_value("emp_pulse_charge")
+	setup.emp_charge = modifier_value("emp_pulse_charge") + int(extra.get("emp_pulse_charge", 0))
 	setup.emp_offline = maxi(0, modifier_value("emp_pulse_offline"))
 	setup.player_cards = player_pool()
 	setup.identity_weights = acquired_draw_weights()
@@ -2328,8 +2376,6 @@ func prepare_battle(index: int = -1, enemy_data: Resource = null, environment: D
 		setup.enemy_cards = Deck.enemy_pool(setup.enemy_profile, system_number, built_in)
 	if (development.is_empty() or enemy_data != null) and _deck.trap_starting_decks and built_in and setup.enemy_profile != null:
 		setup.enemy_cards = Deck.Cards.enemy_trap_pool(setup.enemy_cards, setup.enemy_profile)
-	pending_bonuses.clear()
-	pending_penalties.clear()
 	return setup
 
 

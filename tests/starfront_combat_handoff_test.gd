@@ -57,6 +57,9 @@ func run() -> void:
 		await process_frame
 	Preferences.set_skip_cinematics(skip)
 	Preferences.set_ui_motion(motion)
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	for frame in 8: await process_frame
 	print("Starfront combat handoff: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -88,43 +91,31 @@ func arrive(host: Node, index: int, voluntary: bool) -> bool:
 	map.apply_navigation_position(start)
 	if voluntary: map.travel(index)
 	else: map.travel_to_position(start + Vector3(4, 0, 1))
-	if not await until(func(): return host.phase != host.Phase.TRAVELING, "The travel leg settles"):
+	if not await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), "The contact cinematic settles"):
 		return false
-	var summary: Control = host.screen.contact_summary
-	var correct: bool = is_instance_valid(summary) and host.state.defense.contact == index
-	check(correct, "Actual navigation opens the committed assessment")
-	if not correct: return false
-	var context: Label = summary.get_node("ContactContext")
-	check(context.text.contains("CONTACT YOU SELECTED" if voluntary else "INTERCEPTED IN TRANSIT"),
-		"The assessment records the real origin of each contact")
-	for frame in 4: await process_frame
+	var summary: Control = host.engagement.panel
+	check(host.state.defense.contact == index and host.state.defense.contact_voluntary == voluntary,
+		"Actual navigation records the contact and its real origin")
+	check(summary.context.text.contains("HOSTILE CONTACT" if voluntary else "FORCED INTERCEPTION"), "Assessment communicates encounter intent")
 	return true
 
 
 func enter(host: Node, first: bool) -> bool:
-	var action: Button = host.screen.sidebar.get_node("CombatEntry")
+	var action: Button = host.engagement.panel.enter
+	var board: Node = host.engagement.board
+	var field: Node = board.get_node("BattleView/Viewport/Battlefield")
+	if not host.engagement.panel.options.is_empty(): tap(host.engagement.panel.options[1])
 	tap(action)
-	check(is_instance_valid(host.battle), "The first tap commits combat")
-	if not is_instance_valid(host.battle): return false
-	var board: Node = host.battle
+	if DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics():
+		check(host.phase == host.Phase.BATTLE_ENTRY, "Touch starts the authorization cinematic")
+		await create_timer(1.0).timeout
+		await capture("maneuver-first" if first else "maneuver-repeat")
 	host._enter_battle(host.state.defense.contact)
-	check(board == host.battle and not board.cinematic_director.active, "Duplicate entry does not stack a board or the generic intro")
-	check(not host.star_map.visible and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-		"The map is parked while combat renders")
-	if DisplayServer.get_name() != "headless":
-		var overlay: CanvasLayer = host._starfront_handoff
-		check(is_instance_valid(overlay) and overlay.plate.texture == host.star_map.viewport.get_texture(),
-			"The entry starts with the actual parked assessment viewport")
-		if overlay != null:
-			await until(func(): return overlay.motion != null, "The parked frame reveals live combat")
-			var animate: bool = Preferences.ui_motion() > 0 and not Preferences.skip_cinematics()
-			check(overlay.material.get_shader_parameter("sweep") == (first and animate),
-				"Only standard-motion first entry uses the diagonal sweep")
-			if first and animate:
-				await until(func(): return not is_instance_valid(overlay) or float(overlay.material.get_shader_parameter("progress")) > 0.62,
-					"The sweep uncovers the first live shot")
-				await capture("sweep")
-	return await until(func(): return host.phase == host.Phase.BATTLE and not is_instance_valid(host._starfront_handoff) and board._ui_turn_ready, "Entry settles into the normal live turn")
+	if not await until(func(): return host.phase == host.Phase.BATTLE and board._ui_turn_ready, "Entry settles into the normal live turn"):
+		return false
+	check(board == host.battle and field == board.get_node("BattleView/Viewport/Battlefield") and not board.cinematic_director.active, "Authorization promotes the original battlefield exactly once")
+	check(not host.star_map.visible and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "The map is parked while combat renders")
+	return true
 
 
 func finish_victory(host: Node, index: int) -> bool:
@@ -162,6 +153,8 @@ func resume_battle(host: Node) -> void:
 	var original: Node = host.battle
 	var hand: Array = original.hand.cards.duplicate()
 	var rng_state: int = original.hand.rng.state
+	var emp_charge: int = original.ftl.charge
+	var response: int = host.state.defense.contact_response
 	host.persistence.store = store
 	host.persistence_enabled = true
 	check(host._save_progress(), "The unfinished battle writes its ordinary checkpoint")
@@ -179,6 +172,7 @@ func resume_battle(host: Node) -> void:
 		"Continue restores a usable battle without an entry overlay"):
 		check(restored.battle.hand.cards == hand and restored.battle.hand.rng.state == rng_state,
 			"Continue preserves the exact hand and gameplay RNG")
+		check(restored.state.defense.contact_response == response and restored.battle.ftl.charge == emp_charge, "Resume preserves one interception response and EMP charge")
 		check(not is_instance_valid(restored._starfront_handoff) and not restored.battle.cinematic_director.active,
 			"Resume does not replay the assessment sweep or the generic intro")
 	restored.queue_free()
