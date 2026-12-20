@@ -5,6 +5,7 @@ extends RefCounted
 const FRONT_LIMIT := 45.0
 const REAR_LIMIT := 135.0
 const SECONDS := 2.8
+const Rear = preload("res://scripts/presentation/star_system/engagement_rear_pursuit.gd")
 const TIMES := [0.0, 0.32, 0.68, 1.0]
 const TRACKS := {
 	"front": {
@@ -16,11 +17,6 @@ const TRACKS := {
 		"player": [Vector4(-0.12,-0.27,8,-4), Vector4(0.16,-0.37,-35,-16), Vector4(0.12,-0.12,-22,8), Vector4.ZERO],
 		"enemy": [Vector4(-0.55,0.94,-95,5), Vector4(0.32,0.66,-135,-16), Vector4(0.25,0.28,-40,10), Vector4.ZERO],
 		"camera": [Vector3(10,1.08,0.04), Vector3(23,1.04,0.16), Vector3(10,1.05,0.07), Vector3(0,1,0)],
-	},
-	"rear": {
-		"player": [Vector4(0.25,-0.30,0,-3), Vector4(0.34,-0.58,35,-18), Vector4(-0.14,-0.33,-65,15), Vector4.ZERO],
-		"enemy": [Vector4(-1.28,0.40,180,4), Vector4(-0.18,0.77,145,-15), Vector4(0.35,0.32,38,10), Vector4.ZERO],
-		"camera": [Vector3(-22,1.05,-0.09), Vector3(-13,1.06,-0.15), Vector3(17,1.05,0.08), Vector3(0,1,0)],
 	},
 	"neutral": {
 		"player": [Vector4(-0.18,-0.13,0,0), Vector4(-0.09,-0.18,8,-5), Vector4(-0.04,-0.06,4,0), Vector4.ZERO],
@@ -51,13 +47,9 @@ static func _sample(keys: Array, progress: float) -> Variant:
 	return 0.5 * (2.0 * a + (b - previous) * fraction + (2.0 * previous - 5.0 * a + 4.0 * b - following) * squared + (3.0 * a - previous - 3.0 * b + following) * squared * fraction)
 
 
-static func sample(profile: Dictionary, progress: float, forced: bool) -> Dictionary:
+static func sample(profile: Dictionary, progress: float) -> Dictionary:
 	var track: Dictionary = TRACKS[profile.name]
-	var player_progress := progress
-	if forced and profile.name == "rear":
-		# The pursuer moves first. The player's turn still ends at the same time.
-		player_progress = clampf((progress - 0.12) / 0.88, 0.0, 1.0)
-	var player: Vector4 = _sample(track.player, player_progress)
+	var player: Vector4 = _sample(track.player, progress)
 	var enemy: Vector4 = _sample(track.enemy, progress)
 	var camera: Vector3 = _sample(track.camera, progress)
 	var mirror: float = profile.mirror

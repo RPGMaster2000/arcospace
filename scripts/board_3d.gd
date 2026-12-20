@@ -48,9 +48,10 @@ var starfront_handoff := false
 # A parked, battle-quality deployment can be promoted without rebuilding its World3D.
 var engagement_preview := false
 const EngagementChoreography = preload("res://scripts/presentation/star_system/engagement_choreography.gd")
+const RearPropulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
+var _rear_assessment_fov := 48.0
 var engagement_orbit := 0.0
 var engagement_bearing: Variant = null
-var engagement_forced := false
 var engagement_profile: Dictionary = {}
 var engagement_progress := 0.0
 var _engagement_controls: Dictionary = {}
@@ -503,11 +504,18 @@ func _sample_engagement(progress: float, orbit: float) -> void:
 		enemy.transform = e
 		battle_camera.global_transform = _classic_pose
 		battle_camera.fov = _classic_fov
+		if engagement_profile.name == "rear":
+			for ship in [player, enemy]:
+				ship.engine_boost = false
+				ship.set_propulsion(RearPropulsion.Mode.IDLE, -1.0, 0.0, true)
+		return
+	if engagement_profile.name == "rear":
+		_sample_rear_engagement(player, enemy, p, e, progress, orbit)
 		return
 	var separation := p.origin.distance_to(e.origin)
 	var axis := (e.origin - p.origin).normalized()
 	var across := axis.cross(Vector3.UP).normalized()
-	var motion := EngagementChoreography.sample(engagement_profile, progress, engagement_forced)
+	var motion := EngagementChoreography.sample(engagement_profile, progress)
 	for pair in [[player, p, motion.player], [enemy, e, motion.enemy]]:
 		var rest: Transform3D = pair[1]
 		var key: Vector4 = pair[2]
@@ -540,11 +548,69 @@ func _sample_engagement(progress: float, orbit: float) -> void:
 	_fit_engagement_hulls()
 
 
-func _fit_engagement_hulls() -> void:
+func _rear_vector(value: Vector3, axis: Vector3, across: Vector3) -> Vector3:
+	return axis * value.x + Vector3.UP * value.y + across * value.z
+
+
+func _rear_attitude(rest: Transform3D, heading: Vector3, axis: Vector3, across: Vector3, bank: float) -> Basis:
+	var forward := _rear_vector(heading, axis, across).normalized()
+	var side := forward.cross(Vector3.UP).normalized()
+	var attitude := Basis(forward, side.cross(forward), side) * Basis(Vector3.RIGHT, bank)
+	return attitude * Basis.from_scale(rest.basis.get_scale())
+
+
+func _sample_rear_engagement(player: Node3D, enemy: Node3D, p: Transform3D, e: Transform3D, progress: float, orbit: float) -> void:
+	var separation := p.origin.distance_to(e.origin)
+	var axis := (e.origin - p.origin).normalized()
+	var across := axis.cross(Vector3.UP).normalized()
+	var player_size: float = _ship_bounds[player].size.length() * p.basis.get_scale().abs().length() / sqrt(3.0)
+	var enemy_size: float = _ship_bounds[enemy].size.length() * e.basis.get_scale().abs().length() / sqrt(3.0)
+	var clearance := minf(1.0, ((player_size + enemy_size) * 0.5 + 0.25) / separation)
+	var time := progress * EngagementChoreography.Rear.SECONDS
+	var shot := EngagementChoreography.Rear.sample(time, engagement_profile.mirror, clearance)
+	player.transform = Transform3D(_rear_attitude(p, shot.heading, axis, across, shot.bank),
+		p.origin + _rear_vector(shot.player, axis, across) * separation)
+	enemy.transform = Transform3D(_rear_attitude(e, shot.enemy_heading, axis, across, 0.0),
+		e.origin + _rear_vector(shot.enemy - Vector3.RIGHT, axis, across) * separation)
+	# The camera rides the player in world space, independently of bank. The
+	# pursuer may leave the frame during the player-only arc.
+	var field := player.get_parent() as Node3D
+	var world_axis := (field.global_basis * axis).normalized()
+	var world_across := (field.global_basis * across).normalized()
+	var angle := deg_to_rad(float(shot.camera_angle) + orbit * 4.0)
+	var distance := maxf(0.68, player_size / separation * 1.40) * float(shot.camera_distance) * separation
+	var assessment_shift := Vector3.DOWN * (0.15 * separation * float(shot.focus) / 0.22)
+	var camera_at := player.global_position + (world_axis * cos(angle) + world_across * sin(angle)) * distance + Vector3.UP * float(shot.elevation) * separation + assessment_shift
+	var lead: float = 0.10 * smoothstep(EngagementChoreography.Rear.BUILDUP, EngagementChoreography.Rear.TURN_START, time) * (1.0 - shot.settlement)
+	var travel_direction := (field.global_basis * _rear_vector(shot.heading, axis, across)).normalized()
+	var showcase: float = smoothstep(EngagementChoreography.Rear.TURN_START - 0.20, EngagementChoreography.Rear.TURN_START + 0.40, time) * (1.0 - shot.settlement)
+	var target := player.global_position.lerp(enemy.global_position, float(shot.focus)) - Vector3.UP * (0.10 * separation * float(shot.focus) / 0.22) + assessment_shift + travel_direction * (separation * lead) + Vector3.UP * (0.09 * separation * showcase)
+	var tracking := Transform3D(Basis.looking_at(target - camera_at, Vector3.UP), camera_at)
+	battle_camera.global_transform = tracking.interpolate_with(_classic_pose, shot.settlement)
+	battle_camera.fov = lerpf(float(shot.fov), _classic_fov, float(shot.settlement))
+	if progress == 0.0:
+		_fit_engagement_hulls()
+		_rear_assessment_fov = battle_camera.fov
+	else:
+		if time < EngagementChoreography.Rear.BUILDUP:
+			battle_camera.fov = lerpf(_rear_assessment_fov, float(shot.fov), smoothstep(0.0, EngagementChoreography.Rear.BUILDUP, time))
+		_fit_engagement_hulls([player])
+	var boosting: bool = time >= EngagementChoreography.Rear.BUILDUP and time < EngagementChoreography.Rear.TURN_START
+	player.engine_boost = boosting and shot.thrust > 0.78
+	enemy.engine_boost = false
+	var mode := RearPropulsion.Mode.ACCELERATE if time < EngagementChoreography.Rear.TURN_START else RearPropulsion.Mode.SUSTAINED
+	if time >= EngagementChoreography.Rear.REVEAL_START: mode = RearPropulsion.Mode.DECELERATE
+	if progress == 0.0: mode = RearPropulsion.Mode.IDLE
+	player.set_propulsion(mode, shot.thrust, 0.85 * smoothstep(0.14, 0.65, shot.thrust))
+	enemy.set_propulsion(RearPropulsion.Mode.IDLE if progress == 0.0 else RearPropulsion.Mode.SUSTAINED,
+		0.19 if progress == 0.0 else shot.enemy_thrust, 0.0 if progress == 0.0 else 0.12 * smoothstep(0.14, 0.39, shot.enemy_thrust))
+
+
+func _fit_engagement_hulls(ships: Array = []) -> void:
 	var extent := battle_camera.get_viewport().get_visible_rect().size
 	if extent.x <= 0.0 or extent.y <= 0.0: return
 	var tangent := tan(deg_to_rad(battle_camera.fov * 0.5))
-	for ship in _ship_bounds:
+	for ship in (_ship_bounds.keys() if ships.is_empty() else ships):
 		var bounds: AABB = _ship_bounds[ship]
 		for corner in 8:
 			var point := battle_camera.to_local(ship.to_global(bounds.get_endpoint(corner)))

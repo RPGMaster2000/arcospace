@@ -27,7 +27,7 @@ The interface projects one exclusive choice. The existing reserve penalty cap, z
 
 The full-screen comparison frames the player and hostile vessels above mirrored compact intelligence, segmented Hull meters and resource glyphs. It includes actual starting reserves, production, pending preparation and EMP information, enemy doctrine, Homeworld urgency and explicit hazard effects and schedules. The countermeasure row appears only for eligible forced contact. Settings are available during assessment.
 
-Normal arrival uses roughly 0.6 seconds of contact acquisition, 0.8 seconds of strategic approach, a 0.8 second diagonal reveal, 1.2 seconds establishing the battle pair, and 0.55 seconds of staggered holographic activation. Authorization retracts the intelligence in about 0.5 seconds, then uses a 2.8 second approach-driven camera/ship maneuver with an engine accent, a 0.48 second systems-online beat, and the production 1.65 second HUD and opening-hand animation. The combat track crossfades during authorization. Cancellation takes about 1.9 seconds. Reduced Motion/Skip Cinematics use direct settlement and the existing reduced/instant HUD boot.
+Normal arrival uses roughly 0.6 seconds of contact acquisition, 0.8 seconds of strategic approach, a 0.8 second diagonal reveal, 1.2 seconds establishing the battle pair, and 0.55 seconds of staggered holographic activation. Authorization retracts the intelligence in about 0.5 seconds. Front, flank and neutral retain the 2.8 second maneuver. Rear contact gets a dedicated 6.23 second pursuit reversal, followed by the same 0.48 second systems-online beat and production 1.65 second HUD and opening-hand animation. The combat track crossfades during authorization. Cancellation takes about 1.9 seconds. Reduced Motion/Skip Cinematics use direct settlement and the existing reduced/instant HUD boot.
 
 The frozen entry environment selects the existing asteroid, storm, solar, rift or deep-space arena. Normal contacts close to an existing planet use the authored orbital arena with the nearby planet name, type, seed, material, cloud and atmosphere composition. Gas giants use the existing high-quality ringed orbital asset. The local star tint softens the production light rig, and the light fill keeps ship identity readable. Contact appearance metadata is optional and validated in the saved environment, so old saves decode normally. Asteroid and storm mechanics retain the existing round scheduler.
 
@@ -37,11 +37,31 @@ The production shield restoration and engine components are reused as complete e
 
 At the swept contact instant, DefenseState computes the signed XZ-plane angle from incoming player velocity to the contact's position relative to the player. The optional bearing lives in the existing defense snapshot, so the preview cannot reroll on camera movement, countermeasure selection or Continue. Its sign mirrors port/starboard; positive rotates +X toward +Z in the map plane, independent of the map camera. Absolute angles up to 45 degrees select front, from above 45 to below 135 degrees select flank, and 135 through 180 degrees select rear. Zero/near-zero velocity, coincident centers, and historical contacts without the field select a stable neutral profile.
 
-`scripts/presentation/star_system/engagement_choreography.gd` holds the angle limits, four keyframe times, normalized ship translation/turn/bank tracks, camera distance/yaw/shoulder anchors and the fixed 2.8-second maneuver duration. The front track breaks past the other ship, both mirrored flank tracks sweep outward, and the rear track reverses pursuit. The forced rear player waits through the first 12% of the maneuver while the pursuer moves. Assessment uses each track's initial pose, with camera-only motion during arrival. The board owns the ship root pose until settlement; normal engine/idle presentation continues and normal combat idle resumes from the precise authored rest transforms. Hull-bound fitting and a separation guard support varying hull sizes. Reduced Motion and Skip Cinematics set the static assessment and directly settle to the combat pose. The existing card/HUD boot begins at the same authorization boundary.
+`scripts/presentation/star_system/engagement_choreography.gd` holds the angle limits and the original front, flank and neutral tracks. The front track breaks past the other ship and both mirrored flank tracks sweep outward. Rear selection delegates to `engagement_rear_pursuit.gd`, which defines its own continuous three-dimensional flight and camera timing. Assessment holds the initial pose with camera-only motion during arrival. The board owns the ship root pose until settlement, when normal combat idle resumes from the precise authored transforms. Hull-bound fitting supports varying hull sizes. Reduced Motion and Skip Cinematics directly settle to combat, including a skip requested mid-maneuver. The hand and combat state initialize at the existing authorization boundary.
+
+### Rear pursuit reversal
+
+The rear trajectory is normalized to the actual authored combat separation. The pursuer closes on a separate decelerating course while the player builds thrust and pitches into the climb. A cubic three-dimensional boost passes over the hostile course with measured hull clearance. A horizontal semicircle reverses the player's heading, with the instantaneous tangent determining orientation and a gradual bank determining roll. The final braking curve matches the turn's entry and exit speeds and lands at the original combat transform. The camera moves through the player's wake, tracks its hull alone during the middle turn, then widens into the existing tactical shot. It retains the same World3D, lighting, local planet or storm and ship models.
+
+| Flight stage | Duration |
+| --- | --- |
+| Engine buildup | 0.72 s |
+| Climbing pass | 1.38 s |
+| Broad banking turn | 3.05 s |
+| Enemy reveal and braking settlement | 1.08 s |
+
+The existing propulsion nozzles, exhaust, engine loop, departure cue and combat music are driven by the flight timeline. The normal systems-online and hand boot follow settlement. Engine-loop audio falls back to idle at the final pose; a skipped rear entry releases the cinematic thrust and audio immediately.
+
+The rendered angle suite produces the detailed rear captures when `ARCOSPACE_REAR_CAPTURE=1` is set. Use `ARCOSPACE_REAR_CAPTURE_ONLY=1` alongside it to focus the capture run on rear contacts, retaining the accessibility cases. The default capture uses an actual Homeworld orbital contact. The large Titania/Sentinel Dreadnought and small Thunderbolt/Scrap Skiff captures exercise both signed mirrors in open space. Full-resolution stills are 1280 × 720; the silent video samples the complete rendered authorization through the usable hand at 8 fps.
+
+- [Complete rendered authorization](angle_entrances/rear-reversal.webm)
+- [Assessment](angle_entrances/rear-assessment.webp), [engine buildup](angle_entrances/rear-buildup.webp), [vertical pass](angle_entrances/rear-vertical-pass.webp), [begin turn](angle_entrances/rear-turn-begin.webp), [mid-turn](angle_entrances/rear-maneuver.webp), [enemy reveal](angle_entrances/rear-reveal.webp), [settled](angle_entrances/rear-settled.webp), [combat ready](angle_entrances/rear-combat.webp)
+- [Large hull assessment](angle_entrances/rear-large-assessment.webp), [large hull pass](angle_entrances/rear-large-pass.webp), [large hull turn](angle_entrances/rear-large-turn.webp)
+- [Small hull assessment](angle_entrances/rear-small-assessment.webp), [small hull pass](angle_entrances/rear-small-pass.webp), [small hull turn](angle_entrances/rear-small-turn.webp)
 
 ### Angle comparison captures
 
-All captures use the same seed, vessels, environment and 1280 × 720 landscape resolution with full motion and opening-hand animation enabled. Each row is captured from the actual contact and authorization route.
+The original front, flank and neutral captures use the same seed, vessels and environment. The revised rear row uses the orbital pursuit fixture above. All use 1280 × 720 landscape resolution with full motion and opening-hand animation enabled, from the actual contact and authorization route.
 
 | Approach | Assessment | Mid-maneuver | Combat ready |
 | --- | --- | --- | --- |
@@ -51,7 +71,7 @@ All captures use the same seed, vessels, environment and 1280 × 720 landscape r
 | Rear, forced | [Assessment](angle_entrances/rear-assessment.webp) | [Maneuver](angle_entrances/rear-maneuver.webp) | [Combat](angle_entrances/rear-combat.webp) |
 | Neutral fallback | [Assessment](angle_entrances/fallback-assessment.webp) | [Maneuver](angle_entrances/fallback-maneuver.webp) | [Combat](angle_entrances/fallback-combat.webp) |
 
-`tests/starfront_angle_entrance_test.gd` covers angle boundaries, handedness, real contact intent and save roundtrips, selection/pose stability, forced pursuit order, same-instance combat, exact settlement and accessibility. Its headless geometry cases sample all mirrored tracks on large and small hulls. The rendered runner exercises normal timing and produces the comparison screenshots. Physical OnePlus motion comfort, audio and practical hull readability remain manual checks.
+`tests/starfront_angle_entrance_test.gd` covers angle boundaries, handedness, real contact intent and save roundtrips, selection/pose stability, forced pursuit order, same-instance combat, exact settlement and accessibility. Its headless geometry cases sample all mirrored tracks on large and small hulls, including rear tangent alignment and speed continuity. The rendered runner checks the actual assessment band, visible vertical pass, enemy exclusion and reveal, and exact settlement before the hand opens. Physical OnePlus motion comfort, audio and practical hull readability remain manual checks.
 
 ## Desktop captures
 
