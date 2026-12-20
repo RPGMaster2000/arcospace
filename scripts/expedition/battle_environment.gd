@@ -151,6 +151,15 @@ static func valid_snapshot(value: Variant) -> bool:
 	if value.get("version") != 1 or value.get("type") not in TYPES: return false
 	if not value.get("instance_id") is String or value.instance_id.length() > 128: return false
 	if not _intensity(value.get("intensity")): return false
+	if value.has("local_presentation"):
+		var local: Variant = value.local_presentation
+		if not local is Dictionary or not local.get("orbit") is bool or not local.get("star_tint") is String or not Color.html_is_valid(local.star_tint): return false
+		if not local.get("name") is String or local.name.length() > 160: return false
+		if local.has("planet"):
+			var planet: Variant = local.planet
+			if not local.orbit or not planet is Dictionary or planet.get("type") not in ["rocky", "barren", "terrestrial", "desert", "frozen", "volcanic", "gas_giant"]: return false
+			if not _wire(planet) or not planet.get("seed") is String or not planet.seed.is_valid_int() or not planet.get("alien") is bool: return false
+			if not _intensity(planet.get("radius")) or float(planet.radius) <= 0.0 or not (planet.get("rotation") is float or planet.get("rotation") is int): return false
 	var advantage: Variant = value.get("mothership_advantage", "")
 	if not advantage is String: return false
 	if advantage not in ["", "penetration", "damage"]:

@@ -22,6 +22,8 @@ signal turn_effects_resolved(events: Array[Dictionary])
 const CommandEvents = preload("res://scripts/combat/combat_presentation_events.gd")
 const CommandDirector = preload("res://scripts/presentation/command_presentation_director.gd")
 var command_director: CommandDirector
+# Starfront authorization can establish the battle track before the HUD wakes.
+var opening_music_prepared := false
 var _command_exchange := 0
 const BattleResult = preload("res://scripts/combat/battle_result.gd")
 const BattleSetup = preload("res://scripts/combat/battle_setup.gd")
@@ -277,7 +279,7 @@ func _ready() -> void:
 	command_director = CommandDirector.new()
 	command_director.name = "CommandPresentationDirector"
 	add_child(command_director)
-	get_node("/root/Music").play_battle(0.36)
+	if not opening_music_prepared: get_node("/root/Music").play_battle(0.36)
 	settings_button = preload("res://scripts/ui/battle_menu.gd").new()
 	if expedition != null and not expedition.developer_test.is_empty():
 		settings_button.developer_one_hit_kill_available = true

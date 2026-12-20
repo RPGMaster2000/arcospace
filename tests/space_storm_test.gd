@@ -194,8 +194,13 @@ func presentation_checks(examples: Dictionary) -> void:
 			host._dismiss_inspection()
 			state.defense.contact = 0
 			host.show_system()
-			host.start_battle(0, 9812)
-			check(is_instance_valid(host.battle), "Contact inside the storm opens the existing battle")
+			var deadline := Time.get_ticks_msec() + 20000
+			while (host.phase != host.Phase.DESTINATION or not is_instance_valid(host.engagement.panel)) and Time.get_ticks_msec() < deadline: await process_frame
+			check(is_instance_valid(host.engagement.panel) and host.engagement.panel._setup.modifier == 2, "Battle-quality contact assessment identifies the actual Ion storm")
+			if is_instance_valid(host.engagement.panel): host.engagement.authorize(host, 9812)
+			deadline = Time.get_ticks_msec() + 20000
+			while not is_instance_valid(host.battle) and Time.get_ticks_msec() < deadline: await process_frame
+			check(is_instance_valid(host.battle), "Contact inside the storm authorizes the existing battle")
 			if is_instance_valid(host.battle):
 				host.battle.enemy_timer.stop()
 				check(host.battle.modifier.kind == 2 and host.battle.battle_environment.type == Storms.TYPE,

@@ -35,6 +35,10 @@ const Installations = preload("res://scripts/expedition/defense_installations.gd
 const POI_RADII = [19.0, 10.0, 16.0, 7.0, 16.0, 10.0, 19.0, 13.0]
 
 var contact: int = -1
+# Contact intent and authorization survive the existing pre-battle checkpoint.
+var contact_voluntary := false
+var contact_response := -1
+var withdrawn_contact := -1
 var reinforcement_remaining: float = 0.0
 var reinforcements_spawned: int = 0
 var deferred_seconds: float = 0.0
@@ -261,6 +265,9 @@ func neutralize(index: int, defeated := true) -> bool:
 	if convoy != null: convoy.pursuers.erase(index)
 	if not decoy.is_empty(): decoy.affected.erase(index)
 	contact = -1
+	contact_voluntary = false
+	contact_response = -1
+	if withdrawn_contact == index: withdrawn_contact = -1
 	if unit.mothership:
 		clear_decoy()
 		mothership_advancing = false
@@ -546,7 +553,11 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 				# convoy, limiting prediction to the current uniform leg.
 				arrival = hit_time(unit.position - convoy.position(), velocity - convoy.velocity(),
 					Convoy.CONTACT_RADIUS, minf(span, convoy_time))
-			var hit: float = INF if carry else hit_time(from + player_velocity * elapsed - unit.position, player_velocity - velocity, tuning.interception_radius, minf(span, arrival))
+			var relative: Vector3 = from + player_velocity * elapsed - unit.position
+			var withdrawing: bool = int(unit.encounter) == withdrawn_contact and relative.length() <= tuning.interception_radius + 0.001
+			# Suppress only the already-declined overlapping sphere until separation.
+			if int(unit.encounter) == withdrawn_contact and not withdrawing: withdrawn_contact = -1
+			var hit: float = INF if carry or withdrawing else hit_time(relative, player_velocity - velocity, tuning.interception_radius, minf(span, arrival))
 			if hit <= event_time:
 				event_time = hit
 				event_unit = unit
@@ -686,6 +697,8 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			continue
 		if event_kind == "contact":
 			contact = event_unit.encounter
+			contact_voluntary = false
+			contact_response = -1
 			result.contact = contact
 			result.position = from + player_velocity * elapsed
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
@@ -783,6 +796,9 @@ func snapshot() -> Dictionary:
 	if not military.is_empty(): data.military = military.duplicate()
 	if not decoy.is_empty(): data.decoy = decoy.duplicate(true)
 	if secured_reward_claimed: data.secured_reward_claimed = true
+	if contact >= 0 and contact_voluntary: data.contact_voluntary = true
+	if contact >= 0 and contact_response >= 0: data.contact_response = contact_response
+	if withdrawn_contact >= 0: data.withdrawn_contact = withdrawn_contact
 	return data
 func restore(data: Variant, configuration: Resource, encounters: Array, expansion: float = 0.0,
 		system: int = 1, punitive_profile: Resource = null, invasion_rules: Resource = null) -> bool:
@@ -885,6 +901,12 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 	if not claimed is bool or claimed != complete: return false
 	secured_reward_claimed = claimed
 	contact = int(data.contact)
+	if not data.get("contact_voluntary", false) is bool: return false
+	if not number(data.get("contact_response", -1), -1, 100) or not number(data.get("withdrawn_contact", -1), -1, encounters.size() - 1): return false
+	contact_voluntary = data.get("contact_voluntary", false)
+	contact_response = int(data.get("contact_response", -1))
+	withdrawn_contact = int(data.get("withdrawn_contact", -1))
+	if (contact < 0 and (contact_voluntary or contact_response >= 0)) or (contact_voluntary and contact_response >= 0): return false
 	var saved_pressure: Variant = data.get("pressure", 0.0)
 	if not (saved_pressure is int or saved_pressure is float) or not is_finite(float(saved_pressure)) or saved_pressure < 0 or saved_pressure > 1000.0: return false
 	if not data.get("mothership_advancing", false) is bool: return false
@@ -932,6 +954,7 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		if not revealed and (neutralized_attackers() >= 1 or complete or reveal_pending): return false
 		if revealed and not (neutralized_attackers() >= 1 or mothership_advancing or mothership_destroyed() or complete): return false
 	if contact >= 0 and (unit_for(contact).is_empty() or not available(unit_for(contact))): return false
+	if withdrawn_contact >= 0 and unit_for(withdrawn_contact).is_empty(): return false
 	var expected: Dictionary = {}
 	for index in encounters.size():
 		if encounters[index].kind == "poi": expected[index] = true

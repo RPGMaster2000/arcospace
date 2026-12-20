@@ -1,16 +1,29 @@
 extends SceneTree
 
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
-
+const Save = preload("res://scripts/persistence/expedition_save.gd")
+const Setup = preload("res://scripts/combat/battle_setup.gd")
 var failures := 0
+var checks := 0
 
-func _initialize() -> void:
-	run.call_deferred()
+func _initialize() -> void: run.call_deferred()
 
 func check(ok: bool, message: String) -> void:
+	checks += 1
 	if ok: return
 	failures += 1
 	push_error(message)
+
+func until(condition: Callable) -> bool:
+	var deadline := Time.get_ticks_msec() + 18000
+	while not condition.call() and Time.get_ticks_msec() < deadline: await process_frame
+	return condition.call()
+
+func capture(label: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/engagement")
+	root.get_texture().get_image().save_webp("res://.godot/testlogs/engagement/" + label + ".webp")
 
 func run() -> void:
 	var motion := Preferences.ui_motion()
@@ -19,13 +32,19 @@ func run() -> void:
 		Preferences.set_ui_motion(1 if intentional else 0)
 		Preferences.set_skip_cinematics(not intentional)
 		await contact(intentional)
+	Preferences.set_skip_cinematics(true)
+	Preferences.set_ui_motion(1)
+	for modifier in [1, 2, 0]: await arena(modifier)
 	Preferences.set_ui_motion(motion)
 	Preferences.set_skip_cinematics(skip)
-	print("Starfront assessment: %d failures" % failures)
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	for frame in 8: await process_frame
+	print("Starfront assessment: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
 func contact(intentional: bool) -> void:
-	root.size = Vector2i(800, 450) if intentional else Vector2i(1536, 717)
+	root.size = Vector2i(686, 384) if intentional else Vector2i(800, 450)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -41,52 +60,142 @@ func contact(intentional: bool) -> void:
 	var start := enemy + Vector3(1.0, 0, 0)
 	state.navigation.checkpoint_position([start.x, start.y, start.z])
 	map.apply_navigation_position(start)
+	state.add_modifiers({"energy": 2, "shields": 2})
 	if intentional: map.travel(0)
 	else: map.travel_to_position(start + Vector3(4, 0, 1))
-	var deadline := Time.get_ticks_msec() + 12000
-	while host.phase == host.Phase.TRAVELING and Time.get_ticks_msec() < deadline:
-		await process_frame
-	var summary: Control = host.screen.contact_summary
-	check(is_instance_valid(summary) and state.defense.contact == 0, "Swept travel opens the real contact assessment")
-	if not is_instance_valid(summary):
+	if intentional and DisplayServer.get_name() != "headless":
+		if await until(func(): return host.engagement.active() and host.engagement.board == null): await capture("contact-acquired")
+		if await until(func(): return is_instance_valid(host.engagement.board) and host.engagement.cover == null): await capture("establishing")
+	var reached := await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel))
+	check(reached and state.defense.contact == 0, "Swept travel opens battle-quality contact assessment")
+	if not reached:
 		host.queue_free()
 		await process_frame
 		return
-	var context: Label = summary.get_node("ContactContext")
-	check(context.text.contains("CONTACT YOU SELECTED" if intentional else "INTERCEPTED IN TRANSIT"), "Contact reports how travel began")
-	check(context.text.contains("STRATEGIC TIME PAUSED") and not state.navigation.leg_active, "Clock reports the settled travel leg")
-	check(not host.return_button.visible and host.screen.allows_activation(), "Locked combat opens with live controls and no departure action")
-	var pressure: float = state.defense.pressure
+	var panel = host.engagement.panel
+	var board: Node = host.engagement.board
+	var before: Dictionary = Save.encode(state)
+	var snapshot: Dictionary = state.defense.snapshot()
+	check(state.defense.contact_voluntary == intentional and panel.context.text.contains("HOSTILE CONTACT" if intentional else "FORCED INTERCEPTION"), "Contact preserves actual travel intent")
+	check(not state.navigation.leg_active and state.active_battle < 0 and host.battle == null and board.engagement_preview, "Preview owns no authorized combat")
+	check(board.hand.cards.is_empty() and board.enemy_hand.cards.is_empty() and board.hud == null, "Preview has no opening hand or active combat HUD")
+	check(not map.visible and map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Strategic renderer parked during assessment")
+	check((panel.cancel != null) == intentional and panel.options.size() == (0 if intentional else 4), "Voluntary cancellation and forced countermeasures remain exclusive")
+	check(panel.enter.is_visible_in_tree() and root.get_visible_rect().encloses(panel.enter.get_global_rect()), "Authorization visible at landscape size")
+	var camera: Camera3D = board.battle_camera
+	var viewport: Rect2 = camera.get_viewport().get_visible_rect()
+	check(viewport.has_point(camera.unproject_position(board.cinematic_director.player.global_position)) and viewport.has_point(camera.unproject_position(board.cinematic_director.enemy.global_position)), "Both battle-quality ships fit the viewport")
+	var decoded: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(before)), state.rules)
+	check(decoded != null and decoded.defense.contact_voluntary == intentional, "Contact provenance persists")
 	for frame in 8: await process_frame
-	var pane: Rect2 = host.screen.model_space.get_global_rect()
-	var projection := preload("res://scripts/ui/holographic/spatial_anchor.gd")
-	check(pane.has_point(projection.project_world(map.camera, map.ship.global_position, map.get_global_rect()))
-		and pane.has_point(projection.project_world(map.camera, map.tactical_enemy.global_position, map.get_global_rect())), "Both ship centers fit in the scenery pane")
-	if DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		var folder := "res://.godot/testlogs"
-		DirAccess.make_dir_recursive_absolute(folder)
-		root.get_texture().get_image().save_webp("%s/contact-%s.webp" % [folder, "compact" if intentional else "wide"])
-	var intel: Button = host.screen.sidebar.get_node("ContactIntel")
-	var entry: Button = host.screen.sidebar.get_node("CombatEntry")
-	var entry_position := entry.global_position
-	intel.button_pressed = true
+	check(Save.encode(state) == before and state.defense.snapshot() == snapshot, "Reading intelligence advances neither simulation nor resources")
+	panel.settings.pressed.emit()
+	check(host.settings_button.menu.shade.visible, "Assessment retains normal settings access")
+	host.settings_button.menu.dismiss()
+	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
+	await capture("voluntary" if intentional else "forced")
+	if intentional:
+		panel.cancel.pressed.emit()
+		check(await until(func(): return host.phase == host.Phase.OVERVIEW and not host.engagement.active()), "Withdrawal returns to the live map")
+		check(host.star_map == map and map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Same strategic scene resumes")
+		check(state.defense.contact < 0 and state.defense.withdrawn_contact == 0 and state.active_battle < 0 and not state.encounters[0].completed, "Contact released without resolving battle")
+		check(state.navigation.position == before.navigation.position and state.pending_bonuses == before.bonuses, "Withdrawal preserves contact location and pending preparation")
+		var restored: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
+		check(restored != null and restored.defense.withdrawn_contact == 0, "Withdrawal overlap protection survives save and load")
+		# Deliberately approach again from the same contact location.
+		map.travel(0)
+		check(await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel)), "A later deliberate approach opens a new assessment")
+	else:
+		host.engagement.withdraw(host)
+		check(host.engagement.board == board and state.defense.contact == 0, "Forced interception cannot be cancelled")
+		var base: RefCounted = state.preview_battle_setup(0)
+		panel.options[0].pressed.emit()
+		var projected: RefCounted = panel._setup
+		check(projected.player_state.shields == base.player_state.shields + 4 and projected.player_state.energy == base.player_state.energy - 3, "Historical Red Alert projects its real opening tradeoff")
+		check(Save.encode(state) == before, "Countermeasure choice changes only projected values")
+		# An uncommitted selection never enters the expedition checkpoint.
+		var restored_state: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
+		host.queue_free()
+		await process_frame
+		host = preload("res://scenes/expedition.tscn").instantiate()
+		host.persistence_enabled = false
+		host.play_system_intro = false
+		host.resume_data = {"state": restored_state}
+		root.add_child(host)
+		if not await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel)):
+			check(false, "Continue reopens the uncommitted interception assessment")
+			host.queue_free()
+			await process_frame
+			return
+		state = host.state
+		panel = host.engagement.panel
+		board = host.engagement.board
+		check(panel.selected == -1 and state.defense.contact_response == -1 and state.active_battle < 0 and not state.can_withdraw_contact(0), "Continue preserves forced contact without applying or stacking an uncommitted choice")
+		check(panel._setup.player_state.shields == base.player_state.shields and panel._setup.player_state.energy == base.player_state.energy, "Resumed preview reconstructs the original opening statistics")
+		panel.options[2].pressed.emit()
+		projected = panel._setup
+		check(projected.player_state.hull == maxi(1, base.player_state.hull - 3) and projected.player_state.energy == base.player_state.energy + 5, "Exclusive Overcharge Weapons replaces the projected choice")
+		await capture("countermeasure")
+		var field: Node = board.get_node("BattleView/Viewport/Battlefield")
+		panel.enter.pressed.emit()
+		panel.enter.pressed.emit()
+		check(await until(func(): return is_instance_valid(host.battle) and host.battle._ui_turn_ready), "Authorization starts exactly one active turn")
+		check(host.battle == board and board.get_node("BattleView/Viewport/Battlefield") == field and not board.engagement_preview, "Same deployed arena is promoted into combat")
+		check(state.defense.contact_response == 2 and board.starting_player_hull == projected.player_state.hull and board.battle_setup.player_state.energy == projected.player_state.energy, "Committed setup matches selected preview exactly")
+		check(state.pending_bonuses.is_empty() and board.hand.cards.size() == board.card_slots.size(), "Initialization consumes bonuses and deals one opening hand")
+		await capture("combat")
+	host.queue_free()
 	await process_frame
-	check(host.screen.contact_intel.is_visible_in_tree() and entry.global_position.is_equal_approx(entry_position),
-		"Intel opens without moving the combat action")
-	check(state.defense.pressure == pressure, "Reading intel leaves strategic time paused")
-	if not intentional:
-		host.show_system()
-		check(host.screen.contact_summary.get_node("ContactContext").text.contains("CONTACT LOCKED"),
-			"Reopening a committed contact gives an honest origin label")
-		entry = host.screen.sidebar.get_node("CombatEntry")
+
+
+
+func arena(kind: int) -> void:
+	root.size = Vector2i(1280, 720)
+	var host = preload("res://scenes/expedition.tscn").instantiate()
+	host.persistence_enabled = false
+	host.play_system_intro = false
+	host.rules = host.rules.duplicate(true)
+	host.rules.debug_seed = 1042
+	root.add_child(host)
 	for frame in 6: await process_frame
-	var tap_at := entry.get_global_rect().get_center()
-	for pressed in [true, false]:
-		var tap := InputEventScreenTouch.new()
-		tap.position = tap_at
-		tap.pressed = pressed
-		root.push_input(tap, true)
-	check(host.phase == host.Phase.BATTLE_ENTRY, "First tap reaches the existing battle handoff")
+	var state: Resource = host.state
+	var map = host.star_map
+	# Fixture positions both actual vessels beside an existing rocky/terrestrial
+	# planet. The production resolver still selects and owns the arena.
+	var candidate: Dictionary = {}
+	for planet in map.visual_data.planets:
+		if planet.type != "gas_giant":
+			candidate = planet
+			break
+	if not candidate.is_empty():
+		var at: Vector3 = map.planet_nodes[candidate.index].position + Vector3.RIGHT * (candidate.radius + 1.8)
+		state.defense.unit_for(0).position = at + Vector3.RIGHT
+		state.navigation.checkpoint_position(state.Defense.wire(at))
+		map.apply_navigation_position(at)
+		map.sync_defense(state.defense_map_view())
+	state.environmental_instances.clear()
+	state.encounters[0].modifier = kind
+	state.defense.contact = 0
+	state.defense.contact_voluntary = true
+	host.show_battle_preview(0)
+	var ready := await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel))
+	check(ready, "Production assessment opens for environment %d" % kind)
+	if ready:
+		var board: Node = host.engagement.board
+		var field: Node = board.get_node("BattleView/Viewport/Battlefield")
+		var setup: RefCounted = host.engagement.panel._setup
+		check(setup.modifier == kind and state.EnvironmentData.valid_snapshot(setup.environment), "Environment and cosmetic context form a valid frozen snapshot")
+		if kind == 0:
+			check(setup.environment.local_presentation.orbit and field.scene_file_path == board.PLANETARY_BATTLEFIELD.resource_path, "Nearby planet selects the authored orbital arena")
+			check(field.has_node("BackgroundObjects/Planet/ContactPlanetAppearance"), "Nearby planet retains its material, clouds and atmosphere at battle scale")
+		else:
+			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
+		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")
+		await capture(["planetary-orbit", "asteroid-belt", "ion-storm"][kind])
+		host.engagement.panel.enter.pressed.emit()
+		if await until(func(): return is_instance_valid(host.battle) and host.battle._ui_turn_ready):
+			check(host.battle == board and board.modifier.kind == kind and not board.modifier.active, "Authorization initializes actual hazard once")
+			check(board.battle_setup.environment == setup.environment and state.EnvironmentData.valid_snapshot(host._battle_marker.environment), "Entry checkpoint preserves frozen environmental intelligence")
+		else: check(false, "Environment battle becomes interactive")
 	host.queue_free()
 	await process_frame

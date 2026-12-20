@@ -38,8 +38,9 @@ var _warzone_victory_seen := 0
 var _strategic_shutdown := false
 const StarfrontHandoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
 var _starfront_handoff: StarfrontHandoff
+const EngagementFlow = preload("res://scripts/presentation/star_system/engagement_flow.gd")
+var engagement := EngagementFlow.new()
 var _starfront_return: Dictionary = {}
-var _starfront_entry_seen: int
 var _return_board: Node
 var _return_owner: Resource
 var _return_develop := false
@@ -460,6 +461,7 @@ func _cancel_presentation() -> void:
 	_presentation_revision += 1
 	if _aftermath_running: _discard_return_board()
 	_clear_starfront_handoff()
+	engagement.dispose()
 	if is_instance_valid(screen):
 		screen.cancel_pending()
 	if is_instance_valid(outcome_flash):
@@ -786,6 +788,7 @@ func _set_system_name(value: String) -> void:
 
 
 func show_system(preserve_transition: bool = false) -> void:
+	if engagement.active() and not preserve_transition: return
 	if phase == Phase.EXITED or presenting_outcome or (transitioning and not preserve_transition):
 		return
 	if _aftermath_running and not preserve_transition: return
@@ -1268,6 +1271,9 @@ func show_battle_preview(index: int, contact_reason := "") -> void:
 	if transitioning or phase == Phase.EXITED:
 		return
 	if not (state.can_visit(index) if inspecting else state.can_engage(index)):
+		return
+	if _is_starfront_contact(index) and not inspecting and _uses_3d_map() and is_instance_valid(star_map):
+		engagement.open(self, index)
 		return
 	var assessment: bool = state.is_defense() and not inspecting and state.defense.contact == index
 	_clear("preview", false, assessment)
@@ -2111,6 +2117,9 @@ func _decline_card() -> void:
 
 # Presentation wrapper; checkpointing and combat setup remain in start_battle.
 func _enter_battle(index: int) -> void:
+	if engagement.active():
+		if engagement.index == index: engagement.authorize(self)
+		return
 	if transitioning or presenting_outcome or not state.can_engage(index):
 		return
 	if not state.boons.pending.is_empty():
@@ -2118,10 +2127,6 @@ func _enter_battle(index: int) -> void:
 		return
 	if not _uses_3d_map() or not is_instance_valid(star_map):
 		start_battle(index)
-		return
-	if _is_starfront_contact(index) and is_instance_valid(screen.contact_summary) \
-			and is_instance_valid(star_map.tactical_enemy):
-		_enter_starfront_contact(index)
 		return
 	var revision: int = _begin_presentation(Phase.BATTLE_ENTRY)
 	var entering_state: Resource = state
@@ -2136,8 +2141,15 @@ func _enter_battle(index: int) -> void:
 	await _reveal_presentation(revision, entering_state, Phase.BATTLE if is_instance_valid(battle) else Phase.DESTINATION)
 
 
+func _reopen_engagement() -> void:
+	if not engagement.active() or phase == Phase.EXITED or is_instance_valid(battle): return
+	_cancel_presentation()
+	phase = Phase.OVERVIEW
+	show_system()
+
+
 func _is_starfront_contact(index: int) -> bool:
-	return state.is_defense() and state.developer_test.is_empty() and state.defense.contact == index
+	return state.is_defense() and state.defense.contact == index
 
 
 func _animate_starfront_handoff() -> bool:
@@ -2146,46 +2158,9 @@ func _animate_starfront_handoff() -> bool:
 
 func _clear_starfront_handoff() -> void:
 	if is_instance_valid(_starfront_handoff):
-		if is_instance_valid(battle) and battle.starfront_handoff:
-			battle.frame_starfront_entry(1.0, Vector2.ZERO)
 		_starfront_handoff.hide()
 		_starfront_handoff.queue_free()
 	_starfront_handoff = null
-
-
-func _enter_starfront_contact(index: int) -> void:
-	var revision := _begin_presentation(Phase.BATTLE_ENTRY)
-	var owner: Resource = state
-	var animated := _animate_starfront_handoff()
-	var first: bool = _starfront_entry_seen != state.get_instance_id() and state.battles_won == 0
-	var map_camera: Camera3D = star_map.camera
-	var output := map_camera.get_viewport().get_visible_rect().size
-	var player_at := map_camera.unproject_position(star_map.ship.global_position)
-	var enemy_at := map_camera.unproject_position(star_map.tactical_enemy.global_position)
-	var center := (player_at + enemy_at) * 0.5 / output.max(Vector2.ONE)
-	var engine := map_camera.unproject_position(star_map.ship.global_position - star_map.ship.global_basis.x)
-	var direction := 1.0 if engine.x <= player_at.x else -1.0
-	_clear_starfront_handoff()
-	if DisplayServer.get_name() != "headless":
-		_starfront_handoff = StarfrontHandoff.new()
-		add_child(_starfront_handoff)
-		_starfront_handoff.hold(star_map.viewport.get_texture())
-	start_battle(index, -1, {}, {}, false, true)
-	if not is_instance_valid(battle):
-		_clear_starfront_handoff()
-		phase = Phase.DESTINATION
-		return
-	_starfront_entry_seen = state.get_instance_id()
-	# The map is parked by start_battle before the 3D board starts rendering.
-	await get_tree().process_frame
-	if not _presentation_current(revision, owner): return
-	if is_instance_valid(_starfront_handoff):
-		if animated: battle.frame_starfront_entry(0.0, center)
-		var duration := _starfront_handoff.reveal(battle, center, direction, animated, first)
-		if not await transition.pause(duration): return
-		if not _presentation_current(revision, owner): return
-	_clear_starfront_handoff()
-	phase = Phase.BATTLE
 
 
 func _present_starfront_return() -> void:
@@ -2315,7 +2290,7 @@ func _finish_planetary(won: bool, index: int) -> void:
 	_abort_presentation(ticket, owner, Phase.OVERVIEW)
 	show_system()
 
-func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false, starfront_entry := false) -> void:
+func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false, starfront_entry := false, deployment: Node = null) -> void:
 	if not state.planetary_post(index).is_empty():
 		_start_planetary(index)
 		return
@@ -2323,12 +2298,19 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 		return
 	if not state.can_engage(index) or state.encounters[index].kind != "battle":
 		return
+	# Explicit programmatic entry (developer fixtures and legacy callers) still
+	# authorizes directly. The player-facing Engage always supplies its own board.
+	if engagement.active() and deployment == null:
+		if engagement.index != index: return
+		_cancel_presentation()
+		phase = Phase.DESTINATION
 	if not restoring and not state.boons.pending.is_empty():
 		_show_major_boon()
 		return
 	if not restoring and GuidedBattle.applies(state, index):
-		var physical: Dictionary = state.battle_environment(index)
-		environment = State.EnvironmentData.evaluate(state, physical.location, [], index)
+		if deployment == null:
+			var physical: Dictionary = state.battle_environment(index)
+			environment = State.EnvironmentData.evaluate(state, physical.location, [], index)
 		battle_seed = GuidedBattle.Seed
 	var checkpoint: Dictionary = persistence.checkpoint_battle(state, index, battle_seed, environment, combat)
 	battle_seed = checkpoint.seed
@@ -2347,17 +2329,19 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 	if _uses_3d_map() and is_instance_valid(star_map):
 		star_map.set_active(false)
 	battle_session.create(BOARD, state, index, battle_seed,
-		_battle_finished, _restart_from_battle, _exit_from_battle, checkpoint.environment)
+		_battle_finished, _restart_from_battle, _exit_from_battle, checkpoint.environment, deployment)
 	battle.expedition_develop.connect(_develop_after_battle.bind(battle))
 	battle.resume_combat = combat
 	battle.starfront_handoff = starfront_entry or (restoring and _is_starfront_contact(index))
-	if restoring and battle.starfront_handoff: _starfront_entry_seen = state.get_instance_id()
 	battle.battle_progress_committed.connect(func():
 		if not _save_progress(): _show_save_error())
 	if not state.developer_test.is_empty():
 		battle.developer_one_hit_kill = _developer_one_hit_kill
 		battle.developer_one_hit_kill_changed.connect(func(enabled: bool): _developer_one_hit_kill = enabled)
-	add_child(battle)
+	if deployment == null:
+		add_child(battle)
+	else:
+		battle.authorize_engagement()
 	_configure_settings_exit(battle.settings_button.menu, true)
 
 
@@ -3224,6 +3208,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cancel_presentation()
 		opening_arrival_duration = 0.0
 		phase = Phase.OVERVIEW
+		return
+	if engagement.active():
+		if not transitioning: engagement.withdraw(self)
 		return
 	if strategic_overview.active or transitioning or playtest_milestone.shade.visible: return
 	if _wait_hold_active:

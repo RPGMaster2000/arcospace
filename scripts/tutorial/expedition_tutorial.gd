@@ -44,6 +44,13 @@ func reading_map() -> bool:
 	return focus.active and not is_instance_valid(host.battle) and not host.transitioning
 
 
+func prepare_contact(index: int) -> void:
+	# The authored opening may encounter a different ship while travelling.
+	# Commit the same tutorial target before calculating its assessment values.
+	if not Profile.skipped() and step() in MAP_STEPS + ["briefing", "enter"]:
+		host.state.guided.encounter = index
+
+
 func permits_travel(index: int) -> bool:
 	if Profile.skipped() or step() not in MAP_STEPS: return true
 	return step() == "intercept" and index == host.state.guided.encounter
@@ -116,6 +123,7 @@ func _settings_changed() -> void:
 		host.battle.refresh_display()
 	elif step() in MAP_STEPS or step() in ["enter", "briefing"]:
 		host.state.guided.encounter = -1
+		if host.engagement.active(): host._reopen_engagement.call_deferred()
 	if step() != "free": _set_step("free")
 
 
@@ -228,9 +236,11 @@ func _update_map(current: String) -> void:
 			host.state.guided.encounter = host.map_destination if host.state.defense.contact < 0 else host.state.defense.contact
 			_set_step("briefing")
 			return
-		var enter: Control = host.screen.find_child("CombatEntry", true, false)
+		var assessment: Control = host.engagement.panel if host.engagement.active() else null
+		if is_instance_valid(assessment) and assessment.locked: return
+		var enter: Control = assessment.enter if is_instance_valid(assessment) else host.screen.find_child("CombatEntry", true, false)
 		if current == "briefing":
-			var summary: Control = host.screen.contact_summary
+			var summary: Control = assessment.lower if is_instance_valid(assessment) else host.screen.contact_summary
 			_opening(current, {"map.briefing":summary if is_instance_valid(summary) else host.screen.view})
 		elif is_instance_valid(enter):
 			_opening(current, {"map.enter":enter}, ["map.enter"])

@@ -30,6 +30,14 @@ func overview_ready(host: Node) -> bool:
 	return is_instance_valid(host) and host.battle == null and host.phase == host.Phase.OVERVIEW
 
 
+func authorize_contact(host: Node, index: int, battle_seed: int) -> bool:
+	if not await wait_until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), "Contact assessment settles"):
+		return false
+	check(host.engagement.index == index, "Assessment retains the contacted hostile")
+	host.engagement.authorize(host, battle_seed)
+	return await wait_until(func(): return is_instance_valid(host.battle) and host.phase == host.Phase.BATTLE, "Combat authorization settles")
+
+
 func resolve_emp(board: Node, context: String) -> bool:
 	if not await wait_until(emp_input_ready.bind(board), context + ": first turn reaches the normal input-ready boundary"):
 		return false
@@ -139,14 +147,17 @@ func run() -> void:
 	for frame in range(400):
 		await create_timer(0.02).timeout
 		if host.state.defense.contact >= 0: break
-	check(host.state.defense.contact >= 0 and host.phase == host.Phase.DESTINATION, "Moving attacker triggers existing battle preview")
-	check(not host.return_button.visible, "Committed hostile encounter has no Back button")
+	check(host.state.defense.contact >= 0, "Moving attacker triggers battle assessment")
+	if not await wait_until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), "Battle-quality assessment is ready"):
+		await abort_fixture(host)
+		return
+	check((host.engagement.panel.cancel != null) == host.state.defense.contact_voluntary, "Only deliberately selected contact can be withdrawn from")
 	check(not map.traveling and not host.state.navigation.leg_active and host.state.travel_destination == -1, "Interception cancels journey permanently")
 	if host.state.defense.contact >= 0:
 		var index: int = host.state.defense.contact
-		host.start_battle(index, 123)
-		await process_frame
-		await process_frame
+		if not await authorize_contact(host, index, 123):
+			await abort_fixture(host)
+			return
 		check(is_instance_valid(host.battle), "Existing card battle starts from moving contact")
 		var board = host.battle
 		var normal_threshold: int = board.ftl.charge_target
@@ -170,8 +181,9 @@ func run() -> void:
 		# A surviving attacker may cross the chosen route. Resolve that valid
 		# interception, then continue manually toward the stationary mothership.
 		if host.state.defense.contact >= 0 and host.state.defense.contact != 2:
-			host.start_battle(host.state.defense.contact, 125)
-			await process_frame
+			if not await authorize_contact(host, host.state.defense.contact, 125):
+				await abort_fixture(host)
+				return
 			board = host.battle
 			if not await resolve_emp(board, "Intercepting attacker"):
 				await abort_fixture(host)
@@ -185,8 +197,9 @@ func run() -> void:
 				await create_timer(0.02).timeout
 				if host.state.defense.contact == 2: break
 		check(host.state.defense.contact == 2, "Revealed mothership can be intercepted")
-		host.start_battle(2, 124)
-		await process_frame
+		if not await authorize_contact(host, 2, 124):
+			await abort_fixture(host)
+			return
 		board = host.battle
 		check(is_instance_valid(board), "Mothership existing card battle starts")
 		if is_instance_valid(board):
