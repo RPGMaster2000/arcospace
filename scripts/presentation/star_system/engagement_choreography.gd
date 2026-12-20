@@ -26,7 +26,8 @@ const TRACKS := {
 }
 
 
-static func select(bearing: Variant) -> Dictionary:
+static func select(bearing: Variant, pursuit: Variant = null) -> Dictionary:
+	if pursuit != null: return {"name": "player_rear", "mirror": -1.0 if float(pursuit) < 0.0 else 1.0}
 	if bearing == null: return {"name": "neutral", "mirror": 1.0}
 	var angle := float(bearing)
 	var magnitude := absf(angle)

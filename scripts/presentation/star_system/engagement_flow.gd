@@ -127,6 +127,7 @@ func open(host: Node, contact: int) -> void:
 	board = host.BOARD.instantiate()
 	board.engagement_preview = true
 	board.engagement_bearing = owner.defense.contact_bearing
+	board.engagement_pursuit_bearing = owner.defense.contact_pursuit_bearing
 	board.starfront_handoff = true
 	Adapter.configure(board, setup)
 	host.add_child(board)
@@ -198,15 +199,17 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		board.get_node("/root/Music").play_battle(1.7)
 		board.opening_music_prepared = true
 		var duration := Choreography.SECONDS
-		if board.engagement_profile.name == "rear":
-			duration = Choreography.Rear.SECONDS
-			var boost_at := Choreography.Rear.BUILDUP / duration
+		if board.engagement_profile.name in ["rear", "player_rear"]:
+			var player_led: bool = board.engagement_profile.name == "player_rear"
+			duration = Choreography.Rear.PLAYER_SECONDS if player_led else Choreography.Rear.SECONDS
+			var buildup := Choreography.Rear.PLAYER_BUILDUP if player_led else Choreography.Rear.BUILDUP
+			var boost_at := buildup / duration
 			# Rear trajectory owns easing and thrust. A linear clock preserves
 			# the matched speeds through its boost, turn and braking joins.
 			camera_motion = board.create_tween().set_trans(Tween.TRANS_LINEAR)
-			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, boost_at, Choreography.Rear.BUILDUP)
+			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), 0.0, boost_at, buildup)
 			camera_motion.tween_callback(func(): Sfx.play(&"ship_departure", board, 0.76))
-			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), boost_at, 1.0, duration - Choreography.Rear.BUILDUP)
+			camera_motion.tween_method(board.settle_engagement.bind(board.engagement_orbit), boost_at, 1.0, duration - buildup)
 		else:
 			board.cinematic_director.player.engine_boost = true
 			board.cinematic_director.enemy.engine_boost = true

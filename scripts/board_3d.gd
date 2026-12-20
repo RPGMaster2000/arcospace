@@ -52,6 +52,7 @@ const RearPropulsion = preload("res://scripts/presentation/spacecraft_propulsion
 var _rear_assessment_fov := 48.0
 var engagement_orbit := 0.0
 var engagement_bearing: Variant = null
+var engagement_pursuit_bearing: Variant = null
 var engagement_profile: Dictionary = {}
 var engagement_progress := 0.0
 var _engagement_controls: Dictionary = {}
@@ -390,7 +391,7 @@ func _ready() -> void:
 		for ship in [cinematic_director.player, cinematic_director.enemy]:
 			_engagement_ship_rest[ship] = ship.transform
 			ship.engagement_pose_owned = true
-		engagement_profile = EngagementChoreography.select(engagement_bearing)
+		engagement_profile = EngagementChoreography.select(engagement_bearing, engagement_pursuit_bearing)
 		for child in get_children():
 			if child == $BattleView or not child is CanvasItem: continue
 			_engagement_controls[child] = [child.visible, child.process_mode]
@@ -504,12 +505,12 @@ func _sample_engagement(progress: float, orbit: float) -> void:
 		enemy.transform = e
 		battle_camera.global_transform = _classic_pose
 		battle_camera.fov = _classic_fov
-		if engagement_profile.name == "rear":
+		if engagement_profile.name in ["rear", "player_rear"]:
 			for ship in [player, enemy]:
 				ship.engine_boost = false
 				ship.set_propulsion(RearPropulsion.Mode.IDLE, -1.0, 0.0, true)
 		return
-	if engagement_profile.name == "rear":
+	if engagement_profile.name in ["rear", "player_rear"]:
 		_sample_rear_engagement(player, enemy, p, e, progress, orbit)
 		return
 	var separation := p.origin.distance_to(e.origin)
@@ -566,11 +567,16 @@ func _sample_rear_engagement(player: Node3D, enemy: Node3D, p: Transform3D, e: T
 	var player_size: float = _ship_bounds[player].size.length() * p.basis.get_scale().abs().length() / sqrt(3.0)
 	var enemy_size: float = _ship_bounds[enemy].size.length() * e.basis.get_scale().abs().length() / sqrt(3.0)
 	var clearance := minf(1.0, ((player_size + enemy_size) * 0.5 + 0.25) / separation)
-	var time := progress * EngagementChoreography.Rear.SECONDS
-	var shot := EngagementChoreography.Rear.sample(time, engagement_profile.mirror, clearance)
+	var player_led: bool = engagement_profile.name == "player_rear"
+	var duration := EngagementChoreography.Rear.PLAYER_SECONDS if player_led else EngagementChoreography.Rear.SECONDS
+	var buildup := EngagementChoreography.Rear.PLAYER_BUILDUP if player_led else EngagementChoreography.Rear.BUILDUP
+	var turn_start := EngagementChoreography.Rear.PLAYER_TURN_START if player_led else EngagementChoreography.Rear.TURN_START
+	var reveal_start := EngagementChoreography.Rear.PLAYER_REVEAL_START if player_led else EngagementChoreography.Rear.REVEAL_START
+	var time := progress * duration
+	var shot := EngagementChoreography.Rear.sample_player(time, engagement_profile.mirror, clearance) if player_led else EngagementChoreography.Rear.sample(time, engagement_profile.mirror, clearance)
 	player.transform = Transform3D(_rear_attitude(p, shot.heading, axis, across, shot.bank),
 		p.origin + _rear_vector(shot.player, axis, across) * separation)
-	enemy.transform = Transform3D(_rear_attitude(e, shot.enemy_heading, axis, across, 0.0),
+	enemy.transform = Transform3D(_rear_attitude(e, shot.enemy_heading, axis, across, float(shot.get("enemy_bank", 0.0))),
 		e.origin + _rear_vector(shot.enemy - Vector3.RIGHT, axis, across) * separation)
 	# The camera rides the player in world space, independently of bank. The
 	# pursuer may leave the frame during the player-only arc.
@@ -581,9 +587,9 @@ func _sample_rear_engagement(player: Node3D, enemy: Node3D, p: Transform3D, e: T
 	var distance := maxf(0.68, player_size / separation * 1.40) * float(shot.camera_distance) * separation
 	var assessment_shift := Vector3.DOWN * (0.15 * separation * float(shot.focus) / 0.22)
 	var camera_at := player.global_position + (world_axis * cos(angle) + world_across * sin(angle)) * distance + Vector3.UP * float(shot.elevation) * separation + assessment_shift
-	var lead: float = 0.10 * smoothstep(EngagementChoreography.Rear.BUILDUP, EngagementChoreography.Rear.TURN_START, time) * (1.0 - shot.settlement)
+	var lead: float = 0.10 * smoothstep(buildup, turn_start, time) * (1.0 - shot.settlement)
 	var travel_direction := (field.global_basis * _rear_vector(shot.heading, axis, across)).normalized()
-	var showcase: float = smoothstep(EngagementChoreography.Rear.TURN_START - 0.20, EngagementChoreography.Rear.TURN_START + 0.40, time) * (1.0 - shot.settlement)
+	var showcase: float = smoothstep(turn_start - 0.20, turn_start + 0.40, time) * (1.0 - shot.settlement)
 	var target := player.global_position.lerp(enemy.global_position, float(shot.focus)) - Vector3.UP * (0.10 * separation * float(shot.focus) / 0.22) + assessment_shift + travel_direction * (separation * lead) + Vector3.UP * (0.09 * separation * showcase)
 	var tracking := Transform3D(Basis.looking_at(target - camera_at, Vector3.UP), camera_at)
 	battle_camera.global_transform = tracking.interpolate_with(_classic_pose, shot.settlement)
@@ -592,14 +598,14 @@ func _sample_rear_engagement(player: Node3D, enemy: Node3D, p: Transform3D, e: T
 		_fit_engagement_hulls()
 		_rear_assessment_fov = battle_camera.fov
 	else:
-		if time < EngagementChoreography.Rear.BUILDUP:
-			battle_camera.fov = lerpf(_rear_assessment_fov, float(shot.fov), smoothstep(0.0, EngagementChoreography.Rear.BUILDUP, time))
+		if time < buildup:
+			battle_camera.fov = lerpf(_rear_assessment_fov, float(shot.fov), smoothstep(0.0, buildup, time))
 		_fit_engagement_hulls([player])
-	var boosting: bool = time >= EngagementChoreography.Rear.BUILDUP and time < EngagementChoreography.Rear.TURN_START
+	var boosting: bool = time >= buildup and time < turn_start
 	player.engine_boost = boosting and shot.thrust > 0.78
 	enemy.engine_boost = false
-	var mode := RearPropulsion.Mode.ACCELERATE if time < EngagementChoreography.Rear.TURN_START else RearPropulsion.Mode.SUSTAINED
-	if time >= EngagementChoreography.Rear.REVEAL_START: mode = RearPropulsion.Mode.DECELERATE
+	var mode := RearPropulsion.Mode.ACCELERATE if time < turn_start else RearPropulsion.Mode.SUSTAINED
+	if time >= reveal_start: mode = RearPropulsion.Mode.DECELERATE
 	if progress == 0.0: mode = RearPropulsion.Mode.IDLE
 	player.set_propulsion(mode, shot.thrust, 0.85 * smoothstep(0.14, 0.65, shot.thrust))
 	enemy.set_propulsion(RearPropulsion.Mode.IDLE if progress == 0.0 else RearPropulsion.Mode.SUSTAINED,
