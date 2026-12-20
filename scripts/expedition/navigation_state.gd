@@ -33,8 +33,16 @@ func reset_system() -> void:
 	stop()
 	position.clear()
 
+# Travel positions are Vector3 coordinates. Restore their engine precision
+# before encoding so JSON parser rounding cannot change the next snapshot.
+static func _snapshot_point(point: Array) -> Array:
+	if point.is_empty() or not valid_point(point): return point.duplicate()
+	var world := Vector3(point[0], point[1], point[2])
+	return [world.x, world.y, world.z]
+
+
 func snapshot() -> Dictionary:
-	return {"position": position.duplicate(), "target": target.duplicate(), "leg_active": leg_active}
+	return {"position": _snapshot_point(position), "target": _snapshot_point(target), "leg_active": leg_active}
 
 func restore(data: Dictionary) -> bool:
 	if not valid_point(data.get("position")) or not valid_point(data.get("target")): return false

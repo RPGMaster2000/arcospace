@@ -11,6 +11,9 @@ func _initialize() -> void:
 func host(data: Dictionary = {}) -> Node:
 	var scene = load("res://scenes/expedition.tscn").instantiate()
 	scene.selected_ship = 2
+	# This opening position exposed JSON decimal drift in a fresh process.
+	scene.rules = scene.rules.duplicate(true)
+	scene.rules.debug_seed = 6306527799610229834
 	scene.save_store = store
 	scene.resume_data = data
 	root.add_child(scene)
