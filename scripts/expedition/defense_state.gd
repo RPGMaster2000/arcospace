@@ -40,6 +40,8 @@ var contact: int = -1
 var contact_voluntary := false
 # Signed map-plane contact bearing, captured at the swept hit. Null denotes an unknown heading.
 var contact_bearing: Variant = null
+var contact_pursuit_bearing: Variant = null
+const PURSUIT_REAR_LIMIT := 135.0
 var contact_response := -1
 var withdrawn_contact := -1
 var reinforcement_remaining: float = 0.0
@@ -272,6 +274,7 @@ func neutralize(index: int, defeated := true) -> bool:
 	contact = -1
 	contact_voluntary = false
 	contact_bearing = null
+	contact_pursuit_bearing = null
 	contact_response = -1
 	if withdrawn_contact == index: withdrawn_contact = -1
 	if unit.mothership:
@@ -294,6 +297,17 @@ static func approach_bearing(velocity: Vector3, relative: Vector3) -> Variant:
 	var sight := Vector2(relative.x, relative.z)
 	if heading.length_squared() < 0.000001 or sight.length_squared() < 0.0001: return null
 	return roundf(rad_to_deg(heading.angle_to(sight)) * 10000.0) / 10000.0
+
+
+# Enemy-relative heading is sampled from the leg used by the swept solver.
+# Require approach from the aft 45-degree cone and decreasing radial distance.
+static func pursuit_bearing(player_velocity: Vector3, enemy_velocity: Vector3, enemy_to_player: Vector3) -> Variant:
+	var bearing: Variant = approach_bearing(enemy_velocity, enemy_to_player)
+	if bearing == null or absf(float(bearing)) < PURSUIT_REAR_LIMIT: return null
+	var relative := Vector2(enemy_to_player.x, enemy_to_player.z)
+	var closing := Vector2(player_velocity.x - enemy_velocity.x, player_velocity.z - enemy_velocity.z)
+	if relative.dot(closing) >= 0.0: return null
+	return 180.0 if is_equal_approx(absf(float(bearing)), 180.0) else bearing
 
 
 # Earliest swept relative-sphere contact, independent of sample length/frame rate.
@@ -563,6 +577,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		var event_time: float = span
 		var event_unit: Dictionary = {}
 		var event_kind: String = ""
+		var contact_velocity := Vector3.ZERO
 		if not decoy.is_empty() and decoy.remaining <= event_time:
 			event_time = decoy.remaining
 			event_kind = "decoy_end"
@@ -621,6 +636,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 				event_time = hit
 				event_unit = unit
 				event_kind = "contact"
+				contact_velocity = velocity
 			elif arrival <= event_time:
 				if waypoint and not event_kind.is_empty() and arrival >= event_time - 0.000001: continue
 				if pursuing and event_kind == "contact" and arrival >= event_time - 0.000001: continue
@@ -762,6 +778,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			result.contact = contact
 			result.position = from + player_velocity * elapsed
 			contact_bearing = approach_bearing(player_velocity, event_unit.position - result.position)
+			contact_pursuit_bearing = pursuit_bearing(player_velocity, contact_velocity, result.position - event_unit.position)
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
 			break
 		if invasion != null:
@@ -903,6 +920,7 @@ func snapshot() -> Dictionary:
 	if secured_reward_claimed: data.secured_reward_claimed = true
 	if contact >= 0 and contact_voluntary: data.contact_voluntary = true
 	if contact >= 0 and contact_bearing != null: data.contact_bearing = contact_bearing
+	if contact >= 0 and contact_pursuit_bearing != null: data.contact_pursuit_bearing = contact_pursuit_bearing
 	if contact >= 0 and contact_response >= 0: data.contact_response = contact_response
 	if withdrawn_contact >= 0: data.withdrawn_contact = withdrawn_contact
 	return data
@@ -1015,6 +1033,9 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 	var bearing: Variant = data.get("contact_bearing")
 	if bearing != null and (contact < 0 or not (bearing is float or bearing is int) or not is_finite(float(bearing)) or absf(float(bearing)) > 180.0): return false
 	contact_bearing = float(bearing) if bearing != null else null
+	var pursuit: Variant = data.get("contact_pursuit_bearing")
+	if pursuit != null and (contact < 0 or not (pursuit is float or pursuit is int) or not is_finite(float(pursuit)) or absf(float(pursuit)) < PURSUIT_REAR_LIMIT or absf(float(pursuit)) > 180.0): return false
+	contact_pursuit_bearing = float(pursuit) if pursuit != null else null
 	contact_response = int(data.get("contact_response", -1))
 	withdrawn_contact = int(data.get("withdrawn_contact", -1))
 	if (contact < 0 and (contact_voluntary or contact_response >= 0)) or (contact_voluntary and contact_response >= 0): return false

@@ -1414,6 +1414,7 @@ func withdraw_contact(index: int) -> bool:
 	defense.contact = -1
 	defense.contact_voluntary = false
 	defense.contact_bearing = null
+	defense.contact_pursuit_bearing = null
 	progress_committed.emit()
 	return true
 
