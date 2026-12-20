@@ -93,8 +93,13 @@ func run() -> void:
 	await create_timer(0.48, true).timeout
 	check(expedition.star_map.camera.position.distance_to(expedition.star_map.ship.position) > arrival_pose.origin.distance_to(expedition.star_map.ship.position), "Pullback progresses after the establishing shot")
 	check(expedition.star_map.introducing and not expedition._map_input_allowed(), "Input remains locked during the longer pullback")
-	await create_timer(0.72, true).timeout
-	check(not paused and expedition.phase == expedition.Phase.OVERVIEW and not expedition.star_map.introducing,
+	# Observe the real arrival completion instead of racing independent timers
+	# against the HUD tween on a slow renderer. The suite timeout still catches a stall.
+	if expedition.star_map.introducing:
+		await expedition.screen.overview_hud.settled
+	await process_frame
+	check(not paused and expedition.phase == expedition.Phase.OVERVIEW and not expedition.star_map.introducing
+		and expedition.star_map.interactive and expedition._map_input_allowed(),
 		"Live map camera and chart restore interaction after arrival")
 	check(expedition._save_and_quit(), "Return to menu")
 	await process_frame

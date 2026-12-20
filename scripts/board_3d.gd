@@ -43,6 +43,7 @@ var victory_pending := false
 var emp_presented := false
 var emp_pending := false
 var victory_ready := false
+var starfront_handoff := false
 var victory_transition: CanvasLayer
 var lethal_cue_started := false
 var lethal_music_pending := false
@@ -1248,7 +1249,26 @@ func _configure_shield_identity() -> void:
 		ship.configure_idle_shield_field(faint)
 
 
+# Match the assessment's center of interest without moving live ships or HUD controls.
+func frame_starfront_entry(progress: float, center: Vector2) -> void:
+	battle_camera.h_offset = 0.0
+	battle_camera.v_offset = 0.0
+	if progress >= 1.0: return
+	var viewport_size := battle_camera.get_viewport().get_visible_rect().size
+	if viewport_size.x < 1.0 or viewport_size.y < 1.0: return
+	var pair: Vector3 = cinematic_director.player.global_position.lerp(cinematic_director.enemy.global_position, 0.5)
+	var current := battle_camera.unproject_position(pair) / viewport_size
+	var shift := (center - current).clamp(Vector2(-0.15, -0.10), Vector2(0.15, 0.10))
+	var depth := maxf(0.0, -battle_camera.to_local(pair).z)
+	var height := depth * tan(deg_to_rad(battle_camera.fov * 0.5)) * 2.0
+	battle_camera.h_offset = -shift.x * height * viewport_size.aspect() * (1.0 - progress)
+	battle_camera.v_offset = shift.y * height * (1.0 - progress)
+
+
 func _begin_battle_presentation() -> void:
+	if starfront_handoff:
+		await super._begin_battle_presentation()
+		return
 	await cinematic_director.introduction(
 		enemy_ship_data.ship_name if enemy_ship_data != null else "Enemy Ship",
 		enemy_ship_data.subtitle if enemy_ship_data != null else "Unknown Vessel"
