@@ -3,6 +3,7 @@ extends Control
 signal arrived(index: int)
 signal interrupted
 signal travel_started
+signal route_blocked
 signal travel_boundary
 var speed_profile: Callable
 signal inspect_requested(index: int)
@@ -107,6 +108,10 @@ enum Gesture { IDLE, PRESS, HOLD, DRAG, PINCH, CONSUMED }
 var gesture: Gesture = Gesture.IDLE
 var hold_threshold_msec: int = 400
 const MOTHERSHIP_MODEL_SCALE: float = 2.5
+const Routes = preload("res://scripts/expedition/poi_navigation.gd")
+const RouteProjection = preload("res://scripts/presentation/star_system/route_projection.gd")
+var route_for: Callable
+var route_projection: MeshInstance3D
 var destination_for: Callable
 var before_travel: Callable
 var intercept_travel: Callable
@@ -612,6 +617,9 @@ func _process(delta: float) -> void:
 	# Keep the last rendered map under the modal and skip cosmetic marker work.
 	# The existing travel guard above still owns movement pause/resume.
 	if report_suspended: return
+	if is_instance_valid(route_projection):
+		if traveling: route_projection.advance(delta, ship.position)
+		elif route_projection.visible: _clear_route()
 	if focus_orbit_enabled and camera.viewing == &"destination" and not (camera.motion and camera.motion.is_running()):
 		if orbit_velocity.length_squared() > 0.000001:
 			var offset: Vector3 = focus_offset
@@ -995,7 +1003,18 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 	travel_started.emit()
 	orbit_index = -1
 	var origin: Vector3 = ship.position
-	travel_direction = destination - origin
+	var path := PackedVector3Array([origin, destination])
+	if route_for.is_valid() and not intercepted:
+		path = route_for.call(origin, destination, index)
+		if path.size() < 2:
+			traveling = false
+			feedback.set_travel(false)
+			_clear_route()
+			_select_destination(-1)
+			route_blocked.emit()
+			return
+		_project_route(path)
+	travel_direction = path[1] - origin
 	var seconds: float = origin.distance_to(destination) / physical_speed if physical_speed > 0 else travel_duration
 	motion = create_tween().set_trans(Tween.TRANS_LINEAR if physical_speed > 0 else Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if warzone_view != null: motion.set_ignore_time_scale(true)
@@ -1006,7 +1025,9 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 		motion.tween_interval(1.0)
 		motion.tween_callback(func(): traveling = false; interrupted.emit())
 	else:
-		if physical_speed > 0 and speed_profile.is_valid():
+		if route_for.is_valid() and physical_speed > 0:
+			_tween_route(path)
+		elif physical_speed > 0 and speed_profile.is_valid():
 			var distance := origin.distance_to(destination)
 			var consumed := 0.0
 			for segment in speed_profile.call(distance):
@@ -1018,6 +1039,7 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 			motion.tween_property(ship, "position", destination, maxf(0.001, seconds / StrategicActivity.PLAYBACK_SPEED))
 		motion.tween_callback(func():
 			traveling = false
+			_clear_route()
 			feedback.set_travel(false,true)
 			if index == -3:
 				free_arrived.emit()
@@ -1031,7 +1053,43 @@ func _start_journey(destination: Vector3, index: int, intercepted: bool) -> void
 				arrived.emit(index))
 
 
+func _project_route(path: PackedVector3Array) -> void:
+	if not is_instance_valid(route_projection) or route_projection.get_parent() != visual_root:
+		route_projection = RouteProjection.new()
+		route_projection.name = "PlayerRouteProjection"
+		visual_root.add_child(route_projection)
+	route_projection.project(path)
+
+func _clear_route() -> void:
+	if is_instance_valid(route_projection): route_projection.clear()
+
+func _tween_route(path: PackedVector3Array) -> void:
+	var total := Routes.length(path)
+	var profiles: Array[Vector2] = speed_profile.call(total) if speed_profile.is_valid() else [Vector2(total, 1.0)]
+	var profile_index := 0
+	var profile_remaining := profiles[0].x if not profiles.is_empty() else 0.0
+	for i in range(1, path.size()):
+		var from := path[i - 1]
+		var to := path[i]
+		var direction := to - from
+		motion.tween_callback(func(): travel_direction = direction)
+		var remaining := direction.length()
+		while remaining > 0.000001:
+			var distance := minf(remaining, profile_remaining)
+			var point := from.move_toward(to, distance)
+			motion.tween_property(ship, "position", point, distance / (physical_speed * profiles[profile_index].y * StrategicActivity.PLAYBACK_SPEED))
+			motion.tween_callback(func(): travel_boundary.emit())
+			from = point
+			remaining -= distance
+			profile_remaining -= distance
+			if profile_remaining <= 0.000001:
+				if profile_index + 1 < profiles.size():
+					profile_index += 1
+					profile_remaining = profiles[profile_index].x
+				else: profile_remaining = INF
+
 func apply_navigation_position(point: Vector3) -> void:
+	_clear_route()
 	if motion and motion.is_valid(): motion.kill()
 	traveling = false
 	orbit_index = -1
@@ -1044,6 +1102,7 @@ func retarget_pursuit(index: int, destination: Vector3) -> void:
 
 
 func _impact() -> void:
+	_clear_route()
 	feedback.set_travel(false)
 	_select_destination(-1)
 	_clear_impact()
@@ -1563,6 +1622,7 @@ func ftl_departure(curtain: CanvasLayer) -> bool:
 
 
 func cancel_presentation() -> void:
+	_clear_route()
 	interception_pending = false
 	if is_instance_valid(feedback): feedback.cancel()
 	if motion and motion.is_valid():
@@ -2167,7 +2227,12 @@ func _sync_missiles(records: Array, home: Vector3) -> void:
 			selection_rings[id] = ring
 		var body: Node3D = objects[id]
 		_set_defense_position(id, _defense_point(record.position))
-		if body.position.distance_squared_to(home) > 0.00001: body.look_at(home, Vector3.UP)
+		var target := home
+		if record.has("path"):
+			var points := PackedVector3Array()
+			for p in record.path: points.append(_defense_point(p))
+			target = Routes.leg(points, float(record.remaining)).target
+		if body.position.distance_squared_to(target) > 0.00001: body.look_at(target, Vector3.UP)
 		markers[id].tooltip_text = "Incoming missile · Hull %d" % record.hull
 	for id in missile_ids:
 		if present.has(id): continue

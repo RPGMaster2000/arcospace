@@ -989,7 +989,9 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.ship.position = Vector3(stopped[0],stopped[1],stopped[2])
 	elif stopped.size() == 2 and not _uses_3d_map():
 		star_map.ship_position = Vector2(stopped[0],stopped[1])
-	if _uses_3d_map(): star_map.destination_for = state.navigation_destination
+	if _uses_3d_map():
+		star_map.destination_for = state.navigation_destination
+		star_map.route_for = state.defense.player_path if state.is_defense() and state.defense.invasion != null else Callable()
 	star_map.before_travel = func(index: int): return state.can_visit(index) and tutorial.permits_travel(index)
 	star_map.intercept_travel = _begin_map_travel
 	if _uses_3d_map():
@@ -1003,6 +1005,10 @@ func _show_star_map(resume_travel: bool = true) -> void:
 			star_map.destination_dismissed.connect(_leave_poi)
 			star_map.free_move_requested.connect(func(point: Vector3):
 				if star_map == source_map: source_map.travel_to_position(point))
+			star_map.route_blocked.connect(func():
+				if star_map == source_map:
+					state.cancel_travel()
+					phase = Phase.OVERVIEW)
 			star_map.travel_boundary.connect(func():
 				if star_map == source_map: _sample_navigation_position())
 			star_map.free_arrived.connect(func():
