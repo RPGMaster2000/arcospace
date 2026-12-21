@@ -180,6 +180,7 @@ func map_path() -> void:
 		return
 	var route = map.route_projection
 	check(route.visible and route.points == expected, "Projected points are exactly the movement path")
+	check(is_equal_approx(route.revealed, route.distance), "Normal motion shows the full route immediately")
 	var previous := from
 	var clear := true
 	var deadline := Time.get_ticks_msec() + 18000
@@ -188,8 +189,8 @@ func map_path() -> void:
 		var point: Vector3 = map.ship.position
 		clear = clear and Routes.clear_segment(previous, point, obstacles)
 		previous = point
-		if route.revealed >= route.distance * 0.9: break
-	check(clear and map.ship.position.distance_to(from) > 0.0, "Movement begins during the reveal, without crossing the PoI")
+		if map.ship.position.distance_to(from) > 0.0: break
+	check(clear and map.ship.position.distance_to(from) > 0.0, "Movement begins immediately, without crossing the PoI")
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/poi-navigation")
@@ -199,6 +200,7 @@ func map_path() -> void:
 	map.travel_to_position(from)
 	check(route.visible and route.points[0].distance_to(at) < 0.001 and route.points[-1].distance_to(from) < 0.001, "Redirect replaces the projected route from the live ship position")
 	check(is_equal_approx(route.revealed, route.distance), "Reduced Motion shows the full replacement route immediately")
+	check(is_zero_approx(float(route.material.get_shader_parameter("motion"))), "Reduced Motion disables the directional pulse")
 	deadline = Time.get_ticks_msec() + 18000
 	while map.traveling and Time.get_ticks_msec() < deadline: await process_frame
 	check(not map.traveling and not route.visible and map.ship.position.distance_to(from) < 0.001, "Arrival clears the route and settles at the intended position")
