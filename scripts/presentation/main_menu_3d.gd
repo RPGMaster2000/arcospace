@@ -197,7 +197,7 @@ func populate(profiles: Array) -> void:
 
 func _selection_pose() -> Transform3D:
 	var local_at := selection_anchor.position - hangar.position
-	local_at *= Vector3(0.92, 1.0, 0.92)
+	local_at *= Vector3(0.94, 1.0, 0.94)
 	var at := (hangar.transform * hangar.berth_frame(selected_index)) * local_at
 	return Transform3D(Basis.IDENTITY, at).looking_at(_berth_focus(), Vector3.UP)
 
@@ -225,7 +225,7 @@ func _establish_drydock(amount: float) -> void:
 
 
 func _berth_focus() -> Vector3:
-	return hangar.position + (hangar.berth_frame(selected_index) * Vector3(0, -0.10, 0))
+	return hangar.position + (hangar.berth_frame(selected_index) * Vector3(0, -0.27, 0))
 
 
 func _orbit_selection(amount: float, from: Transform3D, to: Transform3D) -> void:
