@@ -670,8 +670,8 @@ func _process(delta: float) -> void:
 	zoom_controls.visible = _zoom_enabled() and not external_zoom_controls
 	if is_instance_valid(feedback): feedback.suppressed = introducing or presentation_blocked
 	for p in visual_data.get("planets",[]):
-		var show_name: bool = p.encounter == -1 and not focused and not introducing
-		if not defense_view.is_empty() and settings.starfront_label_mode != 0 and p.index != 0:
+		var show_name: bool = not is_instance_valid(chart_labels) and p.encounter == -1 and not focused and not introducing
+		if show_name and not defense_view.is_empty() and settings.starfront_label_mode != 0 and p.index != 0:
 			show_name = show_name and settings.starfront_label_mode == 1 and camera.zoom_scale > settings.default_zoom * 1.25
 		planet_nodes[p.index].get_node("OverviewName").visible = show_name
 		planet_nodes[p.index].get_node("Surface").rotate_y(delta*p.rotation_speed)
@@ -734,11 +734,19 @@ func _process(delta: float) -> void:
 				button.position.x = other.position.x - button.size.x - 5.0 if warzone_view != null and right + button.size.x > size.x else right
 				button.anchor_point = camera.unproject_position(objects[index].position) - button.position
 		placed_enemies.append(button)
+	var chart_opacity := 1.0
+	if is_instance_valid(chart_labels) and camera.viewing == &"overview":
+		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.fitted_overview_zoom(settings))
+	if is_instance_valid(feedback) and is_instance_valid(feedback.direction_caption):
+		feedback.direction_caption.modulate.a = chart_opacity
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
 	elif system_variation.get("version") == 2 or not defense_view.is_empty():
-		_space_environment_markers()
-	if is_instance_valid(convoy_route_visual): convoy_route_visual.project_beacon(self)
+		_space_environment_markers(chart_opacity)
+	if is_instance_valid(convoy_route_visual):
+		convoy_route_visual.project_beacon(self)
+		convoy_route_visual.extraction_label.modulate.a = chart_opacity
+		if chart_opacity <= 0.001: convoy_route_visual.extraction_label.hide()
 	_refresh_edge_contacts()
 	# Fixed positions, bounded O(n²) border emphasis only; no layout reconstruction.
 	for index in markers:
@@ -751,6 +759,10 @@ func _process(delta: float) -> void:
 				behind = true
 				break
 		button.set_secondary(behind)
+		# Secondary emphasis can refresh marker styles after layout; it must
+		# not bring back a suppressed map name or a screen-facing planet name.
+		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or visual_data.assignments.has(index)):
+			button.planet_name.hide()
 	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 
 
@@ -806,7 +818,7 @@ func _recenter_player() -> void:
 	camera.overview(settings)
 
 
-func _space_environment_markers() -> void:
+func _space_environment_markers(chart_opacity: float) -> void:
 	var placed: Array = hud_regions.duplicate()
 	var defensive := not defense_view.is_empty()
 	if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel) and defense_effects.home_panel.visible:
@@ -816,7 +828,7 @@ func _space_environment_markers() -> void:
 	var bounds := get_global_rect().grow(-4.0)
 	if inspection_active and inspection_area.is_valid(): placed.append(inspection_area.call())
 	if defensive:
-		_space_defense_markers(visible, bounds, placed)
+		_space_defense_markers(visible, bounds, placed, chart_opacity)
 		return
 	visible.sort_custom(func(a, b): return markers[a].priority() > markers[b].priority())
 	for index in visible:
@@ -844,7 +856,7 @@ func _defense_marker_order(index: int) -> int:
 	return 0 if markers[index].completed else 1
 
 
-func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> void:
+func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array, chart_opacity: float) -> void:
 	# Allocate actual touch targets before optional names. A long urgent
 	# label must not suppress a usable station icon in the same cluster.
 	visible.sort_custom(func(a: int, b: int):
@@ -887,6 +899,9 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> voi
 		var marker = markers[index]
 		if not marker.tactical and index != Evacuation.MARKER: continue
 		var label: Label = marker.planet_name
+		if chart_opacity <= 0.001 or (is_instance_valid(chart_labels) and visual_data.assignments.has(index)):
+			label.hide()
+			continue
 		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
 		var label_rect := label.get_global_rect()
 		var alpha := 1.0 if index == Evacuation.MARKER or marker.highlighted() or marker.urgent else 0.0
@@ -898,6 +913,7 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array) -> voi
 				alpha = 1.0
 			elif index >= 0 and not marker.combat_contact:
 				alpha = maxf(alpha, _starfront_name_alpha(index, marker.position + marker.anchor_point))
+		alpha *= chart_opacity
 		label.modulate.a = alpha
 		label.visible = alpha > 0.001 and not label.text.is_empty() and bounds.encloses(label_rect) \
 			and not placed.any(func(area: Rect2): return area.intersects(label_rect))

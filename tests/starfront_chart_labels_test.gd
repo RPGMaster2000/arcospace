@@ -54,8 +54,7 @@ func run() -> void:
 			occupied += 1
 			check(label.modulate.r > label.modulate.b, "Occupied label uses a warm tint and ownership glyph")
 	check(occupied > 0, "At least one occupied planet has a chart label at landscape overview")
-	for original in chart.replaced:
-		check(not original.visible, "A world is not labeled in both layers")
+	check(not has_legacy_planet_name(map), "Nearby planets never draw a screen-facing name")
 	for i in range(chart.footprints.size()):
 		var rect: Rect2 = chart.footprints[i]
 		check(Rect2(Vector2.ZERO, map.size).encloses(rect), "Chart label stays inside the map")
@@ -70,11 +69,29 @@ func run() -> void:
 	var fitted: float = camera.fitted_overview_zoom(map.settings)
 	var original_mode: int = map.settings.starfront_label_mode
 	map.settings.starfront_label_mode = 1
+	var original_selection: int = map.selected_index
+	var worlds: Array = map.markers.keys().filter(func(index): return map.visual_data.assignments.has(index))
+	check(not worlds.is_empty(), "Fixture includes a selectable planet")
+	if not worlds.is_empty(): map._select_destination(worlds.front())
 	set_zoom(map, fitted * 0.80)
-	check(chart.detail == 0 and chart.footprints.is_empty(), "Far Adaptive chart leaves unselected names to the existing icon layer")
-	check(map.defense_effects.home_panel.is_visible_in_tree(), "Far zoom keeps Homeworld visible")
-	set_zoom(map, fitted * 0.85)
-	check(chart.detail == 0, "Far names do not flicker at the hysteresis boundary")
+	check(chart.detail == 0 and chart.footprints.is_empty() and not chart.visible,
+		"Far zoom suppresses all chart text, even the selected planet")
+	check(not map.markers.values().any(func(marker): return marker.planet_name.is_visible_in_tree()),
+		"Far zoom suppresses normal PoI, planet, and hostile names")
+	check(map.markers.values().any(func(marker): return marker.is_visible_in_tree()),
+		"Far zoom keeps usable map icons")
+	check(map.defense_effects.home_panel.is_visible_in_tree(), "Far zoom keeps Homeworld integrity HUD")
+	check(is_zero_approx(map.feedback.direction_caption.modulate.a),
+		"Far zoom fades the YOU caption without hiding its arrow")
+	map._select_destination(original_selection)
+	set_zoom(map, fitted * 0.91)
+	var fading := 0
+	for label: Label3D in chart.labels.values():
+		if not label.is_visible_in_tree(): continue
+		fading += 1
+		check(label.modulate.a > 0.0 and label.modulate.a < 1.0 and is_equal_approx(label.modulate.a, label.outline_modulate.a),
+			"Text and outline fade together before the far cutoff")
+	check(fading > 0 and not has_legacy_planet_name(map), "The fade never swaps to old planet labels")
 	set_zoom(map, fitted * 1.10)
 	check(chart.detail == 1 and not chart.footprints.is_empty(), "Mid zoom restores short map-plane names")
 	set_zoom(map, fitted * 1.70)
@@ -87,7 +104,8 @@ func run() -> void:
 	check(chart.detail == 1, "Pulling out restores compact names")
 	map.settings.starfront_label_mode = 0
 	set_zoom(map, fitted * 0.80)
-	check(chart.detail == 1, "Full preference keeps names at far zoom")
+	check(chart.detail == 0 and not chart.visible and not has_legacy_planet_name(map),
+		"Full preference never overrides the far text cutoff")
 	map.settings.starfront_label_mode = original_mode
 	set_zoom(map, original_zoom)
 	if DisplayServer.get_name() != "headless":
@@ -96,18 +114,29 @@ func run() -> void:
 		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-ultrawide.png")
 	camera.set_overview_angles(0.0, -89.0)
 	await settle()
-	check(not chart.visible, "Shallow angle falls back to existing screen-facing names")
+	check(not chart.visible and not has_legacy_planet_name(map),
+		"Shallow angle hides unreadable chart typography without switching layers")
 	check(map.defense_effects.home_panel.is_visible_in_tree(), "Fallback retains Homeworld's readout")
 	camera.set_overview_angles(0.0, 13.0)
 	var previous_mode: int = map.settings.starfront_label_mode
 	map.settings.starfront_label_mode = 2
 	await settle()
-	check(not chart.visible, "Minimal label mode does not draw the replacement typography")
+	check(not chart.visible and not has_legacy_planet_name(map),
+		"Minimal mode does not revive the old planet names")
 	map.settings.starfront_label_mode = previous_mode
 	host.queue_free()
 	await process_frame
 	print("Starfront chart labels: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func has_legacy_planet_name(map) -> bool:
+	for planet in map.planet_nodes.values():
+		if planet.get_node("OverviewName").is_visible_in_tree(): return true
+	for index in map.markers:
+		if map.visual_data.assignments.has(index) and map.markers[index].planet_name.is_visible_in_tree():
+			return true
+	return false
 
 
 func set_zoom(map, value: float) -> void:

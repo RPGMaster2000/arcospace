@@ -1,5 +1,5 @@
 extends Node3D
-## Presentation only. The existing Control markers still own input and fallback.
+## Presentation only. Control markers still own input; planet names stay on this plane.
 const Face = preload("res://assets/fonts/ui/Exo2.ttf")
 const INK := Color("c5dded")
 const ENEMY := Color("efa09e")
@@ -7,13 +7,15 @@ const FRIENDLY := Color("98d5ee")
 const FONT_SIZE := 34
 const TYPE_SCALE := 0.53
 const CLOSE_SCALE := 0.61
+const ZOOM_LABELS_OFF := 0.82
+const ZOOM_LABELS_FULL := 0.99
+const OUTLINE := Color("07101c")
 enum Detail { FAR, MID, CLOSE }
 var detail := Detail.MID
 const PLANE_Y := 0.18
 const MAX_LABELS := 10
 
 var labels: Dictionary = {}
-var replaced: Array[Node] = []
 var footprints: Array[Rect2] = []
 var _reserved: Array[Rect2] = []
 var _usable := Rect2()
@@ -22,11 +24,14 @@ var _mode := -1
 var _size := Vector2.ZERO
 
 
+static func zoom_name_opacity(ratio: float) -> float:
+	return smoothstep(ZOOM_LABELS_OFF, ZOOM_LABELS_FULL, ratio)
+
+
 func update(map: Control, delta: float) -> void:
 	var camera = map.camera
 	var mode: int = map.settings.starfront_label_mode
-	# At shallow angles keep the normal screen-facing labels. They also remain
-	# the fallback whenever a planet has no safe chart slot.
+	# At shallow angles the plane is unreadable: rely on icons and inspection, not a second name layer.
 	var active: bool = mode != 2 and not map.focused and not map.introducing and not map.inspection_active \
 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() \
 		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
@@ -36,10 +41,15 @@ func update(map: Control, delta: float) -> void:
 		_tick = 0.0
 		return
 	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
-	var next := _detail_at(ratio, mode)
+	var opacity := zoom_name_opacity(ratio)
+	var next := _detail_at(ratio)
 	if next != detail:
 		detail = next
 		_tick = 0.0
+	if detail == Detail.FAR:
+		footprints.clear()
+		hide()
+		return
 	_tick -= delta
 	if not visible or _tick <= 0.0 or _mode != mode or _size != map.size:
 		show()
@@ -47,22 +57,22 @@ func update(map: Control, delta: float) -> void:
 		_mode = mode
 		_size = map.size
 		_layout(map, camera)
-	# The original renderer recomputes label visibility on every frame.
-	for original in replaced:
-		if is_instance_valid(original): original.hide()
+	# Adjust opacity every frame even when placement is reused during a pinch.
+	for label: Label3D in labels.values():
+		label.modulate.a = opacity
+		label.outline_modulate = Color(OUTLINE, opacity)
 
 
-func _detail_at(ratio: float, mode: int) -> Detail:
+func _detail_at(ratio: float) -> Detail:
 	if detail == Detail.CLOSE and ratio >= 1.48 or ratio >= 1.65:
 		return Detail.CLOSE
-	if mode == 1 and (ratio <= 0.82 or detail == Detail.FAR and ratio < 0.88):
+	if ratio <= ZOOM_LABELS_OFF:
 		return Detail.FAR
 	return Detail.MID
 
 
 func _layout(map: Control, camera: Camera3D) -> void:
 	for node in labels.values(): node.hide()
-	replaced.clear()
 	footprints.clear()
 	_reserved.clear()
 	_usable = Rect2(Vector2(18, 30), map.size - Vector2(36, 68))
@@ -97,14 +107,12 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		_reserve_disc(center, radius + 4)
 		if planet.index == 0: continue # Homeworld already has a permanent readout.
 		var selected: bool = planet.encounter >= 0 and planet.encounter == map.selected_index
-		if detail == Detail.FAR and not selected: continue
-		var old := root.get_node_or_null("OverviewName") as Label3D
 		var marker: Control = map.markers.get(planet.encounter)
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
 		var occupied: bool = not post.is_empty() and not post.get("liberated", false)
 		var liberated: bool = not post.is_empty() and post.get("liberated", false)
-		if not occupied and not liberated and not (is_instance_valid(marker) and marker.visible) \
-				and not (is_instance_valid(old) and old.visible): continue
+		if planet.encounter >= 0 and not occupied and not liberated \
+				and not (is_instance_valid(marker) and marker.visible): continue
 		var text: String = str(post.get("name", planet.name)).to_upper()
 		if text.is_empty(): continue
 		subjects.append({"key": planet.index, "center": center, "radius": radius,
@@ -112,16 +120,15 @@ func _layout(map: Control, camera: Camera3D) -> void:
 			"ink": ENEMY if occupied else (FRIENDLY if liberated else INK),
 			"priority": -1 if selected else (0 if occupied or liberated else 2),
 			"subtitle": ("OCCUPIED" if occupied else ("LIBERATED" if liberated else "PLANET"))
-				if detail == Detail.CLOSE or selected else "",
-			"marker": marker, "old": old})
+				if detail == Detail.CLOSE or selected else ""})
 	var star: Node3D = map.objects.get(-100)
-	if detail != Detail.FAR and is_instance_valid(star) and not camera.is_position_behind(star.global_position):
+	if is_instance_valid(star) and not camera.is_position_behind(star.global_position):
 		var center := camera.unproject_position(star.global_position)
 		var limb := camera.unproject_position(star.global_position + right * 2.7)
 		var radius := maxf(30.0, center.distance_to(limb))
 		_reserve_disc(center, radius)
 		subjects.append({"key": -1, "center": center, "radius": radius, "text": str(map.visual_data.name).to_upper(),
-			"ink": Color("ecd7aa"), "priority": 1, "marker": null, "old": null})
+			"ink": Color("ecd7aa"), "priority": 1})
 	subjects.sort_custom(func(a, b): return a.priority < b.priority if a.priority != b.priority else a.key < b.key)
 	for subject in subjects:
 		if footprints.size() >= MAX_LABELS: break
@@ -165,7 +172,7 @@ func _place_text(s: Dictionary, camera: Camera3D, right: Vector3, value: String,
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			label.outline_size = 8
-			label.outline_modulate = Color("07101c")
+			label.outline_modulate = OUTLINE
 			label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(label)
 			labels[s.key] = label
@@ -176,7 +183,5 @@ func _place_text(s: Dictionary, camera: Camera3D, right: Vector3, value: String,
 		label.show()
 		footprints.append(box)
 		_reserved.append(box)
-		if is_instance_valid(s.old): replaced.append(s.old)
-		if is_instance_valid(s.marker) and is_instance_valid(s.marker.planet_name): replaced.append(s.marker.planet_name)
 		return true
 	return false
