@@ -45,6 +45,7 @@ var launch_shortened := false
 var atmospheric_shot := false
 var _departure_committed := false
 var _elapsed := 0.0
+var _selection_idle := 0.0
 var _hangar_preview := false
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 var _launch_audio := false
@@ -122,10 +123,8 @@ func _process(delta: float) -> void:
 	elif phase == Phase.SHIP_SELECTION and selected_model != null:
 		hangar.idle(delta)
 		if camera_tween == null or not camera_tween.is_running():
-			var base := _selection_pose()
-			# Small, local drift never changes the bay or the focal point.
-			camera.transform = base
-			camera.position += base.basis * Vector3(sin(_elapsed * 0.64) * 0.17, cos(_elapsed * 0.49) * 0.11, 0)
+			_selection_idle += delta
+			camera.transform = _selection_drift(_selection_idle)
 		_set_thrust(0.12 + sin(_elapsed * 1.9) * 0.035)
 
 
@@ -198,8 +197,20 @@ func populate(profiles: Array) -> void:
 
 
 func _selection_pose() -> Transform3D:
-	var local_pose := Transform3D(selection_anchor.basis, selection_anchor.position - hangar.position)
-	return hangar.transform * hangar.berth_frame(selected_index) * local_pose
+	var local_at := selection_anchor.position - hangar.position
+	local_at *= Vector3(0.92, 1.0, 0.92)
+	var at := (hangar.transform * hangar.berth_frame(selected_index)) * local_at
+	return Transform3D(Basis.IDENTITY, at).looking_at(_berth_focus(), Vector3.UP)
+
+
+func _selection_drift(seconds: float) -> Transform3D:
+	var base := _selection_pose()
+	# Start at the settled pose and ease into a small horizontal drift. The
+	# selected hull remains the aim point and there is no vertical bob.
+	var side := sin(seconds * 0.56) * 0.28
+	var depth := (1.0 - cos(seconds * 0.39)) * 0.07
+	var at := base.origin + base.basis.x * side + base.basis.z.slide(Vector3.UP) * depth
+	return Transform3D(Basis.IDENTITY, at).looking_at(_berth_focus(), Vector3.UP)
 
 
 func _establish_drydock(amount: float) -> void:
@@ -224,13 +235,20 @@ func _orbit_selection(amount: float, from: Transform3D, to: Transform3D) -> void
 	var first := atan2(start.x, start.z)
 	var last := atan2(finish.x, finish.z)
 	var angle := lerp_angle(first, last, amount)
-	var lift := sin(amount * PI)
-	var radius := lerpf(Vector2(start.x, start.z).length(), Vector2(finish.x, finish.z).length(), amount) + lift * 4.0
+	var radius := lerpf(Vector2(start.x, start.z).length(), Vector2(finish.x, finish.z).length(), amount)
 	# A chord cuts through the station when players quickly jump several bays.
 	# Travel at the same orbital radius instead; retarget from the current shot.
-	var at := hangar.position + Vector3(sin(angle) * radius, lerpf(start.y, finish.y, amount) + lift * 4.6, cos(angle) * radius)
+	var at := hangar.position + Vector3(sin(angle) * radius, lerpf(start.y, finish.y, amount), cos(angle) * radius)
 	camera.transform = Transform3D(from.basis.slerp(to.basis, amount), at)
 	if amount >= 1.0: camera.transform = to
+
+
+func _selection_seconds(from: Transform3D, to: Transform3D, retargeting: bool) -> float:
+	var a := from.origin - hangar.position
+	var b := to.origin - hangar.position
+	var angle := absf(angle_difference(atan2(a.x, a.z), atan2(b.x, b.z)))
+	var duration := selection_duration * clampf(angle / (TAU / float(models.size())), 0.35, 1.75)
+	return maxf(0.08, duration * (0.60 if retargeting else 1.0))
 
 
 func select_ship(index: int, immediate: bool = false) -> void:
@@ -240,15 +258,20 @@ func select_ship(index: int, immediate: bool = false) -> void:
 	selected_model = models[index]
 	hangar.select(index)
 	_set_thrust(0.12)
+	_selection_idle = 0.0
+	var retargeting := camera_tween != null and camera_tween.is_running()
 	if camera_tween != null: camera_tween.kill()
 	if phase != Phase.SHIP_SELECTION: return
 	if not hangar.visible: _show_hangar()
 	if immediate or reduced_motion():
 		camera.transform = _selection_pose()
 	else:
+		var from := camera.transform
+		var to := _selection_pose()
 		camera_tween = create_tween()
-		camera_tween.tween_method(_orbit_selection.bind(camera.transform, _selection_pose()),
-			0.0, 1.0, selection_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		camera_tween.tween_method(_orbit_selection.bind(from, to), 0.0, 1.0,
+			_selection_seconds(from, to, retargeting)).set_trans(Tween.TRANS_SINE) \
+			.set_ease(Tween.EASE_OUT if retargeting else Tween.EASE_IN_OUT)
 
 
 func _set_thrust(power: float) -> void:
