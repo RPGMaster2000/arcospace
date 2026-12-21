@@ -7,6 +7,8 @@ const Fixture = preload("res://scripts/ui/semantic_audition.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Attachments = preload("res://scripts/effects/weapon_attachments.gd")
 const Reaction = preload("res://scripts/effects/ship_reaction.gd")
+const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
+const Styles = preload("res://resources/presentation/combat_weapons.tres")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Rustjack = preload("res://ships/enemy/rustjack.tres")
 
@@ -30,6 +32,7 @@ func run() -> void:
 	check(heavy.x < light.x and heavy.z > light.z and shield.x < light.x, "Mass and actual contact type change the physical response")
 	await attachments()
 	await impulse_curve()
+	await projectile_speed()
 	for index in [0, 1, 5]:
 		var sample: Dictionary = Fixture.WEAPON_CASES[index]
 		var old := await exchange(sample, false)
@@ -106,6 +109,46 @@ func impulse_curve() -> void:
 	check(ship.body.position.is_equal_approx(rest) and ship._reaction_rotation.is_equal_approx(Basis.IDENTITY),
 		"The impulse fully recovers without crossing or drifting past its starting pose")
 	board.queue_free()
+	await process_frame
+
+
+func projectile_speed() -> void:
+	for style in Styles.styles.values():
+		if style.delivery not in ["pulse", "rail", "guided", "orb", "pod", "breach"]: continue
+		for compact in [false, true]:
+			for physical in [false, true]:
+				var weapon := Weapon.new()
+				weapon.configure({"style": style, "family": style.family, "weapon_choreography": physical}, compact)
+				root.add_child(weapon)
+				weapon.update_discharge(Vector3.ZERO, Vector3.FORWARD * 10, 0.5)
+				check(not weapon.core.visible and weapon.flight_progress == 0.5, "%s holds the moving projectile before its faster flight" % style.title)
+				weapon._fly_packets(0.5)
+				var midpoint: Vector3 = weapon.core.position
+				weapon.update_discharge(Vector3.ZERO, Vector3.FORWARD * 10, 0.75)
+				check(weapon.core.visible and weapon.core.position.is_equal_approx(midpoint) and weapon.flight_progress == 0.75,
+					"%s covers original flight distance in half the time on the unchanged contact clock" % style.title)
+				weapon.update_discharge(Vector3.ZERO, Vector3.FORWARD * 10, 1.0)
+				check(not weapon.core.visible and weapon.contact.is_equal_approx(Vector3.FORWARD * 10), "%s completes at the original endpoint" % style.title)
+				weapon.free()
+		# Resource motion uses the same packet implementation, but retains its original clock.
+		var transfer := Weapon.new()
+		transfer.configure({"style": style, "family": style.family, "resource_motion": "materials"}, false)
+		root.add_child(transfer)
+		transfer.update_discharge(Vector3.ZERO, Vector3.FORWARD * 10, 0.25)
+		var original: Vector3 = transfer.core.position
+		transfer._fly_packets(0.25)
+		check(transfer.core.visible and transfer.core.position.is_equal_approx(original), "Resource packets retain their original travel progress")
+		transfer.free()
+	for family in [Weapon.PLASMA, Weapon.MISSILE, Weapon.KINETIC]:
+		var weapon := Weapon.new()
+		weapon.configure({"family": family, "variant": "stage10"}, false)
+		root.add_child(weapon)
+		weapon.update_discharge(Vector3.ZERO, Vector3.FORWARD * 10, 0.5)
+		check(not weapon.core.visible, "Legacy %s waits for the faster flight" % family)
+		weapon.update_discharge(Vector3.ZERO, Vector3.FORWARD * 10, 0.75)
+		var expected := 10.0 * lerpf(0.5, 0.25, 0.55 if family == Weapon.MISSILE else 0.1)
+		check(weapon.core.visible and is_equal_approx(weapon.core.position.z, -expected), "Legacy %s doubles flight speed" % family)
+		weapon.free()
 	await process_frame
 
 
