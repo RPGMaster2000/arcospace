@@ -6,6 +6,9 @@ const ENEMY := Color("efa09e")
 const FRIENDLY := Color("98d5ee")
 const FONT_SIZE := 34
 const TYPE_SCALE := 0.53
+const CLOSE_SCALE := 0.61
+enum Detail { FAR, MID, CLOSE }
+var detail := Detail.MID
 const PLANE_Y := 0.18
 const MAX_LABELS := 10
 
@@ -20,7 +23,7 @@ var _size := Vector2.ZERO
 
 
 func update(map: Control, delta: float) -> void:
-	var camera: Camera3D = map.camera
+	var camera = map.camera
 	var mode: int = map.settings.starfront_label_mode
 	# At shallow angles keep the normal screen-facing labels. They also remain
 	# the fallback whenever a planet has no safe chart slot.
@@ -28,9 +31,15 @@ func update(map: Control, delta: float) -> void:
 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() \
 		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
 	if not active:
+		detail = Detail.MID
 		if visible: hide()
 		_tick = 0.0
 		return
+	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
+	var next := _detail_at(ratio, mode)
+	if next != detail:
+		detail = next
+		_tick = 0.0
 	_tick -= delta
 	if not visible or _tick <= 0.0 or _mode != mode or _size != map.size:
 		show()
@@ -41,6 +50,14 @@ func update(map: Control, delta: float) -> void:
 	# The original renderer recomputes label visibility on every frame.
 	for original in replaced:
 		if is_instance_valid(original): original.hide()
+
+
+func _detail_at(ratio: float, mode: int) -> Detail:
+	if detail == Detail.CLOSE and ratio >= 1.48 or ratio >= 1.65:
+		return Detail.CLOSE
+	if mode == 1 and (ratio <= 0.82 or detail == Detail.FAR and ratio < 0.88):
+		return Detail.FAR
+	return Detail.MID
 
 
 func _layout(map: Control, camera: Camera3D) -> void:
@@ -79,6 +96,8 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var radius := maxf(10.0, center.distance_to(limb))
 		_reserve_disc(center, radius + 4)
 		if planet.index == 0: continue # Homeworld already has a permanent readout.
+		var selected: bool = planet.encounter >= 0 and planet.encounter == map.selected_index
+		if detail == Detail.FAR and not selected: continue
 		var old := root.get_node_or_null("OverviewName") as Label3D
 		var marker: Control = map.markers.get(planet.encounter)
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
@@ -91,9 +110,12 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		subjects.append({"key": planet.index, "center": center, "radius": radius,
 			"text": ("!  " if occupied else ("+  " if liberated else "")) + text,
 			"ink": ENEMY if occupied else (FRIENDLY if liberated else INK),
-			"priority": 0 if occupied or liberated else 2, "marker": marker, "old": old})
+			"priority": -1 if selected else (0 if occupied or liberated else 2),
+			"subtitle": ("OCCUPIED" if occupied else ("LIBERATED" if liberated else "PLANET"))
+				if detail == Detail.CLOSE or selected else "",
+			"marker": marker, "old": old})
 	var star: Node3D = map.objects.get(-100)
-	if is_instance_valid(star) and not camera.is_position_behind(star.global_position):
+	if detail != Detail.FAR and is_instance_valid(star) and not camera.is_position_behind(star.global_position):
 		var center := camera.unproject_position(star.global_position)
 		var limb := camera.unproject_position(star.global_position + right * 2.7)
 		var radius := maxf(30.0, center.distance_to(limb))
@@ -111,7 +133,17 @@ func _reserve_disc(center: Vector2, radius: float) -> void:
 
 
 func _place(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
-	var width := maxf(42.0, Face.get_string_size(s.text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x * TYPE_SCALE)
+	var line2: String = s.get("subtitle", "")
+	if not line2.is_empty() and _place_text(s, camera, right, s.text + "\n" + line2, true):
+		return
+	_place_text(s, camera, right, s.text, false)
+
+
+func _place_text(s: Dictionary, camera: Camera3D, right: Vector3, value: String, two_lines: bool) -> bool:
+	var scale := CLOSE_SCALE if detail == Detail.CLOSE else TYPE_SCALE
+	var width := 42.0
+	for line in value.split("\n"):
+		width = maxf(width, Face.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x * scale)
 	var center: Vector2 = s.center
 	var r: float = s.radius + 12.0
 	var plane := Plane(Vector3.UP, PLANE_Y)
@@ -119,7 +151,7 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 			Vector2(-r - width, 18), Vector2(-width * 0.5, r + 4), Vector2(-width * 0.5, -r - 9),
 			Vector2(r + 16, -24), Vector2(-r - width - 16, -24)]:
 		var at := center + shift
-		var box := Rect2(at - Vector2(3, 10), Vector2(width + 8, 24))
+		var box := Rect2(at - Vector2(3, 17 if two_lines else 10), Vector2(width + 8, 35 if two_lines else 24))
 		if not _usable.encloses(box) or _reserved.any(func(rect): return rect.intersects(box)): continue
 		var origin: Variant = plane.intersects_ray(camera.project_ray_origin(at), camera.project_ray_normal(at))
 		var next := at + Vector2(10, 0)
@@ -137,13 +169,14 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 			label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(label)
 			labels[s.key] = label
-		label.text = s.text
+		label.text = value
 		label.modulate = s.ink
-		label.pixel_size = origin.distance_to(neighbor) / 10.0 * TYPE_SCALE
+		label.pixel_size = origin.distance_to(neighbor) / 10.0 * scale
 		label.global_transform = Transform3D(Basis(right, -right.cross(Vector3.UP), Vector3.UP), origin)
 		label.show()
 		footprints.append(box)
 		_reserved.append(box)
 		if is_instance_valid(s.old): replaced.append(s.old)
 		if is_instance_valid(s.marker) and is_instance_valid(s.marker.planet_name): replaced.append(s.marker.planet_name)
-		return
+		return true
+	return false
