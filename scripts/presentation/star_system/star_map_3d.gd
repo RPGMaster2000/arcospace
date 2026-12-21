@@ -67,6 +67,8 @@ func environment_instances() -> Array:
 
 var visual_data: Dictionary = {}
 var visual_root: Node3D
+const ChartLabels = preload("res://scripts/presentation/star_system/chart_labels.gd")
+var chart_labels: Node3D
 var destination_root: Node3D
 var background: Node3D
 var planet_nodes: Dictionary = {}
@@ -327,6 +329,12 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	visual_root = Node3D.new()
 	visual_root.name = "GeneratedSystem"
 	world.add_child(visual_root)
+	chart_labels = null
+	if defense_view.has("invasion") and warzone_view == null:
+		chart_labels = ChartLabels.new()
+		chart_labels.name = "StarfrontChartLabels"
+		chart_labels.hide()
+		visual_root.add_child(chart_labels)
 	destination_root = Node3D.new()
 	destination_root.name = "EncounterRepresentations"
 	world.add_child(destination_root)
@@ -734,6 +742,7 @@ func _process(delta: float) -> void:
 				behind = true
 				break
 		button.set_secondary(behind)
+	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 
 
 func _refresh_edge_contacts() -> void:
