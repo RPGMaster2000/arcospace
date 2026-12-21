@@ -245,14 +245,15 @@ func _draw_contextual_label() -> void:
 	if not tactical or not selected or combat_contact or not is_instance_valid(planet_name) or not planet_name.visible: return
 	var progress := _label_progress if Preferences.ui_motion() != 0 else 1.0
 	var plate := Rect2(planet_name.position - Vector2(6, 2), planet_name.size + Vector2(12, 4))
-	var ink := Color(accent.lightened(0.35), 0.85)
-	draw_rect(plate, Color("071b2ae8"))
+	var name_opacity := planet_name.modulate.a
+	var ink := Color(accent.lightened(0.35), 0.85 * name_opacity)
+	draw_rect(plate, Color(Color("071b2ae8"), 0.91 * name_opacity))
 	draw_line(plate.position, plate.position + Vector2(plate.size.x * progress, 0), ink, 1.5, true)
 	draw_line(plate.end, plate.end - Vector2(plate.size.x * progress, 0), ink, 1.0, true)
 	draw_line(plate.position, plate.position + Vector2(0, 6), ink, 1.5, true)
 	draw_line(plate.end, plate.end - Vector2(0, 6), ink, 1.5, true)
 	for y in range(4, int(plate.size.y), 5):
-		draw_line(plate.position + Vector2(1, y), plate.position + Vector2(plate.size.x - 1, y), Color(ink, 0.06))
+		draw_line(plate.position + Vector2(1, y), plate.position + Vector2(plate.size.x - 1, y), Color(ink, 0.06 * name_opacity))
 	if progress >= 1.0: return
 	var font := planet_name.get_theme_font("font")
 	var font_size := planet_name.get_theme_font_size("font_size")
@@ -264,9 +265,9 @@ func _draw_contextual_label() -> void:
 		var x := origin + font.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var settled := float(i + 1) / maxf(1.0, float(value.length())) <= progress
 		var alpha := 1.0 if settled else (0.25 if (i + int(progress * 12.0)) % 3 == 0 else 0.75)
-		draw_string(font, Vector2(x, baseline), value.substr(i, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(StarfrontArt.priority_name_color, alpha))
+		draw_string(font, Vector2(x, baseline), value.substr(i, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(StarfrontArt.priority_name_color, alpha * name_opacity))
 	var spark_at := plate.position + Vector2(plate.size.x * progress, 0)
-	draw_texture_rect(SELECTION_SPARK, Rect2(spark_at - Vector2(5, 5), Vector2(10, 10)), false, Color(ink, 1.0 - progress))
+	draw_texture_rect(SELECTION_SPARK, Rect2(spark_at - Vector2(5, 5), Vector2(10, 10)), false, Color(ink, (1.0 - progress) * name_opacity))
 
 
 func set_secondary(value: bool) -> void:
