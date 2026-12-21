@@ -9,6 +9,12 @@ uniform float cloud_intensity : hint_range(0.0, 1.0) = 0.1;
 uniform bool classic_space = false;
 uniform bool starfront_atmosphere = false;
 uniform bool starfront_sky_dither = true;
+uniform bool authored_cloud_bank = false;
+uniform sampler2D authored_cloud_texture : filter_linear_mipmap, repeat_disable;
+uniform mat3 authored_cloud_basis = mat3(1.0);
+uniform vec2 authored_cloud_half_span = vec2(0.9, 0.4);
+uniform float authored_cloud_mix : hint_range(0.0, 1.0) = 0.68;
+uniform float authored_residual_tint_gain : hint_range(1.0, 1.3) = 1.10;
 uniform sampler2D clean_nebula_texture : filter_linear_mipmap, repeat_enable;
 uniform float atmosphere_hue_limit = 1.0;
 uniform vec3 distant_cloud_tint = vec3(0.0);
@@ -141,14 +147,29 @@ void fragment() {
 		vec3 dominant = nebula_highlight_tint / max(0.001, max(max(nebula_highlight_tint.r, nebula_highlight_tint.g), nebula_highlight_tint.b));
 		float luma = dot(dominant, vec3(0.2126, 0.7152, 0.0722));
 		vec3 hue = mix(vec3(0.39), dominant, 0.82) * clamp(0.58 / max(0.001, luma), 0.76, 1.13);
-		// The existing clean CC0 filament tile has no large baked star cores
-		// or halos. Use it as faint structure, strongest outside the chart.
-		vec3 filament = texture(clean_nebula_texture, panorama * nebula_uv_scale + nebula_uv_offset).rgb;
-		float source = max(filament.r, max(filament.g, filament.b));
-		float shape = smoothstep(nebula_black_floor, 0.74, source * 1.28);
-		float detail = shape * (0.032 + shape * 0.128) * (1.0 - 0.58 * broad);
-		float level = (light * atmosphere_grade.x + detail * atmosphere_grade.y * nebula_filament_peak) * exp2(nebula_exposure);
-		color += hue * min(0.34, level) * atmosphere_hue_limit;
+		float inherited_filament = 0.0;
+		if (!authored_cloud_bank) {
+			vec3 filament = texture(clean_nebula_texture, panorama * nebula_uv_scale + nebula_uv_offset).rgb;
+			float source = max(filament.r, max(filament.g, filament.b));
+			float shape = smoothstep(nebula_black_floor, 0.74, source * 1.28);
+			inherited_filament = shape * (0.032 + shape * 0.128) * (1.0 - 0.58 * broad);
+		}
+		float level = (light * atmosphere_grade.x + inherited_filament * atmosphere_grade.y * nebula_filament_peak) * exp2(nebula_exposure);
+		float residual_tint_gain = authored_cloud_bank ? authored_residual_tint_gain : 1.0;
+		vec3 procedural_glow = hue * min(0.34, level * residual_tint_gain) * atmosphere_hue_limit;
+		if (authored_cloud_bank) {
+			// A fixed direction on the world sky. The plate gets softer at its
+			// angular edges and replaces the same cloud budget; no extra draw.
+			vec3 bank_ray = authored_cloud_basis * sample_direction;
+			vec2 local = vec2(bank_ray.x, -bank_ray.y) / (max(-bank_ray.z, 0.02) * authored_cloud_half_span);
+			float edge = (1.0 - smoothstep(0.77, 1.0, max(abs(local.x), abs(local.y)))) * step(bank_ray.z, 0.0);
+			vec3 painted = texture(authored_cloud_texture, clamp(local * 0.5 + 0.5, vec2(0.0), vec2(1.0))).rgb;
+			float peak = max(painted.r, max(painted.g, painted.b));
+			float coverage = smoothstep(0.10, 0.32, peak) * edge * authored_cloud_mix * clamp(atmosphere_grade.y, 0.0, 1.0);
+			vec3 cloud = painted * (0.50 + 0.10 * clamp(atmosphere_grade.x, 0.0, 1.0));
+			procedural_glow = mix(procedural_glow, cloud, coverage);
+		}
+		color += procedural_glow;
 		if (atmosphere_grade.z > 0.0) {
 			vec3 far_direction = normalize(vec3(-0.29, -0.78, -0.57));
 			float far_lobe = pow(max(dot(sample_direction, far_direction), 0.0), 26.0);

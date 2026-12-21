@@ -18,11 +18,11 @@ func check(ok: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 
-func backdrop(camera: Camera3D, settings: Resource, defense: bool, layers: Array = []) -> Node3D:
+func backdrop(camera: Camera3D, settings: Resource, defense: bool, layers: Array = [], painted: bool = false) -> Node3D:
 	var env := EnvironmentScene.new()
 	camera.get_parent().add_child(env)
 	env.configure(camera, settings, Visual.random_for(1042, 1, "background"), null, 1.0,
-		{"background": layers}, defense)
+		{"background": layers}, defense, "", painted)
 	env.add_atmospheric_accent({}, camera, defense)
 	return env
 
@@ -71,6 +71,30 @@ func run() -> void:
 		candidate.free()
 	art.nebula_bank_choice = previous_choice
 	check(choices.size() == 3, "All three texture choices work through the actual environment")
+	var painted_choices := {}
+	var first_basis := Basis.IDENTITY
+	for index in range(1, 4):
+		art.nebula_bank_choice = index
+		camera.rotation.y = float(index) * 0.4
+		var candidate := backdrop(camera, settings, true, [], true)
+		var paint: ShaderMaterial = candidate.sky.material_override
+		var texture := paint.get_shader_parameter("authored_cloud_texture") as Texture2D
+		check(paint.get_shader_parameter("authored_cloud_bank") and texture != null,
+			"Modern Starfront binds the authored cloud plate")
+		if texture != null:
+			painted_choices[texture.resource_path] = true
+			check(texture.get_size() == Vector2(1859, 846), "Cloud plate keeps native ultrawide resolution")
+		var basis: Basis = paint.get_shader_parameter("authored_cloud_basis")
+		if index == 1: first_basis = basis
+		else: check(basis == first_basis, "Clouds stay fixed in world space when overview yaw changes")
+		check(is_equal_approx(paint.get_shader_parameter("authored_residual_tint_gain"), 1.10)
+			and paint.get_shader_parameter("starfront_sky_dither"), "Clouds keep the approved tint lift and local sky dithering")
+		candidate.free()
+	art.nebula_bank_choice = previous_choice
+	camera.rotation.y = 0.0
+	check(painted_choices.size() == 3 and not normal.sky.material_override.get_shader_parameter("authored_cloud_bank")
+		and not styled.sky.material_override.get_shader_parameter("authored_cloud_bank"),
+		"All three painted profiles are distinct, and the ordinary/legacy sky stays untouched")
 	check(is_instance_valid(styled.atmospheric_accent) and styled.layers.size() == 1,
 		"A quiet Starfront sky uses one localized licensed panorama")
 	if is_instance_valid(styled.atmospheric_accent):
