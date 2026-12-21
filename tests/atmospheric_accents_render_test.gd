@@ -78,7 +78,8 @@ func preview(state: Resource) -> Dictionary:
 		sizes,
 		preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(
 			state.environmental_instances
-		)
+		), state.system_variation, state.environmental_instances,
+		State.SystemLayout.planetary_types(state.encounters)
 	)
 	var exclusions: Array = [{"position": Vector3.ZERO, "radius": 2.0}]
 	for planet in data.planets:

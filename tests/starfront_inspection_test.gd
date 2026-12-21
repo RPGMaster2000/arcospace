@@ -66,6 +66,11 @@ func run() -> void:
 	touch(at, true)
 	await create_timer(0.55).timeout
 	check(host.inspecting and host.selected_encounter == poi, "Long touch opens the existing PoI preview")
+	var post: Dictionary = host.state.planetary_post(poi)
+	if not post.is_empty():
+		check(host.title.text == post.name, "Long touch identifies the occupied planet in its preview")
+		check(not host.view.find_children("*", "Button", true, false).any(
+			func(button): return button.text == "Planetary Assault"), "Read-only planet preview does not offer an assault")
 	check(map.ship.position == pos and map.camera.position == camera and host.state.defense.units[0].position == enemy, "Inspection keeps ship, camera and strategic time fixed")
 	check(host.approach_buttons.all(func(button): return button.disabled), "PoI actions are read-only")
 	check(host.return_button.is_visible_in_tree() and not host.return_button.disabled,

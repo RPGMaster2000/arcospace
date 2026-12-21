@@ -30,11 +30,12 @@ const LIMIT = 96
 const SPACING = 0.16
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Layout = preload("res://scripts/expedition/system_layout.gd")
+const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
 
 static func point(value: Array) -> Vector3:
 	return Vector3(value[0], value[1], value[2])
 static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = [], expansion: float = 0.0,
-		clearance: float = 0.0, planet_sizes: Dictionary = {}, solar_clearance: float = 0.0, geometry: Dictionary = {}) -> void:
+		clearance: float = 0.0, planet_sizes: Dictionary = {}, solar_clearance: float = 0.0, geometry: Dictionary = {}, environments: Array = [], planet_types: Dictionary = {}) -> void:
 	# The gameplay layout supplies every navigable anchor. Cosmetic RNG only
 	# controls the planet surface, star and atmosphere; it cannot move the base.
 	var generated_planets: Array = data.planets.duplicate(true)
@@ -82,6 +83,8 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 			body.position = data.anchors[index]
 			body.radius = float(planet_sizes[index]) / (1.5 * 1.035)
 			body.type = geometry.get("planet_types", {}).get(str(index), "rocky")
+			if snapshot.get("planet_layout_version", 0) > 0:
+				body.type = planet_types.get(index, body.type)
 			var post: Dictionary = snapshot.get("invasion", {}).get("planets", {}).get(str(index), {})
 			if not post.is_empty():
 				var theme: int = clampi(int(post.environment), 0, 5)
@@ -103,6 +106,9 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 	var factor := Layout.scale_factor(expansion)
 	var later: bool = geometry.get("version") == 2
 	var stellar := Layout.stellar_clearance(geometry)
+	if snapshot.get("planet_layout_version", 0) > 0:
+		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments)
+		return
 	var distances := [5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 12.0] if expansion > 0.0 else [5.0, 7.0, 9.0, 12.0]
 	if later:
 		match geometry.archetype:
@@ -143,6 +149,61 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 			data.planets.append(planet)
 			obstacles.append(best)
 			if expansion > 0.0: planetary_radii.append(Vector2(planet.distance, VisualSystem.planet_extent(planet)))
+
+
+static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vector2], obstacles: Array,
+		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array) -> void:
+	var used := {}
+	for body in data.planets:
+		body.starfront_variant = int(used.get(body.type, 0))
+		used[body.type] = body.starfront_variant + 1
+		body.material_seed = hash("%s:%d:world-look-v1" % [body.material_seed, body.encounter])
+	var asteroids := environments.filter(func(item): return item.type == "ASTEROID_FIELD")
+	for original in generated.slice(0, mini(3, generated.size() - 1)):
+		var rng := VisualSystem.random_for(original.material_seed, 0, "starfront-scenery-v1")
+		var choices := VisualSystem.TYPES.filter(func(kind): return not used.has(kind))
+		if choices.is_empty(): choices = VisualSystem.TYPES.duplicate()
+		var kind: String = choices[rng.randi_range(0, choices.size() - 1)]
+		var planet: Dictionary = original.duplicate(true)
+		planet.index = data.planets.size()
+		planet.encounter = -1
+		planet.eccentricity = 0.0
+		planet.inclination = 0.0
+		planet.orientation = 0.0
+		var placed := false
+		for fallback in 2:
+			if fallback > 0 and kind == "gas_giant":
+				var rocky_choices := choices.filter(func(candidate): return candidate != "gas_giant")
+				kind = rocky_choices[0] if not rocky_choices.is_empty() else "rocky"
+			planet.type = kind
+			planet.radius = rng.randf_range(1.05, 1.34) if kind == "gas_giant" else rng.randf_range(0.57, 1.02)
+			if fallback > 0: planet.radius = 0.52
+			var extent := VisualSystem.planet_extent(planet)
+			var low := stellar + extent + 0.8
+			var high: float = data.planets[0].distance - VisualSystem.planet_extent(data.planets[0]) - extent - clearance
+			if kind == "gas_giant": low = maxf(low + 2.5, maxf(11.0 * factor, solar_clearance + extent))
+			if high <= low: continue
+			# Sample the available radial space, rather than snapping every world
+			# to the same few orbital radii. All full rings retain surface clearance.
+			for attempt in 96:
+				var distance := rng.randf_range(low, high)
+				if bands.any(func(other): return absf(other.x - distance) < other.y + extent + clearance): continue
+				var phase := rng.randf_range(0, TAU)
+				var at := Vector3(cos(phase), 0.0, sin(phase)) * distance
+				if obstacles.any(func(other): return at.distance_to(other) < maxf(4.0, extent + 1.7)): continue
+				if asteroids.any(func(item): return Clearance.intersects_sphere(item, at, extent + 0.35)): continue
+				planet.position = at
+				planet.distance = distance
+				planet.phase = phase
+				planet.name = data.name + " " + str(planet.index)
+				planet.starfront_variant = int(used.get(kind, 0))
+				used[kind] = planet.starfront_variant + 1
+				data.planets.append(planet)
+				obstacles.append(at)
+				bands.append(Vector2(distance, extent))
+				placed = true
+				break
+			if placed: break
 
 func configure(source: Control) -> void:
 	map = source

@@ -2212,6 +2212,7 @@ func _present_starfront_return() -> void:
 
 func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
+	selected_encounter = index
 	_clear("poi")
 	title.text = post.name
 	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)

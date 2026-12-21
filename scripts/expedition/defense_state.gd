@@ -17,6 +17,8 @@ var tuning: Resource
 var encounter_ledger: Array = []
 var layout_expansion: float = 0.0
 var decorative_bodies: Array = []
+# Older saved systems reconstruct their original planet layout.
+var planet_layout_version := 0
 var decoy: Dictionary = {}
 var home: Vector3
 var start: Vector3
@@ -906,6 +908,7 @@ func snapshot() -> Dictionary:
 		data.missiles = missiles.snapshot(home)
 	if invasion != null:
 		data.invasion = invasion.snapshot()
+		if planet_layout_version > 0: data.planet_layout_version = planet_layout_version
 		data.erase("pressure")
 		data.erase("maximum_pressure")
 		var mother := unit_for(mothership_index())
@@ -935,6 +938,9 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		if not v2 or invasion_rules == null: return false
 		invasion = Invasion.new()
 		invasion.rules = invasion_rules
+	if not number(data.get("planet_layout_version", 0), 0, 1): return false
+	planet_layout_version = int(data.get("planet_layout_version", 0))
+	if planet_layout_version > 0 and invasion == null: return false
 	military.clear()
 	if data.has("military"):
 		if invasion != null: return false
