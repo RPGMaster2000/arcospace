@@ -98,11 +98,11 @@ func run() -> void:
 		var calls := [0]
 		button.pressed.connect(func(): calls[0] += 1)
 		check(button.visible and not button.disabled and button.text == "Choose Reward","Choose Reward is visible and enabled after "+input)
-		for dimensions in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(900,600)]:
+		for dimensions in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(900,600),Vector2i(686,386)]:
 			root.size = dimensions
 			await settle()
 			check(result.get_global_rect().encloses(button.get_global_rect()),"Primary action remains inside viewport after resize")
-			check(not button.get_global_rect().intersects(result.details_button.get_global_rect()),"Details cannot overlap primary action")
+			check(result.details_button == null,"Victory does not create an alternate details focus/input target")
 			for node in result.animated:
 				if not node is BaseButton: check(node.mouse_filter == Control.MOUSE_FILTER_IGNORE,"Decoration never owns pointer input")
 		await activate(button,input)
