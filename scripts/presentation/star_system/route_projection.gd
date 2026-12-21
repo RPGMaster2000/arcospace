@@ -9,11 +9,26 @@ var distance := 0.0
 var revealed := 0.0
 var consumed := 0.0
 var material := ShaderMaterial.new()
+var destination_orb := MeshInstance3D.new()
 
 func _ready() -> void:
 	material.shader = Appearance
 	material_override = material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var orb := SphereMesh.new()
+	orb.radius = 0.26
+	orb.height = 0.52
+	orb.radial_segments = 12
+	orb.rings = 6
+	var ink := StandardMaterial3D.new()
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ink.albedo_color = Color(0.20, 0.80, 1.0, 0.72)
+	destination_orb.mesh = orb
+	destination_orb.material_override = ink
+	destination_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	destination_orb.name = "DestinationOrb"
+	add_child(destination_orb)
 	hide()
 
 func project(path: PackedVector3Array) -> void:
@@ -52,6 +67,7 @@ func project(path: PackedVector3Array) -> void:
 			surface.add_vertex(vertices[j])
 		at += length
 	mesh = surface.commit()
+	destination_orb.position = path[-1] + Vector3.UP * 0.15
 	show()
 
 func advance(_delta: float, ship_at: Vector3) -> void:

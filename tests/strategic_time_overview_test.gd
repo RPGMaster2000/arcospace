@@ -396,6 +396,56 @@ func check_disabled() -> void:
 	Preferences.set_strategic_time_overview(true)
 
 
+func check_homeworld_impact_during_poi() -> void:
+	var state := fresh("defense")
+	var site := -1
+	for index in state.encounters.size():
+		if state.encounters[index].kind == "poi" and not state.poi_approaches(index).is_empty() \
+			and state.locked_reason(state.poi_approaches(index)[0]).is_empty():
+			site = index
+			break
+	check(site >= 0, "Homeworld impact fixture has an actionable PoI")
+	if site < 0: return
+	state.update_navigation_position(State.Defense.wire(state.defense.anchors[site]))
+	state.arrive_destination(site)
+	var host := mount(state)
+	host.show_poi(site)
+	await settle()
+	var map = host.star_map
+	var display = host.strategic_overview
+	var finished: Array[bool] = []
+	host.homeworld_sequence.finished.connect(func(): finished.append(true))
+	for attacker in [1, 2]:
+		state.defense.units[attacker].position = state.defense.home + Vector3(18, 0, float(attacker))
+	state.defense.units[0].position = state.defense.home + Vector3(0.01, 0, 0)
+	var integrity: int = state.defense.integrity
+	host._approach(site, 0)
+	display.set_process(false)
+	display.advance(0.125)
+	check(state.defense.integrity < integrity, "Timed PoI action commits real Homeworld damage")
+	check(display.active and host.homeworld_sequence.active and map.defense_effects.hit_remaining == 0.0,
+		"The full impact starts during the PoI span without an earlier map flash")
+	check(host.homeworld_sequence.pending.is_empty(), "Visible PoI impact is consumed rather than queued for replay")
+	if host.homeworld_sequence.active:
+		var elapsed: float = display.activity.elapsed
+		display.advance(0.5)
+		check(display.activity.elapsed == elapsed, "Impact playback spends no extra strategic time")
+		host.homeworld_sequence.complete()
+	display.advance(display.activity.duration)
+	await display.finished
+	check(finished.size() == 1 and not host.homeworld_sequence.available(state),
+		"Resolving the PoI finishes exactly one full Homeworld impact")
+	host.phase = host.Phase.BATTLE
+	state.defense.units[1].position = state.defense.home + Vector3(0.01, 0, 0)
+	integrity = state.defense.integrity
+	state._commit_activity_time(0.125)
+	check(state.defense.integrity < integrity and not host.homeworld_sequence.available(state)
+		and map.defense_effects.hit_remaining == 0.0,
+		"Combat strategic damage is committed without a map flash or queued playback")
+	host.queue_free()
+	await process_frame
+
+
 func run() -> void:
 	root.size = Vector2i(960, 540)
 	check(Preferences.strategic_time_overview(), "Strategic Time Overview is enabled by default")
@@ -410,6 +460,7 @@ func run() -> void:
 	await check_one_second_wait()
 	await check_hold_to_wait()
 	await check_defense()
+	await check_homeworld_impact_during_poi()
 	await check_disabled()
 	print("Strategic time overview: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
