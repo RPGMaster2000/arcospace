@@ -7,6 +7,11 @@ uniform vec3 cloud_color = vec3(0.19, 0.29, 0.42);
 uniform vec3 accent_color = vec3(0.32, 0.38, 0.50);
 uniform float cloud_intensity : hint_range(0.0, 1.0) = 0.1;
 uniform bool classic_space = false;
+uniform bool starfront_atmosphere = false;
+uniform sampler2D clean_nebula_texture : filter_linear_mipmap, repeat_enable;
+uniform float atmosphere_hue_limit = 1.0;
+uniform vec3 distant_cloud_tint = vec3(0.0);
+uniform vec4 atmosphere_grade = vec4(1.0);
 uniform float cloud_scale : hint_range(1.0, 12.0) = 4.0;
 uniform float animation_speed : hint_range(0.0, 0.1) = 0.0;
 uniform float star_density : hint_range(0.0, 1.0) = 0.14;
@@ -73,7 +78,7 @@ void fragment() {
 	float n = noise(p) * 0.60 + noise(p * 2.03 + vec2(t, 4.1)) * 0.28 + noise(p * 4.1) * 0.12;
 	float cloud_mask = classic_space ? smoothstep(0.66, 0.94, n) : smoothstep(0.22, 0.85, n);
 	vec3 color = space_color + mix(cloud_color, accent_color, smoothstep(0.45, 0.8, n)) * cloud_mask * cloud_intensity;
-	if (nebula_bank_enabled) {
+	if (nebula_bank_enabled && !starfront_atmosphere) {
 		vec3 painted = texture(nebula_bank_texture, panorama * nebula_uv_scale + nebula_uv_offset).rgb;
 		float glow = max(painted.r, max(painted.g, painted.b));
 		float chroma = glow - min(painted.r, min(painted.g, painted.b));
@@ -121,6 +126,36 @@ void fragment() {
 			color += painted * peak_gain * bank * (1.0 - chart * nebula_chart_protection);
 		}
 	}
+	if (starfront_atmosphere && nebula_bank_enabled) {
+		// Shape the light itself, not the finished frame. Model fill and HUD
+		// are independent; the sky does not borrow their colors.
+		vec3 bearing = normalize(vec3(0.31, -0.44, -0.84));
+		vec3 broad_bearing = normalize(vec3(-0.15, -0.50, -0.86));
+		float key = pow(max(dot(sample_direction, bearing), 0.0), 23.0);
+		float broad = pow(max(dot(sample_direction, broad_bearing), 0.0), 5.2);
+		vec2 flow_uv = sample_direction.xy * vec2(3.2, 4.8) + variation_seed * vec2(0.41, 0.18);
+		float flow = noise(flow_uv + vec2(noise(flow_uv * 0.72), 0.0));
+		float billows = smoothstep(0.32, 0.79, 0.71 * flow + 0.29 * noise(flow_uv * 2.45 + vec2(2.3, 5.1)));
+		float light = broad * (0.115 + billows * 0.150) + key * 0.115;
+		vec3 dominant = nebula_highlight_tint / max(0.001, max(max(nebula_highlight_tint.r, nebula_highlight_tint.g), nebula_highlight_tint.b));
+		float luma = dot(dominant, vec3(0.2126, 0.7152, 0.0722));
+		vec3 hue = mix(vec3(0.39), dominant, 0.82) * clamp(0.58 / max(0.001, luma), 0.76, 1.13);
+		// The existing clean CC0 filament tile has no large baked star cores
+		// or halos. Use it as faint structure, strongest outside the chart.
+		vec3 filament = texture(clean_nebula_texture, panorama * nebula_uv_scale + nebula_uv_offset).rgb;
+		float source = max(filament.r, max(filament.g, filament.b));
+		float shape = smoothstep(nebula_black_floor, 0.74, source * 1.28);
+		float detail = shape * (0.032 + shape * 0.128) * (1.0 - 0.58 * broad);
+		float level = (light * atmosphere_grade.x + detail * atmosphere_grade.y * nebula_filament_peak) * exp2(nebula_exposure);
+		color += hue * min(0.34, level) * atmosphere_hue_limit;
+		if (atmosphere_grade.z > 0.0) {
+			vec3 far_direction = normalize(vec3(-0.29, -0.78, -0.57));
+			float far_lobe = pow(max(dot(sample_direction, far_direction), 0.0), 26.0);
+			float cloud = mix(0.33, 1.0, noise(flow_uv * 2.4 + vec2(9.2, 17.1)));
+			color += distant_cloud_tint * far_lobe * cloud * atmosphere_grade.z
+				* (1.0 - smoothstep(0.11, 0.24, light));
+		}
+	}
 	vec2 cell = floor(uv * star_resolution);
 	vec2 random_position = vec2(hash(cell + variation_seed + 17.3), hash(cell.yx + variation_seed + 53.9));
 	vec2 center = mix(vec2(0.5), vec2(0.20) + random_position * 0.60, star_jitter);
@@ -133,6 +168,12 @@ void fragment() {
 		vec2 pixel = max(fwidth(uv * star_resolution), vec2(0.001));
 		float footprint = max(pixel.x, pixel.y);
 		float core = max(0.048 * star_size, min(0.23, footprint * 0.34));
+		if (starfront_atmosphere) {
+			// Compensate for angular projection in pixel space, rather than
+			// letting distant stars stretch into ovals as the camera tilts.
+			spot *= clamp(vec2(footprint) / pixel, vec2(1.0), vec2(2.6));
+			core = clamp(footprint * 0.27, 0.064, 0.24) * star_size;
+		}
 		float softness = clamp(footprint * 0.33, 0.009, 0.19);
 		float present = step(1.0 - star_density, hash(cell + variation_seed));
 		float rare = step(0.983, hash(cell + 71.9));

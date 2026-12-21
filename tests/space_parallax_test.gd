@@ -116,6 +116,17 @@ func run() -> void:
  var punctuated: Image = await picture()
  var stable_sky: Image = await picture()
  check(difference(punctuated, stable_sky) == 0.0, "Punctuated sky and fine star cores do not flicker on a fixed camera")
+ camera.look_at(Vector3(-0.15, -0.50, -0.86))
+ var soft_default: Image = await picture()
+ bold_sky.set_shader_parameter("atmosphere_grade", Vector4(0.0, 0.0, 0.0, 1.0))
+ var no_cloud: Image = await picture()
+ check(difference(soft_default, no_cloud) > 0.003, "The default cloud has visible shape without changing the fine stars")
+ bold_sky.set_shader_parameter("atmosphere_grade", Vector4.ONE)
+ check(difference(soft_default, await picture()) == 0.0, "Restoring the production cloud is pixel stable")
+ camera.transform = Transform3D.IDENTITY
+ # The following source-chip tests isolate the retained legacy lookup path.
+ bold_sky.set_shader_parameter("starfront_atmosphere", false)
+ punctuated = await picture()
  var original_texture := bold_sky.get_shader_parameter("nebula_bank_texture") as Texture2D
  # Equal-opacity source chips: weak gray is below the black point, while
  # a bright saturated filament is retained without lifting the weak chip.

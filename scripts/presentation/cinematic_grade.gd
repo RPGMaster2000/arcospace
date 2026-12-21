@@ -76,6 +76,10 @@ func sky_parameters() -> Vector4:
 	if not active(): return NEUTRAL_SKY
 	return Vector4(grade.sky_exposure, grade.sky_black, grade.sky_peak, grade.sky_stars)
 
+func atmosphere_parameters() -> Vector4:
+	if not active(): return Vector4.ONE
+	return Vector4(grade.sky_glow, grade.sky_structure, grade.sky_distance, grade.sky_grain)
+
 func set_grade(values: Dictionary) -> void:
 	grade = GradeCurve.sanitized(values)
 	_dirty = true

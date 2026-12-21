@@ -56,6 +56,10 @@ uniform float specular_strength = 0.5;
 uniform float rim_fill = 0.0;
 uniform float surface_detail = 0.0;
 uniform float palette_blend = 0.0;
+// Starfront map lighting; other scenes keep the authored response.
+uniform float starfront_crescent = 0.0;
+uniform float starfront_fill_gain = 1.0;
+uniform vec3 starfront_fill_tint = vec3(0.365, 0.615, 1.0);
 void fragment() {
 	vec3 triplanar_pos_clone = triplanar_pos;
 	if (noise_gaseous) {
@@ -107,6 +111,23 @@ void fragment() {
 		AO_LIGHT_AFFECT = 0.0;
 		RIM = stellar_rim_intensity * response.y;
 		RIM_TINT = 0.65;
+		if (starfront_crescent > 0.0) {
+			vec3 n = normalize(NORMAL);
+			vec3 toward_star = normalize((VIEW_MATRIX * vec4(stellar_position, 1.0)).xyz - VERTEX);
+			vec3 fill_dir = normalize(mat3(VIEW_MATRIX) * vec3(0.72, 0.60, -0.52));
+			float facing = max(dot(n, normalize(VIEW)), 0.0);
+			float day = smoothstep(-0.07, 0.63, dot(n, toward_star));
+			float grazing = pow(1.0 - facing, 3.9);
+			float blue_fill = smoothstep(-0.12, 0.86, dot(n, fill_dir));
+			ALBEDO *= mix(0.48, 1.19, day);
+			EMISSION *= mix(0.15, 0.67, day);
+			vec3 cool_fill = (vec3(0.04, 0.09, 0.122) * starfront_fill_tint / vec3(1.04, 1.0, 1.0)) * blue_fill * mix(0.72, 0.16, day);
+			vec3 cold_rim = (0.24 * starfront_fill_tint) * grazing * blue_fill;
+			vec3 hot_rim = vec3(0.27, 0.15, 0.062) * grazing * day;
+			vec3 bounce = color.rgb * (0.45 * starfront_fill_tint)
+				* (0.32 + 0.68 * max(0.0, dot(n, fill_dir))) * (1.0 - day);
+			EMISSION += ((cool_fill + cold_rim + bounce) * starfront_fill_gain + hot_rim) * starfront_crescent;
+		}
 	} else {
 		EMISSION += vec3(0.06,0.11,0.17)*pow(1.0-max(dot(normalize(NORMAL),normalize(VIEW)),0.0),3.0)*rim_fill;
 	}
