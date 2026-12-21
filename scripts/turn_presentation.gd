@@ -7,6 +7,7 @@ var enemy_active: bool = false
 var transition: Tween
 var resting_y: float
 var base_resting_y: float
+var _hand := Rect2()
 
 
 func _ready() -> void:
@@ -36,10 +37,18 @@ func show_enemy_turn(active: bool, slots: Array[NodePath]) -> void:
 		)
 
 
+func fit_hand(hand: Rect2) -> void:
+	_hand = hand
+	_fit_banner()
+
+
 func _fit_banner() -> void:
 	if transition:
 		transition.kill()
 	resting_y = base_resting_y + get_parent().size.y - 720.0
+	if _hand.has_area():
+		position.x = _hand.get_center().x - size.x * 0.5
+		resting_y = _hand.position.y - size.y - 8.0
 	position.y = resting_y if enemy_active else resting_y - 100.0
 	modulate.a = 1.0 if enemy_active else 0.0
 	# Finish the hand fade if resizing interrupted its shared tween.
