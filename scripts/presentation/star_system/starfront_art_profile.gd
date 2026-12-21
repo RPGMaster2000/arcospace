@@ -19,10 +19,10 @@ func system_palette(index: int) -> Array:
 	return SYSTEM_PALETTES[clampi(index, 0, SYSTEM_PALETTES.size() - 1)]
 
 @export_group("Stars")
-@export_range(0.0, 1.0, 0.005) var star_density := 0.085
-@export_range(220.0, 500.0, 1.0) var star_resolution := 420.0
-@export_range(0.0, 1.0, 0.01) var star_brightness := 0.49
-@export_range(0.4, 1.3, 0.01) var star_size := 0.65
+@export_range(0.0, 1.0, 0.005) var star_density := 0.076
+@export_range(220.0, 800.0, 1.0) var star_resolution := 590.0
+@export_range(0.0, 1.0, 0.01) var star_brightness := 0.53
+@export_range(0.4, 1.3, 0.01) var star_size := 0.69
 @export_range(0.0, 1.0, 0.01) var dust_opacity := 0.11
 @export_range(0.3, 1.3, 0.01) var dust_size := 0.68
 
@@ -61,7 +61,7 @@ func system_palette(index: int) -> Array:
 @export var brightness_range := Vector2(0.77, 1.12)
 
 @export_group("Map object separation")
-@export_range(0.0, 1.0, 0.01) var ambient_gain := 0.79
+@export_range(0.0, 1.0, 0.01) var ambient_gain := 0.96
 @export_range(0.0, 1.0, 0.01) var night_fill_gain := 0.92
 @export_range(1.0, 1.4, 0.01) var day_night_contrast_gain := 1.12
 @export_range(0.0, 1.0, 0.01) var solid_fill_gain := 0.86

@@ -22,6 +22,7 @@ var classic_space := false
 var _art: Resource
 var _art_seed := 0
 var ambient_palette := Color.WHITE
+var body_fill := Vector3.ONE
 var _cutout_group: Node3D
 var _cutout_mode := false
 
@@ -140,7 +141,16 @@ func _configure_nebula_bank(space: ShaderMaterial, system_name: String) -> void:
 	var palette: Array = _art.system_palette(index)
 	var shadow: Color = _art.cloud_color.lerp(palette[0], 0.70)
 	var highlight: Color = palette[1]
-	ambient_palette = palette[2]
+	# Muted scene fill borrows the main hue, never the distant cloud.
+	ambient_palette = Color("b8c6df").lerp(highlight, 0.34)
+	var dominant := Vector3(highlight.r, highlight.g, highlight.b) / maxf(highlight.v, 0.001)
+	body_fill = Vector3(0.60, 0.62, 0.67).lerp(dominant, 0.52)
+	space.set_shader_parameter("starfront_atmosphere", true)
+	space.set_shader_parameter("clean_nebula_texture", NEBULA_TILES[0])
+	space.set_shader_parameter("atmosphere_hue_limit", [1.0, 0.77, 0.83][index])
+	var distant: Vector3 = [Vector3(0.061, 0.034, 0.082), Vector3(0.020, 0.055, 0.071),
+		Vector3(0.046, 0.031, 0.078)][index]
+	space.set_shader_parameter("distant_cloud_tint", distant * (0.66 if posmod(_art_seed, 3) == 1 else 0.30))
 	space.set_shader_parameter("cloud_color", Vector3(shadow.r, shadow.g, shadow.b))
 	space.set_shader_parameter("nebula_highlight_tint", Vector3(highlight.r, highlight.g, highlight.b))
 	space.set_shader_parameter("nebula_bank_enabled", _art.nebula_bank_enabled)
@@ -161,12 +171,17 @@ func _configure_nebula_bank(space: ShaderMaterial, system_name: String) -> void:
 	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
 
 func _refresh_grade(values: Vector4) -> void:
-	if not is_instance_valid(sky) or not _art: return
+	# A detached sky can still receive a grade change before it is freed.
+	if not is_inside_tree() or not is_instance_valid(sky) or not _art: return
 	var material := sky.material_override as ShaderMaterial
 	material.set_shader_parameter("nebula_exposure", values.x)
 	material.set_shader_parameter("nebula_black_floor", clampf(_art.nebula_black_floor + values.y, 0.01, 0.56))
 	material.set_shader_parameter("nebula_filament_peak", _art.nebula_filament_peak * values.z)
 	material.set_shader_parameter("star_brightness", _art.star_brightness * values.w)
+	var grade := get_node_or_null("/root/CinematicGrade")
+	var calibration: Vector4 = grade.atmosphere_parameters() if grade != null else Vector4.ONE
+	material.set_shader_parameter("atmosphere_grade", calibration)
+	material.set_shader_parameter("star_size", _art.star_size * calibration.w)
 
 
 

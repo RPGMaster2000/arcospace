@@ -285,7 +285,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		_scene_lighting.ambient_light_energy = settings.ambient_light_energy * StarfrontArt.ambient_gain
 		_scene_lighting.dark_side_fill = maxf(0.2, settings.dark_side_fill * StarfrontArt.night_fill_gain)
 		_scene_lighting.day_night_contrast = minf(2.0, settings.day_night_contrast * StarfrontArt.day_night_contrast_gain)
-		_scene_lighting.solid_fill_energy = settings.solid_fill_energy * StarfrontArt.solid_fill_gain
+		_scene_lighting.solid_fill_energy = settings.solid_fill_energy * StarfrontArt.solid_fill_gain * 1.38
 		_scene_lighting.directional_rim_intensity = minf(0.3, settings.directional_rim_intensity * StarfrontArt.limb_gain)
 	_map_environment.background_color = Color("010102") if classic_space else settings.space_color
 	_map_environment.ambient_light_energy = _scene_lighting.ambient_light_energy
@@ -349,13 +349,18 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	camera.set_layout_expansion(layout_expansion, later_geometry)
 	camera.overview(settings, true)
 	background.configure(camera,settings,VisualSystem.random_for(cosmetic_seed,system_number,"background"),VisualSystem.random_for(cosmetic_seed,system_number,"stardust"),visual_data.atmosphere_strength, system_variation, classic_space, visual_data.name)
-	_map_environment.ambient_light_color = settings.ambient_light_tint.lerp(background.ambient_palette, 0.28) if classic_space else settings.ambient_light_tint
+	_map_environment.ambient_light_color = settings.ambient_light_tint.lerp(background.ambient_palette, 0.45) if classic_space else settings.ambient_light_tint
 	for p in visual_data.planets:
 		if not visual_data.get("starless", false):
 			var orbit: MeshInstance3D = Planets.orbit(p,settings)
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
 		var planet: Node3D = Planets.build(p, _scene_lighting, classic_space)
+		if classic_space and settings.imported_planets:
+			var surface: ShaderMaterial = planet.get_node("Surface").material_override
+			surface.set_shader_parameter("starfront_crescent", 0.76)
+			surface.set_shader_parameter("starfront_fill_gain", 1.42)
+			surface.set_shader_parameter("starfront_fill_tint", background.body_fill)
 		planet.position = p.position
 		visual_root.add_child(planet)
 		planet_nodes[p.index] = planet
@@ -412,6 +417,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		material.set_shader_parameter("corona_spread", settings.sun_corona_spread * (StarfrontArt.corona_spread_gain if classic_space else 1.0))
 		material.set_shader_parameter("corona_strength", settings.sun_corona_strength * (float(stellar[3]) if later_geometry else 1.0) * (StarfrontArt.corona_strength_gain if classic_space else 1.0))
 		material.set_shader_parameter("core_whitening", settings.sun_core_whitening)
+		if classic_space:
+			material.set_shader_parameter("starfront_surface_heat", 0.78)
 		material.set_shader_parameter("map_corona_visibility", true)
 		material.set_shader_parameter("flare_intensity", 0.026)
 		visual_root.add_child(SolarVisual.build(solar, visual_data.star_color))
@@ -513,7 +520,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		ship.queue_free()
 	ship = Models.ship(player_profile)
 	ship.scale = Vector3.ONE * settings.player_model_scale
-	camera.get_node("SolidRimFill").light_energy = _scene_lighting.solid_fill_energy
+	var fill_light := camera.get_node("SolidRimFill") as DirectionalLight3D
+	fill_light.light_energy = _scene_lighting.solid_fill_energy
+	fill_light.light_color = background.ambient_palette if classic_space else Color("b8d8ff")
 	world.add_child(ship)
 	for model_root in [visual_root,destination_root,ship]:
 		Lighting.calibrate(model_root,_scene_lighting,Vector3(-30, 30, 20) if starless else disc.position)

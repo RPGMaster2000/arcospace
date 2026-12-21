@@ -90,7 +90,13 @@ func _ready() -> void:
 		knobs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		knobs.add_theme_constant_override("separation", 2)
 		scroller.add_child(knobs)
-		for spec in sequence[1]: _add_control(knobs, spec)
+		for spec in sequence[1]:
+			if spec[0] == "sky_glow":
+				var section := Label.new()
+				section.text = "STARFRONT ATMOSPHERE"
+				section.add_theme_color_override("font_color", Color("9ab9cd"))
+				knobs.add_child(section)
+			_add_control(knobs, spec)
 	# Keep 5 touch tabs readable even at reduced landscape width.
 	tabs.set_tab_title(1, "Lift")
 	tabs.set_tab_title(2, "Gamma")

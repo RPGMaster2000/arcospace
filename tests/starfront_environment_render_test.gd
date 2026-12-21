@@ -86,19 +86,19 @@ func capture_opening_color_comparisons(map: Control) -> void:
 	var new_sky := root.get_texture().get_image()
 	# Isolate resolution from differences between the two supplied archives.
 	# This is a downsample of the identical 1024px source, not the old art.
-	var texture := sky.get_shader_parameter("nebula_bank_texture") as Texture2D
+	var texture := sky.get_shader_parameter("clean_nebula_texture") as Texture2D
 	var source_512 := texture.get_image() if texture != null else null
 	var low_sky: Image
 	if source_512 != null and not source_512.is_empty():
 		source_512.clear_mipmaps()
 		source_512.resize(512, 512, Image.INTERPOLATE_LANCZOS)
 		source_512.generate_mipmaps()
-		sky.set_shader_parameter("nebula_bank_texture", ImageTexture.create_from_image(source_512))
+		sky.set_shader_parameter("clean_nebula_texture", ImageTexture.create_from_image(source_512))
 		await RenderingServer.frame_post_draw
 		low_sky = root.get_texture().get_image()
-		sky.set_shader_parameter("nebula_bank_texture", texture)
+		sky.set_shader_parameter("clean_nebula_texture", texture)
 	var reference := {
-		"nebula_punctuated": false, "fine_stars": false, "star_resolution": 220.0,
+		"starfront_atmosphere": false, "nebula_punctuated": false, "fine_stars": false, "star_resolution": 220.0,
 		"star_density": 0.095, "star_brightness": 0.38, "star_size": 0.70,
 		"space_color": Vector3(0.002, 0.004, 0.008),
 		"cloud_intensity": float(sky.get_shader_parameter("cloud_intensity")) * 0.105 / Art.cloud_intensity,
@@ -117,11 +117,11 @@ func capture_opening_color_comparisons(map: Control) -> void:
 	if new_sky == null or feathered == null or new_sky.is_empty() or feathered.is_empty():
 		check(false, "Fixed-camera Starfront A/B produced two images")
 		return
-	check(new_sky.save_png("%s/%s-punctuated.png" % [target, renderer]) == OK
+	check(new_sky.save_png("%s/%s-soft-atmosphere.png" % [target, renderer]) == OK
 		and feathered.save_png("%s/%s-291-sky-reference.png" % [target, renderer]) == OK,
 		"Fixed-camera Starfront A/B saves both new art and #291 shader calibration reference")
 	check(low_sky != null and not low_sky.is_empty()
-		and low_sky.save_png("%s/%s-punctuated-512-downsample.png" % [target, renderer]) == OK,
+		and low_sky.save_png("%s/%s-soft-atmosphere-512-downsample.png" % [target, renderer]) == OK,
 		"Save a same-palette 512px render to isolate source resolution from art changes")
 
 
@@ -217,8 +217,9 @@ func check_system_palettes(rendered: bool, method: String) -> void:
 		check(map.visual_data.name == system_name and tile.resource_path.ends_with(
 			"blue-2.png" if index == 0 else "green-6.png"), "Named sky bank selected in live Starfront: " + system_name)
 		check(sky.get_shader_parameter("nebula_highlight_tint") == Vector3(tint.r, tint.g, tint.b)
-			and map._map_environment.ambient_light_color == map.settings.ambient_light_tint.lerp(palette[2], 0.28)
-			and map._map_environment.adjustment_enabled == false,
+			and map._map_environment.ambient_light_color == map.settings.ambient_light_tint.lerp(Color("b8c6df").lerp(tint, 0.34), 0.45)
+			and map._map_environment.adjustment_enabled == false
+			and sky.get_shader_parameter("starfront_atmosphere") == true,
 			"Authored ambient and sky identity, without forcing a custom grade: " + system_name)
 		if rendered:
 			await RenderingServer.frame_post_draw

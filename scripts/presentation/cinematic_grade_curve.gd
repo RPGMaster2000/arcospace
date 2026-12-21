@@ -35,6 +35,10 @@ const GROUPS := [
 		["sky_black", "Nebula black point", -0.10, 0.16, 0.0],
 		["sky_peak", "Filament highlights", 0.45, 1.45, 1.0],
 		["sky_stars", "Star intensity", 0.35, 1.60, 1.0],
+		["sky_glow", "Cloud glow", 0.0, 1.80, 1.0],
+		["sky_structure", "Cloud detail", 0.0, 2.0, 1.0],
+		["sky_distance", "Distant color", 0.0, 2.0, 1.0],
+		["sky_grain", "Star point size", 0.55, 1.35, 1.0],
 	]],
 ]
 

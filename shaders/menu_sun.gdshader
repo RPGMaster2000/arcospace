@@ -9,6 +9,8 @@ uniform float corona_spread = 1.0;
 uniform float corona_strength = 1.0;
 uniform float core_whitening = 0.0;
 uniform bool map_corona_visibility = false;
+// Starfront map contribution; other scenes keep their own solar look.
+uniform float starfront_surface_heat = 0.0;
 varying float source_visibility;
 uniform float flare_intensity : hint_range(0.0, 1.0) = 0.22;
 void vertex() {
@@ -52,6 +54,24 @@ void fragment() {
 			float heat = 0.16 + 0.40 * facing + 0.31 * cells;
 			vec3 photosphere = mix(plasma * 0.72, vec3(1.0, 0.98, 0.87), heat);
 			ALBEDO = mix(ALBEDO, photosphere, smoothstep(0.0, 0.8, disc));
+		}
+		if (starfront_surface_heat > 0.0) {
+			vec3 hot_edge = OUTPUT_IS_SRGB ? vec3(1.0, 0.45, 0.095) : vec3(1.0, 0.17, 0.009);
+			vec3 hot_cells = OUTPUT_IS_SRGB ? vec3(1.0, 0.97, 0.68) : vec3(1.0, 0.902, 0.42);
+			if (disc > 0.0) {
+				vec2 local = p / core_radius;
+				float granules = surface_noise(local * 12.0) * 0.71 + surface_noise(local * 32.0) * 0.29;
+				float center_heat = sqrt(max(0.0, 1.0 - dot(local, local)));
+				float mottled_heat = clamp(0.21 + 0.49 * center_heat + 0.34 * granules, 0.0, 0.96);
+				vec3 orange_rim = mix(hot_edge * 0.84, hot_cells, mottled_heat);
+				float photosphere_rim = smoothstep(0.80, 0.99, r / core_radius);
+				orange_rim = mix(orange_rim, hot_edge, photosphere_rim * 0.76);
+				ALBEDO = mix(ALBEDO, orange_rim, starfront_surface_heat);
+			} else {
+				float compact_halo = exp(-altitude * 10.2) * (1.0 - smoothstep(0.075, 0.21, altitude));
+				corona += compact_halo * 0.43 * starfront_surface_heat;
+				ALBEDO = mix(ALBEDO, hot_edge, starfront_surface_heat);
+			}
 		}
 	}
 	float optical_visibility = map_corona_visibility ? source_visibility : 1.0;

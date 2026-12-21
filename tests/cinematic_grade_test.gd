@@ -38,7 +38,7 @@ func run() -> void:
 	service._config = ConfigFile.new()
 	service._config_path = "user://cinematic_grade_fixture.cfg"
 	service.load_slot(1)
-	service.set_grade({"gamma_b": 0.22})
+	service.set_grade({"gamma_b": 0.22, "sky_glow": 1.24, "sky_grain": 0.72})
 	check(service.save_slot() == OK, "Save writes a local grade preset")
 	service.load_slot(2)
 	service.set_grade({"exposure": -0.5})
@@ -46,7 +46,8 @@ func run() -> void:
 	service._config = ConfigFile.new()
 	check(service._config.load(service._config_path) == OK, "Saved grade config can be reopened")
 	service.load_slot(1)
-	check(is_equal_approx(service.grade.gamma_b, 0.22) and service.grade.exposure == 0.0, "Restoring one grade does not load another's controls")
+	check(is_equal_approx(service.grade.gamma_b, 0.22) and service.grade.exposure == 0.0
+		and is_equal_approx(service.grade.sky_glow, 1.24) and is_equal_approx(service.grade.sky_grain, 0.72), "Restoring one grade does not load another's controls")
 	DirAccess.remove_absolute(service._config_path)
 	service._config = saved_config
 	service._config_path = service.CONFIG
@@ -64,6 +65,38 @@ func run() -> void:
 	var panel: CanvasLayer = service._panel
 	check(panel != null and panel.opened and paused and not menu.shade.visible,
 		"Production Settings entry opens the undimmed lab and preserves pause ownership")
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var sky_scene = preload("res://scripts/presentation/star_system/space_environment.gd").new()
+	root.add_child(sky_scene)
+	var preset = preload("res://scripts/presentation/star_system/map_settings.gd").new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 931
+	sky_scene.configure(camera, preset, rng, null, 1.0, {}, true)
+	var sky: ShaderMaterial = sky_scene.sky.material_override
+	service.set_enabled(true)
+	panel._sliders["sky_glow"].value = 1.48
+	panel._sliders["sky_structure"].value = 0.35
+	panel._sliders["sky_distance"].value = 0.0
+	panel._sliders["sky_grain"].value = 0.70
+	await process_frame
+	await process_frame
+	check(sky.get_shader_parameter("atmosphere_grade").is_equal_approx(Vector4(1.48, 0.35, 0.0, 0.70)),
+		"Live Sky tab sliders reach the Starfront sky material")
+	service.compare_original(true)
+	check(sky.get_shader_parameter("atmosphere_grade") == Vector4.ONE,
+		"Original restores the authored midpoint rather than the previous preset")
+	service.compare_original(false)
+	check(sky.get_shader_parameter("atmosphere_grade").is_equal_approx(Vector4(1.48, 0.35, 0.0, 0.70)),
+		"Returning from Original keeps the artist's edits")
+	var last_live_grade: Vector4 = sky.get_shader_parameter("atmosphere_grade")
+	root.remove_child(sky_scene)
+	service.compare_original(true)
+	check(sky.get_shader_parameter("atmosphere_grade") == last_live_grade,
+		"Grade changes ignore a sky detached during a scene transition")
+	sky_scene.free()
+	service.compare_original(false)
+	camera.free()
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
 	world.environment.adjustment_saturation = 1.23
