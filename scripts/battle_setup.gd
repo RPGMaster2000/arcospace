@@ -203,8 +203,6 @@ func _select(index: int) -> void:
 		ship_stats[family][1].text = str(data.get(family))
 		ship_stats[family][2].text = "%s +%d/t" % [producer.capitalize(), data.get(producer)]
 	deck_button.tooltip_text = data.ship_name + " · Starting deck"
-	previous_ship.disabled = selected_ship == 0
-	next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
 	showcase.select_ship(selected_ship)
 	_selection_availability()
 	if deck_viewer.shade.visible: deck_viewer.show_ship(data)
@@ -245,7 +243,7 @@ func _build_ship_stats() -> void:
 func _navigate(direction: int) -> void:
 	if showcase.phase == showcase.Phase.SHIP_SELECTION:
 		var previous: int = selected_ship
-		_select(selected_ship + direction)
+		_select(posmod(selected_ship + direction, Ships.PLAYERS.size()))
 		if selected_ship != previous:
 			Sound.play(&"ui_select", self)
 
@@ -301,10 +299,7 @@ func _primary_action() -> void:
 
 func _set_actions_enabled(enabled: bool) -> void:
 	for button in [start_button, begin_button, deck_button, previous_ship, next_ship, settings_button, $Legend]: button.disabled = not enabled
-	if enabled:
-		previous_ship.disabled = selected_ship == 0
-		next_ship.disabled = selected_ship == Ships.PLAYERS.size() - 1
-		_selection_availability()
+	if enabled: _selection_availability()
 
 
 func _request_new() -> void:
@@ -348,7 +343,7 @@ func _finish_opening() -> void:
 	if launch_data.is_empty() or showcase.phase != showcase.Phase.LAUNCHING: return
 	var shortened: bool = showcase.launch_shortened
 	launch_data["arrival_duration"] = 0.0 if shortened else opening_arrival_duration
-	var color := Cinematic.SKY if showcase.atmospheric_shot and not shortened else Cinematic.NIGHT
+	var color := Cinematic.NIGHT if shortened else Cinematic.SKY
 	_fade_to_game(launch_data, white_fade_duration if shortened else 0.06, color)
 
 

@@ -8,11 +8,14 @@ clamps, guide lamps and a small service drone flying to the side of the launch
 lane. The planet is centered below the station. The title still uses its existing
 orbit, and the saved expedition and covered launch handoff are unchanged.
 
-Each ship choice follows the station's exterior on the shortest arc, settles
-on the selected hull, then drifts gently. Reduced Motion and Skip Cinematics
+Ship selection wraps from berth six to one in either direction. The camera
+follows the shortest level arc, speeds up on rapid retargets, and settles closer
+to the hull before a gentle horizontal drift. Reduced Motion and Skip Cinematics
 retain the immediate selection and skip paths. The drydock reuses the repository's
 Kenney fittings, Quaternius pipes and plates, and AmbientCG-textured structural
-materials. The world still uses one viewport and no new textures or shadow maps.
+materials. The world still uses one viewport and no new textures or shadow maps. The
+radial drydock departure now hands off directly to the existing live map reveal
+under cover, without a separate shot above the planet.
 
 For checks, run the cinematic fleet, launch, touch and visual tests. The fleet
 fixture sweeps all six imported hulls against the actual drydock geometry, and
@@ -33,7 +36,7 @@ The footage and screenshots below show the previous indoor build.
 | Atmospheric ascent | [Above the limb](./media/vulkan-06-ascent.webp) | [Compact ascent](./media/gl-06-ascent.webp) |
 | First star system | [Live strategic overview](./media/vulkan-08-strategic-map.webp) | [Compact strategic overview](./media/gl-08-strategic-map.webp) |
 
-## Direction and pacing
+## Archived direction and pacing
 
 The title is composed around a left-aligned Exo 2 wordmark, a warm star and the planet's cool atmospheric limb. The camera moves independently of the patrol craft. In the hangar, the ships stay on their platforms while the camera moves from bay to bay. Warm service lighting, cool overhead fill, and the deck markings make the landing surface read behind the telemetry. The operational door lights change with the launch cue. During the ascent, a nearby cloud layer clears around the same ship model before the live map appears.
 
@@ -44,7 +47,7 @@ The fixture spends about five seconds showing the title and browsing the hangar,
 ## Scene ownership and accessibility
 
 - `battle_setup.gd` validates the selected ship and commits the expedition through the existing save path before starting the presentation. It prepares the packed expedition scene during the covered title-to-hangar handoff. Continue uses the existing saved ship and battle marker through a brief dark dissolve. A scene-owned transition cover restores the prior pause state on either reveal or exit.
-- `main_menu_3d.gd` directs the title, launch bay and orbital shot in a single menu viewport. The archived hangar module owned shared structural meshes, the moving crane, one shadowing service light and the selected bay's doors. The orbit module owns the procedural planet, cloud layer and patrol ships. The `CinematicTransition` helpers provide camera interpolation, cover animation and destination handoff with pause cleanup.
+- `main_menu_3d.gd` directs the title and drydock departure in a single menu viewport. The archived hangar module owned shared structural meshes, the moving crane, one shadowing service light and the selected bay's doors. The orbit module owns the procedural planet, cloud layer and patrol ships. The `CinematicTransition` helpers provide camera interpolation, cover animation and destination handoff with pause cleanup.
 - The launch lock starts after the save succeeds. Skip Launch and Escape go directly to the same committed run. Skip Cinematics and reduced-motion preferences use the shorter route. The live expedition owns the pullback, HUD, marker and orbit fades. Its existing introduction phase holds strategic input until the camera settles.
 - The persistent audio service crossfades title, hangar and map music. The launch reuses the event catalog, a scene-owned engine loop and the existing Music and SFX buses.
 - Vulkan uses Godot's dedicated sky background. GL draws the same procedural field on a depth-tested backdrop without allocating sky reflection maps. The hangar uses procedural shader materials and shared geometry. Android uses a smaller mote count and smooth fill without a dynamic shadow map. The two desktop backends were checked using the shipping viewport stretch. Physical Android performance and touch targets still need device validation. [Godot sky shader reference](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/sky_shader.html)

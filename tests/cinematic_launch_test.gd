@@ -77,8 +77,10 @@ func run() -> void:
 	var clamps: Node3D = menu.showcase.hangar.clamps[2]
 	check(clamps.get_child(0).position.x < -menu.showcase.hangar.CLAMP_X and mount.position.y > 0.86, "Clamps release and lift begins in the active berth")
 	await menu.showcase.departure_finished
-	check(menu.showcase.atmospheric_shot and mount.get_parent() == menu.showcase, "Original ship continues into the orbital shot")
-	check(parked_model.scale.is_equal_approx(authored_scale), "Orbital cut restores the original non-hangar scale")
+	check(menu.showcase.hangar.visible and mount.get_parent() == menu.showcase.get_node("Fleet"),
+		"Drydock departure hands off without a second orbital shot")
+	check(menu.showcase.curtain.color.a > 0.99 and parked_model.scale.is_equal_approx(authored_scale * menu.showcase.HANGAR_SHIP_SCALE),
+		"Direct handoff stays covered and does not rescale the departing showcase hull")
 	while current_scene == menu:
 		await process_frame
 	var expedition = current_scene
