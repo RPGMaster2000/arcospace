@@ -30,6 +30,7 @@ var readouts: Array[Dictionary] = []
 var panels: Array[Control] = []
 var lower: VBoxContainer
 var title_band: VBoxContainer
+var contact_location: Label
 var ship_columns: HBoxContainer
 var modifier_button: Button
 var modifier_details: PanelContainer
@@ -61,12 +62,20 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	context.name = "ContactContext"
 	context.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_band.add_child(context)
-	var location := _label(local_context + "  |  STRATEGIC TIME PAUSED", 17, Color("cce6ef"))
-	location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	location.tooltip_text = location.text
-	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_band.add_child(location)
-	_build_modifier(setup)
+	# Share the subtitle row so the modifier does not take a second strip
+	# out of the clear space reserved for the assessment hulls.
+	var subtitle := HBoxContainer.new()
+	subtitle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle.add_theme_constant_override("separation", 12)
+	title_band.add_child(subtitle)
+	contact_location = _label("STRATEGIC TIME PAUSED  |  " + local_context, 17, Color("cce6ef"))
+	contact_location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	contact_location.tooltip_text = contact_location.text
+	contact_location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	contact_location.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.add_child(contact_location)
+	_build_modifier(setup, subtitle)
 
 	lower = VBoxContainer.new()
 	lower.add_theme_constant_override("separation", 6)
@@ -147,6 +156,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 
 
 func _fit_readouts() -> void:
+	contact_location.custom_minimum_size.x = minf(340.0, size.x * 0.53)
 	ship_columns.custom_minimum_size.x = minf(800.0, size.x * 0.79)
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
 
@@ -157,10 +167,10 @@ func _modifier_tint(kind: int) -> Color:
 	return CYAN if kind == 0 else AMBER
 
 
-func _build_modifier(setup: RefCounted) -> void:
+func _build_modifier(setup: RefCounted, subtitle: HBoxContainer) -> void:
 	var kind: int = setup.modifier
 	var tint := _modifier_tint(kind)
-	modifier_button = _action("No hazard" if kind == 0 else Modifiers.NAMES[kind], title_band, tint, false)
+	modifier_button = _action("No hazard" if kind == 0 else Modifiers.NAMES[kind], subtitle, tint, false)
 	modifier_button.name = "TacticalModifier"
 	modifier_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	modifier_button.add_theme_color_override("font_color", tint)
