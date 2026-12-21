@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Presents a committed strategic activity. Only the activity advances game state.
 signal finished
+signal slice_presented
+var impact_active: Callable
 
 const Framing = preload("res://scripts/presentation/star_system/strategic_activity_framing.gd")
 const Activity = preload("res://scripts/expedition/strategic_activity.gd")
@@ -95,13 +97,15 @@ func _process(_delta: float) -> void:
 
 
 func advance(seconds: float) -> void:
-	if activity == null:
+	if activity == null or (impact_active.is_valid() and impact_active.call()):
 		return
 	_clock += maxf(0.0, seconds)
 	var done := activity.advance_to(_clock)
 	var fraction := clampf((_clock - activity.elapsed) / Activity.STEP, 0.0, 1.0)
 	_map.blend_strategic_defense(fraction)
 	_update_progress()
+	slice_presented.emit()
+	if impact_active.is_valid() and impact_active.call(): return
 	if not done: _framing.update(_map, framing_bounds, seconds)
 	if done:
 		_commit()
