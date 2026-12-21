@@ -343,7 +343,7 @@ func _finish_opening() -> void:
 	if launch_data.is_empty() or showcase.phase != showcase.Phase.LAUNCHING: return
 	var shortened: bool = showcase.launch_shortened
 	launch_data["arrival_duration"] = 0.0 if shortened else opening_arrival_duration
-	var color := Cinematic.SKY if showcase.atmospheric_shot and not shortened else Cinematic.NIGHT
+	var color := Cinematic.NIGHT if shortened else Cinematic.SKY
 	_fade_to_game(launch_data, white_fade_duration if shortened else 0.06, color)
 
 

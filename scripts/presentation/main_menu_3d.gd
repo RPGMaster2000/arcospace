@@ -10,7 +10,7 @@ const Transitions = preload("res://scripts/presentation/opening/cinematic_transi
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Drydock = preload("res://scripts/presentation/opening/orbital_drydock.gd")
 
-# Showcase-only scale; restore the authored model under the covered orbital cut.
+# Showcase-only scale; the live map constructs its own ship.
 const HANGAR_SHIP_SCALE := 1.8
 const HANGAR_HULL_FLOOR := 0.62
 
@@ -42,7 +42,6 @@ var phase: Phase = Phase.INTRO_BACKGROUND:
 var phase_tween: Tween
 var skip_cinematics := false
 var launch_shortened := false
-var atmospheric_shot := false
 var _departure_committed := false
 var _elapsed := 0.0
 var _selection_idle := 0.0
@@ -278,7 +277,7 @@ func _set_thrust(power: float) -> void:
 	var model = selected_model.get_child(0)
 	var state := Propulsion.Mode.STANDBY
 	if phase == Phase.LAUNCHING:
-		state = Propulsion.Mode.DECELERATE if atmospheric_shot else Propulsion.Mode.ACCELERATE
+		state = Propulsion.Mode.ACCELERATE
 	model.propulsion.audio_gain_db = 15.0
 	model.set_propulsion(state, power, 1.0 if _launch_audio else 0.0, true)
 
@@ -307,10 +306,8 @@ func depart() -> void:
 	phase_tween.tween_method(_follow_departure.bind(start), 0.0, 1.0, duration * 0.294)
 	phase_tween.parallel().tween_method(_set_thrust, 0.72, 1.0, duration * 0.19)
 	Transitions.tint(phase_tween.parallel(), curtain, Transitions.SKY, duration * 0.065).set_delay(duration * 0.228)
-	phase_tween.tween_callback(_enter_orbit)
-	Transitions.tint(phase_tween, curtain, Color(Transitions.SKY, 0), duration * 0.126)
-	phase_tween.parallel().tween_method(_ascend, 0.0, 1.0, duration * 0.317).set_trans(Tween.TRANS_SINE)
-	Transitions.tint(phase_tween.parallel(), curtain, Transitions.SKY, duration * 0.055).set_delay(duration * 0.262)
+	# The drydock is already in orbit. Hand off under the same opaque cover
+	# directly to the live map instead of showing a second ship-over-planet shot.
 	phase_tween.tween_callback(_finish_departure)
 
 
@@ -342,29 +339,6 @@ func _follow_departure(amount: float, start: Vector3) -> void:
 	selected_model.global_position = at
 	var camera_at := start + basis * Vector3(lerpf(2.42, 1.92, amount), 2.30 + amount * 3.6, -6.8 + (track - 1.3) * 0.79)
 	camera.transform = Transitions.shot(camera, camera_at, at + basis * Vector3(0, 0.65, 4.5))
-
-
-func _enter_orbit() -> void:
-	get_node("/root/Music").crossfade_to("starsystem", 1.65)
-	atmospheric_shot = true
-	hangar.hide()
-	# The curtain is opaque here: do not carry the display scale into the orbital shot.
-	var model: Node3D = selected_model.get_child(0)
-	model.scale = model.get_meta("hangar_original_scale")
-	selected_model.reparent(self)
-	$Fleet.hide()
-	orbit.ascent()
-	orbit.set_active(true)
-	_ascend(0.0)
-
-
-func _ascend(amount: float) -> void:
-	var at := Vector3(-4.3 + amount * 11.6, -1.6 + amount * 6.30, -15.0 - amount * 16.0)
-	selected_model.position = at
-	selected_model.rotation_degrees = Vector3(-10.0, lerpf(46.0, 68.0, amount), lerpf(18.0, 4.0, amount))
-	orbit.climb(amount)
-	camera.transform = Transitions.shot(camera, Vector3(-0.8 - amount * 1.8, -0.5 + amount * 3.1, 1.2 + amount * 1.2), Vector3(1.0 + amount * 3.8, -2.0 + amount * 4.8, -26.0))
-	_set_thrust(lerpf(0.93, 0.38, amount))
 
 
 func skip_departure() -> void:
