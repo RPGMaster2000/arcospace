@@ -39,6 +39,12 @@ static func planetary_radii(encounters: Array, scales: Dictionary = {}) -> Dicti
 		result[index] = planetary_radius(encounters[index].poi.resource_path.get_file().get_basename()) * float(scales.get(str(index), 1.0))
 	return result
 
+static func planetary_types(encounters: Array) -> Dictionary:
+	var result := {}
+	for index in planetary_indices(encounters):
+		result[index] = PLANETARY[encounters[index].poi.resource_path.get_file().get_basename()]
+	return result
+
 # Central exclusion includes the visible core and a navigation margin. A binary
 # companion remains a visual body, and its small core is inside this envelope.
 static func stellar_clearance(profile: Dictionary) -> float:

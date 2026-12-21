@@ -4,6 +4,7 @@ extends RefCounted
 const Visual = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Meshes = preload("res://scripts/presentation/environment_meshes.gd")
 const Layout = preload("res://scripts/expedition/system_layout.gd")
+const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
 const PANORAMAS = {
 	"nebula":
 	"res://third_party/willosuna_space/nebula_rose_blue/nebula_rose_blue_panorama_4096.jpg",
@@ -129,6 +130,10 @@ static func recipe(
 					result.moon = {}
 					result.kind = "quiet"
 					break
+			if planet.has("starfront_variant") and not result.moon.is_empty() and environments.any(func(item):
+				return item.type == "ASTEROID_FIELD" and Clearance.intersects_sphere(item, at, float(result.moon.radius) * 1.5 + 0.35)):
+				result.moon = {}
+				result.kind = "quiet"
 	return result
 
 

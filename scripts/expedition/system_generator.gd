@@ -296,6 +296,7 @@ static func _generate_defense(state: Resource) -> void:
 	if invasion:
 		state.defense.invasion = preload("res://scripts/expedition/starfront_invasion.gd").new()
 		state.defense.invasion.configure(state)
+		state.defense.planet_layout_version = 1 if state.layout_expansion > 0.0 else 0
 	state.previous_defense_environment = state.system_variation.get("archetype", "")
 	if not overrides.is_empty() and state.system_variation.get("version") == 2:
 		print("Starfront environment seed=%d system=%d %s / %s / %s / %s / %s" % [state.seed_used,

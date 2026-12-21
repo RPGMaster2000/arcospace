@@ -31,6 +31,17 @@ const ATMOSPHERE_TINTS := {
 	"terrestrial": Color("67bcff"), "frozen": Color("8ed8eb"),
 	"desert": Color("e6ad76"), "volcanic": Color("ce7957"), "gas_giant": Color("e8bb91")
 }
+# Mineral/atmospheric families remain recognizable even when two occupied
+# worlds share a tactical environment. These are map-only material tints.
+const WORLD_TINTS := {
+	"rocky": [Color("ba8d68"), Color("a0b7bc"), Color("b99a86")],
+	"barren": [Color("858ca7"), Color("b8aa8a"), Color("8e948c")],
+	"desert": [Color("e8b66d"), Color("be7051"), Color("e4d6a1")],
+	"frozen": [Color("a7ddeb"), Color("c4b8e3"), Color("e8ebf3")],
+	"volcanic": [Color("e07946"), Color("b69a67"), Color("a87a71")],
+	"gas_giant": [Color("dfb179"), Color("7ab8ce"), Color("b69abb")],
+	"terrestrial": [Color("72aa77"), Color("b1ad6c"), Color("69a6a6")]
+}
 
 
 static func sphere(radius: float) -> SphereMesh:
@@ -49,6 +60,8 @@ static func build(data: Dictionary, settings: Resource, starfront_art := false) 
 	var body = Models.part(root, sphere(data.radius), Color.WHITE)
 	body.name = "Surface"
 	body.rotation.y = data.rotation
+	var flatten_y := 0.87 if data.has("starfront_variant") and data.type == "gas_giant" else 1.0
+	body.scale.y = flatten_y
 	var material: ShaderMaterial
 	if settings.imported_planets:
 		material = PRESETS[data.type].duplicate()
@@ -94,6 +107,28 @@ static func build(data: Dictionary, settings: Resource, starfront_art := false) 
 			var value := clampf((color.v - 0.5) * 1.08 + 0.5, 0.0, 1.0)
 			material.set_shader_parameter(key, Color.from_hsv(
 				fposmod(color.h + hue, 1.0), minf(color.s * 1.03, 1.0), minf(value * brightness, 1.0)))
+		if data.has("starfront_variant"):
+			var variant: int = int(data.starfront_variant) % 3
+			var palette: Array = WORLD_TINTS[data.type]
+			var tint: Color = palette[variant]
+			# Larger-scale land masses, alternating fine/coarse mineral patterns,
+			# and unmistakable banded gas giants read at normal overview zoom.
+			var pattern: float = [0.85, 1.65, 1.2][variant]
+			if data.type == "gas_giant": pattern = [1.65, 2.4, 1.15][variant]
+			material.set_shader_parameter("noise_scale", pattern / float(data.radius))
+			for index in range(1, 6):
+				if data.type == "terrestrial" and index not in [3, 4]: continue
+				if data.type == "volcanic" and index == 1: continue
+				var key := "color_%d" % index
+				var color: Color = material.get_shader_parameter(key)
+				var mineral := Color.from_hsv(tint.h, tint.s, color.v)
+				material.set_shader_parameter(key, color.lerp(mineral, 0.55 if variant == 0 else 0.75))
+			# Retain a modest surface contribution on the night side at map size.
+			if data.index != 0: material.set_shader_parameter("emit", 0.26)
+			if data.type == "volcanic":
+				material.set_shader_parameter("color_1_treshold", 0.38)
+				material.set_shader_parameter("color_2_treshold", 0.46)
+				material.set_shader_parameter("color_3_treshold", 0.56)
 	else:
 		material = ShaderMaterial.new()
 		material.shader = preload("res://shaders/planet_surface.gdshader")
@@ -111,16 +146,22 @@ static func build(data: Dictionary, settings: Resource, starfront_art := false) 
 			clouds.set_shader_parameter("soft_edges", 0.16)
 			clouds.set_shader_parameter("brightness", 0.95)
 			clouds.set_shader_parameter("speed", 0.012)
+		if data.has("starfront_variant"):
+			var variant: int = int(data.starfront_variant) % 3
+			clouds.set_shader_parameter("threshold", [1.19, 0.96, 1.35][variant])
+			clouds.set_shader_parameter("soft_edges", 0.18)
+			cloud.rotation.z = float(variant) * 0.32
 		Lighting.shader(clouds,settings)
 		cloud.material_override = clouds
 	if settings.imported_planets:
-		add_atmosphere(root, data.radius, data.type, settings)
+		add_atmosphere(root, data.radius, data.type, settings, flatten_y)
 	return root
 
 
-static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: Resource) -> void:
+static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: Resource, flatten_y := 1.0) -> void:
 	if not settings.atmospheres_enabled or not ATMOSPHERE_TINTS.has(kind): return
 	var air = Models.part(root, sphere(radius * (1.022 if settings.refined_world else 1.035)), Color.WHITE)
+	air.scale.y = flatten_y
 	var atmosphere := ShaderMaterial.new()
 	atmosphere.shader = preload("res://third_party/naejimer_planets/shaders/atmosphere.gdshader")
 	var dense_air := kind in ["terrestrial", "frozen", "gas_giant"]

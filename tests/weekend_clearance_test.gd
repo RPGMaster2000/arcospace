@@ -35,7 +35,7 @@ func run() -> void:
 			check(not Clearance.intersects_sphere(item,state.defense.home,Clearance.home_radius(rules.defense_tuning.environment_visual_margin)), "Every generated region clears complete homeworld geometry")
 		var solar: float = Clearance.solar_clearance(state.environmental_instances)
 		var visual := Visual.generate(state.seed_used,state.system_number,[],Settings,state.system_profile,state.layout_expansion,state.orbit_clearance,solar)
-		DefenseVisual.layout(visual,state.defense.snapshot(),State.SystemLayout.planetary_indices(state.encounters),state.layout_expansion,state.orbit_clearance,State.SystemLayout.planetary_radii(state.encounters),solar)
+		DefenseVisual.layout(visual,state.defense.snapshot(),State.SystemLayout.planetary_indices(state.encounters),state.layout_expansion,state.orbit_clearance,State.SystemLayout.planetary_radii(state.encounters),solar,state.system_variation,state.environmental_instances,State.SystemLayout.planetary_types(state.encounters))
 		for planet in visual.planets:
 			if planet.type == "gas_giant":
 				check(planet.distance*(1.0-planet.eccentricity)-Visual.planet_extent(planet) >= solar,"Full gas giant orbit clears actual saved Solar volume")

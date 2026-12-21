@@ -299,10 +299,12 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	if not warzone_sector_name.is_empty(): visual_data.name = warzone_sector_name
 	if not defense_view.is_empty():
 		var planet_sizes := {}
+		var planet_types := {}
 		for entry in entries.filter(VisualSystem.is_planetary):
 			planet_sizes[entry.index] = Layout.planetary_radius(entry.model_kind) * float(system_variation.get("planet_scales", {}).get(str(entry.index), 1.0))
+			planet_types[entry.index] = Layout.PLANETARY[entry.model_kind]
 		preload("res://scripts/presentation/star_system/defense_presentation.gd").layout(
-			visual_data, defense_view, planet_sizes.keys(), layout_expansion, orbit_clearance, planet_sizes, solar_clearance, system_variation)
+			visual_data, defense_view, planet_sizes.keys(), layout_expansion, orbit_clearance, planet_sizes, solar_clearance, system_variation, environment_instances(), planet_types)
 	# New exploration runs use State's committed static battle anchors. Old saves
 	# without anchors keep the historical cosmetic layout and neutral environment.
 	if defense_view.is_empty():

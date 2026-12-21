@@ -5,6 +5,10 @@ const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Result = preload("res://scripts/combat/battle_result.gd")
 const Cards = preload("res://scripts/cards/card_effects.gd")
 const Laser = preload("res://cards/12_laser_burst.tres")
+const Visual = preload("res://scripts/presentation/star_system/visual_system.gd")
+const DefenseVisual = preload("res://scripts/presentation/star_system/defense_presentation.gd")
+const Settings = preload("res://resources/presentation/star_system_settings.tres")
+const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
 var checks := 0
 var failures := 0
 
@@ -38,6 +42,38 @@ func quiet(state: State) -> void:
 func arrive(state: State, index: int) -> void:
 	state.update_navigation_position(State.Defense.wire(state.defense.anchors[index]))
 	state.arrive_destination(index)
+
+
+func planet_layout(state: State) -> Dictionary:
+	var solar := Clearance.solar_clearance(state.environmental_instances)
+	var data := Visual.generate(state.seed_used, state.system_number, [], Settings, state.system_profile,
+		state.layout_expansion, state.orbit_clearance, solar)
+	DefenseVisual.layout(data, state.defense.snapshot(), State.SystemLayout.planetary_indices(state.encounters),
+		state.layout_expansion, state.orbit_clearance, State.SystemLayout.planetary_radii(state.encounters, state.system_variation.get("planet_scales", {})),
+		solar, state.system_variation, state.environmental_instances, State.SystemLayout.planetary_types(state.encounters))
+	return data
+
+
+func check_planet_layout(state: State, loaded: State) -> void:
+	var data := planet_layout(state)
+	check(data == planet_layout(state), "Seed %d reconstructs identical planet appearances and positions" % state.seed_used)
+	check(loaded != null and data == planet_layout(loaded), "Seed %d restores the new planet layout from a saved system" % state.seed_used)
+	var decorative: Array = data.planets.slice(1).filter(func(body): return body.encounter == -1)
+	check(decorative == state.defense.decorative_bodies, "Map and strategic clearance use identical decorative bodies")
+	var kinds := {}
+	for body in data.planets:
+		var extent := Visual.planet_extent(body)
+		check(body.position.length() - extent >= State.SystemLayout.stellar_clearance(state.system_variation), "Planet surface clears the star")
+		check(not state.environmental_instances.any(func(item):
+			return item.type == "ASTEROID_FIELD" and Clearance.intersects_sphere(item, body.position, extent)), "Planet surface clears asteroid formations")
+		if body.encounter >= 0:
+			check(body.position == state.defense.anchors[body.encounter], "Occupied or service planet retains its authoritative anchor")
+		elif body.index > 0:
+			for other in data.planets:
+				if other.index == body.index: continue
+				check(absf(body.distance - other.distance) >= extent + Visual.planet_extent(other) + state.orbit_clearance - 0.001, "Decorative orbital shells remain disjoint")
+			check(not kinds.has(body.type), "Decorative planets have distinct material families")
+			kinds[body.type] = true
 
 func _invasion_decoy() -> void:
 	var state := fresh()
@@ -100,11 +136,31 @@ func run() -> void:
 		check(loaded != null, "New invasion roundtrips through expedition codec")
 		if loaded != null:
 			check(JSON.stringify(Save.encode(loaded)) == wire, "Planet assignments, numeric types and clocks roundtrip exactly")
+		if not two:
+			var historical: Dictionary = JSON.parse_string(wire)
+			historical.defense.erase("planet_layout_version")
+			var legacy_one := Save.new().decode(historical, Rules) as State
+			check(legacy_one != null and legacy_one.defense.invasion.planets.size() == 1 and legacy_one.defense.planet_layout_version == 0,
+				"An existing single-occupation save remains valid under the new shipping default")
 
-	for seed_value in range(1, 21):
+	for seed_value in range(1, 41):
 		var varied := State.new()
 		varied.start(0, Rules, seed_value)
-		check(varied.defense.invasion.planets.size() in [1, 2] and Save.new().decode(Save.encode(varied), Rules) != null, "Seed %d generates a saveable occupied sector" % seed_value)
+		var loaded := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(varied))), Rules) as State
+		check(varied.defense.invasion.planets.size() == 2 and loaded != null, "Seed %d generates exactly two occupied worlds in a saveable sector" % seed_value)
+		check_planet_layout(varied, loaded)
+		if seed_value in [26, 31, 35]:
+			var twin := State.new()
+			twin.start(0, Rules, seed_value)
+			check(twin.defense.anchors == varied.defense.anchors and twin.environmental_instances == varied.environmental_instances
+				and planet_layout(twin) == planet_layout(varied) and twin.rng.state == varied.rng.state,
+				"Independent runs reproduce the same planet and environment generation")
+			var legacy: Dictionary = JSON.parse_string(JSON.stringify(Save.encode(varied)))
+			legacy.defense.erase("planet_layout_version")
+			var old := Save.new().decode(legacy, Rules) as State
+			check(old != null and old.defense.planet_layout_version == 0 and not old.defense.snapshot().has("planet_layout_version"), "Legacy system retains its original layout version")
+			if old != null:
+				check(old.defense.anchors == varied.defense.anchors and planet_layout(old).planets.all(func(body): return not body.has("starfront_variant")), "Legacy system retains saved anchors and previous planet presentation")
 	for fixture in [[4, 104], [5, 38], [5, 67]]:
 		var compact := State.new()
 		compact.start(fixture[1] % 6, Rules, fixture[1], {"mode": "defense", "stage": fixture[0], "rank": -1})
@@ -113,6 +169,7 @@ func run() -> void:
 		var wire := JSON.stringify(Save.encode(compact))
 		var decoded := Save.new().decode(JSON.parse_string(wire), Rules)
 		check(decoded != null and JSON.stringify(Save.encode(decoded)) == wire, "Compact weather sector roundtrips exactly")
+		if decoded != null: check_planet_layout(compact, decoded as State)
 	var state := fresh()
 	var fleet = state.defense
 	var invasion = fleet.invasion

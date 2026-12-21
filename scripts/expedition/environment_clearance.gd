@@ -94,6 +94,37 @@ static func protect_home(state: Resource, records: Array, candidates: Array) -> 
 			break
 	return result
 
+
+# Keep the authoritative occupied worlds and routes fixed. Only a new asteroid
+# formation that encloses a planet is retried, on its own deterministic stream.
+static func protect_starfront_planets(state: Resource, records: Array, candidates: Array, preserve_routes := false) -> Array:
+	var margin: float = state.defense.tuning.environment_visual_margin
+	var bodies: Array = [{"position": state.defense.home, "radius": home_radius(margin)}]
+	var sizes := Layout.planetary_radii(state.encounters, state.system_variation.get("planet_scales", {}))
+	for index in sizes:
+		bodies.append({"position": state.defense.anchors[index], "radius": float(sizes[index]) + margin})
+	var routes = preload("res://scripts/expedition/route_environments.gd")
+	var result: Array = []
+	for item in records:
+		if item.type != "ASTEROID_FIELD" or not bodies.any(func(body): return intersects_sphere(item, body.position, body.radius)):
+			result.append(item)
+			continue
+		var other_records := records.filter(func(other): return other.id != item.id)
+		for attempt in MAX_ATTEMPTS:
+			var seed_value := hash("%d:%d:planet-clearance:%d" % [state.seed_used, state.system_number, attempt])
+			var replacement: Dictionary = Asteroids.generate(seed_value, state.system_number, candidates, state.layout_expansion)[0]
+			if not routes.relevant(replacement, state.defense): continue
+			if bodies.any(func(body): return intersects_sphere(replacement, body.position, body.radius)): continue
+			# Later sectors have already reserved clean opening approaches.
+			# A retry must retain those guarantees and all other committed regions.
+			if preserve_routes:
+				var combined := other_records + [replacement]
+				if state.SystemEnvironments.preserve_approaches(state, combined).size() != combined.size(): continue
+			replacement.generation.clearance_attempt = attempt + 1
+			result.append(JSON.parse_string(JSON.stringify(replacement)))
+			break
+	return result
+
 # Saved generation metadata opts new layouts into clearance; historical systems
 # are never reinterpreted. This margin is shared by map and scene-free layout.
 static func solar_clearance(records: Array) -> float:

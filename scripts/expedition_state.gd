@@ -474,7 +474,7 @@ func refresh_defense_bodies() -> void:
 	preload("res://scripts/presentation/star_system/defense_presentation.gd").layout(
 		visual, defense.snapshot(), SystemLayout.planetary_indices(encounters), layout_expansion, orbit_clearance,
 		SystemLayout.planetary_radii(encounters, system_variation.get("planet_scales", {})),
-		preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances), system_variation)
+		preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances), system_variation, environmental_instances, SystemLayout.planetary_types(encounters))
 	defense.decorative_bodies = visual.planets.slice(1).filter(func(body): return body.encounter == -1)
 
 
@@ -990,7 +990,11 @@ func _generate_system(initial_test_launch: bool) -> bool:
 		preview = visual.generate(seed_used,system_number,[] if is_defense() and layout_expansion > 0 else preload("res://scripts/presentation/star_system/visual_system.gd").entries_for(self),star_settings,system_profile,layout_expansion,orbit_clearance,
 			preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances))
 		if is_defense():
-			preload("res://scripts/presentation/star_system/defense_presentation.gd").layout(preview,defense.snapshot(),SystemLayout.planetary_indices(encounters),layout_expansion,orbit_clearance,SystemLayout.planetary_radii(encounters, system_variation.get("planet_scales", {})),
+			var solar_preview: Dictionary = defense.snapshot()
+			# Retain the established optional solar-region eligibility decision.
+			# New decorative worlds are placed after the environment is committed.
+			solar_preview.erase("planet_layout_version")
+			preload("res://scripts/presentation/star_system/defense_presentation.gd").layout(preview,solar_preview,SystemLayout.planetary_indices(encounters),layout_expansion,orbit_clearance,SystemLayout.planetary_radii(encounters, system_variation.get("planet_scales", {})),
 				preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances), system_variation)
 		if not preview.get("solar_clear",true):
 			environmental_instances.clear()
@@ -1033,7 +1037,10 @@ func _generate_system(initial_test_launch: bool) -> bool:
 			environmental_instances = clearance.protect_home(self, environmental_instances, route_points)
 			if system_variation.get("version") == 2:
 				environmental_instances = SystemEnvironments.preserve_approaches(self, environmental_instances)
-	if is_defense() and not preview.is_empty() and preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances) == preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(solar_records):
+		if defense.planet_layout_version > 0:
+			environmental_instances = clearance.protect_starfront_planets(self, environmental_instances, route_points,
+				not extreme and system_variation.get("version") == 2)
+	if is_defense() and defense.planet_layout_version == 0 and not preview.is_empty() and preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances) == preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(solar_records):
 		defense.decorative_bodies = preview.planets.slice(1).filter(func(body): return body.encounter == -1)
 	else:
 		refresh_defense_bodies()
