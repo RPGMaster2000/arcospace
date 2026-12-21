@@ -66,6 +66,30 @@ func run() -> void:
 	for at in hits:
 		check(map.nearest_marker(at) == hits[at], "The input hit target is unchanged")
 	check(host.state.defense.snapshot() == strategic_before, "Painting names never mutates the strategic state")
+	var original_zoom: float = camera.zoom_target
+	var fitted: float = camera.fitted_overview_zoom(map.settings)
+	var original_mode: int = map.settings.starfront_label_mode
+	map.settings.starfront_label_mode = 1
+	set_zoom(map, fitted * 0.80)
+	check(chart.detail == 0 and chart.footprints.is_empty(), "Far Adaptive chart leaves unselected names to the existing icon layer")
+	check(map.defense_effects.home_panel.is_visible_in_tree(), "Far zoom keeps Homeworld visible")
+	set_zoom(map, fitted * 0.85)
+	check(chart.detail == 0, "Far names do not flicker at the hysteresis boundary")
+	set_zoom(map, fitted * 1.10)
+	check(chart.detail == 1 and not chart.footprints.is_empty(), "Mid zoom restores short map-plane names")
+	set_zoom(map, fitted * 1.70)
+	check(chart.detail == 2, "Close zoom requests context")
+	check(chart.labels.values().any(func(label): return label.visible and "\n" in label.text),
+		"Close zoom displays a second line when a safe chart slot fits")
+	set_zoom(map, fitted * 1.54)
+	check(chart.detail == 2, "Close context survives zoom jitter")
+	set_zoom(map, fitted * 1.43)
+	check(chart.detail == 1, "Pulling out restores compact names")
+	map.settings.starfront_label_mode = 0
+	set_zoom(map, fitted * 0.80)
+	check(chart.detail == 1, "Full preference keeps names at far zoom")
+	map.settings.starfront_label_mode = original_mode
+	set_zoom(map, original_zoom)
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
@@ -84,3 +108,10 @@ func run() -> void:
 	await process_frame
 	print("Starfront chart labels: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func set_zoom(map, value: float) -> void:
+	map.camera.zoom_scale = value
+	map.camera.zoom_target = value
+	map.camera.set_overview_angles(0.0, 13.0)
+	map._process(0.1)

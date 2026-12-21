@@ -76,11 +76,18 @@ func frame(position_to: Vector3, target: Vector3, duration: float, state: String
 	motion.tween_property(self, "transform", destination, duration)
 
 
+func fitted_overview_zoom(settings: Resource) -> float:
+	var scale := Layout.scale_factor(layout_expansion)
+	var fitted: float = settings.default_zoom / (scale / sqrt(1.2) if scale_overview_to_bounds else sqrt(scale))
+	var minimum: float = minf(settings.minimum_zoom, settings.maximum_zoom) / scale
+	var maximum: float = maxf(settings.minimum_zoom, settings.maximum_zoom)
+	return clampf(fitted, maxf(0.1, minimum), maxf(0.1, maximum))
+
+
 func overview(settings: Resource, immediate: bool = false) -> void:
 	if calibration == null:
 		calibration = settings
-		var scale := Layout.scale_factor(layout_expansion)
-		zoom_target = settings.default_zoom / (scale / sqrt(1.2) if scale_overview_to_bounds else sqrt(scale))
+		zoom_target = fitted_overview_zoom(settings)
 		zoom_by(1.0)
 		zoom_scale = zoom_target
 	frame(
