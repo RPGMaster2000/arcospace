@@ -161,7 +161,7 @@ func run() -> void:
 		)
 		check(hud.details_button.size.y >= 44, "Android touch target retained")
 		check(
-			hud.turret_count.text.begins_with("Turrets: 0"), "Empty sites are not deployed turrets"
+			host.state.defense.turrets.is_empty() and not hud.travel_boost.visible, "Empty sites are not deployed turrets"
 		)
 		await capture("overview-%d-%d" % [dimensions.x, dimensions.y])
 		var before := SAVE.encode(host.state)
@@ -192,7 +192,7 @@ func run() -> void:
 		)
 	host.state.salvage = host.state.defense.tuning.turret_salvage_cost
 	check(host._deploy_turret("") and host.state.turret_inventory == 1
-		and hud.turret_count.text.begins_with("Turrets: 0"), "Actual successful purchase stores a turret")
+		and host.state.defense.turrets.is_empty() and not hud.travel_boost.visible, "Actual successful purchase stores a turret")
 	var ship: Vector3 = Vector3(host.state.navigation.position[0], host.state.navigation.position[1], host.state.navigation.position[2])
 	var at := Vector3.INF
 	for distance in [5.0, 8.0, 11.0, 14.0, 18.0, 23.0]:
@@ -206,13 +206,13 @@ func run() -> void:
 	if at.is_finite():
 		check(host.state.place_turret(at) and host.state.turret_inventory == 0, "Inventory item deploys at the chosen point")
 		host.star_map.sync_defense(host.state.defense_map_view())
-		check(hud.turret_count.text.begins_with("Turrets: 1"),"Deployment notification refreshes the actual count")
+		check(host.state.defense.turrets.has("portable_0") and not hud.travel_boost.visible,"Deployment tracks the turret without an overview count")
 		var restored: Resource = SAVE.new().decode(SAVE.encode(host.state),host.state.rules)
 		check(restored != null and restored.defense.turrets.has("portable_0")
 			and restored.turret_inventory == 0,"Installed portable turret restores without duplicate inventory")
 		if restored != null:
 			host.screen.set_defense_status(restored)
-			check(hud.turret_count.text.begins_with("Turrets: 1"),"Restored authoritative turret count displayed")
+			check(not hud.travel_boost.visible,"Restored deployment does not restore an overview count")
 	# Actual touch selection of an expanded-roster map marker, followed by travel.
 	var target: Control = host.star_map.markers[0]
 	for tap in range(2):

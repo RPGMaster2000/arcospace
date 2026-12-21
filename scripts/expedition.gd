@@ -227,6 +227,8 @@ func _ready() -> void:
 	playtest_milestone.save_quit_requested.connect(_save_and_quit)
 	strategic_overview = StrategicOverview.new()
 	add_child(strategic_overview)
+	strategic_overview.impact_active = func(): return homeworld_sequence.active
+	strategic_overview.slice_presented.connect(_present_homeworld_damage_during_activity)
 	if not developer_test.is_empty() and DevBuild.developer_tools(): strategic_overview.enable_developer_controls()
 	add_child(capture_hud)
 	capture_hud.cancel_requested.connect(_stop_capture_hold.bind("Hold cancelled"))
@@ -276,6 +278,17 @@ func _ready() -> void:
 	outcome_flash.visual_settings = visual_settings
 	add_child(outcome_flash)
 	_setup_field_repairs()
+	var frame_capture := preload("res://scripts/ui/frame_capture.gd").new()
+	add_child(frame_capture)
+	frame_capture.configure(settings_button.menu, func() -> String:
+		# Starfront only; never bridge pauses or non-map battle transitions.
+		if state == null or not state.is_defense() or _application_suspended or transitioning:
+			return ""
+		match phase:
+			Phase.OVERVIEW: return "map"
+			Phase.TRAVELING: return "travel"
+			Phase.DESTINATION: return "point_of_interest" if not is_instance_valid(engagement.panel) else ""
+		return "")
 	if persistence_enabled or not developer_test.is_empty():
 		_previous_auto_quit = get_tree().auto_accept_quit
 		get_tree().auto_accept_quit = false
@@ -715,8 +728,10 @@ func _run_strategic_action(action: Callable) -> bool:
 
 
 func _finish_strategic_action() -> void:
-	if is_instance_valid(strategic_overview):
+	if is_instance_valid(strategic_overview) and strategic_overview.active:
+		homeworld_sequence.cancel()
 		strategic_overview.finish_immediately()
+		homeworld_sequence.pending.clear()
 
 
 func _save_and_quit() -> bool:
@@ -2226,6 +2241,7 @@ func _start_planetary(index: int) -> void:
 	if persistence.enabled and not persistence.store.save_data(persistence.battle_checkpoint, ground_marker):
 		_show_save_error()
 		return
+	homeworld_sequence.pending.clear()
 	state.active_battle = index
 	state.field_repairs_open = false
 	phase = Phase.BATTLE
@@ -2327,6 +2343,7 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 			view.add_child(_label("The battle could not be resumed until its checkpoint can be saved."))
 			_button("Retry Battle", start_battle.bind(index, battle_seed, checkpoint.environment, combat, restoring))
 		return
+	homeworld_sequence.pending.clear()
 	_stop_capture_hold("Capture interrupted · Battle started", false)
 	state.field_repairs_open = false
 	screen.hide_for_battle()
@@ -2821,7 +2838,10 @@ func _defense_span_committed(events: Dictionary) -> void:
 
 
 func _defense_updated(events: Dictionary) -> void:
-	homeworld_sequence.record(state,events)
+	var show_impact := phase not in [Phase.BATTLE_ENTRY, Phase.BATTLE, Phase.REWARD]
+	show_impact = show_impact and not is_instance_valid(ground_assault) and not is_instance_valid(battle) \
+		and not is_instance_valid(_return_board) and not _aftermath_running
+	if show_impact: homeworld_sequence.record(state,events)
 	if not _uses_3d_map() or not is_instance_valid(star_map): return
 	star_map.sync_defense(state.defense_map_view())
 	star_map.flash_missile_shots(events.get("missile_shots", []))
@@ -2840,8 +2860,6 @@ func _defense_updated(events: Dictionary) -> void:
 		notice_kind = "warning"
 		if events.get("escalated", false):
 			notice = "Mothership advancing on Homeworld"
-		elif events.get("homeworld_damage", 0) > 0:
-			notice = "Homeworld hit · −%d integrity" % events.homeworld_damage
 		elif events.get("revealed", false):
 			notice = "Mothership signal detected"
 		elif events.get("missile_contact", -1) >= 0:
@@ -2879,6 +2897,15 @@ func _defense_updated(events: Dictionary) -> void:
 		if not unit.is_empty() and state.defense.available(unit):
 			var origin := State.Defense.point(state.navigation.position)
 			_retarget_decoy_pursuit.call_deferred(index, origin)
+
+# Play the same full effect during a visible POI time span. The overview
+# stops advancing and adjusting its camera until the hit has played once.
+func _present_homeworld_damage_during_activity() -> void:
+	if state == null or not state.is_defense() or state.run_ended: return
+	if phase != Phase.RESOLVING or not homeworld_sequence.available(state): return
+	if not is_instance_valid(star_map) or not star_map.visible: return
+	homeworld_sequence.begin(star_map,state)
+
 
 # Called only after navigation sampling/routing. Modals and other cinematics keep
 # the queue pending; the existing phase gates the strategic clock and all input.

@@ -180,6 +180,8 @@ func map_path() -> void:
 		return
 	var route = map.route_projection
 	check(route.visible and route.points == expected, "Projected points are exactly the movement path")
+	check(route.destination_orb.is_visible_in_tree() and route.destination_orb.position.is_equal_approx(to + Vector3.UP * 0.15),
+		"Destination orb marks the planned endpoint")
 	check(is_equal_approx(route.revealed, route.distance), "Normal motion shows the full route immediately")
 	var previous := from
 	var clear := true
@@ -201,9 +203,12 @@ func map_path() -> void:
 	check(route.visible and route.points[0].distance_to(at) < 0.001 and route.points[-1].distance_to(from) < 0.001, "Redirect replaces the projected route from the live ship position")
 	check(is_equal_approx(route.revealed, route.distance), "Reduced Motion shows the full replacement route immediately")
 	check(is_zero_approx(float(route.material.get_shader_parameter("motion"))), "Reduced Motion disables the directional pulse")
+	check(route.destination_orb.position.is_equal_approx(from + Vector3.UP * 0.15),
+		"Destination orb moves to the replacement endpoint with Reduced Motion")
 	deadline = Time.get_ticks_msec() + 18000
 	while map.traveling and Time.get_ticks_msec() < deadline: await process_frame
-	check(not map.traveling and not route.visible and map.ship.position.distance_to(from) < 0.001, "Arrival clears the route and settles at the intended position")
+	check(not map.traveling and not route.visible and not route.destination_orb.is_visible_in_tree()
+		and map.ship.position.distance_to(from) < 0.001, "Arrival clears the route and orb and settles at the intended position")
 	# A slow frame can cross a tween waypoint. A chord between two rendered
 	# samples is not the path the ship took. Observe the actual tween boundaries.
 	var boundaries: Array[Vector3] = [from]
