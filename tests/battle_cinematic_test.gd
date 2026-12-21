@@ -383,11 +383,11 @@ func attack_checks() -> void:
 			var director = board.cinematic_director
 			var seen: Array = []
 			director.stage_changed.connect(func(stage): seen.append(stage))
-			var card = load("res://cards/27_missile_barrage.tres").duplicate(true)
+			var card = load("res://cards/21_phase_lance.tres").with_upgrade(0)
 			card.effects = {"damage": damage}
 			var hand = board.hand if side == "player" else board.enemy_hand
 			hand.cards[0] = card
-			board.set(side + "_crew", 99)
+			board.set(side + "_energy", 99)
 			var target := "enemy" if side == "player" else "player"
 			board.set(target + "_shields", 0)
 			board.set(target + "_hull", 100)
@@ -447,9 +447,9 @@ func attack_checks() -> void:
 	Preferences.set_skip_cinematics(false)
 	var stages: Array = []
 	board.cinematic_director.stage_changed.connect(func(stage): stages.append(stage))
-	var card = load("res://cards/27_missile_barrage.tres")
+	var card = load("res://cards/21_phase_lance.tres").with_upgrade(2)
 	board.hand.cards[0] = card
-	board.player_crew = 99
+	board.player_energy = 99
 	board.enemy_shields = 0
 	board.enemy_hull = 3
 	board.refresh_display()
@@ -515,8 +515,8 @@ func skip_beam_checks() -> void:
 			seen.append(stage)
 			if stage == requested: director.skip())
 		board.battle_effects.weapon_presented.connect(func(_side, _kind): beams[0] += 1)
-		board.hand.cards[0] = load("res://cards/27_missile_barrage.tres")
-		board.player_crew = 99
+		board.hand.cards[0] = load("res://cards/21_phase_lance.tres").with_upgrade(2)
+		board.player_energy = 99
 		board.enemy_shields = 0
 		board.enemy_hull = 100
 		await board._act("player", 0, false)

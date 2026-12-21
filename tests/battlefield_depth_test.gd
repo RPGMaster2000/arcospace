@@ -249,10 +249,10 @@ func combat_depth_checks(board: Node, label: String) -> void:
 	board.command_director.premium_camera_enabled = false
 	for side in ["player", "enemy"]:
 		var target := "enemy" if side == "player" else "player"
-		var card = load("res://cards/27_missile_barrage.tres")
+		var card = load("res://cards/21_phase_lance.tres").with_upgrade(2)
 		var hand = board.hand if side == "player" else board.enemy_hand
 		hand.cards[0] = card
-		board.set(side + "_crew", 99)
+		board.set(side + "_energy", 99)
 		board.set(target + "_hull", 100)
 		board.set(target + "_shields", 0)
 		await board._resolve_after_activation(side, 0, false, card)
@@ -263,8 +263,8 @@ func combat_depth_checks(board: Node, label: String) -> void:
 		await board._wait_action_presentation()
 		await wait_ready(board)
 	board.command_director.premium_camera_enabled = previous_premium_camera
-	board.hand.cards[0] = load("res://cards/27_missile_barrage.tres")
-	board.player_crew = 99
+	board.hand.cards[0] = load("res://cards/21_phase_lance.tres").with_upgrade(2)
+	board.player_energy = 99
 	board.enemy_shields = 0
 	board.enemy_hull = 3
 	var victim_light: OmniLight3D = director.enemy.get_node("Body/HullVisibilityLight")
