@@ -87,11 +87,12 @@ func run() -> void:
 	await capture("04-clamps-releasing")
 	launch.custom_step(0.38)
 	await capture("05-accelerating")
-	launch.custom_step(0.43)
-	await capture("06-atmospheric-climb")
-	check(menu.showcase.atmospheric_shot, "Atmospheric shot reached")
-	launch.custom_step(menu.showcase.launch_duration)
-	check(menu.showcase.phase == menu.showcase.Phase.LOADING, "Departure commits the live scene handoff")
+	launch.custom_step(0.15)
+	await capture("06-open-drydock-departure")
+	check(menu.showcase.hangar.visible, "Final moving shot stays in the drydock")
+	launch.custom_step(menu.showcase.launch_duration * 0.10)
+	check(menu.showcase.phase == menu.showcase.Phase.LOADING and menu.showcase.curtain.color.a > 0.99,
+		"Departure commits directly to the live scene under cover")
 	var deadline := Time.get_ticks_msec() + 30000
 	while is_instance_valid(menu) and current_scene == menu and Time.get_ticks_msec() < deadline:
 		await process_frame

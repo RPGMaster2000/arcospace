@@ -67,7 +67,14 @@ func check_orbit(showcase: Node3D) -> void:
 		showcase._orbit_selection(float(i) / 20.0, origin, goal)
 		var at: Vector3 = showcase.camera.position - center
 		check(Vector2(at.x, at.z).length() >= minimum, "Opposite berths orbit outside the station")
+		check(is_equal_approx(at.y, origin.origin.y - center.y), "Orbit keeps the camera level")
 	check(showcase.camera.transform.is_equal_approx(goal), "Orbit ends exactly at the selected ship framing")
+	check(showcase._selection_seconds(origin, goal, true) < showcase._selection_seconds(origin, goal, false),
+		"Rapid retargets move faster without changing the horizontal track")
+	check(showcase._selection_drift(0.0).is_equal_approx(goal), "Idle drift begins without a snap")
+	var drifted: Transform3D = showcase._selection_drift(1.0)
+	check(is_equal_approx(drifted.origin.y, goal.origin.y) and not drifted.origin.is_equal_approx(goal.origin),
+		"Idle camera drifts sideways without jumping up")
 	var dock = showcase.hangar
 	var drone: Node3D = dock.drones[0]
 	var before := drone.position
@@ -111,12 +118,15 @@ func run() -> void:
 		check(model.scene_file_path == Ships.PLAYERS[index].model_scene.resource_path, "Correct model order")
 		check(not model.get_node("Shield").visible and not model.is_processing(), "No combat animation or shields")
 		check(menu.get_node("Selection/Information/Margin/Scroll/Column/Description").text.begins_with(Ships.PLAYERS[index].summary), "Profile description")
-	menu._navigate(1)
-	check(menu.selected_ship == 5 and menu.next_ship.disabled, "Right boundary does not wrap")
-	for step in range(12): menu._navigate(-1)
-	check(menu.selected_ship == 0 and menu.previous_ship.disabled, "Rapid retarget ends at left boundary")
-	await create_timer(0.65).timeout
-	check(menu.showcase.camera.position.is_equal_approx(menu.showcase._selection_pose().origin), "Latest selection camera target")
+	menu.next_ship.pressed.emit()
+	check(menu.selected_ship == 0 and not menu.next_ship.disabled, "Next wraps from berth six to one")
+	menu.previous_ship.pressed.emit()
+	check(menu.selected_ship == 5 and not menu.previous_ship.disabled, "Previous wraps from berth one to six")
+	menu.showcase.skip_cinematics = false
+	for step in range(11): menu._navigate(-1)
+	check(menu.selected_ship == 0, "Rapid retarget reaches the latest selected berth")
+	menu.showcase.camera_tween.custom_step(1.0)
+	check(menu.showcase.camera.transform.is_equal_approx(menu.showcase._selection_pose()), "Latest selection lands at the exact framing")
 	check_orbit(menu.showcase)
 	check_hangar_clearance(menu.showcase)
 	if DisplayServer.get_name() != "headless":
