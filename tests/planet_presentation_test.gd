@@ -107,6 +107,25 @@ func run() -> void:
 		var model = Models.build({"model_kind":kind},Data.random_for(44,1,kind))
 		map.world.add_child(model)
 		check(model.get_child_count()>0,"Recognizable procedural model "+kind)
+		if kind == "spatial_anomaly":
+			var rift: MeshInstance3D = model.get_node("SpatialRift")
+			var material: ShaderMaterial = rift.material_override
+			var copy = Models.build({"model_kind": kind}, Data.random_for(44, 1, kind))
+			check(model.get_child_count() == 1 and rift.mesh is QuadMesh and rift.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"Spatial Anomaly uses one lightweight shadowless mesh")
+			check(material != copy.get_node("SpatialRift").material_override and material.shader.resource_path == "res://shaders/spatial_anomaly.gdshader",
+				"Spatial Anomaly owns a map-only material instance")
+			copy.free()
+			var preferences = preload("res://scripts/ui/menu_preferences.gd")
+			var previous: int = preferences.ui_motion()
+			preferences.set_ui_motion(0)
+			check(material.get_shader_parameter("motion_rate") == 0.0, "Reduced Motion freezes the rift")
+			preferences.set_ui_motion(1)
+			check(material.get_shader_parameter("motion_rate") == 1.0, "Restored motion animates the rift")
+			preferences.set_ui_motion(previous)
+			var alias = Models.build({"model_kind": "ancient_navigation_array"}, Data.random_for(44, 1, kind))
+			check(alias.get_child_count() == 2 and not alias.has_node("SpatialRift"), "Ancient Navigation Array keeps the original model")
+			alias.free()
 		await settle()
 		if kind in ["unstable_wormhole","spatial_anomaly","trading_outpost"]: await capture(kind)
 		model.free()

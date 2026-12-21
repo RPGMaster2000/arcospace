@@ -274,6 +274,7 @@ func weapon_cut(beat: String, muzzle: Vector3, endpoint: Vector3) -> void:
 
 
 func _impact_shot(point: Vector3, overflow: bool) -> void:
+	if _sequence == "Missile barrage": return
 	var defender: Node3D = _host.enemy if _recipient == "enemy" else _host.player
 	var forward := _axis if defender == _host.enemy else -_axis
 	var offset := _flank(forward) * 0.74 - forward * (1.0 if overflow else 0.72)

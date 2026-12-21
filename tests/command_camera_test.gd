@@ -31,6 +31,7 @@ func run() -> void:
 	for index in [1, 3, 4]:
 		await premium_exchange(Fixture.WEAPON_CASES[index])
 	await premium_preferences()
+	await fallback_exclusivity()
 	await ownership()
 	await interrupted(false)
 	await interrupted(true)
@@ -168,6 +169,9 @@ func premium_exchange(sample: Dictionary) -> void:
 	var lenses: Array[float] = []
 	var results := []
 	var turns := []
+	var generic_stages := []
+	owner.stage_changed.connect(func(stage):
+		if stage == "beam_charge": generic_stages.append(stage))
 	board.turn_effects_resolved.connect(func(outcome): turns.append(outcome))
 	rig.shot_changed.connect(func(label):
 		cuts.append(label)
@@ -183,19 +187,21 @@ func premium_exchange(sample: Dictionary) -> void:
 		check(cuts.size() == 2 and rig.phase == "launch" and results.is_empty(), "Release cuts before the weapon cue"))
 	board.command_resolved.connect(func(outcome):
 		results.append(outcome)
-		check(cuts.size() == 3 and rig.shot == "Defender impact" and rig.phase == "contact", "Actual contact cuts before the commit"))
+		var missile: bool = sample.id == "missile"
+		check(cuts.size() == (2 if missile else 3) and rig.shot == ("Incoming salvo" if missile else "Defender impact")
+			and rig.active and rig.phase == "contact", "Actual contact retains the authored camera before the commit"))
 	check(await board._act(side, 0, false), "Premium exchange settles")
 	var expected: Array = {
 		"rail-heavy": ["Low-angle charge", "Over the shoulder"],
 		"cutting-beam": ["Hull graze", "Beam traverse"],
 		"missile": ["Launcher quarter", "Incoming salvo"],
 	}[sample.id]
-	expected.append("Defender impact")
-	if sample.id != "missile": expected.append("Hull penetration")
+	if sample.id != "missile": expected.append_array(["Defender impact", "Hull penetration"])
 	expected.append("Gameplay")
 	check(cuts == expected, "%s uses authored cuts in order: %s" % [sample.id, cuts])
+	check(generic_stages.is_empty(), "%s never starts a generic high-damage shot" % sample.id)
 	if poses.size() >= 3:
-		for i in 2:
+		for i in (1 if sample.id == "missile" else 2):
 			var degrees := rad_to_deg(poses[i].basis.get_rotation_quaternion().angle_to(
 				poses[i + 1].basis.get_rotation_quaternion()))
 			check(degrees >= 14.0 and absf(lenses[i] - lenses[i + 1]) >= 4.0, "Cuts change both perspective and FOV")
@@ -229,6 +235,29 @@ func premium_preferences() -> void:
 	check(cuts.is_empty() and scripts.is_empty() and not rig.active, "Reduced playback modes avoid cinematic cuts")
 	board.queue_free()
 	await process_frame
+
+
+func fallback_exclusivity() -> void:
+	# Disable the bespoke camera to exercise the exact circumstance in which
+	# the generic heavy shot used to be selected instead.
+	for card in [load("res://cards/27_missile_barrage.tres").with_upgrade(1),
+			load("res://cards/21_phase_lance.tres").with_upgrade(2)]:
+		var board := make_board()
+		board.scripted_heavy_camera = true
+		board.command_director.premium_camera_enabled = false
+		board.command_director.settings_override = Vector2i(1, 2)
+		var heavy := []
+		board.cinematic_director.stage_changed.connect(func(stage):
+			if stage == "beam_charge": heavy.append(stage))
+		Fixture.prepare(board, {"card": card, "target": {"shields": 0}}, "player", 0)
+		board.hand.cards[0] = card
+		var hull: int = board.enemy_hull
+		check(await board._act("player", 0, false), "%s settles with bespoke camera disabled" % card.card_name)
+		check(board.enemy_hull == hull - int(card.effects.damage), "%s still applies actual damage" % card.card_name)
+		check(heavy.size() == (0 if card.card_name.begins_with("Missile Barrage") else 1),
+			"%s uses generic heavy camera only when no bespoke identity exists" % card.card_name)
+		board.queue_free()
+		await process_frame
 
 
 func interrupted(cancel: bool, premium := false) -> void:

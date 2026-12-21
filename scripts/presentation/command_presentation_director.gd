@@ -99,12 +99,16 @@ func _options() -> Vector2i:
 	return Preferences.command_presentation() if settings_override.x < 0 else settings_override
 
 
+static func authored_sequence(card: Resource) -> String:
+	return Camera.PREMIUM.get(card.identity_key().get_file().get_basename(), "") if card != null else ""
+
+
 func premium_sequence(card: Resource, include_rapid := false) -> String:
 	if not premium_camera_enabled or not camera_choreography_enabled or not weapon_choreography_enabled:
 		return ""
 	if card == null or (not include_rapid and _options().x == 0) or Preferences.ui_motion() == 0 or Preferences.skip_cinematics():
 		return ""
-	return Camera.PREMIUM.get(card.identity_key().get_file().get_basename(), "")
+	return authored_sequence(card)
 
 
 func _begin(board: Node, events: Array[Dictionary]) -> void:
