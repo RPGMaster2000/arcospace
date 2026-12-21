@@ -74,6 +74,18 @@ func run() -> void:
 		var player_panel: Control = board.hud.player_panel
 		var enemy_panel: Control = board.hud.enemy_panel
 		var hand: Control = board.get_node(board.card_slots[0])
+		var banner: Label = board.get_node("EnemyTurnBanner")
+		var shifted_bounds: Rect2 = board._battle_bounds()
+		shifted_bounds.position.x += 23.0
+		shifted_bounds.size.x -= 23.0
+		board.hud.fit_combat_controls(shifted_bounds)
+		var rear_card: Control = board.get_node(board.card_slots.back())
+		var hand_rect := hand.get_rect().merge(rear_card.get_rect())
+		check(is_equal_approx(banner.get_rect().get_center().x, hand_rect.get_center().x),
+			"Enemy-turn banner follows the centered hand even with asymmetric safe-area bounds")
+		check(is_equal_approx(banner.resting_y + banner.size.y, hand_rect.position.y - 8.0),
+			"Enemy-turn banner rests just above the cards")
+		board._fit_combat_controls()
 		var crew: Control = board.get_node("PlayerResource3")
 		check(
 			menu.get_global_rect().end.x < board.get_node("PlayerIdentity").position.x,

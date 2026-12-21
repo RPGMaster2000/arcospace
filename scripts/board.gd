@@ -1041,6 +1041,10 @@ func _weapon_context(card: Resource, resolution: RefCounted, side := "") -> Dict
 	}
 
 
+func _hide_combat_callouts() -> bool:
+	return false
+
+
 func _compact_combat_effects() -> bool:
 	return OS.has_feature("android")
 
@@ -1153,7 +1157,8 @@ func _commit_card_resolution(
 		var defending_slot := int(triggered.slot)
 		var reaction := Execution.Traps.reaction_text(triggered, report)
 		$LastActionLabel.text += " · " + reaction.replace("\n", " · ")
-		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
+		if not _hide_combat_callouts():
+			$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
 		if not semantic_trap and triggered.kind != "screen": hud.accent_trap(other, triggered.kind)
 		# Evaluate the determined exchange, even when visual Hull loss is staged.
 		if not terminal_exchange:
@@ -1449,7 +1454,8 @@ func _release_major_overdrive() -> void:
 	var terminal := _check_winner()
 	if trap_slot >= 0:
 		var reaction := Execution.Traps.reaction_text(report.trap, report)
-		$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
+		if not _hide_combat_callouts():
+			$ModifierDisplay.announce_reaction(reaction, BattleHUD.DeckBack.TRAP_INK.lightened(0.35), _battle_bounds())
 		if not semantic:
 			hud.accent_trap("enemy", report.trap.kind)
 			battle_effects.present_feedback(&"trap", "enemy", maxi(1, int(report.get("trap_value", 1))))

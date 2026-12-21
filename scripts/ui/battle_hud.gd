@@ -952,6 +952,7 @@ func fit_combat_controls(bounds: Rect2) -> void:
 		)
 		if card.card_data != null:
 			card.refresh_card()
+	nodes["EnemyTurnBanner"].fit_hand(hand)
 	var hand_top := hand.position.y
 	nodes["HandRule"].visible = design == null or not design.command_console
 	nodes["HandRule"].position.y = hand_top - 8 - 359
