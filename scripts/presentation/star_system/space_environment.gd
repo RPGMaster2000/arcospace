@@ -171,7 +171,8 @@ func _configure_nebula_bank(space: ShaderMaterial, system_name: String) -> void:
 	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
 
 func _refresh_grade(values: Vector4) -> void:
-	if not is_instance_valid(sky) or not _art: return
+	# A detached sky can still receive a grade change before it is freed.
+	if not is_inside_tree() or not is_instance_valid(sky) or not _art: return
 	var material := sky.material_override as ShaderMaterial
 	material.set_shader_parameter("nebula_exposure", values.x)
 	material.set_shader_parameter("nebula_black_floor", clampf(_art.nebula_black_floor + values.y, 0.01, 0.56))

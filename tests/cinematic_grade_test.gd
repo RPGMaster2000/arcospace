@@ -89,7 +89,13 @@ func run() -> void:
 	service.compare_original(false)
 	check(sky.get_shader_parameter("atmosphere_grade").is_equal_approx(Vector4(1.48, 0.35, 0.0, 0.70)),
 		"Returning from Original keeps the artist's edits")
+	var last_live_grade: Vector4 = sky.get_shader_parameter("atmosphere_grade")
+	root.remove_child(sky_scene)
+	service.compare_original(true)
+	check(sky.get_shader_parameter("atmosphere_grade") == last_live_grade,
+		"Grade changes ignore a sky detached during a scene transition")
 	sky_scene.free()
+	service.compare_original(false)
 	camera.free()
 	var world := WorldEnvironment.new()
 	world.environment = Environment.new()
