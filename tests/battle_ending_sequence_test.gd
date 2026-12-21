@@ -70,7 +70,21 @@ func run() -> void:
 		var reveal_deadline := Time.get_ticks_msec() + 12000
 		while result.running and Time.get_ticks_msec() < reveal_deadline:
 			await process_frame
-		check(not result.running and result.lines.get_child_count() > 0, "Line reveal completes and releases controls")
+		check(not result.running, "Result reveal completes")
+		if outcome == "defeat":
+			check(is_instance_valid(result.lines) and result.lines.get_child_count() > 0, "Defeat still reveals its balance lines")
+			var main_menu: Button = result.get_node("Panel/Configure")
+			check(main_menu.visible and not main_menu.disabled, "Defeat releases the main menu action")
+		else:
+			check(result.lines == null and result.details_button == null, "Victory omits the old balance and details block")
+			var completed_stats := {}
+			for row in result.values:
+				if row.column.is_visible_in_tree() and row.column.modulate.a > 0.99 and int(row.node.text) == row.target:
+					completed_stats[row.caption.text] = true
+			check(completed_stats.has("Salvage earned") and completed_stats.has("Hull remaining"),
+				"Both Victory stats reveal and reach their final values")
+			var proceed: Button = result.get_node("Panel/Continue")
+			check(proceed.visible and not proceed.disabled, "Victory releases the continuation action")
 		check(result.banner.position.y < result.size.y * 0.4, "Title moves into upper half")
 		await capture(outcome + "-results")
 		board.queue_free()
