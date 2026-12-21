@@ -18,7 +18,6 @@ var integrity_meter: Control
 var integrity_text: Label
 var construction: Node3D
 var home_label: Label3D
-var displayed_integrity: int = -1
 var display_override := -1.0
 var hit_remaining: float = 0.0
 var histories: Dictionary = {}
@@ -224,10 +223,6 @@ func refresh(snapshot: Dictionary) -> void:
 	integrity_bar.value = snapshot.integrity if display_override < 0 else display_override
 	integrity_text.text = "HOMEWORLD  %d / %d" % [roundi(integrity_bar.value), integrity_bar.max_value]
 	integrity_meter.set_tint(_integrity_tint())
-	if displayed_integrity >= 0 and snapshot.integrity < displayed_integrity:
-		hit_remaining = 1.5
-		integrity_text.add_theme_color_override("font_color", Color("ff765e"))
-	displayed_integrity = snapshot.integrity
 	if is_instance_valid(construction): construction.refresh(snapshot)
 	for unit in snapshot.units:
 		var index: int = int(unit.encounter)
@@ -254,6 +249,8 @@ func set_display_integrity(value: float) -> void:
 
 func clear_display_integrity() -> void:
 	display_override = -1
+	hit_remaining = 0.0
+	integrity_text.add_theme_color_override("font_color",Color("ddfaff"))
 	if is_instance_valid(map): refresh(map.defense_view)
 
 func _process(delta: float) -> void:

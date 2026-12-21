@@ -82,6 +82,25 @@ func contact(intentional: bool) -> void:
 	check(not map.visible and map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Strategic renderer parked during assessment")
 	check((panel.cancel != null) == intentional and panel.options.size() == (0 if intentional else 4), "Voluntary cancellation and forced countermeasures remain exclusive")
 	check(panel.enter.is_visible_in_tree() and root.get_visible_rect().encloses(panel.enter.get_global_rect()), "Authorization visible at landscape size")
+	var screen_rect := root.get_visible_rect()
+	var readouts: Rect2 = panel.ship_columns.get_global_rect()
+	var a_panel: Rect2 = panel.panels[0].get_global_rect()
+	var b_panel: Rect2 = panel.panels[1].get_global_rect()
+	check(panel.panels.size() == 2 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
+		"Two compact vessel panels take less than the full screen width")
+	check(absf(a_panel.size.x - b_panel.size.x) < 2.0 and absf(a_panel.size.y - b_panel.size.y) < 2.0,
+		"Both vessel panels have equal dimensions")
+	check(screen_rect.encloses(panel.modifier_button.get_global_rect()) and not panel.modifier_details.visible,
+		"Modifier starts as a single button at compact landscape size")
+	panel.modifier_button.button_pressed = true
+	await process_frame
+	await process_frame
+	check(panel.modifier_details.visible and screen_rect.encloses(panel.modifier_details.get_global_rect())
+		and not panel.modifier_details.get_global_rect().intersects(readouts),
+		"Modifier details fit above the compact readouts")
+	panel.modifier_button.button_pressed = false
+	check(not panel.modifier_details.visible and Save.encode(state) == before,
+		"Closing modifier details changes no expedition state")
 	var camera: Camera3D = board.battle_camera
 	var viewport: Rect2 = camera.get_viewport().get_visible_rect()
 	check(viewport.has_point(camera.unproject_position(board.cinematic_director.player.global_position)) and viewport.has_point(camera.unproject_position(board.cinematic_director.enemy.global_position)), "Both battle-quality ships fit the viewport")
@@ -191,6 +210,14 @@ func arena(kind: int) -> void:
 		else:
 			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
 		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")
+		var panel = host.engagement.panel
+		check(panel.modifier_button.text == ("No hazard" if kind == 0 else preload("res://scripts/combat_modifier.gd").NAMES[kind]),
+			"Modifier button uses the actual preview hazard name")
+		panel.modifier_button.button_pressed = true
+		var text: String = panel.modifier_details.get_child(0).text
+		check(panel.modifier_details.visible and (kind == 0 or text.contains("First event R")),
+			"Scheduled hazards keep their round guidance in the disclosure")
+		panel.modifier_button.button_pressed = false
 		await capture(["planetary-orbit", "asteroid-belt", "ion-storm"][kind])
 		host.engagement.panel.enter.pressed.emit()
 		if await until(func(): return is_instance_valid(host.battle) and host.battle._ui_turn_ready):

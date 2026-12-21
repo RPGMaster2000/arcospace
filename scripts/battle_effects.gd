@@ -632,7 +632,7 @@ func command_interception(side: String, caption: String, amount: int, tone: Colo
 	var ship := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path)
 	var point: Vector3 = options.get("anchor", Vector3.INF)
 	var host := get_parent()
-	if _show_feedback() and ship is Node3D and host.has_method("present_ship_event"):
+	if _show_feedback() and ship is Node3D and host.has_method("present_ship_event") and options.get("show_readout", true):
 		host.present_ship_event(ship, amount, caption, tone, point)
 	present_feedback(cue, side, maxi(1, amount), false, float(options.get("seconds", 0.23)), false, false, options)
 
