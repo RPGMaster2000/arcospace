@@ -276,6 +276,17 @@ func _ready() -> void:
 	outcome_flash.visual_settings = visual_settings
 	add_child(outcome_flash)
 	_setup_field_repairs()
+	var frame_capture := preload("res://scripts/ui/frame_capture.gd").new()
+	add_child(frame_capture)
+	frame_capture.configure(settings_button.menu, func() -> String:
+		# Starfront only; never bridge pauses or non-map battle transitions.
+		if state == null or not state.is_defense() or _application_suspended or transitioning:
+			return ""
+		match phase:
+			Phase.OVERVIEW: return "map"
+			Phase.TRAVELING: return "travel"
+			Phase.DESTINATION: return "point_of_interest" if not is_instance_valid(engagement.panel) else ""
+		return "")
 	if persistence_enabled or not developer_test.is_empty():
 		_previous_auto_quit = get_tree().auto_accept_quit
 		get_tree().auto_accept_quit = false
