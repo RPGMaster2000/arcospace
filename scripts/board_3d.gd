@@ -1051,6 +1051,10 @@ func _flight_frame() -> Rect2:
 	return DockLayout.flight_frame(_battle_bounds(), interface_design.streamlined_hand, interface_design)
 
 
+func _hide_combat_callouts() -> bool:
+	return true
+
+
 func present_ship_event(ship: Node3D, amount: int, caption: String, tint: Color, anchor := Vector3.INF) -> bool:
 	if not interface_design.command_console or not is_instance_valid(ship_events) or not CardPreferences.battle_vfx():
 		return false
@@ -1520,10 +1524,8 @@ func _ordered_contact_available(exchange: Dictionary, side: String, card: Resour
 	if not super._ordered_contact_available(exchange, side, card): return false
 	if not _allows_heavy_camera() or exchange.resolution.direct_damage < cinematic_settings.heavy_beam_threshold:
 		return true
-	# Only a sequence that can take the lens replaces the authored heavy shot.
-	return not cinematic_director.active and not cinematic_director.exiting \
-		and command_director.premium_sequence(card, true) != "" \
-		and cinematic_director.command_camera.supports_axis(cinematic_director)
+	# Bespoke cards use ordinary delivery if their authored camera is unavailable.
+	return command_director.authored_sequence(card) != ""
 
 
 func acquire_command_camera(profile: int, events: Array[Dictionary]) -> RefCounted:
@@ -1550,7 +1552,7 @@ func _allows_heavy_camera() -> bool:
 
 
 func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictionary = {}) -> float:
-	if not _allows_heavy_camera(): return 0.0
+	if not _allows_heavy_camera() or command_director.authored_sequence(card) != "": return 0.0
 	var cinematic := false
 	if exchange.is_empty():
 		var other := "enemy" if side == "player" else "player"

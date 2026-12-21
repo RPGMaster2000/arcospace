@@ -227,6 +227,17 @@ func _place(origin: Vector3, endpoint: Vector3) -> void:
 func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> void:
 	charging = false
 	flight_progress = progress
+	# Keep contact on the authored clock. Reserve the first half of projectile
+	# travel for muzzle preparation, then cover the same distance at twice the speed.
+	if resource_motion.is_empty() and (style != null and style.delivery in ["pulse", "rail", "guided", "orb", "pod", "breach"]
+			or style == null and family in [PLASMA, MISSILE, KINETIC]):
+		if progress <= 0.5:
+			update_charge(origin, endpoint, 1.0)
+			charging = false
+			core.hide()
+			if trail != null: trail.hide()
+			return
+		progress = (progress - 0.5) * 2.0
 	_place(origin, endpoint)
 	if reach <= 0.0: return
 	if style != null:
@@ -257,6 +268,7 @@ func update_discharge(origin: Vector3, endpoint: Vector3, progress: float) -> vo
 			core.scale = Vector3.ONE * size * (0.25 + 2.7 * smoothstep(0.60, 1.0, progress))
 			core.visible = progress > 0.60
 		_:
+			core.show()
 			var flight := lerpf(progress, progress * progress, 0.55 if family == MISSILE else 0.1)
 			var travel := reach * flight
 			var lift := sin(flight * PI) * minf(reach * 0.085, 0.40) if family == MISSILE else 0.0

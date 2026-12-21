@@ -2,6 +2,7 @@ extends RefCounted
 # Replace these primitive assemblies later without changing navigation or encounter data.
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const Station = preload("res://scripts/presentation/world/station_presentation.gd")
+const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const TRADING_OUTPOST_PILOT := "res://third_party/viktor_stations/trading_outpost.tscn"
 static func part(parent: Node3D, mesh: Mesh, color: Color, at := Vector3.ZERO) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -155,6 +156,23 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		material.set_shader_parameter("opacity",0.55)
 		material.set_shader_parameter("variation",rng.randf_range(0,99))
 		cloud.material_override = material
+		return root
+	# The ancient navigation array aliases the previous anomaly geometry.
+	if kind == "spatial_anomaly":
+		var quad := QuadMesh.new()
+		quad.size = Vector2(3.5, 3.5)
+		var rift := part(root, quad, Color.WHITE)
+		rift.name = "SpatialRift"
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://shaders/spatial_anomaly.gdshader")
+		material.set_shader_parameter("noise_tex", preload("res://third_party/combat_vfx/qzforge/noise.png"))
+		rift.material_override = material
+		var sync_motion := func(profile: int): material.set_shader_parameter("motion_rate", 0.0 if profile == 0 else 1.0)
+		sync_motion.call(MotionPreferences.ui_motion())
+		root.tree_entered.connect(func():
+			sync_motion.call(MotionPreferences.ui_motion())
+			MotionPreferences.events.ui_motion_changed.connect(sync_motion))
+		root.tree_exiting.connect(func(): MotionPreferences.events.ui_motion_changed.disconnect(sync_motion))
 		return root
 	if key in ["spatial_anomaly","unstable_wormhole"]:
 		var core = SphereMesh.new()

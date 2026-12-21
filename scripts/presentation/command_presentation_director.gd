@@ -99,12 +99,16 @@ func _options() -> Vector2i:
 	return Preferences.command_presentation() if settings_override.x < 0 else settings_override
 
 
+static func authored_sequence(card: Resource) -> String:
+	return Camera.PREMIUM.get(card.identity_key().get_file().get_basename(), "") if card != null else ""
+
+
 func premium_sequence(card: Resource, include_rapid := false) -> String:
 	if not premium_camera_enabled or not camera_choreography_enabled or not weapon_choreography_enabled:
 		return ""
 	if card == null or (not include_rapid and _options().x == 0) or Preferences.ui_motion() == 0 or Preferences.skip_cinematics():
 		return ""
-	return Camera.PREMIUM.get(card.identity_key().get_file().get_basename(), "")
+	return authored_sequence(card)
 
 
 func _begin(board: Node, events: Array[Dictionary]) -> void:
@@ -203,7 +207,8 @@ func _reveal(board: Node, event: Dictionary) -> void:
 	await board._present_confirmed_trap(event.side, event.slot, self, _reveal_seconds)
 	if not board._command_live() or not TRAP_ALERTS.has(event.trap): return
 	var cue: Array = TRAP_ALERTS[event.trap]
-	board.battle_effects.command_interception(event.side, cue[0], 0, Color(cue[2]), cue[1])
+	board.battle_effects.command_interception(event.side, cue[0], 0, Color(cue[2]), cue[1],
+		{"show_readout": not board._hide_combat_callouts()})
 
 
 func _attack(board: Node, card: Resource, event: Dictionary) -> void:

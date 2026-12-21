@@ -42,6 +42,7 @@ func run() -> void:
 	await archive(host, state)
 	await shop(host, state)
 	await receipt(host)
+	await victory_counter()
 	host.queue_free()
 	await process_frame
 	print("UI foundation progression: %d checks, %d failures" % [checks, failures])
@@ -215,17 +216,53 @@ func receipt(host: Control) -> void:
 	check(result.summary.earned == state.salvage - original_salvage, "Receipt Salvage matches the committed increase")
 	check(result.summary.skill_points == state.skills.unspent - 4 and result.summary.skills_available == state.skills.unspent, "Receipt separates newly earned and banked Skill Points")
 	check(result.summary.skill_points > 0 and result.summary.details.contains("Skill Point") and result.summary.upgrades == 0, "Headline and Details agree on current progression")
-	check(result.get_node("Panel/Continue").text == "Continue Exploration", "Continue Exploration remains the default")
+	check(result.get_node("Panel/Continue").text == "Continue", "Continue remains the default")
 	await capture("victory-receipt")
-	check(is_instance_valid(result.develop_button) and not result.develop_button.disabled,
-		"A legally continued expedition offers Develop Ship (eligible=%s, choice=%s, boon=%s)" % [
+	check(is_instance_valid(result.develop_button) and not result.develop_button.disabled and result.develop_button.text == "Command Center",
+		"A legally continued expedition offers Command Center (eligible=%s, choice=%s, boon=%s)" % [
 			result.summary.can_develop, state.pending_choice, state.boons.pending])
 	if is_instance_valid(result.develop_button):
+		# Force a compact logical surface rather than just resizing the
+		# window (canvas_items stretch preserves the nominal viewport).
+		var panel_size: Vector2 = result.size
+		result.size = Vector2(686, 386)
+		await settle()
+		var proceed: Button = result.get_node("Panel/Continue")
+		check(result.size.is_equal_approx(Vector2(686, 386)), "Compact test runs at the requested logical size")
+		check(result.get_global_rect().encloses(result.rewards.get_global_rect()), "Large victory stats fit compact landscape")
+		check(result.get_global_rect().encloses(proceed.get_global_rect()) and result.get_global_rect().encloses(result.develop_button.get_global_rect()), "Both victory actions fit compact landscape")
+		check(not result.rewards.get_global_rect().intersects(proceed.get_global_rect()) and not result.develop_button.get_global_rect().intersects(proceed.get_global_rect()), "Stats and Command Center leave Continue unobstructed")
+		result.size = panel_size
+		await settle()
 		var earned: int = result.summary.skill_points
 		result.develop_button.pressed.emit()
 		await settle()
-		check(host.battle == null and host.skill_grid.shade.visible and state.can_manage_progression(), "Develop Ship leaves battle and opens the legal Skill Grid")
+		check(host.battle == null and host.skill_grid.shade.visible and state.can_manage_progression(), "Command Center leaves battle and opens the legal Engineering tab")
 		check(state.skills.unspent == 4 + earned, "Opening development spends no Skill Points")
+
+
+func victory_counter() -> void:
+	Preferences.set_ui_motion(2)
+	Preferences.set_skip_cinematics(false)
+	var result = preload("res://scenes/match_result.tscn").instantiate()
+	root.add_child(result)
+	result.show()
+	result.set_summary({
+		"winner": "player", "result_recorded": true, "result_cause": "hull",
+		"starting_player_hull": 30, "result_hull": 21, "player": {"hull": 21},
+		"salvage": 34, "salvage_earned": 12, "battles_won": 3,
+		"escaped_by_ftl": false, "system_secured": false, "rewards_text": "",
+	})
+	result.play()
+	result.animation.pause()
+	var hull: Dictionary = result.values.back()
+	check(int(hull.node.text) == 30, "Hull receipt starts at the battle-opening value")
+	result.animation.custom_step(1.40)
+	check(int(hull.node.text) < 30 and int(hull.node.text) > 21, "Hull receipt shows an intermediate value")
+	result.skip()
+	check(int(hull.node.text) == 21, "Skip lands on the committed remaining hull")
+	result.queue_free()
+	await process_frame
 
 
 func key(action: StringName) -> void:
