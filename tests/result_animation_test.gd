@@ -57,7 +57,9 @@ func run() -> void:
 		elif outcome == "draw":
 			board.player_hull = 0
 			board.enemy_hull = 0
-		else: board.enemy_hull = 0
+		else:
+			board.enemy_hull = 0
+			if outcome == "hull": board.player_hull = maxi(1, board.starting_player_hull - 8)
 		board._check_winner()
 		board.refresh_display()
 		var result = board.get_node("MatchResult")
@@ -75,6 +77,11 @@ func run() -> void:
 		board.refresh_display()
 		check(result.animation == reveal,"Repeated play/refresh cannot restart reveal")
 		if outcome == "hull":
+			var hull_row: Dictionary = result.values.back()
+			check(hull_row.icon.kind == "hull" and result.values[0].icon.kind == "salvage","Victory reuses the established hull and salvage glyphs")
+			check(hull_row.icon.custom_minimum_size.x >= 48,"Victory glyphs are large enough to lead the stats")
+			check(int(hull_row.node.text) == board.starting_player_hull and hull_row.initial > hull_row.target,"Hull starts at the real opening hull before counting down")
+			check(result.values.all(func(row): return row.caption.text != "Battles won"),"Battle count is omitted from Victory")
 			await capture("00-initial")
 			await create_timer(0.16).timeout
 			check(result.banner.modulate.a > 0 and is_zero_approx(result.title_progress) and is_zero_approx(result.get_node("Shade").color.a), "Victory title appears before the battlefield shade or reward movement")
