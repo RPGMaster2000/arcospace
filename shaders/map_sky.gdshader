@@ -8,6 +8,7 @@ uniform vec3 accent_color = vec3(0.32, 0.38, 0.50);
 uniform float cloud_intensity : hint_range(0.0, 1.0) = 0.1;
 uniform bool classic_space = false;
 uniform bool starfront_atmosphere = false;
+uniform bool starfront_sky_dither = true;
 uniform sampler2D clean_nebula_texture : filter_linear_mipmap, repeat_enable;
 uniform float atmosphere_hue_limit = 1.0;
 uniform vec3 distant_cloud_tint = vec3(0.0);
@@ -204,5 +205,18 @@ void fragment() {
 	vec2 r = (panorama - feature_center) * vec2(2.4, 1.0);
 	float ring = exp(-abs(length(r) - 0.34 - sin(atan(r.y, r.x) * 3.0 + t) * 0.018) * 100.0);
 	color += accent_color * ring * rift_intensity * (0.7 + 0.3 * n);
-	ALBEDO = OUTPUT_IS_SRGB ? color : display_to_linear(color);
+	vec3 output_color = OUTPUT_IS_SRGB ? color : display_to_linear(color);
+	if (starfront_atmosphere && starfront_sky_dither) {
+		// Static pixel noise rounds a smooth gradient before the scene buffer
+		// quantizes it. Do not dither the HUD, geometry, or other sky profiles.
+		float grain = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) - 0.5;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		// Mobile's default packed RGB10 scene buffer spans 0..2 in linear space.
+		output_color = max(output_color + grain * (2.0 / 1023.0), vec3(0.0));
+#else
+		vec3 display_dithered = max(color + grain * (1.0 / 255.0), vec3(0.0));
+		output_color = OUTPUT_IS_SRGB ? display_dithered : display_to_linear(display_dithered);
+#endif
+	}
+	ALBEDO = output_color;
 }

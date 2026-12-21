@@ -26,6 +26,19 @@ func nebula_center(image: Image) -> float:
    count += 1
  return total / maxf(float(count), 1.0)
 
+# Count plateaus in a quiet crop, without stars or a texture masking the contour.
+func gradient_sample(image: Image) -> Vector2:
+ var equal_neighbors := 0
+ var luminance := 0.0
+ var samples := 0
+ for y in range(image.get_height() / 4, image.get_height() * 3 / 4, 3):
+  for x in range(image.get_width() / 4, image.get_width() * 3 / 4, 3):
+   var pixel := image.get_pixel(x, y)
+   equal_neighbors += int(pixel == image.get_pixel(x + 1, y))
+   luminance += pixel.get_luminance()
+   samples += 1
+ return Vector2(float(equal_neighbors), luminance) / float(samples)
+
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
  if DisplayServer.get_name()=="headless":
@@ -123,6 +136,18 @@ func run() -> void:
  check(difference(soft_default, no_cloud) > 0.003, "The default cloud has visible shape without changing the fine stars")
  bold_sky.set_shader_parameter("atmosphere_grade", Vector4.ONE)
  check(difference(soft_default, await picture()) == 0.0, "Restoring the production cloud is pixel stable")
+ var sky_star_brightness: float = bold_sky.get_shader_parameter("star_brightness")
+ bold_sky.set_shader_parameter("star_brightness", 0.0)
+ bold_sky.set_shader_parameter("atmosphere_grade", Vector4(1.0, 0.0, 0.0, 1.0))
+ var dithered := gradient_sample(await picture())
+ bold_sky.set_shader_parameter("starfront_sky_dither", false)
+ var quantized := gradient_sample(await picture())
+ check(quantized.x > 0.6 and dithered.x < quantized.x * 0.8,
+  "Sky dithering breaks up flat quantization bands: %s vs %s" % [quantized, dithered])
+ check(absf(dithered.y - quantized.y) < 0.005, "Sky dithering keeps mean dark-sky brightness")
+ bold_sky.set_shader_parameter("starfront_sky_dither", true)
+ bold_sky.set_shader_parameter("star_brightness", sky_star_brightness)
+ bold_sky.set_shader_parameter("atmosphere_grade", Vector4.ONE)
  camera.transform = Transform3D.IDENTITY
  # The following source-chip tests isolate the retained legacy lookup path.
  bold_sky.set_shader_parameter("starfront_atmosphere", false)
