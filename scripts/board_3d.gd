@@ -1051,6 +1051,10 @@ func _flight_frame() -> Rect2:
 	return DockLayout.flight_frame(_battle_bounds(), interface_design.streamlined_hand, interface_design)
 
 
+func _hide_combat_callouts() -> bool:
+	return true
+
+
 func present_ship_event(ship: Node3D, amount: int, caption: String, tint: Color, anchor := Vector3.INF) -> bool:
 	if not interface_design.command_console or not is_instance_valid(ship_events) or not CardPreferences.battle_vfx():
 		return false

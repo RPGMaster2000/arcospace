@@ -59,7 +59,7 @@ var pressure_fill: Control
 var pressure_gap: Control
 var status_actions: VBoxContainer
 var details_button: Button
-var turret_count: Label
+var travel_boost: Label
 var hull_bar: Control
 var identifier: Label
 var title: Label
@@ -255,11 +255,11 @@ func _ready() -> void:
 	details_button.custom_minimum_size = Vector2(48,48)
 	details_button.add_theme_font_size_override("font_size",18)
 	details_button.pressed.connect(system_details_requested.emit)
-	turret_count = Label.new()
-	turret_count.add_theme_font_size_override("font_size",14)
-	turret_count.mouse_filter = MOUSE_FILTER_IGNORE
-	turret_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	status_actions.add_child(turret_count)
+	travel_boost = Label.new()
+	travel_boost.add_theme_font_size_override("font_size",14)
+	travel_boost.mouse_filter = MOUSE_FILTER_IGNORE
+	travel_boost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_actions.add_child(travel_boost)
 	status_actions.add_child(details_button)
 	wait_button = Button.new()
 	wait_button.name = "WarzoneWait"
@@ -286,7 +286,7 @@ func _ready() -> void:
 	status_actions.add_child(lattice_button)
 	lattice_button.hide()
 	wait_button.hide()
-	for node in [pressure_bar,pressure_gap,details_button,turret_count]: node.hide()
+	for node in [pressure_bar,pressure_gap,details_button,travel_boost]: node.hide()
 	hull_bar = HullMeter.new()
 	hull_bar.custom_minimum_size.y = 5
 	hull_bar.hull_color = Holo.DEFAULT.hull
@@ -426,7 +426,7 @@ func _present_command_counters() -> void:
 		var font := _skill_button.get_theme_font("font")
 		var title_width := font.get_string_size("Command Center", HORIZONTAL_ALIGNMENT_LEFT, -1,
 			_skill_button.get_theme_font_size("font_size")).x
-		_skill_button.custom_minimum_size = Vector2(ceilf(title_width) + _command_contents.get_combined_minimum_size().x + 34, 48)
+		_skill_button.custom_minimum_size = Vector2(ceilf(title_width) + _command_contents.get_combined_minimum_size().x + 52, 48)
 		_fit_command_counters.call_deferred()
 
 
@@ -566,7 +566,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		for node in [metagame, pressure_value, pressure_bar]: node.reparent(objective_column, false)
 		ship_readouts.reparent(command_dock, false)
 		resources.reparent(command_dock, false)
-		entries.salvage.reparent(command_dock, false)
+		entries.salvage.reparent(utilities, false)
 		utilities.reparent(command_dock, false)
 		for group in [ship_readouts, resources, utilities]:
 			group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -576,7 +576,6 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		command_dock.move_child(_dock_rules[0], 1)
 		command_dock.move_child(resources, 2)
 		command_dock.move_child(_dock_rules[1], 3)
-		command_dock.move_child(entries.salvage, 4)
 		entries.salvage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		details_button.reparent(panels[0], false)
 		details_button.icon = null
@@ -584,7 +583,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		details_button.size_flags_horizontal = Control.SIZE_FILL
 		details_button.tooltip_text = "System Status"
 		details_button.accessibility_name = "System Status"
-		turret_count.reparent(objective_column, false)
+		travel_boost.reparent(objective_column, false)
 		_utility_panel_style = panels[4].get_theme_stylebox("panel")
 		panels[4].add_theme_stylebox_override("panel", _dock_frame)
 		command_dock.show()
@@ -596,13 +595,13 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		entries.jump.reparent(ship_readouts, false)
 		entries.jump.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		entries.salvage.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		ship_readouts.add_theme_constant_override("separation", 4)
+		ship_readouts.add_theme_constant_override("separation", 2)
 		hull_instrument.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		row.hide()
 		ship_readouts.show()
 		_resource_bar.salvage_caption = false
 		metagame.uppercase = true
-		resources.add_theme_constant_override("separation", 7)
+		resources.add_theme_constant_override("separation", 5)
 		pressure_bar.custom_minimum_size.x = 244
 		var identity_frame := Holo.instrument_frame(Holo.DEFAULT.friendly, 0.48, 22.0)
 		identity_frame.content_margin_top = 5
@@ -627,8 +626,8 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		details_button.icon = _details_icon
 		details_button.custom_minimum_size = Vector2(48,48)
 		details_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-		turret_count.reparent(status_actions, false)
-		status_actions.move_child(turret_count, 0)
+		travel_boost.reparent(status_actions, false)
+		status_actions.move_child(travel_boost, 0)
 		panels[4].add_theme_stylebox_override("panel", _utility_panel_style)
 		command_dock.hide()
 		_resource_bar.command_dock = false
@@ -784,7 +783,7 @@ func _update_action_styles() -> void:
 				var box := Holo.instrument_frame(tint, 0.75 if primary else 0.26, 13.0 if primary else 5.0)
 				box.details = 1 if primary or state in ["hover", "pressed", "focus"] else 0
 				if not primary and state == "normal": box.draw_center = false
-				box.content_margin_left = 10
+				box.content_margin_left = 16 if button == _skill_button else 10
 				box.content_margin_right = 10
 				box.border_color.a = 0.30 if state == "disabled" else (0.95 if state in ["hover", "pressed", "focus"] else (0.78 if primary else 0.28))
 				button.add_theme_stylebox_override(state, box)
@@ -1093,7 +1092,7 @@ func set_defense_status(state: Resource) -> void:
 		pressure_value.add_theme_color_override("font_color", Holo.DEFAULT.friendly)
 	if not tactical: metagame.text = pressure_value.text + "\n" + metagame.text
 	pressure_bar.tooltip_text = "Pressure %.1f / %.1f" % [state.defense.pressure,state.defense.tuning.pressure_maximum]
-	turret_count.text = "Turrets: %d%s" % [state.defense.turrets.size(), " · Travel +50%" if state.poi_effects.fuel > 0 else ""]
+	travel_boost.text = "Travel +50%" if state.poi_effects.fuel > 0 else ""
 	_sync_strategic_controls()
 	if newly_available and _defense_overview_layout and is_instance_valid(_jump_button) and _jump_button.is_visible_in_tree():
 		Motion.reveal(_jump_button, 0.24)
@@ -1232,7 +1231,7 @@ func _sync_strategic_controls() -> void:
 	panels[3].visible = mode == Mode.OVERVIEW and (not defense_mode or _ftl_available)
 	if is_instance_valid(_jump_button) and active and _jump_button.get_parent() == panels[3]:
 		_jump_button.visible = panels[3].visible
-	for node in [pressure_bar,pressure_gap,turret_count]:
+	for node in [pressure_bar,pressure_gap]:
 		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
 	pressure_bar.visible = defense_mode and mode == Mode.OVERVIEW and not invasion_layout
 	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout and not invasion_layout
@@ -1248,7 +1247,7 @@ func _sync_strategic_controls() -> void:
 		utilities.show()
 		_present_command_counters()
 		pressure_bar.visible = not invasion_layout
-		turret_count.show()
+	travel_boost.visible = not travel_boost.text.is_empty() and defense_mode and (mode == Mode.OVERVIEW or _defense_overview_layout)
 	wait_button.visible = show_actions and warzone_mode
 	lattice_button.visible = show_actions and warzone_mode and lattice_mode
 	var show_lattice := show_actions and warzone_mode and lattice_mode

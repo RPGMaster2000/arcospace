@@ -66,12 +66,16 @@ func run() -> void:
 		board.refresh_display()
 		check(state.salvage == committed,"Repeated skip and refresh never duplicate rewards")
 		check(not result.get_node("Panel/Continue").disabled,"Skip immediately enables existing continuation action")
-		for dimensions in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(900,600)]:
+		for dimensions in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(900,600),Vector2i(686,386)]:
 			root.size = dimensions
 			for frame in range(3): await process_frame
 			result.fit()
 			var next: Control = result.get_node("Panel/Continue")
-			check(not next.get_global_rect().intersects(result.details_button.get_global_rect()),"Essential actions remain separate after resize")
+			check(result.details_button == null and result.lines == null,"Victory has no details or balance block")
+			if is_instance_valid(result.develop_button):
+				check(result.develop_button.text == "Command Center","Development is labeled Command Center")
+				check(not next.get_global_rect().intersects(result.develop_button.get_global_rect()),"Essential actions remain separate after resize")
+				check(not result.rewards.get_global_rect().intersects(result.develop_button.get_global_rect()),"Large stat icons leave space for Command Center")
 			check(result.get_global_rect().encloses(result.rewards.get_global_rect()),"Rewards fit without essential scrolling")
 		root.size = Vector2i(960,540) if outcome == "emp" else Vector2i(1280,720)
 		for frame in range(4): await process_frame

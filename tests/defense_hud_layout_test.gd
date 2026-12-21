@@ -44,23 +44,24 @@ func run() -> void:
 		root.size = dimensions
 		await settle()
 		var button: Rect2 = hud.details_button.get_global_rect()
-		var counter: Rect2 = hud.turret_count.get_global_rect()
+		var settings: Rect2 = host.screen.settings_button.get_global_rect()
+		var command: Rect2 = hud._skill_button.get_global_rect()
 		var utilities: Rect2 = hud.panels[4].get_global_rect()
 		check(hud.details_button.size.x >= 44 and hud.details_button.size.y >= 44,"Identity retains its unscaled touch target")
 		var salvage: Button = host.resource_bar.entries.salvage
 		var budget: Rect2 = salvage.get_global_rect()
-		check(hud.resources.get_child_count() == 3 and salvage.get_parent() == hud.command_dock,
+		check(hud.resources.get_child_count() == 3 and salvage.get_parent() == hud.utilities,
 			"Salvage is separate from the three battle reserves")
 		check(utilities.encloses(budget) and utilities.encloses(hud.resources.get_global_rect())
 			and utilities.encloses(hud.ship_readouts.get_global_rect()), "Dock contains all ship and resource groups")
 		check(hud.ship_readouts.get_global_rect().end.x <= hud.resources.get_global_rect().position.x
-			and hud.resources.get_global_rect().end.x <= budget.position.x
-			and budget.end.x <= hud.utilities.get_global_rect().position.x,
+			and hud.resources.get_global_rect().end.x <= hud.utilities.get_global_rect().position.x
+			and settings.end.x <= budget.position.x and budget.end.x <= command.position.x,
 			"Groups stay in one ordered horizontal row")
 		check(hud.details_button.get_parent() == hud.panels[0] and hud.panels[0].get_global_rect().encloses(button),
 			"System report is mounted on the identity heading")
-		check(hud.objective_panel.get_global_rect().encloses(counter) and root.get_visible_rect().encloses(utilities),
-			"Turret count and dock fit the viewport")
+		check(not hud.travel_boost.visible and root.get_visible_rect().encloses(utilities),
+			"No turret readout and dock fits the viewport")
 		check(hud._zoom_actions.is_empty() and not host.star_map.zoom_controls.visible,
 			"Starfront keeps zoom gestures without separate buttons")
 		check(utilities.size.y <= 66.0 * hud.dock_scale, "Thin console fits one row")
@@ -148,7 +149,7 @@ func run() -> void:
 		"Salvage detail remains read-only")
 	host.state.salvage = host.state.defense.tuning.turret_salvage_cost
 	check(host._deploy_turret("") and host.state.turret_inventory == 1
-		and hud.turret_count.text.begins_with("Turrets: 0"), "Purchase stores a turret without incrementing deployed count")
+		and host.state.defense.turrets.is_empty(), "Purchase stores a turret without incrementing deployed count")
 	var ship: Vector3 = Vector3(host.state.navigation.position[0], host.state.navigation.position[1], host.state.navigation.position[2])
 	var at := Vector3.INF
 	for distance in [5.0, 8.0, 11.0, 14.0, 18.0, 23.0]:
@@ -161,7 +162,7 @@ func run() -> void:
 	check(at.is_finite(), "Valid portable construction location available")
 	if at.is_finite():
 		check(host.state.place_turret(at) and host.state.turret_inventory == 0
-			and hud.turret_count.text.begins_with("Turrets: 1"), "Moved counter updates after actual deployment")
+			and host.state.defense.turrets.has("portable_0"), "Portable turret is registered after deployment")
 		host.star_map.sync_defense(host.state.defense_map_view())
 	var parents: Array = host.resource_bar.entries.values().map(func(entry): return entry.get_parent())
 	var overview_rect: Rect2 = hud.panels[4].get_global_rect()
@@ -176,7 +177,7 @@ func run() -> void:
 	hud.persistent_focus = false
 	hud.set_mode(hud.Mode.OVERVIEW)
 	await settle()
-	check(host.resource_bar.entries.salvage.get_parent() == hud.command_dock,
+	check(host.resource_bar.entries.salvage.get_parent() == hud.utilities,
 		"Returning restores the separate currency without recreating it")
 	host.map_destination = host.state.SERVICE_INDEX
 	host.show_outpost()

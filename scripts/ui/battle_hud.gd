@@ -751,7 +751,7 @@ func refresh_results(data: Dictionary) -> void:
 		)
 	if data.in_expedition:
 		nodes["MatchResult/Panel/Continue"].text = (
-			"Upgrade Cards" if data.pending_choice == "upgrade" and data.upgrades_available > 0 else ("Choose Reward" if data.pending_choice == "battle_reward" else "Continue Exploration")
+			"Upgrade Cards" if data.pending_choice == "upgrade" and data.upgrades_available > 0 else ("Choose Reward" if data.pending_choice == "battle_reward" else "Continue")
 		)
 
 	nodes["MatchResult"].set_summary(data)
@@ -952,6 +952,7 @@ func fit_combat_controls(bounds: Rect2) -> void:
 		)
 		if card.card_data != null:
 			card.refresh_card()
+	nodes["EnemyTurnBanner"].fit_hand(hand)
 	var hand_top := hand.position.y
 	nodes["HandRule"].visible = design == null or not design.command_console
 	nodes["HandRule"].position.y = hand_top - 8 - 359

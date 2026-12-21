@@ -207,7 +207,8 @@ func _reveal(board: Node, event: Dictionary) -> void:
 	await board._present_confirmed_trap(event.side, event.slot, self, _reveal_seconds)
 	if not board._command_live() or not TRAP_ALERTS.has(event.trap): return
 	var cue: Array = TRAP_ALERTS[event.trap]
-	board.battle_effects.command_interception(event.side, cue[0], 0, Color(cue[2]), cue[1])
+	board.battle_effects.command_interception(event.side, cue[0], 0, Color(cue[2]), cue[1],
+		{"show_readout": not board._hide_combat_callouts()})
 
 
 func _attack(board: Node, card: Resource, event: Dictionary) -> void:

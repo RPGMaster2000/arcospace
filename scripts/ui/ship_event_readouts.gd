@@ -5,7 +5,8 @@ const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Framing = preload("res://scripts/presentation/cameras/camera_framing.gd")
 const COUNT := 6
-const DURATION := 0.72
+const EXTRA_HOLD := 1.0
+const DURATION := 0.72 + EXTRA_HOLD
 
 var camera: Camera3D
 var flight_area: Callable
@@ -93,7 +94,7 @@ func _process(delta: float) -> void:
 		if not line.visible: continue
 		line.position = destination.position
 		line.size = destination.size
-		line.modulate.a = 1.0 - smoothstep(0.28, DURATION, event.age)
+		line.modulate.a = 1.0 - smoothstep(0.28 + EXTRA_HOLD, DURATION, event.age)
 		occupied.append(destination.grow(3.0))
 	if _events.is_empty(): set_process(false)
 
