@@ -852,6 +852,8 @@ func show_system(preserve_transition: bool = false) -> void:
 	if use_star_map or state.is_defense() or state.is_warzone():
 		_show_star_map()
 		_present_starfront_return()
+		# A docked purchase must be deployable as soon as the live map reopens.
+		_update_decoy_controls()
 		return
 	screen.present_system_grid(state, _icon, _grid_travel)
 	if not developer_test.is_empty(): _set_system_name(state.system_name)
