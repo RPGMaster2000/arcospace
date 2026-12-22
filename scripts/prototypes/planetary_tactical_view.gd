@@ -21,6 +21,7 @@ const TouchCamera = preload("res://scripts/presentation/cameras/touch_camera_ges
 const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var terrain: Node3D
 var explore_canyon := false
+var explore_valley := false
 var pan_offset := Vector2.ZERO
 var rotation_drag := false
 var safe_area := Rect2()
@@ -119,8 +120,8 @@ func _line(parent: Control, font_size: int, color: Color) -> Label:
 
 func reset_view() -> void:
 	directing = false
-	yaw = DEFAULT_YAW
-	pitch = DEFAULT_PITCH
+	yaw = -12.0 if explore_valley else DEFAULT_YAW
+	pitch = 48.0 if explore_valley else DEFAULT_PITCH
 	zoom = 1.0
 	pan_offset = Vector2.ZERO
 	rotation_drag = false
@@ -271,13 +272,14 @@ func update_view(delta: float) -> void:
 	# Fixed tactical orientation and bounded panning, independent of formation
 	# motion. The initial focus is the landing half; zoom out reveals the map.
 	_clamp_pan()
-	var goal := Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
+	var goal := Vector3(-2.0 + pan_offset.x,3.8,pan_offset.y) if explore_valley else Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
 	var azimuth := deg_to_rad(yaw)
 	var elevation := deg_to_rad(pitch)
 	var orbit := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))
 	var aspect := size.x / maxf(1.0,size.y)
 	var visible_fraction := clampf(safe_area.size.y / size.y, 0.40, 1.0) if safe_area.has_area() else 1.0
 	var goal_size := maxf(maxf(27.0, 46.0 / aspect), 20.0 / visible_fraction)
+	if explore_valley: goal_size *= 1.32
 	var ease := 1.0 if not initialized or Preferences.ui_motion() == 0 else 1.0 - exp(-12.0 * maxf(delta,0.001))
 	focus = focus.lerp(goal,ease)
 	fitted_size = lerpf(fitted_size,goal_size,ease)
@@ -290,7 +292,7 @@ func update_view(delta: float) -> void:
 		camera.fov = CANYON_FOV
 		# Match the familiar zoom scale, then pull in slightly. A wider lens offsets
 		# some of the dolly so foreground relief reads without losing outer routes.
-		distance = minf(camera.size * CANYON_FRAMING / (2.0 * tan(deg_to_rad(CANYON_FOV * 0.5))), 44.0 / displayed_zoom)
+		distance = minf(camera.size * CANYON_FRAMING / (2.0 * tan(deg_to_rad(CANYON_FOV * 0.5))), (62.0 if explore_valley else 44.0) / displayed_zoom)
 	var offset := orbit * distance
 	# The battlefield is full-screen, but the command hand occupies its
 	# lower edge. Aim the tactical focus into the unobstructed area.

@@ -9,15 +9,23 @@ const PALETTES := [
 	["724e88", "483c5e", "80618a", "66527f", "53416d", "b19bc9", "ddb4ff", "6bf4df"],
 ]
 const CANYON_TRIAL := 6
-const MAP_NAMES := ["Frozen world", "Desert world", "Volcanic world", "Temperate world", "Barren moon", "Alien world", "Copper Canyon · LiteTerrain trial"]
+const VALLEY_TRIAL := 7
+const LAST_VALLEY_TRIAL := 12
+# Keep old maps and the first Temperate Valley test entry stable.
+const VALLEY_THEMES := [3,0,1,2,4,5]
+const MAP_NAMES := ["Frozen world", "Desert world", "Volcanic world", "Temperate world", "Barren moon", "Alien world", "Copper Canyon · LiteTerrain trial", "Temperate Valley · Procedural trial", "Frozen Uplands · Procedural trial", "Copper Desert · Procedural trial", "Volcanic Wastes · Procedural trial", "Barren Moon · Procedural trial", "Alien Badlands · Procedural trial"]
 const DECORATION := ["ice", "dune", "lava", "vegetation", "crater", "crystal"]
 
+static func valley_theme(index:int) -> int:
+	return VALLEY_THEMES[clampi(index-VALLEY_TRIAL,0,VALLEY_THEMES.size()-1)]
+
 static func palette(index: int) -> Dictionary:
-	var values: Array = PALETTES[clampi(index, 0, PALETTES.size() - 1)]
+	var terrain_index:=valley_theme(index) if index>=VALLEY_TRIAL else index
+	var values: Array = PALETTES[clampi(terrain_index, 0, PALETTES.size() - 1)]
 	if index == CANYON_TRIAL:
 		values = ["ae7953", "343b43", "b88461", "714233", "8caeba", "d7b4ad", "ffca93", "f9d59a"]
 	var result := {}
 	var keys := ["ground", "road", "shoulder", "rock", "sky", "ambient", "sun", "accent"]
 	for i in keys.size(): result[keys[i]] = Color(values[i])
-	result.decoration = "dune" if index == CANYON_TRIAL else DECORATION[clampi(index, 0, DECORATION.size() - 1)]
+	result.decoration = "dune" if index == CANYON_TRIAL else DECORATION[clampi(terrain_index, 0, DECORATION.size() - 1)]
 	return result

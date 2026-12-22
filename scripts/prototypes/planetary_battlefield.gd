@@ -1,5 +1,8 @@
 extends Node3D
 ## Authored road network, installations and engagement positions.
+const Valley = preload("res://scripts/prototypes/planetary_valley_preview.gd")
+const SurfaceMaterials=preload("res://scripts/prototypes/planetary_valley_materials.gd")
+const Grounding = preload("res://scripts/prototypes/planetary_valley_grounding.gd")
 const Copper = preload("res://scripts/prototypes/planetary_canyon_routes.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const MAP_BOUNDS := Rect2(-23.0, -16.0, 46.0, 32.0)
@@ -21,6 +24,7 @@ var road_materials: Array[StandardMaterial3D] = []
 var checkpoints: Array[Array] = []
 var labels: Array[Label3D] = []
 var copper_routes := false
+var valley: Node3D
 var pick_faces: Array[PackedVector3Array] = []
 
 
@@ -42,29 +46,40 @@ static func make_curve(index: int, canyon_trial := false) -> Curve3D:
 	return curve
 
 
-func build(canyon_trial := false) -> void:
+func build(canyon_trial := false, valley_trial := false, field_seed := 42, theme := 3) -> void:
 	copper_routes = canyon_trial
+	if valley_trial:
+		valley = Valley.new()
+		valley.name = "TemperateValley"
+		add_child(valley)
+		valley.build(field_seed,theme)
+		curves.assign(valley.curves)
+		road_materials.assign(valley.road_mats)
 	if canyon_trial:
 		var canyon := preload("res://scripts/prototypes/planetary_canyon.gd").new()
 		canyon.name = "LiteTerrainCanyon"
 		add_child(canyon)
 		canyon.build()
-	_box(self, Vector3(0,-0.5,0), Vector3(58,1,44), palette.ground)
+	if not valley_trial: _box(self, Vector3(0,-0.5,0), Vector3(58,1,44), palette.ground)
 	for i in range(3):
-		var curve := make_curve(i, canyon_trial)
-		curves.append(curve)
-		var material := _material(Copper.SURFACES[i] if canyon_trial else palette.road)
-		road_materials.append(material)
+		var curve := curves[i] if valley_trial else make_curve(i, canyon_trial)
 		var width: float = ROAD_WIDTHS[i]
-		_strip(curve, width + 0.65, 0.025, _material(Copper.EDGES[i] if canyon_trial else palette.shoulder))
-		_strip(curve, width, 0.045, material)
+		if not valley_trial:
+			curves.append(curve)
+			var material := _material(Copper.SURFACES[i] if canyon_trial else palette.road)
+			road_materials.append(material)
+			_strip(curve, width + 0.65, 0.025, _material(Copper.EDGES[i] if canyon_trial else palette.shoulder))
+			_strip(curve, width, 0.045, material)
+		else:
+			pick_faces.append(_route_faces(curve, width + 1.8, 0.20))
+			_decorate_valley_route(i, curve)
 		if canyon_trial:
 			pick_faces.append(_route_faces(curve, width + 1.8, 0.045))
 			if i != 1:
 				_build_route_shoulders(curve, width + .65, Copper.EDGES[i])
 			Copper.decorate(self, i, curve, width)
 		var length := curve.get_baked_length()
-		if not canyon_trial or i == 1:
+		if not valley_trial and (not canyon_trial or i == 1):
 			for j in range(2, int(length / 1.65)):
 				var d := float(j) * 1.65
 				var dash := _box(self, curve.sample_baked(d) + Vector3(0,0.015,0), Vector3(0.70,0.025,0.065), Color("9caa9f"))
@@ -85,10 +100,11 @@ func build(canyon_trial := false) -> void:
 		label.position = curve.sample_baked(length) + Vector3(1,2.4,0)
 		add_child(label)
 		labels.append(label)
-	_scenery()
-	var weather = preload("res://scripts/prototypes/planetary_weather.gd").new()
-	add_child(weather)
-	weather.configure(palette)
+	if not valley_trial:
+		_scenery()
+		var weather=preload("res://scripts/prototypes/planetary_weather.gd").new()
+		add_child(weather)
+		weather.configure(palette)
 
 
 func direction(index: int, distance: float) -> Vector3:
@@ -118,16 +134,17 @@ func place_formation(group: Node3D, index: int, distance: float) -> void:
 		var along := clampf(distance + offset.x, 0, curve.get_baked_length())
 		var tangent := direction(index, along)
 		var point := curve.sample_baked(along) + tangent.cross(Vector3.UP) * offset.z
+		if is_instance_valid(valley):point.y=valley.height_at(point.x,point.z)+.11
 		unit.position = point - group.position
 		unit.rotation.y = atan2(-tangent.z,tangent.x)
 
 
 func lane_at(point: Vector3) -> int:
-	if not MAP_BOUNDS.has_point(Vector2(point.x,point.z)): return -1
+	if not is_instance_valid(valley) and not MAP_BOUNDS.has_point(Vector2(point.x,point.z)): return -1
 	var closest := -1
 	var distance := INF
 	for i in curves.size():
-		var p := curves[i].get_closest_point(point if copper_routes else Vector3(point.x,0.12,point.z))
+		var p := curves[i].get_closest_point(point if copper_routes or is_instance_valid(valley) else Vector3(point.x,0.12,point.z))
 		var gap := Vector2(p.x,p.z).distance_to(Vector2(point.x,point.z))
 		if gap <= ROAD_WIDTHS[i] * 0.5 + 0.9 and gap < distance:
 			closest = i
@@ -139,6 +156,15 @@ func sync_lane(index: int, lane: Dictionary, tint: Color) -> void:
 	road_materials[index].albedo_color = tint
 	if copper_routes:
 		road_materials[index].albedo_color = Copper.SURFACES[index] if tint == palette.road else Copper.SURFACES[index].lerp(tint, .43)
+	if is_instance_valid(valley):
+		var base: Color = Valley.PATH_COLOURS[index]
+		if index == 1:
+			road_materials[index].albedo_color = base if tint == palette.road else base.lerp(tint,.16)
+		else:
+			var rut:=Color(.34,.32,.25,.42)
+			var ink:=rut if tint==palette.road else rut.lerp(tint,.14)
+			ink.a=.42
+			road_materials[index].albedo_color=ink
 	for j in checkpoints[index].size():
 		var site: Dictionary = checkpoints[index][j]
 		var state := Model.checkpoint_state(lane, j)
@@ -186,12 +212,13 @@ func _cylinder(parent: Node3D, at: Vector3, radius: float, height: float, color:
 
 
 func _landmark_name(index: int) -> String:
+	if is_instance_valid(valley): return ["RIDGE OUTPOST", "VALLEY ROAD", "FOREST APPROACH"][index]
 	return Copper.NAMES[index] if copper_routes else LANDMARK_NAMES[index]
 
 
 # Use the actual raised route surfaces, not the flat floor, for orbit-camera picking.
 func lane_at_ray(origin: Vector3, direction_vector: Vector3) -> int:
-	if not copper_routes:
+	if not copper_routes and not is_instance_valid(valley):
 		var hit: Variant = Plane(Vector3.UP, 0).intersects_ray(origin, direction_vector)
 		return lane_at(hit) if hit is Vector3 else -1
 	var closest := -1
@@ -261,7 +288,10 @@ func _gate(index: int, at: Vector3, color: Color) -> void:
 	var d := direction(index, 0.0 if color == ALLY else curves[index].get_baked_length())
 	var side := d.cross(Vector3.UP)
 	for sign_value in [-1,1]:
-		var foot: Vector3 = at + side * float(sign_value) * (float(ROAD_WIDTHS[index]) * 0.5 + 0.55)
+		var foot: Vector3 = at + (side.normalized() if is_instance_valid(valley) else side) * float(sign_value) * (float(ROAD_WIDTHS[index]) * 0.5 + 0.55)
+		if is_instance_valid(valley):
+			foot.y=Grounding.footing_top(valley,foot,Vector2(.9,.9),0.0)
+			Grounding.foot(self,valley,foot,Vector2(.9,.9),0.0,foot.y)
 		_box(self, foot + Vector3.UP * 0.85, Vector3(0.8,1.7,0.8), Color("43494b"))
 		_box(self, foot + Vector3.UP * 1.78, Vector3(0.86,0.16,0.86), color)
 
@@ -273,16 +303,28 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 	var root := Node3D.new()
 	add_child(root)
 	root.position = at
+	if is_instance_valid(valley):root.position.y=valley.height_at(at.x,at.z)+.07
 	root.rotation.y = atan2(-forward.z, forward.x)
 	_box(root, Vector3.ZERO, Vector3(0.15, 0.04, ROAD_WIDTHS[index]), Color("92938b"))
 	var lamps: Array[MeshInstance3D] = []
 	for sign_value in [-1, 1]:
 		var foot := Vector3(0, 0, float(sign_value) * (float(ROAD_WIDTHS[index]) * 0.5 + 0.30))
+		if is_instance_valid(valley):
+			var world:=root.transform*foot
+			world.y=Grounding.footing_top(valley,world,Vector2(.55,.55),root.rotation.y)
+			Grounding.foot(self,valley,world,Vector2(.55,.55),root.rotation.y,world.y)
+			foot.y=world.y-root.position.y
 		_box(root, foot + Vector3.UP * 0.31, Vector3(0.42, 0.62, 0.42), Color("2c3237"))
 		lamps.append(_box(root, foot + Vector3.UP * 0.72, Vector3(0.45, 0.18, 0.45), HOSTILE))
 	var structure := Node3D.new()
 	structure.position.z = -4.1 if index < 2 else 4.1
 	if copper_routes: structure.position.y = minf(0.0, .12 - at.y)
+	if is_instance_valid(valley):
+		var pad:Vector3=valley.pads[index*CHECKPOINT_SITES.size()+checkpoint]
+		var extent:=Vector2(6.6,4.4)
+		pad.y=Grounding.footing_top(valley,pad,extent,root.rotation.y)
+		Grounding.foot(self,valley,pad,extent,root.rotation.y,pad.y)
+		structure.position=root.transform.affine_inverse()*pad
 	root.add_child(structure)
 	var wreck := Node3D.new()
 	wreck.position = structure.position
@@ -291,9 +333,31 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 	var debris := _box(wreck, Vector3(-0.2, 0.45, 0.1), Vector3(2.6, 0.42, 1.2), Color("555049"))
 	debris.rotation = Vector3(0.18, 0.45, -0.22)
 	_build_landmark(index, structure)
+	if is_instance_valid(valley):
+		var prop := Copper.PIPES.instantiate() as Node3D
+		prop.position = Vector3(1.7,0,-.7)
+		prop.scale = Vector3(.65,.58,.65)
+		Grounding.normalize_bottom(prop,0.0)
+		structure.add_child(prop)
+		var wall := Copper.WALL.instantiate() as Node3D
+		wall.position = Vector3(-1.6,0,-1.2)
+		wall.scale = Vector3(.65,.55,.65)
+		Grounding.normalize_bottom(wall,0.0)
+		structure.add_child(wall)
+		# Modular flank barricades are part of the checkpoint's visual structure.
+		for side in [-1,1]:
+			var barricade:=Copper.WALL.instantiate() as Node3D
+			barricade.position=Vector3(float(side)*2.1,0,1.05)
+			barricade.rotation.y=float(side)*.35
+			barricade.scale=Vector3(.51,.55,.66)
+			Grounding.normalize_bottom(barricade,0.0)
+			structure.add_child(barricade,true)
 	# Stage silhouettes grow along the road while keeping the shoulders clear.
 	structure.scale.x = 0.78 + 0.16 * checkpoint
 	structure.scale.y = structure.scale.x
+	if is_instance_valid(valley):
+		SurfaceMaterials.restyle(structure)
+		SurfaceMaterials.restyle(wreck)
 	wreck.hide()
 	return {"structure": structure, "wreck": wreck, "lamps": lamps}
 
@@ -352,3 +416,53 @@ func _scenery() -> void:
 				crystal.material_override.emission_enabled = true
 				crystal.material_override.emission = palette.accent
 			_: _cylinder(self, at + Vector3.UP * height * 0.5, radius, height, rock, 0.1)
+
+
+func _decorate_valley_route(index: int, curve: Curve3D) -> void:
+	var length := curve.get_baked_length()
+	for fraction in [.18,.47,.77]:
+		var d: float = length * fraction
+		var point := curve.sample_baked(d)
+		var forward := direction(index,d)
+		var side := forward.cross(Vector3.UP).normalized()
+		if index == 1 and fraction == .47:
+			var arch := Copper.ARCH.instantiate() as Node3D
+			arch.position = point
+			arch.rotation.y = atan2(forward.x,forward.z)
+			arch.scale=Vector3(1.35,.72,1.05)
+			# Imported arch spans the route; two independent small footings keep
+			# its feet grounded without blocking the road.
+			var arch_side:=arch.transform.basis.x.normalized()
+			var unrotated:=arch.rotation.y
+			arch.rotation.y=0.0
+			var width:=Grounding.bounds(arch).size.x
+			arch.rotation.y=unrotated
+			var feet:Array[Vector3]=[]
+			var foot_extent:=Vector2(.65,.85)
+			var top:=-INF
+			for sign_value in [-1,1]:
+				var foot:Vector3=point+arch_side*(width*.43*float(sign_value))
+				feet.append(foot)
+				top=maxf(top,Grounding.footing_top(valley,foot,foot_extent,unrotated))
+			Grounding.normalize_bottom(arch,top)
+			for foot in feet:Grounding.foot(self,valley,foot,foot_extent,unrotated,top)
+			SurfaceMaterials.restyle(arch)
+			add_child(arch)
+		else:
+			var prop := (Copper.PIPES if index == 0 else Copper.WALL).instantiate() as Node3D
+			prop.position = point + side * (3.0 if index == 2 else -3.1)
+			prop.position.y = valley.height_at(prop.position.x,prop.position.z)
+			prop.rotation.y = atan2(-forward.z,forward.x)
+			prop.scale = Vector3(.75,.65,.85)
+			var yaw:=prop.rotation.y
+			prop.rotation.y=0
+			var bounds:=Grounding.bounds(prop)
+			prop.rotation.y=yaw
+			var extent:=Vector2(bounds.size.x+.22,bounds.size.z+.22)
+			var off:=bounds.get_center()-prop.position
+			var center:=prop.position+Basis(Vector3.UP,yaw)*Vector3(off.x,0,off.z)
+			var top:=Grounding.footing_top(valley,center,extent,yaw)
+			Grounding.normalize_bottom(prop,top)
+			Grounding.foot(self,valley,center,extent,yaw,top)
+			SurfaceMaterials.restyle(prop)
+			add_child(prop)

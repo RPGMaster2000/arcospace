@@ -39,3 +39,50 @@ The merged #254 baseline passed 122 checks. The expanded fixture passed 152 chec
 Twelve related headless suites passed. Four related GL suites passed. The corresponding four Mobile Vulkan suites passed including an isolated Developer Testing retry. Its first two attempts failed at the existing mouse-click assertion opening Developer Testing from Settings; unchanged baseline and subsequent diagnostic and original runs passed. The precise timing cause is unconfirmed. Two of the related headless suites reported shutdown warnings. No assertions were relaxed.
 
 Next local playtest should review upgraded deck matches, the reinforcement cue during simultaneous exchanges, diegetic instruments at phone zoom extremes and manual gesture override.
+
+
+## Procedural battlefield visual trial
+
+The developer launch editor now includes **Temperate Valley, Frozen Uplands,
+Copper Desert, Volcanic Wastes, Barren Moon and Alien Badlands**. The first six
+stock presets and Copper Canyon trial are unchanged; normal Starfront
+Planetary Assault still uses the original presets. The trials share seeded
+terrain, three visually independent routes and planted, fortified bases. The
+visual approach extends beyond the play boundaries. A seed may place two
+entrances into one campus without changing their independent gameplay lanes.
+
+A LiteTerrain height sampler supplies the terrain. The MIT Road Generator
+provides the road geometry and UVs, then the surface is triangulated against
+the heightfield so roads cannot float above it or clip through it. Proton
+Scatter supplies deterministic decor candidates; real imported CC0 Quaternius
+meshes are placed using their contact vertices. Foundations are graded and
+grounded using their oriented rectangular footprints. Material maps from Poly
+Haven and ambientCG retain their source attribution (see the asset READMEs).
+No scenery, atmosphere or terrain calculation consumes the combat RNG.
+The two shipped ProtonScatter editor presets reference the included CC0 plant
+and pebble rather than the omitted upstream demo scenes. Export presets also
+carry their vendor licenses and asset attribution. Validate the Web pack
+export log for missing resources, even when the packed lens test passes.
+
+The developer-only **LIGHT** button cycles seeded morning, midday and dusk
+without restarting the battle. The sun changes direction; distance haze and
+localized environmental particles use existing QZForge assets. No volumetric
+fog or auxiliary lights. Reduced Motion stops local particles and freezes
+mist movement; Battle VFX Off hides the effects. Mobile uses a separate
+direct-light/exposure/grade calibration to approximate Compatibility's intended
+highlights while retaining shadows. It does not modify global game render
+settings.
+
+Headless coverage includes the five `planetary_valley_*_test.gd` geometry,
+biome, grounding, material and atmosphere suites; the actual one-scene render
+smoke test runs both Godot renderers in CI. Before labeling the trial ready for
+mobile play, test frame rate, input and color on a physical Android device.
+
+Mobile calibration was evaluated using the same desert seed (44), dusk and
+camera in actual software-rendered captures. In the terrain region excluding
+the HUD, median 8-bit luminance was 119 in Compatibility, 101 in the original
+Mobile image, and 119 after calibration. The 90th percentile moved from 125
+to 146 (Compatibility 155); the 10th percentile remained approximately 61.
+This is comparative desktop-renderer evidence, not phone performance or proof
+of identical color on every theme. The calibration is scoped to the new
+procedural valley scene.
