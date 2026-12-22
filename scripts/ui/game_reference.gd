@@ -96,7 +96,7 @@ static func sections(font: Font) -> Dictionary:
 		"effects": ["Card effects", "Drain removes resources. Steal transfers them. Sabotage reduces production. Swap exchanges resources. Traps reserve a hand slot until triggered or disarmed. Check the effects panel for durations and triggers."],
 		"modifiers": ["Battlefield conditions", "Inspect the condition in the enemy briefing before entering combat. Select the condition in battle for its effects."],
 		"station": ["Trading stations", "Services offers repairs and preparations. Research develops your ship. Arsenal offers cards for Salvage. Check prices and duration before confirming."],
-		"installation": ["Turrets and decoys", "Buy Kinetic Turrets in Defenses. Select Turret above Command Center and confirm a clear location to deploy stored stock. Turrets support nearby combat and intercept missiles. Decoy redirects nearby hostile ships; place it within the shown range."],
+		"installation": ["Turrets and decoys", "Buy Kinetic Turrets at the Trading Outpost. Select Turret above Command Center and confirm a clear location to deploy stored stock. Turrets support nearby combat and intercept missiles. Decoy redirects nearby hostile ships; place it within the shown range."],
 		"warzone": ["Warzone", "Support allied fleets and capture supplied territory. Use the Lattice to check connections. Hold to Wait advances strategic time. Capture and consolidate the final objective to secure the system."],
 	}
 	if BuildProfile.overdrive_enabled():

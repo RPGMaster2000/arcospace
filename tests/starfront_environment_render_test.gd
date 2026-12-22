@@ -31,6 +31,16 @@ func check_opening_readability(map: Control) -> void:
 		and light.solid_fill_energy > map.settings.solid_fill_energy * 0.60
 		and light.ambient_light_energy < map.settings.ambient_light_energy,
 		"Starfront lifts dark bodies locally without replacing the darker grade")
+	var Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
+	for planet in map.planet_nodes.values():
+		var body: ShaderMaterial = planet.get_node("Surface").material_override
+		check(is_equal_approx(float(body.get_shader_parameter("planet_exposure")), Planets.STARFRONT_EXPOSURE),
+			"Planet-only exposure lift is applied on the modern Starfront map")
+	var unrelated := Planets.build({"index": 0, "type": "rocky", "radius": 0.6, "rotation": 0.0, "material_seed": 12}, map.settings)
+	var ungraded: Variant = unrelated.get_node("Surface").material_override.get_shader_parameter("planet_exposure")
+	check(ungraded == null or is_equal_approx(float(ungraded), 1.0),
+		"Non-map planet materials keep their original exposure")
+	unrelated.free()
 	var sun = map.objects[-100]
 	var sun_material: ShaderMaterial = sun.material_override
 	check(float(sun_material.get_shader_parameter("corona_spread")) < map.settings.sun_corona_spread

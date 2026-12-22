@@ -256,22 +256,19 @@ func presentation_checks() -> void:
 		await process_frame
 	host._refresh_defense_hud()
 	await capture("fleet-and-orbits")
-	var construction = map.defense_effects.construction
 	var before: Transform3D = map.camera.transform
 	state.salvage = 40
 	host.resource_bar.exploration(state)
-	construction.button.pressed.emit()
+	check(not is_instance_valid(map.find_child("DefensiveConstruction", true, false)), "Homeworld has no purchase entry point")
+	host._inspect_marker(state.SERVICE_INDEX)
 	for frame in range(5): await process_frame
-	check(construction.popup.visible and not host._map_input_allowed() and not construction.build.disabled,
-		"Construction opens a modal inventory purchase without moving the camera")
-	check(construction.close.get_global_rect().size.y >= 48.0
-		and not construction.close.get_global_rect().intersects(host.screen.overview_hud.panels[4].get_global_rect()),
-		"Construction Close is reachable above the persistent dock")
-	await capture("construction-inventory")
-	construction.close.pressed.emit()
-	check(not construction.popup.visible and map.camera.transform.is_equal_approx(before)
+	check(host.inspecting and is_instance_valid(host.outpost_screen.turret_offer) and host.outpost_screen.turret_offer.disabled,
+		"Remote station inspection cannot buy a turret")
+	await capture("station-inspection")
+	host._dismiss_inspection()
+	check(map.camera.transform.is_equal_approx(before)
 		and state.salvage == 40 and state.turret_inventory == 0,
-		"Closing construction restores map input without purchase or camera change")
+		"Closing inspection restores the map without purchase or camera change")
 	quiet_attackers(state)
 	advance(state, 44.0)
 	host._refresh_defense_hud()

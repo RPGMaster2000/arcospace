@@ -4,6 +4,8 @@ uniform vec3 stellar_position = vec3(0.0);
 uniform float stellar_dark_fill = 0.72;
 uniform float stellar_contrast = 1.18;
 uniform float stellar_rim_intensity = 0.12;
+// Independent planet-only exposure, opt-in by the modern Starfront map.
+uniform float planet_exposure = 1.0;
 // Fragment NORMAL, VIEW and VERTEX are in view space. Move only the star into
 // that space: rotating a body or panning the camera cannot rotate its daylight.
 vec2 stellar_response(vec3 normal, vec3 view, vec3 vertex, mat4 view_matrix) {

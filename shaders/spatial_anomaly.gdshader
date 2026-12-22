@@ -17,6 +17,13 @@ void vertex() {
 		vec4(0.0, 0.0, 0.0, 1.0));
 }
 
+uniform float poi_contrast = 0.0;
+vec3 poi_grade(vec3 rgb) {
+	float peak = max(rgb.r, max(rgb.g, rgb.b));
+	float gain = mix(0.86, 1.22, smoothstep(0.28, 0.80, peak));
+	return rgb * mix(1.0, gain, poi_contrast);
+}
+
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	p = mat2(vec2(0.96, -0.28), vec2(0.28, 0.96)) * p;
@@ -40,4 +47,6 @@ void fragment() {
 	ALBEDO = vec3(0.008, 0.005, 0.018) + ink * (rim * 0.86 + halo * 0.36 + folds * 0.42);
 	ALPHA = clamp(inside * 0.96 + rim * 0.86 + halo * 0.7, 0.0, 1.0)
 		* (1.0 - smoothstep(0.88, 1.0, length(UV * 2.0 - 1.0)));
+
+	ALBEDO = poi_grade(ALBEDO);
 }

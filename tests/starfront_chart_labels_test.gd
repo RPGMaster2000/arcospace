@@ -46,10 +46,31 @@ func run() -> void:
 	var strategic_before: Dictionary = host.state.defense.snapshot()
 	chart.update(map, 1.0)
 	check(chart.visible and chart.footprints.size() >= 2, "Crowded seed presents small map-plane names")
+	var pois: Array = map.markers.keys().filter(func(index): return map.markers[index].has_meta("chart_poi_title"))
+	check(not pois.is_empty(), "Static points of interest opt in to map-plane lettering")
+	check(pois.all(func(index): return not map.markers[index].planet_name.is_visible_in_tree()),
+		"Charted points of interest never use a duplicate floating name")
+	check(chart.labels.keys().any(func(key): return key <= -9000 and chart.labels[key].is_visible_in_tree()),
+		"Visible points of interest use the same diegetic renderer as planets")
+	var center_alpha: float = chart.screen_name_opacity(map.size * 0.5, map.size)
+	var edge_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.10, 0.5), map.size)
+	var quarter_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.25, 0.5), map.size)
+	var transition_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.31, 0.5), map.size)
+	check(is_equal_approx(center_alpha, 1.0) and is_equal_approx(edge_alpha, quarter_alpha)
+		and edge_alpha < transition_alpha and transition_alpha < center_alpha,
+		"Map text stays faint outside the central half and fades in smoothly within it")
+	for key in chart.labels:
+		if key > -9000 or not chart.labels[key].is_visible_in_tree(): continue
+		var label: Label3D = chart.labels[key]
+		var point: Vector2 = camera.unproject_position(label.global_position)
+		var adjacent: Vector2 = camera.unproject_position(label.global_position + label.global_basis.x * label.pixel_size * 10.0)
+		check(is_equal_approx(point.distance_to(adjacent) / 10.0, chart.TYPE_SCALE * 0.5),
+			"Point-of-interest lettering is half the planetary name size")
 	var occupied := 0
 	for label: Label3D in chart.labels.values():
 		if not label.visible: continue
 		check(label.global_basis.z.is_equal_approx(Vector3.UP), "Names lie flat on the system plane")
+		check(label.font == chart.NameFace, "Chart name uses the bundled Rajdhani font")
 		if label.text.begins_with("!"):
 			occupied += 1
 			check(label.modulate.r > label.modulate.b, "Occupied label uses a warm tint and ownership glyph")
@@ -96,12 +117,39 @@ func run() -> void:
 	check(chart.detail == 1 and not chart.footprints.is_empty(), "Mid zoom restores short map-plane names")
 	set_zoom(map, fitted * 1.70)
 	check(chart.detail == 2, "Close zoom requests context")
-	check(chart.labels.values().any(func(label): return label.visible and "\n" in label.text),
+	check(has_status(chart),
 		"Close zoom displays a second line when a safe chart slot fits")
 	set_zoom(map, fitted * 1.54)
 	check(chart.detail == 2, "Close context survives zoom jitter")
 	set_zoom(map, fitted * 1.43)
 	check(chart.detail == 1, "Pulling out restores compact names")
+	verify_zoom_sweep(map, chart, fitted)
+	# Exercise the planned station-only Homeworld layout without changing game state.
+	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
+	if is_instance_valid(purchase): purchase.hide()
+	var home: Vector3 = map.planet_nodes[0].position
+	var prev_pan: Vector2 = camera.pan_offset
+	camera.pan_offset = Vector2(home.x, home.z) * 0.79
+	chart._anchor_slots.clear()
+	set_zoom(map, fitted * 1.53)
+	chart.update(map, 1.0)
+	map.defense_effects._place_homeworld()
+	check(chart.shows_homeworld(), "Chart Homeworld can show its name and integrity together")
+	if chart.shows_homeworld():
+		check(not map.defense_effects.home_panel.visible and chart.status_labels[0].font == chart.StatusFace
+			and chart.status_labels[0].text.contains("100 / 100"), "One live integrity label uses Barlow and replaces the panel")
+	map.defense_effects.set_display_integrity(73)
+	chart.update(map, 1.0)
+	if chart.shows_homeworld():
+		check(chart.status_labels[0].text.contains("73 / 100"), "Chart reflects the displayed damage animation value")
+	map.defense_effects.clear_display_integrity()
+	set_zoom(map, fitted * 0.80)
+	map.defense_effects._place_homeworld()
+	check(not chart.shows_homeworld() and map.defense_effects.home_panel.visible,
+		"At far zoom the Homeworld retains a compact integrity fallback")
+	if is_instance_valid(purchase): purchase.show()
+	camera.pan_offset = prev_pan
+	verify_contrast()
 	map.settings.starfront_label_mode = 0
 	set_zoom(map, fitted * 0.80)
 	check(chart.detail == 0 and not chart.visible and not has_legacy_planet_name(map),
@@ -130,6 +178,59 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 
+func has_status(chart) -> bool:
+	var statuses: Variant = chart.get("status_labels")
+	if statuses is Dictionary:
+		return statuses.values().any(func(label): return label.is_visible_in_tree() and label.modulate.a > 0.1)
+	return chart.labels.values().any(func(label): return label.visible and "\n" in label.text)
+
+
+func name_samples(map, chart) -> Dictionary:
+	var samples := {}
+	for key in chart.labels:
+		var name: Label3D = chart.labels[key]
+		if not name.is_visible_in_tree() or name.modulate.a < 0.2: continue
+		var point: Vector2 = map.camera.unproject_position(name.global_position)
+		var adjacent: Vector2 = map.camera.unproject_position(
+			name.global_position + name.global_basis.x * name.pixel_size * 10.0)
+		var body: Node3D = map.objects.get(-100) if key == -1 else map.planet_nodes.get(key)
+		if key <= -9000:
+			body = map.objects.get(key - chart.POI_KEY_BASE)
+		if not is_instance_valid(body):
+			check(false, "Each visible chart name maps to a real body")
+			continue
+		var center: Vector2 = map.camera.unproject_position(body.global_position)
+		samples[key] = {"size": point.distance_to(adjacent) / 10.0, "name": name.text, "offset": point - center}
+	return samples
+
+
+func verify_zoom_sweep(map, chart, fitted: float) -> void:
+	set_zoom(map, fitted * 1.10)
+	var previous := name_samples(map, chart)
+	var common := 0
+	var max_size_change := 0.0
+	var max_offset_step := 0.0
+	var changed_name := false
+	for ratio: float in [1.13, 1.18, 1.26, 1.34, 1.43, 1.51, 1.58, 1.64, 1.67, 1.72,
+			1.69, 1.64, 1.58, 1.51, 1.45, 1.34, 1.25, 1.16, 1.10]:
+		set_zoom(map, fitted * ratio, 1.0 / 120.0)
+		var current := name_samples(map, chart)
+		for key in current:
+			if not previous.has(key): continue
+			common += 1
+			var before: Dictionary = previous[key]
+			var after: Dictionary = current[key]
+			max_size_change = maxf(max_size_change, absf(float(before.size) - float(after.size)))
+			max_offset_step = maxf(max_offset_step, before.offset.distance_to(after.offset))
+			changed_name = changed_name or before.name != after.name
+		previous = current
+	print("Chart zoom sweep: %d paired samples; %.3f apparent scale step; %.2fpx relative anchor step; reflow=%s" % [common, max_size_change, max_offset_step, changed_name])
+	check(common >= 15, "A pinch in and out follows enough persistent map names")
+	check(max_size_change < 0.02, "Names keep a stable apparent size during pinch: %.3f" % max_size_change)
+	check(max_offset_step < 16.0, "No label jumps to a new anchor while zooming: %.2fpx" % max_offset_step)
+	check(not changed_name, "Close detail never replaces or recenters the title text")
+
+
 func has_legacy_planet_name(map) -> bool:
 	for planet in map.planet_nodes.values():
 		if planet.get_node("OverviewName").is_visible_in_tree(): return true
@@ -139,8 +240,23 @@ func has_legacy_planet_name(map) -> bool:
 	return false
 
 
-func set_zoom(map, value: float) -> void:
+func set_zoom(map, value: float, frame_delta := 0.1) -> void:
 	map.camera.zoom_scale = value
 	map.camera.zoom_target = value
 	map.camera.set_overview_angles(0.0, 13.0)
-	map._process(0.1)
+	map._process(frame_delta)
+
+
+func verify_contrast() -> void:
+	var grade = preload("res://scripts/presentation/star_system/poi_contrast.gd")
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.5, 0.4, 0.3)
+	material.emission_enabled = true
+	material.emission_energy_multiplier = 1.0
+	var result: Material = grade._graded(material, {}, 1.0)
+	check(result != material and result.albedo_color.r < material.albedo_color.r
+		and result.emission_energy_multiplier > material.emission_energy_multiplier,
+		"Local PoI material lowers body midtones and lifts highlights without editing the shared source")
+	var unlit := StandardMaterial3D.new()
+	unlit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	check(grade._graded(unlit, {}, 1.0) == unlit, "Unlit dark geometry keeps its original material")

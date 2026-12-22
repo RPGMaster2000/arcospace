@@ -1,7 +1,7 @@
 # Portable Starfront turrets
 
-The existing Defenses dialog now purchases a Kinetic Turret into stored
-inventory. The original Salvage cost and two purchased turret limit remain;
+Dock at the Trading Outpost and confirm the Kinetic Turret purchase to add
+one to stored inventory. The Homeworld readout no longer offers a purchase. The original Salvage cost and two purchased turret limit remain;
 stored plus deployed purchased turrets cannot exceed this limit. Unused
 items survive jumps and save/load. Existing site-built saves and the special
 Mining Operation free installation remain compatible.
@@ -16,4 +16,4 @@ without spending Salvage again or advancing strategic time. The existing
 authoritative battle-support and missile interception mechanics are unchanged.
 
 The old fixed-site state API is kept for historical regression fixtures;
-the production Defenses window no longer exposes site selection.
+the Outpost service sells inventory only and never exposes site selection.

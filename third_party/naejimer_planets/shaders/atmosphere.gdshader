@@ -33,4 +33,6 @@ void fragment() {
 		ALBEDO = color_1 + fresnel;
 		ALPHA = alpha;
 	}
+	ALBEDO *= planet_exposure;
+	EMISSION *= planet_exposure;
 }

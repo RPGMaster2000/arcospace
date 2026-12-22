@@ -80,7 +80,7 @@ const CONTEXT := {
 	"missile":["Incoming missile","Inspect its route and available interception actions."],
 	"occupied_planet":["Occupied planet","Red halos mark launch sites. Travel here and choose Planetary Assault to stop this planet launching new fighters and missiles."],
 	"orbital_superiority":["Orbital Superiority","All occupied planets are liberated. Your attack cards deal more damage to the mothership."],
-	"installation":["Kinetic turrets","Buy a turret in Defenses. Select Turret above Command Center to place it at a clear location."],
+	"installation":["Kinetic turrets","Buy a turret at the Trading Outpost. Select Turret above Command Center to place it at a clear location."],
 	"decoy":["Tactical decoy","Select Decoy above Command Center, choose a location in range and confirm to redirect nearby hostiles."],
 	"convoy":["Evacuation convoy","Inspect its route and intercept threats to help it reach safety."],
 	"hazard":["Environmental hazard","Check the map hazard and the encounter’s actual battlefield condition."],

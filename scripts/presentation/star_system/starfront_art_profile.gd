@@ -119,6 +119,7 @@ func system_palette(index: int) -> Array:
 @export var brightness_range := Vector2(0.77, 1.12)
 
 @export_group("Map object separation")
+@export_range(0.0, 1.0, 0.01) var poi_contrast_strength := 1.0
 @export_range(0.0, 1.0, 0.01) var ambient_gain := 0.96
 @export_range(0.0, 1.0, 0.01) var night_fill_gain := 0.92
 @export_range(1.0, 1.4, 0.01) var day_night_contrast_gain := 1.12

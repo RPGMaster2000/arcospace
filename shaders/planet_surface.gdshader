@@ -23,4 +23,6 @@ void fragment() {
 	} else {
 		EMISSION = rim_color.rgb * pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0) * rim_intensity;
 	}
+	ALBEDO *= planet_exposure;
+	EMISSION *= planet_exposure;
 }

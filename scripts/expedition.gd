@@ -593,7 +593,7 @@ func _open_ship_status() -> void:
 
 
 func _open_command_center(tab := -1, focus_owner: Control = null) -> void:
-	if not state.can_manage_progression() or not state.can_navigate() or homeworld_sequence.active or presenting_outcome or not _map_input_allowed(true, false, true):
+	if not state.can_manage_progression() or not state.can_navigate() or homeworld_sequence.active or presenting_outcome or not _map_input_allowed(false, true):
 		return
 	if phase not in [Phase.OVERVIEW, Phase.DESTINATION, Phase.REWARD]: return
 	screen.process_mode = Node.PROCESS_MODE_DISABLED
@@ -891,16 +891,7 @@ func _show_major_boon() -> void:
 
 
 # Adapt generated encounters to presentation entries; arrival uses visit, exactly like grid selection.
-func _construction_panel() -> Control:
-	if state == null or not state.is_defense() or not is_instance_valid(star_map): return null
-	var effects: Node3D = star_map.defense_effects
-	if not is_instance_valid(effects) or not is_instance_valid(effects.construction): return null
-	return effects.construction.popup
-
-func _map_input_allowed(block_construction: bool = true, during_capture: bool = false, during_inspection: bool = false) -> bool:
-	if block_construction:
-		var construction: Control = _construction_panel()
-		if is_instance_valid(construction) and construction.visible: return false
+func _map_input_allowed(during_capture: bool = false, during_inspection: bool = false) -> bool:
 	return (
 		phase != Phase.EXITED and not _wait_hold_active and (during_capture or _capture_hold < 0) and not _application_suspended and not warzone_victory_banner.active and not strategic_overview.active and not transitioning and (during_inspection or not screen.focus_transition) and not screen.confirmation.shade.visible and not resource_bar.overlay.shade.visible
 		and (not is_instance_valid(decoy_confirmation) or not decoy_confirmation.shade.visible)
@@ -972,9 +963,7 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.destination_dismiss_allowed = _can_leave_poi
 		# Read-only inspections can dismiss during their entrance fade. The map
 		# still blocks travel while the inspection is open.
-		star_map.input_allowed = func(): return _map_input_allowed(true, false, inspecting)
-		star_map.turret_options = _turret_options if state.is_defense() else Callable()
-		star_map.turret_requested = _deploy_turret if state.is_defense() else Callable()
+		star_map.input_allowed = func(): return _map_input_allowed(false, inspecting)
 		star_map.inspection_area = func(): return screen.sidebar.get_global_rect()
 		star_map.ui_gesture_region = func(point: Vector2):
 			return tutorial.focus.owns_pointer(point) or (screen.compact_focus and screen.sidebar.get_global_rect().has_point(point))
@@ -1607,7 +1596,7 @@ func _start_capture_hold(index: int) -> void:
 func _advance_capture_hold(seconds: float) -> void:
 	while _capture_hold >= 0:
 		var reason := _capture_hold_block(_capture_hold)
-		var can_present := _map_input_allowed(true, true)
+		var can_present := _map_input_allowed(true)
 		if not reason.is_empty() or not can_present:
 			var message := reason if reason == "Objective secured" else "Capture interrupted · " \
 				+ (reason if not reason.is_empty() else "Action interrupted")
@@ -1686,10 +1675,12 @@ func show_outpost(arrived_by_map := false) -> void:
 	outpost_screen.configure(state, screen.allows_activation)
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))
 	outpost_screen.purchase_requested.connect(_purchase_outpost_service.bind(outpost_screen))
+	outpost_screen.turret_purchase_requested.connect(_purchase_station_turret.bind(outpost_screen))
 	if state.uses_skill_grid():
 		outpost_screen.progression_service_requested.connect(_progression_station_service)
 	if inspecting:
 		for button in outpost_screen.buttons: button.disabled = true
+		if is_instance_valid(outpost_screen.turret_offer): outpost_screen.turret_offer.disabled = true
 		if outpost_screen.selector != null: outpost_screen.selector.editable = false
 	# Preserve existing control accessors while the component owns their lifecycle.
 	if _uses_3d_map():
@@ -2948,21 +2939,13 @@ func _reveal_mothership() -> void:
 		screen.set_faction(_faction_profile())
 		_refresh_defense_hud()
 
-func _turret_options(_site: String) -> Dictionary:
-	var tuning: Resource = state.defense.tuning
-	return {"salvage": state.salvage, "radius": tuning.turret_radius,
-		"cost": tuning.turret_salvage_cost, "capacity": mini(2, tuning.turret_capacity),
-		"inventory": state.turret_inventory,
-		"allowed": decoy_camera.is_empty() and phase == Phase.OVERVIEW and _map_input_allowed(false) and state.can_purchase_turret()}
-
-func _deploy_turret(_site: String) -> bool:
-	if not decoy_camera.is_empty() or phase != Phase.OVERVIEW or not _map_input_allowed(false) or not state.purchase_turret():
-		return false
-	star_map.sync_defense(state.defense_map_view())
-	resource_bar.exploration(state)
-	screen.overview_hud.refresh()
-	_refresh_defense_hud()
-	return true
+func _purchase_station_turret(revision: int, source: OutpostScreen) -> void:
+	if inspecting or presenting_outcome or transitioning or phase != Phase.DESTINATION or view_kind != "poi" \
+			or selected_encounter != state.SERVICE_INDEX or not is_instance_valid(source) or source != outpost_screen:
+		return
+	if state.purchase_turret(revision):
+		Sound.play(&"upgrade_acquired", self)
+		show_outpost()
 
 func _refresh_defense_hud() -> void:
 	screen.set_defense_status(state)
@@ -3261,8 +3244,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_dismiss_inspection()
 	elif not decoy_camera.is_empty() or decoy_confirmation.shade.visible:
 		_cancel_decoy()
-	elif is_instance_valid(_construction_panel()) and _construction_panel().visible:
-		_construction_panel().hide()
 	elif phase == Phase.DESTINATION and state.pending_choice.is_empty():
 		show_system()
 	elif is_instance_valid(battle):
@@ -3290,7 +3271,7 @@ func _can_leave_poi(allow_focus_transition: bool = false) -> bool:
 	return state != null and not inspecting and phase == Phase.DESTINATION and view_kind == "poi" \
 		and not presenting_outcome and state.pending_choice.is_empty() \
 		and return_button.is_visible_in_tree() and not return_button.disabled \
-		and _map_input_allowed(true, false, allow_focus_transition)
+		and _map_input_allowed(false, allow_focus_transition)
 
 
 func _leave_poi() -> void:

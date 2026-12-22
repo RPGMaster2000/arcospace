@@ -3,6 +3,7 @@ const Models = preload("res://scripts/presentation/star_system/destination_model
 const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
 const Data = preload("res://scripts/presentation/star_system/visual_system.gd")
 const StarfrontArt = preload("res://resources/presentation/starfront_art_profile.tres")
+const STARFRONT_EXPOSURE := 1.06
 const ART_PALETTES := [Color("56aabf"), Color("cda171"), Color("8c7fb5"), Color("a6b0bd")]
 const PRESETS = {
 	"rocky": preload("res://third_party/naejimer_planets/materials/no_atmosphere.tres"),
@@ -42,6 +43,14 @@ const WORLD_TINTS := {
 	"gas_giant": [Color("dfb179"), Color("7ab8ce"), Color("b69abb")],
 	"terrestrial": [Color("72aa77"), Color("b1ad6c"), Color("69a6a6")]
 }
+
+
+## Exposure applies to existing map planet material instances, not battle or sky.
+static func set_map_exposure(root: Node3D, gain: float = STARFRONT_EXPOSURE) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var material := node.material_override as ShaderMaterial
+		if material != null and material.shader != null and material.shader.resource_path in Lighting.SHADERS:
+			material.set_shader_parameter("planet_exposure", gain)
 
 
 static func sphere(radius: float) -> SphereMesh:

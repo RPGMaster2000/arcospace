@@ -98,8 +98,6 @@ var objects: Dictionary = {}
 var markers: Dictionary = {}
 var selection_rings: Dictionary = {}
 var input_allowed: Callable
-var turret_options: Callable
-var turret_requested: Callable
 var inspection_active: bool = false
 var inspection_area: Callable
 var destination_dismiss_allowed: Callable
@@ -358,6 +356,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
 		var planet: Node3D = Planets.build(p, _scene_lighting, classic_space)
+		if is_instance_valid(chart_labels): Planets.set_map_exposure(planet)
 		if classic_space and settings.imported_planets:
 			var surface: ShaderMaterial = planet.get_node("Surface").material_override
 			surface.set_shader_parameter("starfront_crescent", 0.76)
@@ -452,6 +451,8 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 				replacement, settings.refined_world, settings.compact_structures or OS.has_feature("android"))
 			if replacement == null and settings.imported_planets and entry.get("model_kind") == "gas_giant" and entry.get("profile") == null:
 				Planets.add_atmosphere(model, float(model.get_meta("radius")), "gas_giant", settings)
+			if is_instance_valid(chart_labels) and entry.get("model_kind") == "gas_giant" and entry.get("profile") == null:
+				Planets.set_map_exposure(model)
 			var phenomenon: bool = entry.get("profile") == null and entry.get("model_kind", "") in ["radiation_nebula", "spatial_anomaly", "unstable_wormhole", "gas_giant"]
 			var size_factor: float = 1.5 if phenomenon else 0.5
 			size_factor *= float(system_variation.get("planet_scales", {}).get(str(index), 1.0))
@@ -473,6 +474,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		button.tactical = not defense_view.is_empty()
 		button.urgent = entry.get("mothership", false)
 		button.combat_contact = button.tactical and entry.get("profile") != null
+		if is_instance_valid(chart_labels) and not button.combat_contact and not visual_data.assignments.has(index):
+			button.set_meta("chart_poi_title", _marker_text(entry))
+			button.set_meta("chart_poi_kind", _marker_kind(entry))
 		button.contact_shape = "mothership" if entry.get("mothership", false) else "fighter"
 		button.style_tag(Color("ff6978") if button.combat_contact else entry.color)
 		if warzone_view != null:
@@ -528,6 +532,10 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	world.add_child(ship)
 	for model_root in [visual_root,destination_root,ship]:
 		Lighting.calibrate(model_root,_scene_lighting,Vector3(-30, 30, 20) if starless else disc.position)
+	if is_instance_valid(chart_labels):
+		for entry in entries:
+			if entry.get("profile") == null and not visual_data.assignments.has(entry.index) and entry.get("model_kind", "") != "gas_giant":
+				preload("res://scripts/presentation/star_system/poi_contrast.gd").apply(objects[entry.index], StarfrontArt.poi_contrast_strength)
 	if is_instance_valid(feedback): feedback.queue_free()
 	feedback = preload("res://scripts/presentation/star_system/map_feedback.gd").new()
 	feedback.canvas = self
@@ -740,14 +748,15 @@ func _process(delta: float) -> void:
 	if is_instance_valid(chart_labels) and camera.viewing == &"overview":
 		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.fitted_overview_zoom(settings))
 	if is_instance_valid(feedback) and is_instance_valid(feedback.direction_caption):
-		feedback.direction_caption.modulate.a = chart_opacity
+		feedback.direction_caption.modulate.a = _map_label_opacity(chart_opacity, feedback.direction_arrow.position)
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
 	elif system_variation.get("version") == 2 or not defense_view.is_empty():
 		_space_environment_markers(chart_opacity)
 	if is_instance_valid(convoy_route_visual):
 		convoy_route_visual.project_beacon(self)
-		convoy_route_visual.extraction_label.modulate.a = chart_opacity
+		var label_center: Vector2 = convoy_route_visual.extraction_label.get_global_rect().get_center() - global_position
+		convoy_route_visual.extraction_label.modulate.a = _map_label_opacity(chart_opacity, label_center)
 		if chart_opacity <= 0.001: convoy_route_visual.extraction_label.hide()
 	_refresh_edge_contacts()
 	# Fixed positions, bounded O(n²) border emphasis only; no layout reconstruction.
@@ -763,7 +772,7 @@ func _process(delta: float) -> void:
 		button.set_secondary(behind)
 		# Secondary emphasis can refresh marker styles after layout; it must
 		# not bring back a suppressed map name or a screen-facing planet name.
-		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or visual_data.assignments.has(index)):
+		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or visual_data.assignments.has(index) or button.has_meta("chart_poi_title")):
 			button.planet_name.hide()
 	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 
@@ -901,7 +910,7 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array, chart_
 		var marker = markers[index]
 		if not marker.tactical and index != Evacuation.MARKER: continue
 		var label: Label = marker.planet_name
-		if chart_opacity <= 0.001 or (is_instance_valid(chart_labels) and visual_data.assignments.has(index)):
+		if chart_opacity <= 0.001 or (is_instance_valid(chart_labels) and (visual_data.assignments.has(index) or marker.has_meta("chart_poi_title"))):
 			label.hide()
 			continue
 		label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
@@ -915,11 +924,15 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array, chart_
 				alpha = 1.0
 			elif index >= 0 and not marker.combat_contact:
 				alpha = maxf(alpha, _starfront_name_alpha(index, marker.position + marker.anchor_point))
-		alpha *= chart_opacity
+		alpha = _map_label_opacity(alpha * chart_opacity, label_rect.get_center() - global_position)
 		label.modulate.a = alpha
 		label.visible = alpha > 0.001 and not label.text.is_empty() and bounds.encloses(label_rect) \
 			and not placed.any(func(area: Rect2): return area.intersects(label_rect))
 		if label.visible: placed.append(label_rect)
+
+
+func _map_label_opacity(zoom_alpha: float, point: Vector2) -> float:
+	return zoom_alpha * ChartLabels.screen_name_opacity(point, size) if is_instance_valid(chart_labels) else zoom_alpha
 
 
 static func _defense_marker_slot(box: Rect2, bounds: Rect2, placed: Array) -> Rect2:
@@ -1716,9 +1729,6 @@ func point_is_reserved(point: Vector2) -> bool:
 	if is_instance_valid(decoy_controls) and decoy_controls.visible and decoy_controls.get_global_rect().has_point(point): return true
 	if is_instance_valid(storm_legend) and storm_legend.is_visible_in_tree():
 		if storm_legend.get_global_rect().has_point(point): return true
-	if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.construction):
-		var build_button: Button = defense_effects.construction.button
-		if build_button.is_visible_in_tree() and build_button.get_global_rect().has_point(point): return true
 	return hud_regions.any(func(rect): return rect.has_point(point)) or (is_instance_valid(zoom_controls) and zoom_controls.visible and zoom_controls.get_global_rect().has_point(point))
 
 func fit_overview() -> void:
