@@ -1,0 +1,531 @@
+[gd_resource type="Resource" load_steps=98 format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/sound_catalog.gd" id="catalog"]
+[ext_resource type="Script" path="res://scripts/audio/sound_event.gd" id="event"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/access-granted-beep.wav" id="q1"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/alien-blaster.wav" id="q2"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/blaster-shot.wav" id="q3"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/boom-with-rumble.wav" id="q4"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/computer-beep-boop.wav" id="q5"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/computer-shut-down.wav" id="q6"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/device-power-on.wav" id="q7"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/digital-notification-blips.wav" id="q8"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/distorted-impact.wav" id="q9"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/electric-zap.wav" id="q10"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/emp-blast.wav" id="q11"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/energy-sword-clash.wav" id="q12"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/force-field-power-down.wav" id="q13"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/force-field-power-up.wav" id="q14"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/glass-ping-notification.wav" id="q15"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/glitch-impact-hit.wav" id="q16"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/glitch-noise-burst.wav" id="q17"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/glitch-ui-blip.wav" id="q18"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/glitchy-power-down.wav" id="q19"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/heal-restore.wav" id="q20"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/heavy-slam-impact.wav" id="q21"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ion-cannon-blast.wav" id="q22"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/laser-zing-shot.wav" id="q23"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/level-up-synth.wav" id="q24"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/lightning-gun-shot.wav" id="q25"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/magic-shield.wav" id="q26"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/metal-impact.wav" id="q27"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/plasma-cannon-blast.wav" id="q28"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/power-up-swoosh.wav" id="q29"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/quick-charge-ready.wav" id="q30"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/railgun-shot.wav" id="q31"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ship-systems-power-down.wav" id="q32"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/short-punchy-boom.wav" id="q33"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/sniper-laser-shot.wav" id="q34"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/spaceship-alarm.wav" id="q35"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/spaceship-engine-loop.wav" id="q36"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/spaceship-engine-start.wav" id="q37"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/spaceship-takeoff.wav" id="q38"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/success-chime.wav" id="q39"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/swish-swipe-short.wav" id="q40"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/synthesized-explosion.wav" id="q41"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/tesla-coil-arc.wav" id="q42"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-button-press-deep.wav" id="q43"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-click-crisp.wav" id="q44"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-click-soft-tap.wav" id="q45"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-hover-digital-blip.wav" id="q46"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-hover-soft-tone.wav" id="q47"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-panel-slide-in.wav" id="q48"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-panel-slide-out.wav" id="q49"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/ui-toggle-switch-off.wav" id="q50"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/weapon-charge-up.wav" id="q51"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/whoosh-deep-heavy.wav" id="q52"]
+[ext_resource type="AudioStream" path="res://third_party/qvantor_sfx/whoosh-fast-pass-by.wav" id="q53"]
+
+[sub_resource type="Resource" id="card_select"]
+script = ExtResource("event")
+resource_name = "card_select"
+event_id = &"card_select"
+streams = Array[AudioStream]([ExtResource("q46")])
+volume_db = -5.0
+pitch_variation = 0.0
+replay_interval = 0.07
+concurrency_limit = 1
+priority = 0
+
+[sub_resource type="Resource" id="card_play"]
+script = ExtResource("event")
+resource_name = "card_play"
+event_id = &"card_play"
+streams = Array[AudioStream]([ExtResource("q43"), ExtResource("q48")])
+volume_db = 0.0
+pitch_variation = 0.025
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="card_discard"]
+script = ExtResource("event")
+resource_name = "card_discard"
+event_id = &"card_discard"
+streams = Array[AudioStream]([ExtResource("q40"), ExtResource("q49")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="materials_gain"]
+script = ExtResource("event")
+resource_name = "materials_gain"
+event_id = &"materials_gain"
+streams = Array[AudioStream]([ExtResource("q15")])
+volume_db = -5.0
+pitch_variation = 0.025
+replay_interval = 0.16
+concurrency_limit = 1
+priority = 0
+replay_group = &"minor_resources"
+
+[sub_resource type="Resource" id="energy_gain"]
+script = ExtResource("event")
+resource_name = "energy_gain"
+event_id = &"energy_gain"
+streams = Array[AudioStream]([ExtResource("q8")])
+volume_db = -5.0
+pitch_variation = 0.025
+replay_interval = 0.16
+concurrency_limit = 1
+priority = 0
+replay_group = &"minor_resources"
+
+[sub_resource type="Resource" id="crew_gain"]
+script = ExtResource("event")
+resource_name = "crew_gain"
+event_id = &"crew_gain"
+streams = Array[AudioStream]([ExtResource("q5")])
+volume_db = -5.0
+pitch_variation = 0.025
+replay_interval = 0.16
+concurrency_limit = 1
+priority = 0
+replay_group = &"minor_resources"
+
+[sub_resource type="Resource" id="resource_drain"]
+script = ExtResource("event")
+resource_name = "resource_drain"
+event_id = &"resource_drain"
+streams = Array[AudioStream]([ExtResource("q50"), ExtResource("q18")])
+volume_db = -5.0
+pitch_variation = 0.0
+replay_interval = 0.16
+concurrency_limit = 1
+priority = 0
+replay_group = &"minor_resources"
+
+[sub_resource type="Resource" id="production_gain"]
+script = ExtResource("event")
+resource_name = "production_gain"
+event_id = &"production_gain"
+streams = Array[AudioStream]([ExtResource("q7")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="production_loss"]
+script = ExtResource("event")
+resource_name = "production_loss"
+event_id = &"production_loss"
+streams = Array[AudioStream]([ExtResource("q6"), ExtResource("q19")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="shield_hit"]
+script = ExtResource("event")
+resource_name = "shield_hit"
+event_id = &"shield_hit"
+streams = Array[AudioStream]([ExtResource("q10"), ExtResource("q12")])
+volume_db = 0.0
+pitch_variation = 0.025
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="shield_break"]
+script = ExtResource("event")
+resource_name = "shield_break"
+event_id = &"shield_break"
+streams = Array[AudioStream]([ExtResource("q13")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="hull_hit"]
+script = ExtResource("event")
+resource_name = "hull_hit"
+event_id = &"hull_hit"
+streams = Array[AudioStream]([ExtResource("q27"), ExtResource("q21")])
+volume_db = 0.0
+pitch_variation = 0.025
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="hull_repair"]
+script = ExtResource("event")
+resource_name = "hull_repair"
+event_id = &"hull_repair"
+streams = Array[AudioStream]([ExtResource("q20")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="destruction_burst"]
+script = ExtResource("event")
+resource_name = "destruction_burst"
+event_id = &"destruction_burst"
+streams = Array[AudioStream]([ExtResource("q33"), ExtResource("q9")])
+volume_db = -8.0
+pitch_scale = 1.25
+pitch_variation = 0.03
+replay_interval = 0.0
+concurrency_limit = 9
+priority = 2
+
+[sub_resource type="Resource" id="ship_destroyed"]
+script = ExtResource("event")
+resource_name = "ship_destroyed"
+event_id = &"ship_destroyed"
+streams = Array[AudioStream]([ExtResource("q41"), ExtResource("q4")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="systems_failure_warning"]
+script = ExtResource("event")
+resource_name = "systems_failure_warning"
+event_id = &"systems_failure_warning"
+streams = Array[AudioStream]([ExtResource("q35")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="systems_failure_defeat"]
+script = ExtResource("event")
+resource_name = "systems_failure_defeat"
+event_id = &"systems_failure_defeat"
+streams = Array[AudioStream]([ExtResource("q32")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="emp_charge"]
+script = ExtResource("event")
+resource_name = "emp_charge"
+event_id = &"emp_charge"
+streams = Array[AudioStream]([ExtResource("q51")])
+volume_db = -3.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 1
+priority = 1
+
+[sub_resource type="Resource" id="emp_ready"]
+script = ExtResource("event")
+resource_name = "emp_ready"
+event_id = &"emp_ready"
+streams = Array[AudioStream]([ExtResource("q30")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 1
+priority = 1
+
+[sub_resource type="Resource" id="emp_fire"]
+script = ExtResource("event")
+resource_name = "emp_fire"
+event_id = &"emp_fire"
+streams = Array[AudioStream]([ExtResource("q11")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="ship_departure"]
+script = ExtResource("event")
+resource_name = "ship_departure"
+event_id = &"ship_departure"
+streams = Array[AudioStream]([ExtResource("q38")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="ui_select"]
+script = ExtResource("event")
+resource_name = "ui_select"
+event_id = &"ui_select"
+streams = Array[AudioStream]([ExtResource("q46"), ExtResource("q47")])
+volume_db = -11.0206
+pitch_variation = 0.025
+replay_interval = 0.07
+concurrency_limit = 1
+priority = 0
+
+[sub_resource type="Resource" id="ui_confirm"]
+script = ExtResource("event")
+resource_name = "ui_confirm"
+event_id = &"ui_confirm"
+streams = Array[AudioStream]([ExtResource("q44"), ExtResource("q45")])
+volume_db = -11.0206
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 1
+priority = 0
+
+[sub_resource type="Resource" id="upgrade_acquired"]
+script = ExtResource("event")
+resource_name = "upgrade_acquired"
+event_id = &"upgrade_acquired"
+streams = Array[AudioStream]([ExtResource("q24")])
+volume_db = 0.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="result_reveal"]
+script = ExtResource("event")
+resource_name = "result_reveal"
+event_id = &"result_reveal"
+streams = Array[AudioStream]([ExtResource("q39")])
+volume_db = -3.0
+pitch_variation = 0.0
+replay_interval = 0.1
+concurrency_limit = 2
+priority = 1
+
+[sub_resource type="Resource" id="map_departure"]
+script = ExtResource("event")
+event_id = &"map_departure"
+streams = Array[AudioStream]([ExtResource("q37")])
+volume_db = -16.0
+replay_interval = 0.2
+concurrency_limit = 1
+priority = 1
+
+[sub_resource type="Resource" id="map_engine"]
+script = ExtResource("event")
+event_id = &"map_engine"
+streams = Array[AudioStream]([ExtResource("q36")])
+volume_db = -30.0
+pitch_scale = 0.86
+
+[sub_resource type="Resource" id="map_arrival"]
+script = ExtResource("event")
+event_id = &"map_arrival"
+streams = Array[AudioStream]([ExtResource("q1")])
+volume_db = -16.0
+replay_interval = 0.2
+concurrency_limit = 1
+priority = 1
+
+[sub_resource type="Resource" id="weapon_charge"]
+script = ExtResource("event")
+resource_name = "weapon_charge"
+event_id = &"weapon_charge"
+streams = Array[AudioStream]([ExtResource("q29")])
+volume_db = -12.0
+pitch_variation = 0.035
+replay_interval = 0.1
+concurrency_limit = 1
+priority = 1
+
+[sub_resource type="Resource" id="weapon_discharge"]
+script = ExtResource("event")
+resource_name = "weapon_discharge"
+event_id = &"weapon_discharge"
+streams = Array[AudioStream]([ExtResource("q3"), ExtResource("q2")])
+volume_db = -1.0
+pitch_scale = 1.0
+pitch_variation = 0.035
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="shield_restore"]
+script = ExtResource("event")
+resource_name = "shield_restore"
+event_id = &"shield_restore"
+streams = Array[AudioStream]([ExtResource("q14"), ExtResource("q26")])
+volume_db = -8.0
+pitch_variation = 0.035
+replay_interval = 0.18
+concurrency_limit = 1
+priority = 0
+
+[sub_resource type="Resource" id="trap_trigger"]
+script = ExtResource("event")
+resource_name = "trap_trigger"
+event_id = &"trap_trigger"
+streams = Array[AudioStream]([ExtResource("q16"), ExtResource("q17")])
+volume_db = -5.0
+pitch_variation = 0.035
+replay_interval = 0.16
+concurrency_limit = 1
+priority = 2
+
+[sub_resource type="Resource" id="weapon_heavy"]
+script = ExtResource("event")
+event_id = &"weapon_heavy"
+streams = Array[AudioStream]([ExtResource("q22")])
+volume_db = -4.0
+pitch_scale = 1.0
+pitch_variation = 0.025
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_plasma"]
+script = ExtResource("event")
+event_id = &"weapon_plasma"
+streams = Array[AudioStream]([ExtResource("q28")])
+volume_db = -7.0
+pitch_scale = 1.0
+pitch_variation = 0.025
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_missile"]
+script = ExtResource("event")
+event_id = &"weapon_missile"
+streams = Array[AudioStream]([ExtResource("q53")])
+volume_db = -8.0
+pitch_scale = 1.0
+pitch_variation = 0.025
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_kinetic"]
+script = ExtResource("event")
+event_id = &"weapon_kinetic"
+streams = Array[AudioStream]([ExtResource("q21")])
+volume_db = -11.0
+pitch_scale = 1.22
+pitch_variation = 0.025
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_electric"]
+script = ExtResource("event")
+event_id = &"weapon_electric"
+streams = Array[AudioStream]([ExtResource("q25"), ExtResource("q42")])
+volume_db = -12.0
+pitch_scale = 1.0
+pitch_variation = 0.025
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_boarding"]
+script = ExtResource("event")
+event_id = &"weapon_boarding"
+streams = Array[AudioStream]([ExtResource("q43"), ExtResource("q27")])
+volume_db = -11.0
+pitch_scale = 1.0
+pitch_variation = 0.025
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_torpedo"]
+script = ExtResource("event")
+event_id = &"weapon_torpedo"
+streams = Array[AudioStream]([ExtResource("q52")])
+volume_db = -8.0
+pitch_scale = 1.0
+pitch_variation = 0.02
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="weapon_railgun"]
+script = ExtResource("event")
+event_id = &"weapon_railgun"
+streams = Array[AudioStream]([ExtResource("q31")])
+volume_db = -7.5
+pitch_scale = 1.0
+pitch_variation = 0.015
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[sub_resource type="Resource" id="ordnance_impact"]
+script = ExtResource("event")
+event_id = &"ordnance_impact"
+streams = Array[AudioStream]([ExtResource("q33"), ExtResource("q21")])
+volume_db = -4.5
+pitch_scale = 0.77
+pitch_variation = 0.05
+replay_group = &"hull_hit"
+replay_interval = 0.08
+concurrency_limit = 2
+priority = 3
+
+[sub_resource type="Resource" id="weapon_laser_pulse"]
+script = ExtResource("event")
+event_id = &"weapon_laser_pulse"
+streams = Array[AudioStream]([ExtResource("q23"), ExtResource("q34")])
+volume_db = -10.0
+pitch_scale = 1.0
+pitch_variation = 0.04
+replay_group = &"weapon_discharge"
+replay_interval = 0.07
+concurrency_limit = 2
+priority = 2
+
+[resource]
+script = ExtResource("catalog")
+events = Array[Resource]([SubResource("map_departure"), SubResource("map_engine"), SubResource("map_arrival"), SubResource("card_select"), SubResource("card_play"), SubResource("card_discard"), SubResource("materials_gain"), SubResource("energy_gain"), SubResource("crew_gain"), SubResource("resource_drain"), SubResource("production_gain"), SubResource("production_loss"), SubResource("shield_hit"), SubResource("shield_break"), SubResource("hull_hit"), SubResource("hull_repair"), SubResource("ship_destroyed"), SubResource("destruction_burst"), SubResource("systems_failure_warning"), SubResource("systems_failure_defeat"), SubResource("emp_charge"), SubResource("emp_ready"), SubResource("emp_fire"), SubResource("ship_departure"), SubResource("ui_select"), SubResource("ui_confirm"), SubResource("upgrade_acquired"), SubResource("result_reveal"), SubResource("weapon_charge"), SubResource("weapon_discharge"), SubResource("shield_restore"), SubResource("trap_trigger"), SubResource("weapon_heavy"), SubResource("weapon_plasma"), SubResource("weapon_missile"), SubResource("weapon_kinetic"), SubResource("weapon_electric"), SubResource("weapon_boarding"), SubResource("weapon_torpedo"), SubResource("weapon_railgun"), SubResource("ordnance_impact"), SubResource("weapon_laser_pulse")])
