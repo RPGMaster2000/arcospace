@@ -59,6 +59,10 @@ meshes are placed using their contact vertices. Foundations are graded and
 grounded using their oriented rectangular footprints. Material maps from Poly
 Haven and ambientCG retain their source attribution (see the asset READMEs).
 No scenery, atmosphere or terrain calculation consumes the combat RNG.
+The two shipped ProtonScatter editor presets reference the included CC0 plant
+and pebble rather than the omitted upstream demo scenes. Export presets also
+carry their vendor licenses and asset attribution. Validate the Web pack
+export log for missing resources, even when the packed lens test passes.
 
 The developer-only **LIGHT** button cycles seeded morning, midday and dusk
 without restarting the battle. The sun changes direction; distance haze and
