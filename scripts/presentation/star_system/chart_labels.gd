@@ -16,6 +16,8 @@ const REFERENCE_WORLD_PER_PIXEL := 0.060
 const POI_SCALE_FACTOR := 0.70
 const OUTER_OPACITY := 0.24
 const CLEARANCE_FADE := 7.0
+# Bounds already include outline and screen padding. Keep stacked text nearly adjacent.
+const SUBTITLE_GAP := 0.75
 const CLOSE_FADE_START := 1.48
 const CLOSE_FADE_END := 1.65
 const ZOOM_LABELS_OFF := 0.82
@@ -266,16 +268,10 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	var alpha := emphasis * _clearance_opacity(box)
 	var sub_at := at
 	if s.get("subtitle_opacity", 0.0) > 0.0:
-		var sub_size := label_world_pixel_size(s.key, true)
-		var sub_estimate := _projected_box(s.subtitle, camera, right, at, sub_size, true)
-		if sub_estimate.has_area():
-			sub_at.y = box.end.y + 4.0 + sub_estimate.size.y * 0.5
-			var placed_sub := _projected_box(s.subtitle, camera, right, sub_at, sub_size, true)
-			if placed_sub.has_area() and placed_sub.position.y < box.end.y + 2.0:
-				sub_at.y += box.end.y + 2.0 - placed_sub.position.y
+		sub_at = _subtitle_position(s.subtitle, camera, right, at, box, label_world_pixel_size(s.key, true))
 	if s.get("critical", false):
 		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, label_world_pixel_size(s.key, true), true)
-		if not sub_box.has_area() or _clearance_opacity(sub_box) < 0.3: return false
+		if not sub_box.has_area() or sub_box.position.y < box.end.y or _clearance_opacity(sub_box) < 0.3: return false
 	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, size, alpha): return false
 	footprints.append(box)
 	_reserved.append(box)
@@ -288,11 +284,26 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	return true
 
 
+# Fit against the projected upper edge, not half the projected height. The
+# latter assumes perspective is symmetric around the left-aligned text origin.
+func _subtitle_position(value: String, camera: Camera3D, right: Vector3,
+		at: Vector2, name_box: Rect2, size: float) -> Vector2:
+	var sub_at := at
+	var target_y := name_box.end.y + SUBTITLE_GAP
+	for i in range(3):
+		var bounds := _projected_box(value, camera, right, sub_at, size, true)
+		if not bounds.has_area(): return at
+		var correction := target_y - bounds.position.y
+		if absf(correction) < 0.05: break
+		sub_at.y += correction
+	return sub_at
+
+
 func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var at: Vector2 = s.at
 	var size := label_world_pixel_size(s.key, true)
 	var box := _projected_box(s.text, camera, right, at, size, true)
-	if not box.has_area(): return
+	if not box.has_area() or box.position.y < s.name_box.end.y: return
 	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box) * 0.82
 	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, size, alpha, true):
 		_reserved.append(box)
