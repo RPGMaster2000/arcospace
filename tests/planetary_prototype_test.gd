@@ -275,7 +275,32 @@ func _reinforcement_checks() -> void:
 	model.free()
 
 
+func _power_allocation_checks() -> void:
+	var model := fresh()
+	var hand = model.hands.player
+	var initial: Array = hand.cards.duplicate()
+	var reserves := model.shared.duplicate(true)
+	var fronts := model.lane_views()
+	var hand_rng: int = hand.rng.state
+	var model_rng: int = model.rng.state
+	var balanced: float = hand._draw_weight(Laser)
+	var protection: float = hand._draw_weight(Plating)
+	check(hand.allocation_mode == "balanced" and not hand.anti_repeat_enabled, "Assault starts with original neutral draw weights")
+	check(model.select_allocation("offense") and hand.allocation_mode == "offense", "Allied power allocation changes to offense")
+	check(is_equal_approx(hand._draw_weight(Laser), balanced * Model.Allocation.matching_draw_weight)
+		and is_equal_approx(hand._draw_weight(Plating), protection), "Only matching future draw weights change")
+	check(hand.cards == initial and model.shared == reserves and model.lane_views() == fronts
+		and hand.rng.state == hand_rng and model.rng.state == model_rng, "Allocation is a preference, not an action or reroll")
+	check(not model.hands.enemy.select_allocation("offense"), "Hostile card distribution remains unchanged")
+	check(not model.select_allocation("invalid") and model.select_allocation("defense")
+		and model.select_allocation("systems") and model.select_allocation("balanced"), "All four supported modes and invalid-mode rejection")
+	model.finish_turn()
+	check(not model.select_allocation("offense") and hand.allocation_mode == "balanced", "Enemy turn cannot change allied allocation")
+	model.free()
+
+
 func run() -> void:
+	_power_allocation_checks()
 	var model := fresh()
 	check(model.hands.player.card_pool == Ships.PLAYERS[0].starting_cards, "Full selected ship deck is retained")
 	for lane in model.lanes:
@@ -332,6 +357,20 @@ func run() -> void:
 	check(scene.lane_stack.get_global_rect().end.x <= scene.tray.get_global_rect().position.x and scene.tray.get_global_rect().end.x <= scene.action_stack.get_global_rect().position.x, "Lane selector, cards and controls occupy separate horizontal regions")
 	check(scene.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Round status is centered")
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
+	var initial_allocation_hand: Array = scene.model.hands.player.cards.duplicate()
+	scene.allocation_button.pressed.emit()
+	check(scene.allocation_popup.shade.visible, "Power allocation flyout opens from the assault HUD")
+	scene.allocation_popup.choices[1].pressed.emit()
+	check(not scene.allocation_popup.shade.visible and scene.model.hands.player.allocation_mode == "offense"
+		and scene.model.hands.player.cards == initial_allocation_hand, "Allocation icon sets preference without replacing the hand")
+	scene.busy = true
+	scene._refresh(false)
+	check(scene.allocation_button.disabled, "Allocation is disabled during resolution")
+	scene._select_allocation("defense")
+	check(scene.model.hands.player.allocation_mode == "offense", "Busy phase rejects a queued mode choice")
+	scene.busy = false
+	scene._refresh(false)
+	scene._select_allocation("balanced")
 	var before_help := var_to_str(scene.model.lanes)
 	scene.help_button.pressed.emit()
 	check(scene.help_overlay.shade.visible and scene.help_overlay.body.text.contains("along two lanes"),
