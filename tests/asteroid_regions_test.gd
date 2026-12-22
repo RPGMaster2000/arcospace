@@ -17,7 +17,32 @@ func check(ok: bool, message: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 
+func check_rock_geometry() -> void:
+	var source := SphereMesh.new()
+	source.radius = 1.0
+	source.height = 2.0
+	source.radial_segments = 6
+	source.rings = 3
+	var sphere_arrays := source.get_mesh_arrays()
+	var mesh := Renderer.rock_mesh()
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	check(mesh == Renderer.rock_mesh() and mesh.get_surface_count() == 1, "The same single-surface rock is reused by every field")
+	check(indices.size() > 0 and indices.size() <= sphere_arrays[Mesh.ARRAY_INDEX].size(), "Asteroid triangle budget does not increase")
+	var least := 1.0
+	var greatest := 0.0
+	for vertex in vertices:
+		var radius := vertex.length()
+		check(radius <= 1.00001, "Irregular mesh stays inside existing unit-sphere clearance")
+		least = minf(least, radius)
+		greatest = maxf(greatest, radius)
+	check(greatest - least > 0.13, "Rock mesh silhouette is not a uniformly scaled sphere")
+	var material := mesh.surface_get_material(0) as StandardMaterial3D
+	check(material != null and material.albedo_texture == Renderer.ROCK_TEXTURE and not material.normal_enabled and material.roughness == 1.0, "One existing diffuse texture and a rough, opaque surface")
+
 func run() -> void:
+	check_rock_geometry()
 	var gameplay := RandomNumberGenerator.new()
 	gameplay.seed = 1234
 	var before: int = gameplay.state
@@ -77,6 +102,8 @@ func run() -> void:
 		var full: MultiMesh = desktop.get_child(index).multimesh
 		var reduced: MultiMesh = mobile.get_child(index).multimesh
 		var again: MultiMesh = repeat.get_child(index).multimesh
+		check(full.mesh == reduced.mesh and full.mesh == Renderer.rock_mesh(), "Shared mesh for desktop and Android")
+		check(mobile.get_child(index).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Rock detail requires no shadow pass")
 		check(reduced.instance_count < full.instance_count, "Android reduces visual counts")
 		for instance_index in range(reduced.instance_count):
 			check(full.get_instance_transform(instance_index) == reduced.get_instance_transform(instance_index), "Android is a deterministic prefix of the same layout")

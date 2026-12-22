@@ -10,7 +10,10 @@ const FRIENDLY := Color("98d5ee")
 const FONT_SIZE := 34
 const TYPE_SCALE := 0.53
 const STATUS_SCALE := 0.39
-const POI_SCALE_FACTOR := 0.5
+# World units per reference font pixel, calibrated to the original 720-high
+# fitted overview. Never recompute this value from camera zoom or window size.
+const REFERENCE_WORLD_PER_PIXEL := 0.060
+const POI_SCALE_FACTOR := 0.70
 const OUTER_OPACITY := 0.24
 const CLEARANCE_FADE := 7.0
 const CLOSE_FADE_START := 1.48
@@ -165,7 +168,7 @@ func _layout(map: Control, camera: Camera3D) -> void:
 			"text": ("!  " if occupied else ("+  " if liberated else "")) + text,
 			"ink": ENEMY if occupied else (FRIENDLY if liberated else INK),
 			"priority": -1 if selected else (0 if occupied or liberated else 2),
-			"subtitle": "OCCUPIED" if occupied else ("LIBERATED" if liberated else "PLANET"),
+			"subtitle": "OCCUPIED" if occupied else ("LIBERATED" if liberated else PoiText.planet_subtitle(str(planet.get("type", "")))),
 			"subtitle_opacity": 1.0 if selected else _close_opacity})
 	for index in map.markers:
 		var marker: Control = map.markers[index]
@@ -221,44 +224,64 @@ func _reserve_disc(center: Vector2, radius: float) -> void:
 	_reserved.append(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
 
 
+static func label_world_pixel_size(key: int, secondary := false) -> float:
+	var size_factor := POI_SCALE_FACTOR if key <= -9000 else (1.22 if key == 0 else 1.0)
+	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * size_factor
+
+
+func _plane_point(camera: Camera3D, at: Vector2) -> Variant:
+	return Plane(Vector3.UP, PLANE_Y).intersects_ray(camera.project_ray_origin(at), camera.project_ray_normal(at))
+
+
 func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) -> void:
-	var size_factor := POI_SCALE_FACTOR if s.key <= -9000 else (1.22 if s.key == 0 else 1.0)
-	var width := _text_width(s.text, TYPE_SCALE * size_factor, 42.0 * size_factor)
-	if s.get("critical", false):
-		width = maxf(width, _text_width(s.subtitle, STATUS_SCALE * size_factor, 35.0, true))
 	var center: Vector2 = s.center
+	var pixel_size := label_world_pixel_size(s.key)
+	var estimated := _projected_box(s.text, camera, right, center, pixel_size)
+	if not estimated.has_area(): return
+	var width := estimated.size.x
+	if s.get("critical", false):
+		var sub_estimate := _projected_box(s.subtitle, camera, right, center, label_world_pixel_size(s.key, true), true)
+		width = maxf(width, sub_estimate.size.x)
 	var r: float = s.radius + (20.0 if s.key == 0 else 12.0)
 	var shifts := [Vector2(r, -3), Vector2(-r - width, -3), Vector2(r, 18),
 		Vector2(-r - width, 18), Vector2(-width * 0.5, r + 4), Vector2(-width * 0.5, -r - 9),
 		Vector2(r + 16, -24), Vector2(-r - width - 16, -24)]
 	var cached: int = _anchor_slots.get(s.key, -1)
-	if cached >= 0 and _place_name(s, camera, right, center + shifts[cached], width): return
-	# A visible name never hops to a different side during a gesture. An
-	# obscured name may find a fresh slot once the camera settles.
+	if cached >= 0 and _place_name(s, camera, right, center + shifts[cached]): return
+	# Keep the anchor side during a gesture. A large label may fade away if it
+	# no longer fits; it never shrinks or jumps to another position to fit.
 	if cached >= 0 and (_camera_idle < 0.22 or was_visible): return
 	for i in shifts.size():
 		if i == cached: continue
-		if _place_name(s, camera, right, center + shifts[i], width):
+		if _place_name(s, camera, right, center + shifts[i]):
 			_anchor_slots[s.key] = i
 			return
 
 
-func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2, width: float) -> bool:
-	var size_factor := POI_SCALE_FACTOR if s.key <= -9000 else (1.22 if s.key == 0 else 1.0)
-	var box := Rect2(at - Vector2(3, 10 * size_factor), Vector2(width + 8, 24 * size_factor))
+func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -> bool:
+	var size := label_world_pixel_size(s.key)
+	var box := _projected_box(s.text, camera, right, at, size)
+	if not box.has_area(): return false
 	var emphasis := _zoom_opacity * (maxf(0.75, screen_name_opacity(box.get_center(), _size)) if s.get("critical", false) else screen_name_opacity(box.get_center(), _size))
 	var alpha := emphasis * _clearance_opacity(box)
+	var sub_at := at
+	if s.get("subtitle_opacity", 0.0) > 0.0:
+		var sub_size := label_world_pixel_size(s.key, true)
+		var sub_estimate := _projected_box(s.subtitle, camera, right, at, sub_size, true)
+		if sub_estimate.has_area():
+			sub_at.y = box.end.y + 4.0 + sub_estimate.size.y * 0.5
+			var placed_sub := _projected_box(s.subtitle, camera, right, sub_at, sub_size, true)
+			if placed_sub.has_area() and placed_sub.position.y < box.end.y + 2.0:
+				sub_at.y += box.end.y + 2.0 - placed_sub.position.y
 	if s.get("critical", false):
-		var sub_at := at + Vector2(0, 23 * size_factor)
-		var sub_box := Rect2(sub_at - Vector2(3, 7 * size_factor), Vector2(width + 8, 16 * size_factor))
-		if _clearance_opacity(sub_box) < 0.3: return false
-	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, TYPE_SCALE * size_factor, alpha): return false
+		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, label_world_pixel_size(s.key, true), true)
+		if not sub_box.has_area() or _clearance_opacity(sub_box) < 0.3: return false
+	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, size, alpha): return false
 	footprints.append(box)
 	_reserved.append(box)
 	if s.get("subtitle_opacity", 0.0) > 0.0:
 		var status := {"key": s.key, "text": s.subtitle, "ink": s.ink,
-			"at": at + Vector2(0, 23 * size_factor), "name_box": box,
-			"size_factor": size_factor,
+			"at": sub_at, "name_box": box,
 			"opacity": minf(alpha, emphasis * s.subtitle_opacity)}
 		if s.get("critical", false): _place_status(status, camera, right)
 		else: _statuses.append(status)
@@ -267,20 +290,43 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2, w
 
 func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var at: Vector2 = s.at
-	var size_factor: float = s.size_factor
-	var width := _text_width(s.text, STATUS_SCALE * size_factor, 35.0 * size_factor, true)
-	var box := Rect2(at - Vector2(3, 7 * size_factor), Vector2(width + 8, 16 * size_factor))
+	var size := label_world_pixel_size(s.key, true)
+	var box := _projected_box(s.text, camera, right, at, size, true)
+	if not box.has_area(): return
 	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box) * 0.82
-	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, STATUS_SCALE * size_factor, alpha, true):
+	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, size, alpha, true):
 		_reserved.append(box)
 
 
-func _text_width(value: String, scale: float, minimum: float, secondary := false) -> float:
+func _text_width(value: String, secondary := false) -> float:
 	var key := ("status:" if secondary else "name:") + value
 	var face: Font = StatusFace if secondary else NameFace
 	if not _text_widths.has(key):
 		_text_widths[key] = face.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
-	return maxf(minimum, float(_text_widths[key]) * scale)
+	return float(_text_widths[key])
+
+
+# Measure the real projected footprint of constant-world-size, left-aligned
+# text. Perspective and tilt may change projected size, but never font geometry.
+func _projected_box(value: String, camera: Camera3D, right: Vector3, at: Vector2,
+		pixel_size: float, secondary := false) -> Rect2:
+	var origin: Variant = _plane_point(camera, at)
+	if origin == null: return Rect2()
+	var face: Font = StatusFace if secondary else NameFace
+	var width := _text_width(value, secondary)
+	var height := face.get_height(FONT_SIZE)
+	var vertical := -right.cross(Vector3.UP)
+	var rect := Rect2()
+	var first := true
+	# Outline and a two-pixel screen margin are part of overlap reservation.
+	for x in [-8.0, width + 8.0]:
+		for y in [-height * 0.5 - 8.0, height * 0.5 + 8.0]:
+			var p: Vector3 = Vector3(origin) + right * float(x) * pixel_size + vertical * float(y) * pixel_size
+			if camera.is_position_behind(p): return Rect2()
+			var screen := camera.unproject_position(p)
+			rect = Rect2(screen, Vector2.ZERO) if first else rect.expand(screen)
+			first = false
+	return rect.grow(2.0)
 
 
 func _clearance_opacity(box: Rect2, ignore := Rect2()) -> float:
@@ -299,16 +345,14 @@ func _clearance_opacity(box: Rect2, ignore := Rect2()) -> float:
 func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Camera3D,
 		right: Vector3, at: Vector2, scale: float, alpha: float, secondary := false) -> bool:
 	if alpha <= 0.001: return false
-	var plane := Plane(Vector3.UP, PLANE_Y)
-	var origin: Variant = plane.intersects_ray(camera.project_ray_origin(at), camera.project_ray_normal(at))
-	var next := at + Vector2(10, 0)
-	var neighbor: Variant = plane.intersects_ray(camera.project_ray_origin(next), camera.project_ray_normal(next))
-	if origin == null or neighbor == null: return false
+	var origin: Variant = _plane_point(camera, at)
+	if origin == null: return false
 	var label: Label3D = group.get(key)
 	if not is_instance_valid(label):
 		label = Label3D.new()
 		label.font = StatusFace if secondary else NameFace
 		label.font_size = FONT_SIZE
+		label.pixel_size = scale
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.outline_size = 8
@@ -318,7 +362,6 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 	if label.text != value: label.text = value
 	label.modulate = Color(ink, alpha)
 	label.outline_modulate = Color(OUTLINE, alpha)
-	label.pixel_size = origin.distance_to(neighbor) / 10.0 * scale
 	label.global_transform = Transform3D(Basis(right, -right.cross(Vector3.UP), Vector3.UP), origin)
 	label.show()
 	return true

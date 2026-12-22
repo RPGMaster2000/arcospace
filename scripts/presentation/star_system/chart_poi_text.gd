@@ -14,9 +14,21 @@ const TAGS := {
 	"research_station": "DATA RECOVERY",
 	"sensor_relay": "SENSOR ARRAY",
 	"spatial_anomaly": "UNSTABLE READINGS",
-	"trading_outpost": "REPAIRS · SUPPLIES",
+	"trading_outpost": "TRADE SERVICES",
 	"unstable_wormhole": "UNSTABLE TRANSIT",
 }
 
 static func subtitle(kind: String, completed: bool) -> String:
-	return "VISITED" if completed else str(TAGS.get(kind, ""))
+	return "VISITED" if completed else str(TAGS.get(kind, "UNIDENTIFIED SIGNAL"))
+
+
+static func planet_subtitle(kind: String) -> String:
+	return str({
+		"rocky": "ROCKY WORLD",
+		"barren": "BARREN WORLD",
+		"terrestrial": "TERRESTRIAL WORLD",
+		"frozen": "FROZEN WORLD",
+		"desert": "DESERT WORLD",
+		"volcanic": "VOLCANIC WORLD",
+		"gas_giant": "GAS GIANT",
+	}.get(kind, "PLANET"))
