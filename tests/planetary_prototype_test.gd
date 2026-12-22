@@ -517,8 +517,8 @@ func run() -> void:
 	menu._configure_planetary_assault()
 	var editor = menu.get_child(menu.get_child_count() - 1)
 	var map_count: int = editor.battlefield.item_count
-	check(map_count == 7 and editor.battlefield.selected == 0, "Developer picker starts on the stock map and offers all seven maps")
-	editor.battlefield.select(map_count - 1)
+	check(map_count == 13 and editor.battlefield.selected == 0 and editor.battlefield.get_item_text(7).contains("Temperate Valley"), "Developer picker starts on stock and offers six themed terrain experiments")
+	editor.battlefield.select(6) # Explicit Copper Canyon, not the last picker entry.
 	editor.ship.select(2)
 	editor._stock()
 	editor.upgrade.select(1)

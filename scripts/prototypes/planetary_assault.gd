@@ -20,7 +20,12 @@ const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 signal assault_finished(won: bool)
 const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
+const ValleyAtmosphere=preload("res://scripts/prototypes/planetary_valley_atmosphere.gd")
+const ValleyThemes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 var environment_index := 0
+var daylight_override:=-1
+var daylight_controller:Node3D
+var daylight_button:Button
 var expedition_mode := false
 var enemy_profile: Resource = Ships.ENEMIES[0]
 var assault_seed := 0
@@ -76,7 +81,7 @@ static func launch(host: Node, profile: Resource, pool: Array = [], map_index :=
 	var tree := host.get_tree()
 	var old := tree.current_scene
 	var scene = load("res://scenes/prototypes/planetary_assault.tscn").instantiate()
-	scene.environment_index = clampi(map_index, 0, Environments.CANYON_TRIAL)
+	scene.environment_index = clampi(map_index, 0, Environments.LAST_VALLEY_TRIAL)
 	scene.player_profile = profile
 	scene.player_pool.assign(pool)
 	tree.root.add_child(scene)
@@ -131,7 +136,8 @@ func _ready() -> void:
 	column.add_child(spacer)
 	tactical = TacticalView.new()
 	add_child(tactical)
-	tactical.explore_canyon = _canyon_trial()
+	tactical.explore_canyon = _canyon_trial() or _valley_trial()
+	tactical.explore_valley = _valley_trial()
 	tactical.setup(map_container, camera, groups, _select_lane, terrain)
 	lane_buttons = tactical.buttons
 	feedback = Feedback.new()
@@ -171,6 +177,10 @@ func _ready() -> void:
 	action_stack.alignment = BoxContainer.ALIGNMENT_END
 	action_stack.add_theme_constant_override("separation", 0)
 	command_row.add_child(action_stack)
+	if _valley_trial():
+		daylight_button=_button(action_stack,"LIGHT · "+ValleyAtmosphere.NAMES[daylight_controller.phase].to_upper(),_cycle_daylight)
+		daylight_button.custom_minimum_size=Vector2(0,28)
+		daylight_button.tooltip_text="Developer preview: cycle morning, midday and dusk without regenerating the battlefield."
 	var actions := HBoxContainer.new()
 	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	actions.add_theme_constant_override("separation", 2)
@@ -326,6 +336,7 @@ func _build_map(parent: Control) -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
 	var palette := Environments.palette(environment_index)
+	var landscape:Dictionary=ValleyThemes.profile(Environments.valley_theme(environment_index)) if _valley_trial() else {}
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = palette.sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -335,6 +346,7 @@ func _build_map(parent: Control) -> void:
 		env.fog_enabled = true
 		env.fog_light_color = palette.sky
 		env.fog_density = 0.012 if _canyon_trial() else 0.006
+
 	environment.environment = env
 	world.add_child(environment)
 	var sun := DirectionalLight3D.new()
@@ -342,6 +354,7 @@ func _build_map(parent: Control) -> void:
 	sun.light_color = palette.sun
 	sun.light_energy = 1.35
 	sun.shadow_enabled = true
+
 	world.add_child(sun)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -353,7 +366,11 @@ func _build_map(parent: Control) -> void:
 	terrain = Terrain.new()
 	world.add_child(terrain)
 	terrain.palette = palette
-	terrain.build(_canyon_trial())
+	terrain.build(_canyon_trial(), _valley_trial(), assault_seed if assault_seed != 0 else 42, Environments.valley_theme(environment_index))
+	if _valley_trial():
+		daylight_controller=ValleyAtmosphere.new()
+		world.add_child(daylight_controller)
+		daylight_controller.setup(env,sun,terrain.valley,landscape,assault_seed if assault_seed!=0 else 42,Environments.valley_theme(environment_index),daylight_override)
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
@@ -364,8 +381,22 @@ func _build_map(parent: Control) -> void:
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
 
+func set_daylight(index:int)->void:
+	daylight_override=clampi(index,0,2)
+	if is_instance_valid(daylight_controller):
+		daylight_controller.set_phase(daylight_override)
+	if is_instance_valid(daylight_button):
+		daylight_button.text="LIGHT · "+ValleyAtmosphere.NAMES[daylight_override].to_upper()
+
+func _cycle_daylight()->void:
+	if is_instance_valid(daylight_controller):set_daylight((daylight_controller.phase+1)%3)
+
+
 func _canyon_trial() -> bool:
 	return not expedition_mode and environment_index == Environments.CANYON_TRIAL
+
+func _valley_trial() -> bool:
+	return not expedition_mode and environment_index >= Environments.VALLEY_TRIAL and environment_index <= Environments.LAST_VALLEY_TRIAL
 
 
 func _fit_camera() -> void:
