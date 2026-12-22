@@ -222,7 +222,7 @@ func _ready() -> void:
 	action_stack.alignment = BoxContainer.ALIGNMENT_END
 	action_stack.add_theme_constant_override("separation", 0)
 	command_row.add_child(action_stack)
-	if _valley_trial() and valley_shadow_mode != ValleyLaunch.Shadows.BAKED:
+	if not expedition_mode and _valley_trial() and valley_shadow_mode != ValleyLaunch.Shadows.BAKED:
 		daylight_button=_button(action_stack,"LIGHT · "+ValleyAtmosphere.NAMES[daylight_controller.phase].to_upper(),_cycle_daylight)
 		daylight_button.custom_minimum_size=Vector2(0,28)
 		daylight_button.tooltip_text="Developer preview: cycle morning, midday and dusk without regenerating the battlefield."
@@ -436,7 +436,7 @@ func _build_map(parent: Control) -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
 	var palette := Environments.palette(environment_index)
-	var landscape:Dictionary=ValleyThemes.profile(Environments.valley_theme(environment_index)) if _valley_trial() else {}
+	var landscape:Dictionary=ValleyThemes.profile(_terrain_theme()) if _valley_trial() else {}
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = palette.sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -468,13 +468,13 @@ func _build_map(parent: Control) -> void:
 	terrain.palette = palette
 	# The pre-launch visual seed never changes the combat model's seed.
 	var visual_seed := terrain_seed_override if terrain_seed_override > 0 else (assault_seed if assault_seed != 0 else 42)
-	terrain.build(_canyon_trial(), _valley_trial(), visual_seed, Environments.valley_theme(environment_index))
+	terrain.build(_canyon_trial(), _valley_trial(), visual_seed, _terrain_theme())
 	if _valley_trial():
 		daylight_controller=ValleyAtmosphere.new()
 		world.add_child(daylight_controller)
 		if valley_quality != null:
 			terrain.valley.apply_quality(valley_quality)
-		daylight_controller.setup(env,sun,terrain.valley,landscape,visual_seed,Environments.valley_theme(environment_index),daylight_override,valley_quality,valley_shadow_mode)
+		daylight_controller.setup(env,sun,terrain.valley,landscape,visual_seed,_terrain_theme(),daylight_override,valley_quality,valley_shadow_mode)
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
@@ -485,7 +485,7 @@ func _build_map(parent: Control) -> void:
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
 
-# Godot's directional atlas is renderer-wide. Only this exclusive developer
+# Godot's directional atlas is renderer-wide. Only this exclusive ground
 # battle overrides it, and restoration uses the platform's authored defaults.
 func _apply_valley_shadow_atlas() -> void:
 	var size := int(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/size"))
@@ -515,7 +515,10 @@ func _canyon_trial() -> bool:
 	return not expedition_mode and environment_index == Environments.CANYON_TRIAL
 
 func _valley_trial() -> bool:
-	return not expedition_mode and environment_index >= Environments.VALLEY_TRIAL and environment_index <= Environments.LAST_VALLEY_TRIAL
+	return expedition_mode or (environment_index >= Environments.VALLEY_TRIAL and environment_index <= Environments.LAST_VALLEY_TRIAL)
+
+func _terrain_theme() -> int:
+	return clampi(environment_index, 0, 5) if expedition_mode else Environments.valley_theme(environment_index)
 
 
 func _fit_camera() -> void:
@@ -681,7 +684,11 @@ func _build_resources(parent: Control, side: String, tint: Color) -> void:
 		income.add_theme_color_override("font_color", Holo.family(key).lightened(0.3))
 		count.set_meta("income_label", income)
 		values[key] = count
-	resource_rows[side] = {"heading": heading, "values": values}
+	var engagement := _label(column, "", 15)
+	engagement.add_theme_font_override("font", Typography.face(Typography.Command))
+	engagement.add_theme_color_override("font_color", tint.lightened(0.20))
+	var durability := TacticalView.build_durability(column, tint.lightened(0.12), 23)
+	resource_rows[side] = {"heading": heading, "values": values, "engagement": engagement, "durability": durability}
 
 
 func _refresh_resources() -> void:
@@ -718,6 +725,13 @@ func _refresh(animate: bool) -> void:
 	_refresh_resources()
 	var fronts := model.lane_views()
 	tactical.sync(fronts, selected, cue_lane, cue_color, busy)
+	# During a directed volley show the acting lane, otherwise the selected one.
+	var shown_lane := cue_lane if cue_lane >= 0 and cue_lane < fronts.size() else selected
+	var shown: Dictionary = fronts[shown_lane]
+	for side in ["player", "enemy"]:
+		var readout: Dictionary = resource_rows[side]
+		readout.engagement.text = Model.NAMES[shown_lane].to_upper() + (" · ALLIED" if side == "player" else " · " + (str(shown.enemy.get("designation", "DEFENDER")).to_upper() if shown.status.is_empty() else str(shown.status).to_upper()))
+		TacticalView.sync_durability(readout.durability, shown[side], side == "player" or shown.status.is_empty())
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	if not usable: discard_mode = false
 	for i in cards.size():

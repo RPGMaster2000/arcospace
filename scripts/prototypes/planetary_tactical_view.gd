@@ -4,6 +4,7 @@ extends Control
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const ALLY = Color("80dce5")
@@ -69,7 +70,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 	for i in range(3):
 		var button := Button.new()
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(192, 52)
+		button.custom_minimum_size = Vector2(216, 64)
 		Presentation.action(button)
 		Holo.tactical_action(button, false, ALLY)
 		add_child(button)
@@ -81,11 +82,49 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		content.add_theme_constant_override("separation", 0)
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var heading := _line(content, 12, Color.WHITE)
-		var indicators := _line(content, 14, ALLY)
-		var strength := _line(content, 11, Color.WHITE)
+		var heading := _line(content, 15, Color.WHITE)
+		var indicators := _line(content, 17, ALLY)
+		var strength := HBoxContainer.new()
+		strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strength.alignment = BoxContainer.ALIGNMENT_CENTER
+		strength.add_theme_constant_override("separation", 6)
+		content.add_child(strength)
+		var ally := build_durability(strength, ALLY, 15)
+		var enemy := build_durability(strength, HOSTILE, 15)
 		buttons.append(button)
-		plates.append({"heading": heading, "indicators": indicators, "strength": strength})
+		plates.append({"heading": heading, "indicators": indicators, "strength": strength, "ally": ally, "enemy": enemy})
+
+# Shared, fixed-pixel health and armor readouts for the overview strip and
+# the selected engagement. Existing combat glyphs keep the visual language.
+static func build_durability(parent: Control, tint: Color, font_size: int) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 2)
+	parent.add_child(row)
+	var result := {"root": row}
+	for key in ["hull", "shields"]:
+		var glyph := Glyph.new()
+		glyph.kind = key
+		glyph.ink = tint if key == "hull" else Color("84c3ff")
+		glyph.custom_minimum_size = Vector2.ONE * (font_size + 2)
+		row.add_child(glyph)
+		var amount := Label.new()
+		amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		amount.add_theme_font_override("font", Typography.face(Typography.Reserve))
+		amount.add_theme_font_size_override("font_size", font_size)
+		amount.add_theme_color_override("font_color", tint if key == "hull" else Color("b9dcff"))
+		amount.custom_minimum_size.x = float(font_size) * 1.4
+		row.add_child(amount)
+		result[key] = amount
+	return result
+
+
+static func sync_durability(readout: Dictionary, values: Dictionary, active := true) -> void:
+	readout.root.visible = active
+	readout.hull.text = str(values.hull)
+	readout.shields.text = str(values.shields)
+	readout.root.tooltip_text = "Health %d · Armor %d" % [values.hull, values.shields]
+
 
 func mount_minimap(parent: Control) -> void:
 	for button in buttons: button.reparent(parent, false)
@@ -255,9 +294,8 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 			markers.append("●" if checkpoint == "conquered" else ("◆" if checkpoint == "active" else "○"))
 		plate.indicators.text = "─".join(markers)
 		plate.indicators.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else ALLY))
-		var allied_strength := "%dH %dA" % [lane.player.hull, lane.player.shields]
-		var enemy_strength := "%dH %dA" % [lane.enemy.hull, lane.enemy.shields]
-		plate.strength.text = "ALLY %s  ·  DEF %s" % [allied_strength, enemy_strength] if state.is_empty() else "ALLY " + allied_strength
+		sync_durability(plate.ally, lane.player)
+		sync_durability(plate.enemy, lane.enemy, state.is_empty())
 		button.set_pressed_no_signal(i == selected)
 		button.disabled = busy or not lane.status.is_empty() or lane.player.hull <= 0
 		button.mouse_filter = Control.MOUSE_FILTER_STOP

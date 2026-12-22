@@ -108,7 +108,7 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 	var later: bool = geometry.get("version") == 2
 	var stellar := Layout.stellar_clearance(geometry)
 	if snapshot.get("planet_layout_version", 0) > 0:
-		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments)
+		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments, int(snapshot.get("planet_layout_version", 0)) >= 2)
 		return
 	var distances := [5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 12.0] if expansion > 0.0 else [5.0, 7.0, 9.0, 12.0]
 	if later:
@@ -153,7 +153,7 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 
 
 static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vector2], obstacles: Array,
-		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array) -> void:
+		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array, prefer_space := false) -> void:
 	var used := {}
 	for body in data.planets:
 		body.starfront_variant = int(used.get(body.type, 0))
@@ -186,24 +186,37 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 			if high <= low: continue
 			# Sample the available radial space, rather than snapping every world
 			# to the same few orbital radii. All full rings retain surface clearance.
+			var best_gap := -INF
+			var best_position := Vector3.ZERO
+			var best_distance := 0.0
+			var best_phase := 0.0
 			for attempt in 96:
 				var distance := rng.randf_range(low, high)
 				if bands.any(func(other): return absf(other.x - distance) < other.y + extent + clearance): continue
 				var phase := rng.randf_range(0, TAU)
 				var at := Vector3(cos(phase), 0.0, sin(phase)) * distance
+				var gap := distance - extent - stellar
+				for other in obstacles: gap = minf(gap, at.distance_to(other))
 				if obstacles.any(func(other): return at.distance_to(other) < maxf(4.0, extent + 1.7)): continue
 				if asteroids.any(func(item): return Clearance.intersects_sphere(item, at, extent + 0.35)): continue
-				planet.position = at
-				planet.distance = distance
-				planet.phase = phase
+				if gap > best_gap:
+					best_gap = gap
+					best_position = at
+					best_distance = distance
+					best_phase = phase
+				# Preserve the original first-valid draw sequence for already saved systems.
+				if not prefer_space: break
+			if best_gap > -INF:
+				planet.position = best_position
+				planet.distance = best_distance
+				planet.phase = best_phase
 				planet.name = data.name + " " + str(planet.index)
 				planet.starfront_variant = int(used.get(kind, 0))
 				used[kind] = planet.starfront_variant + 1
 				data.planets.append(planet)
-				obstacles.append(at)
-				bands.append(Vector2(distance, extent))
+				obstacles.append(best_position)
+				bands.append(Vector2(planet.distance, extent))
 				placed = true
-				break
 			if placed: break
 
 func configure(source: Control) -> void:
@@ -359,14 +372,18 @@ func _place_homeworld() -> void:
 	var pole: Vector3 = planet.global_position + map.camera.global_basis.y * float(planet.get_meta("radius", 1.0))
 	var anchor := Spatial.project_world(map.camera, pole, destination)
 	var chart_active: bool = is_instance_valid(map.chart_labels) and map.chart_labels.shows_homeworld()
+	# Keep the fallback attached to the planet even while the chart hides it.
+	# Otherwise the more frequently visible diegetic label leaves this panel
+	# at a stale position until it is needed again during zoom or resize.
+	var extent := home_panel.size
+	if anchor.is_finite():
+		home_panel.position = anchor - Vector2(extent.x * 0.5, extent.y + 12.0)
 	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite() and anchor.is_finite() and not chart_active
 	if not home_panel.visible:
 		home_leader.hide()
 		return
 	# This is a fixed world-space north-pole anchor, with a constant small
 	# optical gap. Panning never changes it to a side or viewport-edge slot.
-	var extent := home_panel.size
-	home_panel.position = anchor - Vector2(extent.x * 0.5, extent.y + 12.0)
 	var label := Rect2(home_panel.position, extent)
 	var safe := destination.grow(-4.0)
 	home_exclusions.clear()
