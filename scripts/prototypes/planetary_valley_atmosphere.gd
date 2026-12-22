@@ -10,6 +10,9 @@ const ValleyQuality=preload("res://scripts/prototypes/planetary_valley_quality.g
 const Baked=preload("res://scripts/prototypes/planetary_valley_baked_shadows.gd")
 const LaunchOptions=preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 const NAMES:=["Morning","Midday","Dusk"]
+# Tactical view opens at yaw 8°. Dawn/dusk sit on its left/right horizon,
+# independent of later camera gestures; seeded jitter stays within 6°.
+const INITIAL_VIEW_YAW := 8.0
 var phase:=0
 var seed_value:=42
 var biome:=3
@@ -50,13 +53,13 @@ static func recipe(seed_id:int,theme:int,base:Dictionary,override:int=-1)->Dicti
 		"fog_strength":.085,"scatter":.08,"mist":.10,"exposure":.94}
 	match time:
 		0:
-			result.merge({"pitch":-31.0+jitter*.25,"yaw":-108.0+jitter,
+			result.merge({"pitch":-31.0+jitter*.25,"yaw":INITIAL_VIEW_YAW-90.0+jitter,
 				"sky":sky.lerp(Color("729cbd"),.32),"horizon":horizon.lerp(Color("e5c4a0"),.40),
 				"ambient":ambient.lerp(Color("abc8e8"),.32),"sun":light.lerp(Color("ffe1b3"),.60),
 				"sun_energy":float(base.sun_energy)*1.13,"ambient_energy":float(base.ambient_energy)+.14,
 				"fog_strength":.15,"scatter":.32,"mist":.25,"exposure":.96},true)
 		2:
-			result.merge({"pitch":-21.0+jitter*.20,"yaw":35.0+jitter,
+			result.merge({"pitch":-21.0+jitter*.20,"yaw":INITIAL_VIEW_YAW+90.0+jitter,
 				"sky":sky.lerp(Color("5b698e"),.33),"horizon":horizon.lerp(Color("dca481"),.54),
 				"ambient":ambient.lerp(Color("90a2ce"),.46),"sun":light.lerp(Color("ffb36b"),.63),
 				"sun_energy":float(base.sun_energy)*1.20,"ambient_energy":float(base.ambient_energy)+.125,

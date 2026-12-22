@@ -82,9 +82,18 @@ func run():
 		scene.daylight_button.pressed.emit()
 		check(c.phase==(prior+1)%3 and signature(scene)==before,"Actual UI control cycles daylight")
 		var dirs:Array[Vector3]=[]
+		scene.tactical.update_view(0.0)
+		var screen_right:Vector3=scene.camera.global_basis.x
+		screen_right.y=0.0
+		screen_right=screen_right.normalized()
 		for i in 3:
 			scene.set_daylight(i)
 			dirs.append(c.sun.rotation_degrees)
+			if i in [0,2]:
+				var bearing:Vector3=c.sun.global_basis.z
+				bearing.y=0.0
+				var expected_side:float=-1.0 if i==0 else 1.0
+				check(bearing.normalized().dot(screen_right)*expected_side>.97,"Dawn and dusk illuminate from the initial screen left and right")
 			check(c.phase==i and scene.daylight_button.text.ends_with(Climate.NAMES[i].to_upper()),"Live daylight control")
 			check(signature(scene)==before and field.height_grid==grid and c.get_child_count()==base_nodes,"No model, RNG, terrain or effect count change")
 			check(not c.environment.volumetric_fog_enabled,"No expensive volumetrics")
