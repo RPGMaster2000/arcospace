@@ -64,8 +64,9 @@ and pebble rather than the omitted upstream demo scenes. Export presets also
 carry their vendor licenses and asset attribution. Validate the Web pack
 export log for missing resources, even when the packed lens test passes.
 
-The developer-only **LIGHT** button cycles seeded morning, midday and dusk
-without restarting the battle. The sun changes direction; distance haze and
+With real-time or Off shadows, the developer-only **LIGHT** button cycles
+seeded morning, day (13:30 artistic angle), and dusk without restarting the
+battle. Baked shadows lock the light at construction and hide the button. The sun changes direction; distance haze and
 localized environmental particles use existing QZForge assets. No volumetric
 fog or auxiliary lights. Reduced Motion stops local particles and freezes
 mist movement; Battle VFX Off hides the effects. Mobile uses a separate
@@ -206,3 +207,50 @@ frame-time/FPS trend, thermal state, battery discharge, close and overview
 shadows, readability and touch/pinch/tilt. If the device still throttles, tune
 one preset parameter at a time using the same scene. Desktop render checks
 cannot establish sustained Android performance or touch feel.
+
+## Baked mobile shadow prototype
+
+In the Planetary Assault prototype launch dialog, select a procedural map
+(7–12). The **Seed**, **Lighting at launch** (Seeded, Morning, Day · 13:30,
+Dusk) and **Shadows** choices appear. Auto uses Baked on mobile and Real-time
+on desktop; explicit Real-time, Baked mobile, and Off are also available.
+The visual seed is independent of the combat RNG. Preferences are local and
+only apply to new disposable valley launches. Midday is deliberately angled
+approximately 64 degrees above the horizon, with a post-noon bearing between
+the morning and dusk recipes; it is an art setting, not a physical clock.
+
+Baked disables the directional light's real-time shadow maps and skips the
+renderer-wide shadow atlas override. At field construction the same terrain
+height sampler and actual visible static mesh bounds form a 257×257 height
+map. A linear directional horizon sweep casts terrain and approximate static
+asset shadows away from the fixed sun. Two separable smoothing passes create a
+small R8 mask (~65 KiB); terrain samples the mask once and the exact conformed
+road vertices carry the same mask as a baked tint. Static objects themselves
+still receive the original sun and ambient lighting; this is approximate
+terrain contact/cast shading, not a full lightmap or exact mesh self-shadow.
+No extra shadow viewport, screen/depth copy or per-frame rebake. Moving
+formations use one shared, soft instanced contact-shadow mesh per formation,
+updated only when the existing formation placement/visibility changes.
+Reduced Motion and VFX remain independent. Terrain, roads, input/picking,
+checkpoints, save and normal expedition behavior are unchanged.
+
+Run the paired renderer smoke test for the same desert seed, camera and dusk
+with the original real-time mobile preset and Baked. It captures both and
+checks the baked viewport reports zero shadow draw calls. The optional profile
+probe adds a matched `baked` mode for the six maps:
+
+```text
+godot --path . --rendering-method mobile --rendering-driver vulkan --script res://tests/planetary_valley_render_profile.gd -- baked
+```
+
+The independent CPU bake regression covered direction reversal, uphill cast
+shadows, footprint bounds, day vs dusk length, deterministic soft masks,
+actual terrain material/road color integration and bounded contacts.
+On the isolated Godot 4.8 fixture it passed 28 checks, and the actual atmosphere
+setup with synthetic terrain and static caster passed 41 checks across light
+choice and lock behavior. The full project and pinned renderer smoke tests
+remain required; the fixture bake took about 107 ms on a desktop cloud CPU
+and does not establish phone loading time. On the OnePlus compare the same
+seed, daylight and mobile quality profile with Real-time, Baked and Off after
+sustained play. In particular, inspect the approximate tree/building shadow
+shapes, the road overlay, moving unit contacts, FPS and thermal state.

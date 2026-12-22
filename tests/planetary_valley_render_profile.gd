@@ -1,8 +1,9 @@
 extends SceneTree
 ## Optional local desktop render workload probe, separate from CI assertions.
-## -- full | mobile | ablation (the last isolates one cost at a time).
+## -- full | mobile | baked | ablation (the last isolates one cost at a time).
 const Assault = preload("res://scenes/prototypes/planetary_assault.tscn")
 const Prefs = preload("res://scripts/ui/menu_preferences.gd")
+const Options = preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -58,8 +59,8 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var variant := args[0] if not args.is_empty() else "full"
 	print("VALLEY_PROFILE renderer=", RenderingServer.get_current_rendering_method(), " device=", RenderingServer.get_video_adapter_name())
-	if variant not in ["full", "mobile", "ablation"]:
-		push_error("Expected full, mobile or ablation.")
+	if variant not in ["full", "mobile", "baked", "ablation"]:
+		push_error("Expected full, mobile, baked or ablation.")
 		quit(1)
 		return
 	var indices := [7, 10] if variant == "ablation" else [7, 8, 9, 10, 11, 12]
@@ -68,7 +69,8 @@ func run() -> void:
 		host.assault_seed = 44
 		host.environment_index = index
 		host.daylight_override = 2
-		if variant == "mobile": host.valley_quality = load("res://resources/planetary_valley_mobile.tres")
+		if variant in ["mobile", "baked"]: host.valley_quality = load("res://resources/planetary_valley_mobile.tres")
+		host.valley_shadow_override = Options.Shadows.BAKED if variant == "baked" else Options.Shadows.REALTIME
 		root.add_child(host)
 		await process_frame
 		host.tactical.pitch = 40.0

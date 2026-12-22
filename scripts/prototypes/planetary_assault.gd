@@ -23,16 +23,21 @@ const Environments = preload("res://scripts/prototypes/planetary_environments.gd
 const ValleyAtmosphere=preload("res://scripts/prototypes/planetary_valley_atmosphere.gd")
 const ValleyThemes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const ValleyQuality = preload("res://scripts/prototypes/planetary_valley_quality.gd")
+const ValleyLaunch = preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
+const BakedShadows = preload("res://scripts/prototypes/planetary_valley_baked_shadows.gd")
 const MobileValleyQuality = preload("res://resources/planetary_valley_mobile.tres")
 @export var valley_quality: ValleyQuality
 var _valley_shadow_atlas_override := false
 var environment_index := 0
 var daylight_override:=-1
+var valley_shadow_override: int = ValleyLaunch.Shadows.AUTO
+var valley_shadow_mode: int = ValleyLaunch.Shadows.REALTIME
 var daylight_controller:Node3D
 var daylight_button:Button
 var expedition_mode := false
 var enemy_profile: Resource = Ships.ENEMIES[0]
 var assault_seed := 0
+var terrain_seed_override := 0
 var player_values := {}
 var identity_weights := {}
 var result_sent := false
@@ -86,6 +91,11 @@ static func launch(host: Node, profile: Resource, pool: Array = [], map_index :=
 	var old := tree.current_scene
 	var scene = load("res://scenes/prototypes/planetary_assault.tscn").instantiate()
 	scene.environment_index = clampi(map_index, 0, Environments.LAST_VALLEY_TRIAL)
+	if scene.environment_index >= Environments.VALLEY_TRIAL:
+		var options := ValleyLaunch.selected()
+		scene.terrain_seed_override = options.seed
+		scene.daylight_override = options.phase
+		scene.valley_shadow_override = options.shadows
 	scene.player_profile = profile
 	scene.player_pool.assign(pool)
 	tree.root.add_child(scene)
@@ -181,7 +191,7 @@ func _ready() -> void:
 	action_stack.alignment = BoxContainer.ALIGNMENT_END
 	action_stack.add_theme_constant_override("separation", 0)
 	command_row.add_child(action_stack)
-	if _valley_trial():
+	if _valley_trial() and valley_shadow_mode != ValleyLaunch.Shadows.BAKED:
 		daylight_button=_button(action_stack,"LIGHT · "+ValleyAtmosphere.NAMES[daylight_controller.phase].to_upper(),_cycle_daylight)
 		daylight_button.custom_minimum_size=Vector2(0,28)
 		daylight_button.tooltip_text="Developer preview: cycle morning, midday and dusk without regenerating the battlefield."
@@ -335,11 +345,14 @@ func _build_map(parent: Control) -> void:
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	map_container.add_child(viewport)
+	if _valley_trial():
+		valley_shadow_mode = ValleyLaunch.mode(valley_shadow_override, OS.has_feature("mobile"))
 	if _valley_trial() and valley_quality == null and OS.has_feature("mobile"):
 		valley_quality = MobileValleyQuality
 	if _valley_trial() and valley_quality != null:
 		viewport.scaling_3d_scale = valley_quality.render_scale
-		_apply_valley_shadow_atlas()
+		if valley_shadow_mode == ValleyLaunch.Shadows.REALTIME:
+			_apply_valley_shadow_atlas()
 	world = Node3D.new()
 	viewport.add_child(world)
 	var environment := WorldEnvironment.new()
@@ -375,13 +388,15 @@ func _build_map(parent: Control) -> void:
 	terrain = Terrain.new()
 	world.add_child(terrain)
 	terrain.palette = palette
-	terrain.build(_canyon_trial(), _valley_trial(), assault_seed if assault_seed != 0 else 42, Environments.valley_theme(environment_index))
+	# The pre-launch visual seed never changes the combat model's seed.
+	var visual_seed := terrain_seed_override if terrain_seed_override > 0 else (assault_seed if assault_seed != 0 else 42)
+	terrain.build(_canyon_trial(), _valley_trial(), visual_seed, Environments.valley_theme(environment_index))
 	if _valley_trial():
 		daylight_controller=ValleyAtmosphere.new()
 		world.add_child(daylight_controller)
 		if valley_quality != null:
 			terrain.valley.apply_quality(valley_quality)
-		daylight_controller.setup(env,sun,terrain.valley,landscape,assault_seed if assault_seed!=0 else 42,Environments.valley_theme(environment_index),daylight_override,valley_quality)
+		daylight_controller.setup(env,sun,terrain.valley,landscape,visual_seed,Environments.valley_theme(environment_index),daylight_override,valley_quality,valley_shadow_mode)
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
@@ -407,6 +422,7 @@ func _exit_tree() -> void:
 		_valley_shadow_atlas_override = false
 
 func set_daylight(index:int)->void:
+	if is_instance_valid(daylight_controller) and daylight_controller.phase_locked:return
 	daylight_override=clampi(index,0,2)
 	if is_instance_valid(daylight_controller):
 		daylight_controller.set_phase(daylight_override)
@@ -504,6 +520,8 @@ func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	instrument.name = "FormationInstrument"
 	instrument.configure(tint)
 	group.add_child(instrument)
+	if _valley_trial() and valley_shadow_mode == ValleyLaunch.Shadows.BAKED:
+		BakedShadows.add_contacts(group)
 	return group
 
 func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int) -> void:
@@ -668,6 +686,8 @@ func _sync_formation_lane(i: int, lane: Dictionary, animate: bool) -> void:
 func _sync_units(group: Node3D, formation: Dictionary, present: bool, active: bool, animate: bool) -> void:
 	var count := clampi(ceili(float(formation.hull) / formation.hull_capacity * 6.0), 0, 6)
 	for j in range(6): (group.get_child(j) as Node3D).visible = j < count and present
+	if _valley_trial() and valley_shadow_mode == ValleyLaunch.Shadows.BAKED:
+		BakedShadows.show_contacts(group, count if present else 0)
 	group.get_node("FormationInstrument").sync(formation, present, active, animate)
 
 
