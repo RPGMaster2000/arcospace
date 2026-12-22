@@ -348,7 +348,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	_stellar_occluders.clear()
 	camera.set_layout_expansion(layout_expansion, later_geometry)
 	camera.overview(settings, true)
-	background.configure(camera,settings,VisualSystem.random_for(cosmetic_seed,system_number,"background"),VisualSystem.random_for(cosmetic_seed,system_number,"stardust"),visual_data.atmosphere_strength, system_variation, classic_space, visual_data.name)
+	background.configure(camera, settings, VisualSystem.random_for(cosmetic_seed,system_number,"background"),
+		VisualSystem.random_for(cosmetic_seed,system_number,"stardust"), visual_data.atmosphere_strength,
+		system_variation, classic_space, visual_data.name, is_instance_valid(chart_labels))
 	_map_environment.ambient_light_color = settings.ambient_light_tint.lerp(background.ambient_palette, 0.45) if classic_space else settings.ambient_light_tint
 	for p in visual_data.planets:
 		if not visual_data.get("starless", false):

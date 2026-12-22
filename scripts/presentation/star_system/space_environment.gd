@@ -18,6 +18,13 @@ const NEBULA_TILES = [
 	preload("res://third_party/screaming_brain_space/purple-6.png"),
 	preload("res://third_party/screaming_brain_space/green-6.png"),
 ]
+const PAINTED_BANKS := [
+	"res://assets/background/starfront_clouds/moonlit-blue.webp",
+	"res://assets/background/starfront_clouds/rose-violet.webp",
+	"res://assets/background/starfront_clouds/jade-amber.webp",
+]
+const PAINTED_BANK_ASPECT := 1859.0 / 846.0
+const PAINTED_BANK_TILT := 6.5
 var classic_space := false
 var _art: Resource
 var _art_seed := 0
@@ -26,7 +33,7 @@ var body_fill := Vector3.ONE
 var _cutout_group: Node3D
 var _cutout_mode := false
 
-func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false, system_name: String = "") -> void:
+func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false, system_name: String = "", painted_clouds: bool = false) -> void:
 	settings = calibration
 	classic_space = defense_grade
 	_art = StarfrontArt if defense_grade else null
@@ -58,7 +65,7 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	space.set_shader_parameter("star_size", _art.star_size if _art else 1.0)
 	space.set_shader_parameter("variation_seed",rng.randf_range(1,99))
 	space.set_shader_parameter("cloud_intensity", (_art.cloud_intensity if _art else 0.15) * settings.background_strength * atmosphere_strength)
-	if _art: _configure_nebula_bank(space, system_name)
+	if _art: _configure_nebula_bank(space, system_name, painted_clouds)
 	sky.material_override = space
 	sky.extra_cull_margin = 1000.0
 	var sparse: bool = rng.randf()<0.3
@@ -131,7 +138,7 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 			_refresh_grade(grade.sky_parameters())
 	set_active(true)
 
-func _configure_nebula_bank(space: ShaderMaterial, system_name: String) -> void:
+func _configure_nebula_bank(space: ShaderMaterial, system_name: String, painted_clouds: bool) -> void:
 	var nebula_rng := RandomNumberGenerator.new()
 	nebula_rng.seed = _art_seed ^ 0x37A5
 	var index: int = _art.nebula_bank_choice - 1
@@ -169,6 +176,25 @@ func _configure_nebula_bank(space: ShaderMaterial, system_name: String) -> void:
 	space.set_shader_parameter("nebula_uv_offset", Vector2(nebula_rng.randf(), nebula_rng.randf()))
 	space.set_shader_parameter("nebula_bank_slope", 0.62 if nebula_rng.randf() < 0.5 else -0.62)
 	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
+	if painted_clouds: _bind_painted_bank(space, index)
+
+
+func _bind_painted_bank(space: ShaderMaterial, index: int) -> void:
+	var plate := load(PAINTED_BANKS[index]) as Texture2D
+	if plate == null: return
+	var home_bearing: Vector3 = settings.overview_position - settings.overview_target
+	var right := Vector3.UP.cross(home_bearing.normalized())
+	if right.length_squared() < 0.001: return
+	# Fix the artwork in world space using the authored camera direction,
+	# not the current viewport size, zoom, touch orbit or previous system.
+	var bearing := home_bearing.normalized().rotated(right.normalized(), deg_to_rad(-PAINTED_BANK_TILT))
+	var half_height := tan(deg_to_rad(settings.field_of_view * 0.5)) * 1.28
+	space.set_shader_parameter("authored_cloud_basis", Basis.looking_at(-bearing, Vector3.UP).inverse())
+	space.set_shader_parameter("authored_cloud_half_span", Vector2(half_height * PAINTED_BANK_ASPECT, half_height))
+	space.set_shader_parameter("authored_cloud_texture", plate)
+	space.set_shader_parameter("authored_cloud_bank", true)
+	space.set_shader_parameter("authored_residual_tint_gain", 1.10)
+	space.set_shader_parameter("starfront_sky_dither", true)
 
 func _refresh_grade(values: Vector4) -> void:
 	# A detached sky can still receive a grade change before it is freed.
