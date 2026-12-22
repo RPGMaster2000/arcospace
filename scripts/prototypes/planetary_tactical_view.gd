@@ -54,6 +54,10 @@ var displayed_zoom := 1.0
 var initialized := false
 var directing := false
 var saved_view := Vector3.ZERO
+var engagement_target := Vector3.ZERO
+var engagement_focused := false
+var saved_engagement := Vector3.ZERO
+var saved_engagement_focused := false
 
 func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Dictionary], select_lane: Callable, field: Node3D) -> void:
 	terrain = field
@@ -88,13 +92,17 @@ func mount_minimap(parent: Control) -> void:
 
 func focus_lane(i: int) -> void:
 	if i < 0 or i >= groups.size(): return
-	var center: Vector3 = groups[i].player.global_position.lerp(groups[i].enemy.global_position, 0.5)
-	pan_offset = Vector2(center.x + 6.0, center.z)
+	# The two formation roots follow their actual seeded roads and height.
+	# A fixed world offset cannot frame all uneven procedural engagements.
+	engagement_target = groups[i].player.global_position.lerp(groups[i].enemy.global_position, 0.5)
+	engagement_focused = true
+	pan_offset = Vector2(engagement_target.x + (2.0 if explore_valley else 6.0), engagement_target.z)
 	zoom = maxf(zoom, 1.9)
-	_clamp_pan()
 
 func begin_direction() -> void:
 	saved_view = Vector3(pan_offset.x, pan_offset.y, zoom)
+	saved_engagement = engagement_target
+	saved_engagement_focused = engagement_focused
 	directing = Preferences.ui_motion() > 0 and not Preferences.skip_cinematics() and fingers.is_empty() and pointer == -2
 
 func direct_lane(i: int) -> void:
@@ -105,6 +113,8 @@ func finish_direction() -> void:
 	if directing:
 		pan_offset = Vector2(saved_view.x, saved_view.y)
 		zoom = saved_view.z
+		engagement_target = saved_engagement
+		engagement_focused = saved_engagement_focused
 	directing = false
 
 
@@ -120,6 +130,8 @@ func _line(parent: Control, font_size: int, color: Color) -> Label:
 
 func reset_view() -> void:
 	directing = false
+	engagement_focused = false
+	engagement_target = Vector3.ZERO
 	yaw = -12.0 if explore_valley else DEFAULT_YAW
 	pitch = 48.0 if explore_valley else DEFAULT_PITCH
 	zoom = 1.0
@@ -188,6 +200,7 @@ func pan_view(relative: Vector2) -> void:
 	var forward := camera.global_basis.y
 	forward.y = 0.0
 	shift += forward.normalized() * relative.y * camera.size / size.y / maxf(0.5, sin(deg_to_rad(pitch)))
+	engagement_focused = false
 	pan_offset += Vector2(shift.x,shift.z)
 	_clamp_pan()
 
@@ -202,6 +215,8 @@ func _bound_zoom(value: float) -> float:
 	return clampf(value, 0.62 if explore_canyon else MIN_ZOOM, 2.8 if explore_canyon else MAX_ZOOM)
 
 func _clamp_pan() -> void:
+	# Explicit engagement framing is authoritative, manual panning stays bounded.
+	if engagement_focused: return
 	if explore_canyon:
 		var center := Vector2(-6.0, 0.0)
 		var limit := Vector2(30.0, 21.0)
@@ -273,6 +288,7 @@ func update_view(delta: float) -> void:
 	# motion. The initial focus is the landing half; zoom out reveals the map.
 	_clamp_pan()
 	var goal := Vector3(-2.0 + pan_offset.x,3.8,pan_offset.y) if explore_valley else Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
+	if engagement_focused: goal = engagement_target
 	var azimuth := deg_to_rad(yaw)
 	var elevation := deg_to_rad(pitch)
 	var orbit := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))
@@ -302,8 +318,14 @@ func update_view(delta: float) -> void:
 		var up_on_ground := pose.basis.y
 		up_on_ground.y = 0.0
 		var vertical_span := 2.0 * distance * tan(deg_to_rad(CANYON_FOV * 0.5)) if explore_canyon else camera.size
-		var vertical_shift := (safe_area.get_center().y - size.y * 0.5) * vertical_span / size.y
-		aim += up_on_ground.normalized() * vertical_shift / maxf(0.5, sin(elevation))
+		var screen_offset := safe_area.get_center() - size * 0.5
+		var units_per_pixel := vertical_span / size.y
+		if engagement_focused:
+			# Translate the entire lens/image plane, not the terrain plane. The
+			# midpoint stays at exactly the safe-area center at any terrain height.
+			aim += (pose.basis.y * screen_offset.y - pose.basis.x * screen_offset.x) * units_per_pixel
+		else:
+			aim += up_on_ground.normalized() * screen_offset.y * units_per_pixel / maxf(0.5, sin(elevation))
 	camera.global_position = aim + offset
 	camera.look_at(aim, Vector3.UP)
 

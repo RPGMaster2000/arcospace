@@ -494,7 +494,7 @@ func fit_resource_backing(prefix: String) -> void:
 
 
 func _format_production(label: Label, index: int, amount: int) -> void:
-	label.text = "/%+d" % amount if integrated_resources else "%s %+d" % [PRODUCTION_TAGS[index], amount]
+	label.text = Layout.production_caption(amount, PRODUCTION_TAGS[index], integrated_resources)
 
 
 func place_defense(side: String, origin: Vector2, anchor: Vector2 = Vector2.INF) -> void:
@@ -943,15 +943,7 @@ func fit_combat_controls(bounds: Rect2) -> void:
 	var hand := Layout.hand_rect(bounds, streamlined, design, cards.size())
 	for index in range(cards.size()):
 		var card: Control = cards[index]
-		card.scale = Vector2.ONE * card_scale
-		card.position = hand.position + Vector2(index * (Layout.CARD_SIZE.x * card_scale + Layout.CARD_GAP), 0.0)
-		card.set_hand_hinge(bounds.get_center().x)
-		card.discard_target_height = card.presentation_settings.discard_button_height / card_scale
-		card.get_node("DiscardButton").add_theme_font_size_override(
-			"font_size", roundi(card.presentation_settings.discard_button_font_size / card_scale)
-		)
-		if card.card_data != null:
-			card.refresh_card()
+		card.fit_battle_hand_card(card_scale, hand.position + Vector2(index * (Layout.CARD_SIZE.x * card_scale + Layout.CARD_GAP), 0.0), bounds.get_center().x)
 	nodes["EnemyTurnBanner"].fit_hand(hand)
 	var hand_top := hand.position.y
 	nodes["HandRule"].visible = design == null or not design.command_console
