@@ -22,6 +22,10 @@ signal assault_finished(won: bool)
 const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
 const ValleyAtmosphere=preload("res://scripts/prototypes/planetary_valley_atmosphere.gd")
 const ValleyThemes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
+const ValleyQuality = preload("res://scripts/prototypes/planetary_valley_quality.gd")
+const MobileValleyQuality = preload("res://resources/planetary_valley_mobile.tres")
+@export var valley_quality: ValleyQuality
+var _valley_shadow_atlas_override := false
 var environment_index := 0
 var daylight_override:=-1
 var daylight_controller:Node3D
@@ -331,6 +335,11 @@ func _build_map(parent: Control) -> void:
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	map_container.add_child(viewport)
+	if _valley_trial() and valley_quality == null and OS.has_feature("mobile"):
+		valley_quality = MobileValleyQuality
+	if _valley_trial() and valley_quality != null:
+		viewport.scaling_3d_scale = valley_quality.render_scale
+		_apply_valley_shadow_atlas()
 	world = Node3D.new()
 	viewport.add_child(world)
 	var environment := WorldEnvironment.new()
@@ -370,7 +379,9 @@ func _build_map(parent: Control) -> void:
 	if _valley_trial():
 		daylight_controller=ValleyAtmosphere.new()
 		world.add_child(daylight_controller)
-		daylight_controller.setup(env,sun,terrain.valley,landscape,assault_seed if assault_seed!=0 else 42,Environments.valley_theme(environment_index),daylight_override)
+		if valley_quality != null:
+			terrain.valley.apply_quality(valley_quality)
+		daylight_controller.setup(env,sun,terrain.valley,landscape,assault_seed if assault_seed!=0 else 42,Environments.valley_theme(environment_index),daylight_override,valley_quality)
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
@@ -380,6 +391,20 @@ func _build_map(parent: Control) -> void:
 		groups.append({"player": _formation_mesh(ALLY, false), "enemy": defenders[0], "defenders": defenders})
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
+
+# Godot's directional atlas is renderer-wide. Only this exclusive developer
+# battle overrides it, and restoration uses the platform's authored defaults.
+func _apply_valley_shadow_atlas() -> void:
+	var size := int(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/size"))
+	if valley_quality.shadow_atlas_size == size or DisplayServer.get_name() == "headless":
+		return
+	RenderingServer.directional_shadow_atlas_set_size(valley_quality.shadow_atlas_size, bool(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/16_bits")))
+	_valley_shadow_atlas_override = true
+
+func _exit_tree() -> void:
+	if _valley_shadow_atlas_override:
+		RenderingServer.directional_shadow_atlas_set_size(int(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/size")), bool(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/16_bits")))
+		_valley_shadow_atlas_override = false
 
 func set_daylight(index:int)->void:
 	daylight_override=clampi(index,0,2)

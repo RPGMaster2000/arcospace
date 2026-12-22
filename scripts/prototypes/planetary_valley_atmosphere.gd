@@ -6,6 +6,7 @@ const MistShader=preload("res://scripts/prototypes/planetary_valley_mist.gdshade
 const FlakeShader=preload("res://third_party/combat_vfx/qzforge/weather_flake.gdshader")
 const NOISE_TEX=preload("res://third_party/combat_vfx/qzforge/noise.png")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
+const ValleyQuality=preload("res://scripts/prototypes/planetary_valley_quality.gd")
 const NAMES:=["Morning","Midday","Dusk"]
 var phase:=0
 var seed_value:=42
@@ -21,6 +22,8 @@ var emitters:Array[CPUParticles3D]=[]
 var current_recipe:Dictionary={}
 var mist_tint:=Color.WHITE
 var wind:=Vector2(.014,.006)
+var quality: ValleyQuality
+var weather_notifiers: Array[VisibleOnScreenNotifier3D] = []
 
 static func seeded_phase(seed_id:int)->int:
 	var rng:=RandomNumberGenerator.new()
@@ -73,7 +76,8 @@ static func recipe(seed_id:int,theme:int,base:Dictionary,override:int=-1)->Dicti
 		result.mist*=1.15
 	return result
 
-func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1)->void:
+func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1,render_quality:ValleyQuality=null)->void:
+	quality=render_quality
 	environment=env
 	sun=key
 	field=terrain
@@ -115,7 +119,10 @@ func set_phase(index:int)->void:
 	# ~19% lower, while its shadow decile was already ~12% brighter. Lift the
 	# direct sun and maintain shadow depth rather than applying a grey wash.
 	sun.light_energy=float(r.sun_energy)*(1.66 if mobile else 1.0)
-	sun.directional_shadow_max_distance=110.0
+	sun.directional_shadow_max_distance=110.0 if quality==null else quality.shadow_distance
+	if quality!=null:
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1=.28
 	sun.shadow_bias=.075
 	sun.shadow_normal_bias=.68
 	atmosphere.sky_top_color=r.sky
@@ -170,9 +177,11 @@ func _refresh_effects()->void:
 	for m in mist_materials:m.set_shader_parameter("motion",1.0 if moving else 0.0)
 	for child in get_children():
 		if child is MeshInstance3D:child.visible=enabled
-	for emitter in emitters:
-		emitter.emitting=enabled and moving
-		emitter.visible=enabled and moving
+	for i in emitters.size():
+		var emitter:=emitters[i]
+		var on_screen:=weather_notifiers.is_empty() or weather_notifiers[i].is_on_screen()
+		emitter.emitting=enabled and moving and on_screen
+		emitter.visible=enabled and moving and on_screen
 
 func _weather_color()->Color:
 	return [Color("e2f5ff"),Color("e4b779"),Color("ff9856"),Color("dceab4"),Color.TRANSPARENT,Color("9ceee4")][biome]
@@ -180,6 +189,9 @@ func _weather_color()->Color:
 func _make_mist(rng:RandomNumberGenerator)->void:
 	# Two strips on either side of the active approaches, independent of
 	# camera orbit. Keep centres outside roads and cabin footprints.
+	var budget:=6 if quality==null else roundi(6*quality.atmosphere_density)
+	# Keep symmetric pairs, retaining the volcanic ash curtains as budget allows.
+	var order:=[1,4,0,3,2,5] if biome==2 else [0,3,2,5,1,4]
 	for i in 6:
 		var x:float=-47.0+float(i%3)*36.0+rng.randf_range(-5,5)
 		var z:float=(-1.0 if i<3 else 1.0)*rng.randf_range(24.0,37.0)
@@ -205,11 +217,19 @@ func _make_mist(rng:RandomNumberGenerator)->void:
 			quad.size=Vector2(12.0,13.0)
 			sheet.rotation_degrees=Vector3(0.0,30.0+rng.randf_range(-18,18),-13.0)
 			sheet.position.y=h+5.0
+		if order.find(i)>=budget:
+			sheet.free()
+			continue
+		if quality!=null:
+			sheet.visibility_range_end=105.0
+			sheet.visibility_range_end_margin=8.0
 		add_child(sheet)
 		mist_materials.append(m)
 
 func _make_weather(rng:RandomNumberGenerator)->void:
 	var counts:=[55,45,38,28,0,35]
+	var count:=int(counts[biome]) if quality==null else roundi(counts[biome]*quality.atmosphere_density)
+	if count<=0:return
 	var drift:Vector3=[Vector3(.68,-1,.29),Vector3(1,-.12,.32),Vector3(.32,1,.20),Vector3(.9,-.35,.17),Vector3.ZERO,Vector3(.7,.5,.20)][biome]
 	var size:float=[.20,.26,.23,.14,0,.18][biome]
 	var speed:float=[2.6,4.2,1.5,1.25,0,1.25][biome]
@@ -218,10 +238,10 @@ func _make_weather(rng:RandomNumberGenerator)->void:
 		var z:float=[-16,3,18][i]
 		var particle:=CPUParticles3D.new()
 		particle.name="LocalWeather%d"%i
-		particle.amount=counts[biome]
+		particle.amount=count
 		particle.lifetime=5.0
-		particle.preprocess=5.0
-		particle.fixed_fps=24
+		particle.preprocess=5.0 if quality==null else 1.5
+		particle.fixed_fps=24 if quality==null else 16
 		particle.local_coords=false
 		particle.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
 		particle.emission_box_extents=Vector3(12,4.2,9)
@@ -250,3 +270,14 @@ func _make_weather(rng:RandomNumberGenerator)->void:
 		particle.emitting=Prefs.ui_motion()>0
 		emitters.append(particle)
 		weather_materials.append(mat)
+		if quality!=null:
+			particle.visibility_range_end=105.0
+			particle.visibility_range_end_margin=8.0
+			var notifier:=VisibleOnScreenNotifier3D.new()
+			notifier.position=particle.position
+			# Include the maximum drift across a particle lifetime.
+			notifier.aabb=AABB(Vector3(-25,-14,-25),Vector3(50,28,50))
+			add_child(notifier)
+			weather_notifiers.append(notifier)
+			notifier.screen_entered.connect(_refresh_effects)
+			notifier.screen_exited.connect(_refresh_effects)

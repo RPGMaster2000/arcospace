@@ -107,3 +107,50 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 		instance.set_meta("grounding_transforms",placements)
 		instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
+
+# Instance repeated opaque parts inside a single static fortification. The
+# original meshes and material overrides are reused, along with their exact
+# grounded transforms. Keep each base separate for frustum culling.
+static func batch_fortifications(parent: Node3D) -> void:
+	var groups: Dictionary = {}
+	for node in parent.find_children("*", "MeshInstance3D", true, false):
+		var part := node as MeshInstance3D
+		if part.mesh == null or part.get_child_count() != 0 or not part.is_visible_in_tree():
+			continue
+		var materials: Array[Material] = []
+		var opaque := true
+		for i in part.mesh.get_surface_count():
+			var material := part.get_active_material(i)
+			if material is BaseMaterial3D and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				opaque = false
+			materials.append(material)
+		if not opaque:
+			continue
+		var key := [part.mesh, materials, part.cast_shadow]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(part)
+	for key in groups:
+		var parts: Array = groups[key]
+		if parts.size() < 2:
+			continue
+		var mesh: Mesh = key[0].duplicate()
+		for i in mesh.get_surface_count():
+			mesh.surface_set_material(i, key[1][i])
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = mesh
+		batch.instance_count = parts.size()
+		var placements: Array[Transform3D] = []
+		for i in parts.size():
+			var placed: Transform3D = parent.global_transform.affine_inverse() * parts[i].global_transform
+			batch.set_instance_transform(i, placed)
+			placements.append(placed)
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "FortificationBatch"
+		instance.multimesh = batch
+		instance.cast_shadow = key[2]
+		instance.set_meta("grounding_transforms", placements)
+		parent.add_child(instance, true)
+		for part in parts:
+			part.free()
