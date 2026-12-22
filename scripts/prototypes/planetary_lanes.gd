@@ -2,6 +2,7 @@ extends Node
 ## Isolated experiment. Three local combat snapshots, one shared wallet per side.
 const Ship = preload("res://scripts/combat/ship_combat_state.gd")
 const Hand = preload("res://scripts/cards/card_hand.gd")
+const Allocation = preload("res://resources/power_allocation.tres")
 const Execution = preload("res://scripts/combat/combat_execution.gd")
 const Effects = preload("res://scripts/cards/card_effects.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
@@ -66,6 +67,10 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 		for lane in lanes:
 			lane.player.shields = maxi(0, 8 + int(player_values.get("shields", player_profile.shields)) - int(player_profile.shields))
 	hands.player.deal_player_opening()
+	# Enable the existing future-draw allocation after the unchanged opening.
+	hands.player.configure_player_allocation(Allocation.matching_draw_weight)
+	# Allocation must not also introduce the separate ordinary-battle repeat preference.
+	hands.player.anti_repeat_enabled = false
 	hands.enemy.deal(6)
 	ai = AI.new()
 	add_child(ai)
@@ -73,6 +78,11 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 	ai.tactical_weights = enemy_profile.tactical_weights.duplicate()
 	ai.tactical_variation = enemy_profile.tactical_variation
 	begin_turn("player")
+
+func select_allocation(mode: String) -> bool:
+	if current_actor != "player" or not outcome.is_empty() or not hands.has("player"): return false
+	return hands.player.select_allocation(mode)
+
 
 static func _formation() -> Dictionary:
 	return {"hull": CAPACITY, "hull_capacity": CAPACITY, "shields": 8, Persistent.HISTORY: Persistent.history()}

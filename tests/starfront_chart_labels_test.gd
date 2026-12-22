@@ -122,6 +122,16 @@ func run() -> void:
 		var label: Label3D = chart.status_labels[key]
 		if label.is_visible_in_tree():
 			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, true)), "Close detail uses fixed world size too")
+			var name: Label3D = chart.labels[key]
+			var right: Vector3 = camera.global_basis.x
+			right.y = 0.0
+			right = right.normalized()
+			var name_box: Rect2 = chart._projected_box(name.text, camera, right,
+				camera.unproject_position(name.global_position), name.pixel_size)
+			var desc_box: Rect2 = chart._projected_box(label.text, camera, right,
+				camera.unproject_position(label.global_position), label.pixel_size, true)
+			var gap: float = desc_box.position.y - name_box.end.y
+			check(gap >= 0.0 and gap <= 1.5, "Visible subtitle fits closely below the outlined name (gap %.2fpx)" % gap)
 	check(chart.PoiText.subtitle("trading_outpost",false) == "TRADE SERVICES" and chart.PoiText.planet_subtitle("gas_giant") == "GAS GIANT", "Close details reveal concise useful tags")
 	set_zoom(map, fitted * 1.54)
 	check(chart.detail == 2, "Close context survives zoom jitter")

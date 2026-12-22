@@ -45,6 +45,8 @@ var planet_name := ""
 var resource_rows := {}
 var top_shadows: Dictionary = {}
 var settings_button: Button
+var allocation_button: Button
+var allocation_popup
 const ADVANCE_TIME := 1.65
 const ALLY = Color("6dcbd5")
 const HOSTILE = Color("d67b70")
@@ -135,6 +137,7 @@ func _ready() -> void:
 	var stats := HBoxContainer.new()
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_hud.add_child(stats)
+	_setup_allocation(stats)
 	_build_resources(stats, "player", ALLY)
 	var gap := Control.new()
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -222,6 +225,41 @@ func _ready() -> void:
 	bookends = Bookends.new()
 	add_child(bookends)
 	bookends.arrive(self)
+
+func _setup_allocation(parent: Control) -> void:
+	allocation_popup = preload("res://scripts/ui/power_allocation_popup.gd").new()
+	add_child(allocation_popup)
+	allocation_button = Button.new()
+	allocation_button.name = "PowerAllocation"
+	allocation_button.custom_minimum_size = Vector2(56, 48)
+	allocation_button.toggle_mode = true
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var frame := Holo.frame("focus" if state == "focus" else "status.allocation", Holo.DEFAULT.friendly,
+			"pressed" if state == "hover_pressed" else state)
+		frame.set_content_margin_all(Holo.DEFAULT.compact_padding)
+		allocation_button.add_theme_stylebox_override(state, frame)
+	parent.add_child(allocation_button)
+	allocation_popup.bind_anchor(allocation_button)
+	allocation_popup.mode_selected.connect(_select_allocation)
+	allocation_button.pressed.connect(_toggle_allocation)
+
+
+func _allocation_usable() -> bool:
+	return is_instance_valid(model) and not busy and model.current_actor == "player" and model.outcome.is_empty()
+
+
+func _toggle_allocation() -> void:
+	if not _allocation_usable():
+		allocation_button.set_pressed_no_signal(false)
+		return
+	allocation_popup.fit()
+	allocation_popup.toggle(model.hands.player.allocation_mode, model.hands.player._allocation_multiplier)
+
+
+func _select_allocation(mode: String) -> void:
+	if not _allocation_usable() or not model.select_allocation(mode): return
+	allocation_popup.set_mode(model.hands.player.allocation_mode)
+
 
 func _label(parent: Control, caption: String, font_size: int) -> Label:
 	var label := Label.new()
@@ -447,6 +485,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(tactical): return
 	_update_overlay_bounds()
 	_update_top_shadows()
+	if is_instance_valid(allocation_popup) and allocation_popup.shade.visible: allocation_popup.fit()
 	tactical.update_view(delta)
 	if is_instance_valid(bookends): bookends.apply_camera(camera, groups)
 	for group in groups:
@@ -546,6 +585,7 @@ func _restart() -> void:
 	phase_text = ""
 	cue_lane = -1
 	feedback.clear()
+	allocation_popup.dismiss()
 	for group in groups:
 		for formation in [group.player] + group.defenders:
 			formation.get_node("FormationInstrument").reset_feedback()
@@ -643,6 +683,9 @@ func _refresh(animate: bool) -> void:
 		var allowed: bool = usable and model.can_use("player", i, selected, false)
 		face.set_playable(allowed, int(allowed))
 		face.set_discardable(usable and model.can_use("player", i, selected, true))
+	allocation_button.disabled = not usable
+	allocation_popup.set_mode(model.hands.player.allocation_mode)
+	if not usable: allocation_popup.dismiss()
 	pass_button.disabled = not usable
 	restart_button.disabled = busy
 	var message := model.last_order
