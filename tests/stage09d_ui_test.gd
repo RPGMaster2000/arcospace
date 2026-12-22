@@ -114,7 +114,7 @@ func run() -> void:
 			var intended := projected + lift - Vector2(tag.size.x * 0.5, tag.size.y)
 			check(tag.position.is_equal_approx(intended), "Starfront marker %d never slides from its world projection" % index)
 		check(home.integrity_bar.value == host.state.defense.integrity, "Integrity matches the Homeworld")
-		check(home.construction.button.size.y >= 48.0, "Defenses retains its touch target")
+		check(not is_instance_valid(home.home_panel.find_child("DefensiveConstruction", true, false)), "Homeworld telemetry has no purchase control")
 		check(hud._jump_button.disabled == not host.state.can_jump() and not hud._jump_button.is_visible_in_tree(), "Locked FTL action is absent until liberation")
 	check(Save.encode(host.state) == before, "Presentation, selection feedback and resizing preserve expedition state")
 	host.state.defense.complete = true

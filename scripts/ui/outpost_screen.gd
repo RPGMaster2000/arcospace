@@ -5,6 +5,7 @@ signal card_purchase_requested(slot: int, revision: int)
 signal purchase_requested(slot: int, amount: int, revision: int, card_index: int)
 signal selection_changed(slot: int)
 signal progression_service_requested(id: String, revision: int)
+signal turret_purchase_requested(revision: int)
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Text = preload("res://scripts/ui/expedition_text.gd")
 const Tile = preload("res://scripts/ui/encounter_tile.gd")
@@ -27,6 +28,8 @@ var max_repair: Button
 var _repair_values := Vector3i(-1, -1, -1)
 var confirm_button: Button
 var selected_slot: int = -1
+var turret_offer: Button
+var selecting_turret := false
 var revision: int = -1
 # Read-only access to authoritative price/availability queries; never mutate this model.
 var _state: Resource
@@ -173,8 +176,48 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 			button.set_encounter_readout(price, outcome, "Immediate" if approach.success.hull > 0 and time.is_empty() else "", lock)
 		options.add_child(button)
 		buttons.append(button)
+	if state.is_defense():
+		_add_turret_offer()
 	if state.uses_skill_grid():
 		_add_progression_services()
+
+
+func _add_turret_offer() -> void:
+	var cost: int = _state.defense.tuning.turret_salvage_cost
+	var reason: String = _state.turret_purchase_locked_reason()
+	var body := "Store for later deployment · %d stored" % _state.turret_inventory
+	var price := "%d Salvage" % cost
+	var tile := Tile.new()
+	tile.name = "KineticTurretOffer"
+	tile.configure("Kinetic Turret", price + " · " + body + ("\n" + reason if not reason.is_empty() else ""), Color("64d7ad"))
+	tile.disabled = not reason.is_empty()
+	tile.refresh_style()
+	if contextual: tile.set_contextual()
+	elif compact: tile.set_compact(true)
+	if cinematic: tile.set_encounter_readout(price, body, "", reason)
+	tile.pressed.connect(func():
+		if not tile.disabled and is_inside_tree() and _allows_activation.call(): select_turret())
+	options.add_child(tile)
+	turret_offer = tile
+
+
+func select_turret() -> void:
+	if _state == null or not _state.can_purchase_turret() or not is_instance_valid(turret_offer) or turret_offer.disabled: return
+	selecting_turret = true
+	selected_slot = -1
+	for button in buttons:
+		button.selected = false
+		button.refresh_style()
+	footer.show()
+	preview.hide()
+	note.show()
+	selector.hide()
+	max_repair.hide()
+	set_process(false)
+	var cost: int = _state.defense.tuning.turret_salvage_cost
+	note.text = "Store one turret for %d Salvage · Balance after purchase: %d" % [cost, _state.salvage - cost]
+	confirm_button.disabled = revision != _state.service_revision
+	confirmation.present("Kinetic Turret")
 
 
 func _add_progression_services() -> void:
@@ -285,6 +328,7 @@ func select_service(slot: int) -> void:
 	if _state.service.poi.approaches[slot].success.card_reward:
 		card_purchase_requested.emit(slot, revision)
 		return
+	selecting_turret = false
 	selected_slot = slot
 	selection_changed.emit(slot)
 	footer.show()
@@ -365,6 +409,7 @@ func update_quantity(_value: float) -> void:
 
 func cancel_selection() -> void:
 	confirmation.dismiss()
+	selecting_turret = false
 	selected_slot = -1
 	selection_changed.emit(-1)
 	confirm_button.disabled = true
@@ -387,7 +432,11 @@ func confirm_purchase() -> void:
 		return
 	confirm_button.disabled = true
 	confirmation.dismiss()
-	purchase_requested.emit(selected_slot, int(selector.value), revision, -1)
+	if selecting_turret:
+		selecting_turret = false
+		turret_purchase_requested.emit(revision)
+	else:
+		purchase_requested.emit(selected_slot, int(selector.value), revision, -1)
 
 
 func show_purchase_complete() -> void:

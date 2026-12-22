@@ -22,4 +22,5 @@ void fragment() {
 		AO_LIGHT_AFFECT = 0.0;
 	}
 	ALPHA = soft_edges > 0.0 ? smoothstep(threshold, threshold + soft_edges, combined_noise.r) : step(threshold, combined_noise.r);
+	ALBEDO *= planet_exposure;
 }

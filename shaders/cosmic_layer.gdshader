@@ -45,6 +45,13 @@ void vertex() {
   POSITION.z = (CLIP_SPACE_FAR + (panorama_patch ? 0.00001 : 0.0))*POSITION.w;
  }
 }
+uniform float poi_contrast = 0.0;
+vec3 poi_grade(vec3 rgb) {
+	float peak = max(rgb.r, max(rgb.g, rgb.b));
+	float gain = mix(0.86, 1.22, smoothstep(0.28, 0.80, peak));
+	return rgb * mix(1.0, gain, poi_contrast);
+}
+
 void fragment() {
  vec2 p = UV - 0.5;
  p = mat2(vec2(cos(rotation),-sin(rotation)),vec2(sin(rotation),cos(rotation))) * p;
@@ -95,4 +102,6 @@ void fragment() {
   ALBEDO = chroma * panorama_gain * dark_floor;
   ALPHA = opacity * mask * (1.0-corridor*foreground_protection);
  }
+
+	ALBEDO = poi_grade(ALBEDO);
 }

@@ -68,6 +68,13 @@ func run() -> void:
 	root.add_child(_host)
 	for frame in 8: await process_frame
 	_host._inspect_marker(SERVICE)
+	var inspection_offer = _host.outpost_screen.turret_offer
+	var initial_salvage: int = state.salvage
+	var initial_revision: int = state.service_revision
+	check(is_instance_valid(inspection_offer) and inspection_offer.disabled, "Remote inspection disables turret purchase")
+	inspection_offer.pressed.emit()
+	_host._purchase_station_turret(initial_revision, _host.outpost_screen)
+	check(state.salvage == initial_salvage and state.turret_inventory == 0, "Remote inspection may not spend or store stock")
 	check(_host.inspecting and not is_instance_valid(_host.screen.port_visit),
 		"Station inspection keeps its normal map view")
 	check(_host.header.encounter_caption.is_empty(), "Inspection keeps its original header")
@@ -196,6 +203,40 @@ func verify_visit(state: Resource) -> void:
 	await capture("compact")
 	_host.return_button.pressed.emit()
 	await wait_for_departure(port)
+
+	# Actual docked purchase uses a confirmation, retains the station view, then exposes deployment on exit.
+	state.salvage = state.defense.tuning.turret_salvage_cost
+	root.size = Vector2i(1280,720)
+	Preferences.set_ui_motion(0)
+	if not await dock(): return
+	port = _host.screen.port_visit
+	outpost = _host.outpost_screen
+	var turret_cost: int = state.defense.tuning.turret_salvage_cost
+	var turret_revision: int = state.service_revision
+	var offer = outpost.turret_offer
+	check(is_instance_valid(offer) and not offer.disabled and offer.encounter_price.text == "%d Salvage" % turret_cost,
+		"Docked station offers exact turret price")
+	await capture("turret-offer")
+	offer.pressed.emit()
+	check(outpost.confirmation.shade.visible and not outpost.confirm_button.disabled and state.salvage == turret_cost,
+		"Turret selection opens exact quote before spending")
+	await capture("turret-confirm")
+	outpost.cancel_selection()
+	check(state.turret_inventory == 0 and state.salvage == turret_cost, "Cancel is free")
+	offer.pressed.emit()
+	outpost.confirm_button.pressed.emit()
+	outpost.confirm_button.pressed.emit()
+	check(state.turret_inventory == 1 and state.salvage == 0 and state.service_revision == turret_revision + 1 and state.defense.turrets.is_empty(),
+		"Confirmed turret purchase charges once and stores, rather than deploying")
+	check(_host.screen.port_visit == port and _host.outpost_screen.turret_offer.disabled,
+		"Purchase refresh retains station view and disables unaffordable quote")
+	_host._purchase_station_turret(turret_revision, outpost)
+	check(state.turret_inventory == 1, "Stale station source cannot duplicate a purchase")
+	_host.return_button.pressed.emit()
+	await wait_for_departure(port)
+	_host._purchase_station_turret(state.service_revision, _host.outpost_screen)
+	check(state.turret_inventory == 1 and _host.turret_button.is_visible_in_tree(),
+		"Map purchase is absent; stored turret is ready to deploy")
 
 	for settings in [[0, false], [1, true]]:
 		Preferences.set_ui_motion(settings[0])

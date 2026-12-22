@@ -557,6 +557,7 @@ func _update_map_context() -> void:
 			if is_instance_valid(host.outpost_screen):
 				if state.is_warzone() and _offer("fleet_logistics", host.outpost_screen): return
 				if _offer("station", host.outpost_screen): return
+				if not host.inspecting and is_instance_valid(host.outpost_screen.turret_offer) and _offer("installation", host.outpost_screen.turret_offer): return
 				var shield: int = state.station_progression_price("shield")
 				if shield >= 0 and _offer("preparation", host.outpost_screen,
 						" Shield Preparation currently costs %d Salvage." % shield): return
@@ -591,7 +592,6 @@ func _update_map_context() -> void:
 			if state.defense.invasion == null and state.defense.pressure >= 20 and _offer("pressure", overview.pressure_bar,
 					" The mothership is revealed at %.0f pressure and advances at %.0f." % [state.defense.reveal_threshold(), state.defense.tuning.pressure_maximum]): return
 			if is_instance_valid(host.turret_button) and _offer("installation", host.turret_button): return
-			if is_instance_valid(host._construction_panel()) and _offer("installation", host._construction_panel()): return
 			if is_instance_valid(host.decoy_button) and _offer("decoy", host.decoy_button): return
 			if _offer("convoy", _map_marker(Evacuation.MARKER)): return
 		elif state.is_warzone():

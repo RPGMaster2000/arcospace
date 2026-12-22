@@ -514,16 +514,24 @@ func battle_support(index: int) -> Dictionary:
 		"damage": clampi(ally.strength, settings.support_minimum_damage, settings.support_maximum_damage),
 		"interval": settings.support_round_interval}
 
-func can_purchase_turret() -> bool:
-	return is_defense() and defense != null and can_navigate() and not navigation.leg_active \
-		and not defense.complete and turret_inventory < TURRET_INVENTORY_CAPACITY \
-		and Defense.Installations.purchased_count(defense.turrets) + turret_inventory < mini(2, defense.tuning.turret_capacity) \
-		and salvage >= defense.tuning.turret_salvage_cost
+# Portable turrets are a docked Trading Outpost purchase, not a map action.
+func turret_purchase_locked_reason() -> String:
+	if not is_defense() or defense == null or not can_visit(SERVICE_INDEX) or not can_navigate() or navigation.leg_active or navigation_origin != SERVICE_INDEX or defense.complete:
+		return "Dock at Trading Outpost"
+	if turret_inventory >= TURRET_INVENTORY_CAPACITY or Defense.Installations.purchased_count(defense.turrets) + turret_inventory >= mini(2, defense.tuning.turret_capacity):
+		return "Turret capacity reached"
+	if salvage < defense.tuning.turret_salvage_cost:
+		return "Requires %d more Salvage" % (defense.tuning.turret_salvage_cost - salvage)
+	return ""
 
-func purchase_turret() -> bool:
-	if not can_purchase_turret(): return false
+func can_purchase_turret() -> bool:
+	return turret_purchase_locked_reason().is_empty()
+
+func purchase_turret(revision: int) -> bool:
+	if revision != service_revision or not can_purchase_turret(): return false
 	salvage -= defense.tuning.turret_salvage_cost
 	turret_inventory += 1
+	service_revision += 1
 	progress_committed.emit()
 	return true
 

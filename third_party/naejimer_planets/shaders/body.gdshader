@@ -131,4 +131,6 @@ void fragment() {
 	} else {
 		EMISSION += vec3(0.06,0.11,0.17)*pow(1.0-max(dot(normalize(NORMAL),normalize(VIEW)),0.0),3.0)*rim_fill;
 	}
+	ALBEDO *= planet_exposure;
+	EMISSION *= planet_exposure;
 }

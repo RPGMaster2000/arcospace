@@ -16,6 +16,7 @@ var home_exclusions: Array[Rect2] = []
 var integrity_bar: ProgressBar
 var integrity_meter: Control
 var integrity_text: Label
+var home_title: Label
 var construction: Node3D
 var home_label: Label3D
 var display_override := -1.0
@@ -213,34 +214,39 @@ func configure(source: Control) -> void:
 	home_panel = PanelContainer.new()
 	home_panel.name = "HomeworldIntegrity"
 	home_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	home_panel.custom_minimum_size = Vector2(188, 38)
+	home_panel.custom_minimum_size = Vector2(152, 38)
 	var backing := Holo.instrument_frame(Holo.DEFAULT.friendly, 0.56, 16.0)
 	backing.bg_color.a = StarfrontArt.homeworld_plate_opacity
-	backing.content_margin_top = 5.0
-	backing.content_margin_bottom = 5.0
+	backing.content_margin_top = 3.0
+	backing.content_margin_bottom = 3.0
 	backing.content_margin_right = 10.0
 	home_leader = Line.new()
 	map.add_child(home_leader)
 	home_panel.add_theme_stylebox_override("panel", backing)
 	var column := VBoxContainer.new()
 	home_panel.add_child(column)
+	column.add_theme_constant_override("separation", 1)
+	home_title = Label.new()
+	home_title.text = "HOMEWORLD"
+	home_title.add_theme_font_override("font", preload("res://assets/fonts/ui/Rajdhani-SemiBold.ttf"))
+	home_title.add_theme_font_size_override("font_size", 22)
+	home_title.add_theme_color_override("font_color", Color("9cdfff"))
+	column.add_child(home_title)
 	integrity_text = Label.new()
-	integrity_text.add_theme_font_override("font", Type.face(Type.Command))
-	integrity_text.add_theme_font_size_override("font_size", 20)
+	integrity_text.add_theme_font_override("font", Type.face(Type.Body))
+	integrity_text.add_theme_font_size_override("font_size", 16)
 	integrity_text.add_theme_color_override("font_color", Color("ddfaff"))
 	column.add_child(integrity_text)
 	integrity_bar = ProgressBar.new()
-	integrity_bar.custom_minimum_size = Vector2(150, 7)
+	integrity_bar.custom_minimum_size = Vector2(132, 5)
 	integrity_bar.show_percentage = false
 	integrity_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	integrity_bar.accessibility_name = "Homeworld integrity"
 	integrity_meter = Meter.attach(integrity_bar, Holo.DEFAULT.crew)
 	column.add_child(integrity_bar)
 	map.add_child(home_panel)
-	if map.turret_options.is_valid() and map.turret_requested.is_valid():
-		construction = preload("res://scripts/presentation/star_system/turret_presentation.gd").new()
-		add_child(construction)
-		construction.configure(column, map, map.turret_options, map.turret_requested)
+	construction = preload("res://scripts/presentation/star_system/turret_presentation.gd").new()
+	add_child(construction)
 	var identities: Array = [-999]
 	for unit in map.defense_view.units: identities.append(int(unit.encounter))
 	for index in identities:
@@ -282,7 +288,7 @@ func _add_trail(index: int) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	integrity_bar.max_value = float(snapshot.get("maximum_integrity", 100))
 	integrity_bar.value = snapshot.integrity if display_override < 0 else display_override
-	integrity_text.text = "HOMEWORLD  %d / %d" % [roundi(integrity_bar.value), integrity_bar.max_value]
+	integrity_text.text = "INTEGRITY  %d / %d" % [roundi(integrity_bar.value), integrity_bar.max_value]
 	integrity_meter.set_tint(_integrity_tint())
 	if is_instance_valid(construction): construction.refresh(snapshot)
 	for unit in snapshot.units:
@@ -305,7 +311,7 @@ func set_display_integrity(value: float) -> void:
 	display_override = value
 	integrity_bar.value = value
 	integrity_text.add_theme_color_override("font_color",Color("ff9a88"))
-	integrity_text.text = "HOMEWORLD  %d / %d" % [roundi(value),integrity_bar.max_value]
+	integrity_text.text = "INTEGRITY  %d / %d" % [roundi(value),integrity_bar.max_value]
 	integrity_meter.set_tint(_integrity_tint())
 
 func clear_display_integrity() -> void:
@@ -318,8 +324,6 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(map) or not is_instance_valid(map.ship): return
 	_place_homeworld()
 	var planning: bool = map.visible and map.is_processing() and map.interactive and not map.focused and map.input_allowed.is_valid() and map.input_allowed.call()
-	if is_instance_valid(construction):
-		construction.button.disabled = not planning or map.traveling or map.defense_view.complete or is_instance_valid(map.decoy_preview)
 	var eligible: bool = planning and map.traveling
 	if planning:
 		if hit_remaining > 0:
@@ -354,7 +358,8 @@ func _place_homeworld() -> void:
 	var center := Spatial.project_world(map.camera, planet.global_position, destination)
 	var pole: Vector3 = planet.global_position + map.camera.global_basis.y * float(planet.get_meta("radius", 1.0))
 	var anchor := Spatial.project_world(map.camera, pole, destination)
-	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite() and anchor.is_finite()
+	var chart_active: bool = is_instance_valid(map.chart_labels) and map.chart_labels.shows_homeworld()
+	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite() and anchor.is_finite() and not chart_active
 	if not home_panel.visible:
 		home_leader.hide()
 		return
@@ -372,17 +377,10 @@ func _place_homeworld() -> void:
 		home_exclusions.append(Rect2(inspection.position - map.global_position, inspection.size))
 	# A world-anchored label may disappear behind a nearby installation,
 	# but must never migrate to a screen slot or cover the model.
-	# Do not hide the Defenses entry point for the idle player's locator.
-	# During construction the popup owns the interaction independently.
-	if is_instance_valid(construction) and construction.popup.visible:
-		_reserve_installation(map.ship.global_position, destination)
+	# Preserve clearance from deployed installations, independently of purchase UI.
 	if is_instance_valid(construction):
 		for ring in construction.rings.values():
 			_reserve_installation(ring.global_position + Vector3.UP * 0.45, destination)
-		if is_instance_valid(construction.preview) and construction.preview.visible:
-			_reserve_installation(construction.preview.global_position, destination)
-	# Keep the original construction interaction usable when its anchored
-	# panel is on screen; an offscreen panel must not float back into view.
 	home_panel.visible = safe.encloses(label) and not home_exclusions.any(func(area: Rect2): return area.intersects(label))
 	if not home_panel.visible:
 		home_leader.hide()

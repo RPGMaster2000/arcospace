@@ -148,8 +148,12 @@ func run() -> void:
 	check(not host.resource_bar.overlay.shade.visible and Save.encode(host.state) == before_salvage,
 		"Salvage detail remains read-only")
 	host.state.salvage = host.state.defense.tuning.turret_salvage_cost
-	check(host._deploy_turret("") and host.state.turret_inventory == 1
+	# Docked-state purchase fixture for the HUD; real station navigation is covered separately.
+	var previous_origin: int = host.state.navigation_origin
+	host.state.arrive_destination(host.state.SERVICE_INDEX)
+	check(host.state.purchase_turret(host.state.service_revision) and host.state.turret_inventory == 1
 		and host.state.defense.turrets.is_empty(), "Purchase stores a turret without incrementing deployed count")
+	host.state.navigation_origin = previous_origin
 	var ship: Vector3 = Vector3(host.state.navigation.position[0], host.state.navigation.position[1], host.state.navigation.position[2])
 	var at := Vector3.INF
 	for distance in [5.0, 8.0, 11.0, 14.0, 18.0, 23.0]:

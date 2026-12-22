@@ -228,9 +228,13 @@ func inventory_checks() -> void:
 	var cost: int = state.defense.tuning.turret_salvage_cost
 	state.salvage = 2 * cost
 	var rng: int = state.rng.state
-	check(state.purchase_turret() and state.turret_inventory == 1 and state.salvage == cost
+	var revision: int = state.service_revision
+	check(not state.purchase_turret(revision) and state.salvage == 2 * cost, "Map purchase is rejected without docking")
+	state.arrive_destination(state.SERVICE_INDEX)
+	check(state.purchase_turret(revision) and state.turret_inventory == 1 and state.salvage == cost
 		and state.defense.turrets.is_empty(), "Buying stores one turret, not an installation")
-	check(state.purchase_turret() and not state.purchase_turret() and state.turret_inventory == 2,
+	check(not state.purchase_turret(revision) and state.turret_inventory == 1, "Stale station quote cannot spend twice")
+	check(state.purchase_turret(state.service_revision) and not state.purchase_turret(state.service_revision) and state.turret_inventory == 2,
 		"Inventory and existing two-turret capacity bound purchases")
 	var saved := roundtrip(state)
 	check(saved != null and saved.turret_inventory == 2, "Unplaced inventory survives save/load")
@@ -267,28 +271,30 @@ func presentation_checks() -> void:
 	for frame in range(8): await process_frame
 	var map = host.star_map
 	var construction = map.defense_effects.construction
-	check(construction.button.is_visible_in_tree() and not construction.button.disabled, "Overview exposes construction")
+	check(not is_instance_valid(map.find_child("DefensiveConstruction", true, false)), "Overview has no purchase button")
 	var pressure: Label = host.screen.overview_hud.pressure_value
 	check(pressure.is_visible_in_tree() and " ".join(pressure.text.split(" ", false)) == "PRESSURE 0 / 100",
 		"Defense HUD displays pressure")
 	DirAccess.make_dir_recursive_absolute(SCREENSHOTS)
 	await capture("before")
-	construction.button.pressed.emit()
-	for frame in range(3): await process_frame
-	check(construction.popup.visible and not host._map_input_allowed()
-		and construction.detail.text.contains("%d Salvage" % cost) and not construction.build.disabled,
-		"Construction shows availability and blocks map input")
-	check(not construction.close.get_global_rect().intersects(host.screen.overview_hud.panels[4].get_global_rect()),
-		"Construction Close clears the bottom HUD")
-	await capture("construction")
-	construction.build.pressed.emit()
+	# Authoritative station arrival fixture; starfront_port_test covers actual navigation.
+	state.arrive_destination(state.SERVICE_INDEX)
+	host.show_outpost()
+	for frame in range(8): await process_frame
+	var outpost = host.outpost_screen
+	check(is_instance_valid(outpost.turret_offer) and not outpost.turret_offer.disabled, "Docked station exposes the original price")
+	outpost.select_turret()
+	check(outpost.confirmation.shade.visible and not host._map_input_allowed() and not outpost.confirm_button.disabled,
+		"Station confirms the purchase before spending")
+	await capture("station-purchase")
+	outpost.confirm_purchase()
 	check(state.turret_inventory == 1 and state.defense.turrets.is_empty() and state.salvage == 0,
 		"Store action buys one inventory item at the exact cost without placing it")
-	check(construction.build.disabled, "Purchase disables when remaining Salvage is insufficient")
-	construction.build.pressed.emit()
+	check(host.outpost_screen.turret_offer.disabled, "Purchase disables when remaining Salvage is insufficient")
+	host.outpost_screen.turret_offer.pressed.emit()
 	check(state.turret_inventory == 1 and state.salvage == 0, "Repeated disabled purchase cannot spend or duplicate stock")
-	construction.close.pressed.emit()
-	for frame in range(5): await process_frame
+	host.show_system()
+	for frame in range(8): await process_frame
 	check(host.turret_button.is_visible_in_tree() and host.turret_button.text.ends_with("1"),
 		"Stored turret appears in contextual deployment inventory")
 	host.turret_button.pressed.emit()

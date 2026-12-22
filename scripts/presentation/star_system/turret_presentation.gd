@@ -1,111 +1,14 @@
 extends Node3D
 
-const Holo = preload("res://scripts/ui/holographic/skin.gd")
-const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Installations = preload("res://scripts/expedition/defense_installations.gd")
 
 const READY := Color(0.25, 0.85, 0.72, 0.45)
 const COVERED := Color(0.6, 1.0, 0.36, 0.85)
 const PREVIEW := Color(0.36, 0.73, 1.0, 0.75)
 
-var query: Callable
-var deploy: Callable
-var button: Button
-var popup: Control
-var detail: Label
-var build: Button
-var close: Button
 var rings: Dictionary = {}
-var preview: Node3D
-var snapshot: Dictionary
-var map: Control
-var centered: CenterContainer
-
-func configure(column: VBoxContainer, overlay: Control, options: Callable, request: Callable) -> void:
-	map = overlay
-	query = options
-	deploy = request
-	button = Button.new()
-	button.name = "DefensiveConstruction"
-	button.text = "Defenses"
-	Holo.tactical_action(button, false, Holo.DEFAULT.friendly, true)
-	column.add_child(button)
-	button.pressed.connect(_open)
-	popup = Control.new()
-	popup.name = "KineticTurretConstruction"
-	popup.z_index = 30
-	popup.mouse_filter = Control.MOUSE_FILTER_STOP
-	popup.hide()
-	overlay.add_child(popup)
-	popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	centered = CenterContainer.new()
-	centered.name = "ConstructionPanel"
-	centered.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	popup.add_child(centered)
-	centered.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var backing := PanelContainer.new()
-	backing.mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := Holo.frame("dialog")
-	style.shadow_size = 0
-	style.set_content_margin_all(12)
-	backing.add_theme_stylebox_override("panel", style)
-	centered.add_child(backing)
-	var panel := VBoxContainer.new()
-	panel.custom_minimum_size.x = 300
-	panel.add_theme_constant_override("separation", 6)
-	backing.add_child(panel)
-	var title := Label.new()
-	title.name = "ConstructionTitle"
-	title.text = "Kinetic Turret"
-	title.add_theme_font_override("font", Type.face(Type.Identity))
-	title.add_theme_font_size_override("font_size", 22)
-	panel.add_child(title)
-	detail = Label.new()
-	detail.add_theme_font_override("font", Type.face(Type.Body))
-	panel.add_child(detail)
-	build = Button.new()
-	build.name = "BuildTurret"
-	Holo.tactical_action(build, true)
-	panel.add_child(build)
-	build.pressed.connect(_build)
-	close = Button.new()
-	close.name = "CloseConstruction"
-	close.text = "Close"
-	Holo.tactical_action(close, false, Color.TRANSPARENT, true)
-	panel.add_child(close)
-	close.pressed.connect(popup.hide)
-	map.resized.connect(_fit_popup)
-
-func _fit_popup() -> void:
-	if not is_instance_valid(centered) or not popup.visible: return
-	# Keep every modal action above the persistent lower HUD.
-	var top: float = map.size.y - 12.0
-	for region: Rect2 in map.hud_regions:
-		if region.get_center().y > map.global_position.y + map.size.y * 0.5:
-			top = minf(top, region.position.y - map.global_position.y - 12.0)
-	centered.offset_bottom = top - map.size.y
-
-func _open() -> void:
-	if popup.visible: return
-	popup.show()
-	_fit_popup()
-	_refresh_purchase()
-
-func _refresh_purchase() -> void:
-	var options: Dictionary = query.call("")
-	detail.text = "%d Salvage available · %d / %d deployed\n%d stored · %.1f units engagement radius\nDeploy from inventory anywhere clear on the map." % [
-		options.salvage, Installations.purchased_count(snapshot.turrets), options.capacity,
-		options.inventory, options.radius]
-	build.text = "Store turret · %d Salvage" % options.cost
-	build.disabled = not options.allowed
-
-func _build() -> void:
-	if build.disabled: return
-	deploy.call("")
-	_refresh_purchase()
 
 func refresh(value: Dictionary) -> void:
-	snapshot = value
 	for id in value.get("turrets", {}):
 		var turret: Dictionary = value.turrets[id]
 		var center := _point(turret.position)
@@ -170,11 +73,3 @@ static func _model() -> Node3D:
 		instance.position = part[1]
 		model.add_child(instance)
 	return model
-
-func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(popup) and popup.visible and event.is_action_pressed("ui_cancel"):
-		popup.hide()
-		get_viewport().set_input_as_handled()
-
-func _exit_tree() -> void:
-	if is_instance_valid(popup): popup.queue_free()
