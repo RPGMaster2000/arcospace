@@ -372,14 +372,18 @@ func _place_homeworld() -> void:
 	var pole: Vector3 = planet.global_position + map.camera.global_basis.y * float(planet.get_meta("radius", 1.0))
 	var anchor := Spatial.project_world(map.camera, pole, destination)
 	var chart_active: bool = is_instance_valid(map.chart_labels) and map.chart_labels.shows_homeworld()
+	# Keep the fallback attached to the planet even while the chart hides it.
+	# Otherwise the more frequently visible diegetic label leaves this panel
+	# at a stale position until it is needed again during zoom or resize.
+	var extent := home_panel.size
+	if anchor.is_finite():
+		home_panel.position = anchor - Vector2(extent.x * 0.5, extent.y + 12.0)
 	home_panel.visible = map.visible and not map.focused and not map.introducing and center.is_finite() and anchor.is_finite() and not chart_active
 	if not home_panel.visible:
 		home_leader.hide()
 		return
 	# This is a fixed world-space north-pole anchor, with a constant small
 	# optical gap. Panning never changes it to a side or viewport-edge slot.
-	var extent := home_panel.size
-	home_panel.position = anchor - Vector2(extent.x * 0.5, extent.y + 12.0)
 	var label := Rect2(home_panel.position, extent)
 	var safe := destination.grow(-4.0)
 	home_exclusions.clear()
