@@ -4,6 +4,7 @@ extends SceneTree
 const Assault=preload("res://scenes/prototypes/planetary_assault.tscn")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
 const MobileQuality=preload("res://resources/planetary_valley_mobile.tres")
+const Options=preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 var checks:=0
 var failures:=0
 func _initialize():run.call_deferred()
@@ -21,6 +22,7 @@ func run():
 	host.environment_index=9
 	host.daylight_override=2
 	host.valley_quality=MobileQuality
+	host.valley_shadow_override=Options.Shadows.REALTIME
 	root.add_child(host)
 	await process_frame
 	host.tactical.pitch=40.0;host.tactical.yaw=-12;host.tactical.zoom=.85;host.tactical.initialized=false
@@ -65,5 +67,30 @@ func run():
 		check(c.get_children().all(func(n):return not n.visible if n is MeshInstance3D else true),"Battle VFX Off hides mobile mist")
 		Prefs.set_battle_vfx(true);Prefs.set_ui_motion(0)
 	host.free()
+	if DisplayServer.get_name()!="headless":
+		# Same seed, time, camera and mobile profile; change only shadow mode.
+		var baked=Assault.instantiate()
+		baked.assault_seed=44
+		baked.environment_index=9
+		baked.daylight_override=2
+		baked.valley_quality=MobileQuality
+		baked.valley_shadow_override=Options.Shadows.BAKED
+		root.add_child(baked)
+		await process_frame
+		baked.tactical.pitch=40.0;baked.tactical.yaw=-12;baked.tactical.zoom=.85;baked.tactical.initialized=false
+		for i in 3:await RenderingServer.frame_post_draw
+		var b_view:Viewport=baked.camera.get_viewport()
+		check(not baked.daylight_controller.sun.shadow_enabled and b_view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)==0,"Baked battlefield uses zero real-time shadow draws")
+		check(baked.daylight_controller.baked_result.shaded_pixels>0,"Baked static shadows are populated")
+		var image:=root.get_texture().get_image()
+		check(image!=null and not image.is_empty(),"Actual baked battlefield rendered")
+		if image!=null and not image.is_empty():
+			var hues:Dictionary={}
+			for y in range(int(image.get_height()*.12),int(image.get_height()*.64),8):
+				for x in range(int(image.get_width()*.08),int(image.get_width()*.92),8):
+					hues[image.get_pixel(x,y).to_html(false)]=true
+			check(hues.size()>80,"Baked shading retains terrain color detail")
+			check(image.save_png("res://.godot/testlogs/planetary-valley-baked-"+method+".png")==OK,"Comparable baked frame captured")
+		baked.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)

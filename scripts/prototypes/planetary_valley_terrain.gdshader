@@ -21,6 +21,11 @@ uniform float trail_roughness : hint_range(0.0,1.0)=0.94;
 uniform float surface_scale=1.0;
 uniform float frost_specular=0.0;
 uniform bool efficient_sampling=false;
+// R8 visibility mask created once from the seeded terrain and static casters.
+uniform bool baked_shadow_enabled=false;
+uniform sampler2D baked_shadow_mask : hint_default_black, filter_linear, repeat_disable;
+uniform vec2 baked_shadow_origin=vec2(0.0);
+uniform float baked_shadow_darkness=0.50;
 varying vec3 land_pos;
 varying vec3 land_normal;
 varying vec4 land_mask;
@@ -104,6 +109,10 @@ void fragment() {
 	// Normalize after discarding tiny contributions to keep color calibration.
 	float shoulder=4.0*worn*(1.0-worn);
 	ALBEDO=color/max(weight,0.0001)*(0.94+0.12*broad)*(1.0-0.09*shoulder);
+	if (baked_shadow_enabled) {
+		vec2 uv=clamp((land_pos.xz-baked_shadow_origin)/168.0+vec2(0.5),vec2(0.0),vec2(1.0));
+		ALBEDO*=1.0-baked_shadow_darkness*texture(baked_shadow_mask,uv).r;
+	}
 	bump/=max(weight,0.0001);
 	bump-=n*dot(n,bump);
 	vec3 perturbed=normalize(n+bump*normal_strength);

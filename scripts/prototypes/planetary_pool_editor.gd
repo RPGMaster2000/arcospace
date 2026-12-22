@@ -3,6 +3,7 @@ extends ConfirmationDialog
 signal launch_requested(profile: Resource, pool: Array[Resource], map_index: int)
 
 const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
+const ValleyLaunch = preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Library = preload("res://scripts/cards/card_library.gd")
@@ -11,6 +12,10 @@ const Composition = preload("res://scripts/ui/deck_composition.gd")
 var initial_ship := 0
 var ship: OptionButton
 var battlefield: OptionButton
+var valley_options: HBoxContainer
+var valley_seed: SpinBox
+var valley_light: OptionButton
+var valley_shadows: OptionButton
 var available: OptionButton
 var upgrade: OptionButton
 var equipped: ItemList
@@ -44,6 +49,33 @@ func _ready() -> void:
 	battlefield_row.add_child(battlefield)
 	for map_name in Environments.MAP_NAMES: battlefield.add_item(map_name)
 	battlefield.select(0)
+	valley_options = HBoxContainer.new()
+	column.add_child(valley_options)
+	var choice := ValleyLaunch.selected()
+	var seed_label := Label.new()
+	seed_label.text = "Seed"
+	valley_options.add_child(seed_label)
+	valley_seed = SpinBox.new()
+	valley_seed.min_value = 1
+	valley_seed.max_value = 2147483647
+	valley_seed.step = 1
+	valley_seed.value = choice.seed
+	valley_seed.custom_minimum_size.x = 100
+	valley_seed.tooltip_text = "Reproduce a battlefield layout with its seed."
+	valley_options.add_child(valley_seed)
+	valley_light = OptionButton.new()
+	valley_light.accessibility_name = "Lighting at launch"
+	valley_light.tooltip_text = "Select the fixed daylight before generating shadows."
+	for label in ValleyLaunch.LIGHT_LABELS: valley_light.add_item(label)
+	valley_light.select(choice.phase + 1)
+	valley_options.add_child(valley_light)
+	valley_shadows = OptionButton.new()
+	valley_shadows.accessibility_name = "Battlefield graphics shadows"
+	valley_shadows.tooltip_text = "Baked replaces recurring shadow maps; changes apply on the next launch."
+	for label in ValleyLaunch.SHADOW_LABELS: valley_shadows.add_item(label)
+	valley_shadows.select(choice.shadows)
+	valley_options.add_child(valley_shadows)
+	valley_options.hide()
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	available = OptionButton.new()
@@ -66,10 +98,24 @@ func _ready() -> void:
 	_action(controls, "Use stock deck", _stock)
 	composition = Composition.new()
 	column.add_child(composition)
-	confirmed.connect(func(): launch_requested.emit(Ships.PLAYERS[ship.selected], pool.duplicate(), battlefield.selected))
+	battlefield.item_selected.connect(func(_index: int): _refresh_valley_options())
+	confirmed.connect(_launch)
+	_refresh_valley_options()
 	canceled.connect(queue_free)
 	_stock()
 	size = Vector2i(600, 440)
+
+
+func _refresh_valley_options() -> void:
+	var procedural := battlefield.selected >= Environments.VALLEY_TRIAL
+	valley_options.visible = procedural
+	equipped.custom_minimum_size.y = 132 if procedural else 175
+
+
+func _launch() -> void:
+	if battlefield.selected >= Environments.VALLEY_TRIAL:
+		ValleyLaunch.set_selection(int(valley_seed.value), valley_light.selected - 1, valley_shadows.selected)
+	launch_requested.emit(Ships.PLAYERS[ship.selected], pool.duplicate(), battlefield.selected)
 
 
 func _action(parent: Control, caption: String, action: Callable) -> void:

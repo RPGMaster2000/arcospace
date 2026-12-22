@@ -4,6 +4,7 @@ const Climate=preload("res://scripts/prototypes/planetary_valley_atmosphere.gd")
 const Themes=preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
 const MobileQuality=preload("res://resources/planetary_valley_mobile.tres")
+const Options=preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 var checks:=0
 var failures:=0
 func _initialize():run.call_deferred()
@@ -14,10 +15,12 @@ func check(ok:bool,message:String):
 		push_error(message)
 func signature(scene:Control)->Array:
 	return [scene.model.lane_views(),scene.model.shared.duplicate(true),scene.model.rng.state,scene.model.hands.player.cards.map(func(card):return card.card_name)]
-func make(index:int,quality:Resource=null)->Control:
+func make(index:int,quality:Resource=null,shadows:int=Options.Shadows.REALTIME,light:int=-1)->Control:
 	var host=Assault.instantiate()
 	host.environment_index=index;host.assault_seed=42
 	host.valley_quality=quality
+	host.valley_shadow_override=shadows
+	host.daylight_override=light
 	root.add_child(host)
 	return host
 # Compare actual transforms of every opaque fortification mesh before and
@@ -57,6 +60,14 @@ func run():
 		check(a==Climate.seeded_phase(i) and a in [0,1,2],"Deterministic bounded daylight")
 		phases[a]=true
 	check(phases.size()==3,"All day phases are reachable")
+	for seed_value in [1,42,12345]:
+		for theme in 6:
+			var base:Dictionary=Themes.profile(theme)
+			var morning:=Climate.recipe(seed_value,theme,base,0)
+			var day:=Climate.recipe(seed_value,theme,base,1)
+			var dusk:=Climate.recipe(seed_value,theme,base,2)
+			check(morning.phase==0 and day.phase==1 and dusk.phase==2,"Each seed and biome supports all three choices")
+			check(day.pitch < -60.0 and day.pitch > -72.0 and morning.yaw < day.yaw and day.yaw < dusk.yaw,"Post-noon day is angled, not overhead; ordered sun bearings")
 	for index in range(7,13):
 		var scene:=make(index)
 		await process_frame
@@ -122,6 +133,23 @@ func run():
 		mobile_scene.set_daylight(2)
 		check(is_equal_approx(mobile_c.sun.directional_shadow_max_distance,MobileQuality.shadow_distance),"Daylight cycle preserves quality budget")
 		mobile_scene.free();await process_frame
+		if index==9:
+			var baked:=make(index,MobileQuality,Options.Shadows.BAKED,1)
+			await process_frame
+			var b:Node3D=baked.daylight_controller
+			var baked_field:Node3D=baked.terrain.valley
+			check(b.phase==1 and b.phase_locked and not is_instance_valid(baked.daylight_button),"Baked day locks lighting and hides live selector")
+			check(not b.sun.shadow_enabled and not baked._valley_shadow_atlas_override,"No realtime shadow map or global atlas override")
+			check(b.baked_result.casters>0 and b.baked_result.shaded_pixels>0,"Generated terrain and actual static assets produce a populated mask")
+			check(baked_field.get_node("SculptedLiteTerrain").material_override.get_shader_parameter("baked_shadow_enabled"),"Actual terrain uses baked shading")
+			check(signature(baked)==before and baked_field.height_grid==grid and scatter_transforms(baked_field)==before_scatter,"Baking never mutates terrain, scatter, model or RNG")
+			var image:PackedByteArray=b.baked_result.image.get_data()
+			var rotation:Vector3=b.sun.rotation_degrees
+			baked.set_daylight(2);b.set_phase(0)
+			check(b.phase==1 and b.sun.rotation_degrees==rotation and b.baked_result.image.get_data()==image,"Neither live API nor direct phase call rebakes lighting")
+			for group in baked.groups:
+				check(group.player.has_node("BakedContactShadows"),"Moving formation has a contact-shadow batch")
+			baked.free();await process_frame
 	var stock:=make(3,MobileQuality)
 	await process_frame
 	check(not is_instance_valid(stock.daylight_controller) and not is_instance_valid(stock.daylight_button),"Original battle remains unchanged")

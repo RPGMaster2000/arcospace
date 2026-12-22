@@ -7,6 +7,8 @@ const FlakeShader=preload("res://third_party/combat_vfx/qzforge/weather_flake.gd
 const NOISE_TEX=preload("res://third_party/combat_vfx/qzforge/noise.png")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
 const ValleyQuality=preload("res://scripts/prototypes/planetary_valley_quality.gd")
+const Baked=preload("res://scripts/prototypes/planetary_valley_baked_shadows.gd")
+const LaunchOptions=preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 const NAMES:=["Morning","Midday","Dusk"]
 var phase:=0
 var seed_value:=42
@@ -24,6 +26,9 @@ var mist_tint:=Color.WHITE
 var wind:=Vector2(.014,.006)
 var quality: ValleyQuality
 var weather_notifiers: Array[VisibleOnScreenNotifier3D] = []
+var shadow_mode: int = LaunchOptions.Shadows.REALTIME
+var phase_locked := false
+var baked_result: Dictionary = {}
 
 static func seeded_phase(seed_id:int)->int:
 	var rng:=RandomNumberGenerator.new()
@@ -39,7 +44,7 @@ static func recipe(seed_id:int,theme:int,base:Dictionary,override:int=-1)->Dicti
 	var horizon:Color=base.horizon
 	var ambient:Color=base.ambient
 	var light:Color=base.sun
-	var result:Dictionary={"phase":time,"name":NAMES[time],"pitch":-60.0,"yaw":-53.0+jitter,
+	var result:Dictionary={"phase":time,"name":NAMES[time],"pitch":-64.0+jitter*.12,"yaw":-36.0+jitter,
 		"sky":sky,"horizon":horizon,"ambient":ambient,"sun":light,
 		"sun_energy":float(base.sun_energy)*.93,"ambient_energy":float(base.ambient_energy)+.015,
 		"fog_strength":.085,"scatter":.08,"mist":.10,"exposure":.94}
@@ -76,10 +81,12 @@ static func recipe(seed_id:int,theme:int,base:Dictionary,override:int=-1)->Dicti
 		result.mist*=1.15
 	return result
 
-func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1,render_quality:ValleyQuality=null)->void:
+func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1,render_quality:ValleyQuality=null,selected_shadows:int=LaunchOptions.Shadows.REALTIME)->void:
+	shadow_mode=selected_shadows
 	quality=render_quality
 	environment=env
 	sun=key
+	sun.shadow_enabled=shadow_mode==LaunchOptions.Shadows.REALTIME
 	field=terrain
 	landscape=base
 	seed_value=seed_id
@@ -104,11 +111,15 @@ func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary
 		_make_mist(rng)
 		_make_weather(rng)
 	set_phase(seeded_phase(seed_id) if override<0 else override)
+	if shadow_mode==LaunchOptions.Shadows.BAKED:
+		baked_result=Baked.bake(field,sun)
+		phase_locked=true
 	Prefs.events.ui_motion_changed.connect(_motion_changed)
 	Prefs.events.battle_vfx_changed.connect(_effects_changed)
 	_refresh_effects()
 
 func set_phase(index:int)->void:
+	if phase_locked:return
 	phase=clampi(index,0,2)
 	current_recipe=recipe(seed_value,biome,landscape,phase)
 	var r:=current_recipe
