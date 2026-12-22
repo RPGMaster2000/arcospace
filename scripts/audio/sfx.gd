@@ -4,11 +4,17 @@ extends Node
 @export var catalog: Resource
 const POOL_SIZE: int = 12
 const SETTINGS_PATH = preload("res://scripts/ui/menu_preferences.gd").PATH
+const BuildProfile = preload("res://scripts/build_profile.gd")
+const QVANTOR_CATALOG = "res://resources/audio/sound_catalog_qvantor.tres"
 var volume: float = 1.0
 var players: Array[AudioStreamPlayer] = []
 var _rng := RandomNumberGenerator.new()
 var _last_played: Dictionary = {}
 var _ui_confirm_frame: int = -10
+var _qvantor_requested: bool = false
+var _qvantor_active: bool = false
+var _qvantor_catalog: Resource
+var _loop_voices: Dictionary = {}
 
 
 func _ready() -> void:
@@ -26,6 +32,8 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
 	set_volume(float(settings.get_value("sfx", "volume", 1.0)), false)
+	_qvantor_requested = bool(settings.get_value("sfx", "qvantor_preview", false))
+	refresh_qvantor_access()
 
 
 func set_volume(value: float, persist: bool = true) -> void:
@@ -44,12 +52,84 @@ func set_volume(value: float, persist: bool = true) -> void:
 			push_warning("Could not save Sound Effects Volume")
 
 
+
+# Developer-only A/B switch. Persist the requested presentation preference, but
+# never play the new bank on a locked or ordinary playtest session.
+func qvantor_preview_requested() -> bool:
+	return _qvantor_requested
+
+
+func qvantor_preview_active() -> bool:
+	return _qvantor_requested and BuildProfile.developer_tools()
+
+
+func set_qvantor_preview(enabled: bool, persist: bool = true) -> Error:
+	if enabled and not BuildProfile.developer_tools():
+		return ERR_UNAUTHORIZED
+	if persist:
+		var settings := ConfigFile.new()
+		settings.load(SETTINGS_PATH)
+		settings.set_value("sfx", "qvantor_preview", enabled)
+		var error := settings.save(SETTINGS_PATH)
+		if error != OK:
+			return error
+	_qvantor_requested = enabled
+	refresh_qvantor_access()
+	return OK
+
+
+func refresh_qvantor_access() -> void:
+	var active := qvantor_preview_active()
+	if active and _qvantor_catalog == null:
+		_qvantor_catalog = load(QVANTOR_CATALOG)
+	if active == _qvantor_active:
+		return
+	_qvantor_active = active
+	stop_all()
+	_last_played.clear()
+	# The map engine is outside the impact voice pool. Swap its stream in place
+	# while retaining ownership, fade volume, paused and playing state.
+	for key in _loop_voices.keys():
+		var entry: Dictionary = _loop_voices[key]
+		var player := entry.player.get_ref() as AudioStreamPlayer
+		var scope := entry.scope.get_ref() as Node
+		if not is_instance_valid(player) or not is_instance_valid(scope) or not scope.is_inside_tree():
+			_loop_voices.erase(key)
+			continue
+		var event := _event_for(entry.event)
+		if event == null or not event.enabled or event.streams.is_empty() or event.streams[0] == null:
+			player.stop()
+			player.stream = null
+			continue
+		var playing := player.playing
+		var paused := player.stream_paused
+		player.stop()
+		_apply_loop(player, event)
+		if playing:
+			player.play()
+			player.stream_paused = paused
+
+
+func _event_for(event_id: StringName) -> Resource:
+	if _qvantor_active and _qvantor_catalog != null:
+		var alternate: Resource = _qvantor_catalog.find_event(event_id)
+		if alternate != null:
+			return alternate
+	return catalog.find_event(event_id) if catalog != null else null
+
+
+func event_for(event_id: StringName) -> Resource:
+	# Other developer entry points may change the build gate without using Settings.
+	refresh_qvantor_access()
+	return _event_for(event_id)
+
+
 # Scope is the existing presentation node. Its exit stops all its voices immediately.
 # Missing events, empty variant lists and null streams fail silently without gameplay effects.
 func play_event(event_id: StringName, scope: Node, gain := 1.0) -> bool:
 	if volume <= 0.0 or gain <= 0.0 or not is_instance_valid(scope) or not scope.is_inside_tree():
 		return false
-	var event: Resource = catalog.find_event(event_id) if catalog != null else null
+	var event: Resource = event_for(event_id)
 	if event == null or not event.enabled:
 		return false
 	var streams: Array[AudioStream] = []
@@ -213,9 +293,22 @@ func _exit_tree() -> void:
 
 static func loop_event(event_id: StringName, scope: Node, player: AudioStreamPlayer) -> Resource:
 	var service = scope.get_node_or_null("/root/Sfx")
-	var event: Resource = service.catalog.find_event(event_id) if service != null and service.catalog != null else null
+	var event: Resource = service.event_for(event_id) if service != null else null
 	if event == null or not event.enabled or event.streams.is_empty() or event.streams[0] == null:
 		return null
+	var key := player.get_instance_id()
+	if not service._loop_voices.has(key):
+		player.tree_exiting.connect(service._forget_loop.bind(key), CONNECT_ONE_SHOT)
+	service._loop_voices[key] = {"player": weakref(player), "scope": weakref(scope), "event": event_id}
+	service._apply_loop(player, event)
+	return event
+
+
+func _forget_loop(key: int) -> void:
+	_loop_voices.erase(key)
+
+
+func _apply_loop(player: AudioStreamPlayer, event: Resource) -> void:
 	var stream: AudioStream = event.streams[0].duplicate()
 	if stream is AudioStreamWAV:
 		stream.loop_begin = 0
@@ -226,4 +319,3 @@ static func loop_event(event_id: StringName, scope: Node, player: AudioStreamPla
 	player.stream = stream
 	player.bus = &"SFX"
 	player.pitch_scale = event.pitch_scale
-	return event
