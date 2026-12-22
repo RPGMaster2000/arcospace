@@ -79,6 +79,17 @@ func fit(area: Rect2, defense: Array[Rect2], hand := Rect2(), angle := 0.0) -> v
 	_shield_overlay.queue_redraw()
 
 
+## Planetary combat mounts the same physical hand without ship-defense rails.
+func fit_hand_only(area: Rect2, hand: Rect2, angle: float) -> void:
+	position = area.position
+	tray = Rect2(Vector2.ZERO, area.size)
+	hand_plane = Rect2(hand.position - position, hand.size)
+	hand_lean = angle
+	lanes.clear()
+	size = area.size
+	queue_redraw()
+	_shield_overlay.queue_redraw()
+
 func show_shields(player: int, enemy: int) -> void:
 	if _shields == Vector2i(player, enemy): return
 	_shields = Vector2i(player, enemy)
@@ -104,7 +115,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if lanes.is_empty(): return
+	if not tray.has_area(): return
 	var mount := CardProjection.mount_source_rect(tray, hand_plane, hand_lean)
 	_mount(mount, 17.0, Color("#172636"), Color("#5d7186"), true, true)
 	_mount(mount.grow(-5.0), 13.0, Color("#070e19"), Color("#2f4358"), false, true)

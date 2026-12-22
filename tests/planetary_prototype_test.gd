@@ -16,6 +16,7 @@ const Tactic = preload("res://cards/159_adaptive_planning.tres")
 const Scene = preload("res://scenes/prototypes/planetary_assault.tscn")
 const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
 const BattleDesign = preload("res://resources/presentation/battle_interface.tres")
+const CardPreferences = preload("res://scripts/ui/menu_preferences.gd")
 var checks := 0
 var failures := 0
 
@@ -353,8 +354,22 @@ func run() -> void:
 	check(scene.cards.size() == 6 and scene.lane_buttons.size() == 3 and scene.groups.size() == 3, "Production card views and 3D graybox instantiate")
 	var expected_scale := BattleLayout.hand_scale(Rect2(Vector2.ZERO, scene.size), BattleDesign.streamlined_hand, BattleDesign)
 	check(scene.cards[0].scale.x <= expected_scale, "Assault fits cards within the regular battle scale cap")
-	check(is_equal_approx(scene.lane_stack.size.y, scene.tray.size.y), "Lane stack matches card tray height")
-	check(scene.lane_stack.get_global_rect().end.x <= scene.tray.get_global_rect().position.x and scene.tray.get_global_rect().end.x <= scene.action_stack.get_global_rect().position.x, "Lane selector, cards and controls occupy separate horizontal regions")
+	check(scene.lane_stack.get_global_rect().end.y < scene.tray.get_global_rect().position.y, "Lane strip occupies the upper command area, not card width")
+	check(scene.left_commands.get_global_rect().end.x <= scene.tray.get_global_rect().position.x and scene.tray.get_global_rect().end.x <= scene.action_stack.get_global_rect().position.x, "Hand and controls occupy separate horizontal regions")
+	check(absf(scene.tray.get_global_rect().get_center().x - scene.get_global_rect().get_center().x) < 3.0, "The hand stays centered between symmetric command rails")
+	check(scene.turn_title.text == "YOUR TURN" and scene.turn_title.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Turn title is centered and distinct from phase details")
+	var expected_angle: float = BattleDesign.hand_lean if CardPreferences.ui_motion() > 0 else 0.0
+	for card in scene.cards:
+		check(is_equal_approx(card._pose_angle, expected_angle), "Assault uses the space combat resting card pose")
+		var local_hinge := Vector2(card._projection_hinge_x(), 0.0)
+		check(absf((card.get_transform() * local_hinge).x - scene.tray.size.x * 0.5) < 0.1, "All cards share one parent-space hand hinge")
+	check(scene.hand_console.hand_lean == expected_angle, "Shared hand mount uses the same lean")
+	var before_discard: Array = scene.model.hands.player.cards.duplicate()
+	scene.discard_button.pressed.emit()
+	check(scene.discard_mode and scene.cards[0].recovery_face and is_zero_approx(scene.cards[0]._pose_angle), "Discard command reveals flat recovery faces")
+	check(scene.model.hands.player.cards == before_discard, "Entering discard mode does not spend the card")
+	scene.discard_button.pressed.emit()
+	check(not scene.discard_mode and not scene.cards[0].recovery_face, "Cancel returns to normal hand presentation")
 	check(scene.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Round status is centered")
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
 	var initial_allocation_hand: Array = scene.model.hands.player.cards.duplicate()
@@ -511,6 +526,7 @@ func run() -> void:
 	scene.tactical.finish_direction()
 	check(scene.tactical.pan_offset == original_pan and scene.tactical.zoom == original_zoom and scene.model.rng.state == rng_state,
 		"Directed camera returns to the previous view without consuming combat RNG")
+	_verify_midpoint(scene)
 	var map_rect: Rect2 = scene.map_container.get_global_rect()
 	check(plate_rects.size() == 3 and plate_rects.all(func(rect): return map_rect.encloses(rect)), "All projected lane plates stay inside the battlefield")
 	if plate_rects.size() == 3:
@@ -531,10 +547,10 @@ func run() -> void:
 	scene.feedback.hide_order()
 	scene._set_hand_retracted(true)
 	await process_frame
-	check(not scene.tray.visible and not scene.lane_stack.visible and not scene.pass_button.visible, "Autonomous combat retracts hand and pass action")
+	check(not scene.tray.visible and scene.lane_stack.visible and not scene.pass_button.visible and not scene.left_commands.visible, "Autonomous combat retracts hand and actions but retains the three-lane strip")
 	scene._set_hand_retracted(false)
 	await process_frame
-	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible, "Command phase restores the hand")
+	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible and scene.left_commands.visible, "Command phase restores the hand and actions")
 	var original_name: String = scene.planet_name
 	var before_settings: Array[Dictionary] = scene.model.lane_views()
 	var before_view: Vector3 = scene.tactical.focus
@@ -617,6 +633,7 @@ func run() -> void:
 		var point := route.sample_baked(route.get_baked_length() * .28)
 		var canyon_screen_point: Vector2 = canyon.camera.unproject_position(point) * canyon.tactical.map.size / canyon.camera.get_viewport().get_visible_rect().size
 		check(canyon.tactical.lane_at(canyon_screen_point) == i, "Perspective screen picking follows Copper Canyon route %d" % i)
+	_verify_midpoint(canyon)
 	check(canyon.tactical.explore_canyon and not scene.tactical.explore_canyon, "Only the canyon trial unlocks the exploratory camera")
 	canyon.tactical.rotate_view(Vector2(-480.0, -250.0))
 	canyon.tactical.zoom_by(0.1)
@@ -626,6 +643,17 @@ func run() -> void:
 	await process_frame
 	var original_speed := Engine.time_scale
 	Engine.time_scale = 8.0
+	# Execute an actual damaging card, then cancel its scripted presentation by restart.
+	scene.model.hands.player.cards[0] = Laser
+	scene.model.shared.player[Laser.family] = 50
+	var card_target: Vector3 = scene.groups[scene.selected].player.global_position.lerp(scene.groups[scene.selected].enemy.global_position, 0.5)
+	scene._player_order(0, false)
+	var direction_deadline := Time.get_ticks_msec() + 2000
+	while not scene.tactical.directing and scene.busy and Time.get_ticks_msec() < direction_deadline: await process_frame
+	if CardPreferences.ui_motion() > 0 and not CardPreferences.skip_cinematics():
+		check(scene.tactical.directing and scene.tactical.engagement_target.is_equal_approx(card_target), "A real damage card directs the camera to its two formations before feedback")
+	scene._restart()
+	await process_frame
 	scene.model.hands.player.cards[0] = Orders
 	scene.model.shared.player.crew = 50
 	scene.feedback.clear()
@@ -697,3 +725,18 @@ func run() -> void:
 	await create_timer(0.15).timeout
 	print("Planetary prototype: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func _verify_midpoint(scene) -> void:
+	# Uneven terrain may separate the two roots in every dimension.
+	var enemy: Node3D = scene.groups[1].enemy
+	var original := enemy.position
+	enemy.position += Vector3(1.7, 3.2, -0.8)
+	var exact: Vector3 = scene.groups[1].player.global_position.lerp(enemy.global_position, 0.5)
+	scene.tactical.focus_lane(1)
+	scene.tactical.update_view(2.0)
+	var point: Vector2 = scene.camera.unproject_position(exact) * scene.map_container.size / scene.camera.get_viewport().get_visible_rect().size
+	check(scene.tactical.engagement_target.is_equal_approx(exact) and point.distance_to(scene.tactical.safe_area.get_center()) < 2.0, "Uneven formations center at their actual 3D midpoint in the unobstructed view")
+	enemy.position = original
+	scene.tactical.reset_view()
+	scene.tactical.update_view(1.0)

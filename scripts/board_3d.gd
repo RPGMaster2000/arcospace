@@ -1183,10 +1183,7 @@ func _update_hand_face() -> void:
 		if discard_mode and definition != null:
 			refund = "Disarm\nNo refund" if card.armed else "+%d\n%s" % [
 				floori(definition.cost / 3.0), definition.family.capitalize()]
-		card.set_hand_face(supported, discard_mode, refund, interface_design.streamlined_hand,
-			interface_design.aerospace, interface_design.card_depth, interface_design.card_edge,
-			interface_design.tactical_polish, interface_design.card_padding, interface_design.hand_lean if _motion_allowed else 0.0,
-			interface_design.exo_card_titles)
+		card.set_battle_hand_face(interface_design, supported, discard_mode, refund, _motion_allowed)
 		if discard_mode and definition != null:
 			card.disabled = false
 			card.tooltip_text = card.get_node("DiscardButton").tooltip_text

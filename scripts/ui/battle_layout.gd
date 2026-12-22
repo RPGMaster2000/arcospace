@@ -17,6 +17,9 @@ const RESOURCE_TARGET_HEIGHT := 80.0
 const SIDE_RAIL_EXTRA_HEIGHT := 32.0
 
 
+static func production_caption(amount: int, tag: String, integrated: bool) -> String:
+	return "/%+d" % amount if integrated else "%s %+d" % [tag, amount]
+
 static func safe_insets(view: Control) -> Vector4:
 	if not OS.has_feature("android") and not OS.has_feature("ios"):
 		return Vector4.ZERO

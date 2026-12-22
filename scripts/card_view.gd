@@ -621,6 +621,20 @@ func _fit_compact_face() -> void:
 		$ArtPlaceholder.offset_bottom = 124.0
 
 
+## Common resting/recovery face and layout for space and planetary combat.
+func set_battle_hand_face(design: Resource, streamlined: bool, recovering: bool, recovery: String, motion: bool) -> void:
+	set_hand_face(streamlined, recovering, recovery, design.streamlined_hand,
+		design.aerospace, design.card_depth, design.card_edge, design.tactical_polish,
+		design.card_padding, design.hand_lean if motion else 0.0, design.exo_card_titles)
+
+func fit_battle_hand_card(scale_factor: float, at: Vector2, center_x: float) -> void:
+	scale = Vector2.ONE * scale_factor
+	position = at
+	set_hand_hinge(center_x)
+	discard_target_height = presentation_settings.discard_button_height / scale_factor
+	$DiscardButton.add_theme_font_size_override("font_size", roundi(presentation_settings.discard_button_font_size / scale_factor))
+	if card_data != null: refresh_card()
+
 func set_hand_hinge(center_x: float) -> void:
 	_hand_center_x = center_x
 	if _projected_material != null: _update_projection_transform()
