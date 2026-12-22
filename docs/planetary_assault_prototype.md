@@ -70,8 +70,9 @@ localized environmental particles use existing QZForge assets. No volumetric
 fog or auxiliary lights. Reduced Motion stops local particles and freezes
 mist movement; Battle VFX Off hides the effects. Mobile uses a separate
 direct-light/exposure/grade calibration to approximate Compatibility's intended
-highlights while retaining shadows. It does not modify global game render
-settings.
+highlights while retaining shadows. The lighting calibration is local to this
+scene. The developer-only mobile
+quality budget below also temporarily scopes the directional shadow atlas.
 
 Headless coverage includes the five `planetary_valley_*_test.gd` geometry,
 biome, grounding, material and atmosphere suites; the actual one-scene render
@@ -86,3 +87,122 @@ to 146 (Compatibility 155); the 10th percentile remained approximately 61.
 This is comparative desktop-renderer evidence, not phone performance or proof
 of identical color on every theme. The calibration is scoped to the new
 procedural valley scene.
+
+## Procedural valley mobile quality
+
+Android selects `resources/planetary_valley_mobile.tres` automatically for
+picker indices 7–12. The scene's exported `valley_quality` can also be assigned
+in the editor or before mounting a developer scene to test the preset on desktop.
+Each parameter is adjustable independently in the resource. The ordinary
+Planetary Assault environment picker and expedition mode ignore this resource.
+
+| Setting | Full quality | Mobile preset |
+| --- | ---: | ---: |
+| SubViewport 3D render scale | 1.00 | 0.90 |
+| Directional shadow distance | 110 | 90 |
+| Shadow cascade count | 4 | 2 |
+| Directional shadow atlas | Platform default (4096 desktop / 2048 mobile) | 2048 |
+| Scatter visible instances | 100% | 80% |
+| Atmospheric local effects | 100% | 65% |
+| Weather update rate | 24 Hz | 16 Hz |
+| Mist sheets, atmospheric biomes | 6 | 4 |
+
+The 0.90 scale reduces the nominal 3D pixel area by 19%. The SubViewport's
+logical coordinates, 2D HUD, camera, projection and lane picking remain intact.
+World-space instruments still render with the 3D scene. The directional atlas
+API is renderer-wide; the isolated developer scene changes its size only when
+it differs from the platform's authored setting and restores that setting on
+exit. The 2048 preset matches Godot's existing Android default. Road surfaces
+already track the terrain triangles and do not need to cast their own shadows.
+Two cascades retain shadows on formations and grounded scenery. The same light,
+color calibration, sky, depth haze and time-of-day recipes remain active.
+
+Terrain originally sampled five color/normal pairs (ten texture operations)
+for every fragment, including fully blended-out layers. Mobile skips pairs
+whose blend weight is at most 0.008, normalizes the remaining contributions,
+and uses gradients calculated outside conditional samples for mip selection.
+Ordinary planar ground can need only two texture operations; fully blended
+cliffs can still require all ten. This is an analytical shader-operation count; GPU texture transaction
+counts were unavailable. The original source maps and triplanar cliff
+mapping remain in use. The scatter positions and grounded transforms remain
+seeded and unchanged; the visible instance count is limited after generation.
+Repeated opaque meshes in each static base fortification are instanced with
+their original material and transform, separately per base. Local weather
+emission is budgeted and screen-notified, and distant transparent sheets have
+bounded visibility. Reduced Motion and Battle VFX Off still take precedence.
+
+### Desktop workload measurements
+
+Baseline revision `94ea5b661a7ab4b2ec108fdf7bb9ab033c632e46` (merged #323).
+Godot 4.7.2, Intel Arc 140V, Mobile Vulkan, 960 × 540, seed 44, dusk, yaw −12°,
+pitch 40°, zoom 0.85, motion enabled. Original render counters matched the full
+quality control on this branch. The optional profile script samples a settled
+viewport (12 warm-up frames, 24 timed frames, median GPU time). The timings in
+the table compare full quality and the mobile preset using the same updated
+renderer implementation. GPU timings are short desktop observations and vary
+with clock/driver state; a further original shader run had variable timings.
+The draw counts, scale and instance/particle budgets are the reproducible
+workload comparison. Godot's reported primitive counts do not multiply all
+MultiMesh instances, so they cannot be treated as exact submitted triangles.
+
+| Picker / biome | GPU ms full → preset | Visible draws | Shadow draws | Scatter rendered instances* | Emitting particles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 Temperate | 3.90 → 3.49 | 500 → 470 | 433 → 359 | 615 → 492 | 84 → 54 |
+| 8 Frozen | 4.80 → 2.15 | 498 → 468 | 433 → 362 | 350 → 279 | 165 → 108 |
+| 9 Copper | 4.12 → 2.70 | 499 → 468 | 431 → 353 | 318 → 254 | 135 → 87 |
+| 10 Volcanic | 3.67 → 2.79 | 497 → 468 | 431 → 371 | 344 → 275 | 114 → 75 |
+| 11 Moon | 3.46 → 2.51 | 489 → 462 | 431 → 362 | 390 → 312 | 0 → 0 |
+| 12 Alien | 5.00 → 3.42 | 497 → 467 | 433 → 372 | 555 → 443 | 105 → 69 |
+
+*Scatter count sums visible instance budgets across mesh parts. The number
+of unique plants and rocks inside the frustum may be lower.
+
+Isolating costs in the full-quality temperate and volcanic scenes showed the
+largest repeatable change with shadows completely disabled for diagnosis
+(4.69 → 2.31 ms and 4.19 → 2.45 ms, respectively). Shadows stay enabled in the
+preset. Enabling only efficient terrain sampling measured 4.55 and 3.92 ms;
+hiding all scatter measured 3.93 and 3.99 ms. Disabling local weather did not
+show a reliable improvement on the desktop GPU; clock variation was apparent
+on the temperate run. Keep depth haze and four local sheets rather than
+removing the atmosphere. These single-run timings are indicative and are not
+additive. The mobile preset reduced visible draw calls by 27–31 and shadow
+calls by 60–78; the existing scatter batching needed density limits, while
+repeated fortified props and redundant road shadows benefited from additional
+batching/caster removal. No static geometry is rebuilt per frame.
+
+Repeat with a locally installed Godot executable (use isolated test preferences):
+
+```text
+godot --path . --rendering-method mobile --rendering-driver vulkan --script res://tests/planetary_valley_render_profile.gd -- full
+godot --path . --rendering-method mobile --rendering-driver vulkan --script res://tests/planetary_valley_render_profile.gd -- mobile
+godot --path . --rendering-method mobile --rendering-driver vulkan --script res://tests/planetary_valley_render_profile.gd -- ablation
+```
+
+### Verification and device follow-up
+
+- Headless preview 193, biomes 198, grounding 928, materials 80, atmosphere
+  375, and planetary prototype 185 checks passed. The new paired atmosphere
+  fixture verifies all six presets keep their model, RNG, terrain heights,
+  lane geometry, scatter positions and static fortification transforms. It
+  also checks density, shadow settings, Reduced Motion and stock-map isolation.
+- Native GL Compatibility and Mobile Vulkan render checks each passed 14
+  assertions using the mobile budget, including projected lane picking and
+  renderer-specific calibration. The desktop seed-44 overview images show
+  preserved terrain and lighting, with somewhat less vegetation, softer
+  distant shadows and reduced 3D sharpness. Main HUD dimensions are unchanged.
+- Headless preview, materials and atmosphere reported ObjectDB shutdown
+  warnings. The prototype's deliberately exhausted-pool fixture reported its
+  expected no-eligible-card warnings. No assertions failed.
+
+**Defensive performance improvement; reported thermal symptom unverified.**
+The reported OnePlus 9 Pro heat buildup and eventual 30 FPS drop have not been
+reproduced locally. No physical Android run or thermal test was performed.
+On the same phone, compare the pre-change build and mobile preset at the same
+seed, renderer, display mode and brightness, beginning from a cool device.
+Play at least 15–20 minutes each on Temperate (7, dense foliage), Frozen (8,
+heavy weather), and Alien (12, vegetation and effects); test Volcanic (10)
+for ash curtains and Moon (11) for shadow/terrain cost without weather. Record
+frame-time/FPS trend, thermal state, battery discharge, close and overview
+shadows, readability and touch/pinch/tilt. If the device still throttles, tune
+one preset parameter at a time using the same scene. Desktop render checks
+cannot establish sustained Android performance or touch feel.

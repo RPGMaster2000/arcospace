@@ -3,6 +3,7 @@ const Assault=preload("res://scenes/prototypes/planetary_assault.tscn")
 const Climate=preload("res://scripts/prototypes/planetary_valley_atmosphere.gd")
 const Themes=preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
+const MobileQuality=preload("res://resources/planetary_valley_mobile.tres")
 var checks:=0
 var failures:=0
 func _initialize():run.call_deferred()
@@ -13,11 +14,40 @@ func check(ok:bool,message:String):
 		push_error(message)
 func signature(scene:Control)->Array:
 	return [scene.model.lane_views(),scene.model.shared.duplicate(true),scene.model.rng.state,scene.model.hands.player.cards.map(func(card):return card.card_name)]
-func make(index:int)->Control:
+func make(index:int,quality:Resource=null)->Control:
 	var host=Assault.instantiate()
 	host.environment_index=index;host.assault_seed=42
+	host.valley_quality=quality
 	root.add_child(host)
 	return host
+# Compare actual transforms of every opaque fortification mesh before and
+# after batching, including nonuniform scales and imported local offsets.
+func fortification_parts(field:Node3D)->Array[Transform3D]:
+	var result:Array[Transform3D]=[]
+	for base in field.get_node("TerminalBases").get_children():
+		var walls:Node3D=base.get_node("ModularFortifications")
+		for part in walls.find_children("*","MeshInstance3D",true,false):
+			if part.is_visible_in_tree() and part.mesh!=null:result.append(part.global_transform)
+		for part in walls.find_children("*","MultiMeshInstance3D",true,false):
+			for placed in part.get_meta("grounding_transforms"):
+				result.append(part.global_transform*placed)
+	return result
+
+func same_parts(expected:Array[Transform3D],actual:Array[Transform3D])->bool:
+	if expected.size()!=actual.size():return false
+	var remaining:=actual.duplicate()
+	for t in expected:
+		var index:=remaining.find_custom(func(candidate):return t.is_equal_approx(candidate))
+		if index<0:return false
+		remaining.remove_at(index)
+	return remaining.is_empty()
+
+func scatter_transforms(field:Node3D)->Dictionary:
+	var result:Dictionary={}
+	for part in field.get_children():
+		if part is MultiMeshInstance3D:result[part.name]=part.get_meta("grounding_transforms")
+	return result
+
 func run():
 	root.size=Vector2i(1280,720)
 	Prefs.set_skip_cinematics(true);Prefs.set_battle_vfx(true);Prefs.set_ui_motion(0)
@@ -66,10 +96,36 @@ func run():
 			for n in c.get_children():
 				if n is MeshInstance3D:check(not n.visible,"VFX toggle disables mist sheets")
 			Prefs.set_battle_vfx(true);Prefs.set_ui_motion(0)
+		var before_scatter:=scatter_transforms(field)
+		var before_parts:=fortification_parts(field)
+		var before_routes:Array=field.curves.map(func(curve):return curve.get_baked_points())
 		scene.free();await process_frame
-	var stock:=make(3)
+		var mobile_scene:=make(index,MobileQuality)
+		await process_frame
+		var mobile_field:Node3D=mobile_scene.terrain.valley
+		var mobile_c:Node3D=mobile_scene.daylight_controller
+		check(signature(mobile_scene)==before and mobile_field.height_grid==grid,"Mobile preset preserves model, RNG and exact terrain grid")
+		check(mobile_field.curves.map(func(curve):return curve.get_baked_points())==before_routes,"Mobile preset preserves lane geometry")
+		check(scatter_transforms(mobile_field)==before_scatter,"Mobile scatter preserves all seeded transforms")
+		check(same_parts(before_parts,fortification_parts(mobile_field)),"Batching preserves all grounded fortification mesh transforms")
+		for part in mobile_field.get_children():
+			if part is MultiMeshInstance3D:
+				check(part.multimesh.visible_instance_count==maxi(1,roundi(part.multimesh.instance_count*MobileQuality.scatter_density)),"Mobile scatter density uses same instanced geometry")
+		var mobile_viewport:Viewport=mobile_scene.camera.get_viewport()
+		check(is_equal_approx(mobile_viewport.scaling_3d_scale,MobileQuality.render_scale),"Only the battle's 3D viewport is scaled")
+		check(is_equal_approx(mobile_c.sun.directional_shadow_max_distance,MobileQuality.shadow_distance) and mobile_c.sun.directional_shadow_mode==DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,"Mobile retains two bounded shadow cascades")
+		check(mobile_field.get_node("SculptedLiteTerrain").material_override.get_shader_parameter("efficient_sampling"),"Mobile terrain omits negligible texture layers")
+		check(mobile_c.mist_materials.size()==(0 if mobile_c.biome==4 else roundi(6*MobileQuality.atmosphere_density)),"Mobile mist budget")
+		for e in mobile_c.emitters:
+			check(e.amount==roundi([55,45,38,28,0,35][mobile_c.biome]*MobileQuality.atmosphere_density) and e.fixed_fps==16,"Mobile weather budget")
+			check(not e.emitting and not e.visible,"Mobile respects Reduced Motion")
+		mobile_scene.set_daylight(2)
+		check(is_equal_approx(mobile_c.sun.directional_shadow_max_distance,MobileQuality.shadow_distance),"Daylight cycle preserves quality budget")
+		mobile_scene.free();await process_frame
+	var stock:=make(3,MobileQuality)
 	await process_frame
 	check(not is_instance_valid(stock.daylight_controller) and not is_instance_valid(stock.daylight_button),"Original battle remains unchanged")
+	check(is_equal_approx(stock.camera.get_viewport().scaling_3d_scale,1.0),"Stock presets ignore valley quality")
 	stock.free()
 	print("Planetary Valley Atmosphere: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)

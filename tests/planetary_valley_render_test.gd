@@ -3,6 +3,7 @@ extends SceneTree
 ## multi-seed geometry / rules checks in the headless suite.
 const Assault=preload("res://scenes/prototypes/planetary_assault.tscn")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
+const MobileQuality=preload("res://resources/planetary_valley_mobile.tres")
 var checks:=0
 var failures:=0
 func _initialize():run.call_deferred()
@@ -19,12 +20,16 @@ func run():
 	host.assault_seed=44
 	host.environment_index=9
 	host.daylight_override=2
+	host.valley_quality=MobileQuality
 	root.add_child(host)
 	await process_frame
 	host.tactical.pitch=40.0;host.tactical.yaw=-12;host.tactical.zoom=.85;host.tactical.initialized=false
 	var c:Node3D=host.daylight_controller
 	var field:Node3D=host.terrain.valley
 	check(c.biome==1 and c.phase==2 and field.road_meshes.size()>15,"Actual seeded desert dusk prototype")
+	var viewport:Viewport=host.camera.get_viewport()
+	check(is_equal_approx(viewport.scaling_3d_scale,MobileQuality.render_scale),"Actual valley viewport uses mobile budget")
+	check(viewport.size==Vector2i(host.map_container.size),"3D scaling preserves native HUD and camera projection coordinates")
 	var method:=RenderingServer.get_current_rendering_method()
 	var mobile:=method!="gl_compatibility"
 	check(is_equal_approx(c.sun.light_energy,float(c.current_recipe.sun_energy)*(1.66 if mobile else 1.0)),"Renderer-specific direct-light calibration is active")
@@ -33,6 +38,9 @@ func run():
 	if DisplayServer.get_name()!="headless":
 		if not OS.get_cmdline_user_args().is_empty():check(method==OS.get_cmdline_user_args()[0],"Requested renderer active without fallback")
 		await RenderingServer.frame_post_draw
+		var target:Vector3=field.curves[1].sample_baked(field.curves[1].get_baked_length()*.4)
+		var point:Vector2=host.camera.unproject_position(target)*host.map_container.size/Vector2(viewport.size)
+		check(host.tactical.lane_at(point)==1,"Scaled rendering preserves projected lane picking")
 		var im:=root.get_texture().get_image()
 		check(im!=null and not im.is_empty(),"Actual game rendered a nonempty frame")
 		if im!=null and not im.is_empty():
@@ -47,6 +55,15 @@ func run():
 			check(hues.size()>80 and high-low>.15,"Terrain, material and sunlight render with actual color variation")
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 			check(im.save_png("res://.godot/testlogs/planetary-valley-"+method+".png")==OK,"Rendered frame captured")
+		# Verify the mobile emitter notifier can run weather in the actual
+		# visible scene, and that accessibility/VFX toggles take precedence.
+		Prefs.set_ui_motion(1)
+		for i in 3:await RenderingServer.frame_post_draw
+		check(c.emitters.any(func(e):return e.emitting),"Mobile weather runs inside the visible battlefield")
+		Prefs.set_battle_vfx(false)
+		check(c.emitters.all(func(e):return not e.emitting and not e.visible),"Battle VFX Off stops mobile weather")
+		check(c.get_children().all(func(n):return not n.visible if n is MeshInstance3D else true),"Battle VFX Off hides mobile mist")
+		Prefs.set_battle_vfx(true);Prefs.set_ui_motion(0)
 	host.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)

@@ -20,6 +20,7 @@ uniform float rock_roughness : hint_range(0.0,1.0)=0.83;
 uniform float trail_roughness : hint_range(0.0,1.0)=0.94;
 uniform float surface_scale=1.0;
 uniform float frost_specular=0.0;
+uniform bool efficient_sampling=false;
 varying vec3 land_pos;
 varying vec3 land_normal;
 varying vec4 land_mask;
@@ -52,29 +53,58 @@ void fragment() {
 	vec2 g_uv=land_pos.xz*(0.21*surface_scale);
 	vec2 t_uv=land_pos.xz*(0.28*surface_scale);
 	float rs=0.16*surface_scale;
-	// Triplanar rock avoids texture stretching on steep cuts and cliff faces.
-	vec3 rock=texture(rock_texture,land_pos.zy*rs).rgb*w.x
-		+texture(rock_texture,land_pos.xz*rs).rgb*w.y
-		+texture(rock_texture,land_pos.xy*rs).rgb*w.z;
-	vec3 grass=texture(grass_texture,g_uv).rgb;
-	vec3 trail=texture(trail_texture,t_uv).rgb;
-	grass*=mix(ground_low,ground_high,variation);
-	rock*=mix(rock_low,rock_high,variation);
-	vec3 terrain=mix(grass,rock,stony);
-	// A soft shoulder of exposed soil breaks up the hard, painted path edge.
+	// Use explicit gradients calculated outside the conditional samples. Low
+	// weight layers can then be omitted without incorrect mip selection at
+	// the transition. Full quality retains all five color/normal pairs.
+	vec3 dx=dFdx(land_pos);
+	vec3 dy=dFdy(land_pos);
+	float cutoff=efficient_sampling ? 0.008 : -1.0;
+	float gw=(1.0-worn)*(1.0-stony);
+	float tw=worn;
+	vec3 rw=w*(1.0-worn)*stony;
+	vec3 ground_tint=mix(ground_low,ground_high,variation);
+	vec3 rock_tint=mix(rock_low,rock_high,variation);
+	vec3 color=vec3(0.0);
+	vec3 bump=vec3(0.0);
+	float weight=0.0;
+	if (gw>cutoff) {
+		float gs=0.21*surface_scale;
+		color+=textureGrad(grass_texture,g_uv,dx.xz*gs,dy.xz*gs).rgb*ground_tint*gw;
+		vec2 gn=textureGrad(grass_normal,g_uv,dx.xz*gs,dy.xz*gs).rg*2.0-1.0;
+		bump+=vec3(gn.x,0.0,gn.y)*gw;
+		weight+=gw;
+	}
+	if (tw>cutoff) {
+		float ts=0.28*surface_scale;
+		color+=textureGrad(trail_texture,t_uv,dx.xz*ts,dy.xz*ts).rgb*trail_tint*tw;
+		vec2 tn=textureGrad(trail_normal,t_uv,dx.xz*ts,dy.xz*ts).rg*2.0-1.0;
+		bump+=vec3(tn.x,0.0,tn.y)*tw;
+		weight+=tw;
+	}
+	// Retain triplanar color and normal mapping on all substantial cliff
+	// projections, while planar surfaces ordinarily need only one projection.
+	if (rw.x>cutoff) {
+		color+=textureGrad(rock_texture,land_pos.zy*rs,dx.zy*rs,dy.zy*rs).rgb*rock_tint*rw.x;
+		vec2 rx=textureGrad(rock_normal,land_pos.zy*rs,dx.zy*rs,dy.zy*rs).rg*2.0-1.0;
+		bump+=vec3(0.0,rx.y,rx.x)*rw.x;
+		weight+=rw.x;
+	}
+	if (rw.y>cutoff) {
+		color+=textureGrad(rock_texture,land_pos.xz*rs,dx.xz*rs,dy.xz*rs).rgb*rock_tint*rw.y;
+		vec2 ry=textureGrad(rock_normal,land_pos.xz*rs,dx.xz*rs,dy.xz*rs).rg*2.0-1.0;
+		bump+=vec3(ry.x,0.0,ry.y)*rw.y;
+		weight+=rw.y;
+	}
+	if (rw.z>cutoff) {
+		color+=textureGrad(rock_texture,land_pos.xy*rs,dx.xy*rs,dy.xy*rs).rgb*rock_tint*rw.z;
+		vec2 rz=textureGrad(rock_normal,land_pos.xy*rs,dx.xy*rs,dy.xy*rs).rg*2.0-1.0;
+		bump+=vec3(rz.x,rz.y,0.0)*rw.z;
+		weight+=rw.z;
+	}
+	// Normalize after discarding tiny contributions to keep color calibration.
 	float shoulder=4.0*worn*(1.0-worn);
-	ALBEDO=mix(terrain,trail*trail_tint,worn)*(0.94+0.12*broad)*(1.0-0.09*shoulder);
-	// Reconstruct one world-space perturbation from the matching GL normal maps.
-	// Using tangential offsets rather than independent normal blending keeps the
-	// same ground silhouette and avoids faceted edges between material regions.
-	vec2 gn=texture(grass_normal,g_uv).rg*2.0-1.0;
-	vec2 tn=texture(trail_normal,t_uv).rg*2.0-1.0;
-	vec2 rx=texture(rock_normal,land_pos.zy*rs).rg*2.0-1.0;
-	vec2 ry=texture(rock_normal,land_pos.xz*rs).rg*2.0-1.0;
-	vec2 rz=texture(rock_normal,land_pos.xy*rs).rg*2.0-1.0;
-	vec3 bump=mix(vec3(gn.x,0.0,gn.y),
-		vec3(0.0,rx.y,rx.x)*w.x+vec3(ry.x,0.0,ry.y)*w.y+vec3(rz.x,rz.y,0.0)*w.z,stony);
-	bump=mix(bump,vec3(tn.x,0.0,tn.y),worn);
+	ALBEDO=color/max(weight,0.0001)*(0.94+0.12*broad)*(1.0-0.09*shoulder);
+	bump/=max(weight,0.0001);
 	bump-=n*dot(n,bump);
 	vec3 perturbed=normalize(n+bump*normal_strength);
 	NORMAL=normalize((VIEW_MATRIX*vec4(perturbed,0.0)).xyz);

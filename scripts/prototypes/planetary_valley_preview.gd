@@ -9,6 +9,7 @@ const TerrainShader = preload("res://scripts/prototypes/planetary_valley_terrain
 const Themes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const SurfaceFit = preload("res://scripts/prototypes/planetary_valley_surface.gd")
 const AssetScatter = preload("res://scripts/prototypes/planetary_valley_asset_scatter.gd")
+const ValleyQuality = preload("res://scripts/prototypes/planetary_valley_quality.gd")
 const AssetRoot := "res://third_party/valley_polyhaven/"
 const HALF := 84.0
 const SIDE := 169
@@ -560,3 +561,19 @@ func _scatter(rng:RandomNumberGenerator) -> void:
 	elif theme_id==5:
 		AssetScatter.batch(self,"AlienUnderstory","Plant_7_Big",shrubs,1.45,true,Color("88b9ea"),false,true)
 	scatter.queue_free()
+
+# The candidate list, grounding and lane geometry are complete before quality
+# is applied. Limit rendered instances without resampling any seeded positions.
+func apply_quality(quality: ValleyQuality) -> void:
+	var ground: MeshInstance3D = get_node("SculptedLiteTerrain")
+	ground.material_override.set_shader_parameter("efficient_sampling", quality.efficient_terrain_sampling)
+	for child in get_children():
+		if child is MultiMeshInstance3D:
+			var batch: MultiMesh = child.multimesh
+			batch.visible_instance_count = maxi(1, roundi(batch.instance_count * quality.scatter_density))
+	# Conforming road surfaces lie millimetres above the terrain and cannot
+	# cast meaningful shadows onto it. Preserve all road surfaces and picking.
+	for road in road_meshes:
+		road.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for base in get_node("TerminalBases").get_children():
+		AssetScatter.batch_fortifications(base.get_node("ModularFortifications"))

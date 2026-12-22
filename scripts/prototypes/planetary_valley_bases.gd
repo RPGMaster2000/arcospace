@@ -55,11 +55,11 @@ static func _cylinder(parent:Node3D,at:Vector3,radius:float,height:float,color:C
 	return n
 
 
-static func _place(parent:Node3D,scene:PackedScene,at:Vector3,sc:Vector3,yaw:=0.0)->Node3D:
+static func _place(parent:Node3D,scene:PackedScene,at:Vector3,sc:Vector3,yaw:=0.0,materials:Dictionary={})->Node3D:
 	var n:=scene.instantiate() as Node3D
 	n.position=at;n.scale=sc;n.rotation.y=yaw
 	Grounding.normalize_bottom(n,at.y)
-	SurfaceMaterials.restyle(n)
+	SurfaceMaterials.restyle(n,materials)
 	parent.add_child(n,true)
 	return n
 
@@ -160,20 +160,21 @@ static func _defend(base:Node3D,dim:Vector2,shared:bool)->void:
 	var walls:=Node3D.new()
 	walls.name="ModularFortifications"
 	base.add_child(walls)
+	var wall_materials:Dictionary={}
 	# Opposite side and both lateral sides are made of the existing textured
 	# MegaKit wall panels. Leave visual access to the actual route entrances.
 	for side in [-1,1]:
 		var n:=ceili(dim.x/2.5)
 		for i in n:
 			var x:=lerpf(-dim.x*.5+.9,dim.x*.5-.8,float(i)/float(maxi(1,n-1)))
-			_place(walls,Copper.WALL,Vector3(x,.02,float(side)*(dim.y*.5-.38)),Vector3(.88,.82,.92))
+			_place(walls,Copper.WALL,Vector3(x,.02,float(side)*(dim.y*.5-.38)),Vector3(.88,.82,.92),0.0,wall_materials)
 	for i in ceili(dim.y/2.5):
 		var z:=lerpf(-dim.y*.5+.85,dim.y*.5-.85,float(i)/maxf(1,ceilf(dim.y/2.5)-1))
-		_place(walls,Copper.WALL,Vector3(dim.x*.5-.55,.02,z),Vector3(.88,.82,.92),PI*.5)
+		_place(walls,Copper.WALL,Vector3(dim.x*.5-.55,.02,z),Vector3(.88,.82,.92),PI*.5,wall_materials)
 	var front_slots:=[-dim.y*.34,dim.y*.34] if not shared else [-dim.y*.45,0.0,dim.y*.45]
 	for z in front_slots:
-		_place(walls,PanelAsset,Vector3(-dim.x*.5+.32,.1,float(z)),Vector3(.95,.90,.72),PI*.5)
+		_place(walls,PanelAsset,Vector3(-dim.x*.5+.32,.1,float(z)),Vector3(.95,.90,.72),PI*.5,wall_materials)
 	for side in [-1,1]:
 		var pos:=Vector3(dim.x*.5-.95,.12,float(side)*(dim.y*.5-.8))
-		_place(walls,Copper.PIPES,pos,Vector3(.90,1.28,.90))
+		_place(walls,Copper.PIPES,pos,Vector3(.90,1.28,.90),0.0,wall_materials)
 		_box(walls,pos+Vector3.UP*2.7,Vector3(.26,.26,.26),SIGNAL,true)
