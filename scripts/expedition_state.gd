@@ -261,6 +261,9 @@ var _recorded_results: Dictionary = {}
 
 const Modifiers = preload("res://scripts/combat_modifier.gd")
 const EnvironmentData = preload("res://scripts/expedition/battle_environment.gd")
+const StarfrontSkyArt = preload("res://resources/presentation/starfront_art_profile.tres")
+const VisualSkySeed = preload("res://scripts/presentation/star_system/visual_system.gd")
+const AstronomicalSkyNames = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 # Sole mutable owner. The map and battles receive detached views, never this array.
 var environmental_instances: Array = []
 # Static exploration battle anchors only; DefenseState remains the moving authority.
@@ -594,8 +597,13 @@ func battle_environment(index: int) -> Dictionary:
 	if is_defense() and defense.invasion != null and defense.invasion.all_liberated() and defense.unit_for(index).get("mothership", false):
 		advantage = "orbital_superiority:%s:%s" % [defense.invasion.rules.superiority_damage, advantage]
 	var preparations := warzone_battle_preparations(index)
-	if support.is_empty() and advantage.is_empty() and preparations.is_empty(): return snapshot
+	var cloud_id := -1
+	if is_defense() and defense != null and defense.invasion != null:
+		var cosmetic_seed := VisualSkySeed.random_for(seed_used, system_number, "background").seed
+		cloud_id = StarfrontSkyArt.resolve_painted_bank(cosmetic_seed, AstronomicalSkyNames.system_name(seed_used, system_number))
+	if support.is_empty() and advantage.is_empty() and preparations.is_empty() and cloud_id < 0: return snapshot
 	var combined := snapshot.duplicate(true)
+	if cloud_id >= 0: combined.starfront_cloud = cloud_id
 	if not support.is_empty(): combined.friendly_support = support
 	if not advantage.is_empty(): combined.mothership_advantage = advantage
 	if not preparations.is_empty(): combined.preparations = preparations

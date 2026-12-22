@@ -165,6 +165,8 @@ func resume_battle(host: Node) -> void:
 	var hand: Array = original.hand.cards.duplicate()
 	var rng_state: int = original.hand.rng.state
 	var emp_charge: int = original.ftl.charge
+	var bank: int = original.battle_environment.get("starfront_cloud", -1)
+	var cloud: Texture2D = original.backdrop.material_override.get_shader_parameter("system_cloud_texture")
 	var response: int = host.state.defense.contact_response
 	host.persistence.store = store
 	host.persistence_enabled = true
@@ -183,6 +185,9 @@ func resume_battle(host: Node) -> void:
 		"Continue restores a usable battle without an entry overlay"):
 		check(restored.battle.hand.cards == hand and restored.battle.hand.rng.state == rng_state,
 			"Continue preserves the exact hand and gameplay RNG")
+		check(bank >= 0 and restored.battle.battle_environment.get("starfront_cloud", -1) == bank
+			and restored.battle.backdrop.material_override.get_shader_parameter("system_cloud_texture") == cloud,
+			"Continue preserves the exact frozen system cloud through a new battlefield")
 		check(restored.state.defense.contact_response == response and restored.battle.ftl.charge == emp_charge, "Resume preserves one interception response and EMP charge")
 		check(not is_instance_valid(restored._starfront_handoff) and not restored.battle.cinematic_director.active,
 			"Resume does not replay the assessment sweep or the generic intro")

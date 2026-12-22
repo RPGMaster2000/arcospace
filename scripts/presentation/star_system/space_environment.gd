@@ -18,18 +18,13 @@ const NEBULA_TILES = [
 	preload("res://third_party/screaming_brain_space/purple-6.png"),
 	preload("res://third_party/screaming_brain_space/green-6.png"),
 ]
-const PAINTED_BANKS := [
-	"res://assets/background/starfront_clouds/moonlit-blue.webp",
-	"res://assets/background/starfront_clouds/rose-violet.webp",
-	"res://assets/background/starfront_clouds/jade-amber.webp",
-]
-const PAINTED_BANK_ASPECT := 1859.0 / 846.0
 const PAINTED_BANK_TILT := 6.5
 var classic_space := false
 var _art: Resource
 var _art_seed := 0
 var ambient_palette := Color.WHITE
 var body_fill := Vector3.ONE
+var painted_bank_id := -1
 var _cutout_group: Node3D
 var _cutout_mode := false
 
@@ -141,11 +136,9 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 func _configure_nebula_bank(space: ShaderMaterial, system_name: String, painted_clouds: bool) -> void:
 	var nebula_rng := RandomNumberGenerator.new()
 	nebula_rng.seed = _art_seed ^ 0x37A5
-	var index: int = _art.nebula_bank_choice - 1
-	if index < 0:
-		index = _art.preferred_bank(system_name, nebula_rng.randi_range(0, NEBULA_TILES.size() - 1))
-	index = clampi(index, 0, NEBULA_TILES.size() - 1)
-	var palette: Array = _art.system_palette(index)
+	var index: int = _art.legacy_bank_index(system_name, nebula_rng)
+	var painted_index: int = _art.painted_bank_index(index, _art_seed, system_name) if painted_clouds else index
+	var palette: Array = _art.painted_palette(painted_index) if painted_clouds else _art.system_palette(index)
 	var shadow: Color = _art.cloud_color.lerp(palette[0], 0.70)
 	var highlight: Color = palette[1]
 	# Muted scene fill borrows the main hue, never the distant cloud.
@@ -154,7 +147,7 @@ func _configure_nebula_bank(space: ShaderMaterial, system_name: String, painted_
 	body_fill = Vector3(0.60, 0.62, 0.67).lerp(dominant, 0.52)
 	space.set_shader_parameter("starfront_atmosphere", true)
 	space.set_shader_parameter("clean_nebula_texture", NEBULA_TILES[0])
-	space.set_shader_parameter("atmosphere_hue_limit", [1.0, 0.77, 0.83][index])
+	space.set_shader_parameter("atmosphere_hue_limit", _art.PAINTED_HUE_LIMITS[painted_index])
 	var distant: Vector3 = [Vector3(0.061, 0.034, 0.082), Vector3(0.020, 0.055, 0.071),
 		Vector3(0.046, 0.031, 0.078)][index]
 	space.set_shader_parameter("distant_cloud_tint", distant * (0.66 if posmod(_art_seed, 3) == 1 else 0.30))
@@ -176,11 +169,11 @@ func _configure_nebula_bank(space: ShaderMaterial, system_name: String, painted_
 	space.set_shader_parameter("nebula_uv_offset", Vector2(nebula_rng.randf(), nebula_rng.randf()))
 	space.set_shader_parameter("nebula_bank_slope", 0.62 if nebula_rng.randf() < 0.5 else -0.62)
 	space.set_shader_parameter("nebula_copper_mix", 0.70 if index == 1 else 0.0)
-	if painted_clouds: _bind_painted_bank(space, index)
+	if painted_clouds: _bind_painted_bank(space, painted_index)
 
 
 func _bind_painted_bank(space: ShaderMaterial, index: int) -> void:
-	var plate := load(PAINTED_BANKS[index]) as Texture2D
+	var plate: Texture2D = _art.painted_bank_texture(index)
 	if plate == null: return
 	var home_bearing: Vector3 = settings.overview_position - settings.overview_target
 	var right := Vector3.UP.cross(home_bearing.normalized())
@@ -190,9 +183,10 @@ func _bind_painted_bank(space: ShaderMaterial, index: int) -> void:
 	var bearing := home_bearing.normalized().rotated(right.normalized(), deg_to_rad(-PAINTED_BANK_TILT))
 	var half_height := tan(deg_to_rad(settings.field_of_view * 0.5)) * 1.28
 	space.set_shader_parameter("authored_cloud_basis", Basis.looking_at(-bearing, Vector3.UP).inverse())
-	space.set_shader_parameter("authored_cloud_half_span", Vector2(half_height * PAINTED_BANK_ASPECT, half_height))
+	space.set_shader_parameter("authored_cloud_half_span", Vector2(half_height * (float(plate.get_width()) / float(plate.get_height())), half_height))
 	space.set_shader_parameter("authored_cloud_texture", plate)
 	space.set_shader_parameter("authored_cloud_bank", true)
+	painted_bank_id = index
 	space.set_shader_parameter("authored_residual_tint_gain", 1.10)
 	space.set_shader_parameter("starfront_sky_dither", true)
 

@@ -204,6 +204,23 @@ func arena(kind: int) -> void:
 		var field: Node = board.get_node("BattleView/Viewport/Battlefield")
 		var setup: RefCounted = host.engagement.panel._setup
 		check(setup.modifier == kind and state.EnvironmentData.valid_snapshot(setup.environment), "Environment and cosmetic context form a valid frozen snapshot")
+		var cloud_id: int = map.background.painted_bank_id
+		var art := preload("res://resources/presentation/starfront_art_profile.tres")
+		var sky: ShaderMaterial = board.backdrop.material_override
+		check(cloud_id >= 0 and setup.environment.get("starfront_cloud", -1) == cloud_id
+			and state.battle_environment(0).get("starfront_cloud", -1) == cloud_id,
+			"Preview and direct snapshot preserve the exact seeded map cloud")
+		check(sky.get_shader_parameter("system_cloud_texture") == art.painted_bank_texture(cloud_id)
+			and is_equal_approx(sky.get_shader_parameter("system_cloud_gain"), 0.16),
+			"The normal or modified battlefield receives one subtle matching texture")
+		var invalid: Dictionary = setup.environment.duplicate(true)
+		invalid.starfront_cloud = 9
+		check(not state.EnvironmentData.valid_snapshot(invalid), "Reject out-of-registry cloud ID")
+		invalid.starfront_cloud = "res://arbitrary.webp"
+		check(not state.EnvironmentData.valid_snapshot(invalid), "Reject a path supplied as cloud ID")
+		invalid.erase("starfront_cloud")
+		check(state.EnvironmentData.valid_snapshot(invalid), "Existing checkpoints without a cloud ID remain valid")
+
 		if kind == 0:
 			check(setup.environment.local_presentation.orbit and field.scene_file_path == board.PLANETARY_BATTLEFIELD.resource_path, "Nearby planet selects the authored orbital arena")
 			check(field.has_node("BackgroundObjects/Planet/ContactPlanetAppearance"), "Nearby planet retains its material, clouds and atmosphere at battle scale")
