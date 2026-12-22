@@ -50,8 +50,13 @@ func run() -> void:
 	check(not pois.is_empty(), "Static points of interest opt in to map-plane lettering")
 	check(pois.all(func(index): return not map.markers[index].planet_name.is_visible_in_tree()),
 		"Charted points of interest never use a duplicate floating name")
-	check(chart.labels.keys().any(func(key): return key <= -9000 and chart.labels[key].is_visible_in_tree()),
-		"Visible points of interest use the same diegetic renderer as planets")
+	check(not chart.labels.keys().any(func(key): return key <= -9000 and chart.labels[key].is_visible_in_tree()),
+		"System overview keeps ordinary points of interest as symbols")
+	check(chart.poi_name_opacity("trading_outpost", false, false, 1.0, 0.0) == 1.0
+		and chart.poi_name_opacity("derelict_starship", false, false, 1.0, 0.0) == 0.0
+		and chart.poi_name_opacity("derelict_starship", false, false, 1.0, 1.0) == 1.0
+		and chart.poi_name_opacity("derelict_starship", false, true, 0.0, 0.0) == 1.0,
+		"Regional services, local minor sites and selected objects follow distinct priorities")
 	var center_alpha: float = chart.screen_name_opacity(map.size * 0.5, map.size)
 	var edge_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.10, 0.5), map.size)
 	var quarter_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.25, 0.5), map.size)
@@ -91,13 +96,22 @@ func run() -> void:
 	check(chart.STATUS_SCALE < chart.TYPE_SCALE and chart.STATUS_OUTLINE < chart.NAME_OUTLINE,
 		"Secondary text is subordinate in size and outline")
 	var occupied := 0
-	for label: Label3D in chart.labels.values():
+	for key in chart.labels:
+		var label: Label3D = chart.labels[key]
 		if not label.visible: continue
 		check(label.global_basis.z.is_equal_approx(Vector3.UP), "Names lie flat on the system plane")
 		check(label.font == chart.NameFace and label.outline_size == chart.NAME_OUTLINE and label.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Chart name retains the bundled font, subtle outline and flat orientation")
-		if label.text.begins_with("!"):
+		var data: Array = map.visual_data.planets.filter(func(planet): return planet.index == key)
+		if data.is_empty(): continue
+		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(data[0].encounter), {})
+		if not post.is_empty() and not post.get("liberated", false):
 			occupied += 1
-			check(Color(label.modulate, 1.0).is_equal_approx(chart.INK), "Occupation preserves the silver celestial name")
+			check(Color(label.modulate, 1.0).is_equal_approx(chart.INK) and label.text == str(post.name).to_upper(),
+				"Occupation preserves the silver celestial name without a redundant prefix")
+			var status: Label3D = chart.status_labels.get(key)
+			if is_instance_valid(status) and status.visible:
+				check(Color(status.modulate, 1.0).is_equal_approx(chart.ENEMY) and status.text == "OCCUPIED",
+					"Visible occupation status is crimson")
 	check(occupied > 0, "At least one occupied planet has a chart label at landscape overview")
 	check(not has_legacy_planet_name(map), "Nearby planets never draw a screen-facing name")
 	for i in range(chart.footprints.size()):
@@ -138,9 +152,15 @@ func run() -> void:
 			"Text and outline fade together before the far cutoff")
 	check(fading > 0 and not has_legacy_planet_name(map), "The fade never swaps to old planet labels")
 	set_zoom(map, fitted * 1.10)
-	check(chart.detail == 1 and not chart.footprints.is_empty(), "Mid zoom restores short map-plane names")
+	check(chart.detail == 1 and not chart.footprints.is_empty(), "Overview restores short map-plane names")
+	set_zoom(map, fitted * 1.32)
+	check(chart.detail == 2, "Regional view reveals relevant services and classification")
+	check(chart.labels.keys().any(func(key): return key <= -9000 and chart.labels[key].is_visible_in_tree()),
+		"Regional points of interest use the same diegetic renderer")
+	set_zoom(map, fitted * 1.17)
+	check(chart.detail == 2, "Regional detail survives threshold jitter")
 	set_zoom(map, fitted * 1.70)
-	check(chart.detail == 2, "Close zoom requests context")
+	check(chart.detail == 3, "Close zoom requests context")
 	check(has_status(chart),
 		"Close zoom displays a second line when a safe chart slot fits")
 	for key in chart.status_labels:
@@ -160,9 +180,9 @@ func run() -> void:
 			check(gap >= 0.0 and gap <= 1.5, "Visible subtitle fits closely below the outlined name (gap %.2fpx)" % gap)
 	check(chart.PoiText.subtitle("trading_outpost",false) == "TRADE SERVICES" and chart.PoiText.planet_subtitle("gas_giant") == "GAS GIANT", "Close details reveal concise useful tags")
 	set_zoom(map, fitted * 1.54)
-	check(chart.detail == 2, "Close context survives zoom jitter")
+	check(chart.detail == 3, "Close context survives zoom jitter")
 	set_zoom(map, fitted * 1.43)
-	check(chart.detail == 1, "Pulling out restores compact names")
+	check(chart.detail == 2, "Pulling out restores regional names")
 	verify_zoom_sweep(map, chart, fitted)
 	# Exercise the planned station-only Homeworld layout without changing game state.
 	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
@@ -330,6 +350,7 @@ func verify_variant_layout(seed_value: int) -> void:
 		camera.zoom_scale = fitted * view[0]
 		camera.zoom_target = camera.zoom_scale
 		camera.set_overview_angles(view[1], view[2])
+		map._process(0.0)
 		var camera_pose: Transform3D = camera.global_transform
 		chart.update(map, 1.0)
 		check(camera.global_transform.is_equal_approx(camera_pose), "Chart placement never modifies the camera")
@@ -348,10 +369,10 @@ func verify_variant_layout(seed_value: int) -> void:
 				"Variant label size is bounded")
 			if label.modulate.a > 0.95:
 				check(label.outline_modulate.a > 0.95, "Visible names and outlines share contrast")
-	if DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
-		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-seed-%d.png" % seed_value)
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+			root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-seed-%d-zoom-%d.png" % [seed_value, roundi(float(view[0]) * 100)])
 	check(host.state.defense.snapshot() == before, "Variant chart never mutates strategic state")
 	host.queue_free()
 	await process_frame

@@ -33,13 +33,16 @@ const STATUS_MIN_HEIGHT := 7.0
 const MAX_MINIMUM_BOOST := 1.12
 # Bounds already include outline and screen padding. Keep stacked text nearly adjacent.
 const SUBTITLE_GAP := 0.5
+const REGIONAL_START := 1.10
+const REGIONAL_END := 1.24
 const CLOSE_FADE_START := 1.48
 const CLOSE_FADE_END := 1.65
 const ZOOM_LABELS_OFF := 0.82
-const ZOOM_LABELS_FULL := 0.99
+const ZOOM_LABELS_ON := 0.86
+const ZOOM_LABELS_FULL := 0.98
 const OUTLINE := Color("07101c")
-enum Detail { FAR, MID, CLOSE }
-var detail := Detail.MID
+enum Detail { FAR, OVERVIEW, REGIONAL, CLOSE }
+var detail := Detail.OVERVIEW
 var homeworld_plane := true
 const PLANE_Y := 0.18
 const MAX_LABELS := 10
@@ -53,6 +56,7 @@ var _zoom_ratio := 1.0
 var _statuses: Array[Dictionary] = []
 var _zoom_opacity := 0.0
 var _close_opacity := 0.0
+var _regional_opacity := 0.0
 var _camera_pose := Transform3D.IDENTITY
 var _camera_idle := 0.0
 var footprints: Array[Rect2] = []
@@ -64,7 +68,7 @@ var _size := Vector2.ZERO
 
 
 static func zoom_name_opacity(ratio: float) -> float:
-	return smoothstep(ZOOM_LABELS_OFF, ZOOM_LABELS_FULL, ratio)
+	return smoothstep(ZOOM_LABELS_ON, ZOOM_LABELS_FULL, ratio)
 
 
 # Names have one zoom fade, not a second center-screen fade. Keep this helper
@@ -80,7 +84,7 @@ func update(map: Control, delta: float) -> void:
 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() \
 		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
 	if not active:
-		detail = Detail.MID
+		detail = Detail.OVERVIEW
 		if visible: hide()
 		_tick = 0.0
 		_camera_idle = 0.0
@@ -90,6 +94,7 @@ func update(map: Control, delta: float) -> void:
 	_zoom_ratio = ratio
 	_zoom_opacity = zoom_name_opacity(ratio)
 	_close_opacity = smoothstep(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
+	_regional_opacity = smoothstep(REGIONAL_START, REGIONAL_END, ratio)
 	var next := _detail_at(ratio)
 	if next != detail:
 		detail = next
@@ -121,9 +126,11 @@ func _sync_homeworld(map: Control) -> void:
 func _detail_at(ratio: float) -> Detail:
 	if detail == Detail.CLOSE and ratio >= CLOSE_FADE_START or ratio >= CLOSE_FADE_END:
 		return Detail.CLOSE
-	if ratio <= ZOOM_LABELS_OFF:
+	if ratio <= ZOOM_LABELS_OFF or (detail == Detail.FAR and ratio <= ZOOM_LABELS_ON):
 		return Detail.FAR
-	return Detail.MID
+	if detail >= Detail.REGIONAL and ratio >= REGIONAL_START or ratio >= REGIONAL_END:
+		return Detail.REGIONAL
+	return Detail.OVERVIEW
 
 
 func _layout(map: Control, camera: Camera3D) -> void:
@@ -188,12 +195,12 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var text: String = str(post.get("name", planet.name)).to_upper()
 		if text.is_empty(): continue
 		subjects.append({"key": planet.index, "center": center, "body_box": body_box,
-			"text": ("!  " if occupied else ("+  " if liberated else "")) + text,
+			"text": text,
 			"ink": INK,
-			"status_ink": ENEMY if occupied else (FRIENDLY if liberated else CLASS_INK),
+			"status_ink": ENEMY if occupied else (FRIENDLY if liberated else CLASS_INK), "status_priority": occupied,
 			"priority": -1 if selected else (0 if occupied or liberated else 2),
 			"subtitle": "OCCUPIED" if occupied else ("LIBERATED" if liberated else PoiText.planet_subtitle(str(planet.get("type", "")))),
-			"subtitle_opacity": 1.0 if selected else _close_opacity})
+			"subtitle_opacity": 1.0 if selected or occupied else _regional_opacity})
 	for index in map.markers:
 		var marker: Control = map.markers[index]
 		if not marker.is_visible_in_tree() or not marker.has_meta("chart_poi_title"): continue
@@ -210,11 +217,15 @@ func _layout(map: Control, camera: Camera3D) -> void:
 			body_box = body_box.merge(_project_ring(camera, ring, ring.radius))
 		body_box = _reserve_body(body_box, center)
 		var selected: bool = index == map.selected_index
+		var kind: String = str(marker.get_meta("chart_poi_kind"))
+		var name_opacity := poi_name_opacity(kind, marker.completed, selected, _regional_opacity,
+			_regional_opacity if _mode == 0 else _close_opacity)
+		if name_opacity <= 0.001: continue
 		subjects.append({"key": POI_KEY_BASE + index, "center": center, "body_box": body_box,
-			"text": title.to_upper(), "ink": poi_ink(str(marker.get_meta("chart_poi_kind"))),
+			"text": title.to_upper(), "ink": poi_ink(kind), "name_opacity": name_opacity,
 			"status_ink": SECONDARY_INK,
-			"priority": -1 if selected else (3 if marker.completed else 2),
-			"subtitle": PoiText.subtitle(marker.get_meta("chart_poi_kind"), marker.completed),
+			"priority": -2 if selected else (4 if marker.completed else 3),
+			"subtitle": PoiText.subtitle(kind, marker.completed),
 			"subtitle_opacity": 1.0 if selected else _close_opacity})
 	var star: Node3D = map.objects.get(-100)
 	if is_instance_valid(star) and not camera.is_position_behind(star.global_position):
@@ -376,7 +387,7 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	var size: float = s.name_size
 	var box := _projected_box(s.text, camera, right, at, size)
 	if not box.has_area(): return false
-	var emphasis := _zoom_opacity
+	var emphasis: float = minf(_zoom_opacity, s.get("name_opacity", 1.0))
 	var alpha := emphasis * _clearance_opacity(box, Rect2(), s.body_box)
 	var sub_at := at
 	if s.get("subtitle_opacity", 0.0) > 0.0:
@@ -391,7 +402,7 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 		var status := {"key": s.key, "text": s.subtitle, "ink": s.get("status_ink", SECONDARY_INK),
 			"at": sub_at, "name_box": box, "body_box": s.body_box,
 			"opacity": minf(alpha, emphasis * s.subtitle_opacity), "size": s.status_size}
-		if s.get("critical", false): _place_status(status, camera, right)
+		if s.get("critical", false) or s.get("status_priority", false): _place_status(status, camera, right)
 		else: _statuses.append(status)
 	return true
 
@@ -419,6 +430,20 @@ func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box, s.body_box)
 	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, size, alpha, true):
 		_reserved.append(box)
+
+
+# Regional navigation names active services and significant phenomena first.
+# Minor wrecks/ruins remain symbols until local inspection; selection always
+# overrides that hierarchy while the extreme-far name cutoff stays intact.
+static func poi_name_opacity(kind: String, completed: bool, selected: bool,
+		regional: float, local: float) -> float:
+	if selected: return 1.0
+	if completed: return local
+	if kind in ["trading_outpost", "fuel_depot", "mining_operation", "research_station",
+			"sensor_relay", "distress_signal", "spatial_anomaly", "unstable_wormhole",
+			"radiation_nebula", "quarantined_colony"]:
+		return regional
+	return local
 
 
 static func poi_ink(kind: String) -> Color:
@@ -478,7 +503,7 @@ func _clearance_opacity(box: Rect2, ignore := Rect2(), own_body := Rect2()) -> f
 
 func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Camera3D,
 		right: Vector3, at: Vector2, scale: float, alpha: float, secondary := false) -> bool:
-	if alpha <= 0.001: return false
+	if alpha <= 0.015: return false
 	var origin: Variant = _plane_point(camera, at)
 	if origin == null: return false
 	var label: Label3D = group.get(key)
