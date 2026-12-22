@@ -10,9 +10,9 @@ const ValleyQuality=preload("res://scripts/prototypes/planetary_valley_quality.g
 const Baked=preload("res://scripts/prototypes/planetary_valley_baked_shadows.gd")
 const LaunchOptions=preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 const NAMES:=["Morning","Midday","Dusk"]
-# Tactical view opens at yaw 8°. Dawn/dusk sit on its left/right horizon,
+# Procedural valley tactical view opens at yaw -12°. Dawn/dusk sit on its left/right horizon,
 # independent of later camera gestures; seeded jitter stays within 6°.
-const INITIAL_VIEW_YAW := 8.0
+const INITIAL_VIEW_YAW := -12.0
 var phase:=0
 var seed_value:=42
 var biome:=3
