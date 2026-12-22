@@ -389,6 +389,8 @@ func run() -> void:
 	var checkpoint := disk.load_run()
 	check(not checkpoint.is_empty() and checkpoint.battle.planetary and int(checkpoint.battle.index) == index, "Planetary entry marker restores from disk")
 	disk.clear_run()
+	root.content_scale_size = Vector2i(1608, 720)
+	root.size = Vector2i(1608, 720)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.resume_data = {"state": state, "battle": {}}
@@ -405,6 +407,25 @@ func run() -> void:
 		var assault = host.ground_assault
 		check(assault.planet_name == invasion.planet(index).name and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
 		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile == State.Ships.ENEMIES[int(invasion.planet(index).deck)], "Scene uses persisted environment and enemy deck")
+		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == int(invasion.planet(index).environment), "Actual planet encounter uses its persisted procedural biome; stock maps remain developer options")
+		check(assault.daylight_button == null, "Normal assault does not show developer daylight control")
+		for frame in range(3): await process_frame
+		var left: Rect2 = assault.resource_rows.player.durability.root.get_global_rect()
+		var right: Rect2 = assault.resource_rows.enemy.durability.root.get_global_rect()
+		var full: Rect2 = assault.get_global_rect()
+		check(full.encloses(left) and full.encloses(right) and not left.intersects(right),
+			"20:9 assault HUD fits both readable formation readouts")
+		check(left.end.y <= assault.lane_stack.get_global_rect().position.y + 1.0 and right.end.y <= assault.lane_stack.get_global_rect().position.y + 1.0,
+			"Selected-lane telemetry stays above the checkpoint strip")
+		if DisplayServer.get_name() != "headless":
+			assault.bookends.cancel()
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+			var frame := root.get_texture().get_image()
+			check(frame != null and not frame.is_empty(), "20:9 procedural assault HUD renders a frame")
+			if frame != null and not frame.is_empty():
+				frame.save_png("res://.godot/testlogs/planetary-assault-ultrawide.png")
+
 		var before_clock: Dictionary = invasion.snapshot()
 		await create_timer(0.1).timeout
 		check(invasion.snapshot() == before_clock, "Turn-based thinking and paused scene do not advance strategy")
@@ -421,6 +442,19 @@ func run() -> void:
 	check(catalogue.invasion_definitions("radiation_nebula")[1].reward.hull == -4 and catalogue.invasion_definitions("radiation_nebula")[1].reward.next_battle.energy == 18, "Radiation offers explicit Hull tradeoff")
 	check(catalogue.invasion_definitions("quarantined_colony")[2].approach.requirement.is_empty(), "Colony repair has no production gate")
 	check(catalogue.definitions("derelict_starship")[1].reward.has("cards"), "Historical reward catalogue unchanged")
+	# Layout v2 seeks comfortable cosmetic spacing. Version 1 must still
+	# reconstruct the original scenery for existing active expedition saves.
+	var legacy_layout := fresh(false)
+	if legacy_layout.defense.planet_layout_version > 0:
+		check(legacy_layout.defense.planet_layout_version == 2, "New expanded invasion uses the spacious scenery layout")
+		var anchors_before: Dictionary = legacy_layout.defense.anchors.duplicate(true)
+		legacy_layout.defense.planet_layout_version = 1
+		legacy_layout.refresh_defense_bodies()
+		var old_layout := planet_layout(legacy_layout)
+		var old_reload := Save.new().decode(Save.encode(legacy_layout), legacy_layout.rules)
+		check(old_reload != null and old_reload.defense.planet_layout_version == 1
+			and old_layout == planet_layout(old_reload) and old_reload.defense.anchors == anchors_before,
+			"Version-one saved systems retain their original scenery and strategic anchors")
 	var palettes := {}
 	for environment_index in range(6):
 		var assault = preload("res://scenes/prototypes/planetary_assault.tscn").instantiate()

@@ -8,14 +8,13 @@ const INK := Color("c5dded")
 const ENEMY := Color("efa09e")
 const FRIENDLY := Color("98d5ee")
 const FONT_SIZE := 34
-const TYPE_SCALE := 0.53
-const STATUS_SCALE := 0.39
+const TYPE_SCALE := 0.38
+const STATUS_SCALE := 0.30
 # World units per reference font pixel, calibrated to the original 720-high
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
-const POI_SCALE_FACTOR := 0.70
-const OUTER_OPACITY := 0.24
-const CLEARANCE_FADE := 7.0
+const POI_SCALE_FACTOR := 0.78
+const CLEARANCE_FADE := 12.0
 # Bounds already include outline and screen padding. Keep stacked text nearly adjacent.
 const SUBTITLE_GAP := 0.75
 const CLOSE_FADE_START := 1.48
@@ -50,12 +49,10 @@ static func zoom_name_opacity(ratio: float) -> float:
 	return smoothstep(ZOOM_LABELS_OFF, ZOOM_LABELS_FULL, ratio)
 
 
-static func screen_name_opacity(at: Vector2, dimensions: Vector2) -> float:
-	var offset := (at / dimensions.max(Vector2.ONE) - Vector2(0.5, 0.5)).abs() * 2.0
-	var edge := maxf(offset.x, offset.y)
-	# Faint outside the middle half, then rise smoothly inward.
-	return lerpf(OUTER_OPACITY, 1.0, 1.0 - smoothstep(0.20, 0.50, edge))
-
+# Names have one zoom fade, not a second center-screen fade. Keep this helper
+# independent of screen position so panning cannot dim a clear label.
+static func screen_name_opacity(_at: Vector2, _dimensions: Vector2) -> float:
+	return 1.0
 
 func update(map: Control, delta: float) -> void:
 	var camera = map.camera
@@ -148,12 +145,12 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var center := camera.unproject_position(root.global_position)
 		var limb := camera.unproject_position(root.global_position + right * float(planet.radius) * 1.65)
 		var radius := maxf(10.0, center.distance_to(limb))
-		_reserve_disc(center, radius + 4)
+		var body_box := _reserve_disc(center, radius + 4)
 		if planet.index == 0:
 			if _homeworld_plane_available(map):
 				var telemetry = map.defense_effects
 				var integrity: String = "%d / %d" % [roundi(telemetry.integrity_bar.value), roundi(telemetry.integrity_bar.max_value)]
-				subjects.append({"key": 0, "center": center, "radius": radius,
+				subjects.append({"key": 0, "center": center, "radius": radius, "body_box": body_box,
 					"text": "HOMEWORLD", "ink": FRIENDLY, "priority": -3,
 					"subtitle": "INTEGRITY  " + integrity, "subtitle_opacity": 1.0, "critical": true})
 			continue
@@ -166,7 +163,7 @@ func _layout(map: Control, camera: Camera3D) -> void:
 				and not (is_instance_valid(marker) and marker.visible): continue
 		var text: String = str(post.get("name", planet.name)).to_upper()
 		if text.is_empty(): continue
-		subjects.append({"key": planet.index, "center": center, "radius": radius,
+		subjects.append({"key": planet.index, "center": center, "radius": radius, "body_box": body_box,
 			"text": ("!  " if occupied else ("+  " if liberated else "")) + text,
 			"ink": ENEMY if occupied else (FRIENDLY if liberated else INK),
 			"priority": -1 if selected else (0 if occupied or liberated else 2),
@@ -182,9 +179,9 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var center := camera.unproject_position(model.global_position)
 		var limb := camera.unproject_position(model.global_position + right * float(model.get_meta("radius", 0.65)) * 1.65)
 		var radius := maxf(17.0, center.distance_to(limb))
-		_reserve_disc(center, radius + 4)
+		var body_box := _reserve_disc(center, radius + 4)
 		var selected: bool = index == map.selected_index
-		subjects.append({"key": POI_KEY_BASE + index, "center": center, "radius": radius,
+		subjects.append({"key": POI_KEY_BASE + index, "center": center, "radius": radius, "body_box": body_box,
 			"text": title.to_upper(), "ink": INK.lerp(marker.accent, 0.25),
 			"priority": -1 if selected else (3 if marker.completed else 2),
 			"subtitle": PoiText.subtitle(marker.get_meta("chart_poi_kind"), marker.completed),
@@ -194,8 +191,8 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var center := camera.unproject_position(star.global_position)
 		var limb := camera.unproject_position(star.global_position + right * 2.7)
 		var radius := maxf(30.0, center.distance_to(limb))
-		_reserve_disc(center, radius)
-		subjects.append({"key": -1, "center": center, "radius": radius, "text": str(map.visual_data.name).to_upper(),
+		var body_box := _reserve_disc(center, radius)
+		subjects.append({"key": -1, "center": center, "radius": radius, "body_box": body_box, "text": str(map.visual_data.name).to_upper(),
 			"ink": Color("ecd7aa"), "priority": 1})
 	subjects.sort_custom(func(a, b): return a.priority < b.priority if a.priority != b.priority else a.key < b.key)
 	for subject in subjects:
@@ -222,8 +219,10 @@ func shows_homeworld() -> bool:
 		and is_instance_valid(status) and status.visible and status.modulate.a > 0.25
 
 
-func _reserve_disc(center: Vector2, radius: float) -> void:
-	_reserved.append(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
+func _reserve_disc(center: Vector2, radius: float) -> Rect2:
+	var box := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+	_reserved.append(box)
+	return box
 
 
 static func label_world_pixel_size(key: int, secondary := false) -> float:
@@ -240,14 +239,22 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 	var pixel_size := label_world_pixel_size(s.key)
 	var estimated := _projected_box(s.text, camera, right, center, pixel_size)
 	if not estimated.has_area(): return
-	var width := estimated.size.x
+	# Place the actual outlined footprint beside its ring, not an arbitrary
+	# text origin. A close label shouldn't fade just because its own planet
+	# is nearby. The surrounding planets and HUD still have priority.
+	var body: Rect2 = s.body_box
+	var gap := 5.0 if s.key == 0 else 3.0
+	var right_x := body.end.x + gap - estimated.position.x
+	var left_x := body.position.x - gap - estimated.end.x
+	var centered_x := center.x - estimated.get_center().x
+	var below_y := body.end.y + gap - estimated.position.y
+	var above_y := body.position.y - gap - estimated.end.y
 	if s.get("critical", false):
 		var sub_estimate := _projected_box(s.subtitle, camera, right, center, label_world_pixel_size(s.key, true), true)
-		width = maxf(width, sub_estimate.size.x)
-	var r: float = s.radius + (20.0 if s.key == 0 else 12.0)
-	var shifts := [Vector2(r, -3), Vector2(-r - width, -3), Vector2(r, 18),
-		Vector2(-r - width, 18), Vector2(-width * 0.5, r + 4), Vector2(-width * 0.5, -r - 9),
-		Vector2(r + 16, -24), Vector2(-r - width - 16, -24)]
+		left_x = minf(left_x, body.position.x - gap - sub_estimate.end.x)
+	var shifts := [Vector2(right_x, -3), Vector2(left_x, -3), Vector2(right_x, 18),
+		Vector2(left_x, 18), Vector2(centered_x, below_y), Vector2(centered_x, above_y),
+		Vector2(right_x + 12, -24), Vector2(left_x - 12, -24)]
 	var cached: int = _anchor_slots.get(s.key, -1)
 	if cached >= 0 and _place_name(s, camera, right, center + shifts[cached]): return
 	# Keep the anchor side during a gesture. A large label may fade away if it
@@ -264,20 +271,20 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	var size := label_world_pixel_size(s.key)
 	var box := _projected_box(s.text, camera, right, at, size)
 	if not box.has_area(): return false
-	var emphasis := _zoom_opacity * (maxf(0.75, screen_name_opacity(box.get_center(), _size)) if s.get("critical", false) else screen_name_opacity(box.get_center(), _size))
-	var alpha := emphasis * _clearance_opacity(box)
+	var emphasis := _zoom_opacity
+	var alpha := emphasis * _clearance_opacity(box, Rect2(), s.body_box)
 	var sub_at := at
 	if s.get("subtitle_opacity", 0.0) > 0.0:
 		sub_at = _subtitle_position(s.subtitle, camera, right, at, box, label_world_pixel_size(s.key, true))
 	if s.get("critical", false):
 		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, label_world_pixel_size(s.key, true), true)
-		if not sub_box.has_area() or sub_box.position.y < box.end.y or _clearance_opacity(sub_box) < 0.3: return false
+		if not sub_box.has_area() or sub_box.position.y < box.end.y or _clearance_opacity(sub_box, Rect2(), s.body_box) < 0.3: return false
 	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, size, alpha): return false
 	footprints.append(box)
 	_reserved.append(box)
 	if s.get("subtitle_opacity", 0.0) > 0.0:
 		var status := {"key": s.key, "text": s.subtitle, "ink": s.ink,
-			"at": sub_at, "name_box": box,
+			"at": sub_at, "name_box": box, "body_box": s.body_box,
 			"opacity": minf(alpha, emphasis * s.subtitle_opacity)}
 		if s.get("critical", false): _place_status(status, camera, right)
 		else: _statuses.append(status)
@@ -304,7 +311,7 @@ func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var size := label_world_pixel_size(s.key, true)
 	var box := _projected_box(s.text, camera, right, at, size, true)
 	if not box.has_area() or box.position.y < s.name_box.end.y: return
-	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box) * 0.82
+	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box, s.body_box) * 0.82
 	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, size, alpha, true):
 		_reserved.append(box)
 
@@ -340,7 +347,7 @@ func _projected_box(value: String, camera: Camera3D, right: Vector3, at: Vector2
 	return rect.grow(2.0)
 
 
-func _clearance_opacity(box: Rect2, ignore := Rect2()) -> float:
+func _clearance_opacity(box: Rect2, ignore := Rect2(), own_body := Rect2()) -> float:
 	var room := minf(minf(box.position.x - _usable.position.x, box.position.y - _usable.position.y),
 		minf(_usable.end.x - box.end.x, _usable.end.y - box.end.y))
 	if room <= 0.0: return 0.0
@@ -349,7 +356,7 @@ func _clearance_opacity(box: Rect2, ignore := Rect2()) -> float:
 		var gap := maxf(maxf(other.position.x - box.end.x, box.position.x - other.end.x),
 			maxf(other.position.y - box.end.y, box.position.y - other.end.y))
 		if gap <= 0.0: return 0.0
-		room = minf(room, gap)
+		if other != own_body: room = minf(room, gap)
 	return smoothstep(0.0, CLEARANCE_FADE, room)
 
 

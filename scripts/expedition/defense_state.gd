@@ -938,7 +938,7 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		if not v2 or invasion_rules == null: return false
 		invasion = Invasion.new()
 		invasion.rules = invasion_rules
-	if not number(data.get("planet_layout_version", 0), 0, 1): return false
+	if not number(data.get("planet_layout_version", 0), 0, 2): return false
 	planet_layout_version = int(data.get("planet_layout_version", 0))
 	if planet_layout_version > 0 and invasion == null: return false
 	military.clear()

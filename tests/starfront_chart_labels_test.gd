@@ -57,14 +57,30 @@ func run() -> void:
 	var quarter_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.25, 0.5), map.size)
 	var transition_alpha: float = chart.screen_name_opacity(map.size * Vector2(0.31, 0.5), map.size)
 	check(is_equal_approx(center_alpha, 1.0) and is_equal_approx(edge_alpha, quarter_alpha)
-		and edge_alpha < transition_alpha and transition_alpha < center_alpha,
-		"Map text stays faint outside the central half and fades in smoothly within it")
+		and is_equal_approx(edge_alpha, center_alpha) and is_equal_approx(transition_alpha, center_alpha),
+		"Clear labels retain the same opacity across the screen while panning")
+	check(chart.label_world_pixel_size(1) < 0.025, "Names leave more screen space around neighboring worlds")
+	var saved_reservations: Array[Rect2] = chart._reserved.duplicate()
+	var saved_usable: Rect2 = chart._usable
+	var home_ring := Rect2(100, 100, 80, 80)
+	var nearby_name := Rect2(183, 120, 80, 20)
+	chart._reserved.assign([home_ring])
+	chart._usable = Rect2(0, 0, 400, 400)
+	check(is_equal_approx(chart._clearance_opacity(nearby_name, Rect2(), home_ring), 1.0),
+		"Proximity to a label's own ring never dims otherwise clear text")
+	check(is_zero_approx(chart._clearance_opacity(Rect2(175, 120, 80, 20), Rect2(), home_ring)),
+		"Own body still rejects overlapping labels")
+	chart._reserved.append(Rect2(266, 120, 30, 20))
+	check(chart._clearance_opacity(nearby_name, Rect2(), home_ring) < 0.5,
+		"Adjacent unrelated bodies still fade crowded text")
+	chart._reserved.assign(saved_reservations)
+	chart._usable = saved_usable
 	for key in chart.labels:
 		if key > -9000 or not chart.labels[key].is_visible_in_tree(): continue
 		var label: Label3D = chart.labels[key]
 		check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
 			and is_equal_approx(label.pixel_size / chart.label_world_pixel_size(1), chart.POI_SCALE_FACTOR),
-			"PoI uses fixed world size at 70 percent of ordinary planet lettering")
+			"PoI uses a smaller fixed world size than ordinary planet lettering")
 	var occupied := 0
 	for label: Label3D in chart.labels.values():
 		if not label.visible: continue

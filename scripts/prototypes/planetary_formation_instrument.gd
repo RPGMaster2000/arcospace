@@ -7,6 +7,9 @@ var health: Label3D
 var armor: Label3D
 var designation: Label3D
 var plaque: Node3D
+var health_fill: MeshInstance3D
+var armor_fill: MeshInstance3D
+const BAR_WIDTH := 1.65
 var trap_card: Node3D
 var trap_caption: Label3D
 var ink := Color.WHITE
@@ -27,13 +30,20 @@ func configure(tint: Color) -> void:
 	plaque = Node3D.new()
 	plaque.scale = Vector3.ONE * 1.35
 	add_child(plaque)
-	_box(plaque, Vector3.ZERO, Vector3(2.18, 0.98, 0.10), Color("101b2c"))
-	_box(plaque, Vector3(-1.04, 0, 0.065), Vector3(0.055, 0.86, 0.05), ink)
-	_label(plaque, "HP", Vector3(-0.74, 0.27, 0.07), ink, 24)
-	_label(plaque, "ARM", Vector3(-0.74, -0.22, 0.07), ARMOR_INK, 22)
-	health = _label(plaque, "36", Vector3(0.35, 0.27, 0.07), Color.WHITE, 40)
-	armor = _label(plaque, "8", Vector3(0.35, -0.22, 0.07), Color.WHITE, 36)
-	designation = _label(plaque, "", Vector3(0, 0.66, 0.07), ink, 25)
+	# Minimal physical bars, no tiny tilted number boards. Exact numbers live
+	# in the fixed-pixel HUD while these bars locate formations in the scene.
+	_box(plaque, Vector3(0, 0.14, 0), Vector3(BAR_WIDTH, 0.15, 0.045), Color("101b2c"))
+	_box(plaque, Vector3(0, -0.07, 0), Vector3(BAR_WIDTH, 0.10, 0.045), Color("101b2c"))
+	health_fill = _box(plaque, Vector3(0, 0.14, 0.03), Vector3(BAR_WIDTH, 0.11, 0.045), ink)
+	armor_fill = _box(plaque, Vector3(0, -0.07, 0.03), Vector3(BAR_WIDTH, 0.075, 0.045), ARMOR_INK)
+	# Retain accessible authoritative text values for instrument state/feedback,
+	# but do not draw tiny redundant labels over the battlefield.
+	health = _label(plaque, "36", Vector3.ZERO, Color.WHITE, 40)
+	armor = _label(plaque, "8", Vector3.ZERO, Color.WHITE, 36)
+	designation = _label(plaque, "", Vector3.ZERO, ink, 25)
+	health.hide()
+	armor.hide()
+	designation.hide()
 	trap_card = Node3D.new()
 	add_child(trap_card)
 	trap_card.position = Vector3(0, 1.48, 0)
@@ -60,6 +70,7 @@ func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> Mes
 	shape.size = dimensions
 	node.mesh = shape
 	node.material_override = _material(color)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = at
 	parent.add_child(node)
 	return node
@@ -100,15 +111,26 @@ func sync(formation: Dictionary, present: bool, active: bool, animate: bool) -> 
 	health.text = str(hp)
 	armor.text = str(protection)
 	designation.text = str(formation.get("designation", ""))
+	_set_bar(health_fill, hp, int(formation.get("hull_capacity", hp)))
+	_set_bar(armor_fill, protection, int(formation.get("armor_capacity", 8)))
 	if animate and _last_hull >= 0 and (_last_hull != hp or _last_armor != protection):
 		if _flash != null and _flash.is_valid(): _flash.kill()
-		health.modulate = Color("ffac98") if hp < _last_hull else Color("c2ffdb")
-		armor.modulate = Color("a6d9ff")
+		var hp_material := health_fill.material_override as StandardMaterial3D
+		var armor_material := armor_fill.material_override as StandardMaterial3D
+		hp_material.albedo_color = Color("ffac98") if hp < _last_hull else Color("c2ffdb")
+		armor_material.albedo_color = Color("a6d9ff")
 		_flash = create_tween().set_parallel(true)
-		_flash.tween_property(health, "modulate", Color.WHITE, 0.65)
-		_flash.tween_property(armor, "modulate", Color.WHITE, 0.65)
+		_flash.tween_property(hp_material, "albedo_color", ink, 0.65)
+		_flash.tween_property(armor_material, "albedo_color", ARMOR_INK, 0.65)
 	_last_hull = hp
 	_last_armor = protection
+
+
+func _set_bar(fill: MeshInstance3D, value: int, maximum: int) -> void:
+	var fraction := clampf(float(value) / maxf(1.0, float(maximum)), 0.0, 1.0)
+	fill.visible = fraction > 0.0
+	fill.scale.x = maxf(0.001, fraction)
+	fill.position.x = -BAR_WIDTH * (1.0 - fraction) * 0.5
 
 
 func reveal_trap(caption: String) -> void:
@@ -136,7 +158,7 @@ func reset_feedback() -> void:
 	_revealing = false
 	trap_card.rotation.y = 0.0
 	trap_caption.font_size = 20
-	health.modulate = Color.WHITE
-	armor.modulate = Color.WHITE
+	(health_fill.material_override as StandardMaterial3D).albedo_color = ink
+	(armor_fill.material_override as StandardMaterial3D).albedo_color = ARMOR_INK
 	_last_hull = -1
 	_last_armor = -1

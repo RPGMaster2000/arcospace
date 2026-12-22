@@ -402,7 +402,7 @@ func run() -> void:
 			var values: Dictionary = scene.model.local_values(side, lane_index)
 			check(instrument.health.text == str(values.hull) and instrument.armor.text == str(values.shields),
 				"World-space readout reflects authoritative starting values")
-			check(instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Readout is not a billboard")
+			check(not instrument.health.visible and instrument.health_fill.visible and instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Formation uses a physical health bar instead of redundant tiny text")
 		check(not group.defenders[1].get_node("FormationInstrument").visible
 			and not group.defenders[2].get_node("FormationInstrument").visible, "Upcoming checkpoints have no instruments")
 	var trap_instrument = scene.groups[0].player.get_node("FormationInstrument")
@@ -505,11 +505,21 @@ func run() -> void:
 	scene.tactical.update_view(1.0)
 	for i in range(3):
 		var lane := scene.model.lane_view(i) as Dictionary
-		var strength: Label = scene.tactical.plates[i].strength
-		check(strength.text == "ALLY %dH %dA  ·  DEF %dH %dA" % [lane.player.hull, lane.player.shields, lane.enemy.hull, lane.enemy.shields],
-			"Lane button displays authoritative allied and defending Hull and Armor")
+		var plate: Dictionary = scene.tactical.plates[i]
+		var strength: Control = plate.strength
+		check(plate.ally.hull.text == str(lane.player.hull) and plate.ally.shields.text == str(lane.player.shields)
+			and plate.enemy.hull.text == str(lane.enemy.hull) and plate.enemy.shields.text == str(lane.enemy.shields),
+			"Lane button displays authoritative allied and defending Health and Armor with distinct glyphs")
 		check(scene.lane_buttons[i].get_global_rect().encloses(strength.get_global_rect().grow(-.1)),
 			"Lane telemetry fits inside its touch button")
+		check(plate.ally.hull.get_theme_font_size("font_size") >= 15, "Lane telemetry is legible at HUD resolution")
+	var selected_lane: Dictionary = scene.model.lane_view(scene.selected)
+	for side in ["player", "enemy"]:
+		var row: Dictionary = scene.resource_rows[side]
+		check(row.durability.hull.text == str(selected_lane[side].hull)
+			and row.durability.shields.text == str(selected_lane[side].shields)
+			and row.durability.hull.get_theme_font_size("font_size") >= 23, "Selected lane exposes readable exact durability in the side HUD")
+
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
 	scene.tactical.rotate_view(Vector2(70, 30))
 	scene.tactical.update_view(1.0)
