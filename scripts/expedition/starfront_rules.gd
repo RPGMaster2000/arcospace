@@ -13,6 +13,8 @@ extends Resource
 @export_range(0.01, 2.0, 0.01) var mothership_speed := 0.10
 @export_range(1, 100) var advancement_defeats := 6
 @export_range(0.0, 1.0, 0.01) var superiority_damage := 0.30
+## Only new modern public opening sectors; applied to the committed enemy development record.
+@export var opening_mothership_limits: Dictionary = {}
 @export_group("Homeworld damage")
 @export_range(0.0, 1.0, 0.01) var missile_damage := 0.05
 @export_range(0.0, 1.0, 0.01) var fighter_damage := 0.08

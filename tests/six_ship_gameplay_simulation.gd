@@ -110,6 +110,9 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			hands[0].apply_upgrades(audit.progression.upgrades)
 		brains[0].tactical_weights = audit.weights
 		drive.charge_target += int(audit.get("emp_bonus", 0))
+		if audit.get("route_study", false) and audit.has("battle_setup"):
+			drive.charge = mini(drive.charge_target, int(audit.battle_setup.emp_charge))
+			drive.disabled_turns = int(audit.battle_setup.emp_offline)
 		use_emp = audit.emp
 	if Persistent.uses_history(hands[0].card_pool) or Persistent.uses_history(hands[1].card_pool):
 		for combatant in states: combatant.combat_history = Persistent.history()
@@ -241,6 +244,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			if side == 0:
 				hands[0].select_allocation("systems" if Rules.systems_failure_triggered(states[0]) else audit.get("allocation", "balanced"))
 			var context: Dictionary = modifier.forecast_context() if modern else {}
+			var advantage: String = audit.get("attack_advantage", "") if side == 0 else ""
+			if not advantage.is_empty(): context.attack_advantage = advantage
 			if audit.has("tactical_study"):
 				context = Execution.Tactics.ai_options(hands[side], hands[1-side], states[side], states[1-side], context)
 			var move: Dictionary = brains[side].choose(hands[side].cards, states[side], states[1-side], context)
@@ -258,7 +263,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			var armed_round: int = states[side].get("armed_trap", {}).get("round", round_number)
 			var hand_action := {"hand": hands[side], "opposing": hands[1-side], "selected": move.get("selected", -1)}
 			var jammed: bool = hands[side].locked_slot == move.slot
-			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier, null, "", false, move.slot, round_number, hand_action)
+			var resolution = Execution.resolve(card, move.discard, states[side], states[1-side], modifier, null, advantage, false, move.slot, round_number, hand_action)
 			if audit.has("tactical_study"):
 				if side == 0:
 					tactics.longest_chain = maxi(tactics.longest_chain, action_index + 1)
@@ -408,6 +413,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		record.merge({"hull_lost": maxi(0, player.hull_capacity - states[0].hull), "gross_hull_damage": gross_damage,
 			"resource_sum": [int(resource_sum.x), int(resource_sum.y), int(resource_sum.z)],
 			"resource_samples": samples, "dead_hands": dead_hands, "turns": turns})
+	if audit.get("route_study", false): record.remaining_hull = states[0].hull
 	if audit.has("trap_study"):
 		for side in 2:
 			if states[side].has("armed_trap"):

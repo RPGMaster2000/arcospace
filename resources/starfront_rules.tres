@@ -5,3 +5,4 @@
 [resource]
 script = ExtResource("1")
 two_planets_chance = 1.0
+opening_mothership_limits = {"hull_capacity": 44, "shields": 14, "materials": 12, "energy": 12, "crew": 12, "synthesizer": 2, "reactor": 2, "quarters": 2}
