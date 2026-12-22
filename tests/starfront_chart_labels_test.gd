@@ -62,10 +62,9 @@ func run() -> void:
 	for key in chart.labels:
 		if key > -9000 or not chart.labels[key].is_visible_in_tree(): continue
 		var label: Label3D = chart.labels[key]
-		var point: Vector2 = camera.unproject_position(label.global_position)
-		var adjacent: Vector2 = camera.unproject_position(label.global_position + label.global_basis.x * label.pixel_size * 10.0)
-		check(is_equal_approx(point.distance_to(adjacent) / 10.0, chart.TYPE_SCALE * 0.5),
-			"Point-of-interest lettering is half the planetary name size")
+		check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
+			and is_equal_approx(label.pixel_size / chart.label_world_pixel_size(1), chart.POI_SCALE_FACTOR),
+			"PoI uses fixed world size at 70 percent of ordinary planet lettering")
 	var occupied := 0
 	for label: Label3D in chart.labels.values():
 		if not label.visible: continue
@@ -119,6 +118,11 @@ func run() -> void:
 	check(chart.detail == 2, "Close zoom requests context")
 	check(has_status(chart),
 		"Close zoom displays a second line when a safe chart slot fits")
+	for key in chart.status_labels:
+		var label: Label3D = chart.status_labels[key]
+		if label.is_visible_in_tree():
+			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, true)), "Close detail uses fixed world size too")
+	check(chart.PoiText.subtitle("trading_outpost",false) == "TRADE SERVICES" and chart.PoiText.planet_subtitle("gas_giant") == "GAS GIANT", "Close details reveal concise useful tags")
 	set_zoom(map, fitted * 1.54)
 	check(chart.detail == 2, "Close context survives zoom jitter")
 	set_zoom(map, fitted * 1.43)
@@ -200,7 +204,7 @@ func name_samples(map, chart) -> Dictionary:
 			check(false, "Each visible chart name maps to a real body")
 			continue
 		var center: Vector2 = map.camera.unproject_position(body.global_position)
-		samples[key] = {"size": point.distance_to(adjacent) / 10.0, "name": name.text, "offset": point - center}
+		samples[key] = {"size": point.distance_to(adjacent) / 10.0, "world_size": name.pixel_size, "slot": chart._anchor_slots.get(key,-1), "name": name.text, "offset": point - center}
 	return samples
 
 
@@ -208,7 +212,10 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 	set_zoom(map, fitted * 1.10)
 	var previous := name_samples(map, chart)
 	var common := 0
-	var max_size_change := 0.0
+	var max_world_change := 0.0
+	var grew := 0
+	var prev_ratio := 1.10
+	var changed_slot := false
 	var max_offset_step := 0.0
 	var changed_name := false
 	for ratio: float in [1.13, 1.18, 1.26, 1.34, 1.43, 1.51, 1.58, 1.64, 1.67, 1.72,
@@ -220,14 +227,18 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 			common += 1
 			var before: Dictionary = previous[key]
 			var after: Dictionary = current[key]
-			max_size_change = maxf(max_size_change, absf(float(before.size) - float(after.size)))
+			max_world_change = maxf(max_world_change, absf(float(before.world_size) - float(after.world_size)))
+			if ratio > prev_ratio and after.size > before.size: grew += 1
+			changed_slot = changed_slot or before.slot != after.slot
 			max_offset_step = maxf(max_offset_step, before.offset.distance_to(after.offset))
 			changed_name = changed_name or before.name != after.name
 		previous = current
-	print("Chart zoom sweep: %d paired samples; %.3f apparent scale step; %.2fpx relative anchor step; reflow=%s" % [common, max_size_change, max_offset_step, changed_name])
+		prev_ratio = ratio
+	print("Chart zoom sweep: %d paired samples; %.6f world size step; %d growing samples; %.2fpx relative anchor step; reflow=%s" % [common, max_world_change, grew, max_offset_step, changed_name])
 	check(common >= 15, "A pinch in and out follows enough persistent map names")
-	check(max_size_change < 0.02, "Names keep a stable apparent size during pinch: %.3f" % max_size_change)
-	check(max_offset_step < 16.0, "No label jumps to a new anchor while zooming: %.2fpx" % max_offset_step)
+	check(max_world_change < 0.000001, "Names keep fixed world-space size through pinch: %.6f" % max_world_change)
+	check(grew > 0, "Zooming in naturally increases projected label size")
+	check(not changed_slot, "Persistent visible names keep the same anchor slot during pinch")
 	check(not changed_name, "Close detail never replaces or recenters the title text")
 
 
