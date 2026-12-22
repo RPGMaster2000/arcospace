@@ -3,6 +3,8 @@ extends SceneTree
 const Board = preload("res://scenes/board_3d.tscn")
 const Planet = preload("res://scenes/battlefield_planetary_orbit.tscn")
 const Catalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
+const Setup = preload("res://scripts/combat/battle_setup.gd")
+const Art = preload("res://resources/presentation/starfront_art_profile.tres")
 const Rig = preload("res://scripts/presentation/lighting/light_rig.gd")
 var checks: int = 0
 var failures: int = 0
@@ -86,6 +88,24 @@ func run() -> void:
 			var field: Node3D = board.get_node("BattleView/Viewport/Battlefield")
 			check(field.scene_file_path in ([paths[0].resource_path, Planet.resource_path] if selection == 0 else [Planet.resource_path if selection == 8 else paths[selection].resource_path]), "Normal battles randomize deep space/planet; modifier and explicit arenas remain correct")
 			check(board.modifier.kind == (0 if selection == 8 else selection), "Visual variant never introduces a modifier")
+			var initial_sky: ShaderMaterial = board.backdrop.material_override
+			var initial_panorama: Variant = initial_sky.get_shader_parameter("panorama")
+			var original_gain: Variant = initial_sky.get_shader_parameter("system_cloud_gain")
+			check(original_gain == null or original_gain == 0.0, "Unseeded arena stays unchanged")
+			# Exercise the common binding in all nine production arena scenes.
+			# Actual map entry and resume are separately covered by the handoff tests.
+			var cloud_setup := Setup.new()
+			cloud_setup.environment = {"starfront_cloud": selection}
+			board.battle_setup = cloud_setup
+			board._apply_system_cloud()
+			check(initial_sky.get_shader_parameter("system_cloud_texture") == Art.painted_bank_texture(selection)
+				and is_equal_approx(initial_sky.get_shader_parameter("system_cloud_gain"), 0.16)
+				and initial_sky.get_shader_parameter("panorama") == initial_panorama,
+				"Seeded ink uses the same shared shader without replacing authored panorama")
+			board.battle_setup = null
+			# Render each seeded variation in this fixture; the next scene's default
+			# zero-gain check also proves that the previous board did not leak art.
+
 			var storm = Catalog.modifier_lighting(field.scene_file_path)
 			if storm != null:
 				check(board._lighting_profile == storm and board.lighting_rig != null, "Production uses authored storm profile")

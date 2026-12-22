@@ -2334,6 +2334,10 @@ func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {
 		if deployment == null:
 			var physical: Dictionary = state.battle_environment(index)
 			environment = State.EnvironmentData.evaluate(state, physical.location, [], index)
+			if physical.has("starfront_cloud"):
+				environment = environment.duplicate(true)
+				environment.starfront_cloud = physical.starfront_cloud
+				environment = State.EnvironmentData.snapshot(environment)
 		battle_seed = GuidedBattle.Seed
 	var checkpoint: Dictionary = persistence.checkpoint_battle(state, index, battle_seed, environment, combat)
 	battle_seed = checkpoint.seed

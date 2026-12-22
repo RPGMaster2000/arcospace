@@ -104,6 +104,9 @@ func open(host: Node, contact: int) -> void:
 	if Guided.applies(owner, contact):
 		snapshot = owner.EnvironmentData.evaluate(owner, snapshot.location, [], contact)
 	snapshot = snapshot.duplicate(true)
+	# Freeze the actual selected map art, including any artwork audition override.
+	if map.background.painted_bank_id >= 0:
+		snapshot.starfront_cloud = map.background.painted_bank_id
 	snapshot.local_presentation = {"orbit": local.orbit, "name": local.name,
 		"star_tint": (map.visual_data.get("star_color", Color.WHITE) as Color).to_html(false)}
 	if not local.planet.is_empty(): snapshot.local_presentation.planet = local.planet

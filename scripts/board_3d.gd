@@ -17,6 +17,7 @@ const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_bi
 const ShipEventReadouts = preload("res://scripts/ui/ship_event_readouts.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
+const StarfrontSkyArt = preload("res://resources/presentation/starfront_art_profile.tres")
 const ContactLook = preload("res://scripts/presentation/environments/contact_look.gd")
 const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
 var lighting_rig: LightingRig
@@ -318,6 +319,7 @@ func _ready() -> void:
 	elif lighting_rig != null:
 		var modifier_light := EnvironmentCatalog.modifier_lighting(field.scene_file_path) as LightingRig.Profile
 		if modifier_light != null: set_lighting_profile(modifier_light)
+	_apply_system_cloud()
 	backdrop_scale = backdrop.scale
 	_classic_pose = camera.global_transform
 	_authored_pose = _classic_pose
@@ -631,7 +633,21 @@ func set_environment_profile(profile: EnvironmentBinding.Profile) -> bool:
 	if environment_look == null or not set_lighting_profile(profile.lighting if profile != null else null):
 		return false
 	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact)
+	_apply_system_cloud()
 	return true
+
+
+# The shared arena shader samples the exact map bank behind all arena geometry.
+# Materials are scene-local, and backdrop profiles may replace the active material.
+func _apply_system_cloud() -> void:
+	if not is_instance_valid(backdrop) or not battle_environment.has("starfront_cloud"): return
+	var material := backdrop.material_override as ShaderMaterial
+	if material == null or material.shader == null or material.shader.resource_path != "res://shaders/battle_space_sky.gdshader": return
+	var texture: Texture2D = StarfrontSkyArt.painted_bank_texture(int(battle_environment.starfront_cloud))
+	if texture == null: return
+	material.set_shader_parameter("system_cloud_texture", texture)
+	material.set_shader_parameter("system_cloud_gain", 0.16)
+	material.set_shader_parameter("system_cloud_half_span", Vector2(0.8, 0.8 * float(texture.get_height()) / float(texture.get_width())))
 
 
 func set_lighting_profile(profile: LightingRig.Profile) -> bool:

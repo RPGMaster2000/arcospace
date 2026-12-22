@@ -95,6 +95,32 @@ func run() -> void:
 	check(painted_choices.size() == 3 and not normal.sky.material_override.get_shader_parameter("authored_cloud_bank")
 		and not styled.sky.material_override.get_shader_parameter("authored_cloud_bank"),
 		"All three painted profiles are distinct, and the ordinary/legacy sky stays untouched")
+	var expanded := {}
+	var old_paint_choice: int = art.painted_bank_choice
+	for choice in range(1, 10):
+		art.painted_bank_choice = choice
+		var candidate := backdrop(camera, settings, true, [], true)
+		var material: ShaderMaterial = candidate.sky.material_override
+		var texture := material.get_shader_parameter("authored_cloud_texture") as Texture2D
+		check(texture != null and material.get_shader_parameter("authored_cloud_bank"), "Explicit painted variant binds")
+		if texture != null:
+			expanded[texture.resource_path] = true
+			check(texture.get_height() == 846 and texture.get_width() >= 1859, "Expanded banks preserve ultrawide resolution")
+		var palette: Array = art.painted_palette(choice - 1)
+		var ink: Color = palette[1]
+		var actual: Vector3 = material.get_shader_parameter("nebula_highlight_tint")
+		check(actual.is_equal_approx(Vector3(ink.r, ink.g, ink.b)), "Painted variant informs its own scene hue")
+		candidate.free()
+	art.painted_bank_choice = 0
+	var seeded := {}
+	var deterministic := true
+	for sample in range(64):
+		for legacy in range(3):
+			var choice: int = art.painted_bank_index(legacy, sample)
+			seeded[choice] = true
+			deterministic = deterministic and choice == art.painted_bank_index(legacy, sample)
+	check(expanded.size() == 9 and seeded.size() == 9 and deterministic, "Nine painted variants are selectable and deterministic")
+	art.painted_bank_choice = old_paint_choice
 	check(is_instance_valid(styled.atmospheric_accent) and styled.layers.size() == 1,
 		"A quiet Starfront sky uses one localized licensed panorama")
 	if is_instance_valid(styled.atmospheric_accent):

@@ -20,6 +20,11 @@ uniform vec3 angular_detail = vec3(0.0);
 // Art-directed negative space, opt-in per packed backdrop. Leave stars alone.
 uniform vec2 cloud_window = vec2(0.0);
 uniform vec2 cloud_black_point = vec2(0.0);
+// Only modern Starfront battles carry a validated bank. Zero strength preserves
+// the authored sky for all other boards and historical combat checkpoints.
+uniform sampler2D system_cloud_texture : source_color, filter_linear_mipmap, repeat_disable;
+uniform float system_cloud_gain : hint_range(0.0, 0.2) = 0.0;
+uniform vec2 system_cloud_half_span = vec2(0.8, 0.36);
 
 vec2 focus_uv(vec2 uv) {
 	vec2 angular_distance = abs(uv);
@@ -117,5 +122,23 @@ void fragment() {
 		clouds = (clouds * backdrop_light.z * (1.0 - protection * 0.64)
 			+ vec3(0.73, 0.83, 1.0) * stars) * backdrop_light.x;
 	}
-	ALBEDO = clouds + space_color.rgb * 0.08;
+	vec3 background = clouds + space_color.rgb * 0.08;
+	if (system_cloud_gain > 0.0) {
+		// In the authored camera's fixed world basis, not the current screen.
+		// A feathered distant cloud fades off-axis during cinematic camera moves.
+		vec2 local = vec2(composed_ray.x, -composed_ray.y) /
+			(max(-composed_ray.z, 0.02) * system_cloud_half_span);
+		float edge = (1.0 - smoothstep(0.75, 1.0, max(abs(local.x), abs(local.y)))) * step(composed_ray.z, 0.0);
+		vec3 painted = texture(system_cloud_texture, clamp(local * 0.5 + 0.5, vec2(0.0), vec2(1.0))).rgb;
+		float peak = max(background.r, max(background.g, background.b));
+		float display_peak = OUTPUT_IS_SRGB ? peak : pow(max(peak, 0.0), 1.0 / 2.2);
+		// More visible in quiet dark space; keep existing celestial landmarks
+		// and bright stars dominant, with especially low ink behind ship lanes.
+		float room = 1.0 - 0.80 * smoothstep(0.03, 0.28, display_peak);
+		vec2 lane = vec2(abs(abs(composed_ray.x) - 0.27), composed_ray.y * 2.8);
+		float lane_protection = (1.0 - smoothstep(0.009, 0.097, dot(lane, lane))) * smoothstep(0.35, 0.75, -composed_ray.z);
+		float strength = OUTPUT_IS_SRGB ? system_cloud_gain : pow(system_cloud_gain, 2.2);
+		background += painted * strength * edge * room * (1.0 - lane_protection * 0.55);
+	}
+	ALBEDO = background;
 }

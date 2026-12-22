@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared scene-free wire model. ExpeditionState owns mutable instances; consumers
 ## receive detached read-only views. Selection is pure and snapshots never track the world.
+const SkyArt = preload("res://scripts/presentation/star_system/starfront_art_profile.gd")
 const Preparation = preload("res://scripts/combat/combat_preparation.gd")
 const Installations = preload("res://scripts/expedition/defense_installations.gd")
 const NONE = "NONE"
@@ -133,6 +134,7 @@ static func snapshot(value: Dictionary) -> Dictionary:
 	for key in ["version", "system_number", "encounter_index", "legacy_modifier"]:
 		copy[key] = int(copy[key])
 	copy.intensity = float(copy.intensity)
+	if copy.has("starfront_cloud"): copy.starfront_cloud = int(copy.starfront_cloud)
 	if copy.has("preparations"):
 		for side in ["player", "enemy"]: copy.preparations[side] = Preparation.canonical(copy.preparations[side])
 	if not copy.get("friendly_support", {}).is_empty():
@@ -151,6 +153,7 @@ static func valid_snapshot(value: Variant) -> bool:
 	if value.get("version") != 1 or value.get("type") not in TYPES: return false
 	if not value.get("instance_id") is String or value.instance_id.length() > 128: return false
 	if not _intensity(value.get("intensity")): return false
+	if value.has("starfront_cloud") and (not _integer(value.starfront_cloud, 0) or not SkyArt.valid_painted_bank(int(value.starfront_cloud))): return false
 	if value.has("local_presentation"):
 		var local: Variant = value.local_presentation
 		if not local is Dictionary or not local.get("orbit") is bool or not local.get("star_tint") is String or not Color.html_is_valid(local.star_tint): return false
