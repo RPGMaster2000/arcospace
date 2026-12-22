@@ -81,14 +81,18 @@ func run() -> void:
 		check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
 			and is_equal_approx(label.pixel_size / chart.label_world_pixel_size(1), chart.POI_SCALE_FACTOR),
 			"PoI uses a smaller fixed world size than ordinary planet lettering")
+	check(chart.poi_ink("spatial_anomaly") == chart.ANOMALY and chart.poi_ink("trading_outpost") == chart.FRIENDLY
+		and chart.poi_ink("derelict_starship") == chart.NEUTRAL, "PoI typography has semantic colors")
+	check(chart.STATUS_SCALE < chart.TYPE_SCALE and chart.STATUS_OUTLINE < chart.NAME_OUTLINE,
+		"Secondary text is subordinate in size and outline")
 	var occupied := 0
 	for label: Label3D in chart.labels.values():
 		if not label.visible: continue
 		check(label.global_basis.z.is_equal_approx(Vector3.UP), "Names lie flat on the system plane")
-		check(label.font == chart.NameFace, "Chart name uses the bundled Rajdhani font")
+		check(label.font == chart.NameFace and label.outline_size == chart.NAME_OUTLINE and label.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Chart name retains the bundled font, subtle outline and flat orientation")
 		if label.text.begins_with("!"):
 			occupied += 1
-			check(label.modulate.r > label.modulate.b, "Occupied label uses a warm tint and ownership glyph")
+			check(Color(label.modulate, 1.0).is_equal_approx(chart.INK), "Occupation preserves the silver celestial name")
 	check(occupied > 0, "At least one occupied planet has a chart label at landscape overview")
 	check(not has_legacy_planet_name(map), "Nearby planets never draw a screen-facing name")
 	for i in range(chart.footprints.size()):

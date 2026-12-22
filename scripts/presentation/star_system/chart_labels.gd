@@ -1,22 +1,31 @@
 extends Node3D
 ## Presentation only. Control markers still own input; planet names stay on this plane.
-const NameFace = preload("res://assets/fonts/ui/Rajdhani-SemiBold.ttf")
-const StatusFace = preload("res://assets/fonts/ui/tactical/Barlow_Semi_Condensed/BarlowSemiCondensed-SemiBold.ttf")
+const NameFace = preload("res://assets/fonts/ui/chart_name_font.tres")
+const StatusFace = preload("res://assets/fonts/ui/chart_status_font.tres")
 const PoiText = preload("res://scripts/presentation/star_system/chart_poi_text.gd")
 const POI_KEY_BASE := -10000
-const INK := Color("c5dded")
-const ENEMY := Color("efa09e")
-const FRIENDLY := Color("98d5ee")
+# Separate celestial identity from operational status, so ownership never
+# overrides the name of a planet. Keep a single palette for all chart text.
+const INK := Color("e1e6ed")
+const STAR_INK := Color("f3dfa9")
+const CLASS_INK := Color("c5b28a")
+const ENEMY := Color("ff8797")
+const FRIENDLY := Color("8ed8eb")
+const NEUTRAL := Color("d7b987")
+const ANOMALY := Color("c5a5ef")
+const SECONDARY_INK := Color("a9bdcf")
+const NAME_OUTLINE := 5
+const STATUS_OUTLINE := 4
 const FONT_SIZE := 34
 const TYPE_SCALE := 0.38
-const STATUS_SCALE := 0.30
+const STATUS_SCALE := 0.245
 # World units per reference font pixel, calibrated to the original 720-high
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
 const POI_SCALE_FACTOR := 0.78
 const CLEARANCE_FADE := 12.0
 # Bounds already include outline and screen padding. Keep stacked text nearly adjacent.
-const SUBTITLE_GAP := 0.75
+const SUBTITLE_GAP := 0.5
 const CLOSE_FADE_START := 1.48
 const CLOSE_FADE_END := 1.65
 const ZOOM_LABELS_OFF := 0.82
@@ -152,7 +161,7 @@ func _layout(map: Control, camera: Camera3D) -> void:
 				var integrity: String = "%d / %d" % [roundi(telemetry.integrity_bar.value), roundi(telemetry.integrity_bar.max_value)]
 				subjects.append({"key": 0, "center": center, "radius": radius, "body_box": body_box,
 					"text": "HOMEWORLD", "ink": FRIENDLY, "priority": -3,
-					"subtitle": "INTEGRITY  " + integrity, "subtitle_opacity": 1.0, "critical": true})
+					"subtitle": "INTEGRITY  " + integrity, "status_ink": FRIENDLY, "subtitle_opacity": 1.0, "critical": true})
 			continue
 		var selected: bool = planet.encounter >= 0 and planet.encounter == map.selected_index
 		var marker: Control = map.markers.get(planet.encounter)
@@ -165,7 +174,8 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		if text.is_empty(): continue
 		subjects.append({"key": planet.index, "center": center, "radius": radius, "body_box": body_box,
 			"text": ("!  " if occupied else ("+  " if liberated else "")) + text,
-			"ink": ENEMY if occupied else (FRIENDLY if liberated else INK),
+			"ink": INK,
+			"status_ink": ENEMY if occupied else (FRIENDLY if liberated else CLASS_INK),
 			"priority": -1 if selected else (0 if occupied or liberated else 2),
 			"subtitle": "OCCUPIED" if occupied else ("LIBERATED" if liberated else PoiText.planet_subtitle(str(planet.get("type", "")))),
 			"subtitle_opacity": 1.0 if selected else _close_opacity})
@@ -182,7 +192,8 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var body_box := _reserve_disc(center, radius + 4)
 		var selected: bool = index == map.selected_index
 		subjects.append({"key": POI_KEY_BASE + index, "center": center, "radius": radius, "body_box": body_box,
-			"text": title.to_upper(), "ink": INK.lerp(marker.accent, 0.25),
+			"text": title.to_upper(), "ink": poi_ink(str(marker.get_meta("chart_poi_kind"))),
+			"status_ink": SECONDARY_INK,
 			"priority": -1 if selected else (3 if marker.completed else 2),
 			"subtitle": PoiText.subtitle(marker.get_meta("chart_poi_kind"), marker.completed),
 			"subtitle_opacity": 1.0 if selected else _close_opacity})
@@ -193,7 +204,7 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var radius := maxf(30.0, center.distance_to(limb))
 		var body_box := _reserve_disc(center, radius)
 		subjects.append({"key": -1, "center": center, "radius": radius, "body_box": body_box, "text": str(map.visual_data.name).to_upper(),
-			"ink": Color("ecd7aa"), "priority": 1})
+			"ink": STAR_INK, "priority": 1})
 	subjects.sort_custom(func(a, b): return a.priority < b.priority if a.priority != b.priority else a.key < b.key)
 	for subject in subjects:
 		if footprints.size() >= MAX_LABELS: break
@@ -283,7 +294,7 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	footprints.append(box)
 	_reserved.append(box)
 	if s.get("subtitle_opacity", 0.0) > 0.0:
-		var status := {"key": s.key, "text": s.subtitle, "ink": s.ink,
+		var status := {"key": s.key, "text": s.subtitle, "ink": s.get("status_ink", SECONDARY_INK),
 			"at": sub_at, "name_box": box, "body_box": s.body_box,
 			"opacity": minf(alpha, emphasis * s.subtitle_opacity)}
 		if s.get("critical", false): _place_status(status, camera, right)
@@ -311,9 +322,19 @@ func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var size := label_world_pixel_size(s.key, true)
 	var box := _projected_box(s.text, camera, right, at, size, true)
 	if not box.has_area() or box.position.y < s.name_box.end.y: return
-	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box, s.body_box) * 0.82
+	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box, s.body_box)
 	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, size, alpha, true):
 		_reserved.append(box)
+
+
+static func poi_ink(kind: String) -> Color:
+	if kind in ["spatial_anomaly", "unstable_wormhole", "radiation_nebula"]:
+		return ANOMALY
+	if kind in ["trading_outpost", "fuel_depot", "sensor_relay", "research_station", "mining_operation"]:
+		return FRIENDLY
+	if kind in ["raider_cache", "pirate_debris_field"]:
+		return ENEMY
+	return NEUTRAL
 
 
 func _text_width(value: String, secondary := false) -> float:
@@ -337,8 +358,9 @@ func _projected_box(value: String, camera: Camera3D, right: Vector3, at: Vector2
 	var rect := Rect2()
 	var first := true
 	# Outline and a two-pixel screen margin are part of overlap reservation.
-	for x in [-8.0, width + 8.0]:
-		for y in [-height * 0.5 - 8.0, height * 0.5 + 8.0]:
+	var padding := float(STATUS_OUTLINE if secondary else NAME_OUTLINE)
+	for x in [-padding, width + padding]:
+		for y in [-height * 0.5 - padding, height * 0.5 + padding]:
 			var p: Vector3 = Vector3(origin) + right * float(x) * pixel_size + vertical * float(y) * pixel_size
 			if camera.is_position_behind(p): return Rect2()
 			var screen := camera.unproject_position(p)
@@ -373,7 +395,8 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 		label.pixel_size = scale
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.outline_size = 8
+		label.outline_size = STATUS_OUTLINE if secondary else NAME_OUTLINE
+		label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(label)
 		group[key] = label

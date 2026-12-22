@@ -81,3 +81,8 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 ## Experimental sound effects
 - [scripts/audio/sfx.gd](scripts/audio/sfx.gd) is the shared Sfx gateway for one-shots and engine loops, including voice budget, priorities, event throttling and isolated RNG. The stock [sound_catalog.tres](resources/audio/sound_catalog.tres) is unchanged; [sound_catalog_qvantor.tres](resources/audio/sound_catalog_qvantor.tres) is an opt-in developer-only alternate bank. [settings_menu.gd](scripts/ui/settings_menu.gd) exposes the switch and refreshes access on unlock/lock. Keep user volume, music, existing scene ownership and combat timing independent of the bank.
 - [Audit and source mapping](docs/qvantor_audio_preview.md), [inventory](docs/qvantor_audio_audit.csv), and [license notice](third_party/qvantor_sfx/README.md). Add only justified, licensed clips; do not assume technical decoding verifies subjective quality. Focused checks: `tests/qvantor_sfx_test.gd`, `tests/sfx_test.gd`, then real-device toggled A/B listening.
+
+
+## Starfront diegetic chart typography
+- `scripts/presentation/star_system/chart_labels.gd` owns the shared map-plane palette, name/status fonts, outline and exact projected bounds. Keep Rajdhani and Barlow via chart-only FontVariations (slightly tighter tracking, lighter secondary; no italic or horizontal transform); occupied worlds retain silver names and crimson status/ring. The existing font imports use dynamic antialiasing; don't modify global font assets or other HUDs for a chart-only change.
+- Focused check: `tests/starfront_chart_labels_test.gd`; review bright/dark backgrounds and close/far labels on Android separately.
