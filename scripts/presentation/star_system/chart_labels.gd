@@ -23,7 +23,14 @@ const STATUS_SCALE := 0.245
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
 const POI_SCALE_FACTOR := 0.78
-const CLEARANCE_FADE := 12.0
+# Only the final two logical pixels near a collision may dim. A clear
+# label should never spend most of a camera gesture at low opacity.
+const CLEARANCE_FADE := 2.0
+const NAME_MAX_HEIGHT := 24.0
+const STATUS_MAX_HEIGHT := 15.0
+const NAME_MIN_HEIGHT := 10.0
+const STATUS_MIN_HEIGHT := 7.0
+const MAX_MINIMUM_BOOST := 1.12
 # Bounds already include outline and screen padding. Keep stacked text nearly adjacent.
 const SUBTITLE_GAP := 0.5
 const CLOSE_FADE_START := 1.48
@@ -41,6 +48,8 @@ var labels: Dictionary = {}
 var status_labels: Dictionary = {}
 var _anchor_slots: Dictionary = {}
 var _text_widths: Dictionary = {}
+var _model_bounds: Dictionary = {}
+var _zoom_ratio := 1.0
 var _statuses: Array[Dictionary] = []
 var _zoom_opacity := 0.0
 var _close_opacity := 0.0
@@ -78,6 +87,7 @@ func update(map: Control, delta: float) -> void:
 		_sync_homeworld(map)
 		return
 	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
+	_zoom_ratio = ratio
 	_zoom_opacity = zoom_name_opacity(ratio)
 	_close_opacity = smoothstep(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
 	var next := _detail_at(ratio)
@@ -152,14 +162,19 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var root: Node3D = map.planet_nodes.get(planet.index)
 		if not is_instance_valid(root) or camera.is_position_behind(root.global_position): continue
 		var center := camera.unproject_position(root.global_position)
-		var limb := camera.unproject_position(root.global_position + right * float(planet.radius) * 1.65)
-		var radius := maxf(10.0, center.distance_to(limb))
-		var body_box := _reserve_disc(center, radius + 4)
+		var body_box := _sphere_box(camera, root.global_position, float(root.get_meta("radius", planet.radius * 1.5)) * 1.035)
+		var halo := root.get_node_or_null("OccupationHalo") as MeshInstance3D
+		if is_instance_valid(halo) and halo.visible and halo.mesh is PlaneMesh:
+			body_box = body_box.merge(_project_ring(camera, halo, halo.mesh.size.x * 0.48))
+		for ring in root.find_children("*Ring*", "MeshInstance3D", true, false):
+			if ring.visible and ring.mesh != null:
+				body_box = body_box.merge(_project_aabb(camera, ring.global_transform, ring.get_aabb()))
+		body_box = _reserve_body(body_box, center)
 		if planet.index == 0:
 			if _homeworld_plane_available(map):
 				var telemetry = map.defense_effects
 				var integrity: String = "%d / %d" % [roundi(telemetry.integrity_bar.value), roundi(telemetry.integrity_bar.max_value)]
-				subjects.append({"key": 0, "center": center, "radius": radius, "body_box": body_box,
+				subjects.append({"key": 0, "center": center, "body_box": body_box,
 					"text": "HOMEWORLD", "ink": FRIENDLY, "priority": -3,
 					"subtitle": "INTEGRITY  " + integrity, "status_ink": FRIENDLY, "subtitle_opacity": 1.0, "critical": true})
 			continue
@@ -172,7 +187,7 @@ func _layout(map: Control, camera: Camera3D) -> void:
 				and not (is_instance_valid(marker) and marker.visible): continue
 		var text: String = str(post.get("name", planet.name)).to_upper()
 		if text.is_empty(): continue
-		subjects.append({"key": planet.index, "center": center, "radius": radius, "body_box": body_box,
+		subjects.append({"key": planet.index, "center": center, "body_box": body_box,
 			"text": ("!  " if occupied else ("+  " if liberated else "")) + text,
 			"ink": INK,
 			"status_ink": ENEMY if occupied else (FRIENDLY if liberated else CLASS_INK),
@@ -187,11 +202,15 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var title: String = str(marker.get_meta("chart_poi_title"))
 		if title.is_empty(): continue
 		var center := camera.unproject_position(model.global_position)
-		var limb := camera.unproject_position(model.global_position + right * float(model.get_meta("radius", 0.65)) * 1.65)
-		var radius := maxf(17.0, center.distance_to(limb))
-		var body_box := _reserve_disc(center, radius + 4)
+		var body_box := _sphere_box(camera, model.global_position, float(model.get_meta("radius", 0.65)))
+		var static_box := _project_aabb(camera, model.global_transform, _local_bounds(model))
+		if static_box.has_area(): body_box = body_box.merge(static_box)
+		var ring: MeshInstance3D = map.selection_rings.get(index)
+		if is_instance_valid(ring) and ring.visible:
+			body_box = body_box.merge(_project_ring(camera, ring, ring.radius))
+		body_box = _reserve_body(body_box, center)
 		var selected: bool = index == map.selected_index
-		subjects.append({"key": POI_KEY_BASE + index, "center": center, "radius": radius, "body_box": body_box,
+		subjects.append({"key": POI_KEY_BASE + index, "center": center, "body_box": body_box,
 			"text": title.to_upper(), "ink": poi_ink(str(marker.get_meta("chart_poi_kind"))),
 			"status_ink": SECONDARY_INK,
 			"priority": -1 if selected else (3 if marker.completed else 2),
@@ -200,10 +219,8 @@ func _layout(map: Control, camera: Camera3D) -> void:
 	var star: Node3D = map.objects.get(-100)
 	if is_instance_valid(star) and not camera.is_position_behind(star.global_position):
 		var center := camera.unproject_position(star.global_position)
-		var limb := camera.unproject_position(star.global_position + right * 2.7)
-		var radius := maxf(30.0, center.distance_to(limb))
-		var body_box := _reserve_disc(center, radius)
-		subjects.append({"key": -1, "center": center, "radius": radius, "body_box": body_box, "text": str(map.visual_data.name).to_upper(),
+		var body_box := _reserve_body(_sphere_box(camera, star.global_position, maxf(2.7, map._stellar_radius)), center)
+		subjects.append({"key": -1, "center": center, "body_box": body_box, "text": str(map.visual_data.name).to_upper(),
 			"ink": STAR_INK, "priority": 1})
 	subjects.sort_custom(func(a, b): return a.priority < b.priority if a.priority != b.priority else a.key < b.key)
 	for subject in subjects:
@@ -236,6 +253,81 @@ func _reserve_disc(center: Vector2, radius: float) -> Rect2:
 	return box
 
 
+# Cache only the model-local static mesh box, not screen coordinates. No
+# per-frame recursive traversal of station geometry. Selection/occupation
+# rings are separately projected from their actual live transforms.
+func _local_bounds(model: Node3D) -> AABB:
+	var key := model.get_instance_id()
+	if _model_bounds.has(key): return _model_bounds[key]
+	var bounds := AABB()
+	var valid := false
+	var meshes: Array[Node] = model.find_children("*", "MeshInstance3D", true, false)
+	if model is MeshInstance3D: meshes.push_front(model)
+	var inverse := model.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in meshes:
+		if mesh.mesh == null or not mesh.is_visible_in_tree(): continue
+		var part: AABB = (inverse * mesh.global_transform) * mesh.get_aabb()
+		if not part.has_volume() and not part.has_surface(): continue
+		bounds = bounds.merge(part) if valid else part
+		valid = true
+	_model_bounds[key] = bounds
+	return bounds
+
+
+func _project_aabb(camera: Camera3D, transform: Transform3D, box: AABB) -> Rect2:
+	if not box.has_surface(): return Rect2()
+	var result := Rect2()
+	var first := true
+	for i in range(8):
+		var point := transform * box.get_endpoint(i)
+		if camera.is_position_behind(point): return Rect2()
+		var screen := camera.unproject_position(point)
+		result = Rect2(screen, Vector2.ZERO) if first else result.expand(screen)
+		first = false
+	return result
+
+
+func _sphere_box(camera: Camera3D, center: Vector3, radius: float) -> Rect2:
+	var result := Rect2(camera.unproject_position(center), Vector2.ZERO)
+	for axis in [camera.global_basis.x, camera.global_basis.y]:
+		for sign_value in [-1.0, 1.0]:
+			result = result.expand(camera.unproject_position(center + Vector3(axis) * radius * sign_value))
+	return result
+
+
+func _project_ring(camera: Camera3D, ring: Node3D, radius: float) -> Rect2:
+	var result := Rect2(camera.unproject_position(ring.global_position), Vector2.ZERO)
+	for i in range(16):
+		var angle := TAU * float(i) / 16.0
+		var point := ring.to_global(Vector3(cos(angle) * radius, 0.0, sin(angle) * radius))
+		if not camera.is_position_behind(point): result = result.expand(camera.unproject_position(point))
+	return result
+
+
+func _reserve_body(box: Rect2, center: Vector2) -> Rect2:
+	var result := box.merge(Rect2(center - Vector2.ONE * 10, Vector2.ONE * 20)).grow(3)
+	_reserved.append(result)
+	return result
+
+
+# Preserve physical scale at ordinary distances. Only gently lift small
+# regional/local text, and cap extreme projected height continuously.
+func _projected_size(camera: Camera3D, right: Vector3, center: Vector2, key: int, secondary: bool) -> float:
+	var base := label_world_pixel_size(key, secondary)
+	var origin: Variant = _plane_point(camera, center)
+	if origin == null: return base
+	var vertical := -right.cross(Vector3.UP)
+	var face: Font = StatusFace if secondary else NameFace
+	var half_height := face.get_height(FONT_SIZE) * base * 0.5
+	var height := camera.unproject_position(Vector3(origin) + vertical * half_height).distance_to(
+		camera.unproject_position(Vector3(origin) - vertical * half_height))
+	if height <= 0.01: return base
+	var viewport_scale := maxf(0.5, _size.y / 720.0)
+	var cap := (STATUS_MAX_HEIGHT if secondary else NAME_MAX_HEIGHT) * viewport_scale
+	var floor := (STATUS_MIN_HEIGHT if secondary else NAME_MIN_HEIGHT) * viewport_scale
+	return base * minf(cap / height, clampf(floor / height, 1.0, lerpf(1.0, MAX_MINIMUM_BOOST, smoothstep(1.0, 1.25, _zoom_ratio))))
+
+
 static func label_world_pixel_size(key: int, secondary := false) -> float:
 	var size_factor := POI_SCALE_FACTOR if key <= -9000 else (1.22 if key == 0 else 1.0)
 	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * size_factor
@@ -247,7 +339,9 @@ func _plane_point(camera: Camera3D, at: Vector2) -> Variant:
 
 func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) -> void:
 	var center: Vector2 = s.center
-	var pixel_size := label_world_pixel_size(s.key)
+	var pixel_size := _projected_size(camera, right, center, s.key, false)
+	s["name_size"] = pixel_size
+	s["status_size"] = _projected_size(camera, right, center, s.key, true)
 	var estimated := _projected_box(s.text, camera, right, center, pixel_size)
 	if not estimated.has_area(): return
 	# Place the actual outlined footprint beside its ring, not an arbitrary
@@ -261,15 +355,15 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 	var below_y := body.end.y + gap - estimated.position.y
 	var above_y := body.position.y - gap - estimated.end.y
 	if s.get("critical", false):
-		var sub_estimate := _projected_box(s.subtitle, camera, right, center, label_world_pixel_size(s.key, true), true)
+		var sub_estimate := _projected_box(s.subtitle, camera, right, center, float(s.status_size), true)
 		left_x = minf(left_x, body.position.x - gap - sub_estimate.end.x)
 	var shifts := [Vector2(right_x, -3), Vector2(left_x, -3), Vector2(right_x, 18),
 		Vector2(left_x, 18), Vector2(centered_x, below_y), Vector2(centered_x, above_y),
 		Vector2(right_x + 12, -24), Vector2(left_x - 12, -24)]
 	var cached: int = _anchor_slots.get(s.key, -1)
 	if cached >= 0 and _place_name(s, camera, right, center + shifts[cached]): return
-	# Keep the anchor side during a gesture. A large label may fade away if it
-	# no longer fits; it never shrinks or jumps to another position to fit.
+	# Keep the anchor side during a gesture. If it no longer fits, hide it
+	# before choosing an alternative; don't bounce between candidate slots.
 	if cached >= 0 and (_camera_idle < 0.22 or was_visible): return
 	for i in shifts.size():
 		if i == cached: continue
@@ -279,16 +373,16 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 
 
 func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -> bool:
-	var size := label_world_pixel_size(s.key)
+	var size: float = s.name_size
 	var box := _projected_box(s.text, camera, right, at, size)
 	if not box.has_area(): return false
 	var emphasis := _zoom_opacity
 	var alpha := emphasis * _clearance_opacity(box, Rect2(), s.body_box)
 	var sub_at := at
 	if s.get("subtitle_opacity", 0.0) > 0.0:
-		sub_at = _subtitle_position(s.subtitle, camera, right, at, box, label_world_pixel_size(s.key, true))
+		sub_at = _subtitle_position(s.subtitle, camera, right, at, box, float(s.status_size))
 	if s.get("critical", false):
-		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, label_world_pixel_size(s.key, true), true)
+		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, float(s.status_size), true)
 		if not sub_box.has_area() or sub_box.position.y < box.end.y or _clearance_opacity(sub_box, Rect2(), s.body_box) < 0.3: return false
 	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, size, alpha): return false
 	footprints.append(box)
@@ -296,7 +390,7 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	if s.get("subtitle_opacity", 0.0) > 0.0:
 		var status := {"key": s.key, "text": s.subtitle, "ink": s.get("status_ink", SECONDARY_INK),
 			"at": sub_at, "name_box": box, "body_box": s.body_box,
-			"opacity": minf(alpha, emphasis * s.subtitle_opacity)}
+			"opacity": minf(alpha, emphasis * s.subtitle_opacity), "size": s.status_size}
 		if s.get("critical", false): _place_status(status, camera, right)
 		else: _statuses.append(status)
 	return true
@@ -319,7 +413,7 @@ func _subtitle_position(value: String, camera: Camera3D, right: Vector3,
 
 func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var at: Vector2 = s.at
-	var size := label_world_pixel_size(s.key, true)
+	var size: float = s.size
 	var box := _projected_box(s.text, camera, right, at, size, true)
 	if not box.has_area() or box.position.y < s.name_box.end.y: return
 	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box, s.body_box)
@@ -400,6 +494,8 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(label)
 		group[key] = label
+	# Continuous bounded scaling; no integer font-size changes/re-layout.
+	if not is_equal_approx(label.pixel_size, scale): label.pixel_size = scale
 	if label.text != value: label.text = value
 	label.modulate = Color(ink, alpha)
 	label.outline_modulate = Color(OUTLINE, alpha)

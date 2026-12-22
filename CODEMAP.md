@@ -86,3 +86,7 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 ## Starfront diegetic chart typography
 - `scripts/presentation/star_system/chart_labels.gd` owns the shared map-plane palette, name/status fonts, outline and exact projected bounds. Keep Rajdhani and Barlow via chart-only FontVariations (slightly tighter tracking, lighter secondary; no italic or horizontal transform); occupied worlds retain silver names and crimson status/ring. The existing font imports use dynamic antialiasing; don't modify global font assets or other HUDs for a chart-only change.
 - Focused check: `tests/starfront_chart_labels_test.gd`; review bright/dark backgrounds and close/far labels on Android separately.
+
+- Placement: project planet surface, occupation and selectable ring envelopes and cached model-local bounds for static PoIs. Keep each label flat; cached adjacent slots survive gestures and only reposition after a hidden interval. Clear names no longer multiply in a broad foreign-clearance fade; actual collisions and HUD exclusion still win. Continuous per-subject projected-size limits preserve physical scale without integer glyph-size reflow. No new input targets or camera changes.
+
+- Chart regression also runs in both hosted rendered suites, with seed 31 overview and seeds 23/73 at varied angles and zoom; inspect saved chart PNGs rather than treating bounds checks as visual approval.

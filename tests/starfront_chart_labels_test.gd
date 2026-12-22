@@ -71,16 +71,21 @@ func run() -> void:
 	check(is_zero_approx(chart._clearance_opacity(Rect2(175, 120, 80, 20), Rect2(), home_ring)),
 		"Own body still rejects overlapping labels")
 	chart._reserved.append(Rect2(266, 120, 30, 20))
+	check(is_equal_approx(chart._clearance_opacity(nearby_name, Rect2(), home_ring), 1.0),
+		"A clear name three pixels from an unrelated body is no longer faint")
+	chart._reserved[1] = Rect2(263.5, 120, 30, 20)
 	check(chart._clearance_opacity(nearby_name, Rect2(), home_ring) < 0.5,
-		"Adjacent unrelated bodies still fade crowded text")
+		"Actual near-collision still fades crowded text")
+	check(is_zero_approx(chart._clearance_opacity(Rect2(264, 120, 80, 20), Rect2(), home_ring)),
+		"Actual intersection remains excluded")
 	chart._reserved.assign(saved_reservations)
 	chart._usable = saved_usable
 	for key in chart.labels:
 		if key > -9000 or not chart.labels[key].is_visible_in_tree(): continue
 		var label: Label3D = chart.labels[key]
-		check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
-			and is_equal_approx(label.pixel_size / chart.label_world_pixel_size(1), chart.POI_SCALE_FACTOR),
-			"PoI uses a smaller fixed world size than ordinary planet lettering")
+		check(label.pixel_size <= chart.label_world_pixel_size(key) * chart.MAX_MINIMUM_BOOST + 0.00001
+			and chart.label_world_pixel_size(key) < chart.label_world_pixel_size(1),
+			"PoI uses a smaller base world size with bounded readability adjustment")
 	check(chart.poi_ink("spatial_anomaly") == chart.ANOMALY and chart.poi_ink("trading_outpost") == chart.FRIENDLY
 		and chart.poi_ink("derelict_starship") == chart.NEUTRAL, "PoI typography has semantic colors")
 	check(chart.STATUS_SCALE < chart.TYPE_SCALE and chart.STATUS_OUTLINE < chart.NAME_OUTLINE,
@@ -141,7 +146,8 @@ func run() -> void:
 	for key in chart.status_labels:
 		var label: Label3D = chart.status_labels[key]
 		if label.is_visible_in_tree():
-			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, true)), "Close detail uses fixed world size too")
+			check(label.pixel_size <= chart.label_world_pixel_size(key, true) * chart.MAX_MINIMUM_BOOST + 0.00001,
+				"Close detail has bounded size too")
 			var name: Label3D = chart.labels[key]
 			var right: Vector3 = camera.global_basis.x
 			right.y = 0.0
@@ -208,6 +214,8 @@ func run() -> void:
 	map.settings.starfront_label_mode = previous_mode
 	host.queue_free()
 	await process_frame
+	for seed_value in [23, 73]:
+		await verify_variant_layout(seed_value)
 	print("Starfront chart labels: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -266,8 +274,8 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 		prev_ratio = ratio
 	print("Chart zoom sweep: %d paired samples; %.6f world size step; %d growing samples; %.2fpx relative anchor step; reflow=%s" % [common, max_world_change, grew, max_offset_step, changed_name])
 	check(common >= 15, "A pinch in and out follows enough persistent map names")
-	check(max_world_change < 0.000001, "Names keep fixed world-space size through pinch: %.6f" % max_world_change)
-	check(grew > 0, "Zooming in naturally increases projected label size")
+	check(max_world_change < 0.006, "Continuous projected-size limits avoid abrupt word scaling through pinch: %.6f" % max_world_change)
+	check(grew > 0, "Zooming in naturally increases projected label size until capped")
 	check(not changed_slot, "Persistent visible names keep the same anchor slot during pinch")
 	check(not changed_name, "Close detail never replaces or recenters the title text")
 
@@ -301,3 +309,49 @@ func verify_contrast() -> void:
 	var unlit := StandardMaterial3D.new()
 	unlit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	check(grade._graded(unlit, {}, 1.0) == unlit, "Unlit dark geometry keeps its original material")
+
+# Exercise production generated systems, not synthetic text only. Each view
+# checks the actual painter's flat transforms, reservations and HUD clearance.
+func verify_variant_layout(seed_value: int) -> void:
+	var host = preload("res://scenes/expedition.tscn").instantiate()
+	host.persistence_enabled = false
+	host.play_system_intro = false
+	host.rules = Rules.duplicate(true)
+	host.rules.debug_seed = seed_value
+	host.rules.log_rolls = false
+	root.add_child(host)
+	await settle()
+	var map = host.star_map
+	var camera = map.camera
+	var chart = map.chart_labels
+	var fitted: float = camera.fitted_overview_zoom(map.settings)
+	var before: Dictionary = host.state.defense.snapshot()
+	for view in [[1.05, 0.0, 13.0], [1.32, 19.0, 8.0], [1.70, -17.0, 18.0]]:
+		camera.zoom_scale = fitted * view[0]
+		camera.zoom_target = camera.zoom_scale
+		camera.set_overview_angles(view[1], view[2])
+		var camera_pose: Transform3D = camera.global_transform
+		chart.update(map, 1.0)
+		check(camera.global_transform.is_equal_approx(camera_pose), "Chart placement never modifies the camera")
+		for i in chart.footprints.size():
+			var box: Rect2 = chart.footprints[i]
+			check(chart._usable.encloses(box), "Seed %d: name stays in the usable map" % seed_value)
+			for j in range(i):
+				check(not box.intersects(chart.footprints[j]), "Seed %d: names do not overlap" % seed_value)
+			for hud: Rect2 in map.hud_regions:
+				check(not box.intersects(Rect2(hud.position - map.global_position, hud.size)), "Seed %d: name clears HUD" % seed_value)
+		for key in chart.labels:
+			var label: Label3D = chart.labels[key]
+			if not label.is_visible_in_tree(): continue
+			check(label.global_basis.z.is_equal_approx(Vector3.UP), "Variant label remains on the plane")
+			check(label.pixel_size <= chart.label_world_pixel_size(key) * chart.MAX_MINIMUM_BOOST + 0.00001,
+				"Variant label size is bounded")
+			if label.modulate.a > 0.95:
+				check(label.outline_modulate.a > 0.95, "Visible names and outlines share contrast")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-seed-%d.png" % seed_value)
+	check(host.state.defense.snapshot() == before, "Variant chart never mutates strategic state")
+	host.queue_free()
+	await process_frame
