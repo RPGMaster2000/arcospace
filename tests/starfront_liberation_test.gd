@@ -29,6 +29,41 @@ func fresh(two := true, retries := true) -> State:
 	state.start(0, rules, 42, {}, State.SkillProgress.GRID)
 	return state
 
+
+func opening_flagship_balance() -> void:
+	var tuned := fresh()
+	var rules: Resource = tuned.rules.duplicate(true)
+	rules.starfront_rules = tuned.rules.starfront_rules.duplicate(true)
+	rules.starfront_rules.opening_mothership_limits = {}
+	var original := State.new()
+	original.start(0, rules, 42, {}, State.SkillProgress.GRID)
+	var index: int = tuned.defense.mothership_index()
+	var before: Dictionary = original.encounters[index].enemy_development.duplicate(true)
+	var after: Dictionary = tuned.encounters[index].enemy_development.duplicate(true)
+	check(after.stats.hull_capacity == 44 and after.stats.shields == 14 and after.stats.materials == 12
+		and after.stats.energy == 12 and after.stats.crew == 12 and after.stats.synthesizer == 2
+		and after.stats.reactor == 2 and after.stats.quarters == 2, "Opening mothership uses the bounded battle-start stats")
+	check(before.stats.hull_capacity > after.stats.hull_capacity and before.stats.shields > after.stats.shields,
+		"The tuning reduces the actual flagship durability from the former opening")
+	var expected: Dictionary = before.duplicate(true)
+	for key in tuned.rules.starfront_rules.opening_mothership_limits:
+		expected.stats[key] = mini(expected.stats[key], tuned.rules.starfront_rules.opening_mothership_limits[key])
+	check(expected == after, "Flagship card pool, passives, rank, doctrine and RNG-derived choices are unchanged")
+	for slot in tuned.encounters.size():
+		if slot != index and tuned.encounters[slot].kind == "battle":
+			check(tuned.encounters[slot].enemy_development == original.encounters[slot].enemy_development,
+				"Regular and reserve enemy development is unchanged")
+	check(tuned.defense.invasion.planets.size() == 2 and tuned.can_visit(index), "Two occupied worlds and an immediately available mothership")
+	var setup = tuned.preview_battle_setup(index)
+	check(setup.enemy_state.hull_capacity == 44 and setup.enemy_state.hull == 44 and setup.enemy_state.shields == 14,
+		"Actual detached combat setup receives the recorded limits")
+	check(not setup.environment.has("mothership_advantage"), "No liberation is required to engage the tuned mothership")
+	for sector in [tuned, original]:
+		var wire := JSON.stringify(Save.encode(sector))
+		var loaded := Save.new().decode(JSON.parse_string(wire), tuned.rules) as State
+		check(loaded != null and loaded.encounters[index].enemy_development == sector.encounters[index].enemy_development,
+			"Saved new and pre-tuning sectors retain their committed flagship stats")
+
 func advance(state: State, seconds: float) -> void:
 	var position: Vector3 = state.defense.start
 	state._advance_strategy(seconds, position, position, true)
@@ -122,6 +157,7 @@ func _invasion_weather() -> void:
 		"Live invasion weather survives save/load")
 
 func run() -> void:
+	opening_flagship_balance()
 	_invasion_decoy()
 	_invasion_weather()
 	for two in [false, true]:

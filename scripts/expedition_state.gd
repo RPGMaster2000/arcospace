@@ -1245,6 +1245,14 @@ func commit_enemy_development(encounter: Dictionary, slot: int) -> void:
 	var development_seed := hash("enemy-development/%d/%d/%d/%s" % [seed_used, system_number, slot, source.resource_path])
 	encounter.enemy_development = EnemyDevelopment.develop(base, system_number, rank, faction,
 		faction_doctrines.get(faction, ""), development_seed, _deck.trap_starting_decks)
+	# Cap the opening flagship after development so its deck, upgrades, doctrine
+	# and RNG draws remain identical. The adjusted stats are already save-owned.
+	if system_number == 1 and developer_test.is_empty() and is_defense() and defense.invasion != null \
+			and defense.unit_for(slot).get("mothership", false):
+		var stats: Dictionary = encounter.enemy_development.stats
+		var limits: Dictionary = defense.invasion.rules.opening_mothership_limits
+		for key in limits:
+			if stats.has(key): stats[key] = mini(int(stats[key]), maxi(1 if key == "hull_capacity" else 0, int(limits[key])))
 	if system_number == developer_test.get("stage") and developer_test.has("battle_modifier"):
 		encounter.modifier = developer_test.battle_modifier
 
