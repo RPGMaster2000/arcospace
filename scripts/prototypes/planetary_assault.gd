@@ -37,6 +37,9 @@ var valley_shadow_mode: int = ValleyLaunch.Shadows.REALTIME
 var daylight_controller:Node3D
 var daylight_button:Button
 var expedition_mode := false
+# Explicit override also lets the real rendered regression exercise the phone presentation.
+var mobile_engagement_view := OS.has_feature("mobile")
+var overview_button: Button
 var enemy_profile: Resource = Ships.ENEMIES[0]
 var assault_seed := 0
 var terrain_seed_override := 0
@@ -166,6 +169,7 @@ func _ready() -> void:
 	add_child(tactical)
 	tactical.explore_canyon = _canyon_trial() or _valley_trial()
 	tactical.explore_valley = _valley_trial()
+	tactical.mobile_engagement = _valley_trial() and mobile_engagement_view
 	tactical.setup(map_container, camera, groups, _select_lane, terrain)
 	lane_buttons = tactical.buttons
 	# The lane strip remains visible while the hand retracts for combat.
@@ -181,10 +185,16 @@ func _ready() -> void:
 	footer = HBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(footer)
-	var header_balance := Control.new()
-	header_balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_balance.custom_minimum_size.x = 44
-	footer.add_child(header_balance)
+	if tactical.mobile_engagement:
+		overview_button = _button(footer, "MAP", tactical.toggle_engagement)
+		overview_button.custom_minimum_size = Vector2(56,44)
+		overview_button.tooltip_text = "Switch between the selected engagement and battlefield overview"
+		overview_button.accessibility_name = overview_button.tooltip_text
+	else:
+		var header_balance := Control.new()
+		header_balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		header_balance.custom_minimum_size.x = 44
+		footer.add_child(header_balance)
 	var turn_column := VBoxContainer.new()
 	turn_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -525,6 +535,8 @@ func _build_map(parent: Control) -> void:
 		if valley_quality != null:
 			terrain.valley.apply_quality(valley_quality)
 		daylight_controller.setup(env,sun,terrain.valley,landscape,visual_seed,_terrain_theme(),daylight_override,valley_quality,valley_shadow_mode)
+		var surface := terrain.valley.get_node("SculptedLiteTerrain") as MeshInstance3D
+		(surface.material_override as ShaderMaterial).set_shader_parameter("engagement_readability",mobile_engagement_view)
 	for i in range(3):
 		var defenders: Array[Node3D] = []
 		for j in Model.Checkpoints.COUNT:
@@ -580,6 +592,9 @@ func _process(delta: float) -> void:
 	_update_top_shadows()
 	if is_instance_valid(allocation_popup) and allocation_popup.shade.visible: allocation_popup.fit()
 	tactical.update_view(delta)
+	if is_instance_valid(overview_button):
+		var caption := "MAP" if tactical.engagement_focused and tactical.zoom > 1.25 else "LANE"
+		if overview_button.text != caption: overview_button.text = caption
 	if is_instance_valid(bookends):
 		bookends.apply_camera(camera, groups)
 		if bookends.visible and bookends.weight > 0.0: tactical.update_cutaway(0.0)
@@ -650,15 +665,24 @@ func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	world.add_child(group)
 	for i in range(6):
 		var unit := Node3D.new()
-		unit.position = Vector3(float(i / 2) * (-0.84 if not enemy else 0.84), 0, -0.70 if i % 2 == 0 else 0.70)
+		var mobile_visual := _valley_trial() and mobile_engagement_view
+		var spacing := 1.10 if mobile_visual else .84
+		unit.position = Vector3(float(i / 2) * (-spacing if not enemy else spacing), 0, -0.70 if i % 2 == 0 else 0.70)
 		unit.set_meta("road_offset", unit.position)
-		unit.scale = Vector3.ONE * 1.12
+		unit.scale = Vector3.ONE * (1.55 if mobile_visual else 1.12)
 		group.add_child(unit)
 		if enemy:
-			_build_emplacement(unit, stage, lane, i)
+			_build_emplacement(unit, stage, lane, i, mobile_visual)
 		else:
 			_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
-			_box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
+			var turret := _box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
+			if mobile_visual:
+				# Distinct faction surface, readable under any seeded light.
+				var paint := turret.material_override as StandardMaterial3D
+				paint.albedo_color = Color("38b9cd")
+				paint.emission_enabled = true
+				paint.emission = Color("32b7d0")
+				paint.emission_energy_multiplier = .32
 			_box(unit, Vector3(0.25, 0.5, 0), Vector3(0.44, 0.10, 0.10), tint.lightened(0.25))
 	var instrument := FormationInstrument.new()
 	instrument.name = "FormationInstrument"
@@ -668,19 +692,33 @@ func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 		BakedShadows.add_contacts(group)
 	return group
 
-func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int) -> void:
+func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int, mobile_visual := false) -> void:
 	var steel := Color("455467").lerp(Color("77665f"), lane * 0.2)
 	var height := 0.24 + stage * 0.14
 	_box(unit, Vector3(0, height * 0.5, 0), Vector3(0.72, height, 0.78), steel)
+	var housing: MeshInstance3D
 	if index % 2 == 0:
-		_box(unit, Vector3(0, height + 0.16, 0), Vector3(0.42 + stage * 0.09, 0.30, 0.42), steel.lightened(0.22))
+		housing = _box(unit, Vector3(0, height + 0.16, 0), Vector3(0.42 + stage * 0.09, 0.30, 0.42), steel.lightened(0.22))
 		_box(unit, Vector3(-0.32, height + 0.22, 0), Vector3(0.55, 0.12 + stage * 0.035, 0.14), Color("252f39"))
 	else:
-		_box(unit, Vector3(0, height + 0.22, 0), Vector3(0.22, 0.42 + stage * 0.12, 0.38 + stage * 0.08), steel.lightened(0.14))
+		housing = _box(unit, Vector3(0, height + 0.22, 0), Vector3(0.22, 0.42 + stage * 0.12, 0.38 + stage * 0.08), steel.lightened(0.14))
+	if mobile_visual:
+		var paint := housing.material_override as StandardMaterial3D
+		paint.albedo_color = Color("ba4942")
+		paint.emission_enabled = true
+		paint.emission = Color("eb5645")
+		paint.emission_energy_multiplier = .24
 	var lamp := _box(unit, Vector3(-0.35, height + 0.06, 0), Vector3(0.035, 0.09, 0.22), HOSTILE)
+	if mobile_visual:
+		# Red command stripe uses the existing lamp mesh, no extra geometry.
+		lamp.position = Vector3(0.18,height + .021,0)
+		lamp.mesh.size = Vector3(.20,.045,.71)
 	var material := lamp.material_override as StandardMaterial3D
 	material.emission_enabled = true
-	material.emission = HOSTILE
+	material.emission = Color("f25a4a") if mobile_visual else HOSTILE
+	if mobile_visual:
+		material.albedo_color = Color("c23e34")
+		material.emission_energy_multiplier = .50
 
 
 func _battle_bounds() -> Rect2:
@@ -723,11 +761,16 @@ func _restart() -> void:
 	var music := get_node_or_null("/root/Music")
 	if music != null: music.play_battle(0.45)
 	_refresh(false)
+	if tactical.mobile_engagement:
+		tactical.focus_lane(selected)
+		tactical.initialized = false
+		tactical.update_view(0.0)
 
 func _select_lane(i: int) -> void:
 	if not is_instance_valid(model) or busy or not model.active_lane(i): return
 	selected = i
 	_refresh(false)
+	if tactical.mobile_engagement: tactical.focus_lane(i)
 
 func _build_resources(parent: Control, side: String, tint: Color) -> void:
 	var column := VBoxContainer.new()
@@ -859,6 +902,8 @@ func _refresh(animate: bool) -> void:
 	notice.tooltip_text = notice.text
 	tray.modulate.a = 0.35 if feedback.overlay.visible else 1.0
 	_sync_world(fronts, animate)
+	if tactical.mobile_engagement and not busy and not tactical.directing and tactical.engagement_focused and tactical.engagement_lane != selected:
+		tactical.focus_lane(selected)
 	if not animate: tactical.update_view(0.0)
 
 func _refresh_hand_faces() -> void:

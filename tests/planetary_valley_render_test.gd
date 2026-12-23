@@ -100,6 +100,11 @@ func run():
 		check(baked.lane_stack.get_global_rect().position.y < 48.0,"Ultrawide lanes sit near top")
 		check(not baked.lane_stack.get_global_rect().intersects(baked.resource_rows.player.heading.get_parent().get_global_rect()) and not baked.lane_stack.get_global_rect().intersects(baked.resource_rows.enemy.heading.get_parent().get_global_rect()),"Lane strip and reserve panels have separate regions")
 		check(not baked.allocation_button.get_global_rect().intersects(baked.tray.get_global_rect()),"Lower allocation shares no card space")
+		Prefs.set_ui_motion(0)
+		baked.tactical.reset_view()
+		baked.tactical.update_view(1.0)
+		for i in 2: await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-before-"+method+".png")==OK,"Current desktop-style view at phone aspect captured")
 		Prefs.set_ui_motion(1)
 		for i in 3: await RenderingServer.frame_post_draw
 		check(baked.cards.all(func(card): return not card.visible or (is_equal_approx(card._pose_angle, preload("res://resources/presentation/battle_interface.tres").hand_lean) and card.material != null and card.material == card._projected_material)),"Visible cards use actual starship perspective at normal UI motion")
@@ -143,6 +148,34 @@ func run():
 		baked._restart()
 		await process_frame
 		baked.free()
+		# Exact same desert seed, lighting and renderer as the before image,
+		# but exercise the actual phone-only presentation at startup.
+		Prefs.set_ui_motion(0)
+		var phone=Assault.instantiate()
+		phone.assault_seed=44
+		phone.environment_index=9
+		phone.daylight_override=2
+		phone.valley_quality=MobileQuality
+		phone.valley_shadow_override=Options.Shadows.BAKED
+		phone.mobile_engagement_view=true
+		root.add_child(phone)
+		for i in 3: await process_frame
+		check(phone.tactical.engagement_focused and phone.tactical.zoom>=2.7,"Phone starts focused on central engagement")
+		for lane in [1,0,2]:
+			phone.lane_buttons[lane].pressed.emit()
+			phone.tactical.update_view(1.0)
+			for i in 2: await RenderingServer.frame_post_draw
+			var occupied:Array[Rect2]=phone.tactical.occupied_rects()
+			occupied.append_array(phone._hud_rects())
+			var instruments:Array[Rect2]=phone.tactical.update_formation_readouts(occupied)
+			check(instruments.size()==2,"Both mobile formation telemetry instruments remain visible")
+			await RenderingServer.frame_post_draw
+			check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-engagement-"+method+"-lane"+str(lane)+".png")==OK,"Actual selected lane close-up captured")
+		phone.overview_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		for i in 2: await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-overview-"+method+".png")==OK,"Actual mobile map overview captured")
+		phone.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)
 
