@@ -174,16 +174,19 @@ func verify_occlusion(host: Control, method: String) -> void:
 				unsafe=pose
 				bad_lane=lane
 				bad_yaw=float(angle)
+	host._select_lane(bad_lane)
 	tactical.focus_lane(bad_lane)
 	tactical.yaw=bad_yaw
 	tactical.update_view(1.0)
 	check(worst<0.0,"Reproduced original camera inside actual seeded cliff")
 	host.camera.global_transform=unsafe
 	tactical.occlusion.reset()
+	tactical.update_formation_readouts(host._hud_rects())
 	for i in 2: await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-occluded-before-"+method+".png")==OK,"Captured the original obstructed close-up")
 	tactical.update_view(1.0)
 	check(Occlusion.ground_clearance(field,host.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Corrected same camera stays outside seeded terrain")
+	tactical.update_formation_readouts(host._hud_rects())
 	for i in 2: await RenderingServer.frame_post_draw
 	check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-occluded-after-"+method+".png")==OK,"Captured the corrected close-up")
 	# Now isolate the fragment cutaway from the camera correction. A real
@@ -196,22 +199,30 @@ func verify_occlusion(host: Control, method: String) -> void:
 			break
 	check(is_instance_valid(batch),"Seed contains the imported rock batch")
 	if is_instance_valid(batch):
-		var cut=tactical.occlusion
-		var target:=Vector3(cut.ally.x,cut.ally.y,cut.ally.z)
 		var camera:Camera3D=host.camera
-		var point:Vector2=camera.unproject_position(target)*host.map_container.size/Vector2(camera.get_viewport().size)+host.map_container.get_global_rect().position
+		# Project a physical troop below its screen-space telemetry, not the
+		# readout itself. The test rock is deliberately high contrast so it
+		# cannot be mistaken for terrain of similar colour in the pixel probe.
+		var sample_target:Vector3=host.groups[bad_lane].player.get_child(0).global_position+Vector3.UP*.30
+		var point:Vector2=camera.unproject_position(sample_target)*host.map_container.size/Vector2(camera.get_viewport().size)+host.map_container.get_global_rect().position
 		var center:=Vector2i(point)
 		var clean:=root.get_texture().get_image()
 		var rock:=MeshInstance3D.new()
 		rock.mesh=batch.multimesh.mesh
+		var material:=rock.mesh.surface_get_material(0).duplicate() as ShaderMaterial
+		material.set_shader_parameter("original_albedo", null)
+		material.set_shader_parameter("base_color", Color("f000df"))
+		material.set_shader_parameter("emission_color", Vector3(.5,.015,.45))
+		rock.material_override=material
 		var bounds:=rock.mesh.get_aabb()
 		var scale_factor:=2.8/maxf(.001,maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z)))
 		rock.scale=Vector3.ONE*scale_factor
 		field.add_child(rock)
-		rock.global_position=camera.global_position.lerp(target,.50)-bounds.get_center()*scale_factor
+		rock.global_position=camera.global_position.lerp(sample_target,.50)-bounds.get_center()*scale_factor
 		tactical.occlusion.reset()
 		for i in 2: await RenderingServer.frame_post_draw
 		var blocked:=root.get_texture().get_image()
+		blocked.save_png("res://.godot/testlogs/planetary-rock-blocked-"+method+".png")
 		tactical.update_cutaway(1.0)
 		for i in 2: await RenderingServer.frame_post_draw
 		var revealed:=root.get_texture().get_image()
@@ -232,8 +243,8 @@ func verify_occlusion(host: Control, method: String) -> void:
 func patch_difference(a: Image,b: Image,center: Vector2i) -> float:
 	var difference:=0.0
 	var count:=0
-	for y in range(maxi(0,center.y-7),mini(a.get_height(),center.y+8)):
-		for x in range(maxi(0,center.x-7),mini(a.get_width(),center.x+8)):
+	for y in range(maxi(0,center.y-10),mini(a.get_height(),center.y+11)):
+		for x in range(maxi(0,center.x-10),mini(a.get_width(),center.x+11)):
 			var p:=a.get_pixel(x,y)
 			var q:=b.get_pixel(x,y)
 			difference+=(absf(p.r-q.r)+absf(p.g-q.g)+absf(p.b-q.b))/3.0

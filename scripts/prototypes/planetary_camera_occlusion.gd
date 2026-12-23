@@ -10,6 +10,11 @@ var strength := 0.0
 var eye := Vector4.ZERO
 var ally := Vector4.ZERO
 var enemy := Vector4.ZERO
+var land := Vector2.ZERO
+var sampled_eye := Vector3(INF, INF, INF)
+var sampled_ally := Vector4(INF, INF, INF, INF)
+var sampled_enemy := Vector4(INF, INF, INF, INF)
+var published_land := Vector2(INF, INF)
 var published_eye := Vector4(INF, INF, INF, INF)
 var published_ally := Vector4(INF, INF, INF, INF)
 var published_enemy := Vector4(INF, INF, INF, INF)
@@ -81,7 +86,7 @@ static func formation_target(formation: Node3D) -> Vector4:
 	at = at / float(count) + Vector3.UP * 0.65
 	return Vector4(at.x, at.y, at.z, CUTAWAY_RADIUS)
 
-func update(camera: Camera3D, groups: Array[Dictionary], lane: int, enabled: bool, delta: float, reduced_motion: bool) -> void:
+func update(camera: Camera3D, field: Node3D, groups: Array[Dictionary], lane: int, enabled: bool, delta: float, reduced_motion: bool) -> void:
 	var target := 1.0 if enabled and lane >= 0 and lane < groups.size() else 0.0
 	# Fade in quickly; restore gently after leaving the engagement. Reduced
 	# motion avoids a decorative transition but never blocks visibility.
@@ -91,16 +96,37 @@ func update(camera: Camera3D, groups: Array[Dictionary], lane: int, enabled: boo
 		enemy = formation_target(groups[lane].enemy)
 	var at := camera.global_position
 	eye = Vector4(at.x, at.y, at.z, strength)
+	# If the safer orbit already exposed the road, leave its terrain opaque.
+	# Recheck only when the view/formation changes, not on every idle frame.
+	if strength <= 0.0:
+		land = Vector2.ZERO
+		sampled_eye = Vector3(INF, INF, INF)
+	elif at != sampled_eye or ally != sampled_ally or enemy != sampled_enemy:
+		land = Vector2(_land_blocked(field, at, ally), _land_blocked(field, at, enemy))
+		sampled_eye = at
+		sampled_ally = ally
+		sampled_enemy = enemy
 	_publish()
+
+static func _land_blocked(field: Node3D, from: Vector3, target: Vector4) -> float:
+	if target.w <= 0.0: return 0.0
+	var at := Vector3(target.x, target.y, target.z)
+	var targets: Array[Vector3] = [at]
+	return 0.0 if sight_clear(field, from, targets) else 1.0
 
 func reset() -> void:
 	strength = 0.0
 	eye = Vector4.ZERO
 	ally = Vector4.ZERO
 	enemy = Vector4.ZERO
+	land = Vector2.ZERO
+	sampled_eye = Vector3(INF, INF, INF)
 	_publish()
 
 func _publish() -> void:
+	if land != published_land:
+		RenderingServer.global_shader_parameter_set(&"planetary_cutaway_land", land)
+		published_land = land
 	if eye != published_eye:
 		RenderingServer.global_shader_parameter_set(&"planetary_cutaway_eye", eye)
 		published_eye = eye

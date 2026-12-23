@@ -68,3 +68,7 @@ planetary_cutaway_enemy={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+planetary_cutaway_land={
+"type": "vec2",
+"value": Vector2(0, 0)
+}

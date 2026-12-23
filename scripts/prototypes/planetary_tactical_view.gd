@@ -452,7 +452,7 @@ func update_view(delta: float) -> void:
 func update_cutaway(delta: float) -> void:
 	if not explore_valley or not is_instance_valid(camera): return
 	var lane := engagement_lane if engagement_focused else (highlighted if highlighted >= 0 else selected)
-	occlusion.update(camera, groups, lane, displayed_zoom >= 1.30, delta, Preferences.ui_motion() == 0)
+	occlusion.update(camera, terrain.valley, groups, lane, displayed_zoom >= 1.30, delta, Preferences.ui_motion() == 0)
 
 func _exit_tree() -> void:
 	if explore_valley: occlusion.reset()
