@@ -23,6 +23,9 @@ uniform float trail_roughness : hint_range(0.0,1.0)=0.94;
 uniform float surface_scale=1.0;
 uniform float frost_specular=0.0;
 uniform bool efficient_sampling=false;
+// Mobile engagement presentation only. Reuse the already available camera
+// targets; no additional screen pass, texture reads or light sources.
+uniform bool engagement_readability=false;
 // R8 visibility mask created once from the seeded terrain and static casters.
 uniform bool baked_shadow_enabled=false;
 uniform sampler2D baked_shadow_mask : hint_default_black, filter_linear, repeat_disable;
@@ -112,13 +115,30 @@ void fragment() {
 	// Normalize after discarding tiny contributions to keep color calibration.
 	float shoulder=4.0*worn*(1.0-worn);
 	ALBEDO=color/max(weight,0.0001)*(0.94+0.12*broad)*(1.0-0.09*shoulder);
+	float focus_relief=0.0;
+	if (engagement_readability && planetary_cutaway_eye.w>0.001) {
+		float ally_distance=length(land_pos.xz-planetary_cutaway_ally.xz);
+		float enemy_distance=length(land_pos.xz-planetary_cutaway_enemy.xz);
+		float ally_weight=planetary_cutaway_ally.w>0.0 ? 1.0-smoothstep(3.0,12.0,ally_distance) : 0.0;
+		float enemy_weight=planetary_cutaway_enemy.w>0.0 ? 1.0-smoothstep(3.0,12.0,enemy_distance) : 0.0;
+		focus_relief=max(ally_weight,enemy_weight)*planetary_cutaway_eye.w;
+		// De-emphasize fine texture contrast, not the environment's exposure.
+		float luma=dot(ALBEDO,vec3(0.2126,0.7152,0.0722));
+		ALBEDO=mix(ALBEDO,vec3(luma),0.18*focus_relief);
+		// Grounded muted faction pool on the immediate terrain beneath the
+		// formation. Roads and props retain their own materials.
+		float ally_halo=(1.0-smoothstep(1.0,4.0,ally_distance))*ally_weight;
+		float enemy_halo=(1.0-smoothstep(1.0,4.0,enemy_distance))*enemy_weight;
+		ALBEDO=mix(ALBEDO,ALBEDO*vec3(0.72,1.12,1.17),ally_halo*0.34*planetary_cutaway_eye.w);
+		ALBEDO=mix(ALBEDO,ALBEDO*vec3(1.30,0.72,0.69),enemy_halo*0.34*planetary_cutaway_eye.w);
+	}
 	if (baked_shadow_enabled) {
 		vec2 uv=clamp((land_pos.xz-baked_shadow_origin)/168.0+vec2(0.5),vec2(0.0),vec2(1.0));
 		ALBEDO*=1.0-baked_shadow_darkness*texture(baked_shadow_mask,uv).r;
 	}
 	bump/=max(weight,0.0001);
 	bump-=n*dot(n,bump);
-	vec3 perturbed=normalize(n+bump*normal_strength);
+	vec3 perturbed=normalize(n+bump*normal_strength*(1.0-0.33*focus_relief));
 	NORMAL=normalize((VIEW_MATRIX*vec4(perturbed,0.0)).xyz);
 	ROUGHNESS=clamp(mix(mix(ground_roughness,rock_roughness,stony),trail_roughness,worn)
 		+(detail-0.5)*0.10,0.47,1.0);
