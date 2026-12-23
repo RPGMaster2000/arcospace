@@ -580,7 +580,9 @@ func _process(delta: float) -> void:
 	_update_top_shadows()
 	if is_instance_valid(allocation_popup) and allocation_popup.shade.visible: allocation_popup.fit()
 	tactical.update_view(delta)
-	if is_instance_valid(bookends): bookends.apply_camera(camera, groups)
+	if is_instance_valid(bookends):
+		bookends.apply_camera(camera, groups)
+		if bookends.visible and bookends.weight > 0.0: tactical.update_cutaway(0.0)
 	for group in groups:
 		for formation in [group.player] + group.defenders:
 			var instrument = formation.get_node("FormationInstrument")
