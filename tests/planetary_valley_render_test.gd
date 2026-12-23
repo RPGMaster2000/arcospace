@@ -176,7 +176,7 @@ func run():
 			var capture:=root.get_texture().get_image()
 			for side in ["player", "enemy"]:
 				var rect: Rect2=phone.tactical.formation_readouts[side].get_global_rect()
-				var ratio:=Vector2(capture.get_size())/phone.size
+				var ratio: Vector2=Vector2(capture.get_size())/Vector2(phone.size)
 				var colored:=0
 				# Inspect the actual bottom health rail, not the blue shields.
 				for y in range(int((rect.position.y+rect.size.y*.7)*ratio.y),int((rect.end.y-3.0)*ratio.y)):
