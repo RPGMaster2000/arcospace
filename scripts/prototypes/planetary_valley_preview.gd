@@ -435,7 +435,10 @@ func _sculpt(x:float,z:float,h:float) -> Vector2:
 	# Exact pad cores take priority. Outside them use a continuous blend,
 	# preserving the original natural ridges rather than creating raised lumps.
 	var shared_goal:=lerpf(summed_height/maxf(summed_weight,.0001),pad_goal,smoothstep(.70,1.0,pad_weight))
-	return Vector2(lerpf(graded,shared_goal,pad_weight*smoothstep(1.35,2.45,road_distance)),core)
+	# Feather zones may overlap the engagement shelf, but the rigid core
+	# must remain exact. Outside the core, fade the pad influence near lanes.
+	var feather_protection:=lerpf(smoothstep(3.0,5.8,road_distance),1.0,smoothstep(.72,1.0,pad_weight))
+	return Vector2(lerpf(graded,shared_goal,pad_weight*feather_protection*smoothstep(1.35,2.45,road_distance)),core)
 
 
 func _make_terrain() -> void:
