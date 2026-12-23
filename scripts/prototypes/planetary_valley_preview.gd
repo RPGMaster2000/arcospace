@@ -7,6 +7,8 @@ const ScatterDomain = preload("res://addons/proton_scatter/src/common/domain.gd"
 const ScatterList = preload("res://addons/proton_scatter/src/common/transform_list.gd")
 const TerrainShader = preload("res://scripts/prototypes/planetary_valley_terrain.gdshader")
 const Themes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
+const Grounding = preload("res://scripts/prototypes/planetary_valley_grounding.gd")
+const Copper = preload("res://scripts/prototypes/planetary_canyon_routes.gd")
 const SurfaceFit = preload("res://scripts/prototypes/planetary_valley_surface.gd")
 const AssetScatter = preload("res://scripts/prototypes/planetary_valley_asset_scatter.gd")
 const ValleyQuality = preload("res://scripts/prototypes/planetary_valley_quality.gd")
@@ -31,6 +33,7 @@ var road_mats: Array[StandardMaterial3D] = []
 var pads: Array[Vector3] = []
 var foundations:Array[Dictionary]=[]
 var terminal_foundations:Array[Dictionary]=[]
+var roadside_plans:Array[Dictionary]=[]
 var road_meshes:Array[MeshInstance3D]=[]
 var samples: Array[PackedVector3Array] = []
 var visual_curves: Array[Curve3D] = []
@@ -75,6 +78,7 @@ func build(field_seed:int,theme:=3) -> void:
 	gen.begin_sampling(biomes)
 	_make_routes(rng)
 	_plan_foundations()
+	_plan_roadside_foundations()
 	_make_terrain()
 	gen.free()
 	gen = null
@@ -82,6 +86,7 @@ func build(field_seed:int,theme:=3) -> void:
 	_make_footpaths()
 	preload("res://scripts/prototypes/planetary_valley_bases.gd").build(self, terminal_foundations, shared_terminal)
 	_scatter(rng)
+	_blend_foundation_edges()
 	print("VALLEY seed=", field_seed, " lanes=", curves.map(func(c): return snappedf(c.get_baked_length(),0.01)),
 		" trees=",tree_count," rocks=",rock_count," theme=",theme_id," profile=",terrain_profile," shared=",shared_terminal," visual=",visual_curves.map(func(c):return snappedf(c.get_baked_length(),.01)))
 
@@ -279,6 +284,83 @@ func _plan_foundations()->void:
 			_foundation(center,Vector2(6.7,4.6),forward)
 
 
+# Use the actual imported footprint for each incidental road installation,
+# before sampling the terrain. The battlefield later uses these same plans.
+func _plan_roadside_foundations()->void:
+	for lane in 3:
+		var route:=curves[lane]
+		for fraction in [.18,.47,.77]:
+			var d:float=route.get_baked_length()*fraction
+			var point:=route.sample_baked(d)
+			var forward:=_horizontal(route,d)
+			var side:=forward.cross(Vector3.UP)
+			var grade:=point.y-.12
+			if lane==1 and fraction==.47:
+				var arch:=Copper.ARCH.instantiate() as Node3D
+				arch.scale=Vector3(1.35,.72,1.05)
+				var width:=Grounding.bounds(arch).size.x
+				arch.free()
+				var yaw:=atan2(forward.x,forward.z)
+				var across:=Basis(Vector3.UP,yaw).x
+				var feet:Array[Vector3]=[]
+				for sign_value in [-1,1]:
+					var foot:=point+across*(width*.43*float(sign_value))
+					foot.y=grade
+					feet.append(foot)
+					_foundation(foot,Vector2(.65,.85),across)
+				roadside_plans.append({"arch":true,"position":point,"yaw":yaw,"feet":feet})
+			else:
+				var source:PackedScene=Copper.PIPES if lane==0 else Copper.WALL
+				var asset:=source.instantiate() as Node3D
+				asset.scale=Vector3(.75,.65,.85)
+				var bounds:=Grounding.bounds(asset)
+				asset.free()
+				var extent:=Vector2(bounds.size.x+.22,bounds.size.z+.22)
+				var plan:=_roadside_site(route,d,lane,extent,bounds.get_center())
+				if not plan.is_empty():_foundation(plan.center,extent,plan.forward)
+				roadside_plans.append(plan if not plan.is_empty() else {"skip":true,"arch":false})
+
+# Search a small deterministic vicinity for a real supportable footprint.
+# Decoration has no gameplay bearing: an unsuitable prop may be omitted,
+# never forced onto a road or another structure's differently graded pad.
+func _roadside_site(route:Curve3D,d:float,lane:int,extent:Vector2,offset:Vector3)->Dictionary:
+	var preferred:=1.0 if lane==2 else -1.0
+	var clearance:=maxf(3.1,ROAD_WIDTH*.5+.7+extent.y*.5)
+	for shift in [0.0,-2.0,2.0,-4.0,4.0]:
+		var at_d:=clampf(d+shift,2.0,route.get_baked_length()-2.0)
+		var at:=route.sample_baked(at_d)
+		var forward:=_horizontal(route,at_d)
+		var side:=forward.cross(Vector3.UP)
+		var yaw:=atan2(-forward.z,forward.x)
+		for sign_value in [preferred,-preferred]:
+			for extra in [0.0,1.3,2.6,3.9]:
+				var base:=at+side*(clearance+float(extra))*float(sign_value)
+				base.y=at.y-.12
+				var center:=base+Basis(Vector3.UP,yaw)*Vector3(offset.x,0,offset.z)
+				if _foundation_fits(center,extent,forward):
+					return {"arch":false,"position":base,"yaw":yaw,"center":center,"extent":extent,"forward":forward}
+	return {}
+
+func _foundation_fits(center:Vector3,extent:Vector2,forward:Vector3)->bool:
+	var side:=forward.cross(Vector3.UP)
+	# Check the actual footprint and one cell of margin so interpolation at
+	# rotated corners cannot drag its grade into the roadway.
+	for x in [-.5,0.0,.5]:
+		for z in [-.5,0.0,.5]:
+			var p:=center+forward*float(x)*(extent.x+.9)+side*float(z)*(extent.y+.9)
+			if _road_gap(p.x,p.z)<2.7:return false
+	for pad in foundations:
+		var other_forward:Vector3=pad.forward
+		var other_side:=other_forward.cross(Vector3.UP)
+		var delta:=center-Vector3(pad.center)
+		var separated:=false
+		for axis in [forward,side,other_forward,other_side]:
+			var limit:float=(absf(axis.dot(forward))*extent.x+absf(axis.dot(side))*extent.y+absf(axis.dot(other_forward))*float(pad.dim.x)+absf(axis.dot(other_side))*float(pad.dim.y))*.5+1.25
+			if absf(axis.dot(delta))>limit:separated=true;break
+		if not separated:return false
+	return true
+
+
 func _route_nearest(x:float,z:float,lane:int) -> Vector2:
 	# X-monotone, seeded curves. Binary search makes terrain and prop filtering cheap.
 	var p := samples[lane]
@@ -341,11 +423,19 @@ func _sculpt(x:float,z:float,h:float) -> Vector2:
 		var side:=forward.cross(Vector3.UP)
 		var q:=Vector2(absf(delta.dot(forward)),absf(delta.dot(side)))-Vector2(pad.dim)*.5
 		var gap:=maxf(q.x,q.y)
-		var w:=1.0-smoothstep(.78,2.8,gap)
+		var w:=1.0-smoothstep(1.25,3.15,gap)
 		if w>pad_weight:
 			pad_weight=w;pad_goal=pad.center.y
 	var core:=1.0-smoothstep(1.55,3.25+detail.get_noise_2d(x*2.0,z*2.0)*.32,road_distance)
-	return Vector2(lerpf(graded,pad_goal,pad_weight*smoothstep(1.25,2.8,road_distance)),core)
+	# Keep the roadway center intact. The terrace must be level over the
+	# whole footprint, including the grid triangle at every rotated corner.
+	var sculpted:=lerpf(graded,pad_goal,pad_weight*smoothstep(1.35,2.45,road_distance))
+	# Reclaim natural uphill rock walls immediately beyond an installation's
+	# rear shelf; never raise a berm in a selected engagement corridor.
+	if road_distance>8.5 and pad_weight>0.0 and pad_weight<.7 and h>sculpted+1.0:
+		var edge:=smoothstep(8.5,11.0,road_distance)*(1.0-pad_weight)
+		sculpted=lerpf(sculpted,h,edge*.70)
+	return Vector2(sculpted,core)
 
 
 func _make_terrain() -> void:
@@ -605,6 +695,40 @@ func _scatter(rng:RandomNumberGenerator) -> void:
 	elif theme_id==5:
 		AssetScatter.batch(self,"AlienUnderstory","Plant_7_Big",shrubs,1.45,true,Color("88b9ea"),false,true)
 	scatter.queue_free()
+
+# Existing low-poly natural rock assets soften the otherwise perfectly
+# rectangular pad edges. Dedicated cosmetic RNG leaves the main scatter and
+# routes deterministic. Skip road-facing edges and other footprints.
+func _blend_foundation_edges()->void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=seed_value ^ 0x464f4f54
+	var clusters:Array[Transform3D]=[]
+	for pad in foundations:
+		if pad.dim.x<2.1 or pad.dim.y<1.6:continue
+		var center:Vector3=pad.center
+		var forward:Vector3=pad.forward
+		var side:=forward.cross(Vector3.UP)
+		# Three irregular small clusters per larger platform, biased toward
+		# the rear and outer corners rather than the road-facing edge.
+		var sign_value:=1.0 if _road_gap(center.x+side.x*2,center.z+side.z*2)>_road_gap(center.x-side.x*2,center.z-side.z*2) else -1.0
+		for k in 3:
+			var across:float=float(pad.dim.y)*.5+rng.randf_range(.15,.55)
+			var along:float=float(pad.dim.x)*lerpf(-.40,.40,float(k)*.5)+rng.randf_range(-.24,.24)
+			var at:=center+forward*along+side*across*sign_value
+			if _road_gap(at.x,at.z)<SCATTER_CLEARANCE:continue
+			var obstructed:=false
+			for other in foundations:
+				if other==pad:continue
+				var delta:=at-Vector3(other.center)
+				var f:Vector3=other.forward
+				if absf(delta.dot(f))<float(other.dim.x)*.5+.45 and absf(delta.dot(f.cross(Vector3.UP)))<float(other.dim.y)*.5+.45:
+					obstructed=true;break
+			if obstructed:continue
+			at.y=height_at(at.x,at.z)
+			var size:=rng.randf_range(.30,.58)
+			var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(size,rng.randf_range(.24,.48),size*rng.randf_range(.7,1.0)))
+			clusters.append(Transform3D(basis,at))
+	AssetScatter.batch(self,"FoundationRocks","Rock_Medium_2",clusters,1.35,false,Color(landscape.rock_prop).lightened(.20),false)
 
 # The candidate list, grounding and lane geometry are complete before quality
 # is applied. Limit rendered instances without resampling any seeded positions.
