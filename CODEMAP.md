@@ -67,9 +67,9 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 ## Starfront planetary liberation
 
 - Start with [docs/starfront_liberation.md](docs/starfront_liberation.md). Tune `resources/starfront_rules.tres` and `scripts/expedition/starfront_rules.gd` for occupation, launch schedules, movement, damage, rewards, and retry time.
-- `starfront_invasion.gd` owns the planet ledger, production, attack timers and ship defeat trigger. `defense_state.gd` runs the existing shared swept strategic clock. `system_generator.gd` seeds the new roster. Historical active sectors retain the old behavior until the next generation.
+- `starfront_invasion.gd` owns the planet ledger, production, attack timers and ship defeat trigger. `defense_state.gd` runs the existing shared swept strategic clock. `system_generator.gd` seeds the new roster. Historical non-invasion sectors retain the old behavior until the next generation. Modern first fighters launch at 4–8 strategic seconds; mothership defeat stops both planetary production types but retains existing deployed threats until safe completion.
 - `expedition_state.gd` owns the assault result transaction and `expedition.gd` mounts the existing Planetary Assault scene. `planetary_environments.gd` sets its cosmetic presets. The expedition save codec preserves the invasion ledger and entry checkpoint.
-- Focused verification: `godot --headless --path . --script res://tests/starfront_liberation_test.gd`. The same test exercises scene integration under both desktop renderers. Keep the public FTL cutoff, frozen browser revision, and Warzone progression intact.
+- Focused verification: `godot --headless --path . --script res://tests/starfront_liberation_test.gd`. The same test exercises scene integration under both desktop renderers. Also run `tests/starfront_invasion_pressure_test.gd` for opening launch timing, boss cleanup, save/resume and post-boss failure. Keep the public FTL cutoff, frozen browser revision, and Warzone progression intact.
 
 ## Starfront combat engagement
 

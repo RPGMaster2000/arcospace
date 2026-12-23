@@ -223,18 +223,6 @@ func mothership_destroyed() -> bool:
 func update_clear() -> void:
 	if not mothership_destroyed() or integrity <= 0:
 		return
-	if invasion != null:
-		complete = true
-		for unit in units:
-			if unit.status in ["active", "reserve"]:
-				unit.status = "secured"
-				encounter_ledger[unit.encounter].completed = true
-		missiles.active.clear()
-		missiles.pending = -1
-		missiles.countdown = 0.0
-		missiles.cooldowns.clear()
-		invasion.attacks.clear()
-		return
 	for unit in units:
 		if not unit.mothership and unit.status in ["active", "reserve"]:
 			return
@@ -287,7 +275,9 @@ func neutralize(index: int, defeated := true) -> bool:
 		# Existing enemies and in-flight missiles survive. Cancel only reserves
 		# which have not entered the system; do not create new hostiles.
 		for remaining in units:
-			if remaining.status == "reserve" and not remaining.get("punitive", false): remaining.status = "secured"
+			if remaining.status == "reserve" and not remaining.get("punitive", false):
+				remaining.status = "secured"
+				encounter_ledger[remaining.encounter].completed = true
 	elif not v2 and not revealed and neutralized_attackers() >= 1:
 		reinforcement_remaining = tuning.first_reinforcement_seconds
 		revealed = true
@@ -606,7 +596,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 				event_kind = "pressure"
 		var invasion_event := {}
 		if invasion != null:
-			invasion_event = invasion.event(event_time)
+			invasion_event = invasion.event(event_time, not mothership_destroyed())
 			if not invasion_event.kind.is_empty():
 				event_time = invasion_event.time
 				event_kind = "invasion"

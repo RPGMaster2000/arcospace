@@ -76,7 +76,7 @@ const CONTEXT := {
 	"pressure":["Pressure rising","As pressure rises, new threats arrive. Intercept incoming hostiles to buy time."],
 	"reinforcements":["Reinforcements","New hostiles have arrived. Check their routes before intercepting."],
 	"homeworld_damage":["Homeworld hit","Intercept incoming ships and missiles to prevent further damage."],
-	"mothership":["Mothership detected","Defeat the mothership to secure Starfront."],
+	"mothership":["Mothership detected","Defeat the mothership to stop reinforcements, then clear remaining threats."],
 	"missile":["Incoming missile","Inspect its route and available interception actions."],
 	"occupied_planet":["Occupied planet","Red halos mark launch sites. Travel here and choose Planetary Assault to stop this planet launching new fighters and missiles."],
 	"orbital_superiority":["Orbital Superiority","All occupied planets are liberated. Your attack cards deal more damage to the mothership."],

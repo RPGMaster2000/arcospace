@@ -286,7 +286,7 @@ func _update_map(current: String) -> void:
 					host.state.guided.encounter = -1
 					_set_step("free")
 		_:
-			var goal := " Defeat the mothership to secure Starfront." if host.state.defense.invasion != null else ""
+			var goal := " Defeat the mothership, then clear any remaining threats to secure Starfront." if host.state.defense.invasion != null else ""
 			_opening(current, {"map.mission":host.screen.overview_hud.objective_panel}, [], goal)
 
 

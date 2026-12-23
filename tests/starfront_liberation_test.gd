@@ -372,8 +372,8 @@ func run() -> void:
 	result.winner = "player"
 	result.player_hull = state.hull
 	result.battles_won = state.battles_won + 1
-	check(state.record_battle(result) and fleet.complete and not fleet.failed() and not fleet.invasion.all_liberated(), "Early mothership defeat secures Starfront without full liberation")
-	check(not result.salvage_rewards.has("standard") and not result.salvage_rewards.has("victory") and not result.salvage_rewards.has("engineering") and result.skill_points == 0 and state.pending_choice.is_empty(), "Mothership grants system completion only, not ordinary battle loot")
+	check(state.record_battle(result) and fleet.mothership_destroyed() and not fleet.complete and not fleet.failed() and not fleet.invasion.all_liberated(), "Early mothership defeat stops production but leaves deployed forces active")
+	check(not result.salvage_rewards.has("standard") and not result.salvage_rewards.has("victory") and not result.salvage_rewards.has("engineering") and result.skill_points == 0 and state.pending_choice.is_empty(), "Mothership does not grant ordinary battle loot")
 	check(fleet.tuning.turret_salvage_cost == 24, "Purchased turret price is calibrated to 24 Salvage")
 
 	state = fresh(false)
@@ -399,6 +399,13 @@ func run() -> void:
 	var halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
 	check(halo != null and halo.material_override is ShaderMaterial and halo.material_override.get_shader_parameter("ring_color") == Color("ff6978"), "Occupied strategic planet has a red halo")
 	check(not host.screen.overview_hud.pressure_bar.visible, "Invasion HUD removes the pressure meter")
+	var first_fighter: int = int(invasion.planet(index).fighters[0])
+	check(not host.star_map.objects[first_fighter].visible, "Undeployed fighter starts hidden on the map")
+	invasion.planet(index).fighter = 0.0
+	advance(state, 0.01)
+	check(host.star_map.objects[first_fighter].visible and not host.star_map.markers[first_fighter].disabled,
+		"Planetary fighter launch becomes a visible, interactable map contact")
+
 	host.show_poi(index)
 	host._start_planetary(index)
 	await process_frame

@@ -2587,11 +2587,15 @@ func record_battle(result: BattleResult) -> bool:
 				start_upgrade_event(count)
 
 	var before_activity := salvage
+	var secured_was_claimed: bool = is_defense() and defense.secured_reward_claimed
 	var convoy_was_claimed: bool = is_defense() and defense.convoy != null and defense.convoy.reward_claimed
 	_commit_activity_time(defense.invasion.rules.battle_seconds if is_defense() and defense.invasion != null else rules.defense_tuning.battle_seconds)
 	if is_warzone():
 		result.strategic_summary = warzone.intervention_summary(warzone_contact.id, ally_id, ally_strength, report_start, true, result.escaped_by_ftl)
 	var extra := salvage - before_activity
+	if is_defense() and not secured_was_claimed and defense.secured_reward_claimed:
+		result.salvage_rewards.secured = defense.tuning.secured_salvage
+		extra -= defense.tuning.secured_salvage
 	if is_defense() and defense.convoy != null and not convoy_was_claimed and defense.convoy.reward_claimed:
 		result.salvage_rewards.evacuation = defense.convoy.reward
 		extra -= defense.convoy.reward
