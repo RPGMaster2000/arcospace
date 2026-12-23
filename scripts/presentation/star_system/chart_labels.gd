@@ -49,6 +49,7 @@ var detail := Detail.OVERVIEW
 var homeworld_plane := true
 const PLANE_Y := 0.18
 const MAX_LABELS := 10
+const MAX_LOCAL_SITES := 1
 
 var labels: Dictionary = {}
 var status_labels: Dictionary = {}
@@ -251,11 +252,19 @@ func _layout(map: Control, camera: Camera3D) -> void:
 	# Optional status cannot steal a name's slot or alter its center/size.
 	for status in _statuses:
 		_place_status(status, camera, right)
-	# Surface/orbital service sites are deliberately last in the chart's
-	# hierarchy. They cannot compete with a planet name or tactical symbol.
+	# Service sites are deliberately last in the chart's hierarchy. Allow
+	# one local site even when the ordinary title budget is full, but only
+	# in remaining free space. Prefer the planet being inspected near the
+	# screen centre instead of filling the map with extra service labels.
+	var screen_center: Vector2 = _usable.get_center()
+	_site_subjects.sort_custom(func(a, b):
+		var da: float = a.center.distance_squared_to(screen_center)
+		var db: float = b.center.distance_squared_to(screen_center)
+		return int(a.site.encounter) < int(b.site.encounter) if is_equal_approx(da, db) else da < db)
+	var local_sites := 0
 	for subject in _site_subjects:
-		if footprints.size() >= MAX_LABELS: break
-		_place_site(subject, camera, right, previously_visible)
+		if local_sites >= MAX_LOCAL_SITES: break
+		if _place_site(subject, camera, right, previously_visible): local_sites += 1
 	if labels.has(0) and not shows_homeworld():
 		labels[0].hide()
 		if status_labels.has(0): status_labels[0].hide()
@@ -568,17 +577,17 @@ func _size_poi_tag(label: Label3D) -> void:
 # The dot sits just above the actual surface (or in orbit for a gas giant).
 # Its small descriptor uses the existing flat chart plane and collision
 # system; if the descriptor cannot fit, the quiet dot can still identify it.
-func _place_site(subject: Dictionary, camera: Camera3D, right: Vector3, previously_visible: Dictionary) -> void:
+func _place_site(subject: Dictionary, camera: Camera3D, right: Vector3, previously_visible: Dictionary) -> bool:
 	var surface := subject.root.get_node_or_null("Surface") as Node3D
-	if surface == null: return
+	if surface == null: return false
 	var site: Dictionary = subject.site
 	var at := Site.world_point(surface, subject.radius, site)
-	if camera.is_position_behind(at): return
+	if camera.is_position_behind(at): return false
 	var point := camera.unproject_position(at)
 	var dot_box := _sphere_box(camera, at, SITE_MARKER_RADIUS).grow(2.0)
 	var alpha := minf(_close_opacity, _zoom_opacity) * Site.facing_alpha(surface, site, at, camera.global_position)
 	alpha *= _clearance_opacity(dot_box, subject.body_box)
-	if alpha <= 0.015: return
+	if alpha <= 0.015: return false
 	var key: int = SITE_KEY_BASE + int(site.encounter)
 	var ink := poi_ink(str(site.kind))
 	_reserved.append(dot_box)
@@ -607,3 +616,4 @@ func _place_site(subject: Dictionary, camera: Camera3D, right: Vector3, previous
 	dot.global_position = at
 	dot.material_override.albedo_color = Color(ink, alpha)
 	dot.show()
+	return true

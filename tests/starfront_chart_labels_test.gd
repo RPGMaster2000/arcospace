@@ -199,7 +199,7 @@ func run() -> void:
 	set_zoom(map, fitted * 1.43)
 	check(chart.detail == 2, "Pulling out restores regional names")
 	verify_zoom_sweep(map, chart, fitted)
-	verify_planet_sites(map, chart, fitted)
+	await verify_planet_sites(map, chart, fitted)
 	# Exercise the planned station-only Homeworld layout without changing game state.
 	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
 	if is_instance_valid(purchase): purchase.hide()
@@ -410,6 +410,8 @@ func verify_planet_sites(map, chart, fitted: float) -> void:
 	var saved_zoom: float = camera.zoom_target
 	var seen := 0
 	var visible := 0
+	var visible_descriptors := 0
+	var captured := false
 	for planet in map.visual_data.planets:
 		var root_node: Node3D = map.planet_nodes[planet.index]
 		if not root_node.has_meta("chart_planet_site"): continue
@@ -438,6 +440,8 @@ func verify_planet_sites(map, chart, fitted: float) -> void:
 			"Service site marker stays hidden in overview")
 		set_zoom(map, fitted * 1.70)
 		chart.update(map, 1.0)
+		check(chart.site_markers.values().filter(func(dot): return dot.is_visible_in_tree()).size() <= chart.MAX_LOCAL_SITES,
+			"Close view shows at most one localized site, leaving ordinary titles intact")
 		if chart.site_markers.has(key) and chart.site_markers[key].is_visible_in_tree():
 			visible += 1
 			var dot: MeshInstance3D = chart.site_markers[key]
@@ -448,9 +452,21 @@ func verify_planet_sites(map, chart, fitted: float) -> void:
 				check(label.font == chart.PoiFace and is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
 					and label.global_basis.z.is_equal_approx(Vector3.UP) and not label.has_node("PoiTag"),
 					"Local site descriptor is smaller, condensed, fixed and flat, without another tag")
+				if label.modulate.a > 0.30:
+					visible_descriptors += 1
+					if not captured and DisplayServer.get_name() != "headless":
+						await RenderingServer.frame_post_draw
+						if label.is_visible_in_tree() and label.modulate.a > 0.30 and dot.is_visible_in_tree():
+							DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+							root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-planet-site.png")
+							captured = true
 		check(root_node.get_meta("chart_planet_site") == twin, "Pan and zoom never regenerate site coordinates")
 	check(seen > 0, "Production Starfront planet-backed encounters expose site metadata")
 	check(visible > 0, "At least one actual localized service site appears in a close view")
+	check(visible_descriptors > 0, "At least one actual centered close view shows both the seeded dot and a legible service descriptor")
+	print("Planet site close views: %d dots, %d legible descriptors" % [visible, visible_descriptors])
+	if DisplayServer.get_name() != "headless":
+		check(captured, "Captured the actual centered close view with the site descriptor visible")
 	camera.pan_offset = saved_pan
 	chart._anchor_slots.clear()
 	set_zoom(map, saved_zoom)
