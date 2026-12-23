@@ -81,3 +81,14 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 ## Experimental sound effects
 - [scripts/audio/sfx.gd](scripts/audio/sfx.gd) is the shared Sfx gateway for one-shots and engine loops, including voice budget, priorities, event throttling and isolated RNG. The stock [sound_catalog.tres](resources/audio/sound_catalog.tres) is unchanged; [sound_catalog_qvantor.tres](resources/audio/sound_catalog_qvantor.tres) is an opt-in developer-only alternate bank. [settings_menu.gd](scripts/ui/settings_menu.gd) exposes the switch and refreshes access on unlock/lock. Keep user volume, music, existing scene ownership and combat timing independent of the bank.
 - [Audit and source mapping](docs/qvantor_audio_preview.md), [inventory](docs/qvantor_audio_audit.csv), and [license notice](third_party/qvantor_sfx/README.md). Add only justified, licensed clips; do not assume technical decoding verifies subjective quality. Focused checks: `tests/qvantor_sfx_test.gd`, `tests/sfx_test.gd`, then real-device toggled A/B listening.
+
+
+## Starfront diegetic chart typography
+- `scripts/presentation/star_system/chart_labels.gd` owns the shared map-plane palette, name/status fonts, outline and exact projected bounds. Keep Rajdhani and Barlow via chart-only FontVariations (slightly tighter tracking, lighter secondary; no italic or horizontal transform); occupied worlds retain silver names and crimson status/ring. The existing font imports use dynamic antialiasing; don't modify global font assets or other HUDs for a chart-only change.
+- Focused check: `tests/starfront_chart_labels_test.gd`; review bright/dark backgrounds and close/far labels on Android separately.
+
+- Placement: project planet surface, occupation and selectable ring envelopes and cached model-local bounds for static PoIs. Keep each label flat; cached adjacent slots survive gestures and only reposition after a hidden interval. Clear names no longer multiply in a broad foreign-clearance fade; actual collisions and HUD exclusion still win. Continuous per-subject projected-size limits preserve physical scale without integer glyph-size reflow. No new input targets or camera changes.
+
+- Chart regression also runs in both hosted rendered suites, with seed 31 overview and seeds 23/73 at varied angles and zoom; inspect saved chart PNGs rather than treating bounds checks as visual approval.
+
+- Visibility tiers: extreme-far chart names stay hidden (symbols and off-screen contacts remain); overview prioritizes celestial names, home integrity and occupied status, regional reveals active services and classifications, local reveals minor PoIs and brief status. Selected names override the tier but never overlap the HUD. Full preference reveals minor names at regional; Minimal hides chart text. Keep existing input targets, threat glyphs, selection frames, and off-screen indicators. Ordinary chart PoIs no longer need redundant corner brackets.

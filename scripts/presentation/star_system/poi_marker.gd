@@ -423,13 +423,17 @@ func _draw() -> void:
 					var start := float(segment) * TAU / 4.0 + 0.22
 					draw_arc(icon_center, 18.0, start, start + 1.05, 12, Color(ink, 0.48), 1.0, true)
 				ink = ink.lerp(Color.WHITE, 0.24 if bright else 0.12)
-			for x in [-1, 1]:
-				for y in [-1, 1]:
-					var corner_radius := 20.0 if live_contact else 17.0
-					if selected: corner_radius += lerpf(10.0, 3.0, _selection_progress)
-					var corner := icon_center + Vector2(x, y) * corner_radius
-					draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 1.4 if live_contact else 1.2, true)
-					draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 1.4 if live_contact else 1.2, true)
+			# Ordinary chart PoIs are compact symbols. The underlying touch
+			# area and dark separation disk remain; selection and threats
+			# retain their existing emphasized frames.
+			if not has_meta("chart_poi_title") or bright or live_contact:
+				for x in [-1, 1]:
+					for y in [-1, 1]:
+						var corner_radius := 20.0 if live_contact else 17.0
+						if selected: corner_radius += lerpf(10.0, 3.0, _selection_progress)
+						var corner := icon_center + Vector2(x, y) * corner_radius
+						draw_line(corner, corner - Vector2(x, 0) * 6.0, edge, 1.4 if live_contact else 1.2, true)
+						draw_line(corner, corner - Vector2(0, y) * 6.0, edge, 1.4 if live_contact else 1.2, true)
 			if selected:
 				_draw_selection_fx(ink)
 				for segment in 4:

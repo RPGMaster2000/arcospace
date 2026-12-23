@@ -769,7 +769,10 @@ func _process(delta: float) -> void:
 			if other.visible and button.get_rect().intersects(other.get_rect()) and (other.priority()>button.priority() or (other.priority()==button.priority() and other.get_index()>button.get_index())):
 				behind = true
 				break
+		var name_was_visible: bool = button.planet_name.is_visible_in_tree()
 		button.set_secondary(behind)
+		# Do not resurrect names which the preceding collision pass rejected.
+		if is_instance_valid(chart_labels) and not name_was_visible: button.planet_name.hide()
 		# Secondary emphasis can refresh marker styles after layout; it must
 		# not bring back a suppressed map name or a screen-facing planet name.
 		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or visual_data.assignments.has(index) or button.has_meta("chart_poi_title")):
