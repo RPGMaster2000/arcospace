@@ -103,6 +103,27 @@ func run() -> void:
 	var again := Bake.bake(field,sun)
 	check(first.image.get_data() == again.image.get_data(), "Same seeded static scene and light bake deterministically")
 	check(not sun.shadow_enabled, "Bake does not enable a realtime shadow map")
+	# Reproduce missing checkpoint shadows: their visible structure is outside
+	# the field's TerminalBases subtree, with a hidden destroyed replacement.
+	var scenery:=Node3D.new()
+	root.add_child(scenery)
+	var checkpoint:=MeshInstance3D.new()
+	checkpoint.mesh=BoxMesh.new()
+	checkpoint.mesh.size=Vector3(3,2,3)
+	checkpoint.position=Vector3(-12,1,6)
+	scenery.add_child(checkpoint)
+	var hidden:=MeshInstance3D.new()
+	hidden.mesh=BoxMesh.new()
+	hidden.position=Vector3(30,1,30)
+	scenery.add_child(hidden)
+	hidden.hide()
+	var with_checkpoint:=Bake.bake(field,sun,scenery)
+	check(with_checkpoint.checkpoint_casters==1 and with_checkpoint.casters==first.casters+1,"Visible sibling checkpoint included, hidden wreck excluded")
+	var px:=Vector2i(((Vector2(-12,6)+Vector2.ONE*Bake.HALF)/Bake.SPACING).round())
+	check(with_checkpoint.image.get_pixelv(px).r>first.image.get_pixelv(px).r+.35,"Actual missing checkpoint contact appears in the baked mask")
+	check(with_checkpoint.image.get_width()==Bake.SIDE and with_checkpoint.image.get_format()==Image.FORMAT_R8,"No additional terrain shadow texture")
+	scenery.free()
+
 	var group := Node3D.new()
 	root.add_child(group)
 	for i in 6:
@@ -114,6 +135,12 @@ func run() -> void:
 	Bake.show_contacts(group,3)
 	var contacts := group.get_node("BakedContactShadows") as MultiMeshInstance3D
 	check(contacts.multimesh.instance_count == 6 and contacts.multimesh.visible_instance_count == 3 and contacts.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Moving units use one visible-count-limited shadow batch")
+
+	var pose:=Bake.contact_pose(group,field,group.get_child(0))
+	var toward:Vector3=field.get_meta("baked_sun_direction")
+	var away:=Vector3(-toward.x,0,-toward.z).normalized()
+	check(pose.basis.z.normalized().dot(away)>.99 and pose.basis.z.length()>pose.basis.x.length(),"One projected shadow batch stretches away from the actual sun")
+	check(pose.origin.dot(away)>0.0,"Vehicle shadow center shifts toward the nighttime side")
 	Bake.show_contacts(group,0)
 	check(contacts.multimesh.visible_instance_count == 0, "Destroyed/hidden units have no contact shadows")
 	group.free()

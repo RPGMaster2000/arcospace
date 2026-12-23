@@ -380,7 +380,12 @@ func _make_terrain() -> void:
 			var i:=z*SIDE+x
 			var surround:float=(vertices[z*SIDE+maxi(0,x-1)].y+vertices[z*SIDE+mini(SIDE-1,x+1)].y+vertices[maxi(0,z-1)*SIDE+x].y+vertices[mini(SIDE-1,z+1)*SIDE+x].y)*.25
 			var color:Color=colors[i]
-			color.a=1.0-clampf((surround-vertices[i].y)*.24,0.0,.22)
+			# Wider concavity response catches cliff feet as well as tiny creases.
+			# A planar slope averages to its own height; it does not darken.
+			var wide:float=(vertices[z*SIDE+maxi(0,x-3)].y+vertices[z*SIDE+mini(SIDE-1,x+3)].y+vertices[maxi(0,z-3)*SIDE+x].y+vertices[mini(SIDE-1,z+3)*SIDE+x].y)*.25
+			var cavity:=clampf(maxf(0.0,surround-vertices[i].y)*.35+maxf(0.0,wide-vertices[i].y)*.12,0.0,.34)
+			# Quiet navigable roads: do not introduce exaggerated dark stripes.
+			color.a=1.0-cavity*(1.0-.65*color.b)
 			colors[i]=color
 
 	var arrays := []

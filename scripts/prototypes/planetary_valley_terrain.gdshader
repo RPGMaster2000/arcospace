@@ -30,7 +30,7 @@ uniform bool engagement_readability=false;
 uniform bool baked_shadow_enabled=false;
 uniform sampler2D baked_shadow_mask : hint_default_black, filter_linear, repeat_disable;
 uniform vec2 baked_shadow_origin=vec2(0.0);
-uniform float baked_shadow_darkness=0.50;
+uniform float baked_shadow_darkness=0.61;
 varying vec3 land_pos;
 varying vec3 land_normal;
 varying vec4 land_mask;
@@ -134,7 +134,8 @@ void fragment() {
 	}
 	if (baked_shadow_enabled) {
 		vec2 uv=clamp((land_pos.xz-baked_shadow_origin)/168.0+vec2(0.5),vec2(0.0),vec2(1.0));
-		ALBEDO*=1.0-baked_shadow_darkness*texture(baked_shadow_mask,uv).r;
+		float shade=texture(baked_shadow_mask,uv).r;
+		ALBEDO*=mix(vec3(1.0),vec3(0.93,0.98,1.06)*(1.0-baked_shadow_darkness),shade);
 	}
 	bump/=max(weight,0.0001);
 	bump-=n*dot(n,bump);
@@ -143,6 +144,8 @@ void fragment() {
 	ROUGHNESS=clamp(mix(mix(ground_roughness,rock_roughness,stony),trail_roughness,worn)
 		+(detail-0.5)*0.10,0.47,1.0);
 	SPECULAR=0.23+frost_specular*(1.0-stony)*(1.0-worn);
-	AO=clamp(land_mask.a*(1.0-0.10*stony*detail),0.65,1.0);
-	AO_LIGHT_AFFECT=0.12;
+	// Baked vertex concavity uses existing color channel and no extra fetch.
+	ALBEDO*=mix(0.82,1.0,land_mask.a);
+	AO=clamp(land_mask.a*(1.0-0.10*stony*detail),0.56,1.0);
+	AO_LIGHT_AFFECT=0.22;
 }
