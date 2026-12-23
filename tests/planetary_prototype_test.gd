@@ -536,6 +536,35 @@ func run() -> void:
 	var regions: Array[Rect2] = [scene.map_container.get_global_rect()]
 	check(scene.tactical.update_formation_readouts(regions).is_empty() and not scene.tactical.formation_readouts.player.visible and not scene.tactical.formation_readouts.enemy.visible, "HUD obstruction hides both projected readouts")
 
+	# Preview capture progression through the production three-lane sync,
+	# without modifying campaign or combat state.
+	var progress_preferences := CardPreferences.ui_motion()
+	CardPreferences.set_ui_motion(0)
+	var preview_fronts: Array[Dictionary] = scene.model.lane_views()
+	preview_fronts[0].conquered = 1
+	preview_fronts[1].conquered = 2
+	preview_fronts[2].conquered = 3
+	preview_fronts[2].status = "secured"
+	scene.tactical.sync(preview_fronts, 1, -1, Color.WHITE, false)
+	for i in range(3):
+		var progress = scene.tactical.plates[i].progress
+		check(is_equal_approx(progress.display_fraction, float(i + 1) / 3.0) and not progress.is_processing(), "Reduced motion snaps lane background to exact capture progress")
+		check(progress.mouse_filter == Control.MOUSE_FILTER_IGNORE and not progress.marker_slot is Label, "Progress and subtle markers do not add a competing input or text layer")
+	CardPreferences.set_ui_motion(1)
+	var lane_progress = scene.tactical.plates[0].progress
+	preview_fronts[0].conquered = 2
+	scene.tactical.sync(preview_fronts, 1, -1, Color.WHITE, false)
+	check(is_equal_approx(lane_progress.display_fraction, 1.0 / 3.0) and lane_progress.is_processing() and lane_progress.capture_elapsed == 0.0, "A new captured checkpoint starts a visual easing pulse")
+	lane_progress._process(.20)
+	check(lane_progress.display_fraction > 1.0 / 3.0 and lane_progress.display_fraction < 2.0 / 3.0, "Capture background advances smoothly, not instantly")
+	lane_progress._process(1.0)
+	check(is_equal_approx(lane_progress.display_fraction, 2.0 / 3.0), "Animation settles at exact authoritative progress")
+	CardPreferences.set_ui_motion(0)
+	check(not lane_progress.is_processing(), "Reduced motion disables idle and capture animation")
+	CardPreferences.set_ui_motion(progress_preferences)
+	scene._refresh(false)
+	check(scene.tactical.plates[0].progress.display_fraction == 0.0 and scene.model.lanes[0].conquered == 0, "Restarting refresh snaps back without modifying combat state")
+
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
 	scene.tactical.rotate_view(Vector2(70, 30))
 	scene.tactical.update_view(1.0)
