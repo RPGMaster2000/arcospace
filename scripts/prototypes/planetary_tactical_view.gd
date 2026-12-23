@@ -14,6 +14,9 @@ const HOSTILE = Color("f49b8b")
 const DEFAULT_YAW := 8.0
 const DEFAULT_PITCH := 53.0
 const CANYON_FOV := 38.0
+const ISO_FOV := 18.0
+const ISO_PITCH := 52.0
+const ISO_YAW := -35.0
 const CANYON_FRAMING := 0.91
 const MIN_ZOOM := 0.82
 const MAX_ZOOM := 2.0
@@ -28,6 +31,8 @@ var terrain: Node3D
 var explore_canyon := false
 var explore_valley := false
 var mobile_engagement := false
+var isometric_view := false
+var displayed_fov := CANYON_FOV
 var pan_offset := Vector2.ZERO
 var rotation_drag := false
 var safe_area := Rect2()
@@ -98,7 +103,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		content.alignment = BoxContainer.ALIGNMENT_CENTER
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var heading := _line(content, 14, Color.WHITE)
+		var heading := _line(content, 15, Color.WHITE)
 		heading.add_theme_font_override("font", Typography.face(Typography.Heading))
 		var strength := HBoxContainer.new()
 		strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,12 +112,17 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		content.add_child(strength)
 		var ally := build_durability(strength, ALLY, 15)
 		var enemy := build_durability(strength, HOSTILE, 15, true)
+		var terminal := _line(strength, 13, Color.WHITE)
+		terminal.custom_minimum_size = Vector2(94, 28)
+		terminal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		terminal.hide()
 		buttons.append(button)
-		plates.append({"heading": heading, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy})
+		plates.append({"heading": heading, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy, "terminal": terminal})
 	for side in ["player", "enemy"]:
 		var widget := Durability.new()
 		widget.name = side.capitalize() + "FormationTelemetry"
 		widget.mirrored = side == "enemy"
+		widget.faction_colors = true
 		add_child(widget)
 		widget.hide()
 		formation_readouts[side] = widget
@@ -122,6 +132,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 static func build_durability(parent: Control, _tint: Color, _font_size: int, mirrored := false) -> Dictionary:
 	var widget := Durability.new()
 	widget.mirrored = mirrored
+	widget.faction_colors = true
 	widget.custom_minimum_size = Vector2(94, 28)
 	parent.add_child(widget)
 	return {"root": widget}
@@ -152,8 +163,8 @@ func update_formation_readouts(blocked: Array[Rect2]) -> Array[Rect2]:
 		if not area.has_point(projected):
 			widget.hide()
 			continue
-		var width := 126.0 if map.size.x < 1000.0 else 144.0
-		widget.size = Vector2(width, 34.0 if map.size.x < 1000.0 else 39.0)
+		var width := 112.0 if map.size.x < 1000.0 else 132.0
+		widget.size = Vector2(width, 29.0 if map.size.x < 1000.0 else 32.0)
 		widget.sync_values(instrument.durability_values)
 		var placed := false
 		# Maintain the unambiguous directly-above-unit association. A small
@@ -182,7 +193,11 @@ func focus_lane(i: int) -> void:
 	engagement_focused = true
 	engagement_lane = i
 	pan_offset = Vector2(engagement_target.x + (2.0 if explore_valley else 6.0), engagement_target.z)
-	if mobile_engagement:
+	if isometric_view and not directing:
+		zoom = 2.0
+		yaw = ISO_YAW
+		pitch = ISO_PITCH
+	elif mobile_engagement or isometric_view:
 		zoom = ENGAGEMENT_ZOOM
 		# Broadside view of the actual opposing formations, not a fixed map
 		# direction. The selected lane reads left-to-right on a narrow phone.
@@ -199,8 +214,22 @@ func show_overview() -> void:
 	engagement_lane = -1
 	pan_offset = Vector2.ZERO
 	zoom = 1.0
-	yaw = -12.0 if explore_valley else DEFAULT_YAW
-	pitch = 48.0 if explore_valley else DEFAULT_PITCH
+	yaw = ISO_YAW if isometric_view else (-12.0 if explore_valley else DEFAULT_YAW)
+	pitch = ISO_PITCH if isometric_view else (48.0 if explore_valley else DEFAULT_PITCH)
+
+func toggle_isometric() -> void:
+	if not explore_valley: return
+	finish_direction()
+	isometric_view = not isometric_view
+	if not isometric_view:
+		yaw = -12.0
+		pitch = 48.0
+	if engagement_focused:
+		focus_lane(selected)
+	else:
+		# Keep manual panning and zoom; only establish the new viewpoint.
+		yaw = ISO_YAW if isometric_view else -12.0
+		pitch = ISO_PITCH if isometric_view else 48.0
 
 func toggle_engagement() -> void:
 	if engagement_focused and zoom > 1.25:
@@ -224,7 +253,7 @@ func finish_direction() -> void:
 	if directing:
 		pan_offset = Vector2(saved_view.x, saved_view.y)
 		zoom = saved_view.z
-		if mobile_engagement:
+		if mobile_engagement or isometric_view:
 			yaw = saved_angles.x
 			pitch = saved_angles.y
 		engagement_target = saved_engagement
@@ -249,8 +278,8 @@ func reset_view() -> void:
 	engagement_lane = -1
 	if explore_valley: occlusion.reset()
 	engagement_target = Vector3.ZERO
-	yaw = -12.0 if explore_valley else DEFAULT_YAW
-	pitch = 48.0 if explore_valley else DEFAULT_PITCH
+	yaw = ISO_YAW if isometric_view else (-12.0 if explore_valley else DEFAULT_YAW)
+	pitch = ISO_PITCH if isometric_view else (48.0 if explore_valley else DEFAULT_PITCH)
 	zoom = 1.0
 	pan_offset = Vector2.ZERO
 	rotation_drag = false
@@ -389,9 +418,12 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		var count := "%d/%d" % [lane.conquered, Model.Checkpoints.COUNT]
 		var state := str(lane.status).to_upper()
 		plate.heading.text = Model.NAMES[i].to_upper()
-		plate.heading.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE)))
+		plate.heading.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color("afc0cf"))))
+		plate.terminal.visible = not state.is_empty()
+		plate.terminal.text = state
+		plate.terminal.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else ALLY)
 
-		plate.progress.sync_progress(int(lane.conquered), str(lane.status), i == selected or i == highlighted)
+		plate.progress.sync_progress(int(lane.conquered), str(lane.status), i == selected, i == highlighted)
 		sync_durability(plate.ally, lane.player)
 		sync_durability(plate.enemy, lane.enemy, state.is_empty())
 		button.set_pressed_no_signal(i == selected)
@@ -447,9 +479,11 @@ func update_view(delta: float) -> void:
 		if mobile_engagement and engagement_lane >= 0:
 			engagement_target = groups[engagement_lane].player.global_position.lerp(groups[engagement_lane].enemy.global_position, .5)
 		goal = engagement_target
-	var rotation_ease := 1.0 if not initialized or not mobile_engagement or Preferences.ui_motion() == 0 else 1.0 - exp(-10.0 * maxf(delta,0.001))
+	var rotation_ease := 1.0 if not initialized or (not mobile_engagement and not isometric_view) or Preferences.ui_motion() == 0 else 1.0 - exp(-10.0 * maxf(delta,0.001))
 	displayed_yaw = rad_to_deg(lerp_angle(deg_to_rad(displayed_yaw),deg_to_rad(yaw),rotation_ease))
 	displayed_pitch = lerpf(displayed_pitch,pitch,rotation_ease)
+	var wanted_fov := ISO_FOV if isometric_view and not directing else CANYON_FOV
+	displayed_fov = lerpf(displayed_fov,wanted_fov,rotation_ease)
 	var azimuth := deg_to_rad(displayed_yaw)
 	var elevation := deg_to_rad(displayed_pitch)
 	var orbit := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))
@@ -466,10 +500,13 @@ func update_view(delta: float) -> void:
 	var distance := 50.0
 	if explore_canyon:
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		camera.fov = CANYON_FOV
+		camera.fov = displayed_fov
 		# Match the familiar zoom scale, then pull in slightly. A wider lens offsets
 		# some of the dolly so foreground relief reads without losing outer routes.
-		distance = minf(camera.size * CANYON_FRAMING / (2.0 * tan(deg_to_rad(CANYON_FOV * 0.5))), (62.0 if explore_valley else 44.0) / displayed_zoom)
+		# Long lens approaches orthographic framing while retaining the
+		# perspective projection used by picking and the sight-corridor shader.
+		var lens_scale := tan(deg_to_rad(CANYON_FOV * .5)) / tan(deg_to_rad(displayed_fov * .5))
+		distance = minf(camera.size * CANYON_FRAMING / (2.0 * tan(deg_to_rad(displayed_fov * .5))), (62.0 if explore_valley else 44.0) * lens_scale / displayed_zoom)
 	var offset := orbit * distance
 	# The battlefield is full-screen, but the command hand occupies its
 	# lower edge. Aim the tactical focus into the unobstructed area.
@@ -478,7 +515,7 @@ func update_view(delta: float) -> void:
 	if safe_area.has_area():
 		var up_on_ground := pose.basis.y
 		up_on_ground.y = 0.0
-		var vertical_span := 2.0 * distance * tan(deg_to_rad(CANYON_FOV * 0.5)) if explore_canyon else camera.size
+		var vertical_span := 2.0 * distance * tan(deg_to_rad(displayed_fov * .5)) if explore_canyon else camera.size
 		var screen_offset := safe_area.get_center() - size * 0.5
 		var units_per_pixel := vertical_span / size.y
 		if engagement_focused or explore_valley:
@@ -496,7 +533,7 @@ func update_view(delta: float) -> void:
 			for side in ["player", "enemy"]:
 				var target := Occlusion.formation_target(groups[engagement_lane][side])
 				if target.w > 0.0: targets.append(Vector3(target.x, target.y, target.z))
-		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, displayed_yaw, displayed_pitch, distance, screen_offset, size.y, CANYON_FOV, targets, delta, Preferences.ui_motion() == 0)
+		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, displayed_yaw, displayed_pitch, distance, screen_offset, size.y, displayed_fov, targets, delta, Preferences.ui_motion() == 0)
 		update_cutaway(delta)
 
 func update_cutaway(delta: float) -> void:

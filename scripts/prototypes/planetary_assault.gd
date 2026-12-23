@@ -40,6 +40,7 @@ var expedition_mode := false
 # Explicit override also lets the real rendered regression exercise the phone presentation.
 var mobile_engagement_view := OS.has_feature("mobile")
 var overview_button: Button
+var isometric_button: Button
 var enemy_profile: Resource = Ships.ENEMIES[0]
 var assault_seed := 0
 var terrain_seed_override := 0
@@ -195,6 +196,12 @@ func _ready() -> void:
 		header_balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		header_balance.custom_minimum_size.x = 44
 		footer.add_child(header_balance)
+	if tactical.explore_valley:
+		isometric_button = _button(footer, "ISO", tactical.toggle_isometric)
+		isometric_button.toggle_mode = true
+		isometric_button.custom_minimum_size = Vector2(48, 44)
+		isometric_button.tooltip_text = "Toggle the near-isometric tactical camera"
+		isometric_button.accessibility_name = isometric_button.tooltip_text
 	var turn_column := VBoxContainer.new()
 	turn_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -595,6 +602,8 @@ func _process(delta: float) -> void:
 	if is_instance_valid(overview_button):
 		var caption := "MAP" if tactical.engagement_focused and tactical.zoom > 1.25 else "LANE"
 		if overview_button.text != caption: overview_button.text = caption
+	if is_instance_valid(isometric_button):
+		isometric_button.set_pressed_no_signal(tactical.isometric_view)
 	if is_instance_valid(bookends):
 		bookends.apply_camera(camera, groups)
 		if bookends.visible and bookends.weight > 0.0: tactical.update_cutaway(0.0)
@@ -770,7 +779,7 @@ func _select_lane(i: int) -> void:
 	if not is_instance_valid(model) or busy or not model.active_lane(i): return
 	selected = i
 	_refresh(false)
-	if tactical.mobile_engagement: tactical.focus_lane(i)
+	if tactical.mobile_engagement or tactical.isometric_view: tactical.focus_lane(i)
 
 func _build_resources(parent: Control, side: String, tint: Color) -> void:
 	var column := VBoxContainer.new()

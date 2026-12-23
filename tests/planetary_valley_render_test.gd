@@ -169,12 +169,42 @@ func run():
 			occupied.append_array(phone._hud_rects())
 			var instruments:Array[Rect2]=phone.tactical.update_formation_readouts(occupied)
 			check(instruments.size()==2,"Both mobile formation telemetry instruments remain visible")
+			check(phone.tactical.formation_readouts.player.health_ink()==phone.tactical.formation_readouts.player.CYAN and phone.tactical.formation_readouts.enemy.health_ink()==phone.tactical.formation_readouts.enemy.RED,"Projected faction colors match the command strip")
+			var lane_rects: Array[Rect2]=phone.tactical.occupied_rects()
+			check(lane_rects.size()==3 and not lane_rects[0].intersects(lane_rects[1]) and not lane_rects[1].intersects(lane_rects[2]),"All phone lane command targets remain independently selectable")
 			await RenderingServer.frame_post_draw
-			check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-engagement-"+method+"-lane"+str(lane)+".png")==OK,"Actual selected lane close-up captured")
+			var capture:=root.get_texture().get_image()
+			for side in ["player", "enemy"]:
+				var rect: Rect2=phone.tactical.formation_readouts[side].get_global_rect()
+				var ratio: Vector2=Vector2(capture.get_size())/Vector2(phone.size)
+				var colored:=0
+				# Inspect the actual bottom health rail, not the blue shields.
+				for y in range(int((rect.position.y+rect.size.y*.7)*ratio.y),int((rect.end.y-3.0)*ratio.y)):
+					for x in range(int((rect.position.x+9.0)*ratio.x),int((rect.end.x-9.0)*ratio.x)):
+						var pixel:=capture.get_pixel(x,y)
+						var matches := (pixel.g>pixel.r+.18 and pixel.b>pixel.r+.12) if side=="player" else (pixel.r>pixel.g+.30 and pixel.r>pixel.b+.25)
+						if matches:
+							colored+=1
+				check(colored>10,"Rendered "+side+" hull rail has distinct faction contrast")
+			check(capture.save_png("res://.godot/testlogs/planetary-mobile-engagement-"+method+"-lane"+str(lane)+".png")==OK,"Actual selected lane close-up captured")
 		phone.overview_button.pressed.emit()
 		phone.tactical.update_view(1.0)
 		for i in 2: await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-overview-"+method+".png")==OK,"Actual mobile map overview captured")
+		phone.lane_buttons[1].pressed.emit()
+		phone.isometric_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		for i in 2: await RenderingServer.frame_post_draw
+		check(phone.tactical.isometric_view and is_equal_approx(phone.camera.fov,phone.tactical.ISO_FOV),"ISO profile uses near-orthographic long lens")
+		check(Occlusion.ground_clearance(phone.terrain.valley,phone.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"ISO lens remains clear on actual seeded landscape")
+		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-iso-"+method+"-lane1.png")==OK,"Actual ISO close-up captured")
+		phone.overview_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		for i in 2: await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-iso-"+method+"-overview.png")==OK,"Actual ISO overview captured")
+		phone.isometric_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		check(is_equal_approx(phone.camera.fov,phone.tactical.CANYON_FOV),"Original camera lens restored")
 		phone.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)

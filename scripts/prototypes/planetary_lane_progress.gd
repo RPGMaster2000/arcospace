@@ -9,6 +9,7 @@ const LOST_FILL := Color("683b48")
 var captured := 0
 var state := ""
 var selected := false
+var acting := false
 var display_fraction := 0.0
 var _wave_phase := 0.0
 var _redraw_elapsed := 0.0
@@ -22,12 +23,13 @@ func _ready() -> void:
 func target_fraction() -> float:
 	return float(captured) / float(CHECKPOINTS)
 
-func sync_progress(count: int, status: String, current: bool) -> void:
+func sync_progress(count: int, status: String, current: bool, action := false) -> void:
 	count = clampi(count, 0, CHECKPOINTS)
-	if captured == count and state == status and selected == current: return
+	if captured == count and state == status and selected == current and acting == action: return
 	captured = count
 	state = status
 	selected = current
+	acting = action
 	_update_processing()
 	queue_redraw()
 
@@ -65,7 +67,7 @@ func _draw() -> void:
 		Vector2(r.end.x, r.position.y + bevel), r.end - Vector2(0, bevel),
 		r.end - Vector2(bevel, 0), Vector2(r.position.x + bevel, r.end.y),
 		Vector2(r.position.x, r.end.y - bevel), r.position + Vector2(0, bevel)])
-	draw_colored_polygon(shape, Color(EMPTY, .74))
+	draw_colored_polygon(shape, Color(EMPTY, .97 if selected or acting else .88))
 	var fill_ink := LOST_FILL if state == "lost" else (SELECTED_FILL if selected else FILLED)
 	var fill_x := r.position.x + r.size.x * clampf(display_fraction, 0.0, 1.0)
 	if display_fraction > 0.0:
@@ -73,6 +75,12 @@ func _draw() -> void:
 			if clipped.size() >= 3: draw_colored_polygon(clipped, Color(fill_ink, .86))
 		if display_fraction < .999 and fill_x > r.position.x + bevel and fill_x < r.end.x - bevel:
 			draw_line(Vector2(fill_x, r.position.y + 1), Vector2(fill_x, r.end.y - 1), Color("86dde0", .48), 1.0, true)
+	# Separate selected/acting emphasis from capture fill. No layout shifts.
+	if selected or acting:
+		var border := shape.duplicate()
+		border.append(shape[0])
+		draw_polyline(border, Color("7de8e8", .92) if selected else Color("eabf77", .85), 1.5, true)
+		draw_line(Vector2(r.position.x + bevel, r.position.y + 1), Vector2(r.end.x - bevel, r.position.y + 1), Color("7de8e8") if selected else Color("eabf77"), 2.0, true)
 	if Preferences.ui_motion() == 0 or state == "lost": return
 	# A broad, soft travelling wave, clipped to the panel, not a second progress bar.
 	var half_width := 28.0
