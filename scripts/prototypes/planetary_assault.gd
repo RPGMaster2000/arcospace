@@ -37,6 +37,9 @@ var valley_shadow_mode: int = ValleyLaunch.Shadows.REALTIME
 var daylight_controller:Node3D
 var daylight_button:Button
 var expedition_mode := false
+# Explicit override also lets the real rendered regression exercise the phone presentation.
+var mobile_engagement_view := OS.has_feature("mobile")
+var overview_button: Button
 var enemy_profile: Resource = Ships.ENEMIES[0]
 var assault_seed := 0
 var terrain_seed_override := 0
@@ -166,6 +169,7 @@ func _ready() -> void:
 	add_child(tactical)
 	tactical.explore_canyon = _canyon_trial() or _valley_trial()
 	tactical.explore_valley = _valley_trial()
+	tactical.mobile_engagement = _valley_trial() and mobile_engagement_view
 	tactical.setup(map_container, camera, groups, _select_lane, terrain)
 	lane_buttons = tactical.buttons
 	# The lane strip remains visible while the hand retracts for combat.
@@ -181,10 +185,16 @@ func _ready() -> void:
 	footer = HBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(footer)
-	var header_balance := Control.new()
-	header_balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header_balance.custom_minimum_size.x = 44
-	footer.add_child(header_balance)
+	if tactical.mobile_engagement:
+		overview_button = _button(footer, "MAP", tactical.toggle_engagement)
+		overview_button.custom_minimum_size = Vector2(56,44)
+		overview_button.tooltip_text = "Switch between the selected engagement and battlefield overview"
+		overview_button.accessibility_name = overview_button.tooltip_text
+	else:
+		var header_balance := Control.new()
+		header_balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		header_balance.custom_minimum_size.x = 44
+		footer.add_child(header_balance)
 	var turn_column := VBoxContainer.new()
 	turn_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -580,6 +590,9 @@ func _process(delta: float) -> void:
 	_update_top_shadows()
 	if is_instance_valid(allocation_popup) and allocation_popup.shade.visible: allocation_popup.fit()
 	tactical.update_view(delta)
+	if is_instance_valid(overview_button):
+		var caption := "MAP" if tactical.engagement_focused and tactical.zoom > 1.25 else "LANE"
+		if overview_button.text != caption: overview_button.text = caption
 	if is_instance_valid(bookends):
 		bookends.apply_camera(camera, groups)
 		if bookends.visible and bookends.weight > 0.0: tactical.update_cutaway(0.0)
@@ -723,11 +736,16 @@ func _restart() -> void:
 	var music := get_node_or_null("/root/Music")
 	if music != null: music.play_battle(0.45)
 	_refresh(false)
+	if tactical.mobile_engagement:
+		tactical.focus_lane(selected)
+		tactical.initialized = false
+		tactical.update_view(0.0)
 
 func _select_lane(i: int) -> void:
 	if not is_instance_valid(model) or busy or not model.active_lane(i): return
 	selected = i
 	_refresh(false)
+	if tactical.mobile_engagement: tactical.focus_lane(i)
 
 func _build_resources(parent: Control, side: String, tint: Color) -> void:
 	var column := VBoxContainer.new()
@@ -859,6 +877,8 @@ func _refresh(animate: bool) -> void:
 	notice.tooltip_text = notice.text
 	tray.modulate.a = 0.35 if feedback.overlay.visible else 1.0
 	_sync_world(fronts, animate)
+	if tactical.mobile_engagement and not busy and not tactical.directing and tactical.engagement_focused and tactical.engagement_lane != selected:
+		tactical.focus_lane(selected)
 	if not animate: tactical.update_view(0.0)
 
 func _refresh_hand_faces() -> void:

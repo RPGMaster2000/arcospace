@@ -17,6 +17,7 @@ const CANYON_FOV := 38.0
 const CANYON_FRAMING := 0.91
 const MIN_ZOOM := 0.82
 const MAX_ZOOM := 2.0
+const ENGAGEMENT_ZOOM := 2.8
 const MAX_YAW := 75.0
 const MIN_PITCH := 30.0
 const MAX_PITCH := 80.0
@@ -26,6 +27,7 @@ const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var terrain: Node3D
 var explore_canyon := false
 var explore_valley := false
+var mobile_engagement := false
 var pan_offset := Vector2.ZERO
 var rotation_drag := false
 var safe_area := Rect2()
@@ -56,9 +58,12 @@ var lanes: Array[Dictionary] = []
 var focus := Vector3.ZERO
 var fitted_size := 9.5
 var displayed_zoom := 1.0
+var displayed_yaw := DEFAULT_YAW
+var displayed_pitch := DEFAULT_PITCH
 var initialized := false
 var directing := false
 var saved_view := Vector3.ZERO
+var saved_angles := Vector2.ZERO
 var engagement_target := Vector3.ZERO
 var engagement_focused := false
 var saved_engagement := Vector3.ZERO
@@ -177,10 +182,35 @@ func focus_lane(i: int) -> void:
 	engagement_focused = true
 	engagement_lane = i
 	pan_offset = Vector2(engagement_target.x + (2.0 if explore_valley else 6.0), engagement_target.z)
-	zoom = maxf(zoom, 1.9)
+	if mobile_engagement:
+		zoom = ENGAGEMENT_ZOOM
+		# Broadside view of the actual opposing formations, not a fixed map
+		# direction. The selected lane reads left-to-right on a narrow phone.
+		var axis: Vector3 = groups[i].enemy.global_position - groups[i].player.global_position
+		if Vector2(axis.x, axis.z).length() > .1:
+			yaw = rad_to_deg(atan2(-axis.z, axis.x))
+		pitch = 43.0
+	else:
+		zoom = maxf(zoom, 1.9)
+
+func show_overview() -> void:
+	directing = false
+	engagement_focused = false
+	engagement_lane = -1
+	pan_offset = Vector2.ZERO
+	zoom = 1.0
+	yaw = -12.0 if explore_valley else DEFAULT_YAW
+	pitch = 48.0 if explore_valley else DEFAULT_PITCH
+
+func toggle_engagement() -> void:
+	if engagement_focused and zoom > 1.25:
+		show_overview()
+	else:
+		focus_lane(selected)
 
 func begin_direction() -> void:
 	saved_view = Vector3(pan_offset.x, pan_offset.y, zoom)
+	saved_angles = Vector2(yaw,pitch)
 	saved_engagement = engagement_target
 	saved_engagement_focused = engagement_focused
 	saved_engagement_lane = engagement_lane
@@ -194,6 +224,9 @@ func finish_direction() -> void:
 	if directing:
 		pan_offset = Vector2(saved_view.x, saved_view.y)
 		zoom = saved_view.z
+		if mobile_engagement:
+			yaw = saved_angles.x
+			pitch = saved_angles.y
 		engagement_target = saved_engagement
 		engagement_focused = saved_engagement_focused
 		engagement_lane = saved_engagement_lane
@@ -266,6 +299,7 @@ func _update_pair() -> void:
 	match gesture:
 		Gesture.PINCH:
 			zoom = _bound_zoom(start_zoom * ratio)
+			_exit_close_on_zoom()
 			_clamp_pan()
 		Gesture.TWIST:
 			yaw = _bound_yaw(start_yaw - twist)
@@ -329,9 +363,18 @@ func _clamp_pan() -> void:
 	pan_offset = (center + pan_offset).clamp(-limit, limit) - center
 
 
+func _exit_close_on_zoom() -> void:
+	if mobile_engagement and engagement_focused and zoom <= 1.15:
+		# Pinch back to the full map without leaving it centered on a remote
+		# engagement. Deliberate panning is still available in either view.
+		engagement_focused = false
+		engagement_lane = -1
+		pan_offset = Vector2.ZERO
+
 func zoom_by(factor: float) -> void:
 	if factor > 0.0:
 		zoom = _bound_zoom(zoom * factor)
+		_exit_close_on_zoom()
 		_clamp_pan()
 
 func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: bool) -> void:
@@ -399,9 +442,16 @@ func update_view(delta: float) -> void:
 	# motion. The initial focus is the landing half; zoom out reveals the map.
 	_clamp_pan()
 	var goal := Vector3(-2.0 + pan_offset.x,1.75,pan_offset.y) if explore_valley else Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
-	if engagement_focused: goal = engagement_target
-	var azimuth := deg_to_rad(yaw)
-	var elevation := deg_to_rad(pitch)
+	if engagement_focused:
+		# Follow the physical road advance; no game position or timing changes.
+		if mobile_engagement and engagement_lane >= 0:
+			engagement_target = groups[engagement_lane].player.global_position.lerp(groups[engagement_lane].enemy.global_position, .5)
+		goal = engagement_target
+	var rotation_ease := 1.0 if not initialized or not mobile_engagement or Preferences.ui_motion() == 0 else 1.0 - exp(-10.0 * maxf(delta,0.001))
+	displayed_yaw = rad_to_deg(lerp_angle(deg_to_rad(displayed_yaw),deg_to_rad(yaw),rotation_ease))
+	displayed_pitch = lerpf(displayed_pitch,pitch,rotation_ease)
+	var azimuth := deg_to_rad(displayed_yaw)
+	var elevation := deg_to_rad(displayed_pitch)
 	var orbit := Vector3(sin(azimuth)*cos(elevation),sin(elevation),cos(azimuth)*cos(elevation))
 	var aspect := size.x / maxf(1.0,size.y)
 	var visible_fraction := clampf(safe_area.size.y / size.y, 0.40, 1.0) if safe_area.has_area() else 1.0
@@ -446,7 +496,7 @@ func update_view(delta: float) -> void:
 			for side in ["player", "enemy"]:
 				var target := Occlusion.formation_target(groups[engagement_lane][side])
 				if target.w > 0.0: targets.append(Vector3(target.x, target.y, target.z))
-		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, yaw, pitch, distance, screen_offset, size.y, CANYON_FOV, targets, delta, Preferences.ui_motion() == 0)
+		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, displayed_yaw, displayed_pitch, distance, screen_offset, size.y, CANYON_FOV, targets, delta, Preferences.ui_motion() == 0)
 		update_cutaway(delta)
 
 func update_cutaway(delta: float) -> void:
