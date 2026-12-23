@@ -206,7 +206,7 @@ func run():
 		phone.isometric_button.pressed.emit()
 		phone.tactical.update_view(1.0)
 		check(is_equal_approx(phone.camera.fov,phone.tactical.CANYON_FOV),"Original camera lens restored")
-		await process_frame
+		for i in 2: await RenderingServer.frame_post_draw
 		check(is_zero_approx(phone.daylight_controller.lens_haze_offset),"Perspective restores original fog range")
 		phone.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
