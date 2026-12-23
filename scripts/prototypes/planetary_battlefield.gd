@@ -434,51 +434,29 @@ func _scenery() -> void:
 			_: _cylinder(self, at + Vector3.UP * height * 0.5, radius, height, rock, 0.1)
 
 
-func _decorate_valley_route(index: int, curve: Curve3D) -> void:
-	var length := curve.get_baked_length()
-	for fraction in [.18,.47,.77]:
-		var d: float = length * fraction
-		var point := curve.sample_baked(d)
-		var forward := direction(index,d)
-		var side := forward.cross(Vector3.UP).normalized()
-		if index == 1 and fraction == .47:
-			var arch := Copper.ARCH.instantiate() as Node3D
-			arch.position = point
-			arch.rotation.y = atan2(forward.x,forward.z)
+func _decorate_valley_route(index: int, _curve: Curve3D) -> void:
+	for k in 3:
+		var plan:Dictionary=valley.roadside_plans[index*3+k]
+		if plan.get("skip",false):continue
+		if plan.arch:
+			var arch:=Copper.ARCH.instantiate() as Node3D
+			arch.position=plan.position
+			arch.rotation.y=plan.yaw
 			arch.scale=Vector3(1.35,.72,1.05)
-			# Imported arch spans the route; two independent small footings keep
-			# its feet grounded without blocking the road.
-			var arch_side:=arch.transform.basis.x.normalized()
-			var unrotated:=arch.rotation.y
-			arch.rotation.y=0.0
-			var width:=Grounding.bounds(arch).size.x
-			arch.rotation.y=unrotated
-			var feet:Array[Vector3]=[]
-			var foot_extent:=Vector2(.65,.85)
-			var top:=-INF
-			for sign_value in [-1,1]:
-				var foot:Vector3=point+arch_side*(width*.43*float(sign_value))
-				feet.append(foot)
-				top=maxf(top,Grounding.footing_top(valley,foot,foot_extent,unrotated))
+			var extent:=Vector2(.65,.85)
+			var top:float=-INF
+			for foot in plan.feet:top=maxf(top,Grounding.footing_top(valley,foot,extent,plan.yaw))
 			Grounding.normalize_bottom(arch,top)
-			for foot in feet:Grounding.foot(self,valley,foot,foot_extent,unrotated,top)
+			for foot in plan.feet:Grounding.foot(self,valley,foot,extent,plan.yaw,top)
 			SurfaceMaterials.restyle(arch)
 			add_child(arch)
 		else:
-			var prop := (Copper.PIPES if index == 0 else Copper.WALL).instantiate() as Node3D
-			prop.position = point + side * (3.0 if index == 2 else -3.1)
-			prop.position.y = valley.height_at(prop.position.x,prop.position.z)
-			prop.rotation.y = atan2(-forward.z,forward.x)
-			prop.scale = Vector3(.75,.65,.85)
-			var yaw:=prop.rotation.y
-			prop.rotation.y=0
-			var bounds:=Grounding.bounds(prop)
-			prop.rotation.y=yaw
-			var extent:=Vector2(bounds.size.x+.22,bounds.size.z+.22)
-			var off:=bounds.get_center()-prop.position
-			var center:=prop.position+Basis(Vector3.UP,yaw)*Vector3(off.x,0,off.z)
-			var top:=Grounding.footing_top(valley,center,extent,yaw)
+			var prop:Node3D=(Copper.PIPES if index==0 else Copper.WALL).instantiate()
+			prop.position=plan.position
+			prop.rotation.y=plan.yaw
+			prop.scale=Vector3(.75,.65,.85)
+			var top:=Grounding.footing_top(valley,plan.center,plan.extent,plan.yaw)
 			Grounding.normalize_bottom(prop,top)
-			Grounding.foot(self,valley,center,extent,yaw,top)
+			Grounding.foot(self,valley,plan.center,plan.extent,plan.yaw,top)
 			SurfaceMaterials.restyle(prop)
 			add_child(prop)

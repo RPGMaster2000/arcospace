@@ -85,6 +85,7 @@ func run():
 		var b_view:Viewport=baked.camera.get_viewport()
 		check(not baked.daylight_controller.sun.shadow_enabled and b_view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)==0,"Baked battlefield uses zero real-time shadow draws")
 		check(baked.daylight_controller.baked_result.shaded_pixels>0,"Baked static shadows are populated")
+		check(baked.daylight_controller.baked_result.checkpoint_casters>0,"Rendered bake includes checkpoint buildings outside terminal base subtree")
 		var image:=root.get_texture().get_image()
 		check(image!=null and not image.is_empty(),"Actual baked battlefield rendered")
 		if image!=null and not image.is_empty():
@@ -161,6 +162,11 @@ func run():
 		root.add_child(phone)
 		for i in 3: await process_frame
 		check(phone.tactical.engagement_focused and phone.tactical.zoom>=2.7,"Phone starts focused on central engagement")
+		var group:Node3D=phone.groups[1].player
+		var contacts:=group.get_node("BakedContactShadows") as MultiMeshInstance3D
+		var actual_pose:=contacts.multimesh.get_instance_transform(0)
+		var expected_pose:=preload("res://scripts/prototypes/planetary_valley_baked_shadows.gd").contact_pose(group,phone.terrain.valley,group.get_child(0))
+		check(actual_pose.is_equal_approx(expected_pose),"Rendered contact batch uses actual sun-aligned projected transform")
 		for lane in [1,0,2]:
 			phone.lane_buttons[lane].pressed.emit()
 			phone.tactical.update_view(1.0)

@@ -13,10 +13,14 @@ uniform float metal=0.34;
 uniform float rough=0.77;
 uniform float detail_scale=0.56;
 uniform float concrete=0.0;
+uniform vec4 foundation_side : source_color=vec4(0.5,0.5,0.5,1.0);
+uniform float foundation_blend=0.0;
 varying vec3 world_pos;
 varying vec3 world_n;
+varying vec3 local_pos;
 
 void vertex() {
+	local_pos=VERTEX;
 	world_pos=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	world_n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
@@ -26,7 +30,8 @@ void fragment() {
 	w/=max(w.x+w.y+w.z,0.0001);
 	// Preserve the original atlas; project the existing CC0 PBR steel or stone
 	// details in world space so different prefab scales get consistent wear.
-	vec3 atlas=texture(original_albedo,UV).rgb*base_color.rgb;
+	vec3 base=mix(base_color.rgb,foundation_side.rgb,foundation_blend*(1.0-smoothstep(0.0,0.75,n.y)));
+	vec3 atlas=texture(original_albedo,UV).rgb*base;
 	vec3 p=world_pos*detail_scale;
 	vec3 d=texture(detail_color,p.zy).rgb*w.x
 		+texture(detail_color,p.xz).rgb*w.y
@@ -46,8 +51,14 @@ void fragment() {
 	NORMAL=normalize((VIEW_MATRIX*vec4(normalize(n+bump*mix(0.22,0.37,concrete)),0.0)).xyz);
 	ROUGHNESS=mix(clamp(rough*0.75+orm.g*0.25,0.52,0.94),0.94,concrete);
 	METALLIC=mix(clamp(metal*0.85+orm.b*0.15,0.0,0.55),0.0,concrete);
-	AO=mix(1.0,orm.r,0.43*(1.0-concrete));
-	AO_LIGHT_AFFECT=0.18;
+	// Existing authored AO channel plus a subtle bottom/side grounding
+	// gradient on the static panel. No extra texture, passes or geometry.
+	float lower=1.0-smoothstep(-0.45,0.32,local_pos.y);
+	float facing=1.0-clamp(n.y,0.0,1.0);
+	float contact=lower*facing;
+	ALBEDO*=1.0-0.13*contact;
+	AO=clamp(mix(1.0,orm.r,0.60*(1.0-concrete))*(1.0-0.23*contact),0.55,1.0);
+	AO_LIGHT_AFFECT=0.24;
 	SPECULAR=mix(0.39,0.19,concrete);
 	if (planetary_cutaway_discard(world_pos, FRAGCOORD.xy)) { discard; }
 }

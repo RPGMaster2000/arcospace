@@ -2,10 +2,10 @@ extends RefCounted
 ## Low-cost static, seed-local shadow approximation. At scene construction,
 ## sweep a height map of terrain and visible static mesh bounds along the sun.
 ## No secondary viewport, light, shadow-map pass or per-frame rebake.
-const SIDE := 257
+const SIDE := 385
 const HALF := 84.0
 const SPACING := HALF * 2.0 / float(SIDE - 1)
-const DARKNESS := 0.50
+const DARKNESS := 0.52
 static var _contact_mesh: PlaneMesh
 
 # The height map is in local terrain coordinates. March away from the sun one
@@ -56,7 +56,7 @@ static func sweep(ground: PackedFloat32Array, blockers: PackedFloat32Array,
 	return result
 
 
-static func soften(mask: PackedFloat32Array, side: int) -> PackedFloat32Array:
+static func soften(mask: PackedFloat32Array, side: int, center_weight:=2.0) -> PackedFloat32Array:
 	var horizontal := PackedFloat32Array()
 	var result := PackedFloat32Array()
 	horizontal.resize(mask.size())
@@ -64,11 +64,11 @@ static func soften(mask: PackedFloat32Array, side: int) -> PackedFloat32Array:
 	for z in side:
 		for x in side:
 			var i := z * side + x
-			horizontal[i] = (mask[z * side + maxi(0, x - 1)] + 2.0 * mask[i] + mask[z * side + mini(side - 1, x + 1)]) * 0.25
+			horizontal[i] = (mask[z * side + maxi(0, x - 1)] + center_weight * mask[i] + mask[z * side + mini(side - 1, x + 1)]) / (center_weight+2.0)
 	for z in side:
 		for x in side:
 			var i := z * side + x
-			result[i] = (horizontal[maxi(0, z - 1) * side + x] + 2.0 * horizontal[i] + horizontal[mini(side - 1, z + 1) * side + x]) * 0.25
+			result[i] = (horizontal[maxi(0, z - 1) * side + x] + center_weight * horizontal[i] + horizontal[mini(side - 1, z + 1) * side + x]) / (center_weight+2.0)
 	return result
 
 
@@ -109,7 +109,63 @@ static func _stamp_batch(field: Node3D, node: MultiMeshInstance3D, organic: bool
 	return count
 
 
-static func bake(field: Node3D, sun: DirectionalLight3D) -> Dictionary:
+# Checkpoint and roadside structures are siblings of the valley field, not
+# TerminalBases children. Include their visible opaque mesh bounds once; only
+# this static battlefield subtree is supplied (never moving formations).
+# Rasterize actual projected faces of roadside installations instead of
+# enclosing boxes, which otherwise turn open gates/fences into large blobs.
+# One-time CPU work; same single sampled R8 mask.
+static func _stamp_mesh(node:MeshInstance3D, local:Transform3D, blockers:PackedFloat32Array, ground:PackedFloat32Array) -> void:
+	for surface in node.mesh.get_surface_count():
+		var arrays:=node.mesh.surface_get_arrays(surface)
+		if arrays.is_empty():continue
+		var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var ids:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+		var world:=PackedVector3Array()
+		world.resize(verts.size())
+		for k in verts.size():world[k]=local*verts[k]
+		var count:=ids.size() if not ids.is_empty() else world.size()
+		for i in range(0,count-2,3):
+			var a:=world[ids[i] if not ids.is_empty() else i]
+			var b:=world[ids[i+1] if not ids.is_empty() else i+1]
+			var c:=world[ids[i+2] if not ids.is_empty() else i+2]
+			var p:=Vector2(a.x,a.z);var q:=Vector2(b.x,b.z);var r:=Vector2(c.x,c.z)
+			var u:=q-p;var v:=r-p;var area:=u.cross(v)
+			if absf(area)<.00001:continue
+			var lo:=((p.min(q).min(r)+Vector2.ONE*HALF)/SPACING).floor()
+			var hi:=((p.max(q).max(r)+Vector2.ONE*HALF)/SPACING).ceil()
+			for z in range(maxi(0,int(lo.y)),mini(SIDE-1,int(hi.y))+1):
+				for x in range(maxi(0,int(lo.x)),mini(SIDE-1,int(hi.x))+1):
+					var at:=Vector2(float(x)*SPACING-HALF,float(z)*SPACING-HALF)-p
+					var w1:=at.cross(v)/area;var w2:=u.cross(at)/area
+					if w1<-.015 or w2<-.015 or w1+w2>1.015:continue
+					var cell:=z*SIDE+x
+					var top:=a.y+(b.y-a.y)*w1+(c.y-a.y)*w2
+					blockers[cell]=maxf(blockers[cell],minf(top,ground[cell]+1.30))
+
+static func _stamp_static_scene(field: Node3D, scenery: Node3D, blockers: PackedFloat32Array, ground: PackedFloat32Array) -> int:
+	var count:=0
+	if scenery==null: return count
+	for child in scenery.get_children():
+		if child==field:continue
+		var parts:=child.find_children("*","MeshInstance3D",true,false)
+		if child is MeshInstance3D:parts.append(child)
+		for part in parts:
+			var node:=part as MeshInstance3D
+			if node.mesh==null or not node.is_visible_in_tree():continue
+			var mat:=node.get_active_material(0) if node.mesh.get_surface_count()>0 else null
+			if mat is BaseMaterial3D and mat.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:continue
+			var local:=field.global_transform.affine_inverse()*node.global_transform
+			var box:AABB=local*node.mesh.get_aabb()
+			# Ignore thin road markings, and cap proxy height on open arches or
+			# destroyable checkpoint structures: a modest contact/cast shadow
+			# remains plausible when their permanent pad and wreck are visible.
+			if box.size.y<.14:continue
+			_stamp_mesh(node,local,blockers,ground)
+			count+=1
+	return count
+
+static func bake(field: Node3D, sun: DirectionalLight3D, scenery: Node3D=null) -> Dictionary:
 	var ground := PackedFloat32Array()
 	ground.resize(SIDE * SIDE)
 	for z in SIDE:
@@ -136,8 +192,11 @@ static func bake(field: Node3D, sun: DirectionalLight3D) -> Dictionary:
 			count += 1
 		for node in bases.find_children("*", "MultiMeshInstance3D", true, false):
 			count += _stamp_batch(field, node, false, blockers, ground)
+	var checkpoint_casters:=_stamp_static_scene(field,scenery,blockers,ground)
+	count+=checkpoint_casters
 	var toward := (field.global_basis.inverse() * sun.global_basis.z).normalized()
-	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE)
+	field.set_meta("baked_sun_direction",toward)
+	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE, 4.0)
 	var bytes := PackedByteArray()
 	bytes.resize(mask.size())
 	var shaded := 0
@@ -157,7 +216,7 @@ static func bake(field: Node3D, sun: DirectionalLight3D) -> Dictionary:
 	# Preserve UV/normal/index data and shared selection tint material.
 	for road in field.road_meshes:
 		_shade_road(field, road, mask)
-	return {"image": image, "texture": texture, "casters": count, "shaded_pixels": shaded}
+	return {"image": image, "texture": texture, "casters": count, "checkpoint_casters": checkpoint_casters, "shaded_pixels": shaded}
 
 
 static func sample(mask: PackedFloat32Array, at: Vector2, side := SIDE,
@@ -201,7 +260,7 @@ static func _contact() -> PlaneMesh:
 	if _contact_mesh != null:
 		return _contact_mesh
 	var shader := Shader.new()
-	shader.code = "shader_type spatial; render_mode unshaded, cull_disabled, depth_draw_never; void fragment() { float d=length((UV-vec2(0.5))*2.0); ALBEDO=vec3(0.065,0.075,0.09); ALPHA=0.46*(1.0-smoothstep(0.22,1.0,d)); }"
+	shader.code = "shader_type spatial; render_mode unshaded, cull_disabled, depth_draw_never; void fragment() { vec2 p=(UV-vec2(0.5,0.33))*vec2(2.0,2.7); float contact=1.0-smoothstep(0.12,0.92,length(p)); vec2 q=(UV-vec2(0.5,0.57))*vec2(2.0,2.0); float tail=1.0-smoothstep(0.05,0.92,length(q)); ALBEDO=vec3(0.045,0.055,0.075); ALPHA=max(0.70*contact,0.40*tail); }"
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	_contact_mesh = PlaneMesh.new()
@@ -231,14 +290,27 @@ static func move_contacts(group: Node3D, field: Node3D) -> void:
 		return
 	for i in 6:
 		var unit := group.get_child(i) as Node3D
-		var at := field.to_local(unit.global_position)
-		var dx: float = field.height_at(at.x + 0.35, at.z) - field.height_at(at.x - 0.35, at.z)
-		var dz: float = field.height_at(at.x, at.z + 0.35) - field.height_at(at.x, at.z - 0.35)
-		var normal := Vector3(-dx / 0.7, 1, -dz / 0.7).normalized()
-		var scale_factor := unit.scale.x / 1.12
-		var basis := group.global_basis.inverse() * field.global_basis * Basis(Quaternion(Vector3.UP, normal)).scaled(Vector3(scale_factor,1.0,scale_factor))
-		var pos := group.to_local(field.to_global(Vector3(at.x, field.height_at(at.x, at.z) + 0.078, at.z)))
-		instance.multimesh.set_instance_transform(i, Transform3D(basis, pos))
+		instance.multimesh.set_instance_transform(i, contact_pose(group,field,unit))
+
+
+static func contact_pose(group: Node3D, field: Node3D, unit:Node3D) -> Transform3D:
+	var at := field.to_local(unit.global_position)
+	var dx: float = field.height_at(at.x + 0.35, at.z) - field.height_at(at.x - 0.35, at.z)
+	var dz: float = field.height_at(at.x, at.z + 0.35) - field.height_at(at.x, at.z - 0.35)
+	var normal := Vector3(-dx / 0.7, 1, -dz / 0.7).normalized()
+	var scale_factor := unit.scale.x / 1.12
+	var toward:Vector3=field.get_meta("baked_sun_direction",Vector3(0,1,0))
+	var away:=Vector3(-toward.x,0,-toward.z)
+	var stretch:=1.0+clampf(away.length()*.54/maxf(.25,toward.y),0.0,1.20)
+	if away.length_squared()<.0001:away=Vector3.BACK
+	away=away.normalized()
+	var tangent:Vector3=(away-normal*away.dot(normal)).normalized()
+	var right:=normal.cross(tangent).normalized()
+	var local_basis:=Basis(right*scale_factor,normal,tangent*scale_factor*stretch)
+	var basis:=group.global_basis.inverse()*field.global_basis*local_basis
+	var center:=at+away*(.17*stretch*scale_factor)
+	var pos:=group.to_local(field.to_global(Vector3(center.x,field.height_at(center.x,center.z)+.085,center.z)))
+	return Transform3D(basis,pos)
 
 
 static func show_contacts(group: Node3D, count: int) -> void:

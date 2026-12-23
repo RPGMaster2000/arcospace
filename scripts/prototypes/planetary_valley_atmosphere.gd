@@ -85,6 +85,11 @@ static func recipe(seed_id:int,theme:int,base:Dictionary,override:int=-1)->Dicti
 		result.sun=light
 	elif theme==5:
 		result.mist*=1.15
+	# A brighter key and slightly cooler, restrained fill bring out the
+	# local shadow shape rather than applying a global black crush.
+	result.sun_energy*=1.14
+	result.ambient_energy*=.86
+	result.ambient=Color(result.ambient).lerp(Color("a6bdd8"),.12)
 	return result
 
 func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1,render_quality:ValleyQuality=null,selected_shadows:int=LaunchOptions.Shadows.REALTIME)->void:
@@ -108,7 +113,7 @@ func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary
 	environment.volumetric_fog_enabled=false
 	environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	environment.adjustment_enabled=true
-	environment.adjustment_contrast=1.08
+	environment.adjustment_contrast=1.12
 	environment.adjustment_saturation=1.03
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=seed_id ^ 0x4d495354
@@ -118,7 +123,7 @@ func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary
 		_make_weather(rng)
 	set_phase(seeded_phase(seed_id) if override<0 else override)
 	if shadow_mode==LaunchOptions.Shadows.BAKED:
-		baked_result=Baked.bake(field,sun)
+		baked_result=Baked.bake(field,sun,field.get_parent())
 		phase_locked=true
 	Prefs.events.ui_motion_changed.connect(_motion_changed)
 	Prefs.events.battle_vfx_changed.connect(_effects_changed)
