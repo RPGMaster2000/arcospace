@@ -3,6 +3,8 @@ extends RefCounted
 ## six original unit roots remain authoritative for movement and durability.
 const ALLIED := preload("res://third_party/quaternius_rovers/allied_rover.glb")
 const HOSTILE := preload("res://third_party/quaternius_rovers/hostile_rover.glb")
+const PALETTE := preload("res://third_party/quaternius_rovers/faction_palette.png")
+static var _paint: StandardMaterial3D
 const OUTLINE_NAME := "FormationOutline"
 const ALLIED_INK := Color("54c8ce")
 const HOSTILE_INK := Color("ed6559")
@@ -14,6 +16,16 @@ static func add_vehicle(unit: Node3D, enemy: bool) -> void:
 	# formation faces back toward the approaching player along the same road.
 	if enemy: model.rotation.y = PI
 	unit.add_child(model)
+	# Explicit shared atlas material, independent of glTF vertex color import.
+	if _paint == null:
+		_paint = StandardMaterial3D.new()
+		_paint.albedo_texture = PALETTE
+		_paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_paint.roughness = .82
+		_paint.metallic = .08
+	for mesh in model.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_override = _paint
+	if model is MeshInstance3D: (model as MeshInstance3D).material_override = _paint
 
 static func add_outline(group: Node3D, enemy: bool) -> void:
 	var mark := MeshInstance3D.new()
