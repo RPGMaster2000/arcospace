@@ -413,29 +413,29 @@ func _sculpt(x:float,z:float,h:float) -> Vector2:
 	var blended_grade:=weighted_goal/maxf(total_weight,.0001)
 	var goal:=lerpf(closest_grade,blended_grade,smoothstep(3.0,TERRACE_INNER,road_distance))
 	var graded:=lerpf(h,goal,weight)
-	# Rectangular footprints are fully level and extend half a terrain cell
-	# beyond the assets. The two-metre shoulder feathers into natural ground.
+	# Fully level inner support with a rounded broad shoulder. Blend
+	# neighboring feather zones; a hard switch between heights makes spikes.
 	var pad_weight:=0.0
 	var pad_goal:=graded
+	var summed_height:=0.0
+	var summed_weight:=0.0
 	for pad in foundations:
 		var delta:=Vector3(x-pad.center.x,0,z-pad.center.z)
 		var forward:Vector3=pad.forward
 		var side:=forward.cross(Vector3.UP)
 		var q:=Vector2(absf(delta.dot(forward)),absf(delta.dot(side)))-Vector2(pad.dim)*.5
-		var gap:=maxf(q.x,q.y)
-		var w:=1.0-smoothstep(1.25,3.15,gap)
+		var gap:=q.max(Vector2.ZERO).length()+minf(maxf(q.x,q.y),0.0)
+		var w:=1.0-smoothstep(1.25,4.25,gap)
+		var strength:=w*w*w*w
+		summed_height+=float(pad.center.y)*strength
+		summed_weight+=strength
 		if w>pad_weight:
 			pad_weight=w;pad_goal=pad.center.y
 	var core:=1.0-smoothstep(1.55,3.25+detail.get_noise_2d(x*2.0,z*2.0)*.32,road_distance)
-	# Keep the roadway center intact. The terrace must be level over the
-	# whole footprint, including the grid triangle at every rotated corner.
-	var sculpted:=lerpf(graded,pad_goal,pad_weight*smoothstep(1.35,2.45,road_distance))
-	# Reclaim natural uphill rock walls immediately beyond an installation's
-	# rear shelf; never raise a berm in a selected engagement corridor.
-	if road_distance>8.5 and pad_weight>0.0 and pad_weight<.7 and h>sculpted+1.0:
-		var edge:=smoothstep(8.5,11.0,road_distance)*(1.0-pad_weight)
-		sculpted=lerpf(sculpted,h,edge*.70)
-	return Vector2(sculpted,core)
+	# Exact pad cores take priority. Outside them use a continuous blend,
+	# preserving the original natural ridges rather than creating raised lumps.
+	var shared_goal:=lerpf(summed_height/maxf(summed_weight,.0001),pad_goal,smoothstep(.70,1.0,pad_weight))
+	return Vector2(lerpf(graded,shared_goal,pad_weight*smoothstep(1.35,2.45,road_distance)),core)
 
 
 func _make_terrain() -> void:
