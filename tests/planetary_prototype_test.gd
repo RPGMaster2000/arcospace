@@ -370,6 +370,9 @@ func run() -> void:
 	check(scene.model.hands.player.cards == before_discard, "Entering discard mode does not spend the card")
 	scene.discard_button.pressed.emit()
 	check(not scene.discard_mode and not scene.cards[0].recovery_face, "Cancel returns to normal hand presentation")
+	check(scene.lane_stack.get_global_rect().position.y < 48.0, "Lane strip is anchored near the top")
+	check(scene.allocation_button.get_global_rect().position.y > scene.size.y * .75 and not scene.allocation_button.get_global_rect().intersects(scene.tray.get_global_rect()), "Allocation resides in the lower command rail")
+	check(scene.tactical.plates[0].enemy.shields.get_index() < scene.tactical.plates[0].enemy.hull.get_index(), "Hostile readout mirrors armor then hull")
 	check(scene.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Round status is centered")
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
 	var initial_allocation_hand: Array = scene.model.hands.player.cards.duplicate()
@@ -402,7 +405,7 @@ func run() -> void:
 			var values: Dictionary = scene.model.local_values(side, lane_index)
 			check(instrument.health.text == str(values.hull) and instrument.armor.text == str(values.shields),
 				"World-space readout reflects authoritative starting values")
-			check(not instrument.health.visible and instrument.health_fill.visible and instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Formation uses a physical health bar instead of redundant tiny text")
+			check(instrument.health.visible and instrument.armor.visible and instrument.health_fill.visible and instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Formation uses visible physical numeric telemetry and capacity rail")
 		check(not group.defenders[1].get_node("FormationInstrument").visible
 			and not group.defenders[2].get_node("FormationInstrument").visible, "Upcoming checkpoints have no instruments")
 	var trap_instrument = scene.groups[0].player.get_node("FormationInstrument")

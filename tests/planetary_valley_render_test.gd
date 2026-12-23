@@ -24,7 +24,9 @@ func run():
 	host.valley_quality=MobileQuality
 	host.valley_shadow_override=Options.Shadows.REALTIME
 	root.add_child(host)
-	await process_frame
+	for i in 3: await process_frame
+	check(host.tactical.safe_area.size.y>60.0,"Short landscape keeps a real unobstructed central combat region")
+	check(not host.allocation_button.get_global_rect().intersects(host.tray.get_global_rect()),"Short landscape keeps the allocation launcher clear of cards")
 	host.tactical.pitch=40.0;host.tactical.yaw=-12;host.tactical.zoom=.85;host.tactical.initialized=false
 	var c:Node3D=host.daylight_controller
 	var field:Node3D=host.terrain.valley
@@ -91,6 +93,19 @@ func run():
 					hues[image.get_pixel(x,y).to_html(false)]=true
 			check(hues.size()>80,"Baked shading retains terrain color detail")
 			check(image.save_png("res://.godot/testlogs/planetary-valley-baked-"+method+".png")==OK,"Comparable baked frame captured")
+		root.content_scale_size = Vector2i(1608,720)
+		root.size = Vector2i(1608,720)
+		for i in 3: await process_frame
+		check(baked.lane_stack.get_global_rect().position.y < 48.0,"Ultrawide lanes sit near top")
+		check(not baked.lane_stack.get_global_rect().intersects(baked.resource_rows.player.heading.get_parent().get_global_rect()) and not baked.lane_stack.get_global_rect().intersects(baked.resource_rows.enemy.heading.get_parent().get_global_rect()),"Lane strip and reserve panels have separate regions")
+		check(not baked.allocation_button.get_global_rect().intersects(baked.tray.get_global_rect()),"Lower allocation shares no card space")
+		for lane in [1,0]:
+			baked._select_lane(lane)
+			baked.tactical.focus_lane(lane)
+			baked.tactical.update_view(1.0)
+			for i in 3: await RenderingServer.frame_post_draw
+			var polish_image := root.get_texture().get_image()
+			check(polish_image.save_png("res://.godot/testlogs/planetary-assault-hud-"+method+"-lane"+str(lane)+".png")==OK,"Ultrawide selected-lane HUD screenshot")
 		baked.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)

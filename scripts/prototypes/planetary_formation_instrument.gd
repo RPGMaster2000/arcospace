@@ -24,29 +24,26 @@ var _last_armor := -1
 
 func configure(tint: Color) -> void:
 	ink = tint
-	position = Vector3(0, 1.55, 0)
+	position = Vector3(0, 2.15, 0)
 	# Tilt a physical plaque toward the tactical camera; never billboard.
 	rotation_degrees.x = -38.0
 	plaque = Node3D.new()
-	plaque.scale = Vector3.ONE * 1.35
+	plaque.scale = Vector3.ONE * 1.45
 	add_child(plaque)
-	# Minimal physical bars, no tiny tilted number boards. Exact numbers live
-	# in the fixed-pixel HUD while these bars locate formations in the scene.
-	_box(plaque, Vector3(0, 0.14, 0), Vector3(BAR_WIDTH, 0.15, 0.045), Color("101b2c"))
-	_box(plaque, Vector3(0, -0.07, 0), Vector3(BAR_WIDTH, 0.10, 0.045), Color("101b2c"))
-	health_fill = _box(plaque, Vector3(0, 0.14, 0.03), Vector3(BAR_WIDTH, 0.11, 0.045), ink)
-	armor_fill = _box(plaque, Vector3(0, -0.07, 0.03), Vector3(BAR_WIDTH, 0.075, 0.045), ARMOR_INK)
-	# Retain accessible authoritative text values for instrument state/feedback,
-	# but do not draw tiny redundant labels over the battlefield.
-	health = _label(plaque, "36", Vector3.ZERO, Color.WHITE, 40)
-	armor = _label(plaque, "8", Vector3.ZERO, Color.WHITE, 36)
+	# Dark, physical numeric telemetry with a compact capacity rail.
+	_box(plaque, Vector3.ZERO, Vector3(2.1, 0.78, 0.04), Color("101b2c"))
+	_box(plaque, Vector3(0, -0.29, 0.03), Vector3(BAR_WIDTH, 0.10, 0.04), Color("344253"))
+	health_fill = _box(plaque, Vector3(0, -0.29, 0.06), Vector3(BAR_WIDTH, 0.10, 0.04), ink)
+	armor_fill = _box(plaque, Vector3(0, 0.29, 0.06), Vector3(BAR_WIDTH, 0.07, 0.04), ARMOR_INK)
+	_label(plaque, "HP", Vector3(-0.74, 0.065, 0.05), ink, 27)
+	_label(plaque, "AR", Vector3(0.22, 0.065, 0.05), ARMOR_INK, 27)
+	health = _label(plaque, "36", Vector3(-0.32, 0.065, 0.05), Color("f4f9ff"), 42)
+	armor = _label(plaque, "8", Vector3(0.67, 0.065, 0.05), Color("b9dcff"), 42)
 	designation = _label(plaque, "", Vector3.ZERO, ink, 25)
-	health.hide()
-	armor.hide()
 	designation.hide()
 	trap_card = Node3D.new()
 	add_child(trap_card)
-	trap_card.position = Vector3(0, 1.48, 0)
+	trap_card.position = Vector3(0, 1.0, 0)
 	_box(trap_card, Vector3.ZERO, Vector3(0.76, 1.06, 0.10), Color("422263"))
 	_box(trap_card, Vector3(0, 0, 0.06), Vector3(0.64, 0.93, 0.035), Color("211335"))
 	_box(trap_card, Vector3(0, 0.40, 0.09), Vector3(0.48, 0.035, 0.025), TRAP_INK)

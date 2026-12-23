@@ -90,19 +90,19 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		strength.add_theme_constant_override("separation", 6)
 		content.add_child(strength)
 		var ally := build_durability(strength, ALLY, 15)
-		var enemy := build_durability(strength, HOSTILE, 15)
+		var enemy := build_durability(strength, HOSTILE, 15, true)
 		buttons.append(button)
 		plates.append({"heading": heading, "indicators": indicators, "strength": strength, "ally": ally, "enemy": enemy})
 
 # Shared, fixed-pixel health and armor readouts for the overview strip and
 # the selected engagement. Existing combat glyphs keep the visual language.
-static func build_durability(parent: Control, tint: Color, font_size: int) -> Dictionary:
+static func build_durability(parent: Control, tint: Color, font_size: int, mirrored := false) -> Dictionary:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 2)
 	parent.add_child(row)
 	var result := {"root": row}
-	for key in ["hull", "shields"]:
+	for key in (["shields", "hull"] if mirrored else ["hull", "shields"]):
 		var glyph := Glyph.new()
 		glyph.kind = key
 		glyph.ink = tint if key == "hull" else Color("84c3ff")
@@ -256,6 +256,20 @@ func _bound_zoom(value: float) -> float:
 func _clamp_pan() -> void:
 	# Explicit engagement framing is authoritative, manual panning stays bounded.
 	if engagement_focused: return
+	if explore_valley:
+		# Seeded routes can extend past the old authored canyon pan limits.
+		var low:=Vector2(INF,INF)
+		var high:=Vector2(-INF,-INF)
+		for curve: Curve3D in terrain.curves:
+			for i in curve.point_count:
+				var p:=curve.get_point_position(i)
+				var point:=Vector2(p.x,p.z)
+				low=low.min(point)
+				high=high.max(point)
+		var center:=Vector2(-2.0,0.0)
+		var margin:=Vector2(3.0,3.0)
+		pan_offset=(center+pan_offset).clamp(low-margin,high+margin)-center
+		return
 	if explore_canyon:
 		var center := Vector2(-6.0, 0.0)
 		var limit := Vector2(30.0, 21.0)
@@ -325,7 +339,7 @@ func update_view(delta: float) -> void:
 	# Fixed tactical orientation and bounded panning, independent of formation
 	# motion. The initial focus is the landing half; zoom out reveals the map.
 	_clamp_pan()
-	var goal := Vector3(-2.0 + pan_offset.x,3.8,pan_offset.y) if explore_valley else Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
+	var goal := Vector3(-2.0 + pan_offset.x,1.75,pan_offset.y) if explore_valley else Vector3(-6.0 + pan_offset.x,0.4,pan_offset.y)
 	if engagement_focused: goal = engagement_target
 	var azimuth := deg_to_rad(yaw)
 	var elevation := deg_to_rad(pitch)
@@ -358,7 +372,7 @@ func update_view(delta: float) -> void:
 		var vertical_span := 2.0 * distance * tan(deg_to_rad(CANYON_FOV * 0.5)) if explore_canyon else camera.size
 		var screen_offset := safe_area.get_center() - size * 0.5
 		var units_per_pixel := vertical_span / size.y
-		if engagement_focused:
+		if engagement_focused or explore_valley:
 			# Translate the entire lens/image plane, not the terrain plane. The
 			# midpoint stays at exactly the safe-area center at any terrain height.
 			aim += (pose.basis.y * screen_offset.y - pose.basis.x * screen_offset.x) * units_per_pixel
