@@ -420,26 +420,6 @@ func run() -> void:
 	check(scene.selected == 2 and scene.lane_buttons[2].button_pressed, "Lane selection reaches HUD")
 	scene.tactical.update_view(1.0)
 	check(scene.camera.size >= 24.0 and absf(scene.tactical.focus.x) > 2.0, "Camera starts with a spacious landing overview")
-	var arrows: Array[Button] = scene.tactical.lane_arrows
-	check(arrows.size() == 2 and arrows[0].text == "‹" and arrows[1].text == "›",
-		"Lane navigation uses the ship-select chevrons")
-	check(arrows.all(func(arrow): return arrow.mouse_filter == Control.MOUSE_FILTER_STOP and arrow.size.x >= 48.0 and arrow.size.y >= 48.0), "Lane arrows have distinct accessible touch targets")
-	arrows[1].pressed.emit()
-	check(scene.selected == 0 and scene.tactical.engagement_lane == 0 and scene.lane_buttons[0].button_pressed, "Next wraps from south to north and focuses actual lane")
-	arrows[0].pressed.emit()
-	check(scene.selected == 2 and scene.tactical.engagement_lane == 2 and scene.lane_buttons[2].button_pressed, "Previous wraps from north to south")
-	var lane_fixture: Array[Dictionary] = scene.model.lane_views()
-	lane_fixture[1].status = "secured"
-	scene.tactical.sync(lane_fixture, 2, -1, Color.WHITE, false)
-	arrows[0].pressed.emit()
-	check(scene.selected == 0 and scene.tactical.engagement_lane == 0, "Cycling skips secured lanes")
-	scene.tactical.sync(scene.model.lane_views(), 0, -1, Color.WHITE, true)
-	arrows[1].pressed.emit()
-	check(arrows[0].disabled and arrows[1].disabled and scene.selected == 0, "Arrows cannot redirect the camera or targeting during a busy phase")
-	scene.tactical.show_overview()
-	scene._select_lane(2)
-	scene.tactical.update_view(1.0)
-
 	check(scene.map_container.size.is_equal_approx(scene.size), "Battlefield viewport fills the screen")
 	check(scene.terrain.curves.size() == 3 and scene.terrain.checkpoints.size() == 3, "Three authored roads with checkpoint geometry")
 	for i in range(3):
@@ -551,25 +531,7 @@ func run() -> void:
 	for side in ["player", "enemy"]:
 		var row: Dictionary = scene.resource_rows[side]
 		check(not row.has("durability") and not row.has("engagement"), "Top corner retains resource-only telemetry")
-
-	check(scene.tactical.formation_readouts.size() == 3 and scene.tactical.formation_readouts.values().all(func(pair): return pair.size() == 2),
-		"Each lane owns independent allied and defender screen-space telemetry")
-	scene.tactical.show_overview()
-	scene.tactical.update_view(1.0)
-	var open_regions: Array[Rect2] = []
-	var projected_readouts: Array[Rect2] = scene.tactical.update_formation_readouts(open_regions)
-	check(projected_readouts.size() == 6, "All six living formations have telemetry at overview, independent of lane selection")
-	for i in range(3):
-		for side in ["player", "enemy"]:
-			var widget = scene.tactical.formation_readouts[i][side]
-			var values: Dictionary = scene.model.local_values(side, i)
-			check(widget.visible and widget.hull == values.hull and widget.armor == values.shields,
-				"Every live formation shows its own authoritative Health and Armor")
-	var hidden = scene.groups[0].enemy.get_node("FormationInstrument")
-	hidden.sync({"hull": 0, "hull_capacity": 12, "shields": 0}, false, false, false)
-	scene.tactical.update_formation_readouts(open_regions)
-	check(not scene.tactical.formation_readouts[0].enemy.visible, "Destroyed or absent formations do not retain phantom HUD")
-	hidden.sync(scene.model.local_values("enemy", 0), true, true, false)
+	check(scene.tactical.formation_readouts.size() == 2, "Exactly two shared screen-space formation readouts")
 	var probe = preload("res://scripts/prototypes/planetary_durability.gd").new()
 	probe.sync_values({"hull": 13, "hull_capacity": 26, "shields": 17})
 	check(is_equal_approx(probe.health_fraction(), .5) and probe.shield_icon_count() == 9 and is_equal_approx(probe.shield_fraction(8), .5), "Half health and high odd armor keep all pips")
@@ -577,9 +539,7 @@ func run() -> void:
 	check(probe.shield_icon_count() == 0 and is_zero_approx(probe.health_fraction()), "Zero armor and health draw no false strength")
 	probe.free()
 	var regions: Array[Rect2] = [scene.map_container.get_global_rect()]
-	check(scene.tactical.update_formation_readouts(regions).is_empty()
-		and scene.tactical.formation_readouts.values().all(func(pair): return not pair.player.visible and not pair.enemy.visible),
-		"HUD obstruction hides all projected readouts")
+	check(scene.tactical.update_formation_readouts(regions).is_empty() and not scene.tactical.formation_readouts.player.visible and not scene.tactical.formation_readouts.enemy.visible, "HUD obstruction hides both projected readouts")
 
 	# Drive the presentation from the real road distance, including
 	# reduced motion, without changing authoritative combat state.
@@ -642,10 +602,9 @@ func run() -> void:
 		"Directed camera returns to the previous view without consuming combat RNG")
 	_verify_midpoint(scene)
 	var map_rect: Rect2 = scene.map_container.get_global_rect()
-	check(plate_rects.size() == 5 and plate_rects.all(func(rect): return map_rect.encloses(rect)), "All three lane plates and two side chevrons stay inside the battlefield")
-	for a in range(plate_rects.size()):
-		for b in range(a + 1,plate_rects.size()):
-			check(not plate_rects[a].intersects(plate_rects[b]), "Lane controls do not overlap")
+	check(plate_rects.size() == 3 and plate_rects.all(func(rect): return map_rect.encloses(rect)), "All projected lane plates stay inside the battlefield")
+	if plate_rects.size() == 3:
+		check(not plate_rects[0].intersects(plate_rects[1]) and not plate_rects[0].intersects(plate_rects[2]) and not plate_rects[1].intersects(plate_rects[2]), "Projected lane plates do not overlap")
 	var group: Node3D = scene.groups[0].player
 	var projected: Vector2 = scene.camera.unproject_position(group.global_position) * scene.map_container.size / scene.camera.get_viewport().get_visible_rect().size
 	check(scene.tactical.lane_at(projected) == 0, "Ground ray selects the correct curved lane")

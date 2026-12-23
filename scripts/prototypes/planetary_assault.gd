@@ -783,11 +783,11 @@ func _restart() -> void:
 		tactical.initialized = false
 		tactical.update_view(0.0)
 
-func _select_lane(i: int, focus_camera := false) -> void:
+func _select_lane(i: int) -> void:
 	if not is_instance_valid(model) or busy or not model.active_lane(i): return
 	selected = i
-	if focus_camera or tactical.mobile_engagement or tactical.isometric_view: tactical.focus_lane(i)
 	_refresh(false)
+	if tactical.mobile_engagement or tactical.isometric_view: tactical.focus_lane(i)
 
 func _build_resources(parent: Control, side: String, tint: Color) -> void:
 	var column := VBoxContainer.new()

@@ -1,4 +1,4 @@
-name: Planetary Assault single preview
+name: Starfront chart label preview
 on:
   push:
     branches: [dot/preview-332-single]
@@ -22,17 +22,17 @@ jobs:
           ubuntu_apt=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${ubuntu_apt[@]}" update -qq
           sudo apt-get "${ubuntu_apt[@]}" install -y -qq xvfb mesa-vulkan-drivers
-      - name: Render only the planetary assault fixture
+      - name: Render only the Starfront chart label fixture
         shell: bash
         run: |
           set -euo pipefail
           export LIBGL_ALWAYS_SOFTWARE=1
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer gl_compatibility --script planetary_valley_render_test --results test-results/preview
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer gl_compatibility --script starfront_chart_labels_test --results test-results/preview
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: planetary-assault-preview
+          name: starfront-chart-preview
           include-hidden-files: true
           path: |
-            .godot/testlogs/planetary-mobile-*-gl_compatibility*.png
+            .godot/testlogs/starfront-chart-*.png
             test-results/preview/
