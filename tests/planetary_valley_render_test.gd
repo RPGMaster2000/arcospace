@@ -186,6 +186,21 @@ func run():
 						if matches:
 							colored+=1
 				check(colored>10,"Rendered "+side+" hull rail has distinct faction contrast")
+			if lane==1:
+				# Verify paint on vehicle bodies, distinct from telemetry or outlines.
+				var viewport_scale:Vector2=phone.map_container.size/phone.camera.get_viewport().get_visible_rect().size
+				var image_scale:Vector2=Vector2(capture.get_size())/Vector2(phone.size)
+				for side in ["player","enemy"]:
+					var paint_pixels:=0
+					for k in 6:
+						var unit:Node3D=phone.groups[lane][side].get_child(k)
+						var center:Vector2=(phone.map_container.get_global_transform()*(phone.camera.unproject_position(unit.to_global(Vector3(0,.35,0)))*viewport_scale))*image_scale
+						for yy in range(maxi(0,int(center.y)-4),mini(capture.get_height(),int(center.y)+5)):
+							for xx in range(maxi(0,int(center.x)-5),mini(capture.get_width(),int(center.x)+6)):
+								var pix:=capture.get_pixel(xx,yy)
+								var painted := (pix.g>pix.r+.12 and pix.b>pix.r+.10) if side=="player" else (pix.r>pix.g+.23 and pix.r>pix.b+.20)
+								if painted: paint_pixels+=1
+					check(paint_pixels>12,"Actual "+side+" rover body paint is visible ("+str(paint_pixels)+" pixels)")
 			check(capture.save_png("res://.godot/testlogs/planetary-mobile-engagement-"+method+"-lane"+str(lane)+".png")==OK,"Actual selected lane close-up captured")
 		phone.overview_button.pressed.emit()
 		phone.tactical.update_view(1.0)
