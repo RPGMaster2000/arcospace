@@ -30,7 +30,7 @@ uniform bool engagement_readability=false;
 uniform bool baked_shadow_enabled=false;
 uniform sampler2D baked_shadow_mask : hint_default_black, filter_linear, repeat_disable;
 uniform vec2 baked_shadow_origin=vec2(0.0);
-uniform float baked_shadow_darkness=0.61;
+uniform float baked_shadow_darkness=0.52;
 varying vec3 land_pos;
 varying vec3 land_normal;
 varying vec4 land_mask;
@@ -135,7 +135,7 @@ void fragment() {
 	if (baked_shadow_enabled) {
 		vec2 uv=clamp((land_pos.xz-baked_shadow_origin)/168.0+vec2(0.5),vec2(0.0),vec2(1.0));
 		float shade=texture(baked_shadow_mask,uv).r;
-		ALBEDO*=mix(vec3(1.0),vec3(0.93,0.98,1.06)*(1.0-baked_shadow_darkness),shade);
+		ALBEDO*=mix(vec3(1.0),vec3(0.94,1.0,1.09)*(1.0-baked_shadow_darkness),shade);
 	}
 	bump/=max(weight,0.0001);
 	bump-=n*dot(n,bump);

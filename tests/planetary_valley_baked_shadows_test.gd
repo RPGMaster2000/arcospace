@@ -92,6 +92,21 @@ func run() -> void:
 	root.add_child(sun)
 	sun.shadow_enabled = false
 	var start := Time.get_ticks_msec()
+	# A disconnected shape in a single mesh must not fill its empty AABB.
+	# Old rectangle stamping would cover the center between the two panels.
+	var panels:=MeshInstance3D.new()
+	var surface:=ArrayMesh.new()
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=PackedVector3Array([Vector3(-3,1,-1),Vector3(-1,1,-1),Vector3(-2,1,1),Vector3(1,1,-1),Vector3(3,1,-1),Vector3(2,1,1)])
+	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	panels.mesh=surface
+	var flat_grid:=PackedFloat32Array();flat_grid.resize(Bake.SIDE*Bake.SIDE)
+	var face_grid:=flat_grid.duplicate()
+	Bake._stamp_mesh(panels,Transform3D.IDENTITY,face_grid,flat_grid)
+	var middle:=int((Bake.SIDE-1)*.5)
+	var left:=middle-roundi(2.0/Bake.SPACING)
+	check(face_grid[middle*Bake.SIDE+left]>.9 and face_grid[middle*Bake.SIDE+middle]==0.0,"Triangle shadow raster preserves the gap inside an object's AABB")
+	panels.free()
 	var first := Bake.bake(field,sun)
 	print("Baked shadow fixture: %d ms"% (Time.get_ticks_msec()-start))
 	check(first.casters == 2, "Only visible scatter plus a static building contribute")
