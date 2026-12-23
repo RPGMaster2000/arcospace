@@ -4,6 +4,7 @@ extends SceneTree
 const Assault=preload("res://scenes/prototypes/planetary_assault.tscn")
 const Prefs=preload("res://scripts/ui/menu_preferences.gd")
 const MobileQuality=preload("res://resources/planetary_valley_mobile.tres")
+const Occlusion=preload("res://scripts/prototypes/planetary_camera_occlusion.gd")
 const Options=preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 var checks:=0
 var failures:=0
@@ -114,6 +115,7 @@ func run():
 			await RenderingServer.frame_post_draw
 			var polish_image := root.get_texture().get_image()
 			check(polish_image.save_png("res://.godot/testlogs/planetary-assault-hud-"+method+"-lane"+str(lane)+".png")==OK,"Ultrawide selected-lane HUD screenshot")
+		await verify_occlusion(baked, method)
 		# Capture a presentation-only checkpoint fixture so the background fill
 		# can be visually reviewed at 1/3, 2/3 and secured without changing rules.
 		var preview_fronts: Array[Dictionary]=baked.model.lane_views()
@@ -143,3 +145,122 @@ func run():
 		baked.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)
+
+# Actual generated landscape plus an authored, instanced rock mesh moved into
+# the sightline for a deterministic GPU regression. No model or save changes.
+func verify_occlusion(host: Control, method: String) -> void:
+	Prefs.set_ui_motion(0)
+	var tactical=host.tactical
+	var field:Node3D=host.terrain.valley
+	var old_yaw:float=tactical.yaw
+	var old_pitch:float=tactical.pitch
+	var old_zoom:float=tactical.zoom
+	var worst:=INF
+	var unsafe:=Transform3D.IDENTITY
+	var bad_lane:=0
+	var bad_yaw:=0.0
+	host.set_process(false)
+	for lane in 3:
+		tactical.focus_lane(lane)
+		tactical.zoom=2.8
+		tactical.pitch=16.0
+		tactical.update_view(1.0)
+		var distance:=minf(host.camera.size*.91/(2.0*tan(deg_to_rad(19.0))),62.0/tactical.displayed_zoom)
+		for angle in range(-180,180,15):
+			var pose:=Occlusion.orbit_pose(tactical.focus,float(angle),16.0,distance,tactical.safe_area.get_center()-tactical.size*.5,tactical.size.y,38.0)
+			var clearance:=Occlusion.ground_clearance(field,pose.origin)
+			if clearance<worst:
+				worst=clearance
+				unsafe=pose
+				bad_lane=lane
+				bad_yaw=float(angle)
+	host._select_lane(bad_lane)
+	tactical.focus_lane(bad_lane)
+	tactical.yaw=bad_yaw
+	tactical.update_view(1.0)
+	check(worst<0.0,"Reproduced original camera inside actual seeded cliff")
+	host.camera.global_transform=unsafe
+	tactical.occlusion.reset()
+	tactical.update_formation_readouts(host._hud_rects())
+	for i in 2: await RenderingServer.frame_post_draw
+	check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-occluded-before-"+method+".png")==OK,"Captured the original obstructed close-up")
+	tactical.update_view(1.0)
+	check(Occlusion.ground_clearance(field,host.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Corrected same camera stays outside seeded terrain")
+	tactical.update_formation_readouts(host._hud_rects())
+	for i in 2: await RenderingServer.frame_post_draw
+	check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-occluded-after-"+method+".png")==OK,"Captured the corrected close-up")
+	# Now isolate the fragment cutaway from the camera correction. A real
+	# terrain-rock asset, with its normal atlas and cutaway shader, blocks
+	# the camera-to-formation ray at an otherwise identical camera pose.
+	var batch:MultiMeshInstance3D
+	for child in field.get_children():
+		if child is MultiMeshInstance3D and str(child.name).begins_with("TerrainRocks"):
+			batch=child
+			break
+	check(is_instance_valid(batch),"Seed contains the imported rock batch")
+	if is_instance_valid(batch):
+		var camera:Camera3D=host.camera
+		# Project a physical troop below its screen-space telemetry, not the
+		# readout itself. The test rock is deliberately high contrast so it
+		# cannot be mistaken for terrain of similar colour in the pixel probe.
+		var sample_target:Vector3=host.groups[bad_lane].player.get_child(0).global_position+Vector3.UP*.30
+		var point:Vector2=camera.unproject_position(sample_target)*host.map_container.size/Vector2(camera.get_viewport().size)+host.map_container.get_global_rect().position
+		var center:=Vector2i(point)
+		var clean:=root.get_texture().get_image()
+		var rock:=MeshInstance3D.new()
+		rock.mesh=batch.multimesh.mesh
+		var material:=rock.mesh.surface_get_material(0).duplicate() as ShaderMaterial
+		material.set_shader_parameter("original_albedo", null)
+		material.set_shader_parameter("base_color", Color("f000df"))
+		material.set_shader_parameter("emission_color", Vector3(.5,.015,.45))
+		rock.material_override=material
+		var bounds:=rock.mesh.get_aabb()
+		var scale_factor:=2.8/maxf(.001,maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z)))
+		rock.scale=Vector3.ONE*scale_factor
+		field.add_child(rock)
+		rock.global_position=camera.global_position.lerp(sample_target,.50)-bounds.get_center()*scale_factor
+		tactical.occlusion.reset()
+		for i in 2: await RenderingServer.frame_post_draw
+		var blocked:=root.get_texture().get_image()
+		blocked.save_png("res://.godot/testlogs/planetary-rock-blocked-"+method+".png")
+		# Advance the actual shader through a normal-motion mid-fade at a
+		# stationary camera, then finish the reveal. This tests that the
+		# screen-door fade changes real obstruction pixels, not just a scalar.
+		tactical.occlusion.update(camera,field,host.groups,bad_lane,true,.10,false)
+		for i in 2: await RenderingServer.frame_post_draw
+		var partial:=root.get_texture().get_image()
+		check(partial.save_png("res://.godot/testlogs/planetary-rock-mid-fade-"+method+".png")==OK,"Captured the real partially faded obstruction")
+		tactical.occlusion.update(camera,field,host.groups,bad_lane,true,.10,false)
+		for i in 2: await RenderingServer.frame_post_draw
+		var revealed:=root.get_texture().get_image()
+		var blocked_difference:=patch_difference(clean,blocked,center)
+		var revealed_difference:=patch_difference(clean,revealed,center)
+		print("OCCLUSION GPU crop differences: obstructed=",blocked_difference," cutaway=",revealed_difference)
+		check(blocked_difference>.025 and revealed_difference<blocked_difference*.65,"Actual rock obscures formation pixels; shader restores the same visible pixels")
+		check(revealed.save_png("res://.godot/testlogs/planetary-rock-cutaway-"+method+".png")==OK,"Captured restored sightline through the rock")
+		var partial_difference:=patch_difference(clean,partial,center)
+		print("OCCLUSION GPU mid-fade difference: ",partial_difference)
+		check(partial_difference>revealed_difference+.015 and partial_difference<blocked_difference-.015,"Mid-fade exposes a portion of the previously blocked crop")
+		tactical.occlusion.update(camera,field,host.groups,bad_lane,false,.50,false)
+		for i in 2: await RenderingServer.frame_post_draw
+		var restored:=root.get_texture().get_image()
+		check(patch_difference(blocked,restored,center)<blocked_difference*.25,"Foreground obstruction fully restores after leaving close-up")
+		rock.free()
+	tactical.yaw=old_yaw
+	tactical.pitch=old_pitch
+	tactical.zoom=old_zoom
+	tactical.focus_lane(host.selected)
+	tactical.update_view(1.0)
+	host.set_process(true)
+	Prefs.set_ui_motion(1)
+
+func patch_difference(a: Image,b: Image,center: Vector2i) -> float:
+	var difference:=0.0
+	var count:=0
+	for y in range(maxi(0,center.y-10),mini(a.get_height(),center.y+11)):
+		for x in range(maxi(0,center.x-10),mini(a.get_width(),center.x+11)):
+			var p:=a.get_pixel(x,y)
+			var q:=b.get_pixel(x,y)
+			difference+=(absf(p.r-q.r)+absf(p.g-q.g)+absf(p.b-q.b))/3.0
+			count+=1
+	return difference/maxi(count,1)

@@ -21,6 +21,7 @@ const MAX_YAW := 75.0
 const MIN_PITCH := 30.0
 const MAX_PITCH := 80.0
 const TouchCamera = preload("res://scripts/presentation/cameras/touch_camera_gesture.gd")
+const Occlusion = preload("res://scripts/prototypes/planetary_camera_occlusion.gd")
 const Terrain = preload("res://scripts/prototypes/planetary_battlefield.gd")
 var terrain: Node3D
 var explore_canyon := false
@@ -62,6 +63,9 @@ var engagement_target := Vector3.ZERO
 var engagement_focused := false
 var saved_engagement := Vector3.ZERO
 var saved_engagement_focused := false
+var engagement_lane := -1
+var saved_engagement_lane := -1
+var occlusion := Occlusion.new()
 
 func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Dictionary], select_lane: Callable, field: Node3D) -> void:
 	terrain = field
@@ -171,6 +175,7 @@ func focus_lane(i: int) -> void:
 	# A fixed world offset cannot frame all uneven procedural engagements.
 	engagement_target = groups[i].player.global_position.lerp(groups[i].enemy.global_position, 0.5)
 	engagement_focused = true
+	engagement_lane = i
 	pan_offset = Vector2(engagement_target.x + (2.0 if explore_valley else 6.0), engagement_target.z)
 	zoom = maxf(zoom, 1.9)
 
@@ -178,6 +183,7 @@ func begin_direction() -> void:
 	saved_view = Vector3(pan_offset.x, pan_offset.y, zoom)
 	saved_engagement = engagement_target
 	saved_engagement_focused = engagement_focused
+	saved_engagement_lane = engagement_lane
 	directing = Preferences.ui_motion() > 0 and not Preferences.skip_cinematics() and fingers.is_empty() and pointer == -2
 
 func direct_lane(i: int) -> void:
@@ -190,6 +196,7 @@ func finish_direction() -> void:
 		zoom = saved_view.z
 		engagement_target = saved_engagement
 		engagement_focused = saved_engagement_focused
+		engagement_lane = saved_engagement_lane
 	directing = false
 
 
@@ -206,6 +213,8 @@ func _line(parent: Control, font_size: int, color: Color) -> Label:
 func reset_view() -> void:
 	directing = false
 	engagement_focused = false
+	engagement_lane = -1
+	if explore_valley: occlusion.reset()
 	engagement_target = Vector3.ZERO
 	yaw = -12.0 if explore_valley else DEFAULT_YAW
 	pitch = 48.0 if explore_valley else DEFAULT_PITCH
@@ -430,6 +439,23 @@ func update_view(delta: float) -> void:
 			aim += up_on_ground.normalized() * screen_offset.y * units_per_pixel / maxf(0.5, sin(elevation))
 	camera.global_position = aim + offset
 	camera.look_at(aim, Vector3.UP)
+	if explore_valley and is_instance_valid(terrain.valley):
+		var screen_offset := safe_area.get_center() - size * 0.5 if safe_area.has_area() else Vector2.ZERO
+		var targets: Array[Vector3] = []
+		if engagement_focused and engagement_lane >= 0:
+			for side in ["player", "enemy"]:
+				var target := Occlusion.formation_target(groups[engagement_lane][side])
+				if target.w > 0.0: targets.append(Vector3(target.x, target.y, target.z))
+		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, yaw, pitch, distance, screen_offset, size.y, CANYON_FOV, targets, delta, Preferences.ui_motion() == 0)
+		update_cutaway(delta)
+
+func update_cutaway(delta: float) -> void:
+	if not explore_valley or not is_instance_valid(camera): return
+	var lane := engagement_lane if engagement_focused else (highlighted if highlighted >= 0 else selected)
+	occlusion.update(camera, terrain.valley, groups, lane, displayed_zoom >= 1.30, delta, Preferences.ui_motion() == 0)
+
+func _exit_tree() -> void:
+	if explore_valley: occlusion.reset()
 
 func occupied_rects() -> Array[Rect2]:
 	var result: Array[Rect2] = []

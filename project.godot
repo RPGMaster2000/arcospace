@@ -53,3 +53,22 @@ rendering_device/driver.windows="d3d12"
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
+
+[shader_globals]
+
+planetary_cutaway_eye={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+planetary_cutaway_ally={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+planetary_cutaway_enemy={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+planetary_cutaway_land={
+"type": "vec2",
+"value": Vector2(0, 0)
+}

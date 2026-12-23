@@ -2,6 +2,26 @@ extends RefCounted
 ## Reuse original imported GLTF meshes, normalized to the existing battlefield scale.
 ## Every part retains its authored texture/material and local transform; instancing remains bounded.
 const ROOT := "res://third_party/quaternius_valley/glTF/"
+const CutawayScatter = preload("res://scripts/prototypes/planetary_valley_scatter.gdshader")
+
+
+static func _cutaway_material(source: StandardMaterial3D) -> ShaderMaterial:
+	# The imported nature kit uses opaque or alpha-masked, double-sided PBR.
+	# Keep its source atlas, normals, cutout threshold and tint on the batch.
+	var mat := ShaderMaterial.new()
+	mat.shader = CutawayScatter
+	mat.set_shader_parameter("original_albedo", source.albedo_texture)
+	mat.set_shader_parameter("base_color", source.albedo_color)
+	mat.set_shader_parameter("has_normal", source.normal_enabled)
+	if source.normal_enabled: mat.set_shader_parameter("original_normal", source.normal_texture)
+	mat.set_shader_parameter("normal_scale", source.normal_scale)
+	mat.set_shader_parameter("alpha_cutoff", source.alpha_scissor_threshold if source.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else 0.0)
+	mat.set_shader_parameter("roughness", source.roughness)
+	mat.set_shader_parameter("metallic", source.metallic)
+	mat.set_shader_parameter("specular", source.metallic_specular)
+	if source.emission_enabled:
+		mat.set_shader_parameter("emission_color", Vector3(source.emission.r, source.emission.g, source.emission.b) * source.emission_energy_multiplier)
+	return mat
 
 
 static func _gather(node:Node,parents:Transform3D,out:Array[Dictionary])->void:
@@ -86,7 +106,7 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 					mat.emission_enabled=true
 					mat.emission=Color("4e8ea3")
 					mat.emission_energy_multiplier=.18
-				mesh.surface_set_material(si,mat)
+				mesh.surface_set_material(si,_cutaway_material(mat))
 			elif material!=null:
 				mesh.surface_set_material(si,material)
 		var mm:=MultiMesh.new()
