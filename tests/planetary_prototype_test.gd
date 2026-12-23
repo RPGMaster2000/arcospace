@@ -735,6 +735,19 @@ func run() -> void:
 	check(not scene.busy and scene.model.hands.player.cards[0] == null and scene.model.current_actor == "player"
 		and scene.feedback.fx_root.get_child_count() == 0, "Global extra action commits once without arbitrary ground feedback")
 	scene._restart()
+	# Step the actual formation tween deterministically: hold the old road
+	# position for a full second, then allow its normal arc-length advance.
+	var initial_distance := float(scene.groups[0].player.get_meta("road_distance"))
+	var next_lane: Dictionary = scene.model.lane_view(0)
+	next_lane.conquered = 1
+	scene._sync_formation_lane(0, next_lane, true)
+	var advance: Tween = scene.groups[0].movement
+	advance.pause()
+	advance.custom_step(.99)
+	check(is_equal_approx(float(scene.groups[0].player.get_meta("road_distance")), initial_distance), "Destroyed checkpoint holds formation for the full one-second beat")
+	advance.custom_step(.26)
+	check(float(scene.groups[0].player.get_meta("road_distance")) > initial_distance, "Formation begins its existing advance after the destruction beat")
+	scene._restart()
 	var start: Vector3 = scene.groups[0].player.position
 	var current_defenders: Node3D = scene.groups[0].enemy
 	var depot: Dictionary = scene.model.local_values("enemy", 0)
