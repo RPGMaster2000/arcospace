@@ -5,6 +5,9 @@ const PoiFace = preload("res://assets/fonts/ui/chart_poi_font.tres")
 const StatusFace = preload("res://assets/fonts/ui/chart_status_font.tres")
 const PoiText = preload("res://scripts/presentation/star_system/chart_poi_text.gd")
 const POI_KEY_BASE := -10000
+const SITE_KEY_BASE := -20000
+const Site = preload("res://scripts/presentation/star_system/chart_planet_site.gd")
+const SITE_MARKER_RADIUS := 0.075
 # Separate celestial identity from operational status, so ownership never
 # overrides the name of a planet. Keep a single palette for all chart text.
 const INK := Color("e1e6ed")
@@ -49,6 +52,9 @@ const MAX_LABELS := 10
 
 var labels: Dictionary = {}
 var status_labels: Dictionary = {}
+var site_markers: Dictionary = {}
+var _site_subjects: Array[Dictionary] = []
+var _site_mesh: SphereMesh
 var _anchor_slots: Dictionary = {}
 var _text_widths: Dictionary = {}
 var _model_bounds: Dictionary = {}
@@ -137,6 +143,8 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		previously_visible[key] = labels[key].visible
 		labels[key].hide()
 	for node in status_labels.values(): node.hide()
+	for node in site_markers.values(): node.hide()
+	_site_subjects.clear()
 	_statuses.clear()
 	footprints.clear()
 	_reserved.clear()
@@ -185,6 +193,11 @@ func _layout(map: Control, camera: Camera3D) -> void:
 			continue
 		var selected: bool = planet.encounter >= 0 and planet.encounter == map.selected_index
 		var marker: Control = map.markers.get(planet.encounter)
+		# The planet is the primary object; the pre-seeded site is a purely
+		# cosmetic location, never a second destination.
+		if is_instance_valid(marker) and marker.visible and root.has_meta("chart_planet_site") and _close_opacity > 0.015:
+			_site_subjects.append({"root": root, "radius": float(planet.radius), "body_box": body_box,
+				"center": center, "site": root.get_meta("chart_planet_site")})
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
 		var occupied: bool = not post.is_empty() and not post.get("liberated", false)
 		var liberated: bool = not post.is_empty() and post.get("liberated", false)
@@ -201,7 +214,7 @@ func _layout(map: Control, camera: Camera3D) -> void:
 			"subtitle_opacity": 1.0 if selected or occupied else _regional_opacity})
 	for index in map.markers:
 		var marker: Control = map.markers[index]
-		if not marker.is_visible_in_tree() or not marker.has_meta("chart_poi_title"): continue
+		if not marker.is_visible_in_tree() or not marker.has_meta("chart_poi_title") or map.visual_data.assignments.has(index): continue
 		var model: Node3D = map.objects.get(index)
 		if not is_instance_valid(model) or camera.is_position_behind(model.global_position): continue
 		var title: String = str(marker.get_meta("chart_poi_title"))
@@ -238,6 +251,11 @@ func _layout(map: Control, camera: Camera3D) -> void:
 	# Optional status cannot steal a name's slot or alter its center/size.
 	for status in _statuses:
 		_place_status(status, camera, right)
+	# Surface/orbital service sites are deliberately last in the chart's
+	# hierarchy. They cannot compete with a planet name or tactical symbol.
+	for subject in _site_subjects:
+		if footprints.size() >= MAX_LABELS: break
+		_place_site(subject, camera, right, previously_visible)
 	if labels.has(0) and not shows_homeworld():
 		labels[0].hide()
 		if status_labels.has(0): status_labels[0].hide()
@@ -321,8 +339,12 @@ func _reserve_body(box: Rect2, center: Vector2) -> Rect2:
 
 # Every role has one authored world-space size. Zoom, tilt and viewport
 # affect only the natural projection and visibility, never the glyph geometry.
+static func is_site_key(key: int) -> bool:
+	return key <= SITE_KEY_BASE + 1000
+
+
 static func label_world_pixel_size(key: int, secondary := false) -> float:
-	var size_factor := POI_SCALE_FACTOR if key <= -9000 else (1.05 if key == 0 else 1.0)
+	var size_factor := 0.52 if is_site_key(key) else (POI_SCALE_FACTOR if key <= -9000 else (1.05 if key == 0 else 1.0))
 	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * size_factor
 
 
@@ -358,7 +380,9 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 	# Keep the anchor side during a gesture. If it no longer fits, hide it
 	# before choosing an alternative; don't bounce between candidate slots.
 	if cached >= 0 and (_camera_idle < 0.22 or was_visible): return
-	for i in shifts.size():
+	# The preference changes only trial order, not cached slot identity.
+	var order: Array = [1, 0, 3, 2, 4, 5, 7, 6] if s.get("site_prefer_left", false) else range(shifts.size())
+	for i in order:
 		if i == cached: continue
 		if _place_name(s, camera, right, center + shifts[i]):
 			_anchor_slots[s.key] = i
@@ -507,8 +531,8 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 		group[key] = label
 	if label.text != value:
 		label.text = value
-		if key <= -9000 and not secondary: _size_poi_tag(label)
-	if key <= -9000 and not secondary:
+		if key <= -9000 and not secondary and not is_site_key(key): _size_poi_tag(label)
+	if key <= -9000 and not secondary and not is_site_key(key):
 		var tag: MeshInstance3D = label.get_node("PoiTag")
 		tag.material_override.set_shader_parameter("tint", Color(ink, alpha))
 	label.modulate = Color(ink, alpha)
@@ -539,3 +563,47 @@ func _size_poi_tag(label: Label3D) -> void:
 	tag.position = Vector3(width * label.pixel_size * 0.5, 0.0, -0.004)
 	tag.material_override.set_shader_parameter("border_uv", Vector2.ONE * 1.25 / extent)
 
+
+
+# The dot sits just above the actual surface (or in orbit for a gas giant).
+# Its small descriptor uses the existing flat chart plane and collision
+# system; if the descriptor cannot fit, the quiet dot can still identify it.
+func _place_site(subject: Dictionary, camera: Camera3D, right: Vector3, previously_visible: Dictionary) -> void:
+	var surface := subject.root.get_node_or_null("Surface") as Node3D
+	if surface == null: return
+	var site: Dictionary = subject.site
+	var at := Site.world_point(surface, subject.radius, site)
+	if camera.is_position_behind(at): return
+	var point := camera.unproject_position(at)
+	var dot_box := _sphere_box(camera, at, SITE_MARKER_RADIUS).grow(2.0)
+	var alpha := minf(_close_opacity, _zoom_opacity) * Site.facing_alpha(surface, site, at, camera.global_position)
+	alpha *= _clearance_opacity(dot_box, subject.body_box)
+	if alpha <= 0.015: return
+	var key: int = SITE_KEY_BASE + int(site.encounter)
+	var ink := poi_ink(str(site.kind))
+	_reserved.append(dot_box)
+	_place({"key": key, "center": point, "body_box": subject.body_box,
+		"text": PoiText.subtitle(str(site.kind), false), "ink": ink,
+		"name_opacity": alpha, "site_prefer_left": point.x < subject.center.x},
+		camera, right, previously_visible.get(key, false))
+	var dot: MeshInstance3D = site_markers.get(key)
+	if not is_instance_valid(dot):
+		dot = MeshInstance3D.new()
+		dot.name = "PlanetSite%d" % int(site.encounter)
+		if _site_mesh == null:
+			_site_mesh = SphereMesh.new()
+			_site_mesh.radius = SITE_MARKER_RADIUS
+			_site_mesh.height = SITE_MARKER_RADIUS * 2.0
+			_site_mesh.radial_segments = 8
+			_site_mesh.rings = 4
+		dot.mesh = _site_mesh
+		dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dot.material_override = material
+		add_child(dot)
+		site_markers[key] = dot
+	dot.global_position = at
+	dot.material_override.albedo_color = Color(ink, alpha)
+	dot.show()

@@ -199,6 +199,7 @@ func run() -> void:
 	set_zoom(map, fitted * 1.43)
 	check(chart.detail == 2, "Pulling out restores regional names")
 	verify_zoom_sweep(map, chart, fitted)
+	verify_planet_sites(map, chart, fitted)
 	# Exercise the planned station-only Homeworld layout without changing game state.
 	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
 	if is_instance_valid(purchase): purchase.hide()
@@ -271,7 +272,9 @@ func name_samples(map, chart) -> Dictionary:
 		var adjacent: Vector2 = map.camera.unproject_position(
 			name.global_position + name.global_basis.x * name.pixel_size * 10.0)
 		var body: Node3D = map.objects.get(-100) if key == -1 else map.planet_nodes.get(key)
-		if key <= -9000:
+		if chart.is_site_key(key):
+			body = map.objects.get(key - chart.SITE_KEY_BASE)
+		elif key <= -9000:
 			body = map.objects.get(key - chart.POI_KEY_BASE)
 		if not is_instance_valid(body):
 			check(false, "Each visible chart name maps to a real body")
@@ -399,3 +402,55 @@ func verify_variant_layout(seed_value: int) -> void:
 	check(host.state.defense.snapshot() == before, "Variant chart never mutates strategic state")
 	host.queue_free()
 	await process_frame
+
+
+func verify_planet_sites(map, chart, fitted: float) -> void:
+	var camera = map.camera
+	var saved_pan: Vector2 = camera.pan_offset
+	var saved_zoom: float = camera.zoom_target
+	var seen := 0
+	var visible := 0
+	for planet in map.visual_data.planets:
+		var root_node: Node3D = map.planet_nodes[planet.index]
+		if not root_node.has_meta("chart_planet_site"): continue
+		seen += 1
+		var site: Dictionary = root_node.get_meta("chart_planet_site")
+		var seed_value: int = map.run_seed if map.run_seed != 0 else map.configured_seed
+		var twin: Dictionary = chart.Site.from_seed(seed_value, map.system_number,
+			planet.encounter, site.kind, planet.type == "gas_giant")
+		check(site == twin and is_equal_approx(site.direction.length(), 1.0), "Planet site is deterministic and geographic")
+		check(site.orbital == (planet.type == "gas_giant") and site.radius_factor > 1.0,
+			"Planet site sits above the surface or in a gas giant's orbit")
+		check(map.visual_data.assignments.has(planet.encounter)
+			and not map.markers[planet.encounter].has_meta("chart_poi_title"),
+			"Planet-backed site retains one celestial primary name, not a duplicate stand-alone tag")
+		var surface: Node3D = root_node.get_node("Surface")
+		var at: Vector3 = chart.Site.world_point(surface, planet.radius, site)
+		var outward: Vector3 = (surface.global_basis.inverse().transposed() * Vector3(site.direction)).normalized()
+		check(is_equal_approx(chart.Site.facing_alpha(surface, site, at, at + outward * 10.0), 1.0)
+			and is_zero_approx(chart.Site.facing_alpha(surface, site, at, at - outward * 10.0)),
+			"Front site is visible; the exact same far-side site is hidden")
+		var key: int = chart.SITE_KEY_BASE + int(planet.encounter)
+		camera.pan_offset = Vector2(root_node.position.x, root_node.position.z) * 0.79
+		chart._anchor_slots.clear()
+		set_zoom(map, fitted * 1.10)
+		check(not chart.site_markers.has(key) or not chart.site_markers[key].is_visible_in_tree(),
+			"Service site marker stays hidden in overview")
+		set_zoom(map, fitted * 1.70)
+		chart.update(map, 1.0)
+		if chart.site_markers.has(key) and chart.site_markers[key].is_visible_in_tree():
+			visible += 1
+			var dot: MeshInstance3D = chart.site_markers[key]
+			check(dot.global_position.is_equal_approx(chart.Site.world_point(surface, planet.radius, site)),
+				"Visible local site marker uses the exact seeded surface position")
+			if chart.labels.has(key) and chart.labels[key].is_visible_in_tree():
+				var label: Label3D = chart.labels[key]
+				check(label.font == chart.PoiFace and is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
+					and label.global_basis.z.is_equal_approx(Vector3.UP) and not label.has_node("PoiTag"),
+					"Local site descriptor is smaller, condensed, fixed and flat, without another tag")
+		check(root_node.get_meta("chart_planet_site") == twin, "Pan and zoom never regenerate site coordinates")
+	check(seen > 0, "Production Starfront planet-backed encounters expose site metadata")
+	check(visible > 0, "At least one actual localized service site appears in a close view")
+	camera.pan_offset = saved_pan
+	chart._anchor_slots.clear()
+	set_zoom(map, saved_zoom)
