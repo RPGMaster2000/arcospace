@@ -3,10 +3,18 @@ extends RefCounted
 ## the actual triangulated heightfield. Cut away only foreground geometry on
 ## the viewing rays to the two fighting formations.
 const CAMERA_CLEARANCE := 1.4
-const CUTAWAY_RADIUS := 3.2
+const CUTAWAY_RADIUS := 3.8
+const REVEAL_SECONDS := 0.20
+const RESTORE_SECONDS := 0.50
 const MAX_SAFE_PITCH := 86.0
 
 var strength := 0.0
+var reveal_progress := 0.0
+var land_goal := Vector2.ZERO
+var land_progress := Vector2.ZERO
+var correction_pitch := 0.0
+var correction_distance := 0.0
+var corrected_pose_initialized := false
 var eye := Vector4.ZERO
 var ally := Vector4.ZERO
 var enemy := Vector4.ZERO
@@ -70,6 +78,35 @@ static func safe_pose(field: Node3D, focus: Vector3, yaw: float, pitch: float, d
 		if ground_clearance(field, candidate.origin) >= CAMERA_CLEARANCE: return candidate
 	return candidate
 
+# Ease only the automatic correction, not the player's requested yaw/zoom.
+# Physical clearance is a hard constraint; sightline-only adjustments can
+# ease while the foreground reveal maintains visibility.
+func smoothed_pose(field: Node3D, focus: Vector3, yaw: float, pitch: float, distance: float, screen_offset: Vector2, height: float, fov: float, targets: Array[Vector3], delta: float, immediate: bool) -> Transform3D:
+	var desired := safe_pose(field, focus, yaw, pitch, distance, screen_offset, height, fov, targets)
+	var wanted_pitch := rad_to_deg(asin(clampf(desired.basis.z.y, -1.0, 1.0))) - pitch
+	var wanted_distance := maxf(0.0, (desired.origin - focus).dot(desired.basis.z) - distance)
+	var ease := 1.0 if immediate or not corrected_pose_initialized else 1.0 - exp(-10.0 * maxf(delta, 0.0))
+	corrected_pose_initialized = true
+	if immediate:
+		correction_pitch = wanted_pitch
+		correction_distance = wanted_distance
+		return desired
+	correction_pitch = lerpf(correction_pitch, wanted_pitch, ease)
+	correction_distance = lerpf(correction_distance, wanted_distance, ease)
+	var candidate := orbit_pose(focus, yaw, clampf(pitch + correction_pitch, pitch, MAX_SAFE_PITCH), distance + correction_distance, screen_offset, height, fov)
+	if ground_clearance(field, candidate.origin) < CAMERA_CLEARANCE:
+		# Never interpolate the actual lens through terrain. Jump only the
+		# minimum necessary amount to attain physical clearance.
+		candidate = safe_pose(field, focus, yaw, pitch, distance, screen_offset, height, fov)
+		correction_pitch = rad_to_deg(asin(clampf(candidate.basis.z.y, -1.0, 1.0))) - pitch
+		correction_distance = maxf(0.0, (candidate.origin - focus).dot(candidate.basis.z) - distance)
+	return candidate
+
+static func fade_progress(progress: float, target: float, delta: float, immediate: bool) -> float:
+	if immediate: return target
+	var duration := REVEAL_SECONDS if target > progress else RESTORE_SECONDS
+	return move_toward(progress, target, maxf(delta, 0.0) / duration)
+
 static func formation_target(formation: Node3D) -> Vector4:
 	if not is_instance_valid(formation) or not formation.is_visible_in_tree(): return Vector4.ZERO
 	var instrument = formation.get_node("FormationInstrument")
@@ -90,7 +127,8 @@ func update(camera: Camera3D, field: Node3D, groups: Array[Dictionary], lane: in
 	var target := 1.0 if enabled and lane >= 0 and lane < groups.size() else 0.0
 	# Fade in quickly; restore gently after leaving the engagement. Reduced
 	# motion avoids a decorative transition but never blocks visibility.
-	strength = target if reduced_motion else move_toward(strength, target, maxf(delta, 0.0) * (8.0 if target > strength else 4.0))
+	reveal_progress = fade_progress(reveal_progress, target, delta, reduced_motion)
+	strength = smoothstep(0.0, 1.0, reveal_progress)
 	if target > 0.0:
 		ally = formation_target(groups[lane].player)
 		enemy = formation_target(groups[lane].enemy)
@@ -99,13 +137,17 @@ func update(camera: Camera3D, field: Node3D, groups: Array[Dictionary], lane: in
 	# If the safer orbit already exposed the road, leave its terrain opaque.
 	# Recheck only when the view/formation changes, not on every idle frame.
 	if strength <= 0.0:
-		land = Vector2.ZERO
+		land_goal = Vector2.ZERO
+		land_progress = Vector2.ZERO
 		sampled_eye = Vector3(INF, INF, INF)
 	elif at != sampled_eye or ally != sampled_ally or enemy != sampled_enemy:
-		land = Vector2(_land_blocked(field, at, ally), _land_blocked(field, at, enemy))
+		land_goal = Vector2(_land_blocked(field, at, ally), _land_blocked(field, at, enemy))
 		sampled_eye = at
 		sampled_ally = ally
 		sampled_enemy = enemy
+	land_progress.x = fade_progress(land_progress.x, land_goal.x, delta, reduced_motion)
+	land_progress.y = fade_progress(land_progress.y, land_goal.y, delta, reduced_motion)
+	land = Vector2(smoothstep(0.0, 1.0, land_progress.x), smoothstep(0.0, 1.0, land_progress.y))
 	_publish()
 
 static func _land_blocked(field: Node3D, from: Vector3, target: Vector4) -> float:
@@ -116,6 +158,12 @@ static func _land_blocked(field: Node3D, from: Vector3, target: Vector4) -> floa
 
 func reset() -> void:
 	strength = 0.0
+	reveal_progress = 0.0
+	land_goal = Vector2.ZERO
+	land_progress = Vector2.ZERO
+	corrected_pose_initialized = false
+	correction_pitch = 0.0
+	correction_distance = 0.0
 	eye = Vector4.ZERO
 	ally = Vector4.ZERO
 	enemy = Vector4.ZERO
@@ -149,4 +197,4 @@ static func aperture(at: Vector3, from: Vector3, target: Vector4) -> float:
 	if depth <= .02 or depth >= span - .65: return 0.0
 	var radius := target.w * clampf(depth / span, .12, 1.0)
 	var gap := (relative - axis * depth).length()
-	return (1.0 - smoothstep(radius * .68, radius, gap)) * smoothstep(.65, 1.2, span - depth)
+	return (1.0 - smoothstep(radius * .57, radius, gap)) * smoothstep(.65, 1.2, span - depth)

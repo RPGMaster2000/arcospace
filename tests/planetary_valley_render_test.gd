@@ -223,7 +223,14 @@ func verify_occlusion(host: Control, method: String) -> void:
 		for i in 2: await RenderingServer.frame_post_draw
 		var blocked:=root.get_texture().get_image()
 		blocked.save_png("res://.godot/testlogs/planetary-rock-blocked-"+method+".png")
-		tactical.update_cutaway(1.0)
+		# Advance the actual shader through a normal-motion mid-fade at a
+		# stationary camera, then finish the reveal. This tests that the
+		# screen-door fade changes real obstruction pixels, not just a scalar.
+		tactical.occlusion.update(camera,field,host.groups,bad_lane,true,.10,false)
+		for i in 2: await RenderingServer.frame_post_draw
+		var partial:=root.get_texture().get_image()
+		check(partial.save_png("res://.godot/testlogs/planetary-rock-mid-fade-"+method+".png")==OK,"Captured the real partially faded obstruction")
+		tactical.occlusion.update(camera,field,host.groups,bad_lane,true,.10,false)
 		for i in 2: await RenderingServer.frame_post_draw
 		var revealed:=root.get_texture().get_image()
 		var blocked_difference:=patch_difference(clean,blocked,center)
@@ -231,6 +238,13 @@ func verify_occlusion(host: Control, method: String) -> void:
 		print("OCCLUSION GPU crop differences: obstructed=",blocked_difference," cutaway=",revealed_difference)
 		check(blocked_difference>.025 and revealed_difference<blocked_difference*.65,"Actual rock obscures formation pixels; shader restores the same visible pixels")
 		check(revealed.save_png("res://.godot/testlogs/planetary-rock-cutaway-"+method+".png")==OK,"Captured restored sightline through the rock")
+		var partial_difference:=patch_difference(clean,partial,center)
+		print("OCCLUSION GPU mid-fade difference: ",partial_difference)
+		check(partial_difference>revealed_difference+.015 and partial_difference<blocked_difference-.015,"Mid-fade exposes a portion of the previously blocked crop")
+		tactical.occlusion.update(camera,field,host.groups,bad_lane,false,.50,false)
+		for i in 2: await RenderingServer.frame_post_draw
+		var restored:=root.get_texture().get_image()
+		check(patch_difference(blocked,restored,center)<blocked_difference*.25,"Foreground obstruction fully restores after leaving close-up")
 		rock.free()
 	tactical.yaw=old_yaw
 	tactical.pitch=old_pitch

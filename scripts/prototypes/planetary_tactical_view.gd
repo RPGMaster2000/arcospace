@@ -446,7 +446,7 @@ func update_view(delta: float) -> void:
 			for side in ["player", "enemy"]:
 				var target := Occlusion.formation_target(groups[engagement_lane][side])
 				if target.w > 0.0: targets.append(Vector3(target.x, target.y, target.z))
-		camera.global_transform = Occlusion.safe_pose(terrain.valley, focus, yaw, pitch, distance, screen_offset, size.y, CANYON_FOV, targets)
+		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, yaw, pitch, distance, screen_offset, size.y, CANYON_FOV, targets, delta, Preferences.ui_motion() == 0)
 		update_cutaway(delta)
 
 func update_cutaway(delta: float) -> void:
