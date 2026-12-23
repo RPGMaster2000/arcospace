@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+#include "res://scripts/prototypes/planetary_cutaway.gdshaderinc"
+
 uniform sampler2D original_albedo : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_color : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -47,4 +49,5 @@ void fragment() {
 	AO=mix(1.0,orm.r,0.43*(1.0-concrete));
 	AO_LIGHT_AFFECT=0.18;
 	SPECULAR=mix(0.39,0.19,concrete);
+	if (planetary_cutaway_discard(world_pos, FRAGCOORD.xy)) { discard; }
 }
