@@ -13,6 +13,8 @@ uniform float metal=0.34;
 uniform float rough=0.77;
 uniform float detail_scale=0.56;
 uniform float concrete=0.0;
+uniform vec4 foundation_side : source_color=vec4(0.5,0.5,0.5,1.0);
+uniform float foundation_blend=0.0;
 varying vec3 world_pos;
 varying vec3 world_n;
 varying vec3 local_pos;
@@ -28,7 +30,8 @@ void fragment() {
 	w/=max(w.x+w.y+w.z,0.0001);
 	// Preserve the original atlas; project the existing CC0 PBR steel or stone
 	// details in world space so different prefab scales get consistent wear.
-	vec3 atlas=texture(original_albedo,UV).rgb*base_color.rgb;
+	vec3 base=mix(base_color.rgb,foundation_side.rgb,foundation_blend*(1.0-smoothstep(0.0,0.75,n.y)));
+	vec3 atlas=texture(original_albedo,UV).rgb*base;
 	vec3 p=world_pos*detail_scale;
 	vec3 d=texture(detail_color,p.zy).rgb*w.x
 		+texture(detail_color,p.xz).rgb*w.y

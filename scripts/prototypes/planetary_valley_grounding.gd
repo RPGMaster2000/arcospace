@@ -54,6 +54,10 @@ static func foot(parent:Node3D,field:Node3D,center:Vector3,extent:Vector2,yaw:fl
 	var mesh:=BoxMesh.new()
 	mesh.size=Vector3(extent.x,top-bottom,extent.y)
 	var mat:=SurfaceMaterials.material(Color("555951"),null,0.0,.95,true)
+	# Let buried footing sides blend with the biome while retaining the
+	# engineered top and exact original support geometry.
+	mat.set_shader_parameter("foundation_side",Color(field.landscape.rock_prop).darkened(.13))
+	mat.set_shader_parameter("foundation_blend",.75)
 	var n:=MeshInstance3D.new()
 	n.name="GroundedFooting"
 	n.mesh=mesh;n.material_override=mat

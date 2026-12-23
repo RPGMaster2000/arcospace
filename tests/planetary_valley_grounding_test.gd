@@ -85,6 +85,29 @@ func run():
 			delta=Vector2(minf(delta.x,d.x),maxf(delta.y,d.y))
 			check(d.x>.039 and d.y<.066,"Every triangle lies on same terrain planes, %.4f..%.4f"%[d.x,d.y])
 		check(check_footings(field,scene.terrain)>=25,"Base, gate and checkpoint footings exist")
+		check(field.roadside_plans.size()==9,"All nine incidental roadside asset footprints are planned before terrain")
+		var worst:=0.0
+		var supported:=0
+		for plan in field.roadside_plans:
+			if plan.get("skip",false):continue
+			supported+=1
+			if plan.arch:
+				for foot in plan.feet:
+					var range_y:=Ground.terrain_range(field,foot,Vector2(.65,.85),plan.yaw)
+					worst=maxf(worst,range_y.y-range_y.x)
+			else:
+				var range_y:=Ground.terrain_range(field,plan.center,plan.extent,plan.yaw)
+				worst=maxf(worst,range_y.y-range_y.x)
+		print("Roadside planned support relief: ",worst," sites ",supported)
+		check(supported>=5,"Optional decor retains sufficient variety without encroaching on lanes")
+		check(worst<.85,"Graded incidental asset footprints avoid steep exposed plinths")
+		for node in field.get_children():
+			if node is MultiMeshInstance3D and str(node.name).begins_with("FoundationRocks"):
+				check(node.multimesh.instance_count<=36,"Foundation seam dressing remains bounded")
+				for placement in node.get_meta("grounding_transforms"):
+					var origin:Vector3=placement.origin
+					check(field._road_gap(origin.x,origin.z)>5.7,"Natural seam assets stay away from combat lanes")
+
 		check_scatter(field)
 		for lane in 3:
 			var curve:Curve3D=field.curves[lane]
