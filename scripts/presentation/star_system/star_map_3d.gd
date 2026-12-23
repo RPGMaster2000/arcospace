@@ -356,7 +356,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
 		var planet: Node3D = Planets.build(p, _scene_lighting, classic_space)
-		if is_instance_valid(chart_labels): Planets.set_map_exposure(planet)
+		if is_instance_valid(chart_labels):
+			Planets.set_map_exposure(planet)
+			planet.set_meta("chart_body_type", p.type)
 		if classic_space and settings.imported_planets:
 			var surface: ShaderMaterial = planet.get_node("Surface").material_override
 			surface.set_shader_parameter("starfront_crescent", 0.76)
@@ -474,9 +476,16 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		button.tactical = not defense_view.is_empty()
 		button.urgent = entry.get("mothership", false)
 		button.combat_contact = button.tactical and entry.get("profile") != null
-		if is_instance_valid(chart_labels) and not button.combat_contact and not visual_data.assignments.has(index):
-			button.set_meta("chart_poi_title", _marker_text(entry))
-			button.set_meta("chart_poi_kind", _marker_kind(entry))
+		if is_instance_valid(chart_labels) and not button.combat_contact:
+			var kind := _marker_kind(entry)
+			button.set_meta("chart_poi_kind", kind)
+			if visual_data.assignments.has(index):
+				var planet_root: Node3D = planet_nodes.get(visual_data.assignments[index])
+				if is_instance_valid(planet_root):
+					planet_root.set_meta("chart_planet_site", ChartLabels.Site.from_seed(cosmetic_seed,
+						system_number, index, kind, planet_root.get_meta("chart_body_type") == "gas_giant"))
+			else:
+				button.set_meta("chart_poi_title", _marker_text(entry))
 		button.contact_shape = "mothership" if entry.get("mothership", false) else "fighter"
 		button.style_tag(Color("ff6978") if button.combat_contact else entry.color)
 		if warzone_view != null:
