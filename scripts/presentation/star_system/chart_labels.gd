@@ -1,6 +1,7 @@
 extends Node3D
 ## Presentation only. Control markers still own input; planet names stay on this plane.
 const NameFace = preload("res://assets/fonts/ui/chart_name_font.tres")
+const PoiFace = preload("res://assets/fonts/ui/chart_poi_font.tres")
 const StatusFace = preload("res://assets/fonts/ui/chart_status_font.tres")
 const PoiText = preload("res://scripts/presentation/star_system/chart_poi_text.gd")
 const POI_KEY_BASE := -10000
@@ -8,7 +9,7 @@ const POI_KEY_BASE := -10000
 # overrides the name of a planet. Keep a single palette for all chart text.
 const INK := Color("e1e6ed")
 const STAR_INK := Color("f3dfa9")
-const CLASS_INK := Color("c5b28a")
+const CLASS_INK := Color("d0b46f")
 const ENEMY := Color("ff8797")
 const FRIENDLY := Color("8ed8eb")
 const NEUTRAL := Color("d7b987")
@@ -17,12 +18,16 @@ const SECONDARY_INK := Color("a9bdcf")
 const NAME_OUTLINE := 5
 const STATUS_OUTLINE := 4
 const FONT_SIZE := 34
-const TYPE_SCALE := 0.38
-const STATUS_SCALE := 0.245
+const TYPE_SCALE := 0.45
+const STATUS_SCALE := 0.235
 # World units per reference font pixel, calibrated to the original 720-high
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
-const POI_SCALE_FACTOR := 0.78
+const POI_SCALE_FACTOR := 0.70
+# The frame fits within the existing name outline reservation.
+const TAG_PAD_X := float(NAME_OUTLINE)
+const TAG_PAD_Y := float(NAME_OUTLINE)
+const TagShader = preload("res://scripts/presentation/star_system/chart_poi_tag.gdshader")
 # Only the final two logical pixels near a collision may dim. A clear
 # label should never spend most of a camera gesture at low opacity.
 const CLEARANCE_FADE := 2.0
@@ -317,7 +322,7 @@ func _reserve_body(box: Rect2, center: Vector2) -> Rect2:
 # Every role has one authored world-space size. Zoom, tilt and viewport
 # affect only the natural projection and visibility, never the glyph geometry.
 static func label_world_pixel_size(key: int, secondary := false) -> float:
-	var size_factor := POI_SCALE_FACTOR if key <= -9000 else (1.22 if key == 0 else 1.0)
+	var size_factor := POI_SCALE_FACTOR if key <= -9000 else (1.05 if key == 0 else 1.0)
 	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * size_factor
 
 
@@ -330,7 +335,7 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 	var pixel_size := label_world_pixel_size(s.key)
 	s["name_size"] = pixel_size
 	s["status_size"] = label_world_pixel_size(s.key, true)
-	var estimated := _projected_box(s.text, camera, right, center, pixel_size)
+	var estimated := _projected_box(s.text, camera, right, center, pixel_size, false, s.key)
 	if not estimated.has_area(): return
 	# Place the actual outlined footprint beside its ring, not an arbitrary
 	# text origin. A close label shouldn't fade just because its own planet
@@ -362,7 +367,7 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 
 func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -> bool:
 	var size: float = s.name_size
-	var box := _projected_box(s.text, camera, right, at, size)
+	var box := _projected_box(s.text, camera, right, at, size, false, s.key)
 	if not box.has_area(): return false
 	var emphasis: float = minf(_zoom_opacity, s.get("name_opacity", 1.0))
 	var alpha := emphasis * _clearance_opacity(box, Rect2(), s.body_box)
@@ -433,9 +438,13 @@ static func poi_ink(kind: String) -> Color:
 	return NEUTRAL
 
 
-func _text_width(value: String, secondary := false) -> float:
-	var key := ("status:" if secondary else "name:") + value
-	var face: Font = StatusFace if secondary else NameFace
+static func label_face(key: int, secondary := false) -> Font:
+	return StatusFace if secondary else (PoiFace if key <= -9000 else NameFace)
+
+
+func _text_width(value: String, secondary := false, subject_key := -1) -> float:
+	var key := ("status:" if secondary else ("poi:" if subject_key <= -9000 else "name:")) + value
+	var face: Font = label_face(subject_key, secondary)
 	if not _text_widths.has(key):
 		_text_widths[key] = face.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 	return float(_text_widths[key])
@@ -444,11 +453,11 @@ func _text_width(value: String, secondary := false) -> float:
 # Measure the real projected footprint of constant-world-size, left-aligned
 # text. Perspective and tilt may change projected size, but never font geometry.
 func _projected_box(value: String, camera: Camera3D, right: Vector3, at: Vector2,
-		pixel_size: float, secondary := false) -> Rect2:
+		pixel_size: float, secondary := false, subject_key := -1) -> Rect2:
 	var origin: Variant = _plane_point(camera, at)
 	if origin == null: return Rect2()
-	var face: Font = StatusFace if secondary else NameFace
-	var width := _text_width(value, secondary)
+	var face: Font = label_face(subject_key, secondary)
+	var width := _text_width(value, secondary, subject_key)
 	var height := face.get_height(FONT_SIZE)
 	var vertical := -right.cross(Vector3.UP)
 	var rect := Rect2()
@@ -486,7 +495,7 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 	var label: Label3D = group.get(key)
 	if not is_instance_valid(label):
 		label = Label3D.new()
-		label.font = StatusFace if secondary else NameFace
+		label.font = label_face(key, secondary)
 		label.font_size = FONT_SIZE
 		label.pixel_size = label_world_pixel_size(key, secondary)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -496,9 +505,37 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(label)
 		group[key] = label
-	if label.text != value: label.text = value
+	if label.text != value:
+		label.text = value
+		if key <= -9000 and not secondary: _size_poi_tag(label)
+	if key <= -9000 and not secondary:
+		var tag: MeshInstance3D = label.get_node("PoiTag")
+		tag.material_override.set_shader_parameter("tint", Color(ink, alpha))
 	label.modulate = Color(ink, alpha)
 	label.outline_modulate = Color(OUTLINE, alpha)
 	label.global_transform = Transform3D(Basis(right, -right.cross(Vector3.UP), Vector3.UP), origin)
 	label.show()
 	return true
+
+
+# This geometry is authored in label-local world units, once per name string.
+# It remains flat and fixed, fades with its text, and never owns input.
+func _size_poi_tag(label: Label3D) -> void:
+	var tag := label.get_node_or_null("PoiTag") as MeshInstance3D
+	if tag == null:
+		tag = MeshInstance3D.new()
+		tag.name = "PoiTag"
+		tag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var material := ShaderMaterial.new()
+		material.shader = TagShader
+		material.render_priority = -2
+		tag.material_override = material
+		tag.mesh = QuadMesh.new()
+		label.add_child(tag)
+	var width := _text_width(label.text, false, POI_KEY_BASE)
+	var height := PoiFace.get_height(FONT_SIZE)
+	var extent := Vector2(width + 2.0 * TAG_PAD_X, height + 2.0 * TAG_PAD_Y)
+	tag.mesh.size = extent * label.pixel_size
+	tag.position = Vector3(width * label.pixel_size * 0.5, 0.0, -0.004)
+	tag.material_override.set_shader_parameter("border_uv", Vector2.ONE * 1.25 / extent)
+

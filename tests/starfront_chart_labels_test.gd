@@ -64,7 +64,7 @@ func run() -> void:
 	check(is_equal_approx(center_alpha, 1.0) and is_equal_approx(edge_alpha, quarter_alpha)
 		and is_equal_approx(edge_alpha, center_alpha) and is_equal_approx(transition_alpha, center_alpha),
 		"Clear labels retain the same opacity across the screen while panning")
-	check(chart.label_world_pixel_size(1) < 0.025, "Names leave more screen space around neighboring worlds")
+	check(chart.label_world_pixel_size(1) > 0.025 and chart.label_world_pixel_size(1) <= 0.028, "Celestial titles are deliberately larger in world space, not dynamically resized")
 	var saved_reservations: Array[Rect2] = chart._reserved.duplicate()
 	var saved_usable: Rect2 = chart._usable
 	var home_ring := Rect2(100, 100, 80, 80)
@@ -100,7 +100,7 @@ func run() -> void:
 		var label: Label3D = chart.labels[key]
 		if not label.visible: continue
 		check(label.global_basis.z.is_equal_approx(Vector3.UP), "Names lie flat on the system plane")
-		check(label.font == chart.NameFace and label.outline_size == chart.NAME_OUTLINE and label.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Chart name retains the bundled font, subtle outline and flat orientation")
+		check(label.font == chart.label_face(key) and label.outline_size == chart.NAME_OUTLINE and label.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Chart name retains its role-specific bundled font, subtle outline and flat orientation")
 		var data: Array = map.visual_data.planets.filter(func(planet): return planet.index == key)
 		if data.is_empty(): continue
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(data[0].encounter), {})
@@ -157,6 +157,21 @@ func run() -> void:
 	check(chart.detail == 2, "Regional view reveals relevant services and classification")
 	check(chart.labels.keys().any(func(key): return key <= -9000 and chart.labels[key].is_visible_in_tree()),
 		"Regional points of interest use the same diegetic renderer")
+	for key in chart.labels:
+		var label: Label3D = chart.labels[key]
+		if key > -9000 or not label.is_visible_in_tree(): continue
+		var tag := label.get_node_or_null("PoiTag") as MeshInstance3D
+		check(label.font == chart.PoiFace and label.font != chart.NameFace and is_instance_valid(tag),
+			"Visible PoI uses condensed Rajdhani and its own restrained frame")
+		if is_instance_valid(tag):
+			check(tag.global_basis.z.is_equal_approx(Vector3.UP) and tag.mesh is QuadMesh
+				and is_equal_approx(tag.material_override.get_shader_parameter("tint").a, label.modulate.a),
+				"Frame lies on the same map plane and shares the label fade")
+			var frame_width: float = chart.PoiFace.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chart.FONT_SIZE).x \
+				+ 2.0 * chart.TAG_PAD_X
+			check(is_equal_approx(tag.mesh.size.x, frame_width * label.pixel_size),
+				"Frame fits the exact role-specific text width, within the reserved outline")
+
 	set_zoom(map, fitted * 1.17)
 	check(chart.detail == 2, "Regional detail survives threshold jitter")
 	set_zoom(map, fitted * 1.70)
@@ -173,7 +188,7 @@ func run() -> void:
 			right.y = 0.0
 			right = right.normalized()
 			var name_box: Rect2 = chart._projected_box(name.text, camera, right,
-				camera.unproject_position(name.global_position), name.pixel_size)
+				camera.unproject_position(name.global_position), name.pixel_size, false, key)
 			var desc_box: Rect2 = chart._projected_box(label.text, camera, right,
 				camera.unproject_position(label.global_position), label.pixel_size, true)
 			var gap: float = desc_box.position.y - name_box.end.y
