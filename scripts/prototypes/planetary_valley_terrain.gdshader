@@ -65,7 +65,7 @@ void fragment() {
 	// the transition. Full quality retains all five color/normal pairs.
 	vec3 dx=dFdx(land_pos);
 	vec3 dy=dFdy(land_pos);
-	if (planetary_cutaway_discard(land_pos, FRAGCOORD.xy)) { discard; }
+	if (planetary_terrain_cutaway_discard(land_pos, FRAGCOORD.xy)) { discard; }
 	float cutoff=efficient_sampling ? 0.008 : -1.0;
 	float gw=(1.0-worn)*(1.0-stony);
 	float tw=worn;

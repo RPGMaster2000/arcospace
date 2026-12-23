@@ -37,4 +37,5 @@ jobs:
             .godot/testlogs/planetary-occluded-before-gl_compatibility.png
             .godot/testlogs/planetary-occluded-after-gl_compatibility.png
             .godot/testlogs/planetary-rock-cutaway-gl_compatibility.png
+            .godot/testlogs/planetary-rock-blocked-gl_compatibility.png
             test-results/preview/

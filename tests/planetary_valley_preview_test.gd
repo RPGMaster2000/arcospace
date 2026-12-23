@@ -87,6 +87,9 @@ func run():
 				var axis:=(at-from).normalized()
 				var center:=from.lerp(at,.50)
 				var side:=axis.cross(Vector3.UP).normalized()
+				var sight_targets:Array[Vector3]=[at]
+				if Occlusion.sight_clear(field,from,sight_targets):
+					check((cut.land.x if target==cut.ally else cut.land.y)==0.0,"Unobstructed road never receives a terrain cutaway")
 				check(target.w>0.0 and cut.strength==1.0 and Occlusion.aperture(center,from,target)>.99,"Selected formation has a fully clear foreground aperture")
 				check(Occlusion.aperture(at+axis*2.0,from,target)==0.0 and Occlusion.aperture(center+side*5.0,from,target)==0.0,"Behind-target and unrelated scenery remain opaque")
 			tactical.reset_view()

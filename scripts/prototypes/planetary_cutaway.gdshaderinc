@@ -3,6 +3,7 @@
 global uniform vec4 planetary_cutaway_eye;
 global uniform vec4 planetary_cutaway_ally;
 global uniform vec4 planetary_cutaway_enemy;
+global uniform vec2 planetary_cutaway_land;
 
 float planetary_cutaway_ray(vec3 point, vec4 target) {
 	if (target.w <= 0.0) { return 0.0; }
@@ -27,4 +28,17 @@ bool planetary_cutaway_discard(vec3 point, vec2 pixel) {
 	// Keep opaque depth writing; never sort an entire transparent mountainside.
 	float threshold = fract(dot(floor(pixel), vec2(0.754877666, 0.569840296)));
 	return cut > threshold;
+}
+
+// Ground is special: never punch holes through an already clear road.
+// Enable a terrain ray only if the CPU heightfield check found an actual
+// obstruction, and only cut material above that formation's floor.
+bool planetary_terrain_cutaway_discard(vec3 point, vec2 pixel) {
+	if (planetary_cutaway_eye.w <= 0.001 || max(planetary_cutaway_land.x, planetary_cutaway_land.y) <= 0.001) { return false; }
+	float a = point.y >= planetary_cutaway_ally.y + 0.03 ?
+		planetary_cutaway_ray(point, planetary_cutaway_ally) * planetary_cutaway_land.x : 0.0;
+	float b = point.y >= planetary_cutaway_enemy.y + 0.03 ?
+		planetary_cutaway_ray(point, planetary_cutaway_enemy) * planetary_cutaway_land.y : 0.0;
+	float threshold = fract(dot(floor(pixel), vec2(0.754877666, 0.569840296)));
+	return max(a, b) * planetary_cutaway_eye.w > threshold;
 }
