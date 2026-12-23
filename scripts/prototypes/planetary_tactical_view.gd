@@ -98,7 +98,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		content.alignment = BoxContainer.ALIGNMENT_CENTER
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var heading := _line(content, 14, Color.WHITE)
+		var heading := _line(content, 15, Color.WHITE)
 		heading.add_theme_font_override("font", Typography.face(Typography.Heading))
 		var strength := HBoxContainer.new()
 		strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,12 +107,17 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		content.add_child(strength)
 		var ally := build_durability(strength, ALLY, 15)
 		var enemy := build_durability(strength, HOSTILE, 15, true)
+		var terminal := _line(strength, 13, Color.WHITE)
+		terminal.custom_minimum_size = Vector2(94, 28)
+		terminal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		terminal.hide()
 		buttons.append(button)
-		plates.append({"heading": heading, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy})
+		plates.append({"heading": heading, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy, "terminal": terminal})
 	for side in ["player", "enemy"]:
 		var widget := Durability.new()
 		widget.name = side.capitalize() + "FormationTelemetry"
 		widget.mirrored = side == "enemy"
+		widget.faction_colors = true
 		add_child(widget)
 		widget.hide()
 		formation_readouts[side] = widget
@@ -122,6 +127,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 static func build_durability(parent: Control, _tint: Color, _font_size: int, mirrored := false) -> Dictionary:
 	var widget := Durability.new()
 	widget.mirrored = mirrored
+	widget.faction_colors = true
 	widget.custom_minimum_size = Vector2(94, 28)
 	parent.add_child(widget)
 	return {"root": widget}
@@ -152,8 +158,8 @@ func update_formation_readouts(blocked: Array[Rect2]) -> Array[Rect2]:
 		if not area.has_point(projected):
 			widget.hide()
 			continue
-		var width := 126.0 if map.size.x < 1000.0 else 144.0
-		widget.size = Vector2(width, 34.0 if map.size.x < 1000.0 else 39.0)
+		var width := 112.0 if map.size.x < 1000.0 else 132.0
+		widget.size = Vector2(width, 29.0 if map.size.x < 1000.0 else 32.0)
 		widget.sync_values(instrument.durability_values)
 		var placed := false
 		# Maintain the unambiguous directly-above-unit association. A small
@@ -389,9 +395,12 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		var count := "%d/%d" % [lane.conquered, Model.Checkpoints.COUNT]
 		var state := str(lane.status).to_upper()
 		plate.heading.text = Model.NAMES[i].to_upper()
-		plate.heading.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE)))
+		plate.heading.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color("afc0cf"))))
+		plate.terminal.visible = not state.is_empty()
+		plate.terminal.text = state
+		plate.terminal.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else ALLY)
 
-		plate.progress.sync_progress(int(lane.conquered), str(lane.status), i == selected or i == highlighted)
+		plate.progress.sync_progress(int(lane.conquered), str(lane.status), i == selected, i == highlighted)
 		sync_durability(plate.ally, lane.player)
 		sync_durability(plate.enemy, lane.enemy, state.is_empty())
 		button.set_pressed_no_signal(i == selected)
