@@ -34,9 +34,5 @@ jobs:
           name: planetary-assault-preview
           include-hidden-files: true
           path: |
-            .godot/testlogs/planetary-occluded-before-gl_compatibility.png
-            .godot/testlogs/planetary-occluded-after-gl_compatibility.png
-            .godot/testlogs/planetary-rock-cutaway-gl_compatibility.png
-            .godot/testlogs/planetary-rock-blocked-gl_compatibility.png
-            .godot/testlogs/planetary-rock-mid-fade-gl_compatibility.png
+            .godot/testlogs/planetary-mobile-*-gl_compatibility*.png
             test-results/preview/

@@ -235,7 +235,8 @@ static func move_contacts(group: Node3D, field: Node3D) -> void:
 		var dx: float = field.height_at(at.x + 0.35, at.z) - field.height_at(at.x - 0.35, at.z)
 		var dz: float = field.height_at(at.x, at.z + 0.35) - field.height_at(at.x, at.z - 0.35)
 		var normal := Vector3(-dx / 0.7, 1, -dz / 0.7).normalized()
-		var basis := group.global_basis.inverse() * field.global_basis * Basis(Quaternion(Vector3.UP, normal))
+		var scale_factor := unit.scale.x / 1.12
+		var basis := group.global_basis.inverse() * field.global_basis * Basis(Quaternion(Vector3.UP, normal)).scaled(Vector3(scale_factor,1.0,scale_factor))
 		var pos := group.to_local(field.to_global(Vector3(at.x, field.height_at(at.x, at.z) + 0.078, at.z)))
 		instance.multimesh.set_instance_transform(i, Transform3D(basis, pos))
 

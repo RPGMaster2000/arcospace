@@ -120,6 +120,63 @@ func run():
 			check(original!=scene.terrain.curves[0].get_baked_points() and grid!=field.height_grid,"Different seed changes the terrain and route")
 		scene.free()
 		await process_frame
+	# Test the Android presentation path explicitly on desktop headless.
+	root.size=Vector2i(1608,720)
+	var normal=spawn_map(42,Environments.VALLEY_TRIAL)
+	await process_frame
+	var desktop_signature=model_signature(normal)
+	check(not normal.tactical.engagement_focused and normal.tactical.zoom==1.0,"Desktop starts in original overview")
+	normal.free()
+	var mobile=Assault.instantiate()
+	mobile.environment_index=Environments.VALLEY_TRIAL
+	mobile.assault_seed=42
+	mobile.mobile_engagement_view=true
+	root.add_child(mobile)
+	await process_frame
+	await process_frame
+	check(mobile.tactical.engagement_focused and mobile.tactical.engagement_lane==1 and mobile.tactical.zoom>=2.7,"Phone starts on selected central engagement")
+	check(model_signature(mobile)==desktop_signature,"Mobile camera and visual scaling do not change game state, hand or RNG")
+	check(mobile.groups[1].player.get_child(0).scale.x>1.45 and mobile.groups[1].enemy.get_child(0).scale.x>1.45,"Both factions have larger presentation meshes")
+	for lane in 3:
+		mobile.lane_buttons[lane].pressed.emit()
+		mobile.tactical.update_view(1.0)
+		check(mobile.selected==lane and mobile.tactical.engagement_lane==lane,"Actual lane control selects and frames its fight")
+		var midpoint:Vector3=mobile.groups[lane].player.global_position.lerp(mobile.groups[lane].enemy.global_position,.5)
+		var scale:Vector2=mobile.map_container.size/mobile.camera.get_viewport().get_visible_rect().size
+		var point:Vector2=mobile.camera.unproject_position(midpoint)*scale
+		check(point.distance_to(mobile.tactical.safe_area.get_center())<2.0,"Mobile broadside preserves exact engagement midpoint")
+		for side in ["player","enemy"]:
+			for i in 6:
+				var unit:Node3D=mobile.groups[lane][side].get_child(i)
+				if not unit.visible: continue
+				var projected:Vector2=mobile.camera.unproject_position(unit.global_position+Vector3.UP*.8)*scale
+				check(mobile.tactical.safe_area.grow(-6).has_point(projected),"Visible unit fits playfield between persistent HUD regions")
+		check(Occlusion.ground_clearance(mobile.terrain.valley,mobile.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Close-up never penetrates terrain")
+	# Switch through a moving camera with normal motion. Keep the requested
+	# lane in focus and never traverse the heightfield while easing.
+	Prefs.set_ui_motion(1)
+	mobile.lane_buttons[0].pressed.emit()
+	var start:Vector3=mobile.tactical.focus
+	mobile.tactical.update_view(1.0/60.0)
+	check(mobile.tactical.focus.distance_to(start)>.01 and mobile.tactical.focus.distance_to(mobile.tactical.engagement_target)>.01,"Lane transition eases instead of snapping")
+	for frame in 60:
+		mobile.tactical.update_view(1.0/60.0)
+		check(Occlusion.ground_clearance(mobile.terrain.valley,mobile.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Normal-motion lane switch stays clear of terrain")
+	check(mobile.tactical.focus.distance_to(mobile.tactical.engagement_target)<.01,"Normal-motion camera settles at true engagement midpoint")
+	Prefs.set_ui_motion(0)
+	mobile.lane_buttons[2].pressed.emit()
+	mobile.tactical.update_view(1.0)
+	mobile.overview_button.pressed.emit()
+	mobile.tactical.update_view(1.0)
+	check(not mobile.tactical.engagement_focused and mobile.tactical.zoom==1.0,"Overview control restores full map")
+	mobile.overview_button.pressed.emit()
+	mobile.tactical.update_view(1.0)
+	check(mobile.tactical.engagement_focused and mobile.selected==2,"Overview control returns to selected lane without changing target")
+	mobile.tactical.zoom_by(.3)
+	mobile.tactical.update_view(1.0)
+	check(not mobile.tactical.engagement_focused,"Pinch/zoom-out relinquishes engagement focus")
+	mobile.free()
+	await process_frame
 	check(animated_checked,"Animated regression exercised a previously obstructed camera")
 	check(reproduced_inside>0,"Original orbit actually penetrates terrain on tested seeds (reproduced %d poses)"%reproduced_inside)
 	print("Prevented camera-inside-terrain poses: ",reproduced_inside)
