@@ -19,6 +19,11 @@ const ROAD_WIDTH := 4.4
 const ROAD_MIN_Y := -2.0
 const ROAD_MAX_Y := 5.5
 const ROAD_MAX_GRADE := .18
+# Usable foreground around the roads, not a second gameplay surface.
+const TERRACE_INNER := 4.8
+const TERRACE_OUTER := 10.8
+const SCATTER_CLEARANCE := 6.7
+const TALL_SCATTER_CLEARANCE := 9.0
 const PADS := [0.28, 0.57, 0.88]
 const PATH_COLOURS := [Color("c4bb9b"), Color("dbe0de"), Color("adae8d")]
 var curves: Array[Curve3D] = []
@@ -304,17 +309,27 @@ func _road_gap(x:float,z:float) -> float:
 
 
 func _sculpt(x:float,z:float,h:float) -> Vector2:
+	# Keep the exact road corridor; extend its broad shelf laterally.
+	# Near overlaps, blend adjacent shelves outside the core rather than
+	# leaving narrow tall ridges or an abrupt nearest-lane seam.
 	var weight:=0.0
-	var goal:=h
+	var weighted_goal:=0.0
+	var total_weight:=0.0
 	var road_distance:=INF
+	var closest_grade:=h
 	for lane in 3:
 		var nearest:=_route_nearest(x,z,lane)
-		road_distance=minf(road_distance,nearest.x)
-		# Deeper cuts feather into a broader shoulder instead of a sheer roadside wall.
-		var shoulder:=lerpf(5.9,8.5,clampf(absf(h-nearest.y)/12.0,0.0,1.0))
-		var blend:=1.0-smoothstep(3.0,shoulder,nearest.x)
-		if blend>weight:
-			weight=blend;goal=nearest.y
+		if nearest.x<road_distance:
+			road_distance=nearest.x
+			closest_grade=nearest.y
+		var shoulder:=lerpf(8.7,TERRACE_OUTER,clampf(absf(h-nearest.y)/12.0,0.0,1.0))
+		var blend:=1.0-smoothstep(TERRACE_INNER,shoulder,nearest.x)
+		# Squared weight keeps the nearest terrace dominant.
+		weighted_goal+=nearest.y*blend*blend
+		total_weight+=blend*blend
+		weight=maxf(weight,blend)
+	var blended_grade:=weighted_goal/maxf(total_weight,.0001)
+	var goal:=lerpf(closest_grade,blended_grade,smoothstep(3.0,TERRACE_INNER,road_distance))
 	var graded:=lerpf(h,goal,weight)
 	# Rectangular footprints are fully level and extend half a terrain cell
 	# beyond the assets. The two-metre shoulder feathers into natural ground.
@@ -530,7 +545,7 @@ func _scatter(rng:RandomNumberGenerator) -> void:
 		var h:=height_at(x,z)
 		var slope:=maxf(absf(height_at(x+.6,z)-height_at(x-.6,z)),absf(height_at(x,z+.6)-height_at(x,z-.6)))/1.2
 		var gap:=_road_gap(x,z)
-		if gap<5.4: continue
+		if gap<SCATTER_CLEARANCE: continue
 		var near_pad:=false
 		for pad in foundations:
 			var delta:=Vector3(x-pad.center.x,0,z-pad.center.z)
@@ -541,11 +556,12 @@ func _scatter(rng:RandomNumberGenerator) -> void:
 		if near_pad: continue
 		var patch:=clumps.get_noise_2d(x,z)
 		var sc:=rng.randf_range(.60,1.35)
-		if slope<.70 and patch>-.10 and trees.size()<int(landscape.forest):
-			sc*=lerpf(.65,1.10,smoothstep(5.4,20.0,gap))
+		if gap>=TALL_SCATTER_CLEARANCE and slope<.70 and patch>-.10 and trees.size()<int(landscape.forest):
+			sc*=lerpf(.65,1.10,smoothstep(TALL_SCATTER_CLEARANCE,20.0,gap))
 			var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(sc,sc*rng.randf_range(.88,1.14),sc))
 			trees.append(Transform3D(basis,Vector3(x,h-.04,z)))
 		elif rocks.size()<int(landscape.rocks) and rng.randf()<.53:
+			sc*=lerpf(.72,1.0,smoothstep(SCATTER_CLEARANCE,12.0,gap))
 			var basis:=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3(sc*rng.randf_range(.35,.8),sc*rng.randf_range(.25,.55),sc*rng.randf_range(.4,.9)))
 			rocks.append(Transform3D(basis,Vector3(x,h-.04,z)))
 		elif theme_id in [3,5] and shrubs.size()<110 and slope<.65:

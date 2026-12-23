@@ -13,6 +13,9 @@ const NAMES:=["Morning","Midday","Dusk"]
 # Procedural valley tactical view opens at yaw -12°. Dawn/dusk sit on its left/right horizon,
 # independent of later camera gestures; seeded jitter stays within 6°.
 const INITIAL_VIEW_YAW := -12.0
+const DEPTH_BEGIN := 33.0
+const DEPTH_END := 120.0
+var lens_haze_offset := 0.0
 var phase:=0
 var seed_value:=42
 var biome:=3
@@ -152,8 +155,8 @@ func set_phase(index:int)->void:
 	environment.adjustment_saturation=1.12 if mobile else 1.03
 	environment.fog_enabled=float(r.fog_strength)>0
 	environment.fog_mode=Environment.FOG_MODE_DEPTH
-	environment.fog_depth_begin=33.0
-	environment.fog_depth_end=120.0
+	environment.fog_depth_begin=DEPTH_BEGIN+lens_haze_offset
+	environment.fog_depth_end=DEPTH_END+lens_haze_offset
 	environment.fog_depth_curve=1.25
 	environment.fog_density=float(r.fog_strength)
 	environment.fog_light_color=Color(r.ambient).lerp(Color(r.horizon),.28)
@@ -178,6 +181,19 @@ func set_phase(index:int)->void:
 		var color:=_weather_color()
 		m.set_shader_parameter("col_core",color.lightened(.20))
 		m.set_shader_parameter("col_yellow",color.lerp(Color(r.sun),.18))
+
+# A long lens moves the eye backwards without moving the battlefield.
+# Shift both bounds together so atmospheric depth reflects the scene,
+# not the artificial dolly used to emulate an isometric projection.
+func set_view_lens(fov:float, reference_fov:float, focus_distance:float)->void:
+	var ratio:=tan(deg_to_rad(fov*.5))/maxf(.001,tan(deg_to_rad(reference_fov*.5)))
+	var offset:=maxf(0.0,focus_distance*(1.0-minf(1.0,ratio)))
+	if absf(offset-lens_haze_offset)<.05 and not is_zero_approx(offset):return
+	if is_equal_approx(offset,lens_haze_offset):return
+	lens_haze_offset=offset
+	environment.fog_depth_begin=DEPTH_BEGIN+offset
+	environment.fog_depth_end=DEPTH_END+offset
+
 
 func _motion_changed(_index:int)->void:
 	_refresh_effects()

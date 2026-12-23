@@ -42,8 +42,33 @@ func run():
 		if field.theme_id in [0,3,5]: check(field.tree_count>50,"Suitable vegetation in life/ice biomes")
 		elif field.theme_id==4:check(field.tree_count==0,"Airless moon grows no trees")
 		else: check(field.tree_count<25,"Harsh biomes only sparse dead wood")
+		# Measure the shared, generated combat shelves on both sides of
+		# the actual seeded roads. The surrounding terrain must retain relief.
+		var shelf_errors:Array[float]=[]
+		var outside_min:=INF
+		var outside_max:=-INF
+		for z in [-60.0,-48.0,48.0,60.0]:
+			for x in range(-60,61,4):
+				var h:float=field.height_at(x,z)
+				outside_min=minf(outside_min,h)
+				outside_max=maxf(outside_max,h)
+		check(outside_max-outside_min>6.0,"Peripheral natural relief preserved")
 		for lane in 3:
 			var curve:Curve3D=scene.terrain.curves[lane]
+			for frac in [.14,.43,.70]:
+				var distance:float=curve.get_baked_length()*frac
+				var center:Vector3=curve.sample_baked(distance)
+				var side:Vector3=field._horizontal(curve,distance).cross(Vector3.UP)
+				for sign_value in [-1,1]:
+					var at:=center+side*4.0*float(sign_value)
+					var nearest:=Vector2(INF,0)
+					for other in 3:
+						var candidate:Vector2=field._route_nearest(at.x,at.z,other)
+						if candidate.x<nearest.x:nearest=candidate
+					shelf_errors.append(absf(field.height_at(at.x,at.z)-nearest.y))
+			for checkpoint in 3:
+				var landmark:Node3D=scene.terrain.checkpoints[lane][checkpoint].structure
+				check(landmark.has_node(["RelayEquipment","CommandEquipment","RefineryEquipment"][lane]),"Checkpoint equipment matches lane silhouette")
 			for route:Curve3D in [curve,field.visual_curves[lane]]:
 				var points:=route.get_baked_points()
 				var valid:=true
@@ -57,6 +82,9 @@ func run():
 				var p:=curve.sample_baked(curve.get_baked_length()*float(fraction))
 				check(scene.terrain.lane_at_ray(p+Vector3.UP*30,Vector3.DOWN)==lane,"Routes retain picking")
 				check(absf(field.height_at(p.x,p.z)-(p.y-.12))<.55,"Terrain conforms to actual route")
+		var close:=shelf_errors.filter(func(e):return e<1.2).size()
+		check(close>=16,"Broad shelf remains within 1.2 m of nearby route grade at %d/%d points"%[close,shelf_errors.size()])
+		print("TERRACE theme=",field.theme_id," close=",close,"/",shelf_errors.size()," outer relief=",snappedf(outside_max-outside_min,.01))
 		scene.free()
 		await process_frame
 	print("Planetary Valley Biomes: %d checks, %d failures"%[checks,failures])

@@ -599,6 +599,10 @@ func _process(delta: float) -> void:
 	_update_top_shadows()
 	if is_instance_valid(allocation_popup) and allocation_popup.shade.visible: allocation_popup.fit()
 	tactical.update_view(delta)
+	if is_instance_valid(daylight_controller):
+		# Lens-space depth haze, scoped to generated valleys and camera mode.
+		var lens_distance:=maxf(0.0,(camera.global_position-tactical.focus).dot(camera.global_basis.z))
+		daylight_controller.set_view_lens(camera.fov,tactical.CANYON_FOV,lens_distance)
 	if is_instance_valid(overview_button):
 		var caption := "MAP" if tactical.engagement_focused and tactical.zoom > 1.25 else "LANE"
 		if overview_button.text != caption: overview_button.text = caption

@@ -4,6 +4,8 @@ const Valley = preload("res://scripts/prototypes/planetary_valley_preview.gd")
 const SurfaceMaterials=preload("res://scripts/prototypes/planetary_valley_materials.gd")
 const Grounding = preload("res://scripts/prototypes/planetary_valley_grounding.gd")
 const Copper = preload("res://scripts/prototypes/planetary_canyon_routes.gd")
+const ValleyPanel = preload("res://third_party/kenney_station_details/structure-panel.glb")
+const ValleyContainer = preload("res://third_party/kenney_station_details/container-wide.glb")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const MAP_BOUNDS := Rect2(-23.0, -16.0, 46.0, 32.0)
 const CHECKPOINT_SITES := [0.28, 0.57, 0.88]
@@ -336,14 +338,18 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 	debris.rotation = Vector3(0.18, 0.45, -0.22)
 	_build_landmark(index, structure)
 	if is_instance_valid(valley):
-		var prop := Copper.PIPES.instantiate() as Node3D
+		# Distinct equipment silhouettes by lane rather than the same prop
+		# repeated at every site. Reuse the already imported terminal assets.
+		var prop_scene:PackedScene=[Copper.PIPES,ValleyPanel,ValleyContainer][index]
+		var prop := prop_scene.instantiate() as Node3D
+		prop.name = ["RelayEquipment","CommandEquipment","RefineryEquipment"][index]
 		prop.position = Vector3(1.7,0,-.7)
-		prop.scale = Vector3(.65,.58,.65)
+		prop.scale = [Vector3(.65,.58,.65),Vector3(.70,.58,.70),Vector3(.56,.56,.56)][index]
 		Grounding.normalize_bottom(prop,0.0)
 		structure.add_child(prop)
 		var wall := Copper.WALL.instantiate() as Node3D
 		wall.position = Vector3(-1.6,0,-1.2)
-		wall.scale = Vector3(.65,.55,.65)
+		wall.scale = Vector3(.65,.42,.65)
 		Grounding.normalize_bottom(wall,0.0)
 		structure.add_child(wall)
 		# Modular flank barricades are part of the checkpoint's visual structure.
@@ -351,7 +357,7 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 			var barricade:=Copper.WALL.instantiate() as Node3D
 			barricade.position=Vector3(float(side)*2.1,0,1.05)
 			barricade.rotation.y=float(side)*.35
-			barricade.scale=Vector3(.51,.55,.66)
+			barricade.scale=Vector3(.51,.42,.66)
 			Grounding.normalize_bottom(barricade,0.0)
 			structure.add_child(barricade,true)
 	# Stage silhouettes grow along the road while keeping the shoulders clear.
@@ -367,19 +373,25 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 func _build_landmark(index: int, root: Node3D) -> void:
 	var concrete := Color("777b78")
 	var steel := Color("424c51")
+	# The elevated camera reads roof silhouettes first. Color the existing
+	# upper surfaces by structure identity, keeping the underlying hostile
+	# gate lights and combat telemetry unchanged.
+	var top_ink:=steel
+	if is_instance_valid(valley):
+		top_ink=[Color("8297a4"),Color("b1a184"),Color("b9a17c")][index]
 	match index:
 		0: # Ridge lookout, retaining walls and communications mast.
 			_box(root,Vector3(0,0.55,0),Vector3(4.0,1.1,2.4),concrete)
-			_box(root,Vector3(0,1.4,0),Vector3(2.4,0.7,1.7),steel)
+			_box(root,Vector3(0,1.4,0),Vector3(2.4,0.7,1.7),top_ink)
 			_cylinder(root,Vector3(0.6,2.8,0),0.14,2.3,steel)
 			_box(root,Vector3(0.6,3.8,0),Vector3(1.7,0.12,0.24),Color("b1afa1"))
 		1: # Damaged fortified command installation.
 			_box(root,Vector3(0,0.6,0),Vector3(3.8,1.2,2.8),concrete)
-			_box(root,Vector3(-1,1.5,0),Vector3(1.6,0.6,2.1),steel)
+			_box(root,Vector3(-1,1.5,0),Vector3(1.6,0.6,2.1),top_ink)
 			_box(root,Vector3(0.95,1.1,0.4),Vector3(1.0,0.8,1.0),steel)
 			for i in range(4): _box(root,Vector3(-2.2+i*1.35,0.32,1.9),Vector3(0.95,0.64,0.35),concrete)
 		2: # Industrial tanks, pipes and cargo stacks.
-			for i in range(3): _cylinder(root,Vector3(-1.5+i*1.4,0.95,0),0.58,1.9,steel)
+			for i in range(3): _cylinder(root,Vector3(-1.5+i*1.4,0.95,0),0.58,1.9,top_ink)
 			_box(root,Vector3(0,1.85,0.65),Vector3(4.4,0.18,0.18),Color("a5916e"))
 			for i in range(3): _box(root,Vector3(-1.5+i*1.4,0.38,1.65),Vector3(1.2,0.76,0.82),Color("846d50"))
 
