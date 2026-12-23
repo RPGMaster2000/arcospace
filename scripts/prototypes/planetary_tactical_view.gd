@@ -73,7 +73,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 	for i in range(3):
 		var button := Button.new()
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(216, 74)
+		button.custom_minimum_size = Vector2(216, 60)
 		Presentation.action(button)
 		Holo.tactical_action(button, false, ALLY)
 		add_child(button)
@@ -85,15 +85,12 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var content := VBoxContainer.new()
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		content.add_theme_constant_override("separation", 0)
+		content.add_theme_constant_override("separation", 2)
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var heading := _line(content, 15, Color.WHITE)
-		var indicators := Control.new()
-		indicators.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		indicators.custom_minimum_size.y = 18.0
-		content.add_child(indicators)
-		progress.bind_markers(indicators)
+		var heading := _line(content, 14, Color.WHITE)
+		heading.add_theme_font_override("font", Typography.face(Typography.Heading))
 		var strength := HBoxContainer.new()
 		strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		strength.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -102,7 +99,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		var ally := build_durability(strength, ALLY, 15)
 		var enemy := build_durability(strength, HOSTILE, 15, true)
 		buttons.append(button)
-		plates.append({"heading": heading, "indicators": indicators, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy})
+		plates.append({"heading": heading, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy})
 	for side in ["player", "enemy"]:
 		var widget := Durability.new()
 		widget.name = side.capitalize() + "FormationTelemetry"
@@ -339,12 +336,9 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		var button := buttons[i]
 		var count := "%d/%d" % [lane.conquered, Model.Checkpoints.COUNT]
 		var state := str(lane.status).to_upper()
-		plate.heading.text = "%s %s" % [Model.NAMES[i].to_upper(), count if state.is_empty() else state]
-		plate.heading.add_theme_color_override("font_color", highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE))
-		var markers := PackedStringArray()
-		for j in Model.Checkpoints.COUNT:
-			var checkpoint := Model.checkpoint_state(lane, j)
-			markers.append("●" if checkpoint == "conquered" else ("◆" if checkpoint == "active" else "○"))
+		plate.heading.text = Model.NAMES[i].to_upper()
+		plate.heading.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else (ALLY if i == selected or lane.status == "secured" else Color.WHITE)))
+
 		plate.progress.sync_progress(int(lane.conquered), str(lane.status), i == selected or i == highlighted)
 		sync_durability(plate.ally, lane.player)
 		sync_durability(plate.enemy, lane.enemy, state.is_empty())
@@ -354,8 +348,26 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		button.tooltip_text = str(lane.enemy.designation) + " · " + count
 		if not state.is_empty(): button.tooltip_text += " · " + state
 		if not button.disabled: button.tooltip_text += "\nSelect this lane to direct your next card."
-		button.accessibility_name = plate.heading.text + " · " + "─".join(markers) + " · Allied hull %d, armor %d" % [lane.player.hull, lane.player.shields]
+		button.accessibility_name = plate.heading.text + " · " + count + (" · " + state if not state.is_empty() else "") + " · Allied hull %d, armor %d" % [lane.player.hull, lane.player.shields]
 		if state.is_empty(): button.accessibility_name += " · Defender hull %d, armor %d" % [lane.enemy.hull, lane.enemy.shields]
+	update_progress_fill()
+
+func update_progress_fill(lane_index := -1) -> void:
+	if lanes.size() != 3 or groups.size() != 3 or not is_instance_valid(terrain): return
+	for i in range(3):
+		if lane_index >= 0 and i != lane_index: continue
+		var lane: Dictionary = lanes[i]
+		var count := clampi(int(lane.conquered), 0, Model.Checkpoints.COUNT)
+		var progress := float(count) / float(Model.Checkpoints.COUNT)
+		if count > 0 and lane.status != "lost":
+			var from := float(terrain.engagement_distance(i, count - 1))
+			var to := float(terrain.engagement_distance(i, count))
+			var unit := groups[i].player as Node3D
+			var distance := float(unit.get_meta("road_distance", to))
+			var advance := clampf((distance - from) / maxf(.001, to - from), 0.0, 1.0)
+			progress = (float(count - 1) + advance) / float(Model.Checkpoints.COUNT)
+		plates[i].progress.set_fraction(progress)
+
 
 func _front_points() -> Array[Vector3]:
 	var points: Array[Vector3] = []

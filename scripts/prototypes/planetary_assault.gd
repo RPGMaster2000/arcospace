@@ -430,7 +430,7 @@ func _fit_hand() -> void:
 	elif not inline and lane_stack.get_parent() != top_hud:
 		lane_stack.reparent(top_hud, false)
 		top_hud.move_child(lane_stack, 1)
-	if inline: lane_gap.custom_minimum_size = Vector2(656, 74)
+	if inline: lane_gap.custom_minimum_size = Vector2(656, 60)
 	else: lane_gap.custom_minimum_size = Vector2.ZERO
 	allocation_popup.vertical_left = bounds.position.x + 8.0
 	allocation_popup.vertical_right = tray.get_global_rect().position.x - 6.0
@@ -931,6 +931,7 @@ func _advance_with_dust(distance: float, group: Node3D, lane: int) -> void:
 func _move_along_road(distance: float, group: Node3D, lane: int) -> void:
 	group.set_meta("road_distance", distance)
 	terrain.place_formation(group, lane, distance)
+	if is_instance_valid(tactical): tactical.update_progress_fill(lane)
 
 func _alive(ticket: int) -> bool:
 	return ticket == revision and is_inside_tree() and not is_queued_for_deletion()
