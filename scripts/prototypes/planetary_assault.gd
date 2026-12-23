@@ -13,6 +13,7 @@ const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
 const BattleDesign = preload("res://resources/presentation/battle_interface.tres")
 const CommandConsole = preload("res://scripts/ui/command_console.gd")
 const CardPreferences = preload("res://scripts/ui/menu_preferences.gd")
+const FormationVisuals = preload("res://scripts/prototypes/planetary_formation_visuals.gd")
 const FormationInstrument = preload("res://scripts/prototypes/planetary_formation_instrument.gd")
 const LANE_STAGGER := 2.0
 const CONQUEST_HOLD := 1.0
@@ -684,7 +685,9 @@ func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 		unit.set_meta("road_offset", unit.position)
 		unit.scale = Vector3.ONE * (1.55 if mobile_visual else 1.12)
 		group.add_child(unit)
-		if enemy:
+		if _valley_trial():
+			FormationVisuals.add_vehicle(unit, enemy)
+		elif enemy:
 			_build_emplacement(unit, stage, lane, i, mobile_visual)
 		else:
 			_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
@@ -701,6 +704,7 @@ func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	instrument.name = "FormationInstrument"
 	instrument.configure(tint)
 	group.add_child(instrument)
+	if _valley_trial(): FormationVisuals.add_outline(group, enemy)
 	if _valley_trial() and valley_shadow_mode == ValleyLaunch.Shadows.BAKED:
 		BakedShadows.add_contacts(group)
 	return group
@@ -955,6 +959,11 @@ func _sync_formation_lane(i: int, lane: Dictionary, animate: bool) -> void:
 	for j in group.defenders.size():
 		_sync_units(group.defenders[j], lane.enemy, j == checkpoint and active, active, animate)
 	_sync_units(allied, lane.player, lane.player.hull > 0, active, animate)
+	if _valley_trial():
+		var focused := active and (i == selected or i == cue_lane)
+		for j in group.defenders.size():
+			FormationVisuals.update_outline(group.defenders[j], terrain.valley, focused and j == checkpoint)
+		FormationVisuals.update_outline(allied, terrain.valley, focused)
 	var distance: float = terrain.engagement_distance(i, lane.conquered)
 	var previous := float(allied.get_meta("road_distance", distance))
 	if lane.status == "lost": distance = previous
