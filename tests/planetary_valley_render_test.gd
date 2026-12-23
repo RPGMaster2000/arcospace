@@ -196,6 +196,7 @@ func run():
 		phone.tactical.update_view(1.0)
 		for i in 2: await RenderingServer.frame_post_draw
 		check(phone.tactical.isometric_view and is_equal_approx(phone.camera.fov,phone.tactical.ISO_FOV),"ISO profile uses near-orthographic long lens")
+		check(phone.daylight_controller.lens_haze_offset>10.0,"ISO view adjusts real scene fog bounds for the long lens")
 		check(Occlusion.ground_clearance(phone.terrain.valley,phone.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"ISO lens remains clear on actual seeded landscape")
 		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-iso-"+method+"-lane1.png")==OK,"Actual ISO close-up captured")
 		phone.overview_button.pressed.emit()
@@ -205,6 +206,8 @@ func run():
 		phone.isometric_button.pressed.emit()
 		phone.tactical.update_view(1.0)
 		check(is_equal_approx(phone.camera.fov,phone.tactical.CANYON_FOV),"Original camera lens restored")
+		for i in 2: await RenderingServer.frame_post_draw
+		check(is_zero_approx(phone.daylight_controller.lens_haze_offset),"Perspective restores original fog range")
 		phone.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)
