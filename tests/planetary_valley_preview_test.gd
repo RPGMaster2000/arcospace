@@ -175,6 +175,22 @@ func run():
 	mobile.tactical.zoom_by(.3)
 	mobile.tactical.update_view(1.0)
 	check(not mobile.tactical.engagement_focused,"Pinch/zoom-out relinquishes engagement focus")
+	# Optional long-lens profile on the real terrain, independent of model and picking.
+	mobile.lane_buttons[1].pressed.emit()
+	mobile.isometric_button.pressed.emit()
+	mobile.tactical.update_view(1.0)
+	check(mobile.tactical.isometric_view and is_equal_approx(mobile.camera.fov,mobile.tactical.ISO_FOV),"ISO toggle selects the near-isometric long lens")
+	var iso_midpoint:Vector3=mobile.groups[1].player.global_position.lerp(mobile.groups[1].enemy.global_position,.5)
+	var iso_scale:Vector2=mobile.map_container.size/mobile.camera.get_viewport().get_visible_rect().size
+	check((mobile.camera.unproject_position(iso_midpoint)*iso_scale).distance_to(mobile.tactical.safe_area.get_center())<2.0,"ISO camera preserves safe-area engagement midpoint")
+	check(Occlusion.ground_clearance(mobile.terrain.valley,mobile.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"ISO camera remains outside terrain")
+	check(model_signature(mobile)==desktop_signature,"ISO toggle does not change model or RNG")
+	mobile.overview_button.pressed.emit()
+	mobile.tactical.update_view(1.0)
+	check(mobile.tactical.isometric_view and not mobile.tactical.engagement_focused and mobile.tactical.zoom==1.0,"ISO has an independent map overview")
+	mobile.isometric_button.pressed.emit()
+	mobile.tactical.update_view(1.0)
+	check(not mobile.tactical.isometric_view and is_equal_approx(mobile.camera.fov,mobile.tactical.CANYON_FOV),"ISO off restores existing camera projection")
 	mobile.free()
 	await process_frame
 	check(animated_checked,"Animated regression exercised a previously obstructed camera")

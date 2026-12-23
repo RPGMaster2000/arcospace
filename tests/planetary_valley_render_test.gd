@@ -176,7 +176,7 @@ func run():
 			var capture:=root.get_texture().get_image()
 			for side in ["player", "enemy"]:
 				var rect: Rect2=phone.tactical.formation_readouts[side].get_global_rect()
-				var ratio:=Vector2(capture.get_size())/phone.size
+				var ratio: Vector2=Vector2(capture.get_size())/Vector2(phone.size)
 				var colored:=0
 				# Inspect the actual bottom health rail, not the blue shields.
 				for y in range(int((rect.position.y+rect.size.y*.7)*ratio.y),int((rect.end.y-3.0)*ratio.y)):
@@ -191,6 +191,20 @@ func run():
 		phone.tactical.update_view(1.0)
 		for i in 2: await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-overview-"+method+".png")==OK,"Actual mobile map overview captured")
+		phone.lane_buttons[1].pressed.emit()
+		phone.isometric_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		for i in 2: await RenderingServer.frame_post_draw
+		check(phone.tactical.isometric_view and is_equal_approx(phone.camera.fov,phone.tactical.ISO_FOV),"ISO profile uses near-orthographic long lens")
+		check(Occlusion.ground_clearance(phone.terrain.valley,phone.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"ISO lens remains clear on actual seeded landscape")
+		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-iso-"+method+"-lane1.png")==OK,"Actual ISO close-up captured")
+		phone.overview_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		for i in 2: await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png("res://.godot/testlogs/planetary-mobile-iso-"+method+"-overview.png")==OK,"Actual ISO overview captured")
+		phone.isometric_button.pressed.emit()
+		phone.tactical.update_view(1.0)
+		check(is_equal_approx(phone.camera.fov,phone.tactical.CANYON_FOV),"Original camera lens restored")
 		phone.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)
