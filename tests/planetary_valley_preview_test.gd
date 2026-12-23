@@ -180,6 +180,9 @@ func run():
 	mobile.isometric_button.pressed.emit()
 	mobile.tactical.update_view(1.0)
 	check(mobile.tactical.isometric_view and is_equal_approx(mobile.camera.fov,mobile.tactical.ISO_FOV),"ISO toggle selects the near-isometric long lens")
+	await process_frame
+	var climate:Node3D=mobile.daylight_controller
+	check(climate.lens_haze_offset>10.0 and is_equal_approx(climate.environment.fog_depth_end-climate.environment.fog_depth_begin,87.0),"Long lens shifts fog range instead of washing out foreground")
 	var iso_midpoint:Vector3=mobile.groups[1].player.global_position.lerp(mobile.groups[1].enemy.global_position,.5)
 	var iso_scale:Vector2=mobile.map_container.size/mobile.camera.get_viewport().get_visible_rect().size
 	check((mobile.camera.unproject_position(iso_midpoint)*iso_scale).distance_to(mobile.tactical.safe_area.get_center())<2.0,"ISO camera preserves safe-area engagement midpoint")
@@ -191,6 +194,8 @@ func run():
 	mobile.isometric_button.pressed.emit()
 	mobile.tactical.update_view(1.0)
 	check(not mobile.tactical.isometric_view and is_equal_approx(mobile.camera.fov,mobile.tactical.CANYON_FOV),"ISO off restores existing camera projection")
+	await process_frame
+	check(is_zero_approx(climate.lens_haze_offset) and is_equal_approx(climate.environment.fog_depth_begin,33.0) and is_equal_approx(climate.environment.fog_depth_end,120.0),"Perspective restores original atmosphere")
 	mobile.free()
 	await process_frame
 	check(animated_checked,"Animated regression exercised a previously obstructed camera")
