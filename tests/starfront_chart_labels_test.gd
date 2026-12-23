@@ -88,9 +88,9 @@ func run() -> void:
 	for key in chart.labels:
 		if key > -9000 or not chart.labels[key].is_visible_in_tree(): continue
 		var label: Label3D = chart.labels[key]
-		check(label.pixel_size <= chart.label_world_pixel_size(key) * chart.MAX_MINIMUM_BOOST + 0.00001
+		check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
 			and chart.label_world_pixel_size(key) < chart.label_world_pixel_size(1),
-			"PoI uses a smaller base world size with bounded readability adjustment")
+			"PoI uses its exact smaller fixed world size")
 	check(chart.poi_ink("spatial_anomaly") == chart.ANOMALY and chart.poi_ink("trading_outpost") == chart.FRIENDLY
 		and chart.poi_ink("derelict_starship") == chart.NEUTRAL, "PoI typography has semantic colors")
 	check(chart.STATUS_SCALE < chart.TYPE_SCALE and chart.STATUS_OUTLINE < chart.NAME_OUTLINE,
@@ -166,8 +166,8 @@ func run() -> void:
 	for key in chart.status_labels:
 		var label: Label3D = chart.status_labels[key]
 		if label.is_visible_in_tree():
-			check(label.pixel_size <= chart.label_world_pixel_size(key, true) * chart.MAX_MINIMUM_BOOST + 0.00001,
-				"Close detail has bounded size too")
+			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, true)),
+				"Close detail keeps its exact fixed world size too")
 			var name: Label3D = chart.labels[key]
 			var right: Vector3 = camera.global_basis.x
 			right.y = 0.0
@@ -271,6 +271,7 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 	var previous := name_samples(map, chart)
 	var common := 0
 	var max_world_change := 0.0
+	var constant_geometry := true
 	var grew := 0
 	var prev_ratio := 1.10
 	var changed_slot := false
@@ -280,6 +281,12 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 			1.69, 1.64, 1.58, 1.51, 1.45, 1.34, 1.25, 1.16, 1.10]:
 		set_zoom(map, fitted * ratio, 1.0 / 120.0)
 		var current := name_samples(map, chart)
+		for group: Dictionary in [chart.labels, chart.status_labels]:
+			var secondary: bool = group == chart.status_labels
+			for key in group:
+				var label: Label3D = group[key]
+				constant_geometry = constant_geometry and is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, secondary)) \
+					and label.font_size == chart.FONT_SIZE and label.global_basis.get_scale().is_equal_approx(Vector3.ONE)
 		for key in current:
 			if not previous.has(key): continue
 			common += 1
@@ -294,8 +301,9 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 		prev_ratio = ratio
 	print("Chart zoom sweep: %d paired samples; %.6f world size step; %d growing samples; %.2fpx relative anchor step; reflow=%s" % [common, max_world_change, grew, max_offset_step, changed_name])
 	check(common >= 15, "A pinch in and out follows enough persistent map names")
-	check(max_world_change < 0.006, "Continuous projected-size limits avoid abrupt word scaling through pinch: %.6f" % max_world_change)
-	check(grew > 0, "Zooming in naturally increases projected label size until capped")
+	check(is_zero_approx(max_world_change), "Fixed world-space sizes never change through pinch: %.6f" % max_world_change)
+	check(grew > 0, "Zooming in naturally increases projected label size without a cap")
+	check(constant_geometry, "Every cached name and status keeps authored pixel size, font size and unit basis across the full zoom sweep")
 	check(not changed_slot, "Persistent visible names keep the same anchor slot during pinch")
 	check(not changed_name, "Close detail never replaces or recenters the title text")
 
@@ -365,8 +373,8 @@ func verify_variant_layout(seed_value: int) -> void:
 			var label: Label3D = chart.labels[key]
 			if not label.is_visible_in_tree(): continue
 			check(label.global_basis.z.is_equal_approx(Vector3.UP), "Variant label remains on the plane")
-			check(label.pixel_size <= chart.label_world_pixel_size(key) * chart.MAX_MINIMUM_BOOST + 0.00001,
-				"Variant label size is bounded")
+			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key)),
+				"Variant label size stays fixed")
 			if label.modulate.a > 0.95:
 				check(label.outline_modulate.a > 0.95, "Visible names and outlines share contrast")
 		if DisplayServer.get_name() != "headless":

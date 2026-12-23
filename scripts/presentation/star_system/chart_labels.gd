@@ -26,11 +26,6 @@ const POI_SCALE_FACTOR := 0.78
 # Only the final two logical pixels near a collision may dim. A clear
 # label should never spend most of a camera gesture at low opacity.
 const CLEARANCE_FADE := 2.0
-const NAME_MAX_HEIGHT := 24.0
-const STATUS_MAX_HEIGHT := 15.0
-const NAME_MIN_HEIGHT := 10.0
-const STATUS_MIN_HEIGHT := 7.0
-const MAX_MINIMUM_BOOST := 1.12
 # Bounds already include outline and screen padding. Keep stacked text nearly adjacent.
 const SUBTITLE_GAP := 0.5
 const REGIONAL_START := 1.10
@@ -52,7 +47,6 @@ var status_labels: Dictionary = {}
 var _anchor_slots: Dictionary = {}
 var _text_widths: Dictionary = {}
 var _model_bounds: Dictionary = {}
-var _zoom_ratio := 1.0
 var _statuses: Array[Dictionary] = []
 var _zoom_opacity := 0.0
 var _close_opacity := 0.0
@@ -91,7 +85,6 @@ func update(map: Control, delta: float) -> void:
 		_sync_homeworld(map)
 		return
 	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
-	_zoom_ratio = ratio
 	_zoom_opacity = zoom_name_opacity(ratio)
 	_close_opacity = smoothstep(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
 	_regional_opacity = smoothstep(REGIONAL_START, REGIONAL_END, ratio)
@@ -321,24 +314,8 @@ func _reserve_body(box: Rect2, center: Vector2) -> Rect2:
 	return result
 
 
-# Preserve physical scale at ordinary distances. Only gently lift small
-# regional/local text, and cap extreme projected height continuously.
-func _projected_size(camera: Camera3D, right: Vector3, center: Vector2, key: int, secondary: bool) -> float:
-	var base := label_world_pixel_size(key, secondary)
-	var origin: Variant = _plane_point(camera, center)
-	if origin == null: return base
-	var vertical := -right.cross(Vector3.UP)
-	var face: Font = StatusFace if secondary else NameFace
-	var half_height := face.get_height(FONT_SIZE) * base * 0.5
-	var height := camera.unproject_position(Vector3(origin) + vertical * half_height).distance_to(
-		camera.unproject_position(Vector3(origin) - vertical * half_height))
-	if height <= 0.01: return base
-	var viewport_scale := maxf(0.5, _size.y / 720.0)
-	var cap := (STATUS_MAX_HEIGHT if secondary else NAME_MAX_HEIGHT) * viewport_scale
-	var floor := (STATUS_MIN_HEIGHT if secondary else NAME_MIN_HEIGHT) * viewport_scale
-	return base * minf(cap / height, clampf(floor / height, 1.0, lerpf(1.0, MAX_MINIMUM_BOOST, smoothstep(1.0, 1.25, _zoom_ratio))))
-
-
+# Every role has one authored world-space size. Zoom, tilt and viewport
+# affect only the natural projection and visibility, never the glyph geometry.
 static func label_world_pixel_size(key: int, secondary := false) -> float:
 	var size_factor := POI_SCALE_FACTOR if key <= -9000 else (1.22 if key == 0 else 1.0)
 	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * size_factor
@@ -350,9 +327,9 @@ func _plane_point(camera: Camera3D, at: Vector2) -> Variant:
 
 func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) -> void:
 	var center: Vector2 = s.center
-	var pixel_size := _projected_size(camera, right, center, s.key, false)
+	var pixel_size := label_world_pixel_size(s.key)
 	s["name_size"] = pixel_size
-	s["status_size"] = _projected_size(camera, right, center, s.key, true)
+	s["status_size"] = label_world_pixel_size(s.key, true)
 	var estimated := _projected_box(s.text, camera, right, center, pixel_size)
 	if not estimated.has_area(): return
 	# Place the actual outlined footprint beside its ring, not an arbitrary
@@ -395,7 +372,7 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 	if s.get("critical", false):
 		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, float(s.status_size), true)
 		if not sub_box.has_area() or sub_box.position.y < box.end.y or _clearance_opacity(sub_box, Rect2(), s.body_box) < 0.3: return false
-	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, size, alpha): return false
+	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, alpha): return false
 	footprints.append(box)
 	_reserved.append(box)
 	if s.get("subtitle_opacity", 0.0) > 0.0:
@@ -428,7 +405,7 @@ func _place_status(s: Dictionary, camera: Camera3D, right: Vector3) -> void:
 	var box := _projected_box(s.text, camera, right, at, size, true)
 	if not box.has_area() or box.position.y < s.name_box.end.y: return
 	var alpha: float = s.opacity * _clearance_opacity(box, s.name_box, s.body_box)
-	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, size, alpha, true):
+	if _paint(status_labels, s.key, s.text, s.ink, camera, right, at, alpha, true):
 		_reserved.append(box)
 
 
@@ -502,7 +479,7 @@ func _clearance_opacity(box: Rect2, ignore := Rect2(), own_body := Rect2()) -> f
 
 
 func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Camera3D,
-		right: Vector3, at: Vector2, scale: float, alpha: float, secondary := false) -> bool:
+		right: Vector3, at: Vector2, alpha: float, secondary := false) -> bool:
 	if alpha <= 0.015: return false
 	var origin: Variant = _plane_point(camera, at)
 	if origin == null: return false
@@ -511,7 +488,7 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 		label = Label3D.new()
 		label.font = StatusFace if secondary else NameFace
 		label.font_size = FONT_SIZE
-		label.pixel_size = scale
+		label.pixel_size = label_world_pixel_size(key, secondary)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.outline_size = STATUS_OUTLINE if secondary else NAME_OUTLINE
@@ -519,8 +496,6 @@ func _paint(group: Dictionary, key: int, value: String, ink: Color, camera: Came
 		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(label)
 		group[key] = label
-	# Continuous bounded scaling; no integer font-size changes/re-layout.
-	if not is_equal_approx(label.pixel_size, scale): label.pixel_size = scale
 	if label.text != value: label.text = value
 	label.modulate = Color(ink, alpha)
 	label.outline_modulate = Color(OUTLINE, alpha)
