@@ -40,8 +40,10 @@ var map: SubViewportContainer
 var camera: Camera3D
 var groups: Array[Dictionary]
 var buttons: Array[Button] = []
+var lane_arrows: Array[Button] = []
 var plates: Array[Dictionary] = []
 var formation_readouts: Dictionary = {}
+var readout_links: Array[Dictionary] = []
 var yaw := DEFAULT_YAW
 var pitch := DEFAULT_PITCH
 var zoom := 1.0
@@ -91,9 +93,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		Presentation.action(button)
 		Holo.tactical_action(button, false, ALLY)
 		add_child(button)
-		button.pressed.connect(func():
-			select_lane.call(i)
-			focus_lane(i))
+		button.pressed.connect(func(): select_lane.call(i, true))
 		var progress := LaneProgress.new()
 		button.add_child(progress)
 		progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -118,14 +118,53 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		terminal.hide()
 		buttons.append(button)
 		plates.append({"heading": heading, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy, "terminal": terminal})
-	for side in ["player", "enemy"]:
-		var widget := Durability.new()
-		widget.name = side.capitalize() + "FormationTelemetry"
-		widget.mirrored = side == "enemy"
-		widget.faction_colors = true
-		add_child(widget)
-		widget.hide()
-		formation_readouts[side] = widget
+	for i in range(3):
+		formation_readouts[i] = {}
+		for side in ["player", "enemy"]:
+			var widget := Durability.new()
+			widget.name = "Lane%d%sFormationTelemetry" % [i + 1, side.capitalize()]
+			widget.mirrored = side == "enemy"
+			widget.faction_colors = true
+			add_child(widget)
+			widget.hide()
+			formation_readouts[i][side] = widget
+	for direction in [-1, 1]:
+		var arrow := Button.new()
+		arrow.name = "PreviousLane" if direction < 0 else "NextLane"
+		arrow.text = "‹" if direction < 0 else "›"
+		arrow.flat = true
+		arrow.tooltip_text = "Previous active lane" if direction < 0 else "Next active lane"
+		arrow.accessibility_name = arrow.tooltip_text
+		Presentation.action(arrow, false, Holo.STRATEGIC)
+		arrow.add_theme_font_size_override("font_size", 54)
+		arrow.custom_minimum_size = Vector2(52, 60)
+		add_child(arrow)
+		arrow.pressed.connect(_cycle_lane.bind(direction, select_lane))
+		lane_arrows.append(arrow)
+
+
+func _cycle_lane(direction: int, select_lane: Callable) -> void:
+	# Use the same eligibility as the lane strip, never target a lost or
+	# secured lane, and route camera focus through the selection callback.
+	if lane_arrows[0].disabled or lane_arrows[1].disabled: return
+	for step in range(1, buttons.size()):
+		var candidate := posmod(selected + direction * step, buttons.size())
+		if not buttons[candidate].disabled:
+			select_lane.call(candidate, true)
+			return
+
+
+func _layout_lane_arrows() -> void:
+	var area := safe_area if safe_area.has_area() else Rect2(Vector2.ZERO, size)
+	for i in lane_arrows.size():
+		var arrow := lane_arrows[i]
+		var font_size := 42 if area.size.y < 115.0 else 54
+		if arrow.get_theme_font_size("font_size") != font_size:
+			arrow.add_theme_font_size_override("font_size", font_size)
+		arrow.size = Vector2(52, 60)
+		arrow.position = Vector2(
+			area.position.x + 12.0 if i == 0 else area.end.x - arrow.size.x - 12.0,
+			area.get_center().y - arrow.size.y * .5)
 
 # Shared, fixed-pixel health bar and armor pips. The overview keeps the same
 # touch regions and accessible exact values while avoiding numeric clutter.
@@ -143,43 +182,157 @@ static func sync_durability(readout: Dictionary, values: Dictionary, active := t
 
 func update_formation_readouts(blocked: Array[Rect2]) -> Array[Rect2]:
 	var used: Array[Rect2] = []
+	var projected_readouts: Array[Dictionary] = []
+	if not readout_links.is_empty(): queue_redraw()
+	readout_links.clear()
 	if not is_instance_valid(camera) or map.size.x <= 0.0 or map.size.y <= 0.0: return used
-	var index := highlighted if highlighted >= 0 and highlighted < groups.size() else selected
 	var area := map.get_global_rect().grow(-4.0)
 	var source_size := camera.get_viewport().get_visible_rect().size
 	if source_size.x <= 0 or source_size.y <= 0: return used
-	for side in ["player", "enemy"]:
-		var widget = formation_readouts[side]
-		var formation: Node3D = groups[index][side]
-		var instrument = formation.get_node("FormationInstrument")
-		if not instrument._present or not formation.is_visible_in_tree():
-			widget.hide()
-			continue
-		var target := formation.global_position + Vector3(0, 1.5, 0)
-		if camera.is_position_behind(target):
-			widget.hide()
-			continue
-		var projected := map.get_global_rect().position + camera.unproject_position(target) * map.size / source_size
-		if not area.has_point(projected):
-			widget.hide()
-			continue
-		var width := 112.0 if map.size.x < 1000.0 else 132.0
-		widget.size = Vector2(width, 29.0 if map.size.x < 1000.0 else 32.0)
-		widget.sync_values(instrument.durability_values)
-		var placed := false
-		# Maintain the unambiguous directly-above-unit association. A small
-		# upward offset avoids a neighbouring readout; never paint over HUD.
-		for offset in [0.0, widget.size.y + 3.0]:
-			var rect := Rect2(projected - Vector2(widget.size.x * .5, widget.size.y + 5.0 + offset), widget.size)
-			if not area.encloses(rect): continue
-			if blocked.any(func(b): return b.intersects(rect.grow(2.0))) or used.any(func(b): return b.intersects(rect.grow(2.0))): continue
-			widget.global_position = rect.position
-			widget.show()
-			used.append(rect)
-			placed = true
-			break
-		if not placed: widget.hide()
+	# Acting/selected pair first; each lane has its own live formation widgets.
+	var priority: Array[int] = []
+	for index in [highlighted, selected, 0, 1, 2]:
+		if index >= 0 and index < groups.size() and not priority.has(index):
+			priority.append(index)
+	for index in priority:
+		for side in ["player", "enemy"]:
+			var widget = formation_readouts[index][side]
+			var formation: Node3D = groups[index][side]
+			var instrument = formation.get_node("FormationInstrument")
+			if not instrument._present or not formation.is_visible_in_tree() or int(instrument.durability_values.get("hull", 0)) <= 0:
+				widget.hide()
+				continue
+			var target := formation.global_position + Vector3(0, 1.5, 0)
+			if camera.is_position_behind(target):
+				widget.hide()
+				continue
+			var projected := map.get_global_rect().position + camera.unproject_position(target) * map.size / source_size
+			if not area.has_point(projected):
+				widget.hide()
+				continue
+			projected_readouts.append({"widget": widget, "anchor": projected, "side": side})
+			var focus_pair := index == highlighted or index == selected
+			var width := (112.0 if map.size.x < 1000.0 else 132.0) if focus_pair else (88.0 if map.size.x < 1000.0 else 104.0)
+			var height := (29.0 if map.size.x < 1000.0 else 32.0) if focus_pair else 27.0
+			widget.size = Vector2(width, height)
+			widget.sync_values(instrument.durability_values)
+			var placed := false
+			# Above first, then tightly bounded local alternatives.
+			for offset in [Vector2.ZERO, Vector2(0, -height - 3.0),
+					Vector2(-width * .5, 0), Vector2(width * .5, 0),
+					Vector2(0, height + 12.0)]:
+				var rect := Rect2(projected - Vector2(width * .5, height + 5.0) + offset, widget.size)
+				if not area.encloses(rect): continue
+				if blocked.any(func(b): return b.intersects(rect.grow(2.0))) or used.any(func(b): return b.intersects(rect.grow(2.0))): continue
+				widget.global_position = rect.position
+				widget.show()
+				used.append(rect)
+				placed = true
+				if offset != Vector2.ZERO: _link_readout(projected, rect, blocked, side)
+				break
+			# Compact local fallback for HUD-adjacent units.
+			if not placed:
+				var compact := Vector2(76.0, 25.0)
+				var free_area := _readout_safe_area(area)
+				if free_area.size.x >= compact.x and free_area.size.y >= compact.y:
+					widget.size = compact
+					var preferred := projected - Vector2(compact.x * .5, compact.y + 5.0)
+					var min_at := free_area.position
+					var max_at := free_area.end - compact
+					for shift in [Vector2.ZERO, Vector2(0, -28), Vector2(0, 28),
+							Vector2(-18, 0), Vector2(18, 0), Vector2(-42, 0), Vector2(42, 0),
+							Vector2(-64, 0), Vector2(64, 0), Vector2(-42, -28), Vector2(42, -28),
+							Vector2(-42, 28), Vector2(42, 28), Vector2(-82, 0), Vector2(82, 0),
+							Vector2(-64, -28), Vector2(64, -28), Vector2(-64, 28), Vector2(64, 28),
+							Vector2(-82, -28), Vector2(82, -28), Vector2(-82, 28), Vector2(82, 28),
+							Vector2(0, 56)]:
+						var at: Vector2 = (preferred + (shift as Vector2)).clamp(min_at, max_at)
+						var rect := Rect2(at, compact)
+						if rect.get_center().distance_to(projected) > 96.0: continue
+						if blocked.any(func(b): return b.intersects(rect.grow(2.0))) or used.any(func(b): return b.intersects(rect.grow(2.0))): continue
+						widget.global_position = rect.position
+						widget.show()
+						used.append(rect)
+						placed = true
+						_link_readout(projected, rect, blocked, side)
+						break
+			if not placed: widget.hide()
+	# Crowded short screens can have all six formations in frame while
+	# their anchors lie near the top or bottom HUD. Repack only when local
+	# placement failed, keeping all six visible in free battlefield space.
+	if used.size() < projected_readouts.size():
+		var packed := _repack_readouts(projected_readouts, blocked, _readout_safe_area(area))
+		if not packed.is_empty(): used = packed
+	if not readout_links.is_empty(): queue_redraw()
 	return used
+
+
+func _readout_safe_area(area: Rect2) -> Rect2:
+	if not safe_area.has_area(): return area
+	return area.intersection(Rect2(map.get_global_rect().position + safe_area.position, safe_area.size))
+
+
+func _compact_slots(area: Rect2, blocked: Array[Rect2], plaque: Vector2) -> Array[Rect2]:
+	var slots: Array[Rect2] = []
+	var gap := Vector2(4, 4)
+	# Bounded grid: no more than 12 by 4, even at desktop resolutions.
+	var columns := mini(12, floori((area.size.x + gap.x) / (plaque.x + gap.x)))
+	var rows := mini(4, floori((area.size.y + gap.y) / (plaque.y + gap.y)))
+	if columns <= 0 or rows <= 0: return slots
+	var step := Vector2((area.size.x - plaque.x) / maxi(1, columns - 1), (area.size.y - plaque.y) / maxi(1, rows - 1))
+	for row in rows:
+		for column in columns:
+			var at := area.position + Vector2(column * step.x, row * step.y)
+			if columns == 1: at.x = area.get_center().x - plaque.x * .5
+			if rows == 1: at.y = area.get_center().y - plaque.y * .5
+			var rect := Rect2(at, plaque)
+			if not blocked.any(func(b): return b.intersects(rect.grow(2.0))): slots.append(rect)
+	return slots
+
+
+func _repack_readouts(entries: Array[Dictionary], blocked: Array[Rect2], area: Rect2) -> Array[Rect2]:
+	var packed: Array[Rect2] = []
+	var slots := _compact_slots(area, blocked, Vector2(76, 25))
+	if slots.size() < entries.size(): slots = _compact_slots(area, blocked, Vector2(66, 25))
+	if slots.size() < entries.size(): return packed
+	readout_links.clear()
+	# Assign by proximity (priority order already stable). The fixed slot
+	# grid keeps bars separated, while unobscured leaders preserve identity.
+	for entry in entries:
+		var nearest := 0
+		var distance := INF
+		var anchor: Vector2 = entry.anchor
+		for i in slots.size():
+			var candidate := slots[i].get_center().distance_squared_to(anchor)
+			if candidate < distance:
+				nearest = i
+				distance = candidate
+		var rect: Rect2 = slots.pop_at(nearest)
+		var widget = entry.widget
+		widget.size = rect.size
+		widget.global_position = rect.position
+		widget.show()
+		packed.append(rect)
+		_link_readout(anchor, rect, blocked, entry.side)
+	return packed
+
+
+func _link_readout(anchor: Vector2, plaque: Rect2, blocked: Array[Rect2], side: String) -> void:
+	# Quiet leader lines for displaced bars, clipped to open battlefield.
+	var origin := map.get_global_rect().position
+	var open := Rect2(origin + safe_area.position, safe_area.size)
+	var from := anchor.clamp(open.position, open.end) if open.has_area() else anchor
+	var to := from.clamp(plaque.position, plaque.end)
+	if from.distance_to(to) < 6.0: return
+	var span := Rect2(from.min(to), (to - from).abs()).grow(1.0)
+	if blocked.any(func(b): return b.intersects(span)): return
+	readout_links.append({"from": from - global_position, "to": to - global_position,
+		"ink": Color(ALLY if side == "player" else HOSTILE, .55)})
+
+
+func _draw() -> void:
+	for link in readout_links:
+		draw_line(link.from, link.to, link.ink, 1.2, true)
 
 
 func mount_minimap(parent: Control) -> void:
@@ -434,6 +587,8 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		if not button.disabled: button.tooltip_text += "\nSelect this lane to direct your next card."
 		button.accessibility_name = plate.heading.text + " · " + count + (" · " + state if not state.is_empty() else "") + " · Allied hull %d, armor %d" % [lane.player.hull, lane.player.shields]
 		if state.is_empty(): button.accessibility_name += " · Defender hull %d, armor %d" % [lane.enemy.hull, lane.enemy.shields]
+	var can_cycle := buttons.filter(func(button): return not button.disabled).size() > 1
+	for arrow in lane_arrows: arrow.disabled = not can_cycle
 	update_progress_fill()
 
 func update_progress_fill(lane_index := -1) -> void:
@@ -470,6 +625,7 @@ func update_view(delta: float) -> void:
 	if not is_instance_valid(camera) or map.size.x < 1.0 or map.size.y < 1.0 or groups.size() != 3: return
 	position = map.get_global_rect().position - (get_parent() as Control).global_position
 	size = map.size
+	_layout_lane_arrows()
 	# Fixed tactical orientation and bounded panning, independent of formation
 	# motion. The initial focus is the landing half; zoom out reveals the map.
 	_clamp_pan()
@@ -546,8 +702,8 @@ func _exit_tree() -> void:
 
 func occupied_rects() -> Array[Rect2]:
 	var result: Array[Rect2] = []
-	for button in buttons:
-		if button.visible: result.append(button.get_global_rect())
+	for button in buttons + lane_arrows:
+		if button.is_visible_in_tree(): result.append(button.get_global_rect())
 	return result
 
 func lane_at(point: Vector2) -> int:
