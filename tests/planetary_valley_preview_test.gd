@@ -29,6 +29,7 @@ func run():
 	var original:=PackedVector3Array()
 	var grid:=PackedFloat32Array()
 	var reproduced_inside:=0
+	var animated_checked:=false
 	for seed_id in [42,1043,57031,42]:
 		var scene=spawn_map(seed_id,Environments.VALLEY_TRIAL)
 		await process_frame
@@ -74,7 +75,15 @@ func run():
 			var distance:=minf(scene.camera.size*.91/(2.0*tan(deg_to_rad(19.0))),62.0/tactical.displayed_zoom)
 			for angle in [-150.0,-90.0,-30.0,30.0,90.0,150.0]:
 				var old_pose:=Occlusion.orbit_pose(tactical.focus,angle,16.0,distance,tactical.safe_area.get_center()-tactical.size*.5,tactical.size.y,38.0)
-				if Occlusion.ground_clearance(field,old_pose.origin)<0.0: reproduced_inside+=1
+				if Occlusion.ground_clearance(field,old_pose.origin)<0.0:
+					reproduced_inside+=1
+					var old_targets:Array[Vector3]=[]
+					for side in ["player","enemy"]:
+						var target:=Occlusion.formation_target(scene.groups[lane][side])
+						if target.w>0.0: old_targets.append(Vector3(target.x,target.y,target.z))
+					if not animated_checked and not Occlusion.sight_clear(field,old_pose.origin,old_targets):
+						verify_animated_occlusion(tactical,field,old_pose,lane)
+						animated_checked=true
 				tactical.yaw=angle
 				tactical.update_view(1.0)
 				check(Occlusion.ground_clearance(field,scene.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Actual close-up camera stays above seed %d lane %d yaw %f" % [seed_id,lane,angle])
@@ -111,7 +120,41 @@ func run():
 			check(original!=scene.terrain.curves[0].get_baked_points() and grid!=field.height_grid,"Different seed changes the terrain and route")
 		scene.free()
 		await process_frame
+	check(animated_checked,"Animated regression exercised a previously obstructed camera")
 	check(reproduced_inside>0,"Original orbit actually penetrates terrain on tested seeds (reproduced %d poses)"%reproduced_inside)
 	print("Prevented camera-inside-terrain poses: ",reproduced_inside)
 	print("Planetary Valley Preview: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)
+
+
+# Normal motion (not just settled reduced-motion fixtures), on the actual
+# procedural heightfield and formation targets used by the game.
+func verify_animated_occlusion(tactical, field: Node3D, unsafe: Transform3D, lane: int) -> void:
+	var camera: Camera3D=tactical.camera
+	var original:Transform3D=camera.global_transform
+	var cut=tactical.occlusion
+	cut.reset()
+	camera.global_transform=unsafe
+	cut.update(camera,field,tactical.groups,lane,true,.05,false)
+	check(cut.strength>.10 and cut.strength<.20,"Reveal starts with an eased quarter-duration ramp, not an abrupt linear cut")
+	check(cut.land.x>0.0 or cut.land.y>0.0,"Actual buried camera triggers a terrain obstruction")
+	check(cut.land.x<.20 and cut.land.y<.20,"Terrain obstruction starts feathered, not binary")
+	for i in 3: cut.update(camera,field,tactical.groups,lane,true,.05,false)
+	check(is_equal_approx(cut.strength,1.0),"Full reveal within 200ms")
+	var blocked_land:Vector2=cut.land
+	check(maxf(blocked_land.x,blocked_land.y)>.99,"Obstructed terrain eventually completely reveals the formation")
+	cut.update(camera,field,tactical.groups,lane,false,.10,false)
+	check(cut.strength>.85 and cut.strength<1.0,"Restoration begins gently")
+	for i in 4: cut.update(camera,field,tactical.groups,lane,false,.10,false)
+	check(cut.strength<.001,"Restoration completes in 500ms")
+	camera.global_transform=original
+	cut.reset()
+	# Exercise 60 Hz corrections while the user changes yaw and pitch.
+	Prefs.set_ui_motion(1)
+	for angle in [-150.0,-90.0,-30.0,30.0,90.0,150.0]:
+		tactical.yaw=angle
+		for i in 8:
+			tactical.update_view(1.0/60.0)
+			check(Occlusion.ground_clearance(field,camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Animated camera never traverses terrain while correcting orbit")
+	Prefs.set_ui_motion(0)
+	cut.reset()
