@@ -410,13 +410,19 @@ func run() -> void:
 		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == int(invasion.planet(index).environment), "Actual planet encounter uses its persisted procedural biome; stock maps remain developer options")
 		check(assault.daylight_button == null, "Normal assault does not show developer daylight control")
 		for frame in range(3): await process_frame
-		var left: Rect2 = assault.resource_rows.player.durability.root.get_global_rect()
-		var right: Rect2 = assault.resource_rows.enemy.durability.root.get_global_rect()
+		var left: Rect2 = assault.resource_rows.player.heading.get_parent().get_global_rect()
+		var right: Rect2 = assault.resource_rows.enemy.heading.get_parent().get_global_rect()
 		var full: Rect2 = assault.get_global_rect()
 		check(full.encloses(left) and full.encloses(right) and not left.intersects(right),
-			"20:9 assault HUD fits both readable formation readouts")
-		check(left.end.y <= assault.lane_stack.get_global_rect().position.y + 1.0 and right.end.y <= assault.lane_stack.get_global_rect().position.y + 1.0,
-			"Selected-lane telemetry stays above the checkpoint strip")
+			"20:9 assault HUD fits both resource-only readouts")
+		var strip: Rect2 = assault.lane_stack.get_global_rect()
+		check(full.encloses(strip) and strip.position.y <= full.position.y + 48.0
+			and not left.intersects(strip) and not right.intersects(strip),
+			"Checkpoint strip anchors to the top without overlapping combat reserves")
+		var allocation: Rect2 = assault.allocation_button.get_global_rect()
+		check(full.encloses(allocation) and allocation.position.y >= full.position.y + full.size.y * .75
+			and not allocation.intersects(assault.tray.get_global_rect()),
+			"Normal assault power allocation is at the lower edge and clear of cards")
 		if DisplayServer.get_name() != "headless":
 			assault.bookends.cancel()
 			await RenderingServer.frame_post_draw

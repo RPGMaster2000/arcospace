@@ -30,6 +30,7 @@ func run():
 	for seed_id in [42,1043,57031,42]:
 		var scene=spawn_map(seed_id,Environments.VALLEY_TRIAL)
 		await process_frame
+		await process_frame
 		var field=scene.terrain.valley
 		check(is_instance_valid(field),"Valley trial is a separate generated map")
 		check(scene.terrain.curves.size()==3 and scene.terrain.checkpoints.size()==3,"Three routes and checkpoint arrays")
@@ -40,6 +41,28 @@ func run():
 			var curve:Curve3D=scene.terrain.curves[lane]
 			check(curve.get_baked_length()>41 and scene.terrain.checkpoints[lane].size()==3,"Lane has three checkpoints and adequate visual length")
 			check(field.visual_curves[lane].get_baked_length()>curve.get_baked_length()+28 and field.visual_curves[lane].get_point_position(0).x<-75,"Visual access road extends far beyond combat start")
+			for route:Curve3D in [curve,field.visual_curves[lane]]:
+				var samples:=route.get_baked_points()
+				var low_y:=INF
+				var high_y:=-INF
+				var maximum_grade:=0.0
+				for i in samples.size():
+					low_y=minf(low_y,samples[i].y)
+					high_y=maxf(high_y,samples[i].y)
+					if i>0:
+						var delta:=samples[i]-samples[i-1]
+						maximum_grade=maxf(maximum_grade,absf(delta.y)/maxf(.001,Vector2(delta.x,delta.z).length()))
+				check(low_y>=-2.001 and high_y<=5.501 and maximum_grade<=.32, "Seed %d lane %d accessible road range %.2f..%.2f grade %.2f"%[seed_id,lane,low_y,high_y,maximum_grade])
+			var endpoint:=curve.sample_baked(curve.get_baked_length())
+			scene.tactical.engagement_focused=false
+			scene.tactical.pan_offset=Vector2(endpoint.x+2.0,endpoint.z)
+			scene.tactical.update_view(1.0)
+			check(Vector2(scene.tactical.focus.x,scene.tactical.focus.z).distance_to(Vector2(endpoint.x,endpoint.z))<.05,"Manual camera can center terminal for each seeded lane")
+			scene.tactical.focus_lane(lane)
+			scene.tactical.update_view(1.0)
+			var midpoint:Vector3=scene.groups[lane].player.global_position.lerp(scene.groups[lane].enemy.global_position,.5)
+			var screen_point:Vector2=scene.camera.unproject_position(midpoint)*scene.map_container.size/scene.camera.get_viewport().get_visible_rect().size
+			check(screen_point.distance_to(scene.tactical.safe_area.get_center())<2.0,"First confrontation remains centered in visible area across seeded elevation")
 			for fraction in [.14,.28,.46,.57,.72,.88]:
 				var p:=curve.sample_baked(curve.get_baked_length()*float(fraction))
 				check(absf(field.height_at(p.x,p.z)-(p.y-.12))<.5,"Sculpted terrain follows route")

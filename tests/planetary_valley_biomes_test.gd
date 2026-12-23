@@ -44,6 +44,15 @@ func run():
 		else: check(field.tree_count<25,"Harsh biomes only sparse dead wood")
 		for lane in 3:
 			var curve:Curve3D=scene.terrain.curves[lane]
+			for route:Curve3D in [curve,field.visual_curves[lane]]:
+				var points:=route.get_baked_points()
+				var valid:=true
+				for i in points.size():
+					valid=valid and points[i].y>=-2.001 and points[i].y<=5.501
+					if i>0:
+						var delta:=points[i]-points[i-1]
+						valid=valid and absf(delta.y)<=.32*maxf(.001,Vector2(delta.x,delta.z).length())
+				check(valid,"All biome road heights and slopes remain accessible")
 			for fraction in [.18,.42,.67,.85]:
 				var p:=curve.sample_baked(curve.get_baked_length()*float(fraction))
 				check(scene.terrain.lane_at_ray(p+Vector3.UP*30,Vector3.DOWN)==lane,"Routes retain picking")

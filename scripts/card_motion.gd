@@ -24,6 +24,9 @@ var lingering_tweens: Dictionary = {}
 var action_card: Control
 var _slot_action: Control
 var _slot_face: Control
+# Optional consumer-specific read-only face and enemy profile; normal board keeps existing HUD fallback.
+var shared_face_template: Control
+var shared_enemy_profile: Resource
 
 
 # Invoke the supplied resolution callback once at the visual cue; Board owns the callback and turn lock.
@@ -69,9 +72,12 @@ func animate_action(
 	add_child(clipper)
 	action_card = clipper
 	var visual = card_scene.instantiate()
-	visual.adopt_face(source if is_instance_valid(source) and source.has_method("set_hand_face") else get_parent().hud.cards[0])
+	var template: Control = source if is_instance_valid(source) and source.has_method("set_hand_face") else shared_face_template
+	if not is_instance_valid(template): template = get_parent().hud.cards[0]
+	visual.adopt_face(template)
 	if side == "enemy":
-		visual.display_title = Flavor.title(card, get_parent().get("enemy_ship_data"))
+		var profile: Resource = shared_enemy_profile if shared_enemy_profile != null else get_parent().get("enemy_ship_data")
+		visual.display_title = Flavor.title(card, profile)
 	visual.card_data = card
 	clipper.add_child(visual)
 	visual.size = card_size
@@ -86,16 +92,18 @@ func animate_action(
 			visual.get_node("TitleLabel").text = "ENEMY\nDISCARD"
 			for path in ["CostLabel", "DescriptionLabel", "ResourceIcon", "ArtPlaceholder"]:
 				visual.get_node(path).hide()
-		$Scanner.size = Vector2(card_size.x + 10, 3)
+		if is_instance_valid(source) and is_instance_valid(shared_face_template): clipper.scale = source.scale
+		var scan_scale := clipper.scale
+		$Scanner.size = Vector2(card_size.x * scan_scale.x + 10, 3)
 		$Scanner.position = start - Vector2(5, 0)
 		$Scanner.show()
 		active_tween = _new_tween()
 		active_tween.tween_method(
 			func(progress: float):
-				clipper.position.y = start.y + card_size.y * progress
+				clipper.position.y = start.y + card_size.y * scan_scale.y * progress
 				clipper.size.y = card_size.y * (1.0 - progress)
 				visual.position.y = -card_size.y * progress
-				$Scanner.position.y = start.y + card_size.y * progress,
+				$Scanner.position.y = start.y + card_size.y * scan_scale.y * progress,
 			0.0,
 			1.0,
 			settings.discard_seconds

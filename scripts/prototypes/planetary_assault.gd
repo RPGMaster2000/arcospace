@@ -75,6 +75,7 @@ var camera: Camera3D
 var groups: Array[Dictionary] = []
 var terrain: Node3D
 var top_hud: VBoxContainer
+var stats_row: HBoxContainer
 var hud_margin: MarginContainer
 var footer: HBoxContainer
 var command_row: HBoxContainer
@@ -82,6 +83,8 @@ var lane_stack: HBoxContainer
 var left_commands: HBoxContainer
 var discard_button: Button
 var discard_mode := false
+var card_motion: Control
+var discard_glyph: Control
 var turn_title: Label
 var hand_console: Control
 var action_stack: VBoxContainer
@@ -142,11 +145,12 @@ func _ready() -> void:
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var stats := HBoxContainer.new()
+	stats_row = stats
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_hud.add_child(stats)
-	_setup_allocation(stats)
 	_build_resources(stats, "player", ALLY)
 	var gap := Control.new()
+	gap.name = "LaneGap"
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats.add_child(gap)
@@ -170,6 +174,7 @@ func _ready() -> void:
 	lane_stack.alignment = BoxContainer.ALIGNMENT_CENTER
 	lane_stack.add_theme_constant_override("separation", 4)
 	top_hud.add_child(lane_stack)
+	top_hud.move_child(lane_stack, 1)
 	tactical.mount_minimap(lane_stack)
 	feedback = Feedback.new()
 	feedback.setup(self, world, groups, map_container, CardScene)
@@ -206,13 +211,29 @@ func _ready() -> void:
 	column.add_child(command_row)
 	left_commands = HBoxContainer.new()
 	left_commands.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left_commands.alignment = BoxContainer.ALIGNMENT_END
+	left_commands.add_theme_constant_override("separation", 4)
 	command_row.add_child(left_commands)
-	discard_button = _button(left_commands, "Discard", _toggle_discard)
+	settings_button = preload("res://scripts/ui/settings_button.gd").new()
+	left_commands.add_child(settings_button)
+	settings_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	CommandConsole.style_key(settings_button, Color("#d7e8f4"), BattleDesign.command_console)
+	settings_button.main_menu_requested.connect(_exit)
+	_setup_allocation(left_commands)
+	allocation_button.size_flags_vertical = Control.SIZE_SHRINK_END
+	discard_button = _button(left_commands, "", _toggle_discard)
 	discard_button.toggle_mode = true
-	discard_button.custom_minimum_size = Vector2(76, 44)
+	discard_button.custom_minimum_size = Vector2(48, 70)
 	discard_button.size_flags_vertical = Control.SIZE_SHRINK_END
 	discard_button.tooltip_text = "Choose a card to recover its listed resources."
 	CommandConsole.style_key(discard_button, Color("#f09389"), BattleDesign.command_console)
+	discard_glyph = Glyph.new()
+	discard_glyph.kind = "discard"
+	discard_glyph.ink = Color("#f09389")
+	discard_glyph.glyph_scale = 0.62
+	discard_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	discard_button.add_child(discard_glyph)
+	discard_glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tray = Control.new()
 	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -230,9 +251,6 @@ func _ready() -> void:
 	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	actions.add_theme_constant_override("separation", 2)
 	action_stack.add_child(actions)
-	settings_button = preload("res://scripts/ui/settings_button.gd").new()
-	actions.add_child(settings_button)
-	settings_button.main_menu_requested.connect(_exit)
 	restart_button = _icon_button(actions, "restart", "Restart assault", _restart)
 	_icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _request_exit)
 	restart_button.visible = not expedition_mode
@@ -262,7 +280,7 @@ func _setup_allocation(parent: Control) -> void:
 	add_child(allocation_popup)
 	allocation_button = Button.new()
 	allocation_button.name = "PowerAllocation"
-	allocation_button.custom_minimum_size = Vector2(56, 48)
+	allocation_button.custom_minimum_size = Vector2(56, 44)
 	allocation_button.toggle_mode = true
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		var frame := Holo.frame("focus" if state == "focus" else "status.allocation", Holo.DEFAULT.friendly,
@@ -270,7 +288,10 @@ func _setup_allocation(parent: Control) -> void:
 		frame.set_content_margin_all(Holo.DEFAULT.compact_padding)
 		allocation_button.add_theme_stylebox_override(state, frame)
 	parent.add_child(allocation_button)
+	CommandConsole.style_key(allocation_button, Color("#6be5fd"), BattleDesign.command_console)
+	allocation_popup.vertical = true
 	allocation_popup.bind_anchor(allocation_button)
+	allocation_popup._main_icon.vertical_launcher = true
 	allocation_popup.mode_selected.connect(_select_allocation)
 	allocation_button.pressed.connect(_toggle_allocation)
 
@@ -390,11 +411,40 @@ func _fit_hand() -> void:
 	# Match the regular battle interface's six-card sizing and gap policy.
 	preload("res://scripts/ui/card_screen_margins.gd").fit(hud_margin, 8)
 	var bounds := BattleLayout.safe_bounds(size, BattleLayout.safe_insets(self))
+	var lane_gap: Control = stats_row.get_node("LaneGap")
+	var reserve_width := clampf(bounds.size.x * 0.075, 64.0, 105.0)
+	var strip_width := 3.0 * reserve_width + 10.0
+	for side in ["player", "enemy"]:
+		var panel: Dictionary = resource_rows[side]
+		panel.heading.add_theme_font_size_override("font_size", 22 if bounds.size.y < 420.0 else (33 if strip_width >= 285.0 else 25))
+		for count in panel.values.values():
+			var tile: Control = count.get_parent()
+			if not is_equal_approx(tile.custom_minimum_size.x, reserve_width):
+				tile.custom_minimum_size.x = reserve_width
+	# Take the same responsive reserve dimensions as regular combat, then
+	# put lanes between the two readouts only if all three groups fit.
+	var inline := bounds.size.x >= 2.0 * strip_width + 680.0
+	if inline and lane_stack.get_parent() != lane_gap:
+		lane_stack.reparent(lane_gap, false)
+		lane_stack.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	elif not inline and lane_stack.get_parent() != top_hud:
+		lane_stack.reparent(top_hud, false)
+		top_hud.move_child(lane_stack, 1)
+	if inline: lane_gap.custom_minimum_size = Vector2(656, 74)
+	else: lane_gap.custom_minimum_size = Vector2.ZERO
+	allocation_popup.vertical_left = bounds.position.x + 8.0
+	allocation_popup.vertical_right = tray.get_global_rect().position.x - 6.0
 	var scale_factor := BattleLayout.hand_scale(bounds, BattleDesign.streamlined_hand, BattleDesign)
 	# Symmetric rails keep one centered physical hand and vanishing point.
-	var rail := maxf(discard_button.get_combined_minimum_size().x, action_stack.get_combined_minimum_size().x)
+	var key_width := clampf((bounds.size.x * 0.168 - 24.0) / 3.0 - 4.0, 48.0, 63.0)
+	var key_size := Vector2(key_width, 54.0 if bounds.size.y < 420.0 else 70.0)
+	for key in [settings_button, allocation_button, discard_button]:
+		if not key.custom_minimum_size.is_equal_approx(key_size): key.custom_minimum_size = key_size
+	var rail := maxf(3.0 * key_width + 8.0, action_stack.get_combined_minimum_size().x)
 	if not is_equal_approx(left_commands.custom_minimum_size.x, rail):
 		left_commands.custom_minimum_size.x = rail
+	if not is_equal_approx(action_stack.custom_minimum_size.x, rail):
+		action_stack.custom_minimum_size.x = rail
 	var available := bounds.size.x - 16.0 - rail * 2.0 - 12.0
 	scale_factor = minf(scale_factor, maxf(0.1, (available - 5.0 * BattleLayout.CARD_GAP) / (6.0 * BattleLayout.CARD_SIZE.x)))
 	var card_size := BattleLayout.CARD_SIZE * scale_factor
@@ -535,12 +585,16 @@ func _process(delta: float) -> void:
 		for formation in [group.player] + group.defenders:
 			var instrument = formation.get_node("FormationInstrument")
 			instrument.orient(camera)
+	var blocked: Array[Rect2] = tactical.occupied_rects()
+	blocked.append_array(_hud_rects())
+	var telemetry: Array[Rect2] = tactical.update_formation_readouts(blocked)
+	blocked.append_array(telemetry)
 	if feedback != null:
-		feedback.update_readouts(camera, tactical.occupied_rects() + _hud_rects(), delta)
+		feedback.update_readouts(camera, blocked, delta)
 
 func _hud_rects() -> Array[Rect2]:
 	var regions: Array[Rect2] = []
-	for control in [top_hud, footer, tray, left_commands, action_stack]:
+	for control in [status, resource_rows.player.heading.get_parent(), resource_rows.enemy.heading.get_parent(), footer, tray, left_commands, action_stack]:
 		if is_instance_valid(control) and control.is_visible_in_tree() and control.size.y > 0.0:
 			regions.append(control.get_global_rect())
 	return regions
@@ -549,7 +603,9 @@ func _hud_rects() -> Array[Rect2]:
 func _update_overlay_bounds() -> void:
 	if not is_instance_valid(tactical) or not is_instance_valid(footer): return
 	var map_rect := map_container.get_global_rect()
-	var top := maxf(5.0, top_hud.get_global_rect().end.y - map_rect.position.y + 4.0)
+	# Side reserves do not consume the whole width. Leave the central
+	# battlefield visible between them, especially on short mobile screens.
+	var top := maxf(5.0, lane_stack.get_global_rect().end.y - map_rect.position.y + 4.0)
 	var bottom := footer.get_global_rect().position.y - map_rect.position.y - 4.0
 	tactical.set_safe_area(Rect2(5.0, top, maxf(1.0, map_rect.size.x - 10.0), maxf(1.0, bottom - top)))
 	bottom_veil.offset_top = -maxf(60.0, map_rect.size.y - bottom + 20.0)
@@ -560,7 +616,9 @@ func _set_hand_retracted(value: bool) -> void:
 	tray.visible = not value
 	# The three fronts must remain readable through the autonomous volley.
 	lane_stack.visible = true
-	left_commands.visible = not value
+	# Settings stays accessible during autonomous combat, even with hand retracted.
+	allocation_button.visible = not value
+	discard_button.visible = not value
 	pass_button.visible = not value
 	_update_overlay_bounds.call_deferred()
 
@@ -623,9 +681,23 @@ func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int) -> void
 	material.emission = HOSTILE
 
 
+func _battle_bounds() -> Rect2:
+	return BattleLayout.safe_bounds(size, BattleLayout.safe_insets(self))
+
+func _reset_card_motion() -> void:
+	if is_instance_valid(card_motion):
+		remove_child(card_motion)
+		card_motion.queue_free()
+	card_motion = preload("res://scenes/card_motion.tscn").instantiate()
+	add_child(card_motion)
+	card_motion.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card_motion.shared_face_template = cards[0]
+	card_motion.shared_enemy_profile = enemy_profile
+
 func _restart() -> void:
 	if is_instance_valid(bookends): bookends.cancel()
 	revision += 1
+	_reset_card_motion()
 	busy = false
 	discard_mode = false
 	phase_text = ""
@@ -658,37 +730,56 @@ func _select_lane(i: int) -> void:
 func _build_resources(parent: Control, side: String, tint: Color) -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 2)
 	parent.add_child(column)
-	var heading := _label(column, "", 19)
-	heading.add_theme_font_override("font", Typography.face(Typography.Heading))
-	heading.add_theme_color_override("font_color", tint)
+	var heading := _label(column, "", 25)
+	heading.uppercase = true
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if side == "player" else HORIZONTAL_ALIGNMENT_RIGHT
+	heading.add_theme_font_override("font", Typography.face(Typography.Identity))
+	heading.add_theme_color_override("font_color", Color("#f0f8ff"))
+	heading.add_theme_color_override("font_outline_color", Color("#030912"))
+	heading.add_theme_constant_override("outline_size", 3)
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var rule := ColorRect.new()
+	rule.color = Color(tint, .76)
+	rule.custom_minimum_size.y = 1
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(rule)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 5)
 	column.add_child(row)
 	var values := {}
-	for key in Model.Ship.RESOURCES:
+	for index in Model.Ship.RESOURCES.size():
+		var key: String = Model.Ship.RESOURCES[index]
+		var tile := Control.new()
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.custom_minimum_size = Vector2(82, 27)
+		row.add_child(tile)
 		var glyph := Glyph.new()
+		glyph.name = "ResourceGlyph"
 		glyph.kind = key
 		glyph.ink = Holo.family(key)
-		glyph.custom_minimum_size = Vector2(22, 22)
-		row.add_child(glyph)
-		var readouts := VBoxContainer.new()
-		readouts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		readouts.add_theme_constant_override("separation", 0)
-		row.add_child(readouts)
-		var count := _label(readouts, "", 19)
+		tile.add_child(glyph)
+		var count := _label(tile, "", 27)
+		count.name = key
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		count.add_theme_font_override("font", Typography.face(Typography.Reserve))
 		count.add_theme_color_override("font_color", Holo.family(key))
-		var income := _label(readouts, "", 13)
+		var income := _label(tile, "", 15)
+		income.name = Model.Ship.PRODUCTION[index]
 		income.add_theme_font_override("font", Typography.face(Typography.Reserve))
 		income.add_theme_color_override("font_color", Holo.family(key).lightened(0.3))
+		for readout in [count, income]:
+			readout.add_theme_color_override("font_outline_color", Color("#030912"))
+			readout.add_theme_constant_override("outline_size", 3)
 		count.set_meta("income_label", income)
 		values[key] = count
-	var engagement := _label(column, "", 15)
-	engagement.add_theme_font_override("font", Typography.face(Typography.Command))
-	engagement.add_theme_color_override("font_color", tint.lightened(0.20))
-	var durability := TacticalView.build_durability(column, tint.lightened(0.12), 23)
-	resource_rows[side] = {"heading": heading, "values": values, "engagement": engagement, "durability": durability}
+		tile.size = tile.custom_minimum_size
+		BattleLayout._fit_console_resource(tile, index)
+		tile.resized.connect(BattleLayout._fit_console_resource.bind(tile, index))
+	resource_rows[side] = {"heading": heading, "values": values}
 
 
 func _refresh_resources() -> void:
@@ -725,13 +816,6 @@ func _refresh(animate: bool) -> void:
 	_refresh_resources()
 	var fronts := model.lane_views()
 	tactical.sync(fronts, selected, cue_lane, cue_color, busy)
-	# During a directed volley show the acting lane, otherwise the selected one.
-	var shown_lane := cue_lane if cue_lane >= 0 and cue_lane < fronts.size() else selected
-	var shown: Dictionary = fronts[shown_lane]
-	for side in ["player", "enemy"]:
-		var readout: Dictionary = resource_rows[side]
-		readout.engagement.text = Model.NAMES[shown_lane].to_upper() + (" · ALLIED" if side == "player" else " · " + (str(shown.enemy.get("designation", "DEFENDER")).to_upper() if shown.status.is_empty() else str(shown.status).to_upper()))
-		TacticalView.sync_durability(readout.durability, shown[side], side == "player" or shown.status.is_empty())
 	var usable := not busy and model.current_actor == "player" and model.outcome.is_empty()
 	if not usable: discard_mode = false
 	for i in cards.size():
@@ -754,7 +838,10 @@ func _refresh(animate: bool) -> void:
 		face.set_discardable(usable and model.can_use("player", i, selected, true))
 	_refresh_hand_faces()
 	discard_button.disabled = not usable
-	discard_button.text = "Cancel" if discard_mode else "Discard"
+	discard_button.tooltip_text = "Cancel discard mode" if discard_mode else "Choose a card to recover its listed resources."
+	discard_button.accessibility_name = "Cancel discard" if discard_mode else "Discard card"
+	discard_glyph.ink = Color("#f09389").lightened(0.35) if discard_mode else Color("#f09389")
+	discard_glyph.queue_redraw()
 	discard_button.set_pressed_no_signal(discard_mode)
 	turn_title.text = model.outcome.to_upper() if not model.outcome.is_empty() else ("GROUND COMBAT" if hand_retracted else ("YOUR TURN" if model.current_actor == "player" else "ENEMY TURN"))
 	turn_title.add_theme_color_override("font_color", ALLY if model.current_actor == "player" else HOSTILE)
@@ -917,10 +1004,26 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	var hidden: bool = side == "enemy" and (card.effects.has("trap") or model.trap_slot(side) == slot)
 	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", "ORBITAL" if global_order else Model.NAMES[actual_lane]]
 	var display_name: String = "Hidden trap" if hidden else card.card_name
-	feedback.show_order(card, caption, hidden, discard, actor_color)
-	Sound.play(&"card_discard" if discard else &"card_play", self)
 	_show_phase(caption + " · " + display_name, -1 if global_order else actual_lane, actor_color)
-	if not (await _wait(1.45, ticket)): return {}
+	var outcome := {}
+	var commit := func():
+		var resolved: Dictionary = await _resolve_presented_order(side, slot, lane, discard, replacement, ticket, global_order, actual_lane, card, actor_color, caption)
+		outcome.merge(resolved, true)
+	var motion = card_motion
+	motion.settings.enabled = CardPreferences.ui_motion() > 0
+	# Match starship battles: an armed/arming trap is not an ordinary card reveal.
+	if (not discard and card.effects.has("trap")) or model.trap_slot(side) == slot:
+		Sound.play(&"card_discard" if discard else &"card_play", self)
+		await commit.call()
+	else:
+		var source: Control = cards[slot] if side == "player" else null
+		await motion.animate_action(card, source, side, discard, commit)
+	if not _alive(ticket): return {}
+	await motion.finish_player_action()
+	return outcome if _alive(ticket) else {}
+
+func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool, replacement: int, ticket: int, global_order: bool, actual_lane: int, card: Resource, actor_color: Color, caption: String) -> Dictionary:
+	if not _alive(ticket) or not (await _wait(1.45, ticket)): return {}
 	var before := _all_values()
 	var result := model.play(side, slot, lane, discard, replacement)
 	if result.is_empty():
@@ -975,8 +1078,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	if result.extra: messages.append("PLAY AGAIN")
 	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
-	feedback.order_result(effects_text)
-	_show_phase(caption + " RESOLVED", -1 if global_order else actual_lane, actor_color, not conquest.is_empty())
+	_show_phase(caption + " RESOLVED · " + effects_text, -1 if global_order else actual_lane, actor_color, not conquest.is_empty())
 	_present_reinforcements()
 	if not (await _wait(2.0, ticket)): return {}
 	feedback.hide_order()

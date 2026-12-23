@@ -15,6 +15,10 @@ const HALF := 84.0
 const SIDE := 169
 const STEP := 1.0
 const ROAD_WIDTH := 4.4
+# Combat approaches stay low and gently graded; surrounding relief is unrestricted.
+const ROAD_MIN_Y := -2.0
+const ROAD_MAX_Y := 5.5
+const ROAD_MAX_GRADE := .18
 const PADS := [0.28, 0.57, 0.88]
 const PATH_COLOURS := [Color("c4bb9b"), Color("dbe0de"), Color("adae8d")]
 var curves: Array[Curve3D] = []
@@ -118,6 +122,8 @@ func _curve(points:Array[Vector3]) -> Curve3D:
 		var tangent:Vector3=(b-a)*.16
 		# Keep x monotone for fast local terrain sampling.
 		tangent.x=minf(tangent.x, .38*minf(points[i].x-a.x if i>0 else b.x-points[i].x,b.x-points[i].x if i<points.size()-1 else points[i].x-a.x))
+		# Horizontal height handles avoid over/undershoot between graded samples.
+		tangent.y=0.0
 		curve.add_point(points[i],-tangent,tangent)
 	return curve
 
@@ -131,16 +137,28 @@ func _follow_land(x:float,guide:float,prior:Vector3,low:float,high:float,has_pri
 		var z:=clampf(guide+float(shift),low,high)
 		var y:=_natural(x,z)+.12
 		var cost:=absf(float(shift))*.56 + absf(_natural(x,z+1.3)-_natural(x,z-1.3))*.75
+		cost+=absf(y-clampf(y,ROAD_MIN_Y,ROAD_MAX_Y))*.8
 		if has_prior:
 			cost+=absf(y-prior.y)*1.65+absf(z-prior.z)*.22
 		if cost<best_cost:
 			best_cost=cost
 			best=Vector3(x,y,z)
-	# Minor grading only (rough track). The path may climb as the land climbs.
+	best.y=clampf(best.y,ROAD_MIN_Y,ROAD_MAX_Y)
 	if has_prior:
 		var dx:=absf(x-prior.x)
-		best.y=clampf(best.y,prior.y-dx*.65,prior.y+dx*.65)
+		best.y=clampf(best.y,prior.y-dx*ROAD_MAX_GRADE,prior.y+dx*ROAD_MAX_GRADE)
 	return best
+
+
+func _limit_route_grade(points: Array[Vector3]) -> void:
+	# Work back from the terminal to respect a shared foundation exactly.
+	# The same pass on access and combat paths keeps their overlap identical.
+	if points.is_empty(): return
+	points[-1].y=clampf(points[-1].y,ROAD_MIN_Y,ROAD_MAX_Y)
+	for i in range(points.size()-2,-1,-1):
+		var next:=points[i+1]
+		var max_rise:=absf(next.x-points[i].x)*ROAD_MAX_GRADE
+		points[i].y=clampf(clampf(points[i].y,ROAD_MIN_Y,ROAD_MAX_Y),next.y-max_rise,next.y+max_rise)
 
 
 func _make_routes(rng: RandomNumberGenerator) -> void:
@@ -175,13 +193,14 @@ func _make_routes(rng: RandomNumberGenerator) -> void:
 			var p:=_follow_land(x,clampf(guide,low,high),points[-1] if not points.is_empty() else Vector3.ZERO,low,high,not points.is_empty())
 			if i==count-1:
 				p.z=end_z
-				p.y=_natural(x,end_z)+.12
+				p.y=clampf(_natural(x,end_z)+.12,ROAD_MIN_Y,ROAD_MAX_Y)
 			points.append(p)
 		# Smooth tiny bumps without leveling a hillside.
 		for i in points.size():
 			original.append(points[i])
 		for i in range(1,points.size()-1):
 			points[i].y=lerpf(original[i].y,(original[i-1].y+original[i+1].y)*.5,.30)
+		_limit_route_grade(points)
 		var curve:=_curve(points)
 		curves.append(curve)
 		terminal_points.append(points[-1])
@@ -197,6 +216,7 @@ func _make_routes(rng: RandomNumberGenerator) -> void:
 			var p:=_follow_land(x,guide,extended[-1] if not extended.is_empty() else Vector3.ZERO,base_z-spacing*.40,base_z+spacing*.40,not extended.is_empty())
 			extended.append(p)
 		extended.append_array(points)
+		_limit_route_grade(extended)
 		var visual:=_curve(extended)
 		visual_curves.append(visual)
 		samples.append(visual.get_baked_points())
@@ -237,6 +257,7 @@ func _plan_foundations()->void:
 				var p:Vector3=curve.get_point_position(i)
 				p.y=lerpf(p.y,float(target.center.y)+.12,1.0-smoothstep(0.0,11.0,end.x-p.x))
 				pts.append(p)
+			_limit_route_grade(pts)
 			var replacement:=_curve(pts)
 			if curve==curves[lane]:curves[lane]=replacement
 			else:visual_curves[lane]=replacement
@@ -289,7 +310,9 @@ func _sculpt(x:float,z:float,h:float) -> Vector2:
 	for lane in 3:
 		var nearest:=_route_nearest(x,z,lane)
 		road_distance=minf(road_distance,nearest.x)
-		var blend:=1.0-smoothstep(3.0,5.9,nearest.x)
+		# Deeper cuts feather into a broader shoulder instead of a sheer roadside wall.
+		var shoulder:=lerpf(5.9,8.5,clampf(absf(h-nearest.y)/12.0,0.0,1.0))
+		var blend:=1.0-smoothstep(3.0,shoulder,nearest.x)
 		if blend>weight:
 			weight=blend;goal=nearest.y
 	var graded:=lerpf(h,goal,weight)
