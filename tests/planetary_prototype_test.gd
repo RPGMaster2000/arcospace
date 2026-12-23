@@ -536,6 +536,44 @@ func run() -> void:
 	var regions: Array[Rect2] = [scene.map_container.get_global_rect()]
 	check(scene.tactical.update_formation_readouts(regions).is_empty() and not scene.tactical.formation_readouts.player.visible and not scene.tactical.formation_readouts.enemy.visible, "HUD obstruction hides both projected readouts")
 
+	# Drive the presentation from the real road distance, including
+	# reduced motion, without changing authoritative combat state.
+	var progress_preferences := CardPreferences.ui_motion()
+	CardPreferences.set_ui_motion(0)
+	var preview_fronts: Array[Dictionary] = scene.model.lane_views()
+	var prior_distances: Array[float] = []
+	for i in range(3):
+		prior_distances.append(float(scene.groups[i].player.get_meta("road_distance")))
+		preview_fronts[i].conquered = i + 1
+		scene.groups[i].player.set_meta("road_distance", scene.terrain.engagement_distance(i, i + 1))
+	preview_fronts[2].status = "secured"
+	scene.tactical.sync(preview_fronts, 1, -1, Color.WHITE, false)
+	for i in range(3):
+		var progress = scene.tactical.plates[i].progress
+		check(is_equal_approx(progress.display_fraction, float(i + 1) / 3.0) and not progress.is_processing(), "Wave disabled while background reflects completed road travel")
+		check(progress.mouse_filter == Control.MOUSE_FILTER_IGNORE and not scene.tactical.plates[i].has("indicators")
+			and scene.tactical.plates[i].heading.text == Model.NAMES[i].to_upper(),
+			"Lane uses only flat name and background progress, no textual fraction or marker row")
+	CardPreferences.set_ui_motion(1)
+	var lane_progress = scene.tactical.plates[0].progress
+	preview_fronts[0].conquered = 2
+	scene.tactical.sync(preview_fronts, 1, -1, Color.WHITE, false)
+	check(is_equal_approx(lane_progress.display_fraction, 1.0 / 3.0) and lane_progress.is_processing(), "Capture count alone does not move the fill before the troops")
+	var start_distance: float = scene.terrain.engagement_distance(0, 1)
+	var end_distance: float = scene.terrain.engagement_distance(0, 2)
+	scene.groups[0].player.set_meta("road_distance", lerpf(start_distance, end_distance, .5))
+	scene.tactical.update_progress_fill(0)
+	check(is_equal_approx(lane_progress.display_fraction, .5), "Halfway formation travel updates the fill to halfway through the new segment")
+	CardPreferences.set_ui_motion(0)
+	check(not lane_progress.is_processing() and is_equal_approx(lane_progress.display_fraction, .5), "Reduced motion removes the decorative wave without jumping ahead")
+	scene.groups[0].player.set_meta("road_distance", end_distance)
+	scene.tactical.update_progress_fill(0)
+	check(is_equal_approx(lane_progress.display_fraction, 2.0 / 3.0), "Animation settles at exact authoritative progress")
+	for i in range(3): scene.groups[i].player.set_meta("road_distance", prior_distances[i])
+	CardPreferences.set_ui_motion(progress_preferences)
+	scene._refresh(false)
+	check(scene.tactical.plates[0].progress.display_fraction == 0.0 and scene.model.lanes[0].conquered == 0, "Restarting refresh snaps back without modifying combat state")
+
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
 	scene.tactical.rotate_view(Vector2(70, 30))
 	scene.tactical.update_view(1.0)
@@ -706,6 +744,24 @@ func run() -> void:
 	check(not scene.busy and scene.model.hands.player.cards[0] == null and scene.model.current_actor == "player"
 		and scene.feedback.fx_root.get_child_count() == 0, "Global extra action commits once without arbitrary ground feedback")
 	scene._restart()
+	# Step the actual formation tween deterministically: hold the old road
+	# position for a full second, then allow its normal arc-length advance.
+	var initial_distance := float(scene.groups[0].player.get_meta("road_distance"))
+	var next_lane: Dictionary = scene.model.lane_view(0)
+	next_lane.conquered = 1
+	var held_fronts: Array[Dictionary] = scene.model.lane_views()
+	held_fronts[0] = next_lane
+	scene.tactical.sync(held_fronts, 0, 0, Color.WHITE, true)
+	scene._sync_formation_lane(0, next_lane, true)
+	var advance: Tween = scene.groups[0].movement
+	advance.pause()
+	advance.custom_step(.99)
+	check(is_equal_approx(float(scene.groups[0].player.get_meta("road_distance")), initial_distance) and is_zero_approx(scene.tactical.plates[0].progress.display_fraction), "Destroyed checkpoint holds formation and fill for the full one-second beat")
+	advance.custom_step(.26)
+	var moved_distance := float(scene.groups[0].player.get_meta("road_distance"))
+	var expected_progress := (moved_distance - initial_distance) / (float(scene.terrain.engagement_distance(0, 1)) - initial_distance) / 3.0
+	check(moved_distance > initial_distance and is_equal_approx(scene.tactical.plates[0].progress.display_fraction, expected_progress), "Moving formation and panel progress advance together after the destruction beat")
+	scene._restart()
 	var start: Vector3 = scene.groups[0].player.position
 	var current_defenders: Node3D = scene.groups[0].enemy
 	var depot: Dictionary = scene.model.local_values("enemy", 0)
@@ -749,7 +805,7 @@ func run() -> void:
 		and next_instrument.designation == "Watchtower" and not current_defenders.get_node("FormationInstrument").visible,
 		"Only the new checkpoint displays its live instrument after the breach")
 	check(scene.terrain.checkpoints[0][0].wreck.visible and trap_instrument.trap_card.visible
-		and scene.tactical.plates[0].heading.text.ends_with("1/3"), "Wreck, lane trap and checkpoint count remain visible")
+		and scene.tactical.plates[0].heading.text == "NORTH" and is_equal_approx(scene.tactical.plates[0].progress.display_fraction, 1.0/3.0), "Wreck, lane trap and graphical checkpoint progress remain visible")
 	scene._restart()
 	check(scene.model.lanes[0].conquered == 0 and scene.groups[0].player.position.is_equal_approx(start)
 		and scene.groups[0].enemy == current_defenders and not scene.terrain.checkpoints[0][0].wreck.visible

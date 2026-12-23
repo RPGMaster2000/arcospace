@@ -430,7 +430,7 @@ func _fit_hand() -> void:
 	elif not inline and lane_stack.get_parent() != top_hud:
 		lane_stack.reparent(top_hud, false)
 		top_hud.move_child(lane_stack, 1)
-	if inline: lane_gap.custom_minimum_size = Vector2(656, 74)
+	if inline: lane_gap.custom_minimum_size = Vector2(656, 60)
 	else: lane_gap.custom_minimum_size = Vector2.ZERO
 	allocation_popup.vertical_left = bounds.position.x + 8.0
 	allocation_popup.vertical_right = tray.get_global_rect().position.x - 6.0
@@ -903,6 +903,8 @@ func _sync_formation_lane(i: int, lane: Dictionary, animate: bool) -> void:
 	if animate and not is_equal_approx(previous, distance):
 		allied.set_meta("dust_distance", previous)
 		movement = allied.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		# Let the existing enemy destruction feedback register before advancing.
+		movement.tween_interval(CONQUEST_HOLD)
 		movement.tween_method(_advance_with_dust.bind(allied, i), previous, distance, ADVANCE_TIME)
 		group.movement = movement
 	else:
@@ -929,6 +931,7 @@ func _advance_with_dust(distance: float, group: Node3D, lane: int) -> void:
 func _move_along_road(distance: float, group: Node3D, lane: int) -> void:
 	group.set_meta("road_distance", distance)
 	terrain.place_formation(group, lane, distance)
+	if is_instance_valid(tactical): tactical.update_progress_fill(lane)
 
 func _alive(ticket: int) -> bool:
 	return ticket == revision and is_inside_tree() and not is_queued_for_deletion()
@@ -1080,7 +1083,7 @@ func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool,
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
 	_show_phase(caption + " RESOLVED · " + effects_text, -1 if global_order else actual_lane, actor_color, not conquest.is_empty())
 	_present_reinforcements()
-	if not (await _wait(2.0, ticket)): return {}
+	if not (await _wait(2.0 + (CONQUEST_HOLD if not conquest.is_empty() else 0.0), ticket)): return {}
 	feedback.hide_order()
 	if focused_card: tactical.finish_direction()
 	return result
@@ -1118,7 +1121,7 @@ func _next_round() -> void:
 	var before := _all_values()
 	model.finish_turn()
 	var moved := _turn_feedback(before, "enemy")
-	if not (await _wait(2.0 if moved else 1.15, ticket)): return
+	if not (await _wait(2.0 + CONQUEST_HOLD if moved else 1.15, ticket)): return
 	var acted := false
 	for count in range(8):
 		if not model.outcome.is_empty(): break
@@ -1163,7 +1166,7 @@ func _next_round() -> void:
 			visible_fronts[i] = lane_after
 			tactical.sync(visible_fronts, selected, cue_lane, cue_color, busy)
 			if n < volleys.size() - 1:
-				if not (await _wait(LANE_STAGGER - 0.75 + (CONQUEST_HOLD if not conquest.is_empty() else 0.0), ticket)): return
+				if not (await _wait(maxf(LANE_STAGGER - 0.75, CONQUEST_HOLD + ADVANCE_TIME + .10) if not conquest.is_empty() else LANE_STAGGER - 0.75, ticket)): return
 			else:
 				if not (await _wait(1.75 + (CONQUEST_HOLD if not conquest.is_empty() else 0.0), ticket)): return
 		tactical.finish_direction()
@@ -1174,7 +1177,7 @@ func _next_round() -> void:
 			var pre_income := _all_values()
 			model.begin_turn("player")
 			moved = _turn_feedback(pre_income, "player")
-			if not (await _wait(2.0 if moved else 1.15, ticket)): return
+			if not (await _wait(2.0 + CONQUEST_HOLD if moved else 1.15, ticket)): return
 	busy = false
 	_set_hand_retracted(false)
 	_show_phase("ALLIED COMMAND" if model.outcome.is_empty() else model.outcome)
