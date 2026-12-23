@@ -35,5 +35,5 @@ jobs:
           include-hidden-files: true
           path: |
             .godot/testlogs/planetary-assault-hud-gl_compatibility-lane1.png
-            .godot/testlogs/planetary-assault-card-gl_compatibility.png
+            .godot/testlogs/planetary-assault-progress-gl_compatibility.png
             test-results/preview/

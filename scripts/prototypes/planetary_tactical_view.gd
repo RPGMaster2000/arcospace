@@ -6,6 +6,7 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
+const LaneProgress = preload("res://scripts/prototypes/planetary_lane_progress.gd")
 const Durability = preload("res://scripts/prototypes/planetary_durability.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const ALLY = Color("80dce5")
@@ -79,13 +80,20 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		button.pressed.connect(func():
 			select_lane.call(i)
 			focus_lane(i))
+		var progress := LaneProgress.new()
+		button.add_child(progress)
+		progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var content := VBoxContainer.new()
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		content.add_theme_constant_override("separation", 0)
 		button.add_child(content)
 		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var heading := _line(content, 15, Color.WHITE)
-		var indicators := _line(content, 17, ALLY)
+		var indicators := Control.new()
+		indicators.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		indicators.custom_minimum_size.y = 18.0
+		content.add_child(indicators)
+		progress.bind_markers(indicators)
 		var strength := HBoxContainer.new()
 		strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		strength.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -94,7 +102,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		var ally := build_durability(strength, ALLY, 15)
 		var enemy := build_durability(strength, HOSTILE, 15, true)
 		buttons.append(button)
-		plates.append({"heading": heading, "indicators": indicators, "strength": strength, "ally": ally, "enemy": enemy})
+		plates.append({"heading": heading, "indicators": indicators, "progress": progress, "strength": strength, "ally": ally, "enemy": enemy})
 	for side in ["player", "enemy"]:
 		var widget := Durability.new()
 		widget.name = side.capitalize() + "FormationTelemetry"
@@ -337,8 +345,7 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		for j in Model.Checkpoints.COUNT:
 			var checkpoint := Model.checkpoint_state(lane, j)
 			markers.append("●" if checkpoint == "conquered" else ("◆" if checkpoint == "active" else "○"))
-		plate.indicators.text = "─".join(markers)
-		plate.indicators.add_theme_color_override("font_color", HOSTILE if lane.status == "lost" else (highlight_color if i == highlighted else ALLY))
+		plate.progress.sync_progress(int(lane.conquered), str(lane.status), i == selected or i == highlighted)
 		sync_durability(plate.ally, lane.player)
 		sync_durability(plate.enemy, lane.enemy, state.is_empty())
 		button.set_pressed_no_signal(i == selected)
@@ -347,7 +354,7 @@ func sync(data: Array[Dictionary], current: int, cue: int, color: Color, busy: b
 		button.tooltip_text = str(lane.enemy.designation) + " · " + count
 		if not state.is_empty(): button.tooltip_text += " · " + state
 		if not button.disabled: button.tooltip_text += "\nSelect this lane to direct your next card."
-		button.accessibility_name = plate.heading.text + " · " + plate.indicators.text + " · Allied hull %d, armor %d" % [lane.player.hull, lane.player.shields]
+		button.accessibility_name = plate.heading.text + " · " + "─".join(markers) + " · Allied hull %d, armor %d" % [lane.player.hull, lane.player.shields]
 		if state.is_empty(): button.accessibility_name += " · Defender hull %d, armor %d" % [lane.enemy.hull, lane.enemy.shields]
 
 func _front_points() -> Array[Vector3]:
