@@ -150,6 +150,7 @@ func run():
 			check(b.phase==1 and b.phase_locked and not is_instance_valid(baked.daylight_button),"Baked day locks lighting and hides live selector")
 			check(not b.sun.shadow_enabled and not baked._valley_shadow_atlas_override,"No realtime shadow map or global atlas override")
 			check(b.baked_result.casters>0 and b.baked_result.shaded_pixels>0,"Generated terrain and actual static assets produce a populated mask")
+			check(b.baked_result.checkpoint_casters>0,"Actual sibling checkpoint and roadside meshes contribute to the static mask")
 			check(baked_field.get_node("SculptedLiteTerrain").material_override.get_shader_parameter("baked_shadow_enabled"),"Actual terrain uses baked shading")
 			check(signature(baked)==before and baked_field.height_grid==grid and scatter_transforms(baked_field)==before_scatter,"Baking never mutates terrain, scatter, model or RNG")
 			var image:PackedByteArray=b.baked_result.image.get_data()

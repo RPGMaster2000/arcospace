@@ -159,6 +159,13 @@ func run():
 						var mesh: Mesh = meshes[0].mesh
 						check(mesh.get_surface_count()==1 and mesh.surface_get_array_index_len(0)/3<=1700,"One surface, bounded mobile triangle budget")
 						check(mesh.get_aabb().size.x<.72 and mesh.get_aabb().size.z<.64,"Vehicle fits original formation spacing")
+						var palette:StandardMaterial3D=meshes[0].material_override
+						check(palette.albedo_texture.get_size()==Vector2(64,64),"Rover AO and faction paint share one bounded atlas")
+						var uv:PackedVector2Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+						var y_min:=1.0;var y_max:=0.0
+						for sample in uv:
+							y_min=minf(y_min,sample.y);y_max=maxf(y_max,sample.y)
+						check(y_max-y_min>.15 and (y_min>.5 if side=="player" else y_max<.5),"Baked cavity levels vary without spilling into the opposite faction palette")
 				var projected:Vector2=mobile.camera.unproject_position(unit.global_position+Vector3.UP*.8)*scale
 				check(mobile.tactical.safe_area.grow(-6).has_point(projected),"Visible unit fits playfield between persistent HUD regions")
 		check(Occlusion.ground_clearance(mobile.terrain.valley,mobile.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Close-up never penetrates terrain")
