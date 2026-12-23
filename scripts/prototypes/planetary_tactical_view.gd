@@ -6,6 +6,7 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
+const Durability = preload("res://scripts/prototypes/planetary_durability.gd")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const ALLY = Color("80dce5")
 const HOSTILE = Color("f49b8b")
@@ -31,6 +32,7 @@ var camera: Camera3D
 var groups: Array[Dictionary]
 var buttons: Array[Button] = []
 var plates: Array[Dictionary] = []
+var formation_readouts: Dictionary = {}
 var yaw := DEFAULT_YAW
 var pitch := DEFAULT_PITCH
 var zoom := 1.0
@@ -70,7 +72,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 	for i in range(3):
 		var button := Button.new()
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(216, 64)
+		button.custom_minimum_size = Vector2(216, 74)
 		Presentation.action(button)
 		Holo.tactical_action(button, false, ALLY)
 		add_child(button)
@@ -93,37 +95,66 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		var enemy := build_durability(strength, HOSTILE, 15, true)
 		buttons.append(button)
 		plates.append({"heading": heading, "indicators": indicators, "strength": strength, "ally": ally, "enemy": enemy})
+	for side in ["player", "enemy"]:
+		var widget := Durability.new()
+		widget.name = side.capitalize() + "FormationTelemetry"
+		widget.mirrored = side == "enemy"
+		add_child(widget)
+		widget.hide()
+		formation_readouts[side] = widget
 
-# Shared, fixed-pixel health and armor readouts for the overview strip and
-# the selected engagement. Existing combat glyphs keep the visual language.
-static func build_durability(parent: Control, tint: Color, font_size: int, mirrored := false) -> Dictionary:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 2)
-	parent.add_child(row)
-	var result := {"root": row}
-	for key in (["shields", "hull"] if mirrored else ["hull", "shields"]):
-		var glyph := Glyph.new()
-		glyph.kind = key
-		glyph.ink = tint if key == "hull" else Color("84c3ff")
-		glyph.custom_minimum_size = Vector2.ONE * (font_size + 2)
-		row.add_child(glyph)
-		var amount := Label.new()
-		amount.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		amount.add_theme_font_override("font", Typography.face(Typography.Reserve))
-		amount.add_theme_font_size_override("font_size", font_size)
-		amount.add_theme_color_override("font_color", tint if key == "hull" else Color("b9dcff"))
-		amount.custom_minimum_size.x = float(font_size) * 1.4
-		row.add_child(amount)
-		result[key] = amount
-	return result
-
+# Shared, fixed-pixel health bar and armor pips. The overview keeps the same
+# touch regions and accessible exact values while avoiding numeric clutter.
+static func build_durability(parent: Control, _tint: Color, _font_size: int, mirrored := false) -> Dictionary:
+	var widget := Durability.new()
+	widget.mirrored = mirrored
+	widget.custom_minimum_size = Vector2(94, 28)
+	parent.add_child(widget)
+	return {"root": widget}
 
 static func sync_durability(readout: Dictionary, values: Dictionary, active := true) -> void:
 	readout.root.visible = active
-	readout.hull.text = str(values.hull)
-	readout.shields.text = str(values.shields)
-	readout.root.tooltip_text = "Health %d · Armor %d" % [values.hull, values.shields]
+	readout.root.sync_values(values)
+
+func update_formation_readouts(blocked: Array[Rect2]) -> Array[Rect2]:
+	var used: Array[Rect2] = []
+	if not is_instance_valid(camera) or map.size.x <= 0.0 or map.size.y <= 0.0: return used
+	var index := highlighted if highlighted >= 0 and highlighted < groups.size() else selected
+	var area := map.get_global_rect().grow(-4.0)
+	var source_size := camera.get_viewport().get_visible_rect().size
+	if source_size.x <= 0 or source_size.y <= 0: return used
+	for side in ["player", "enemy"]:
+		var widget = formation_readouts[side]
+		var formation: Node3D = groups[index][side]
+		var instrument = formation.get_node("FormationInstrument")
+		if not instrument._present or not formation.is_visible_in_tree():
+			widget.hide()
+			continue
+		var target := formation.global_position + Vector3(0, 1.5, 0)
+		if camera.is_position_behind(target):
+			widget.hide()
+			continue
+		var projected := map.get_global_rect().position + camera.unproject_position(target) * map.size / source_size
+		if not area.has_point(projected):
+			widget.hide()
+			continue
+		var width := 126.0 if map.size.x < 1000.0 else 144.0
+		widget.size = Vector2(width, 34.0 if map.size.x < 1000.0 else 39.0)
+		widget.sync_values(instrument.durability_values)
+		var placed := false
+		# Maintain the unambiguous directly-above-unit association. A small
+		# upward offset avoids a neighbouring readout; never paint over HUD.
+		for offset in [0.0, widget.size.y + 3.0]:
+			var rect := Rect2(projected - Vector2(widget.size.x * .5, widget.size.y + 5.0 + offset), widget.size)
+			if not area.encloses(rect): continue
+			if blocked.any(func(b): return b.intersects(rect.grow(2.0))) or used.any(func(b): return b.intersects(rect.grow(2.0))): continue
+			widget.global_position = rect.position
+			widget.show()
+			used.append(rect)
+			placed = true
+			break
+		if not placed: widget.hide()
+	return used
 
 
 func mount_minimap(parent: Control) -> void:

@@ -99,13 +99,32 @@ func run():
 		check(baked.lane_stack.get_global_rect().position.y < 48.0,"Ultrawide lanes sit near top")
 		check(not baked.lane_stack.get_global_rect().intersects(baked.resource_rows.player.heading.get_parent().get_global_rect()) and not baked.lane_stack.get_global_rect().intersects(baked.resource_rows.enemy.heading.get_parent().get_global_rect()),"Lane strip and reserve panels have separate regions")
 		check(not baked.allocation_button.get_global_rect().intersects(baked.tray.get_global_rect()),"Lower allocation shares no card space")
+		Prefs.set_ui_motion(1)
+		for i in 3: await RenderingServer.frame_post_draw
+		check(baked.cards.all(func(card): return not card.visible or (is_equal_approx(card._pose_angle, preload("res://resources/presentation/battle_interface.tres").hand_lean) and card.material != null and card.material == card._projected_material)),"Visible cards use actual starship perspective at normal UI motion")
 		for lane in [1,0]:
 			baked._select_lane(lane)
 			baked.tactical.focus_lane(lane)
 			baked.tactical.update_view(1.0)
 			for i in 3: await RenderingServer.frame_post_draw
+			var blocked: Array[Rect2]=baked.tactical.occupied_rects()
+			blocked.append_array(baked._hud_rects())
+			var visible_readouts: Array[Rect2]=baked.tactical.update_formation_readouts(blocked)
+			check(visible_readouts.size()==2 and not visible_readouts[0].intersects(visible_readouts[1]), "Both selected formation indicators fit without overpainting")
+			await RenderingServer.frame_post_draw
 			var polish_image := root.get_texture().get_image()
 			check(polish_image.save_png("res://.godot/testlogs/planetary-assault-hud-"+method+"-lane"+str(lane)+".png")==OK,"Ultrawide selected-lane HUD screenshot")
+		var test_card=preload("res://cards/12_laser_burst.tres")
+		baked.model.hands.player.cards[0]=test_card
+		baked.model.shared.player[test_card.family]=50
+		baked._refresh(false)
+		baked._player_order(0,false)
+		await RenderingServer.frame_post_draw
+		check(is_instance_valid(baked.card_motion.action_card) and baked.card_motion.action_card.name=="PressedCard" and not baked.feedback.overlay.visible,"Actual card play uses same in-slot activation as regular combat")
+		var action_image := root.get_texture().get_image()
+		check(action_image.save_png("res://.godot/testlogs/planetary-assault-card-"+method+".png")==OK,"Actual shared card activation screenshot")
+		baked._restart()
+		await process_frame
 		baked.free()
 	print("Planetary Valley Render: %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)

@@ -364,6 +364,8 @@ func run() -> void:
 		var local_hinge := Vector2(card._projection_hinge_x(), 0.0)
 		check(absf((card.get_transform() * local_hinge).x - scene.tray.size.x * 0.5) < 0.1, "All cards share one parent-space hand hinge")
 	check(scene.hand_console.hand_lean == expected_angle, "Shared hand mount uses the same lean")
+	check(scene.cards.all(func(card):return not card.visible or (is_equal_approx(card._pose_angle, expected_angle) and (card.material != null and card.material == card._projected_material if expected_angle > 0.0 else card.material == null))),"Visible hand uses shared projection, including reduced motion")
+	check(scene.settings_button.get_parent()==scene.left_commands and scene.allocation_button.get_parent()==scene.left_commands and scene.discard_button.get_parent()==scene.left_commands,"Lower left command controls share the starship key rail")
 	var before_discard: Array = scene.model.hands.player.cards.duplicate()
 	scene.discard_button.pressed.emit()
 	check(scene.discard_mode and scene.cards[0].recovery_face and is_zero_approx(scene.cards[0]._pose_angle), "Discard command reveals flat recovery faces")
@@ -372,7 +374,7 @@ func run() -> void:
 	check(not scene.discard_mode and not scene.cards[0].recovery_face, "Cancel returns to normal hand presentation")
 	check(scene.lane_stack.get_global_rect().position.y < 48.0, "Lane strip is anchored near the top")
 	check(scene.allocation_button.get_global_rect().position.y > scene.size.y * .75 and not scene.allocation_button.get_global_rect().intersects(scene.tray.get_global_rect()), "Allocation resides in the lower command rail")
-	check(scene.tactical.plates[0].enemy.shields.get_index() < scene.tactical.plates[0].enemy.hull.get_index(), "Hostile readout mirrors armor then hull")
+	check(scene.tactical.plates[0].enemy.root.mirrored and not scene.tactical.plates[0].ally.root.mirrored, "Hostile health rail mirrors allied fill direction")
 	check(scene.status.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER, "Round status is centered")
 	check(scene.restart_button.text.is_empty() and scene.pass_button.text.is_empty() and not scene.pass_button.tooltip_text.is_empty(), "Command actions use compact accessible icons")
 	var initial_allocation_hand: Array = scene.model.hands.player.cards.duplicate()
@@ -403,14 +405,14 @@ func run() -> void:
 			var instrument = group[side].get_node("FormationInstrument")
 			check(instrument is Node3D and instrument.get_parent() == group[side], "Physical formation instruments follow their units")
 			var values: Dictionary = scene.model.local_values(side, lane_index)
-			check(instrument.health.text == str(values.hull) and instrument.armor.text == str(values.shields),
-				"World-space readout reflects authoritative starting values")
-			check(instrument.health.visible and instrument.armor.visible and instrument.health_fill.visible and instrument.health.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Formation uses visible physical numeric telemetry and capacity rail")
+			check(instrument.durability_values.hull == values.hull and instrument.durability_values.shields == values.shields,
+				"Formation presentation retains authoritative starting values")
+			check(instrument.get_child_count() == 1 and instrument.get_child(0) == instrument.trap_card, "Formation retains only its physical trap card, not a 3D numeric status plaque")
 		check(not group.defenders[1].get_node("FormationInstrument").visible
 			and not group.defenders[2].get_node("FormationInstrument").visible, "Upcoming checkpoints have no instruments")
 	var trap_instrument = scene.groups[0].player.get_node("FormationInstrument")
 	trap_instrument.sync({"hull": 30, "hull_capacity": 36, "shields": 4, "armed_trap": {"slot": 0}}, true, true, false)
-	check(trap_instrument.trap_card.visible and trap_instrument.health.text == "30", "Armed trap is represented by a physical card above its lane")
+	check(trap_instrument.trap_card.visible and trap_instrument.durability_values.hull == 30, "Armed trap is represented by a physical card above its lane")
 	trap_instrument.sync(scene.model.lanes[0].player, true, true, false)
 	check(not trap_instrument.trap_card.visible, "Resolved or absent trap hides its card")
 	check(scene.LANE_STAGGER == 2.0, "Autonomous lane starts are separated by two seconds")
@@ -510,18 +512,29 @@ func run() -> void:
 		var lane := scene.model.lane_view(i) as Dictionary
 		var plate: Dictionary = scene.tactical.plates[i]
 		var strength: Control = plate.strength
-		check(plate.ally.hull.text == str(lane.player.hull) and plate.ally.shields.text == str(lane.player.shields)
-			and plate.enemy.hull.text == str(lane.enemy.hull) and plate.enemy.shields.text == str(lane.enemy.shields),
+		check(plate.ally.root.hull == lane.player.hull and plate.ally.root.armor == lane.player.shields
+			and plate.enemy.root.hull == lane.enemy.hull and plate.enemy.root.armor == lane.enemy.shields,
 			"Lane button displays authoritative allied and defending Health and Armor with distinct glyphs")
 		check(scene.lane_buttons[i].get_global_rect().encloses(strength.get_global_rect().grow(-.1)),
 			"Lane telemetry fits inside its touch button")
-		check(plate.ally.hull.get_theme_font_size("font_size") >= 15, "Lane telemetry is legible at HUD resolution")
-	var selected_lane: Dictionary = scene.model.lane_view(scene.selected)
+		check(plate.ally.root.custom_minimum_size.x >= 90.0 and plate.ally.root.custom_minimum_size.y >= 24.0, "Lane telemetry reserves a readable fixed-pixel area")
+		for side in ["ally", "enemy"]:
+			var widget = plate[side].root
+			check(widget.shield_icon_count() == ceili(float(widget.armor) / 2.0), "One shield icon for every two armor")
+			if widget.armor > 0: check(is_equal_approx(widget.shield_fraction(widget.shield_icon_count() - 1), .5 if widget.armor % 2 == 1 else 1.0), "Odd armor uses exactly a half shield")
+			check(is_equal_approx(widget.health_fraction(), float(widget.hull) / maxf(1, widget.hull_capacity)), "Health rail fraction reflects actual capacity")
 	for side in ["player", "enemy"]:
 		var row: Dictionary = scene.resource_rows[side]
-		check(row.durability.hull.text == str(selected_lane[side].hull)
-			and row.durability.shields.text == str(selected_lane[side].shields)
-			and row.durability.hull.get_theme_font_size("font_size") >= 23, "Selected lane exposes readable exact durability in the side HUD")
+		check(not row.has("durability") and not row.has("engagement"), "Top corner retains resource-only telemetry")
+	check(scene.tactical.formation_readouts.size() == 2, "Exactly two shared screen-space formation readouts")
+	var probe = preload("res://scripts/prototypes/planetary_durability.gd").new()
+	probe.sync_values({"hull": 13, "hull_capacity": 26, "shields": 17})
+	check(is_equal_approx(probe.health_fraction(), .5) and probe.shield_icon_count() == 9 and is_equal_approx(probe.shield_fraction(8), .5), "Half health and high odd armor keep all pips")
+	probe.sync_values({"hull": 0, "hull_capacity": 26, "shields": 0})
+	check(probe.shield_icon_count() == 0 and is_zero_approx(probe.health_fraction()), "Zero armor and health draw no false strength")
+	probe.free()
+	var regions: Array[Rect2] = [scene.map_container.get_global_rect()]
+	check(scene.tactical.update_formation_readouts(regions).is_empty() and not scene.tactical.formation_readouts.player.visible and not scene.tactical.formation_readouts.enemy.visible, "HUD obstruction hides both projected readouts")
 
 	var plate_rects: Array[Rect2] = scene.tactical.occupied_rects()
 	scene.tactical.rotate_view(Vector2(70, 30))
@@ -560,10 +573,10 @@ func run() -> void:
 	scene.feedback.hide_order()
 	scene._set_hand_retracted(true)
 	await process_frame
-	check(not scene.tray.visible and scene.lane_stack.visible and not scene.pass_button.visible and not scene.left_commands.visible, "Autonomous combat retracts hand and actions but retains the three-lane strip")
+	check(not scene.tray.visible and scene.lane_stack.visible and not scene.pass_button.visible and not scene.allocation_button.visible and not scene.discard_button.visible and scene.settings_button.visible, "Autonomous combat retracts hand and action keys but keeps settings and the lane strip")
 	scene._set_hand_retracted(false)
 	await process_frame
-	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible and scene.left_commands.visible, "Command phase restores the hand and actions")
+	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible and scene.allocation_button.visible and scene.discard_button.visible, "Command phase restores the hand and actions")
 	var original_name: String = scene.planet_name
 	var before_settings: Array[Dictionary] = scene.model.lane_views()
 	var before_view: Vector3 = scene.tactical.focus
@@ -656,6 +669,13 @@ func run() -> void:
 	await process_frame
 	var original_speed := Engine.time_scale
 	Engine.time_scale = 8.0
+	# Test actual normal-motion activation even if another fixture used reduced motion.
+	var prior_motion := CardPreferences.ui_motion()
+	var prior_skip := CardPreferences.skip_cinematics()
+	CardPreferences.set_ui_motion(1)
+	CardPreferences.set_skip_cinematics(false)
+	scene._refresh_hand_faces()
+	check(scene.cards.all(func(card):return not card.visible or (is_equal_approx(card._pose_angle, BattleDesign.hand_lean) and card.material == card._projected_material and card.material != null)), "Normal motion restores shared hand perspective")
 	# Execute an actual damaging card, then cancel its scripted presentation by restart.
 	scene.model.hands.player.cards[0] = Laser
 	scene.model.shared.player[Laser.family] = 50
@@ -663,8 +683,11 @@ func run() -> void:
 	scene._player_order(0, false)
 	var direction_deadline := Time.get_ticks_msec() + 2000
 	while not scene.tactical.directing and scene.busy and Time.get_ticks_msec() < direction_deadline: await process_frame
-	if CardPreferences.ui_motion() > 0 and not CardPreferences.skip_cinematics():
-		check(scene.tactical.directing and scene.tactical.engagement_target.is_equal_approx(card_target), "A real damage card directs the camera to its two formations before feedback")
+	check(scene.tactical.directing and scene.tactical.engagement_target.is_equal_approx(card_target), "A real damage card directs the camera to its two formations before feedback")
+	check(is_instance_valid(scene.card_motion.action_card) and scene.card_motion.action_card.name=="PressedCard" and not scene.feedback.overlay.visible,"A real card plays in its original slot using shared starship activation")
+	# Restore the fixture's preference before its other resolution checks.
+	CardPreferences.set_ui_motion(prior_motion)
+	CardPreferences.set_skip_cinematics(prior_skip)
 	scene._restart()
 	await process_frame
 	scene.model.hands.player.cards[0] = Orders
@@ -722,8 +745,8 @@ func run() -> void:
 		scene.terrain.curves[0].sample_baked(scene.terrain.engagement_distance(0, 1))) < 0.01,
 		"Conquest animates along the road and stops at the next engagement position")
 	var next_instrument = scene.groups[0].enemy.get_node("FormationInstrument")
-	check(next_instrument.visible and next_instrument.health.text == "13" and next_instrument.armor.text == "3"
-		and next_instrument.designation.text == "Watchtower" and not current_defenders.get_node("FormationInstrument").visible,
+	check(next_instrument.visible and next_instrument.durability_values.hull == 13 and next_instrument.durability_values.shields == 3
+		and next_instrument.designation == "Watchtower" and not current_defenders.get_node("FormationInstrument").visible,
 		"Only the new checkpoint displays its live instrument after the breach")
 	check(scene.terrain.checkpoints[0][0].wreck.visible and trap_instrument.trap_card.visible
 		and scene.tactical.plates[0].heading.text.ends_with("1/3"), "Wreck, lane trap and checkpoint count remain visible")

@@ -1,46 +1,21 @@
 extends Node3D
-## Presentation-only instrument: real meshes and fixed angled text in world space.
+## Physical trap reveal and authoritative values for screen-space formation readouts.
 const TRAP_KEY := "armed_trap"
-const ARMOR_INK := Color("77b9ff")
 const TRAP_INK := Color("ba82ff")
-var health: Label3D
-var armor: Label3D
-var designation: Label3D
-var plaque: Node3D
-var health_fill: MeshInstance3D
-var armor_fill: MeshInstance3D
-const BAR_WIDTH := 1.65
+var durability_values: Dictionary = {}
+var designation := ""
 var trap_card: Node3D
 var trap_caption: Label3D
-var ink := Color.WHITE
 var _revealing := false
 var _armed := false
 var _present := false
 var _reveal_tween: Tween
-var _flash: Tween
-var _last_hull := -1
-var _last_armor := -1
 
 
-func configure(tint: Color) -> void:
-	ink = tint
+func configure(_tint: Color) -> void:
 	position = Vector3(0, 2.15, 0)
-	# Tilt a physical plaque toward the tactical camera; never billboard.
+	# Tilt the physical trap card toward the tactical camera; never billboard.
 	rotation_degrees.x = -38.0
-	plaque = Node3D.new()
-	plaque.scale = Vector3.ONE * 1.45
-	add_child(plaque)
-	# Dark, physical numeric telemetry with a compact capacity rail.
-	_box(plaque, Vector3.ZERO, Vector3(2.1, 0.78, 0.04), Color("101b2c"))
-	_box(plaque, Vector3(0, -0.29, 0.03), Vector3(BAR_WIDTH, 0.10, 0.04), Color("344253"))
-	health_fill = _box(plaque, Vector3(0, -0.29, 0.06), Vector3(BAR_WIDTH, 0.10, 0.04), ink)
-	armor_fill = _box(plaque, Vector3(0, 0.29, 0.06), Vector3(BAR_WIDTH, 0.07, 0.04), ARMOR_INK)
-	_label(plaque, "HP", Vector3(-0.74, 0.065, 0.05), ink, 27)
-	_label(plaque, "AR", Vector3(0.22, 0.065, 0.05), ARMOR_INK, 27)
-	health = _label(plaque, "36", Vector3(-0.32, 0.065, 0.05), Color("f4f9ff"), 42)
-	armor = _label(plaque, "8", Vector3(0.67, 0.065, 0.05), Color("b9dcff"), 42)
-	designation = _label(plaque, "", Vector3.ZERO, ink, 25)
-	designation.hide()
 	trap_card = Node3D.new()
 	add_child(trap_card)
 	trap_card.position = Vector3(0, 1.0, 0)
@@ -89,45 +64,20 @@ func _label(parent: Node3D, value: String, at: Vector3, color: Color, font_size:
 
 func orient(camera: Camera3D) -> void:
 	# Two fixed faces, selected only when orbiting behind the instrument.
-	# The plaque retains its own physical depth, tilt and perspective.
+	# The trap card retains its own physical depth, tilt and perspective.
 	var direction := camera.global_position - global_position
 	if direction.z > 0.35: rotation_degrees.y = 0.0
 	elif direction.z < -0.35: rotation_degrees.y = 180.0
 
 
-func sync(formation: Dictionary, present: bool, active: bool, animate: bool) -> void:
+func sync(formation: Dictionary, present: bool, active: bool, _animate: bool) -> void:
 	_present = present
 	visible = present or _revealing
-	plaque.visible = present
 	_armed = present and active and formation.has(TRAP_KEY)
 	trap_card.visible = _armed or _revealing
 	if not _revealing: trap_caption.text = "TRAP"
-	if not present: return
-	var hp := int(formation.hull)
-	var protection := int(formation.shields)
-	health.text = str(hp)
-	armor.text = str(protection)
-	designation.text = str(formation.get("designation", ""))
-	_set_bar(health_fill, hp, int(formation.get("hull_capacity", hp)))
-	_set_bar(armor_fill, protection, int(formation.get("armor_capacity", 8)))
-	if animate and _last_hull >= 0 and (_last_hull != hp or _last_armor != protection):
-		if _flash != null and _flash.is_valid(): _flash.kill()
-		var hp_material := health_fill.material_override as StandardMaterial3D
-		var armor_material := armor_fill.material_override as StandardMaterial3D
-		hp_material.albedo_color = Color("ffac98") if hp < _last_hull else Color("c2ffdb")
-		armor_material.albedo_color = Color("a6d9ff")
-		_flash = create_tween().set_parallel(true)
-		_flash.tween_property(hp_material, "albedo_color", ink, 0.65)
-		_flash.tween_property(armor_material, "albedo_color", ARMOR_INK, 0.65)
-	_last_hull = hp
-	_last_armor = protection
-
-
-func _set_bar(fill: MeshInstance3D, value: int, maximum: int) -> void:
-	var fraction := clampf(float(value) / maxf(1.0, float(maximum)), 0.0, 1.0)
-	fill.visible = fraction > 0.0
-	fill.scale.x = maxf(0.001, fraction)
-	fill.position.x = -BAR_WIDTH * (1.0 - fraction) * 0.5
+	durability_values = {"hull": int(formation.hull), "hull_capacity": int(formation.get("hull_capacity", formation.hull)), "shields": int(formation.shields)}
+	designation = str(formation.get("designation", ""))
 
 
 func reveal_trap(caption: String) -> void:
@@ -151,11 +101,7 @@ func reveal_trap(caption: String) -> void:
 
 func reset_feedback() -> void:
 	if _reveal_tween != null and _reveal_tween.is_valid(): _reveal_tween.kill()
-	if _flash != null and _flash.is_valid(): _flash.kill()
 	_revealing = false
 	trap_card.rotation.y = 0.0
 	trap_caption.font_size = 20
-	(health_fill.material_override as StandardMaterial3D).albedo_color = ink
-	(armor_fill.material_override as StandardMaterial3D).albedo_color = ARMOR_INK
-	_last_hull = -1
-	_last_armor = -1
+	durability_values.clear()
