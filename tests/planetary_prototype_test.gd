@@ -518,9 +518,14 @@ func run() -> void:
 		check(scene.lane_buttons[i].get_global_rect().encloses(strength.get_global_rect().grow(-.1)),
 			"Lane telemetry fits inside its touch button")
 		check(plate.ally.root.custom_minimum_size.x >= 90.0 and plate.ally.root.custom_minimum_size.y >= 24.0, "Lane telemetry reserves a readable fixed-pixel area")
+		check(plate.ally.root.health_ink() == plate.ally.root.CYAN and plate.enemy.root.health_ink() == plate.enemy.root.RED,
+			"Lane faction colors match the opposing formation markers")
+		check(not plate.terminal.visible, "Active lane has no terminal status")
+		check(plate.progress.selected == (i == scene.tactical.selected), "Only selected lane owns the selection outline")
 		for side in ["ally", "enemy"]:
 			var widget = plate[side].root
 			check(widget.shield_icon_count() == ceili(float(widget.armor) / 2.0), "One shield icon for every two armor")
+			check(widget.armor_icon_size() <= 12.0, "Compact armor pips do not dominate hull rail")
 			if widget.armor > 0: check(is_equal_approx(widget.shield_fraction(widget.shield_icon_count() - 1), .5 if widget.armor % 2 == 1 else 1.0), "Odd armor uses exactly a half shield")
 			check(is_equal_approx(widget.health_fraction(), float(widget.hull) / maxf(1, widget.hull_capacity)), "Health rail fraction reflects actual capacity")
 	for side in ["player", "enemy"]:
@@ -548,6 +553,11 @@ func run() -> void:
 		scene.groups[i].player.set_meta("road_distance", scene.terrain.engagement_distance(i, i + 1))
 	preview_fronts[2].status = "secured"
 	scene.tactical.sync(preview_fronts, 1, -1, Color.WHITE, false)
+	check(scene.tactical.plates[2].terminal.visible and scene.tactical.plates[2].terminal.text == "SECURED" and not scene.tactical.plates[2].enemy.root.visible,
+		"Secured status replaces defender rail without hiding lane identity")
+	scene.tactical.sync(preview_fronts, 1, 0, Color.WHITE, false)
+	check(scene.tactical.plates[1].progress.selected and not scene.tactical.plates[1].progress.acting and scene.tactical.plates[0].progress.acting and not scene.tactical.plates[0].progress.selected,
+		"Selected and acting lanes have distinct emphasis")
 	for i in range(3):
 		var progress = scene.tactical.plates[i].progress
 		check(is_equal_approx(progress.display_fraction, float(i + 1) / 3.0) and not progress.is_processing(), "Wave disabled while background reflects completed road travel")
