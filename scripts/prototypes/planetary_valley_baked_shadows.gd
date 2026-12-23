@@ -2,10 +2,10 @@ extends RefCounted
 ## Low-cost static, seed-local shadow approximation. At scene construction,
 ## sweep a height map of terrain and visible static mesh bounds along the sun.
 ## No secondary viewport, light, shadow-map pass or per-frame rebake.
-const SIDE := 257
+const SIDE := 385
 const HALF := 84.0
 const SPACING := HALF * 2.0 / float(SIDE - 1)
-const DARKNESS := 0.61
+const DARKNESS := 0.52
 static var _contact_mesh: PlaneMesh
 
 # The height map is in local terrain coordinates. March away from the sun one
@@ -56,7 +56,7 @@ static func sweep(ground: PackedFloat32Array, blockers: PackedFloat32Array,
 	return result
 
 
-static func soften(mask: PackedFloat32Array, side: int) -> PackedFloat32Array:
+static func soften(mask: PackedFloat32Array, side: int, center_weight:=2.0) -> PackedFloat32Array:
 	var horizontal := PackedFloat32Array()
 	var result := PackedFloat32Array()
 	horizontal.resize(mask.size())
@@ -64,11 +64,11 @@ static func soften(mask: PackedFloat32Array, side: int) -> PackedFloat32Array:
 	for z in side:
 		for x in side:
 			var i := z * side + x
-			horizontal[i] = (mask[z * side + maxi(0, x - 1)] + 2.0 * mask[i] + mask[z * side + mini(side - 1, x + 1)]) * 0.25
+			horizontal[i] = (mask[z * side + maxi(0, x - 1)] + center_weight * mask[i] + mask[z * side + mini(side - 1, x + 1)]) / (center_weight+2.0)
 	for z in side:
 		for x in side:
 			var i := z * side + x
-			result[i] = (horizontal[maxi(0, z - 1) * side + x] + 2.0 * horizontal[i] + horizontal[mini(side - 1, z + 1) * side + x]) * 0.25
+			result[i] = (horizontal[maxi(0, z - 1) * side + x] + center_weight * horizontal[i] + horizontal[mini(side - 1, z + 1) * side + x]) / (center_weight+2.0)
 	return result
 
 
@@ -112,6 +112,37 @@ static func _stamp_batch(field: Node3D, node: MultiMeshInstance3D, organic: bool
 # Checkpoint and roadside structures are siblings of the valley field, not
 # TerminalBases children. Include their visible opaque mesh bounds once; only
 # this static battlefield subtree is supplied (never moving formations).
+# Rasterize actual projected faces of roadside installations instead of
+# enclosing boxes, which otherwise turn open gates/fences into large blobs.
+# One-time CPU work; same single sampled R8 mask.
+static func _stamp_mesh(node:MeshInstance3D, local:Transform3D, blockers:PackedFloat32Array, ground:PackedFloat32Array) -> void:
+	for surface in node.mesh.get_surface_count():
+		var arrays:=node.mesh.surface_get_arrays(surface)
+		if arrays.is_empty():continue
+		var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var ids:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+		var world:=PackedVector3Array()
+		world.resize(verts.size())
+		for k in verts.size():world[k]=local*verts[k]
+		var count:=ids.size() if not ids.is_empty() else world.size()
+		for i in range(0,count-2,3):
+			var a:=world[ids[i] if not ids.is_empty() else i]
+			var b:=world[ids[i+1] if not ids.is_empty() else i+1]
+			var c:=world[ids[i+2] if not ids.is_empty() else i+2]
+			var p:=Vector2(a.x,a.z);var q:=Vector2(b.x,b.z);var r:=Vector2(c.x,c.z)
+			var u:=q-p;var v:=r-p;var area:=u.cross(v)
+			if absf(area)<.00001:continue
+			var lo:=((p.min(q).min(r)+Vector2.ONE*HALF)/SPACING).floor()
+			var hi:=((p.max(q).max(r)+Vector2.ONE*HALF)/SPACING).ceil()
+			for z in range(maxi(0,int(lo.y)),mini(SIDE-1,int(hi.y))+1):
+				for x in range(maxi(0,int(lo.x)),mini(SIDE-1,int(hi.x))+1):
+					var at:=Vector2(float(x)*SPACING-HALF,float(z)*SPACING-HALF)-p
+					var w1:=at.cross(v)/area;var w2:=u.cross(at)/area
+					if w1<-.015 or w2<-.015 or w1+w2>1.015:continue
+					var cell:=z*SIDE+x
+					var top:=a.y+(b.y-a.y)*w1+(c.y-a.y)*w2
+					blockers[cell]=maxf(blockers[cell],minf(top,ground[cell]+1.30))
+
 static func _stamp_static_scene(field: Node3D, scenery: Node3D, blockers: PackedFloat32Array, ground: PackedFloat32Array) -> int:
 	var count:=0
 	if scenery==null: return count
@@ -130,8 +161,7 @@ static func _stamp_static_scene(field: Node3D, scenery: Node3D, blockers: Packed
 			# destroyable checkpoint structures: a modest contact/cast shadow
 			# remains plausible when their permanent pad and wreck are visible.
 			if box.size.y<.14:continue
-			box.size.y=minf(box.size.y,1.55)
-			stamp(blockers,ground,box,false)
+			_stamp_mesh(node,local,blockers,ground)
 			count+=1
 	return count
 
@@ -166,7 +196,7 @@ static func bake(field: Node3D, sun: DirectionalLight3D, scenery: Node3D=null) -
 	count+=checkpoint_casters
 	var toward := (field.global_basis.inverse() * sun.global_basis.z).normalized()
 	field.set_meta("baked_sun_direction",toward)
-	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE)
+	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE, 4.0)
 	var bytes := PackedByteArray()
 	bytes.resize(mask.size())
 	var shaded := 0
