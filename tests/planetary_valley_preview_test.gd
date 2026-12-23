@@ -149,9 +149,31 @@ func run():
 			for i in 6:
 				var unit:Node3D=mobile.groups[lane][side].get_child(i)
 				if not unit.visible: continue
+				var rover := unit.get_node_or_null("RoverVisual") as Node3D
+				check(rover != null,"Procedural valley uses the derived rover asset instead of boxes")
+				if rover != null:
+					var meshes := rover.find_children("*", "MeshInstance3D", true, false)
+					if rover is MeshInstance3D: meshes.append(rover)
+					check(meshes.size()==1,"Rover uses a single static mesh")
+					if meshes.size()==1:
+						var mesh: Mesh = meshes[0].mesh
+						check(mesh.get_surface_count()==1 and mesh.surface_get_array_index_len(0)/3<=1700,"One surface, bounded mobile triangle budget")
+						check(mesh.get_aabb().size.x<.72 and mesh.get_aabb().size.z<.64,"Vehicle fits original formation spacing")
 				var projected:Vector2=mobile.camera.unproject_position(unit.global_position+Vector3.UP*.8)*scale
 				check(mobile.tactical.safe_area.grow(-6).has_point(projected),"Visible unit fits playfield between persistent HUD regions")
 		check(Occlusion.ground_clearance(mobile.terrain.valley,mobile.camera.global_position)>=Occlusion.CAMERA_CLEARANCE-.001,"Close-up never penetrates terrain")
+		for j in 3:
+			for side in ["player","enemy"]:
+				var group: Node3D = mobile.groups[j][side]
+				var ribbon := group.get_node("FormationOutline") as MeshInstance3D
+				check(ribbon.visible == (j==lane),"Only selected formation pair has a ground outline")
+				if j==lane and ribbon.mesh!=null:
+					var points:PackedVector3Array=ribbon.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+					check(not points.is_empty() and points.size()<360,"Ground-conforming ribbon has a bounded mesh")
+					for point3 in points:
+						var at:Vector3=mobile.terrain.valley.to_local(group.to_global(point3))
+						check(absf(at.y-mobile.terrain.valley.height_at(at.x,at.z)-.095)<.003,"Outline follows actual terrain height")
+
 	# Switch through a moving camera with normal motion. Keep the requested
 	# lane in focus and never traverse the heightfield while easing.
 	Prefs.set_ui_motion(1)

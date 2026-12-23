@@ -141,6 +141,8 @@ func place_formation(group: Node3D, index: int, distance: float) -> void:
 		unit.rotation.y = atan2(-tangent.z,tangent.x)
 	if is_instance_valid(valley) and group.has_node("BakedContactShadows"):
 		preload("res://scripts/prototypes/planetary_valley_baked_shadows.gd").move_contacts(group, valley)
+	if is_instance_valid(valley) and bool(group.get_meta("outline_enabled", false)):
+		preload("res://scripts/prototypes/planetary_formation_visuals.gd").update_outline(group, valley, true)
 
 
 func lane_at(point: Vector3) -> int:
