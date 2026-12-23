@@ -117,15 +117,17 @@ func run():
 		# Capture a presentation-only checkpoint fixture so the background fill
 		# can be visually reviewed at 1/3, 2/3 and secured without changing rules.
 		var preview_fronts: Array[Dictionary]=baked.model.lane_views()
-		preview_fronts[0].conquered=1
-		preview_fronts[1].conquered=2
-		preview_fronts[2].conquered=3
+		var preview_distances: Array[float]=[]
+		for i in range(3):
+			preview_distances.append(float(baked.groups[i].player.get_meta("road_distance")))
+			preview_fronts[i].conquered=i+1
+			baked.groups[i].player.set_meta("road_distance",baked.terrain.engagement_distance(i,i+1))
 		preview_fronts[2].status="secured"
 		baked.tactical.sync(preview_fronts,1,-1,Color.WHITE,false)
-		for plate in baked.tactical.plates: plate.progress._process(1.0)
 		await RenderingServer.frame_post_draw
 		var progress_image:=root.get_texture().get_image()
 		check(progress_image.save_png("res://.godot/testlogs/planetary-assault-progress-"+method+".png")==OK,"Checkpoint progress preview captured at different completion states")
+		for i in range(3): baked.groups[i].player.set_meta("road_distance",preview_distances[i])
 		baked._refresh(false)
 		var test_card=preload("res://cards/12_laser_burst.tres")
 		baked.model.hands.player.cards[0]=test_card
