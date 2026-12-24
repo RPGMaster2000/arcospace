@@ -69,6 +69,7 @@ static func build(storm: Dictionary) -> Node3D:
 		material.set_shader_parameter("storm_color", tint)
 		material.set_shader_parameter("phase", storm.visual.phase)
 		material.set_shader_parameter("cloud_plate", PLATES[art.profile])
+		material.set_shader_parameter("shape_profile", art.profile)
 		material.set_shader_parameter("pattern_angle", art.angle)
 		material.set_shader_parameter("pattern_offset", art.offset)
 		material.set_shader_parameter("pattern_flip", art.flip)
@@ -88,8 +89,8 @@ static func _boundary(axes: Vector3, tint: Color, front: bool) -> MeshInstance3D
 	for i in range(BOUNDARY_SEGMENTS + 1):
 		var angle := TAU * i / BOUNDARY_SEGMENTS
 		var at := Vector3(cos(angle) * axes.x, 0.035, sin(angle) * axes.z)
-		var accent := 0.5 + 0.5 * cos(angle * 12.0)
-		var ink := Color(tint, lerpf(0.11, 0.39 if front else 0.31, accent))
+		var accent := pow(0.5 + 0.5 * cos(angle * 12.0), 3.0)
+		var ink := Color(tint, lerpf(0.075, 0.40 if front else 0.33, accent))
 		mesh.surface_set_color(ink)
 		mesh.surface_add_vertex(Vector3(at.x * 0.984, at.y, at.z * 0.984))
 		mesh.surface_set_color(Color(ink, ink.a * 0.52))
