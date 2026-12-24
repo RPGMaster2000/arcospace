@@ -497,6 +497,7 @@ func _make_terrain() -> void:
 	mat.shader = TerrainShader
 	mat.set_shader_parameter("grass_texture",Themes.texture_for(landscape,"ground"))
 	mat.set_shader_parameter("rock_texture",Themes.texture_for(landscape,"rock"))
+	mat.set_shader_parameter("rock_original_color",.86 if theme_id==1 else .10)
 	mat.set_shader_parameter("trail_texture",Themes.texture_for(landscape,"trail"))
 	for pair in [["grass_normal","ground"],["rock_normal","rock"],["trail_normal","trail"]]:
 		mat.set_shader_parameter(pair[0],Themes.normal_for(landscape,pair[1]))

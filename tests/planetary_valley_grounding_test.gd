@@ -92,10 +92,11 @@ func check_geology(field: Node3D) -> void:
 			exposed+=int(high>.6)
 			for k in 4:
 				var p := Vector2(box.position.x if k%2==0 else box.end.x,box.position.z if k<2 else box.end.z)
-				check(field._road_gap(p.x,p.y)>7.8,"Outcrop bounds stay beyond playable terrace")
+				check(field._road_gap(p.x,p.y)>3.65,"Outcrop bounds stay beyond physical road and shoulder")
 		check(mesh.surface_get_material(0) is ShaderMaterial,"Outcrops use stratified licensed cliff material")
 	check(batches<=3 and count==field.get_meta("geology_pieces") and count<=88,"Outcrops are bounded to three instanced batches")
 	check(count>=12 and exposed>=count*.75,"Seed has recognizable exposed rock mass")
+	check(field.get_meta("geology_near_clusters")>=4,"Rock ledges dress the visible banks near roads")
 	print("GEOLOGY pieces=",count," exposed=",exposed," clusters=",field.get_meta("geology_clusters"))
 
 

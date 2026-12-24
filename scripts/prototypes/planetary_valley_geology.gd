@@ -8,7 +8,7 @@ const CliffShader = preload("res://scripts/prototypes/planetary_valley_geology.g
 const MAX_GROUPS := 22
 const MAX_PIECES := MAX_GROUPS * 4
 const NORMAL_SIZE := 1.0
-const CLEARANCE := 9.0
+const CLEARANCE := 4.8
 
 static func _gradient(field: Node3D, at: Vector2) -> Vector2:
 	return Vector2(field.height_at(at.x+1.0,at.y)-field.height_at(at.x-1.0,at.y),
@@ -40,24 +40,28 @@ static func build(field: Node3D) -> void:
 	rng.seed = field.seed_value ^ 0x47454f4c
 	var candidates: Array[Dictionary] = []
 	# Sample the true sculpted field, including cut banks, not the pre-road terrain.
-	for x in range(-58,59,6):
-		for z in range(-54,55,6):
+	for x in range(-58,59,4):
+		for z in range(-54,55,4):
 			var at := Vector2(x+rng.randf_range(-1.6,1.6),z+rng.randf_range(-1.6,1.6))
 			var grad := _gradient(field,at)
 			var slope := grad.length()
-			if slope < .47 or not _clear(field,at,4.0): continue
+			if slope < .38 or not _clear(field,at,1.8): continue
 			# Prefer dramatic banks that are still visible from combat lanes.
 			var gap: float = field._road_gap(at.x,at.y)
-			var score := minf(slope,1.8)*1.3-maxf(0.0,gap-16.0)*.023+rng.randf_range(0.0,.38)
-			candidates.append({"at":at,"grad":grad,"score":score})
+			var score := minf(slope,1.7)*1.25-maxf(0.0,gap-11.0)*.065+rng.randf_range(0.0,.48)
+			candidates.append({"at":at,"grad":grad,"score":score,"gap":gap})
 	candidates.sort_custom(func(a,b):return a.score>b.score)
 	var centers: Array[Vector2] = []
 	var groups: Array[Array] = [[],[],[]]
 	var total := 0
+	var near_groups := 0
+	var outer_groups := 0
 	for candidate in candidates:
 		if centers.size() >= MAX_GROUPS: break
 		var at: Vector2 = candidate.at
-		if centers.any(func(other):return at.distance_to(other)<8.1): continue
+		var near: bool = candidate.gap<15.0
+		if (near and near_groups>=16) or (not near and outer_groups>=10): continue
+		if centers.any(func(other):return at.distance_to(other)<(5.4 if near else 8.1)): continue
 		var uphill: Vector2 = candidate.grad.normalized()
 		var tangent := Vector2(-uphill.y,uphill.x)
 		var pieces := 0
@@ -65,10 +69,14 @@ static func build(field: Node3D) -> void:
 		for k in 4:
 			var along: float = [-1.6,1.3,-.25,.8][k]+rng.randf_range(-.45,.45)
 			var across: float = [0.0,.3,1.15,-1.7][k]+rng.randf_range(-.20,.20)
-			var loc := at+tangent*along+uphill*across
+			var loc := at+tangent*along*(.78 if near else 1.0)+uphill*across*(.75 if near else 1.0)
 			var width := rng.randf_range(4.0,5.9) if k<2 else rng.randf_range(2.5,4.0)
 			var depth := rng.randf_range(2.1,3.8) if k<3 else rng.randf_range(1.7,2.7)
 			var height := rng.randf_range(3.0,4.8) if k<2 else rng.randf_range(1.6,2.9)
+			if near:
+				# Smaller ledges bridge the actual road cut banks and keep
+				# the high silhouette out of the engagement shelf.
+				width*=.76;depth*=.67;height*=.67
 			var radius := Vector2(width,depth).length()*.54
 			if not _clear(field,loc,radius): continue
 			var yaw := atan2(-tangent.y,tangent.x)+rng.randf_range(-.20,.20)
@@ -79,11 +87,15 @@ static func build(field: Node3D) -> void:
 			groups[rng.randi_range(0,2)].append(t)
 			pieces+=1
 			total+=1
-		if pieces>0: centers.append(at)
+		if pieces>0:
+			centers.append(at)
+			if near: near_groups+=1
+			else: outer_groups+=1
 	var mat := _material(field)
 	for i in 3:
 		var list: Array[Transform3D] = []
 		list.assign(groups[i])
 		Assets.batch(field,"GeologyOutcrop","Rock_Medium_%d"%(i+1),list,NORMAL_SIZE,false,Color.WHITE,false,false,mat)
+	field.set_meta("geology_near_clusters",near_groups)
 	field.set_meta("geology_clusters",centers.size())
 	field.set_meta("geology_pieces",total)
