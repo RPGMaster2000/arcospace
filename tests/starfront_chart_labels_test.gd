@@ -43,6 +43,14 @@ func run() -> void:
 		if marker.is_visible_in_tree():
 			var center: Vector2 = marker.get_global_rect().get_center()
 			hits[center] = map.nearest_marker(center)
+	var base_bearing: Vector3 = map.settings.overview_position - map.settings.overview_target
+	var raised: Vector3 = camera.design_overview_offset(map.settings)
+	var base_pitch := rad_to_deg(asin(base_bearing.normalized().y))
+	var raised_pitch := rad_to_deg(asin(raised.normalized().y))
+	check(is_equal_approx(raised_pitch - base_pitch, 5.0) and is_equal_approx(raised.length(),base_bearing.length()),
+		"Modern chart default pitch is raised five degrees without changing orbit distance")
+	var sky_basis: Basis = map.background.sky.material_override.get_shader_parameter("sky_world_to_art")
+	check((sky_basis * raised).is_equal_approx(base_bearing), "Sky sampling compensates for the raised default pitch")
 	var strategic_before: Dictionary = host.state.defense.snapshot()
 	chart.update(map, 1.0)
 	check(chart.visible and chart.footprints.size() >= 2, "Crowded seed presents small map-plane names")
@@ -125,7 +133,7 @@ func run() -> void:
 		check(map.nearest_marker(at) == hits[at], "The input hit target is unchanged")
 	check(host.state.defense.snapshot() == strategic_before, "Painting names never mutates the strategic state")
 	var original_zoom: float = camera.zoom_target
-	var fitted: float = camera.fitted_overview_zoom(map.settings)
+	var fitted: float = camera.chart_fitted_overview_zoom(map.settings)
 	var original_mode: int = map.settings.starfront_label_mode
 	map.settings.starfront_label_mode = 1
 	var original_selection: int = map.selected_index
@@ -421,7 +429,7 @@ func verify_variant_layout(seed_value: int) -> void:
 	var map = host.star_map
 	var camera = map.camera
 	var chart = map.chart_labels
-	var fitted: float = camera.fitted_overview_zoom(map.settings)
+	var fitted: float = camera.chart_fitted_overview_zoom(map.settings)
 	var before: Dictionary = host.state.defense.snapshot()
 	for view in [[1.05, 0.0, 13.0], [1.32, 19.0, 8.0], [1.70, -17.0, 18.0]]:
 		camera.zoom_scale = fitted * view[0]

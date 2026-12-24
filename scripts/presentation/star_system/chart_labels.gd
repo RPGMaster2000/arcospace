@@ -96,7 +96,7 @@ func update(map: Control, delta: float) -> void:
 		_camera_idle = 0.0
 		_sync_homeworld(map)
 		return
-	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
+	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
 	_zoom_opacity = zoom_name_opacity(ratio)
 	_close_opacity = smoothstep(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
 	_regional_opacity = smoothstep(REGIONAL_START, REGIONAL_END, ratio)
