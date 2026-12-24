@@ -350,7 +350,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	_stellar_field = null
 	_stellar_shafts = null
 	_stellar_occluders.clear()
-	camera.set_layout_expansion(layout_expansion, later_geometry)
+	camera.set_layout_expansion(layout_expansion, later_geometry, 5.0 if is_instance_valid(chart_labels) else 0.0)
 	camera.overview(settings, true)
 	background.configure(camera, settings, VisualSystem.random_for(cosmetic_seed,system_number,"background"),
 		VisualSystem.random_for(cosmetic_seed,system_number,"stardust"), visual_data.atmosphere_strength,
@@ -763,7 +763,7 @@ func _process(delta: float) -> void:
 		placed_enemies.append(button)
 	var chart_opacity := 1.0
 	if is_instance_valid(chart_labels) and camera.viewing == &"overview":
-		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.fitted_overview_zoom(settings))
+		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.chart_fitted_overview_zoom(settings))
 	if is_instance_valid(feedback) and is_instance_valid(feedback.direction_caption):
 		feedback.direction_caption.modulate.a = _map_label_opacity(chart_opacity, feedback.direction_arrow.position)
 	if warzone_view != null and warzone_view.is_lattice():
@@ -796,8 +796,10 @@ func _process(delta: float) -> void:
 			button.planet_name.hide()
 	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 	if is_instance_valid(sector_summary):
+		var had_integrity: bool = sector_summary.shows_integrity()
 		sector_summary.update(self, delta)
-		if is_instance_valid(defense_effects): defense_effects._place_homeworld()
+		if had_integrity != sector_summary.shows_integrity() and is_instance_valid(defense_effects):
+			defense_effects._place_homeworld()
 
 
 func _refresh_edge_contacts() -> void:

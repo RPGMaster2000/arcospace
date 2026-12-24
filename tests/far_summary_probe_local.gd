@@ -19,12 +19,16 @@ func run():
 		for frame in range(8): await process_frame
 		var map=host.star_map
 		var camera=map.camera
+		if DisplayServer.get_name()!="headless":
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+			root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-default-%s-%d.png" % [RenderingServer.get_current_rendering_method(),seed_value])
 		camera.zoom_by(0.001)
 		camera.zoom_scale=camera.zoom_target
 		camera.overview(map.settings,true)
 		for frame in range(8): await process_frame
 		var summary=map.sector_summary
-		print("FAR ",seed_value," ratio=",camera.zoom_scale / camera.fitted_overview_zoom(map.settings)," shown ",summary.visible," alpha ",summary.opacity," rim ",summary.rim," boxes ",summary.footprints," map ",map.size)
+		print("FAR ",seed_value," ratio=",camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)," shown ",summary.visible," alpha ",summary.opacity," rim ",summary.rim," boxes ",summary.footprints," map ",map.size)
 		if DisplayServer.get_name()!="headless":
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")

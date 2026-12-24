@@ -1,4 +1,4 @@
-name: Far zoom strategic chart preview
+name: Larger strategic chart and raised camera preview
 on:
   push:
     branches: [dot/preview-332-single]

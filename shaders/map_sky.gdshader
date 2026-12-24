@@ -12,6 +12,7 @@ uniform bool starfront_sky_dither = true;
 uniform bool authored_cloud_bank = false;
 uniform sampler2D authored_cloud_texture : filter_linear_mipmap, repeat_disable;
 uniform mat3 authored_cloud_basis = mat3(1.0);
+uniform mat3 sky_world_to_art = mat3(1.0);
 uniform vec2 authored_cloud_half_span = vec2(0.9, 0.4);
 uniform float authored_cloud_mix : hint_range(0.0, 1.0) = 0.68;
 uniform float authored_residual_tint_gain : hint_range(1.0, 1.3) = 1.10;
@@ -77,6 +78,8 @@ void fragment() {
 	offset /= max(1.0, length(offset) / 0.85);
 	float along = dot(offset, direction);
 	vec3 sample_direction = normalize(offset + direction * (sqrt(1.0 - dot(offset, offset) + along * along) - along));
+	// Authored camera pitch compensation is fixed in world space, not screen-locked.
+	sample_direction = sky_world_to_art * sample_direction;
 	vec2 panorama = vec2(atan(sample_direction.z, sample_direction.x) / TAU + 0.5,
 		asin(clamp(sample_direction.y, -1.0, 1.0)) / PI + 0.5);
 	vec2 uv = panorama * vec2(2.4, 1.0);

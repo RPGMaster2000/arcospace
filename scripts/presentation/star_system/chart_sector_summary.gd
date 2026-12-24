@@ -3,8 +3,8 @@ extends Node3D
 ## All values are derived from the committed snapshot (no gameplay mutation).
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Chart = preload("res://scripts/presentation/star_system/chart_labels.gd")
-const HEADER_SIZE := 0.063
-const VALUE_SIZE := 0.136
+const HEADER_SIZE := 0.098
+const VALUE_SIZE := 0.190
 const RIM_GAP := 14.0
 const GROUP_GAP := 0.18
 const HEADINGS := ["HOMEWORLD", "OCCUPIED PLANETS", "HOSTILE SHIPS"]
@@ -63,7 +63,7 @@ func shows_integrity() -> bool:
 func update(map: Control, delta: float) -> void:
 	var camera = map.camera
 	var chart = map.chart_labels
-	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
+	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
 	var active: bool = ratio < Chart.ZOOM_LABELS_ON and map.settings.starfront_label_mode != 2 		and not map.focused and not map.introducing and not map.inspection_active 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() 		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
 	opacity = 1.0 - smoothstep(0.78, Chart.ZOOM_LABELS_ON, ratio) if active else 0.0
 	if opacity <= 0.015 or not is_instance_valid(map.defense_effects) or not chart._homeworld_plane_available(map):
@@ -150,8 +150,8 @@ func _place(map: Control, camera: Camera3D, chart: Node3D) -> bool:
 	# readouts. Fall back to the remaining perimeter on narrower displays.
 	var candidates := [
 		[Vector2(left_x, middle.y), Vector2(left_x, middle.y - dy), Vector2(left_x, middle.y + dy), Vector2(right_x,middle.y),Vector2(middle.x,top_y),Vector2(middle.x,bottom_y)],
-		[Vector2(right_x, middle.y - dy), Vector2(right_x, middle.y), Vector2(left_x, middle.y - dy), Vector2(middle.x - dx, top_y), Vector2(middle.x + dx, bottom_y)],
-		[Vector2(right_x, middle.y + dy), Vector2(right_x, middle.y + dy * 2.0), Vector2(left_x, middle.y + dy), Vector2(middle.x + dx, top_y), Vector2(middle.x - dx, bottom_y)]
+		[Vector2(right_x, middle.y - dy), Vector2(right_x, middle.y - dy * 1.65), Vector2(right_x, middle.y - dy * 0.45), Vector2(right_x, middle.y), Vector2(left_x, middle.y - dy), Vector2(middle.x - dx, top_y), Vector2(middle.x + dx, bottom_y)],
+		[Vector2(right_x, middle.y + dy), Vector2(right_x, middle.y + dy * 1.6), Vector2(right_x, middle.y + dy * 0.48), Vector2(left_x, middle.y + dy), Vector2(middle.x + dx, top_y), Vector2(middle.x - dx, bottom_y)]
 	]
 	var basis := Basis(right, up, Vector3.UP)
 	for i in values.size():
@@ -160,18 +160,31 @@ func _place(map: Control, camera: Camera3D, chart: Node3D) -> bool:
 		if _slots[i] >= 0:
 			order.erase(_slots[i])
 			order.push_front(_slots[i])
-		for slot in order:
-			var layout := _group_layout(chart, camera, right, up, i, candidates[i][slot])
-			if layout.is_empty(): continue
-			var box: Rect2 = layout.box
-			if not safe.encloses(box) or box.intersects(rim) or reserved.any(func(other): return other.intersects(box)): continue
-			headers[i].global_transform = Transform3D(basis, layout.header)
-			values[i].global_transform = Transform3D(basis, layout.value)
-			footprints.append(box)
-			reserved.append(box.grow(8))
-			_slots[i] = slot
-			placed = true
-			break
+		# Explore nearby orbit-adjacent slots before falling back to the
+		# middle of the free perimeter. This avoids unnecessarily distant text.
+		for snug in [true, false]:
+			for slot in order:
+				var at: Vector2 = candidates[i][slot]
+				var layout := _group_layout(chart, camera, right, up, i, at)
+				if layout.is_empty(): continue
+				var box: Rect2 = layout.box
+				if snug:
+					if is_equal_approx(at.x, left_x):
+						at.x += rim.position.x - 12.0 - box.end.x
+					elif is_equal_approx(at.x, right_x):
+						at.x += rim.end.x + 12.0 - box.position.x
+					layout = _group_layout(chart, camera, right, up, i, at)
+					if layout.is_empty(): continue
+					box = layout.box
+				if not safe.encloses(box) or box.intersects(rim) or reserved.any(func(other): return other.intersects(box)): continue
+				headers[i].global_transform = Transform3D(basis, layout.header)
+				values[i].global_transform = Transform3D(basis, layout.value)
+				footprints.append(box)
+				reserved.append(box.grow(8))
+				_slots[i] = slot
+				placed = true
+				break
+			if placed: break
 		if not placed:
 			_slots[i] = -1
 			footprints.clear()
