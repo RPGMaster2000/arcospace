@@ -63,7 +63,7 @@ func run() -> void:
 		if view[1] == "overview":
 			check(names == 0 and sites == 0 and map.sector_summary.visible, "Overview shows summary without local names or services")
 		else:
-			check(names == map.planet_nodes.size()+1,"Every celestial name retained independently of camera position")
+			check(names == map.planet_nodes.size(),"Every celestial name retained independently of camera position")
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://test-results/preview")

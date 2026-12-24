@@ -130,7 +130,7 @@ func update(map: Control, _delta: float) -> void:
 		var radius: float = body.get_meta("radius", planet.radius * 1.5)
 		# Fixed positive-X anchor; a ring is part of the authored body envelope.
 		# Neither placement, orientation, font size nor opacity uses viewport position.
-		var gap := radius * (1.42 if not post.is_empty() else 1.12) + 0.21
+		var gap := radius * (1.70 if not post.is_empty() else 1.12) + 0.21
 		for ring in body.find_children("*Ring*", "MeshInstance3D", true, false):
 			if ring.mesh != null:
 				var bounds: AABB = (body.global_transform.affine_inverse() * ring.global_transform) * ring.get_aabb()
@@ -139,11 +139,8 @@ func update(map: Control, _delta: float) -> void:
 		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity)
 		var subtitle := PoiText.planet_subtitle(str(planet.type))
 		_fixed_label(status_labels, planet.index, subtitle, CLASS_INK, at + Vector3(0,0,1.30), _zoom_opacity * _close_opacity, true)
-	var star: Node3D = map.objects.get(-100)
-	if is_instance_valid(star):
-		var name_width := _text_width(str(map.visual_data.name).to_upper()) * label_world_pixel_size(-1)
-		var at := Vector3(star.global_position.x - name_width * 0.5, PLANE_Y, star.global_position.z + maxf(2.7, map._stellar_radius) + 0.75)
-		_fixed_label(labels, -1, str(map.visual_data.name).to_upper(), STAR_INK, at, _zoom_opacity)
+	# The system/star name already appears in the persistent upper-left HUD.
+	# Avoid repeating it across the brightest central object.
 	# Project the fixed labels only for the benefit of the holographic layers.
 	# Nothing here can reposition, rescale or fade the celestial typography.
 	for group in [labels, status_labels]:
