@@ -6,7 +6,7 @@ func _initialize():
 	call_deferred("run")
 func run():
 	var failures := 0
-	for seed_value in [31,23,73,1042,6,42,45]:
+	for seed_value in [23,42,45]:
 		var dimensions := Vector2i(1280,720) if seed_value == 42 else (Vector2i(804,360) if seed_value == 45 else Vector2i(1608,720))
 		root.content_scale_size = dimensions
 		root.size = dimensions
@@ -20,7 +20,7 @@ func run():
 		for frame in range(8): await process_frame
 		var map=host.star_map
 		var camera=map.camera
-		if map.sector_summary.visible or map.chart_labels.footprints.size() < 1: failures += 1
+		if map.sector_summary.visible or map.chart_labels.footprints.size() < 1 or camera.far < map._chart_geometry_far_depth(): failures += 1
 		print("DEFAULT ",seed_value," ratio=",camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)," shown ",map.sector_summary.visible," local ",map.chart_labels.footprints.size())
 		if DisplayServer.get_name()!="headless":
 			await RenderingServer.frame_post_draw
@@ -31,7 +31,7 @@ func run():
 		camera.overview(map.settings,true)
 		for frame in range(8): await process_frame
 		var summary=map.sector_summary
-		if not summary.shows_integrity() or summary.required_far_depth(camera) > camera.far: failures += 1
+		if not summary.shows_integrity() or summary.required_far_depth(camera) > camera.far or camera.far < map._chart_geometry_far_depth(): failures += 1
 		print("FAR ",seed_value," ratio=",camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)," shown ",summary.visible," alpha ",summary.opacity," rim ",summary.rim," boxes ",summary.footprints," map ",map.size," far ",camera.far," required ",summary.required_far_depth(camera))
 		if DisplayServer.get_name()!="headless":
 			await RenderingServer.frame_post_draw

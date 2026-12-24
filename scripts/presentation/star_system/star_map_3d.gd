@@ -633,6 +633,18 @@ func _sync_stellar_shafts(enabled: bool) -> void:
 	_fit_stellar_depth()
 
 
+func _chart_geometry_far_depth() -> float:
+	# The entire navigable region, including orbit and cloud extents, must
+	# remain inside the frustum at the wide chart fit. Allow extra vertical
+	# and horizontal clearance for planets/models beyond their anchors.
+	var bounds := Layout.bounds(layout_expansion, settings.system_bounds).grow(6.0)
+	var center := Vector3(bounds.get_center().x, 0.0, bounds.get_center().y)
+	var extent := Vector3(bounds.size.x * 0.5, 12.0, bounds.size.y * 0.5)
+	var forward := -camera.global_basis.z
+	var depth := forward.dot(center - camera.global_position) + extent.dot(forward.abs())
+	return ceilf(depth) + 1.0
+
+
 func _fit_stellar_depth() -> void:
 	if not is_instance_valid(_stellar_field) and not is_instance_valid(sector_summary): return
 	var required_far: float = _base_camera_far
@@ -649,7 +661,8 @@ func _fit_stellar_depth() -> void:
 		required_far = maxf(required_far, ceilf(center_depth + radius) + 1.0)
 	# Perimeter labels extend beyond the celestial field even when stellar
 	# shafts are disabled. Fit their actual glyph bounds independently.
-	if is_instance_valid(sector_summary): required_far = maxf(required_far, sector_summary.required_far_depth(camera))
+	if is_instance_valid(sector_summary):
+		required_far = maxf(required_far, maxf(_chart_geometry_far_depth(), sector_summary.required_far_depth(camera)))
 	if camera.far != required_far:
 		camera.far = required_far
 
