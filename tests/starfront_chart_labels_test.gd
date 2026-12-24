@@ -51,6 +51,8 @@ func run() -> void:
 		"Modern chart default pitch is raised five degrees without changing orbit distance")
 	var sky_basis: Basis = map.background.sky.material_override.get_shader_parameter("sky_world_to_art")
 	check((sky_basis * raised).is_equal_approx(base_bearing), "Sky sampling compensates for the raised default pitch")
+	map._fit_stellar_depth()
+	check(camera.far >= map._chart_geometry_far_depth(), "The default chart far plane contains the complete navigable geometry")
 	var strategic_before: Dictionary = host.state.defense.snapshot()
 	chart.update(map, 1.0)
 	check(chart.visible and chart.footprints.size() >= 2, "Crowded seed presents small map-plane names")
