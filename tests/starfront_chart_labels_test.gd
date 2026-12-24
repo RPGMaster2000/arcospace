@@ -64,7 +64,7 @@ func run() -> void:
 	check(is_equal_approx(center_alpha, 1.0) and is_equal_approx(edge_alpha, quarter_alpha)
 		and is_equal_approx(edge_alpha, center_alpha) and is_equal_approx(transition_alpha, center_alpha),
 		"Clear labels retain the same opacity across the screen while panning")
-	check(chart.label_world_pixel_size(1) < 0.025, "Names leave more screen space around neighboring worlds")
+	check(chart.label_world_pixel_size(1) > 0.025 and chart.label_world_pixel_size(1) <= 0.028, "Celestial titles are deliberately larger in world space, not dynamically resized")
 	var saved_reservations: Array[Rect2] = chart._reserved.duplicate()
 	var saved_usable: Rect2 = chart._usable
 	var home_ring := Rect2(100, 100, 80, 80)
@@ -88,9 +88,9 @@ func run() -> void:
 	for key in chart.labels:
 		if key > -9000 or not chart.labels[key].is_visible_in_tree(): continue
 		var label: Label3D = chart.labels[key]
-		check(label.pixel_size <= chart.label_world_pixel_size(key) * chart.MAX_MINIMUM_BOOST + 0.00001
+		check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
 			and chart.label_world_pixel_size(key) < chart.label_world_pixel_size(1),
-			"PoI uses a smaller base world size with bounded readability adjustment")
+			"PoI uses its exact smaller fixed world size")
 	check(chart.poi_ink("spatial_anomaly") == chart.ANOMALY and chart.poi_ink("trading_outpost") == chart.FRIENDLY
 		and chart.poi_ink("derelict_starship") == chart.NEUTRAL, "PoI typography has semantic colors")
 	check(chart.STATUS_SCALE < chart.TYPE_SCALE and chart.STATUS_OUTLINE < chart.NAME_OUTLINE,
@@ -100,7 +100,7 @@ func run() -> void:
 		var label: Label3D = chart.labels[key]
 		if not label.visible: continue
 		check(label.global_basis.z.is_equal_approx(Vector3.UP), "Names lie flat on the system plane")
-		check(label.font == chart.NameFace and label.outline_size == chart.NAME_OUTLINE and label.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Chart name retains the bundled font, subtle outline and flat orientation")
+		check(label.font == chart.label_face(key) and label.outline_size == chart.NAME_OUTLINE and label.billboard == BaseMaterial3D.BILLBOARD_DISABLED, "Chart name retains its role-specific bundled font, subtle outline and flat orientation")
 		var data: Array = map.visual_data.planets.filter(func(planet): return planet.index == key)
 		if data.is_empty(): continue
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(data[0].encounter), {})
@@ -157,6 +157,21 @@ func run() -> void:
 	check(chart.detail == 2, "Regional view reveals relevant services and classification")
 	check(chart.labels.keys().any(func(key): return key <= -9000 and chart.labels[key].is_visible_in_tree()),
 		"Regional points of interest use the same diegetic renderer")
+	for key in chart.labels:
+		var label: Label3D = chart.labels[key]
+		if key > -9000 or not label.is_visible_in_tree(): continue
+		var tag := label.get_node_or_null("PoiTag") as MeshInstance3D
+		check(label.font == chart.PoiFace and label.font != chart.NameFace and is_instance_valid(tag),
+			"Visible PoI uses condensed Rajdhani and its own restrained frame")
+		if is_instance_valid(tag):
+			check(tag.global_basis.z.is_equal_approx(Vector3.UP) and tag.mesh is QuadMesh
+				and is_equal_approx(tag.material_override.get_shader_parameter("tint").a, label.modulate.a),
+				"Frame lies on the same map plane and shares the label fade")
+			var frame_width: float = chart.PoiFace.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chart.FONT_SIZE).x \
+				+ 2.0 * chart.TAG_PAD_X
+			check(is_equal_approx(tag.mesh.size.x, frame_width * label.pixel_size),
+				"Frame fits the exact role-specific text width, within the reserved outline")
+
 	set_zoom(map, fitted * 1.17)
 	check(chart.detail == 2, "Regional detail survives threshold jitter")
 	set_zoom(map, fitted * 1.70)
@@ -166,14 +181,14 @@ func run() -> void:
 	for key in chart.status_labels:
 		var label: Label3D = chart.status_labels[key]
 		if label.is_visible_in_tree():
-			check(label.pixel_size <= chart.label_world_pixel_size(key, true) * chart.MAX_MINIMUM_BOOST + 0.00001,
-				"Close detail has bounded size too")
+			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, true)),
+				"Close detail keeps its exact fixed world size too")
 			var name: Label3D = chart.labels[key]
 			var right: Vector3 = camera.global_basis.x
 			right.y = 0.0
 			right = right.normalized()
 			var name_box: Rect2 = chart._projected_box(name.text, camera, right,
-				camera.unproject_position(name.global_position), name.pixel_size)
+				camera.unproject_position(name.global_position), name.pixel_size, false, key)
 			var desc_box: Rect2 = chart._projected_box(label.text, camera, right,
 				camera.unproject_position(label.global_position), label.pixel_size, true)
 			var gap: float = desc_box.position.y - name_box.end.y
@@ -184,6 +199,7 @@ func run() -> void:
 	set_zoom(map, fitted * 1.43)
 	check(chart.detail == 2, "Pulling out restores regional names")
 	verify_zoom_sweep(map, chart, fitted)
+	await verify_planet_sites(map, chart, fitted)
 	# Exercise the planned station-only Homeworld layout without changing game state.
 	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
 	if is_instance_valid(purchase): purchase.hide()
@@ -256,7 +272,9 @@ func name_samples(map, chart) -> Dictionary:
 		var adjacent: Vector2 = map.camera.unproject_position(
 			name.global_position + name.global_basis.x * name.pixel_size * 10.0)
 		var body: Node3D = map.objects.get(-100) if key == -1 else map.planet_nodes.get(key)
-		if key <= -9000:
+		if chart.is_site_key(key):
+			body = map.objects.get(key - chart.SITE_KEY_BASE)
+		elif key <= -9000:
 			body = map.objects.get(key - chart.POI_KEY_BASE)
 		if not is_instance_valid(body):
 			check(false, "Each visible chart name maps to a real body")
@@ -271,6 +289,7 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 	var previous := name_samples(map, chart)
 	var common := 0
 	var max_world_change := 0.0
+	var constant_geometry := true
 	var grew := 0
 	var prev_ratio := 1.10
 	var changed_slot := false
@@ -280,6 +299,12 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 			1.69, 1.64, 1.58, 1.51, 1.45, 1.34, 1.25, 1.16, 1.10]:
 		set_zoom(map, fitted * ratio, 1.0 / 120.0)
 		var current := name_samples(map, chart)
+		for group: Dictionary in [chart.labels, chart.status_labels]:
+			var secondary: bool = group == chart.status_labels
+			for key in group:
+				var label: Label3D = group[key]
+				constant_geometry = constant_geometry and is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key, secondary)) \
+					and label.font_size == chart.FONT_SIZE and label.global_basis.get_scale().is_equal_approx(Vector3.ONE)
 		for key in current:
 			if not previous.has(key): continue
 			common += 1
@@ -294,8 +319,9 @@ func verify_zoom_sweep(map, chart, fitted: float) -> void:
 		prev_ratio = ratio
 	print("Chart zoom sweep: %d paired samples; %.6f world size step; %d growing samples; %.2fpx relative anchor step; reflow=%s" % [common, max_world_change, grew, max_offset_step, changed_name])
 	check(common >= 15, "A pinch in and out follows enough persistent map names")
-	check(max_world_change < 0.006, "Continuous projected-size limits avoid abrupt word scaling through pinch: %.6f" % max_world_change)
-	check(grew > 0, "Zooming in naturally increases projected label size until capped")
+	check(is_zero_approx(max_world_change), "Fixed world-space sizes never change through pinch: %.6f" % max_world_change)
+	check(grew > 0, "Zooming in naturally increases projected label size without a cap")
+	check(constant_geometry, "Every cached name and status keeps authored pixel size, font size and unit basis across the full zoom sweep")
 	check(not changed_slot, "Persistent visible names keep the same anchor slot during pinch")
 	check(not changed_name, "Close detail never replaces or recenters the title text")
 
@@ -365,8 +391,8 @@ func verify_variant_layout(seed_value: int) -> void:
 			var label: Label3D = chart.labels[key]
 			if not label.is_visible_in_tree(): continue
 			check(label.global_basis.z.is_equal_approx(Vector3.UP), "Variant label remains on the plane")
-			check(label.pixel_size <= chart.label_world_pixel_size(key) * chart.MAX_MINIMUM_BOOST + 0.00001,
-				"Variant label size is bounded")
+			check(is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key)),
+				"Variant label size stays fixed")
 			if label.modulate.a > 0.95:
 				check(label.outline_modulate.a > 0.95, "Visible names and outlines share contrast")
 		if DisplayServer.get_name() != "headless":
@@ -376,3 +402,71 @@ func verify_variant_layout(seed_value: int) -> void:
 	check(host.state.defense.snapshot() == before, "Variant chart never mutates strategic state")
 	host.queue_free()
 	await process_frame
+
+
+func verify_planet_sites(map, chart, fitted: float) -> void:
+	var camera = map.camera
+	var saved_pan: Vector2 = camera.pan_offset
+	var saved_zoom: float = camera.zoom_target
+	var seen := 0
+	var visible := 0
+	var visible_descriptors := 0
+	var captured := false
+	for planet in map.visual_data.planets:
+		var root_node: Node3D = map.planet_nodes[planet.index]
+		if not root_node.has_meta("chart_planet_site"): continue
+		seen += 1
+		var site: Dictionary = root_node.get_meta("chart_planet_site")
+		var seed_value: int = map.run_seed if map.run_seed != 0 else map.configured_seed
+		var twin: Dictionary = chart.Site.from_seed(seed_value, map.system_number,
+			planet.encounter, site.kind, planet.type == "gas_giant")
+		check(site == twin and is_equal_approx(site.direction.length(), 1.0), "Planet site is deterministic and geographic")
+		check(site.orbital == (planet.type == "gas_giant") and site.radius_factor > 1.0,
+			"Planet site sits above the surface or in a gas giant's orbit")
+		check(map.visual_data.assignments.has(planet.encounter)
+			and not map.markers[planet.encounter].has_meta("chart_poi_title"),
+			"Planet-backed site retains one celestial primary name, not a duplicate stand-alone tag")
+		var surface: Node3D = root_node.get_node("Surface")
+		var at: Vector3 = chart.Site.world_point(surface, planet.radius, site)
+		var outward: Vector3 = (surface.global_basis.inverse().transposed() * Vector3(site.direction)).normalized()
+		check(is_equal_approx(chart.Site.facing_alpha(surface, site, at, at + outward * 10.0), 1.0)
+			and is_zero_approx(chart.Site.facing_alpha(surface, site, at, at - outward * 10.0)),
+			"Front site is visible; the exact same far-side site is hidden")
+		var key: int = chart.SITE_KEY_BASE + int(planet.encounter)
+		camera.pan_offset = Vector2(root_node.position.x, root_node.position.z) * 0.79
+		chart._anchor_slots.clear()
+		set_zoom(map, fitted * 1.10)
+		check(not chart.site_markers.has(key) or not chart.site_markers[key].is_visible_in_tree(),
+			"Service site marker stays hidden in overview")
+		set_zoom(map, fitted * 1.70)
+		chart.update(map, 1.0)
+		check(chart.site_markers.values().filter(func(dot): return dot.is_visible_in_tree()).size() <= chart.MAX_LOCAL_SITES,
+			"Close view shows at most one localized site, leaving ordinary titles intact")
+		if chart.site_markers.has(key) and chart.site_markers[key].is_visible_in_tree():
+			visible += 1
+			var dot: MeshInstance3D = chart.site_markers[key]
+			check(dot.global_position.is_equal_approx(chart.Site.world_point(surface, planet.radius, site)),
+				"Visible local site marker uses the exact seeded surface position")
+			if chart.labels.has(key) and chart.labels[key].is_visible_in_tree():
+				var label: Label3D = chart.labels[key]
+				check(label.font == chart.PoiFace and is_equal_approx(label.pixel_size, chart.label_world_pixel_size(key))
+					and label.global_basis.z.is_equal_approx(Vector3.UP) and not label.has_node("PoiTag"),
+					"Local site descriptor is smaller, condensed, fixed and flat, without another tag")
+				if label.modulate.a > 0.30:
+					visible_descriptors += 1
+					if not captured and DisplayServer.get_name() != "headless":
+						await RenderingServer.frame_post_draw
+						if label.is_visible_in_tree() and label.modulate.a > 0.30 and dot.is_visible_in_tree():
+							DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+							root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-planet-site.png")
+							captured = true
+		check(root_node.get_meta("chart_planet_site") == twin, "Pan and zoom never regenerate site coordinates")
+	check(seen > 0, "Production Starfront planet-backed encounters expose site metadata")
+	check(visible > 0, "At least one actual localized service site appears in a close view")
+	check(visible_descriptors > 0, "At least one actual centered close view shows both the seeded dot and a legible service descriptor")
+	print("Planet site close views: %d dots, %d legible descriptors" % [visible, visible_descriptors])
+	if DisplayServer.get_name() != "headless":
+		check(captured, "Captured the actual centered close view with the site descriptor visible")
+	camera.pan_offset = saved_pan
+	chart._anchor_slots.clear()
+	set_zoom(map, saved_zoom)
