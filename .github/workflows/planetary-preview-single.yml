@@ -1,4 +1,4 @@
-name: Celestial hierarchy and persistence preview
+name: Planetary geology preview
 on:
   push:
     branches: [dot/preview-332-single]
@@ -26,7 +26,7 @@ jobs:
           ubuntu_apt=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${ubuntu_apt[@]}" update -qq
           sudo apt-get "${ubuntu_apt[@]}" install -y -qq xvfb mesa-vulkan-drivers
-      - name: Render isolated and dense storm scenes
+      - name: Render actual procedural terrain geology
         shell: bash
         run: |
           set -euo pipefail
@@ -38,13 +38,12 @@ jobs:
           mkdir -p test-results/preview
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --editor --import --quit > test-results/preview/import.log 2>&1
           export ARCOSPACE_BATTLE_CINEMATICS=0 ARCOSPACE_BATTLE_HUD_BOOT=0
-          xvfb-run -a -s "-screen 0 1920x1080x24" Godot_v4.7.2-stable_linux.x86_64 --display-driver x11 --audio-driver Dummy --path . --rendering-method ${{ matrix.renderer }} --resolution 1608x720 --script res://tests/chart_persistence_probe_local.gd 2>&1 | tee test-results/preview/opening.log
+          xvfb-run -a -s "-screen 0 1920x1080x24" Godot_v4.7.2-stable_linux.x86_64 --display-driver x11 --audio-driver Dummy --path . --rendering-method ${{ matrix.renderer }} --resolution 1608x720 --script res://tests/geology_preview_local.gd 2>&1 | tee test-results/preview/opening.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: starfront-summary-preview-${{ matrix.renderer }}
+          name: planetary-geology-preview-${{ matrix.renderer }}
           include-hidden-files: true
           path: |
-            .godot/testlogs/starfront-*.png
-            .godot/testlogs/label-hierarchy-*.png
+            .godot/testlogs/geology-*.png
             test-results/preview/
