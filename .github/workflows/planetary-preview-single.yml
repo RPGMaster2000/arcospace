@@ -1,4 +1,4 @@
-name: Starfront storm preview
+name: Starfront ordinary opening visibility preview
 on:
   push:
     branches: [dot/preview-332-single]
@@ -35,7 +35,10 @@ jobs:
           if [ "${{ matrix.renderer }}" = mobile ]; then
             for icd in /usr/share/vulkan/icd.d/*lvp*; do export VK_ICD_FILENAMES="$icd"; done
           fi
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer ${{ matrix.renderer }} --script space_storm_test --script extreme_weather_render_test --results test-results/preview
+          mkdir -p test-results/preview
+          Godot_v4.7.2-stable_linux.x86_64 --headless --path . --editor --import --quit > test-results/preview/import.log 2>&1
+          export ARCOSPACE_BATTLE_CINEMATICS=0 ARCOSPACE_BATTLE_HUD_BOOT=0
+          xvfb-run -a -s "-screen 0 1920x1080x24" Godot_v4.7.2-stable_linux.x86_64 --path . --rendering-method ${{ matrix.renderer }} --resolution 1608x720 --script res://tests/storm_opening_visibility_probe.gd 2>&1 | tee test-results/preview/opening.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
