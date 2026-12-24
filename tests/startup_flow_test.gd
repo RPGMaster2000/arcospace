@@ -2,6 +2,9 @@ extends SceneTree
 # Exercise the shipped entry scene and its real Start transition, including packed exports.
 const Build = preload("res://scripts/build_profile.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
+const State = preload("res://scripts/expedition_state.gd")
+const Rules = preload("res://encounters/expedition_rules.tres")
+const Contact = preload("fixtures/expedition_contact.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -38,6 +41,28 @@ func preview_has_ship(viewport: SubViewport) -> bool:
 	return bright >= 20
 
 
+# Real swept strategic movement can intercept a different hostile first. The
+# startup smoke test needs an actual eligible battle, not a particular enemy.
+# Keep the requested-target fixture strict for callers that require that unit.
+func opening_contact(state: Resource, requested: int) -> int:
+	if Contact.reach(state, requested): return requested
+	if not state.is_defense(): return -1
+	var actual: int = state.defense.contact
+	if actual < 0 or actual >= state.encounters.size(): return -1
+	if state.encounters[actual].kind != "battle" or not state.can_engage(actual): return -1
+	return actual
+
+
+func crossing_contact_regression() -> void:
+	var state := State.new()
+	state.start(2, Rules, 190244942142896, {}, State.SkillProgress.GRID)
+	check(not state.can_engage(0), "Remote opening target remains ineligible")
+	var actual := opening_contact(state, 0)
+	check(actual == 4 and state.defense.contact == actual and state.can_engage(actual),
+		"Opening smoke test follows the real first swept battle contact")
+	check(not state.can_engage(0), "Blocked requested target remains ineligible after crossing")
+
+
 func run() -> void:
 	# This suite covers the ordinary expedition entry point for every ship.
 	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
@@ -52,6 +77,7 @@ func run() -> void:
 			"Release packs include current font and asset attribution")
 	var verify_continue := "--verify-continue" in OS.get_cmdline_user_args()
 	root.size = Vector2i(1280, 720)
+	crossing_contact_regression()
 	for index in range(Ships.PLAYERS.size()):
 		var store = preload("res://scripts/persistence/expedition_save.gd").new()
 		store.path = "user://test_startup_run.json"
@@ -100,8 +126,9 @@ func run() -> void:
 			if expedition.state.is_defense():
 				expedition.start_battle(encounter)
 				check(not is_instance_valid(expedition.battle), "Remote defense battle is rejected before contact")
-			check(preload("fixtures/expedition_contact.gd").reach(expedition.state, encounter), "Movement establishes eligible battle contact")
-			expedition.start_battle(encounter)
+			var actual := opening_contact(expedition.state, encounter)
+			check(actual >= 0 and expedition.state.can_engage(actual), "Movement establishes eligible battle contact (seed %d, ship %d)" % [expedition.state.seed_used, index])
+			if actual >= 0: expedition.start_battle(actual)
 			var board = expedition.battle
 			check(is_instance_valid(board), "Actual expedition battle is instantiated")
 			if is_instance_valid(board):
