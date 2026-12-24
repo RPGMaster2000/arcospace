@@ -43,6 +43,16 @@ func run() -> void:
 		if marker.is_visible_in_tree():
 			var center: Vector2 = marker.get_global_rect().get_center()
 			hits[center] = map.nearest_marker(center)
+	var base_bearing: Vector3 = map.settings.overview_position - map.settings.overview_target
+	var raised: Vector3 = camera.design_overview_offset(map.settings)
+	var base_pitch := rad_to_deg(asin(base_bearing.normalized().y))
+	var raised_pitch := rad_to_deg(asin(raised.normalized().y))
+	check(is_equal_approx(raised_pitch - base_pitch, 5.0) and is_equal_approx(raised.length(),base_bearing.length()),
+		"Modern chart default pitch is raised five degrees without changing orbit distance")
+	var sky_basis: Basis = map.background.sky.material_override.get_shader_parameter("sky_world_to_art")
+	check((sky_basis * raised).is_equal_approx(base_bearing), "Sky sampling compensates for the raised default pitch")
+	map._fit_stellar_depth()
+	check(camera.far >= map._chart_geometry_far_depth(), "The default chart far plane contains the complete navigable geometry")
 	var strategic_before: Dictionary = host.state.defense.snapshot()
 	chart.update(map, 1.0)
 	check(chart.visible and chart.footprints.size() >= 2, "Crowded seed presents small map-plane names")
@@ -64,6 +74,7 @@ func run() -> void:
 	check(is_equal_approx(center_alpha, 1.0) and is_equal_approx(edge_alpha, quarter_alpha)
 		and is_equal_approx(edge_alpha, center_alpha) and is_equal_approx(transition_alpha, center_alpha),
 		"Clear labels retain the same opacity across the screen while panning")
+	check(chart.planet_edge_opacity(map.size * 0.5,map.size) == 1.0 and chart.planet_edge_opacity(Vector2(0,map.size.y*0.5),map.size) > 0.65 and chart.planet_edge_opacity(Vector2(0,map.size.y*0.5),map.size) < 1.0, "Primary titles softly fade at the viewport edge without vanishing")
 	check(chart.label_world_pixel_size(1) > 0.025 and chart.label_world_pixel_size(1) <= 0.028, "Celestial titles are deliberately larger in world space, not dynamically resized")
 	var saved_reservations: Array[Rect2] = chart._reserved.duplicate()
 	var saved_usable: Rect2 = chart._usable
@@ -125,7 +136,7 @@ func run() -> void:
 		check(map.nearest_marker(at) == hits[at], "The input hit target is unchanged")
 	check(host.state.defense.snapshot() == strategic_before, "Painting names never mutates the strategic state")
 	var original_zoom: float = camera.zoom_target
-	var fitted: float = camera.fitted_overview_zoom(map.settings)
+	var fitted: float = camera.chart_fitted_overview_zoom(map.settings)
 	var original_mode: int = map.settings.starfront_label_mode
 	map.settings.starfront_label_mode = 1
 	var original_selection: int = map.selected_index
@@ -139,10 +150,12 @@ func run() -> void:
 		"Far zoom suppresses normal PoI, planet, and hostile names")
 	check(map.markers.values().any(func(marker): return marker.is_visible_in_tree()),
 		"Far zoom keeps usable map icons")
-	check(map.defense_effects.home_panel.is_visible_in_tree(), "Far zoom keeps Homeworld integrity HUD")
+	check(map.sector_summary.shows_integrity() != map.defense_effects.home_panel.is_visible_in_tree(),
+		"Far zoom shows exactly one integrity readout, using outer telemetry when it fits")
 	check(is_zero_approx(map.feedback.direction_caption.modulate.a),
 		"Far zoom fades the YOU caption without hiding its arrow")
 	map._select_destination(original_selection)
+	await verify_sector_summary(host, map, fitted)
 	set_zoom(map, fitted * 0.91)
 	var fading := 0
 	for label: Label3D in chart.labels.values():
@@ -151,6 +164,7 @@ func run() -> void:
 		check(label.modulate.a > 0.0 and label.modulate.a < 1.0 and is_equal_approx(label.modulate.a, label.outline_modulate.a),
 			"Text and outline fade together before the far cutoff")
 	check(fading > 0 and not has_legacy_planet_name(map), "The fade never swaps to old planet labels")
+	check(not map.sector_summary.visible, "Summary disappears before individual labels return")
 	set_zoom(map, fitted * 1.10)
 	check(chart.detail == 1 and not chart.footprints.is_empty(), "Overview restores short map-plane names")
 	set_zoom(map, fitted * 1.32)
@@ -200,6 +214,7 @@ func run() -> void:
 	check(chart.detail == 2, "Pulling out restores regional names")
 	verify_zoom_sweep(map, chart, fitted)
 	await verify_planet_sites(map, chart, fitted)
+	await verify_primary_persistence(map,chart,fitted)
 	# Exercise the planned station-only Homeworld layout without changing game state.
 	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
 	if is_instance_valid(purchase): purchase.hide()
@@ -221,8 +236,8 @@ func run() -> void:
 	map.defense_effects.clear_display_integrity()
 	set_zoom(map, fitted * 0.80)
 	map.defense_effects._place_homeworld()
-	check(not chart.shows_homeworld() and map.defense_effects.home_panel.visible,
-		"At far zoom the Homeworld retains a compact integrity fallback")
+	check(not chart.shows_homeworld() and not map.defense_effects.home_panel.visible,
+		"Far summary never substitutes a boxed Homeworld readout")
 	if is_instance_valid(purchase): purchase.show()
 	camera.pan_offset = prev_pan
 	verify_contrast()
@@ -238,9 +253,9 @@ func run() -> void:
 		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-ultrawide.png")
 	camera.set_overview_angles(0.0, -89.0)
 	await settle()
-	check(not chart.visible and not has_legacy_planet_name(map),
-		"Shallow angle hides unreadable chart typography without switching layers")
-	check(map.defense_effects.home_panel.is_visible_in_tree(), "Fallback retains Homeworld's readout")
+	check(chart.visible and not has_legacy_planet_name(map),
+		"Shallow angle retains diegetic planet names without switching layers")
+	check(not map.defense_effects.home_panel.is_visible_in_tree(), "Modern chart never substitutes the boxed Homeworld readout")
 	camera.set_overview_angles(0.0, 13.0)
 	var previous_mode: int = map.settings.starfront_label_mode
 	map.settings.starfront_label_mode = 2
@@ -254,6 +269,55 @@ func run() -> void:
 		await verify_variant_layout(seed_value)
 	print("Starfront chart labels: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func verify_sector_summary(host, map, fitted: float) -> void:
+	var summary = map.sector_summary
+	var camera = map.camera
+	var old_pan: Vector2 = camera.pan_offset
+	camera.pan_offset = Vector2.ZERO
+	camera.zoom_by(0.001)
+	set_zoom(map, camera.zoom_target)
+	check(summary.shows_integrity() and summary.footprints.size() == 3, "Actual minimum zoom shows all three strategic readouts")
+	check(summary.required_far_depth(camera) <= camera.far, "Camera depth includes every actual summary glyph")
+	check(not map.chart_labels.visible and not map.defense_effects.home_panel.visible,
+		"Uncluttered far chart replaces local text and Homeworld fallback")
+	var nums: Array = summary.snapshot_values(map.defense_view)
+	check(summary.values[0].text == "%d%%" % nums[0] and summary.values[1].text == "%02d" % nums[1]
+		and summary.values[2].text == "%02d" % nums[2], "Text reflects the actual snapshot")
+	for i in summary.values.size():
+		check(summary.values[i].pixel_size > map.chart_labels.label_world_pixel_size(-1) and summary.values[i].billboard == BaseMaterial3D.BILLBOARD_DISABLED
+			and summary.values[i].global_basis.z.is_equal_approx(Vector3.UP), "Summary values are larger and flat on the map plane")
+		if i >= summary.footprints.size(): continue
+		var box: Rect2 = summary.footprints[i]
+		check(not box.intersects(summary.rim) and Rect2(Vector2.ZERO, map.size).encloses(box), "Strategic text sits outside the outer orbit")
+		for hud: Rect2 in map.hud_regions:
+			check(not box.intersects(Rect2(hud.position - map.global_position,hud.size)), "Summary leaves HUD unobstructed")
+		for j in range(i):
+			check(not box.intersects(summary.footprints[j]), "Summary groups do not overlap")
+	var before: Dictionary = host.state.defense.snapshot()
+	map.defense_effects.set_display_integrity(73)
+	summary.update(map,1.0)
+	check(summary.values[0].text == "73%", "Summary tracks displayed integrity animation")
+	map.defense_effects.clear_display_integrity()
+	var sample := {"integrity": 60, "maximum_integrity": 150, "invasion":{"planets":{"a":{"liberated":false},"b":{"liberated":true}}},
+		"revealed":false,"units":[{"status":"active","mothership":true},{"status":"active"},{"status":"reserve"},{"status":"neutralized"}]}
+	check(summary.snapshot_values(sample) == [40,1,1], "Summary excludes liberated planets, reserves, defeated and unrevealed enemies")
+	sample.revealed = true
+	check(summary.snapshot_values(sample) == [40,1,2], "Revealed active mothership contributes to fleet count")
+	check(host.state.defense.snapshot() == before, "Sector summary never mutates strategic state")
+	summary.update(map,1.0)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-sector-summary-ultrawide.png")
+	var mode: int = map.settings.starfront_label_mode
+	map.settings.starfront_label_mode = 2
+	set_zoom(map,camera.zoom_target)
+	check(not summary.visible, "Minimal labels preference hides the strategic summary")
+	map.settings.starfront_label_mode = mode
+	camera.pan_offset = old_pan
+	set_zoom(map,fitted * 0.80)
 
 
 func has_status(chart) -> bool:
@@ -370,7 +434,7 @@ func verify_variant_layout(seed_value: int) -> void:
 	var map = host.star_map
 	var camera = map.camera
 	var chart = map.chart_labels
-	var fitted: float = camera.fitted_overview_zoom(map.settings)
+	var fitted: float = camera.chart_fitted_overview_zoom(map.settings)
 	var before: Dictionary = host.state.defense.snapshot()
 	for view in [[1.05, 0.0, 13.0], [1.32, 19.0, 8.0], [1.70, -17.0, 18.0]]:
 		camera.zoom_scale = fitted * view[0]
@@ -402,6 +466,27 @@ func verify_variant_layout(seed_value: int) -> void:
 	check(host.state.defense.snapshot() == before, "Variant chart never mutates strategic state")
 	host.queue_free()
 	await process_frame
+
+
+func verify_primary_persistence(map, chart, fitted: float) -> void:
+	var camera = map.camera
+	var old_pan: Vector2 = camera.pan_offset
+	for planet in map.visual_data.planets:
+		if planet.index != 0 and planet.type != "gas_giant" and planet.index != 1: continue
+		var body: Node3D = map.planet_nodes[planet.index]
+		camera.pan_offset = Vector2(body.position.x,body.position.z)
+		set_zoom(map,fitted * 2.35)
+		chart.update(map,0.35)
+		check(chart.labels.has(planet.index) and chart.labels[planet.index].is_visible_in_tree(),
+			"Centered celestial subject retains its primary world-plane title")
+		if planet.index == 0:
+			check(not map.defense_effects.home_panel.visible, "Homeworld stays a primary diegetic name even at close zoom")
+		camera.pan_screen(camera.unproject_position(body.global_position),Vector2(map.size.x * 0.12,map.size.y * 0.60))
+		map._process(0.35)
+		check(chart.labels.has(planet.index) and chart.labels[planet.index].is_visible_in_tree(),
+			"Panning a visible celestial body near the edge retains its name")
+	camera.pan_offset = old_pan
+	set_zoom(map,fitted * 1.53)
 
 
 func verify_planet_sites(map, chart, fitted: float) -> void:

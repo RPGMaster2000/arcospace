@@ -11,6 +11,7 @@ const SITE_MARKER_RADIUS := 0.075
 # Separate celestial identity from operational status, so ownership never
 # overrides the name of a planet. Keep a single palette for all chart text.
 const INK := Color("e1e6ed")
+const GAS_GIANT_INK := Color("c6d7ef")
 const STAR_INK := Color("f3dfa9")
 const CLASS_INK := Color("d0b46f")
 const ENEMY := Color("ff8797")
@@ -26,7 +27,7 @@ const STATUS_SCALE := 0.235
 # World units per reference font pixel, calibrated to the original 720-high
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
-const POI_SCALE_FACTOR := 0.70
+const POI_SCALE_FACTOR := 0.62
 # The frame fits within the existing name outline reservation.
 const TAG_PAD_X := float(NAME_OUTLINE)
 const TAG_PAD_Y := float(NAME_OUTLINE)
@@ -61,6 +62,7 @@ var _text_widths: Dictionary = {}
 var _model_bounds: Dictionary = {}
 var _statuses: Array[Dictionary] = []
 var _zoom_opacity := 0.0
+var _primary_opacity := 0.0
 var _close_opacity := 0.0
 var _regional_opacity := 0.0
 var _camera_pose := Transform3D.IDENTITY
@@ -82,13 +84,22 @@ static func zoom_name_opacity(ratio: float) -> float:
 static func screen_name_opacity(_at: Vector2, _dimensions: Vector2) -> float:
 	return 1.0
 
+# Edge fading belongs to the celestial subject, not a second floating
+# screen label. Keep a legible floor for a partially visible planet.
+static func planet_edge_opacity(at: Vector2, dimensions: Vector2) -> float:
+	var edge := minf(minf(at.x, dimensions.x - at.x), minf(at.y, dimensions.y - at.y))
+	var span := minf(dimensions.x, dimensions.y)
+	return lerpf(0.65, 1.0, smoothstep(-0.06 * span, 0.14 * span, edge))
+
+
 func update(map: Control, delta: float) -> void:
 	var camera = map.camera
 	var mode: int = map.settings.starfront_label_mode
-	# At shallow angles the plane is unreadable: rely on icons and inspection, not a second name layer.
+	# Celestial names stay on this plane even at shallow chart angles; the
+	# strategic far view still replaces all local text.
 	var active: bool = mode != 2 and not map.focused and not map.introducing and not map.inspection_active \
 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() \
-		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
+		and camera.viewing == &"overview"
 	if not active:
 		detail = Detail.OVERVIEW
 		if visible: hide()
@@ -96,8 +107,9 @@ func update(map: Control, delta: float) -> void:
 		_camera_idle = 0.0
 		_sync_homeworld(map)
 		return
-	var ratio: float = camera.zoom_scale / camera.fitted_overview_zoom(map.settings)
+	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
 	_zoom_opacity = zoom_name_opacity(ratio)
+	_primary_opacity = smoothstep(ZOOM_LABELS_ON, 0.94, ratio)
 	_close_opacity = smoothstep(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
 	_regional_opacity = smoothstep(REGIONAL_START, REGIONAL_END, ratio)
 	var next := _detail_at(ratio)
@@ -184,13 +196,14 @@ func _layout(map: Control, camera: Camera3D) -> void:
 			if ring.visible and ring.mesh != null:
 				body_box = body_box.merge(_project_aabb(camera, ring.global_transform, ring.get_aabb()))
 		body_box = _reserve_body(body_box, center)
+		if not Rect2(Vector2.ZERO, map.size).grow(36).intersects(body_box): continue
 		if planet.index == 0:
 			if _homeworld_plane_available(map):
 				var telemetry = map.defense_effects
 				var integrity: String = "%d / %d" % [roundi(telemetry.integrity_bar.value), roundi(telemetry.integrity_bar.max_value)]
 				subjects.append({"key": 0, "center": center, "body_box": body_box,
 					"text": "HOMEWORLD", "ink": FRIENDLY, "priority": -3,
-					"subtitle": "INTEGRITY  " + integrity, "status_ink": FRIENDLY, "subtitle_opacity": 1.0, "critical": true})
+					"subtitle": "INTEGRITY  " + integrity, "status_ink": FRIENDLY, "subtitle_opacity": 1.0, "critical": true, "primary": true, "name_opacity": planet_edge_opacity(center, map.size)})
 			continue
 		var selected: bool = planet.encounter >= 0 and planet.encounter == map.selected_index
 		var marker: Control = map.markers.get(planet.encounter)
@@ -202,17 +215,16 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
 		var occupied: bool = not post.is_empty() and not post.get("liberated", false)
 		var liberated: bool = not post.is_empty() and post.get("liberated", false)
-		if planet.encounter >= 0 and not occupied and not liberated \
-				and not (is_instance_valid(marker) and marker.visible): continue
 		var text: String = str(post.get("name", planet.name)).to_upper()
 		if text.is_empty(): continue
 		subjects.append({"key": planet.index, "center": center, "body_box": body_box,
 			"text": text,
-			"ink": INK,
+			"ink": GAS_GIANT_INK if planet.get("type") == "gas_giant" and not occupied and not liberated else INK,
+			"primary": true, "name_opacity": planet_edge_opacity(center, map.size),
 			"status_ink": ENEMY if occupied else (FRIENDLY if liberated else CLASS_INK), "status_priority": occupied,
 			"priority": -1 if selected else (0 if occupied or liberated else 2),
 			"subtitle": "OCCUPIED" if occupied else ("LIBERATED" if liberated else PoiText.planet_subtitle(str(planet.get("type", "")))),
-			"subtitle_opacity": 1.0 if selected or occupied else _regional_opacity})
+			"subtitle_opacity": 1.0 if selected or occupied else (_regional_opacity if planet.get("type") != "gas_giant" else maxf(_regional_opacity, _primary_opacity * 0.72))})
 	for index in map.markers:
 		var marker: Control = map.markers[index]
 		if not marker.is_visible_in_tree() or not marker.has_meta("chart_poi_title") or map.visual_data.assignments.has(index): continue
@@ -244,12 +256,20 @@ func _layout(map: Control, camera: Camera3D) -> void:
 		var center := camera.unproject_position(star.global_position)
 		var body_box := _reserve_body(_sphere_box(camera, star.global_position, maxf(2.7, map._stellar_radius)), center)
 		subjects.append({"key": -1, "center": center, "body_box": body_box, "text": str(map.visual_data.name).to_upper(),
-			"ink": STAR_INK, "priority": 1})
+			"ink": STAR_INK, "priority": 1, "primary": true, "name_opacity": planet_edge_opacity(center, map.size)})
 	subjects.sort_custom(func(a, b): return a.priority < b.priority if a.priority != b.priority else a.key < b.key)
+	# Every celestial title gets a placement attempt before any optional
+	# status or PoI tag. Secondary text cannot push a planet name out.
+	for subject in subjects:
+		if subject.get("primary", false):
+			_place(subject, camera, right, previously_visible.get(subject.key, false))
+	for status in _statuses:
+		_place_status(status, camera, right)
+	_statuses.clear()
 	for subject in subjects:
 		if footprints.size() >= MAX_LABELS: break
-		_place(subject, camera, right, previously_visible.get(subject.key, false))
-	# Optional status cannot steal a name's slot or alter its center/size.
+		if not subject.get("primary", false):
+			_place(subject, camera, right, previously_visible.get(subject.key, false))
 	for status in _statuses:
 		_place_status(status, camera, right)
 	# Service sites are deliberately last in the chart's hierarchy. Allow
@@ -265,9 +285,6 @@ func _layout(map: Control, camera: Camera3D) -> void:
 	for subject in _site_subjects:
 		if local_sites >= MAX_LOCAL_SITES: break
 		if _place_site(subject, camera, right, previously_visible): local_sites += 1
-	if labels.has(0) and not shows_homeworld():
-		labels[0].hide()
-		if status_labels.has(0): status_labels[0].hide()
 
 
 func _homeworld_plane_available(map: Control) -> bool:
@@ -278,9 +295,7 @@ func _homeworld_plane_available(map: Control) -> bool:
 
 func shows_homeworld() -> bool:
 	var name: Label3D = labels.get(0)
-	var status: Label3D = status_labels.get(0)
-	return visible and is_instance_valid(name) and name.visible and name.modulate.a > 0.30 \
-		and is_instance_valid(status) and status.visible and status.modulate.a > 0.25
+	return visible and is_instance_valid(name) and name.visible and name.modulate.a > 0.015
 
 
 func _reserve_disc(center: Vector2, radius: float) -> Rect2:
@@ -353,7 +368,7 @@ static func is_site_key(key: int) -> bool:
 
 
 static func label_world_pixel_size(key: int, secondary := false) -> float:
-	var size_factor := 0.52 if is_site_key(key) else (POI_SCALE_FACTOR if key <= -9000 else (1.05 if key == 0 else 1.0))
+	var size_factor := 0.52 if is_site_key(key) else (POI_SCALE_FACTOR if key <= -9000 else (1.13 if key == 0 else 1.0))
 	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * size_factor
 
 
@@ -378,19 +393,25 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 	var centered_x := center.x - estimated.get_center().x
 	var below_y := body.end.y + gap - estimated.position.y
 	var above_y := body.position.y - gap - estimated.end.y
-	if s.get("critical", false):
-		var sub_estimate := _projected_box(s.subtitle, camera, right, center, float(s.status_size), true)
-		left_x = minf(left_x, body.position.x - gap - sub_estimate.end.x)
 	var shifts := [Vector2(right_x, -3), Vector2(left_x, -3), Vector2(right_x, 18),
 		Vector2(left_x, 18), Vector2(centered_x, below_y), Vector2(centered_x, above_y),
 		Vector2(right_x + 12, -24), Vector2(left_x - 12, -24)]
+	var primary: bool = s.get("primary", false)
+	if primary:
+		# Additional bounded, world-plane placements around partly visible
+		# bodies. Try the ordinary adjacent slots first.
+		shifts.append_array([Vector2(right_x, -48), Vector2(left_x, -48), Vector2(right_x, 48), Vector2(left_x, 48),
+			Vector2(right_x, -84), Vector2(left_x, -84), Vector2(right_x, 84), Vector2(left_x, 84),
+			Vector2(centered_x + 45, above_y), Vector2(centered_x - 45, above_y),
+			Vector2(centered_x + 45, below_y), Vector2(centered_x - 45, below_y)])
 	var cached: int = _anchor_slots.get(s.key, -1)
-	if cached >= 0 and _place_name(s, camera, right, center + shifts[cached]): return
+	if cached >= 0 and cached < shifts.size() and _place_name(s, camera, right, center + shifts[cached]): return
 	# Keep the anchor side during a gesture. If it no longer fits, hide it
 	# before choosing an alternative; don't bounce between candidate slots.
-	if cached >= 0 and (_camera_idle < 0.22 or was_visible): return
+	if not primary and cached >= 0 and (_camera_idle < 0.22 or was_visible): return
 	# The preference changes only trial order, not cached slot identity.
 	var order: Array = [1, 0, 3, 2, 4, 5, 7, 6] if s.get("site_prefer_left", false) else range(shifts.size())
+	if primary and s.get("site_prefer_left", false): order.append_array(range(8, shifts.size()))
 	for i in order:
 		if i == cached: continue
 		if _place_name(s, camera, right, center + shifts[i]):
@@ -400,16 +421,28 @@ func _place(s: Dictionary, camera: Camera3D, right: Vector3, was_visible: bool) 
 
 func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -> bool:
 	var size: float = s.name_size
+	var primary: bool = s.get("primary", false)
 	var box := _projected_box(s.text, camera, right, at, size, false, s.key)
 	if not box.has_area(): return false
-	var emphasis: float = minf(_zoom_opacity, s.get("name_opacity", 1.0))
+	if primary and not _usable.encloses(box) and _usable.grow(110).intersects(box):
+		# Nudge the same flat label into a safe adjacent space near the edge.
+		# This does not resize it or create an off-screen indicator.
+		for attempt in range(2):
+			var inner := _usable.grow(-3.0)
+			var correction := Vector2.ZERO
+			if box.position.x < inner.position.x: correction.x = inner.position.x - box.position.x
+			elif box.end.x > inner.end.x: correction.x = inner.end.x - box.end.x
+			if box.position.y < inner.position.y: correction.y = inner.position.y - box.position.y
+			elif box.end.y > inner.end.y: correction.y = inner.end.y - box.end.y
+			at += correction
+			box = _projected_box(s.text, camera, right, at, size, false, s.key)
+			if not box.has_area(): return false
+			if inner.encloses(box): break
+	var emphasis: float = _primary_opacity * float(s.get("name_opacity", 1.0)) if primary else minf(_zoom_opacity, s.get("name_opacity", 1.0))
 	var alpha := emphasis * _clearance_opacity(box, Rect2(), s.body_box)
 	var sub_at := at
 	if s.get("subtitle_opacity", 0.0) > 0.0:
 		sub_at = _subtitle_position(s.subtitle, camera, right, at, box, float(s.status_size))
-	if s.get("critical", false):
-		var sub_box := _projected_box(s.subtitle, camera, right, sub_at, float(s.status_size), true)
-		if not sub_box.has_area() or sub_box.position.y < box.end.y or _clearance_opacity(sub_box, Rect2(), s.body_box) < 0.3: return false
 	if not _paint(labels, s.key, s.text, s.ink, camera, right, at, alpha): return false
 	footprints.append(box)
 	_reserved.append(box)
@@ -417,8 +450,7 @@ func _place_name(s: Dictionary, camera: Camera3D, right: Vector3, at: Vector2) -
 		var status := {"key": s.key, "text": s.subtitle, "ink": s.get("status_ink", SECONDARY_INK),
 			"at": sub_at, "name_box": box, "body_box": s.body_box,
 			"opacity": minf(alpha, emphasis * s.subtitle_opacity), "size": s.status_size}
-		if s.get("critical", false) or s.get("status_priority", false): _place_status(status, camera, right)
-		else: _statuses.append(status)
+		_statuses.append(status)
 	return true
 
 
@@ -593,7 +625,7 @@ func _place_site(subject: Dictionary, camera: Camera3D, right: Vector3, previous
 	_reserved.append(dot_box)
 	_place({"key": key, "center": point, "body_box": subject.body_box,
 		"text": PoiText.subtitle(str(site.kind), false), "ink": ink,
-		"name_opacity": alpha, "site_prefer_left": point.x < subject.center.x},
+		"name_opacity": alpha * 0.82, "site_prefer_left": point.x < subject.center.x},
 		camera, right, previously_visible.get(key, false))
 	var dot: MeshInstance3D = site_markers.get(key)
 	if not is_instance_valid(dot):

@@ -371,7 +371,13 @@ func _place_homeworld() -> void:
 	var center := Spatial.project_world(map.camera, planet.global_position, destination)
 	var pole: Vector3 = planet.global_position + map.camera.global_basis.y * float(planet.get_meta("radius", 1.0))
 	var anchor := Spatial.project_world(map.camera, pole, destination)
-	var chart_active: bool = is_instance_valid(map.chart_labels) and map.chart_labels.shows_homeworld()
+	# Modern chart mode keeps one map-plane identity. Never substitute a
+	# screen-facing box while panning or zooming; preserve legacy/minimal
+	# mode and the explicit construction controls when applicable.
+	var chart_active: bool = is_instance_valid(map.chart_labels) and map.settings.starfront_label_mode != 2 \
+		and map.camera.viewing == &"overview" \
+		and map.chart_labels._homeworld_plane_available(map)
+	chart_active = chart_active or (is_instance_valid(map.sector_summary) and map.sector_summary.shows_integrity())
 	# Keep the fallback attached to the planet even while the chart hides it.
 	# Otherwise the more frequently visible diegetic label leaves this panel
 	# at a stale position until it is needed again during zoom or resize.

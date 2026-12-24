@@ -69,6 +69,8 @@ var visual_data: Dictionary = {}
 var visual_root: Node3D
 const ChartLabels = preload("res://scripts/presentation/star_system/chart_labels.gd")
 var chart_labels: Node3D
+const SectorSummary = preload("res://scripts/presentation/star_system/chart_sector_summary.gd")
+var sector_summary: Node3D
 var destination_root: Node3D
 var background: Node3D
 var planet_nodes: Dictionary = {}
@@ -328,11 +330,15 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	visual_root.name = "GeneratedSystem"
 	world.add_child(visual_root)
 	chart_labels = null
+	sector_summary = null
 	if defense_view.has("invasion") and warzone_view == null:
 		chart_labels = ChartLabels.new()
 		chart_labels.name = "StarfrontChartLabels"
 		chart_labels.hide()
 		visual_root.add_child(chart_labels)
+		sector_summary = SectorSummary.new()
+		sector_summary.name = "StarfrontSectorSummary"
+		visual_root.add_child(sector_summary)
 	destination_root = Node3D.new()
 	destination_root.name = "EncounterRepresentations"
 	world.add_child(destination_root)
@@ -344,7 +350,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	_stellar_field = null
 	_stellar_shafts = null
 	_stellar_occluders.clear()
-	camera.set_layout_expansion(layout_expansion, later_geometry)
+	camera.set_layout_expansion(layout_expansion, later_geometry, 5.0 if is_instance_valid(chart_labels) else 0.0)
 	camera.overview(settings, true)
 	background.configure(camera, settings, VisualSystem.random_for(cosmetic_seed,system_number,"background"),
 		VisualSystem.random_for(cosmetic_seed,system_number,"stardust"), visual_data.atmosphere_strength,
@@ -627,18 +633,36 @@ func _sync_stellar_shafts(enabled: bool) -> void:
 	_fit_stellar_depth()
 
 
-func _fit_stellar_depth() -> void:
-	if not is_instance_valid(_stellar_field): return
-	# The dust shader renders the far faces of its expanded box. Clipping
-	# those faces can erase light even while the sun itself is in frame.
-	var bounds := _stellar_field.custom_aabb
-	var field_transform := _stellar_field.global_transform
+func _chart_geometry_far_depth() -> float:
+	# The entire navigable region, including orbit and cloud extents, must
+	# remain inside the frustum at the wide chart fit. Allow extra vertical
+	# and horizontal clearance for planets/models beyond their anchors.
+	var bounds := Layout.bounds(layout_expansion, settings.system_bounds).grow(6.0)
+	var center := Vector3(bounds.get_center().x, 0.0, bounds.get_center().y)
+	var extent := Vector3(bounds.size.x * 0.5, 12.0, bounds.size.y * 0.5)
 	var forward := -camera.global_basis.z
-	var center_depth := forward.dot(field_transform * bounds.get_center() - camera.global_position)
-	var extent := bounds.size * 0.5
-	var axes := field_transform.basis
-	var radius := absf(forward.dot(axes.x)) * extent.x + absf(forward.dot(axes.y)) * extent.y + absf(forward.dot(axes.z)) * extent.z
-	var required_far := maxf(_base_camera_far, ceilf(center_depth + radius) + 1.0)
+	var depth := forward.dot(center - camera.global_position) + extent.dot(forward.abs())
+	return ceilf(depth) + 1.0
+
+
+func _fit_stellar_depth() -> void:
+	if not is_instance_valid(_stellar_field) and not is_instance_valid(sector_summary): return
+	var required_far: float = _base_camera_far
+	if is_instance_valid(_stellar_field):
+		# The dust shader renders the far faces of its expanded box. Clipping
+		# those faces can erase light even while the sun itself is in frame.
+		var bounds := _stellar_field.custom_aabb
+		var field_transform := _stellar_field.global_transform
+		var forward := -camera.global_basis.z
+		var center_depth := forward.dot(field_transform * bounds.get_center() - camera.global_position)
+		var extent := bounds.size * 0.5
+		var axes := field_transform.basis
+		var radius := absf(forward.dot(axes.x)) * extent.x + absf(forward.dot(axes.y)) * extent.y + absf(forward.dot(axes.z)) * extent.z
+		required_far = maxf(required_far, ceilf(center_depth + radius) + 1.0)
+	# Perimeter labels extend beyond the celestial field even when stellar
+	# shafts are disabled. Fit their actual glyph bounds independently.
+	if is_instance_valid(sector_summary):
+		required_far = maxf(required_far, maxf(_chart_geometry_far_depth(), sector_summary.required_far_depth(camera)))
 	if camera.far != required_far:
 		camera.far = required_far
 
@@ -757,7 +781,7 @@ func _process(delta: float) -> void:
 		placed_enemies.append(button)
 	var chart_opacity := 1.0
 	if is_instance_valid(chart_labels) and camera.viewing == &"overview":
-		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.fitted_overview_zoom(settings))
+		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.chart_fitted_overview_zoom(settings))
 	if is_instance_valid(feedback) and is_instance_valid(feedback.direction_caption):
 		feedback.direction_caption.modulate.a = _map_label_opacity(chart_opacity, feedback.direction_arrow.position)
 	if warzone_view != null and warzone_view.is_lattice():
@@ -789,6 +813,13 @@ func _process(delta: float) -> void:
 		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or visual_data.assignments.has(index) or button.has_meta("chart_poi_title")):
 			button.planet_name.hide()
 	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
+	if is_instance_valid(sector_summary):
+		var had_integrity: bool = sector_summary.shows_integrity()
+		sector_summary.update(self, delta)
+		# Layout can place a group beyond the old far plane in this frame.
+		if sector_summary.required_far_depth(camera) > camera.far: _fit_stellar_depth()
+		if had_integrity != sector_summary.shows_integrity() and is_instance_valid(defense_effects):
+			defense_effects._place_homeworld()
 
 
 func _refresh_edge_contacts() -> void:

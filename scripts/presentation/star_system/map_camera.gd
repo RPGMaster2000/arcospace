@@ -11,6 +11,8 @@ var layout_expansion := -1.0
 var scale_overview_to_bounds := false
 var overview_yaw := 0.0
 var overview_tilt := 0.0
+var default_pitch_offset := 0.0
+var _chart_fit_zoom := 0.0
 const MAX_OVERVIEW_YAW := 75.0
 const MIN_OVERVIEW_PITCH := 20.0
 const MAX_OVERVIEW_PITCH := 80.0
@@ -28,8 +30,23 @@ func _overview_position(settings: Resource) -> Vector3:
 	return _overview_target(settings) + _overview_direction(settings) / zoom_scale
 
 
-func _overview_direction(settings: Resource) -> Vector3:
+# Offset the authored pitch only for the modern Starfront chart. The
+# orbit radius, zoom calibration and user-relative tilt limits remain intact.
+func design_overview_offset(settings: Resource) -> Vector3:
 	var offset: Vector3 = settings.overview_position - settings.overview_target
+	if is_zero_approx(default_pitch_offset): return offset
+	var right := Vector3.UP.cross(offset.normalized())
+	return offset.rotated(right.normalized(), deg_to_rad(-default_pitch_offset)) if right.length_squared() > 0.001 else offset
+
+
+func sky_compensation(settings: Resource) -> Basis:
+	var offset: Vector3 = settings.overview_position - settings.overview_target
+	var right := Vector3.UP.cross(offset.normalized())
+	return Basis(right.normalized(), deg_to_rad(default_pitch_offset)) if right.length_squared() > 0.001 else Basis.IDENTITY
+
+
+func _overview_direction(settings: Resource) -> Vector3:
+	var offset := design_overview_offset(settings)
 	if is_zero_approx(overview_yaw) and is_zero_approx(overview_tilt): return offset
 	var elevation := asin(clampf(offset.normalized().y,-1.0,1.0))
 	var pitch := deg_to_rad(clampf(rad_to_deg(elevation) + overview_tilt, MIN_OVERVIEW_PITCH, MAX_OVERVIEW_PITCH))
@@ -39,7 +56,7 @@ func _overview_direction(settings: Resource) -> Vector3:
 
 func set_overview_angles(yaw_degrees: float, tilt_degrees: float) -> void:
 	if calibration == null or viewing != &"overview" or (motion and motion.is_running()): return
-	var offset: Vector3 = calibration.overview_position - calibration.overview_target
+	var offset := design_overview_offset(calibration)
 	var base_pitch := rad_to_deg(asin(clampf(offset.normalized().y,-1.0,1.0)))
 	overview_yaw = clampf(yaw_degrees,-MAX_OVERVIEW_YAW,MAX_OVERVIEW_YAW)
 	overview_tilt = clampf(tilt_degrees,MIN_OVERVIEW_PITCH - base_pitch,MAX_OVERVIEW_PITCH - base_pitch)
@@ -51,11 +68,17 @@ func zoom_by(factor: float) -> void:
 	if calibration == null or viewing != &"overview":
 		return
 	var low: float = minf(calibration.minimum_zoom, calibration.maximum_zoom) / Layout.scale_factor(layout_expansion)
+	if not is_zero_approx(default_pitch_offset) and _chart_fit_zoom > 0.0:
+		# Wide sectors may need a default fit below the nominal zoom floor.
+		# Preserve an actual farther view for the new summary.
+		low = minf(low, chart_fitted_overview_zoom(calibration) * 0.75)
 	var high: float = maxf(calibration.minimum_zoom, calibration.maximum_zoom)
 	zoom_target = clampf(zoom_target * factor, maxf(0.1, low), maxf(0.1, high))
 
-func set_layout_expansion(expansion: float, scale_to_bounds: bool = false) -> void:
-	if layout_expansion == expansion and scale_overview_to_bounds == scale_to_bounds: return
+func set_layout_expansion(expansion: float, scale_to_bounds: bool = false, pitch_offset: float = 0.0) -> void:
+	if layout_expansion == expansion and scale_overview_to_bounds == scale_to_bounds and is_equal_approx(default_pitch_offset, pitch_offset): return
+	default_pitch_offset = pitch_offset
+	_chart_fit_zoom = 0.0
 	layout_expansion = expansion
 	scale_overview_to_bounds = scale_to_bounds
 	calibration = null
@@ -82,6 +105,15 @@ func fitted_overview_zoom(settings: Resource) -> float:
 	var minimum: float = minf(settings.minimum_zoom, settings.maximum_zoom) / scale
 	var maximum: float = maxf(settings.minimum_zoom, settings.maximum_zoom)
 	return clampf(fitted, maxf(0.1, minimum), maxf(0.1, maximum))
+
+
+# Use the actual framed overview for chart visibility if a taller view
+# needs more pullback. Keep the deliberate far-zoom band reachable at
+# the unchanged camera floor; do not change navigation zoom itself.
+func chart_fitted_overview_zoom(settings: Resource) -> float:
+	var nominal := fitted_overview_zoom(settings)
+	if is_zero_approx(default_pitch_offset) or _chart_fit_zoom <= 0.0: return nominal
+	return minf(nominal, _chart_fit_zoom / 0.94)
 
 
 func overview(settings: Resource, immediate: bool = false) -> void:
@@ -151,7 +183,7 @@ func fit_system(points: Array[Vector3], settings: Resource, center_on_content: b
 			area = area.expand(Vector2(point.x, point.z))
 		pan_offset = area.get_center() - Vector2(settings.overview_target.x, settings.overview_target.z)
 	var target := _overview_target(settings)
-	var direction: Vector3 = (settings.overview_position-settings.overview_target).normalized()
+	var direction: Vector3 = design_overview_offset(settings).normalized()
 	var axes := Basis.looking_at(-direction,Vector3.UP)
 	var tangent: float = tan(deg_to_rad(fov*0.5))
 	var aspect: float = minf(16.0/9.0,get_viewport().get_visible_rect().size.aspect())
@@ -159,7 +191,8 @@ func fit_system(points: Array[Vector3], settings: Resource, center_on_content: b
 	for point in points:
 		var local: Vector3 = axes.inverse() * (point - target)
 		distance = maxf(distance,local.z+maxf(absf(local.x)/(tangent*aspect),absf(local.y)/tangent)*settings.introduction_margin)
-	zoom_scale = (settings.overview_position-settings.overview_target).length()/distance
+	zoom_scale = design_overview_offset(settings).length()/distance
+	_chart_fit_zoom = zoom_scale
 	zoom_target = zoom_scale
 	frame(_overview_position(settings), target, 0.0, &"overview")
 

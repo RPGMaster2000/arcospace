@@ -43,6 +43,10 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 	# The far-depth sky must draw before every transparent celestial object.
 	space.render_priority = -128
 	space.set_shader_parameter("reference_origin",origin)
+	# Rotate sampling directions back by the fixed authored camera pitch,
+	# keeping the approved painted banks and star distribution aligned.
+	if painted_clouds and camera.has_method("sky_compensation"):
+		space.set_shader_parameter("sky_world_to_art", camera.sky_compensation(settings))
 	space.set_shader_parameter("parallax",settings.starfield_parallax)
 	for entry in [
 		["space_color", _art.space_color if _art else settings.space_color],
