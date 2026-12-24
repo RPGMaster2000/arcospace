@@ -4,15 +4,14 @@ const Storms = preload("res://scripts/expedition/storm_regions.gd")
 const Modifiers = preload("res://scripts/combat_modifier.gd")
 const Cloud = preload("res://shaders/space_storm.gdshader")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
-# Existing, original Arcospace art, with varied silhouettes: branching sheet,
-# broken cloud islands, and a curling dust ridge. No new texture memory on disk.
+# Existing original Arcospace art, independently selected from the flow shape.
 const PLATES = [
 	preload("res://assets/background/starfront_clouds/silver-dawn.webp"),
 	preload("res://assets/background/starfront_clouds/aquamarine-tide.webp"),
 	preload("res://assets/background/starfront_clouds/amethyst-veil.webp"),
 ]
 const SLICES = [-0.54, 0.0, 0.52]
-const BOUNDARY_SEGMENTS = 72
+const SHAPE_COUNT = 6
 
 static func primary(instances: Array) -> Dictionary:
 	for item in instances:
@@ -23,8 +22,9 @@ static func primary(instances: Array) -> Dictionary:
 # Read-only cosmetic stream deliberately separate from strategic RNG and saves.
 static func appearance(storm: Dictionary) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s:%s:storm-art-v2" % [storm.id, storm.generation.seed])
-	return {"profile":rng.randi_range(0, PLATES.size()-1),
+	rng.seed = hash("%s:%s:storm-art-v3" % [storm.id, storm.generation.seed])
+	return {"profile":rng.randi_range(0, SHAPE_COUNT-1),
+		"plate":rng.randi_range(0, PLATES.size()-1),
 		"angle":rng.randf_range(0.0, TAU), "offset":Vector2(rng.randf_range(-0.035, 0.035), rng.randf_range(-0.035, 0.035)),
 		"flip":1.0 if rng.randf() < 0.5 else -1.0,
 		"drift":rng.randf_range(0.08, 0.16) if rng.randf() < 0.35 else 0.0}
@@ -53,8 +53,8 @@ static func build(storm: Dictionary) -> Node3D:
 	var front: bool = storm.generation.get("front", false)
 	var art := appearance(storm)
 	root.set_meta("storm_appearance", art)
-	# Dense sectors can have nine overlapping fronts. One sheet with the same
-	# exact engagement boundary replaces three legacy sheets per instance.
+	# Dense sectors can have nine overlapping fronts. No geometric outline;
+	# each sheet fades naturally inside the unchanged authoritative region.
 	for slice in ([0.0] if front else SLICES):
 		# Every cloud sheet fits the matching cross section of the saved ellipsoid.
 		var scale_factor := sqrt(1.0 - float(slice) * float(slice))
@@ -68,7 +68,7 @@ static func build(storm: Dictionary) -> Node3D:
 		material.render_priority = -10
 		material.set_shader_parameter("storm_color", tint)
 		material.set_shader_parameter("phase", storm.visual.phase)
-		material.set_shader_parameter("cloud_plate", PLATES[art.profile])
+		material.set_shader_parameter("cloud_plate", PLATES[art.plate])
 		material.set_shader_parameter("shape_profile", art.profile)
 		material.set_shader_parameter("pattern_angle", art.angle)
 		material.set_shader_parameter("pattern_offset", art.offset)
@@ -80,34 +80,7 @@ static func build(storm: Dictionary) -> Node3D:
 		material.set_shader_parameter("layer", float(slice))
 		sheet.material_override = material
 		root.add_child(sheet)
-	root.add_child(_boundary(axes, tint, front))
 	return root
-
-static func _boundary(axes: Vector3, tint: Color, front: bool) -> MeshInstance3D:
-	var mesh := ImmediateMesh.new()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for i in range(BOUNDARY_SEGMENTS + 1):
-		var angle := TAU * i / BOUNDARY_SEGMENTS
-		var at := Vector3(cos(angle) * axes.x, 0.035, sin(angle) * axes.z)
-		var accent := pow(0.5 + 0.5 * cos(angle * 12.0), 3.0)
-		var ink := Color(tint, lerpf(0.075, 0.40 if front else 0.33, accent))
-		mesh.surface_set_color(ink)
-		mesh.surface_add_vertex(Vector3(at.x * 0.984, at.y, at.z * 0.984))
-		mesh.surface_set_color(Color(ink, ink.a * 0.52))
-		mesh.surface_add_vertex(at)
-	mesh.surface_end()
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
-	material.albedo_color = Color.WHITE
-	var ring := MeshInstance3D.new()
-	ring.name = "EngagementBoundary"
-	ring.mesh = mesh
-	ring.material_override = material
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return ring
 
 static func legend(storm: Dictionary) -> PanelContainer:
 	var panel := PanelContainer.new()

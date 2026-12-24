@@ -31,6 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           export LIBGL_ALWAYS_SOFTWARE=1
+          export ARCOSPACE_STORM_GALLERY=1
           if [ "${{ matrix.renderer }}" = mobile ]; then
             for icd in /usr/share/vulkan/icd.d/*lvp*; do export VK_ICD_FILENAMES="$icd"; done
           fi

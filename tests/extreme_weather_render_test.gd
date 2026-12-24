@@ -47,14 +47,14 @@ func run() -> void:
 		var profiles := {}
 		var fronts: Array = state.environmental_instances.filter(func(item): return item.type == State.EnvironmentData.SPACE_STORM)
 		for node in map.visual_root.get_children():
-			if not node.has_node("EngagementBoundary"): continue
+			if not node.has_meta("storm_appearance"): continue
 			size += 1
 			var art: Dictionary = node.get_meta("storm_appearance")
 			profiles[art.profile] = true
 			check(node.get_child(0).material_override.get_shader_parameter("drift_amount") <= 0.16,
 				"Storm interior has bounded movement")
 			if not state.system_variation.has("weather"): continue
-			check(node.get_child_count() == 2, "One cloud sheet and one exact boundary per front")
+			check(node.get_child_count() == 1 and not node.has_node("EngagementBoundary"), "One outline-free cloud sheet per front")
 			check(node.get_child(0).material_override.get_shader_parameter("front_strength") == 1.0,
 				"Front cloud shader active")
 		check(size == fronts.size(), "Every authoritative front draws")
