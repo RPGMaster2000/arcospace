@@ -44,15 +44,23 @@ func run() -> void:
 		map.fit_overview()
 		check(state.system_variation.archetype == environment, "Forced example selected " + environment)
 		var size := 0
+		var profiles := {}
 		var fronts: Array = state.environmental_instances.filter(func(item): return item.type == State.EnvironmentData.SPACE_STORM)
 		for node in map.visual_root.get_children():
 			if not node.has_node("EngagementBoundary"): continue
 			size += 1
+			var art: Dictionary = node.get_meta("storm_appearance")
+			profiles[art.profile] = true
+			check(node.get_child(0).material_override.get_shader_parameter("drift_amount") <= 0.16,
+				"Storm interior has bounded movement")
 			if not state.system_variation.has("weather"): continue
 			check(node.get_child_count() == 2, "One cloud sheet and one exact boundary per front")
 			check(node.get_child(0).material_override.get_shader_parameter("front_strength") == 1.0,
-				"Front cloud and lightning shader active")
+				"Front cloud shader active")
 		check(size == fronts.size(), "Every authoritative front draws")
+		if size >= 5:
+			check(profiles.size() >= 2, "Dense sectors have varied cloud silhouettes")
+		print("%s: %d fronts, %d visual profiles" % [environment, size, profiles.size()])
 		var live := Rifts.active_all(state.environmental_instances)
 		check(live.size() == map.rift_visuals.size(), "All live rifts render simultaneously")
 		if environment in ["unstable", "chaotic"]: check(live.size() >= 2, "Opening screenshot shows simultaneous rifts")
