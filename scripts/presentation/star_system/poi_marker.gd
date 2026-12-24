@@ -227,7 +227,7 @@ func _set_selection_progress(value: float) -> void:
 func _animate_label() -> void:
 	if _label_tween != null: _label_tween.kill()
 	_label_progress = 1.0
-	if tactical and selected and not combat_contact and Preferences.ui_motion() != 0 and is_inside_tree():
+	if tactical and selected and not combat_contact and not has_meta("chart_holo") and Preferences.ui_motion() != 0 and is_inside_tree():
 		_label_progress = 0.0
 		_label_tween = create_tween()
 		_label_tween.tween_method(_set_label_progress, 0.0, 1.0, 0.25)
@@ -242,6 +242,16 @@ func _set_label_progress(value: float) -> void:
 
 
 func _draw_contextual_label() -> void:
+	if has_meta("chart_holo"):
+		if not is_instance_valid(planet_name) or not planet_name.visible or get_meta("chart_occupied", false): return
+		var plate := Rect2(planet_name.position - Vector2(6, 2), planet_name.size + Vector2(12, 4))
+		var opacity := planet_name.modulate.a
+		var ink := Color(accent.lightened(0.35), 0.85 * opacity)
+		draw_rect(plate, Color(Color("071523"), 0.70 * opacity))
+		draw_line(plate.position, Vector2(plate.end.x, plate.position.y), ink, 1.2, true)
+		draw_line(plate.position, plate.position + Vector2(0, 5), ink, 1.4, true)
+		draw_line(plate.end - Vector2(0, 5), plate.end, ink, 1.4, true)
+		return
 	if not tactical or not selected or combat_contact or not is_instance_valid(planet_name) or not planet_name.visible: return
 	var progress := _label_progress if Preferences.ui_motion() != 0 else 1.0
 	var plate := Rect2(planet_name.position - Vector2(6, 2), planet_name.size + Vector2(12, 4))
@@ -325,6 +335,7 @@ func _refresh_state() -> void:
 
 func _name_ink(faction_ink: Color) -> Color:
 	if tactical:
+		if has_meta("chart_holo"): return accent.lightened(0.35)
 		if highlighted() or urgent: return StarfrontArt.priority_name_color
 		return StarfrontArt.marker_name_color.darkened(0.18) if completed else StarfrontArt.marker_name_color
 	if lattice_tag and warzone_importance == 2: return Color("ffe4a2")
@@ -369,6 +380,9 @@ func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> vo
 	if tactical:
 		planet_name.add_theme_font_override("font", Type.face(Type.Heading))
 		planet_name.add_theme_font_size_override("font_size", 19)
+		if has_meta("chart_holo"):
+			planet_name.add_theme_font_override("font", preload("res://assets/fonts/ui/chart_poi_font.tres"))
+			planet_name.add_theme_font_size_override("font_size", 18)
 		var extent := planet_name.get_minimum_size()
 		planet_name.size = extent
 		planet_name.position = Vector2((size.x - extent.x) * 0.5, -extent.y + 3)
@@ -401,6 +415,16 @@ func set_lattice_name_occluded(value: bool) -> void:
 
 func _draw() -> void:
 	_draw_contextual_label()
+	if get_meta("chart_occupied", false):
+		# Do not reveal the underlying service before liberation.
+		var ink := Color("ff6978")
+		draw_circle(icon_center, 18, Color("101321dd"), true, -1.0, true)
+		draw_arc(icon_center, 17, 0.0, TAU, 28, ink, 1.5, true)
+		draw_line(icon_center - Vector2(6,6), icon_center + Vector2(6,6), ink, 2.0, true)
+		draw_line(icon_center - Vector2(-6,6), icon_center + Vector2(-6,6), ink, 2.0, true)
+		if not Rect2(Vector2.ZERO,size).has_point(anchor_point):
+			draw_line(anchor_point, icon_center, Color(ink, 0.55), 1.0, true)
+		return
 	if not category.is_empty():
 		var ink: Color = CATEGORY_INK.get(category, accent.lightened(0.26))
 		if combat_contact: ink = accent
@@ -426,7 +450,7 @@ func _draw() -> void:
 			# Ordinary chart PoIs are compact symbols. The underlying touch
 			# area and dark separation disk remain; selection and threats
 			# retain their existing emphasized frames.
-			if not has_meta("chart_poi_title") or bright or live_contact:
+			if has_meta("chart_holo") or not has_meta("chart_poi_title") or bright or live_contact:
 				for x in [-1, 1]:
 					for y in [-1, 1]:
 						var corner_radius := 20.0 if live_contact else 17.0

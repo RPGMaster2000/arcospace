@@ -42,11 +42,11 @@ const REGIONAL_END := 1.24
 const CLOSE_FADE_START := 1.48
 const CLOSE_FADE_END := 1.65
 const ZOOM_LABELS_OFF := 0.82
-const ZOOM_LABELS_ON := 0.86
+const ZOOM_LABELS_ON := 0.82
 const ZOOM_LABELS_FULL := 0.98
 const OUTLINE := Color("07101c")
-enum Detail { FAR, OVERVIEW, REGIONAL, CLOSE }
-var detail := Detail.OVERVIEW
+enum Detail { FAR, MIDDLE, CLOSE }
+var detail := Detail.MIDDLE
 var homeworld_plane := true
 const PLANE_Y := 0.18
 const MAX_LABELS := 10
@@ -76,7 +76,7 @@ var _size := Vector2.ZERO
 
 
 static func zoom_name_opacity(ratio: float) -> float:
-	return smoothstep(ZOOM_LABELS_ON, ZOOM_LABELS_FULL, ratio)
+	return soft_fade(ZOOM_LABELS_ON, ZOOM_LABELS_FULL, ratio)
 
 
 # Names have one zoom fade, not a second center-screen fade. Keep this helper
@@ -86,205 +86,89 @@ static func screen_name_opacity(_at: Vector2, _dimensions: Vector2) -> float:
 
 # Edge fading belongs to the celestial subject, not a second floating
 # screen label. Keep a legible floor for a partially visible planet.
-static func planet_edge_opacity(at: Vector2, dimensions: Vector2) -> float:
-	var edge := minf(minf(at.x, dimensions.x - at.x), minf(at.y, dimensions.y - at.y))
-	var span := minf(dimensions.x, dimensions.y)
-	return lerpf(0.65, 1.0, smoothstep(-0.06 * span, 0.14 * span, edge))
+static func planet_edge_opacity(_at: Vector2, _dimensions: Vector2) -> float:
+	return 1.0
 
 
-func update(map: Control, delta: float) -> void:
+# Quintic ease has zero velocity and acceleration at both ends.
+static func soft_fade(low: float, high: float, value: float) -> float:
+	var t := clampf((value - low) / (high - low), 0.0, 1.0)
+	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+
+
+static func holo_edge_opacity(at: Vector2, dimensions: Vector2) -> float:
+	var uv := at / dimensions.max(Vector2.ONE)
+	var edge := minf(minf(uv.x, 1.0 - uv.x), minf(uv.y, 1.0 - uv.y))
+	return soft_fade(0.0, 0.10, edge)
+
+
+func update(map: Control, _delta: float) -> void:
 	var camera = map.camera
-	var mode: int = map.settings.starfront_label_mode
-	# Celestial names stay on this plane even at shallow chart angles; the
-	# strategic far view still replaces all local text.
-	var active: bool = mode != 2 and not map.focused and not map.introducing and not map.inspection_active \
-		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() \
-		and camera.viewing == &"overview"
-	if not active:
-		detail = Detail.OVERVIEW
-		if visible: hide()
-		_tick = 0.0
-		_camera_idle = 0.0
-		_sync_homeworld(map)
-		return
+	var active: bool = map.settings.starfront_label_mode != 2 and not map.focused and not map.introducing \
+		and not map.inspection_active and not map.presentation_blocked and not map.report_suspended \
+		and map.is_visible_in_tree() and camera.viewing == &"overview"
 	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
 	_zoom_opacity = zoom_name_opacity(ratio)
-	_primary_opacity = smoothstep(ZOOM_LABELS_ON, 0.94, ratio)
-	_close_opacity = smoothstep(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
-	_regional_opacity = smoothstep(REGIONAL_START, REGIONAL_END, ratio)
-	var next := _detail_at(ratio)
-	if next != detail:
-		detail = next
-		_tick = 0.0
-	if detail == Detail.FAR:
-		footprints.clear()
+	_primary_opacity = _zoom_opacity
+	_close_opacity = soft_fade(CLOSE_FADE_START, CLOSE_FADE_END, ratio)
+	detail = Detail.FAR if ratio <= ZOOM_LABELS_ON else (Detail.CLOSE if ratio >= CLOSE_FADE_END else Detail.MIDDLE)
+	if not active or _zoom_opacity <= 0.001:
 		hide()
+		footprints.clear()
 		_sync_homeworld(map)
 		return
-	var camera_moved: bool = not _camera_pose.is_equal_approx(camera.global_transform)
-	_camera_idle = 0.0 if camera_moved or map.pinching or map.dragging else _camera_idle + delta
-	if _size != map.size: _anchor_slots.clear()
-	_tick -= delta
-	if camera_moved or not visible or _tick <= 0.0 or _mode != mode or _size != map.size:
-		show()
-		_tick = 0.08
-		_mode = mode
-		_size = map.size
-		_camera_pose = camera.global_transform
-		_layout(map, camera)
-		_sync_homeworld(map)
+	show()
+	for node in labels.values(): node.hide()
+	for node in status_labels.values(): node.hide()
+	footprints.clear()
+	for planet: Dictionary in map.visual_data.planets:
+		var body: Node3D = map.planet_nodes.get(planet.index)
+		if not is_instance_valid(body): continue
+		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
+		var title: String = "HOMEWORLD" if planet.index == 0 else str(post.get("name", planet.name)).to_upper()
+		var tint := FRIENDLY if planet.index == 0 else (GAS_GIANT_INK if planet.type == "gas_giant" else INK)
+		var radius: float = body.get_meta("radius", planet.radius * 1.5)
+		# Fixed positive-X anchor; a ring is part of the authored body envelope.
+		# Neither placement, orientation, font size nor opacity uses viewport position.
+		var gap := radius * 1.12 + 0.24
+		for ring in body.find_children("*Ring*", "MeshInstance3D", true, false):
+			if ring.mesh != null:
+				var bounds: AABB = (body.global_transform.affine_inverse() * ring.global_transform) * ring.get_aabb()
+				gap = maxf(gap, maxf(absf(bounds.position.x), absf(bounds.end.x)) + 0.24)
+		var at := Vector3(body.global_position.x + gap, PLANE_Y, body.global_position.z)
+		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity)
+		var subtitle := PoiText.planet_subtitle(str(planet.type))
+		_fixed_label(status_labels, planet.index, subtitle, CLASS_INK, at + Vector3(0,0,0.83), _zoom_opacity * _close_opacity, true)
+	var star: Node3D = map.objects.get(-100)
+	if is_instance_valid(star):
+		var at := Vector3(star.global_position.x + maxf(2.7, map._stellar_radius) + 0.4, PLANE_Y, star.global_position.z)
+		_fixed_label(labels, -1, str(map.visual_data.name).to_upper(), STAR_INK, at, _zoom_opacity)
+	_sync_homeworld(map)
 
 
-# Match the fallback visibility in the same frame as the chart fade.
+func _fixed_label(group: Dictionary, key: int, value: String, ink: Color, at: Vector3, alpha: float, secondary := false) -> void:
+	var label: Label3D = group.get(key)
+	if not is_instance_valid(label):
+		label = Label3D.new()
+		label.font = label_face(key, secondary)
+		label.font_size = FONT_SIZE
+		label.pixel_size = label_world_pixel_size(key, secondary)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.outline_size = STATUS_OUTLINE if secondary else NAME_OUTLINE
+		label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(label)
+		group[key] = label
+	label.text = value
+	label.modulate = Color(ink, alpha)
+	label.outline_modulate = Color(OUTLINE, alpha)
+	label.global_transform = Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), at)
+	label.visible = alpha > 0.001
+
+
 func _sync_homeworld(map: Control) -> void:
 	if is_instance_valid(map.defense_effects): map.defense_effects._place_homeworld()
-
-
-func _detail_at(ratio: float) -> Detail:
-	if detail == Detail.CLOSE and ratio >= CLOSE_FADE_START or ratio >= CLOSE_FADE_END:
-		return Detail.CLOSE
-	if ratio <= ZOOM_LABELS_OFF or (detail == Detail.FAR and ratio <= ZOOM_LABELS_ON):
-		return Detail.FAR
-	if detail >= Detail.REGIONAL and ratio >= REGIONAL_START or ratio >= REGIONAL_END:
-		return Detail.REGIONAL
-	return Detail.OVERVIEW
-
-
-func _layout(map: Control, camera: Camera3D) -> void:
-	var previously_visible := {}
-	for key in labels:
-		previously_visible[key] = labels[key].visible
-		labels[key].hide()
-	for node in status_labels.values(): node.hide()
-	for node in site_markers.values(): node.hide()
-	_site_subjects.clear()
-	_statuses.clear()
-	footprints.clear()
-	_reserved.clear()
-	_usable = Rect2(Vector2(18, 30), map.size - Vector2(36, 68))
-	var offset: Vector2 = map.global_position
-	for rect: Rect2 in map.hud_regions:
-		_reserved.append(Rect2(rect.position - offset, rect.size).grow(4))
-	if is_instance_valid(map.defense_effects) and map.defense_effects.home_panel.is_visible_in_tree() and not _homeworld_plane_available(map):
-		var panel: Rect2 = map.defense_effects.home_panel.get_global_rect()
-		_reserved.append(Rect2(panel.position - offset, panel.size).grow(7))
-	if map.feedback.direction_arrow.visible:
-		_reserve_disc(map.feedback.direction_arrow.position, 35.0)
-	for item: Dictionary in map.edge_contacts.contacts:
-		_reserve_disc(item.position, 26.0)
-	for marker in map.markers.values():
-		if not marker.is_visible_in_tree(): continue
-		var rect: Rect2 = marker.get_global_rect()
-		_reserved.append(Rect2(rect.position - offset, rect.size).grow(4))
-		if marker.planet_name.is_visible_in_tree():
-			var name_rect: Rect2 = marker.planet_name.get_global_rect()
-			_reserved.append(Rect2(name_rect.position - offset, name_rect.size).grow(4))
-
-	var right := camera.global_basis.x
-	right.y = 0
-	right = right.normalized()
-	var subjects: Array[Dictionary] = []
-	for planet: Dictionary in map.visual_data.planets:
-		var root: Node3D = map.planet_nodes.get(planet.index)
-		if not is_instance_valid(root) or camera.is_position_behind(root.global_position): continue
-		var center := camera.unproject_position(root.global_position)
-		var body_box := _sphere_box(camera, root.global_position, float(root.get_meta("radius", planet.radius * 1.5)) * 1.035)
-		var halo := root.get_node_or_null("OccupationHalo") as MeshInstance3D
-		if is_instance_valid(halo) and halo.visible and halo.mesh is PlaneMesh:
-			body_box = body_box.merge(_project_ring(camera, halo, halo.mesh.size.x * 0.48))
-		for ring in root.find_children("*Ring*", "MeshInstance3D", true, false):
-			if ring.visible and ring.mesh != null:
-				body_box = body_box.merge(_project_aabb(camera, ring.global_transform, ring.get_aabb()))
-		body_box = _reserve_body(body_box, center)
-		if not Rect2(Vector2.ZERO, map.size).grow(36).intersects(body_box): continue
-		if planet.index == 0:
-			if _homeworld_plane_available(map):
-				var telemetry = map.defense_effects
-				var integrity: String = "%d / %d" % [roundi(telemetry.integrity_bar.value), roundi(telemetry.integrity_bar.max_value)]
-				subjects.append({"key": 0, "center": center, "body_box": body_box,
-					"text": "HOMEWORLD", "ink": FRIENDLY, "priority": -3,
-					"subtitle": "INTEGRITY  " + integrity, "status_ink": FRIENDLY, "subtitle_opacity": 1.0, "critical": true, "primary": true, "name_opacity": planet_edge_opacity(center, map.size)})
-			continue
-		var selected: bool = planet.encounter >= 0 and planet.encounter == map.selected_index
-		var marker: Control = map.markers.get(planet.encounter)
-		# The planet is the primary object; the pre-seeded site is a purely
-		# cosmetic location, never a second destination.
-		if is_instance_valid(marker) and marker.visible and root.has_meta("chart_planet_site") and _close_opacity > 0.015:
-			_site_subjects.append({"root": root, "radius": float(planet.radius), "body_box": body_box,
-				"center": center, "site": root.get_meta("chart_planet_site")})
-		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
-		var occupied: bool = not post.is_empty() and not post.get("liberated", false)
-		var liberated: bool = not post.is_empty() and post.get("liberated", false)
-		var text: String = str(post.get("name", planet.name)).to_upper()
-		if text.is_empty(): continue
-		subjects.append({"key": planet.index, "center": center, "body_box": body_box,
-			"text": text,
-			"ink": GAS_GIANT_INK if planet.get("type") == "gas_giant" and not occupied and not liberated else INK,
-			"primary": true, "name_opacity": planet_edge_opacity(center, map.size),
-			"status_ink": ENEMY if occupied else (FRIENDLY if liberated else CLASS_INK), "status_priority": occupied,
-			"priority": -1 if selected else (0 if occupied or liberated else 2),
-			"subtitle": "OCCUPIED" if occupied else ("LIBERATED" if liberated else PoiText.planet_subtitle(str(planet.get("type", "")))),
-			"subtitle_opacity": 1.0 if selected or occupied else (_regional_opacity if planet.get("type") != "gas_giant" else maxf(_regional_opacity, _primary_opacity * 0.72))})
-	for index in map.markers:
-		var marker: Control = map.markers[index]
-		if not marker.is_visible_in_tree() or not marker.has_meta("chart_poi_title") or map.visual_data.assignments.has(index): continue
-		var model: Node3D = map.objects.get(index)
-		if not is_instance_valid(model) or camera.is_position_behind(model.global_position): continue
-		var title: String = str(marker.get_meta("chart_poi_title"))
-		if title.is_empty(): continue
-		var center := camera.unproject_position(model.global_position)
-		var body_box := _sphere_box(camera, model.global_position, float(model.get_meta("radius", 0.65)))
-		var static_box := _project_aabb(camera, model.global_transform, _local_bounds(model))
-		if static_box.has_area(): body_box = body_box.merge(static_box)
-		var ring: MeshInstance3D = map.selection_rings.get(index)
-		if is_instance_valid(ring) and ring.visible:
-			body_box = body_box.merge(_project_ring(camera, ring, ring.radius))
-		body_box = _reserve_body(body_box, center)
-		var selected: bool = index == map.selected_index
-		var kind: String = str(marker.get_meta("chart_poi_kind"))
-		var name_opacity := poi_name_opacity(kind, marker.completed, selected, _regional_opacity,
-			_regional_opacity if _mode == 0 else _close_opacity)
-		if name_opacity <= 0.001: continue
-		subjects.append({"key": POI_KEY_BASE + index, "center": center, "body_box": body_box,
-			"text": title.to_upper(), "ink": poi_ink(kind), "name_opacity": name_opacity,
-			"status_ink": SECONDARY_INK,
-			"priority": -2 if selected else (4 if marker.completed else 3),
-			"subtitle": PoiText.subtitle(kind, marker.completed),
-			"subtitle_opacity": 1.0 if selected else _close_opacity})
-	var star: Node3D = map.objects.get(-100)
-	if is_instance_valid(star) and not camera.is_position_behind(star.global_position):
-		var center := camera.unproject_position(star.global_position)
-		var body_box := _reserve_body(_sphere_box(camera, star.global_position, maxf(2.7, map._stellar_radius)), center)
-		subjects.append({"key": -1, "center": center, "body_box": body_box, "text": str(map.visual_data.name).to_upper(),
-			"ink": STAR_INK, "priority": 1, "primary": true, "name_opacity": planet_edge_opacity(center, map.size)})
-	subjects.sort_custom(func(a, b): return a.priority < b.priority if a.priority != b.priority else a.key < b.key)
-	# Every celestial title gets a placement attempt before any optional
-	# status or PoI tag. Secondary text cannot push a planet name out.
-	for subject in subjects:
-		if subject.get("primary", false):
-			_place(subject, camera, right, previously_visible.get(subject.key, false))
-	for status in _statuses:
-		_place_status(status, camera, right)
-	_statuses.clear()
-	for subject in subjects:
-		if footprints.size() >= MAX_LABELS: break
-		if not subject.get("primary", false):
-			_place(subject, camera, right, previously_visible.get(subject.key, false))
-	for status in _statuses:
-		_place_status(status, camera, right)
-	# Service sites are deliberately last in the chart's hierarchy. Allow
-	# one local site even when the ordinary title budget is full, but only
-	# in remaining free space. Prefer the planet being inspected near the
-	# screen centre instead of filling the map with extra service labels.
-	var screen_center: Vector2 = _usable.get_center()
-	_site_subjects.sort_custom(func(a, b):
-		var da: float = a.center.distance_squared_to(screen_center)
-		var db: float = b.center.distance_squared_to(screen_center)
-		return int(a.site.encounter) < int(b.site.encounter) if is_equal_approx(da, db) else da < db)
-	var local_sites := 0
-	for subject in _site_subjects:
-		if local_sites >= MAX_LOCAL_SITES: break
-		if _place_site(subject, camera, right, previously_visible): local_sites += 1
 
 
 func _homeworld_plane_available(map: Control) -> bool:
