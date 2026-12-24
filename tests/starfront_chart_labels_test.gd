@@ -74,6 +74,7 @@ func run() -> void:
 	check(is_equal_approx(center_alpha, 1.0) and is_equal_approx(edge_alpha, quarter_alpha)
 		and is_equal_approx(edge_alpha, center_alpha) and is_equal_approx(transition_alpha, center_alpha),
 		"Clear labels retain the same opacity across the screen while panning")
+	check(chart.planet_edge_opacity(map.size * 0.5,map.size) == 1.0 and chart.planet_edge_opacity(Vector2(0,map.size.y*0.5),map.size) > 0.65 and chart.planet_edge_opacity(Vector2(0,map.size.y*0.5),map.size) < 1.0, "Primary titles softly fade at the viewport edge without vanishing")
 	check(chart.label_world_pixel_size(1) > 0.025 and chart.label_world_pixel_size(1) <= 0.028, "Celestial titles are deliberately larger in world space, not dynamically resized")
 	var saved_reservations: Array[Rect2] = chart._reserved.duplicate()
 	var saved_usable: Rect2 = chart._usable
@@ -213,6 +214,7 @@ func run() -> void:
 	check(chart.detail == 2, "Pulling out restores regional names")
 	verify_zoom_sweep(map, chart, fitted)
 	await verify_planet_sites(map, chart, fitted)
+	await verify_primary_persistence(map,chart,fitted)
 	# Exercise the planned station-only Homeworld layout without changing game state.
 	var purchase: Node = map.defense_effects.home_panel.find_child("DefensiveConstruction", true, false)
 	if is_instance_valid(purchase): purchase.hide()
@@ -234,8 +236,8 @@ func run() -> void:
 	map.defense_effects.clear_display_integrity()
 	set_zoom(map, fitted * 0.80)
 	map.defense_effects._place_homeworld()
-	check(not chart.shows_homeworld() and map.sector_summary.shows_integrity() != map.defense_effects.home_panel.visible,
-		"At far zoom the Homeworld retains exactly one integrity readout")
+	check(not chart.shows_homeworld() and not map.defense_effects.home_panel.visible,
+		"Far summary never substitutes a boxed Homeworld readout")
 	if is_instance_valid(purchase): purchase.show()
 	camera.pan_offset = prev_pan
 	verify_contrast()
@@ -251,9 +253,9 @@ func run() -> void:
 		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-chart-ultrawide.png")
 	camera.set_overview_angles(0.0, -89.0)
 	await settle()
-	check(not chart.visible and not has_legacy_planet_name(map),
-		"Shallow angle hides unreadable chart typography without switching layers")
-	check(map.defense_effects.home_panel.is_visible_in_tree(), "Fallback retains Homeworld's readout")
+	check(chart.visible and not has_legacy_planet_name(map),
+		"Shallow angle retains diegetic planet names without switching layers")
+	check(not map.defense_effects.home_panel.is_visible_in_tree(), "Modern chart never substitutes the boxed Homeworld readout")
 	camera.set_overview_angles(0.0, 13.0)
 	var previous_mode: int = map.settings.starfront_label_mode
 	map.settings.starfront_label_mode = 2
@@ -464,6 +466,27 @@ func verify_variant_layout(seed_value: int) -> void:
 	check(host.state.defense.snapshot() == before, "Variant chart never mutates strategic state")
 	host.queue_free()
 	await process_frame
+
+
+func verify_primary_persistence(map, chart, fitted: float) -> void:
+	var camera = map.camera
+	var old_pan: Vector2 = camera.pan_offset
+	for planet in map.visual_data.planets:
+		if planet.index != 0 and planet.type != "gas_giant" and planet.index != 1: continue
+		var body: Node3D = map.planet_nodes[planet.index]
+		camera.pan_offset = Vector2(body.position.x,body.position.z)
+		set_zoom(map,fitted * 2.35)
+		chart.update(map,0.35)
+		check(chart.labels.has(planet.index) and chart.labels[planet.index].is_visible_in_tree(),
+			"Centered celestial subject retains its primary world-plane title")
+		if planet.index == 0:
+			check(not map.defense_effects.home_panel.visible, "Homeworld stays a primary diegetic name even at close zoom")
+		camera.pan_screen(camera.unproject_position(body.global_position),Vector2(map.size.x * 0.12,map.size.y * 0.60))
+		map._process(0.35)
+		check(chart.labels.has(planet.index) and chart.labels[planet.index].is_visible_in_tree(),
+			"Panning a visible celestial body near the edge retains its name")
+	camera.pan_offset = old_pan
+	set_zoom(map,fitted * 1.53)
 
 
 func verify_planet_sites(map, chart, fitted: float) -> void:
