@@ -68,6 +68,10 @@ func zoom_by(factor: float) -> void:
 	if calibration == null or viewing != &"overview":
 		return
 	var low: float = minf(calibration.minimum_zoom, calibration.maximum_zoom) / Layout.scale_factor(layout_expansion)
+	if not is_zero_approx(default_pitch_offset) and _chart_fit_zoom > 0.0:
+		# Wide sectors may need a default fit below the nominal zoom floor.
+		# Preserve an actual farther view for the new summary.
+		low = minf(low, chart_fitted_overview_zoom(calibration) * 0.75)
 	var high: float = maxf(calibration.minimum_zoom, calibration.maximum_zoom)
 	zoom_target = clampf(zoom_target * factor, maxf(0.1, low), maxf(0.1, high))
 
@@ -109,8 +113,7 @@ func fitted_overview_zoom(settings: Resource) -> float:
 func chart_fitted_overview_zoom(settings: Resource) -> float:
 	var nominal := fitted_overview_zoom(settings)
 	if is_zero_approx(default_pitch_offset) or _chart_fit_zoom <= 0.0: return nominal
-	var floor_zoom: float = minf(settings.minimum_zoom, settings.maximum_zoom) / Layout.scale_factor(layout_expansion)
-	return minf(nominal, maxf(floor_zoom / 0.75, _chart_fit_zoom / 0.94))
+	return minf(nominal, _chart_fit_zoom / 0.94)
 
 
 func overview(settings: Resource, immediate: bool = false) -> void:

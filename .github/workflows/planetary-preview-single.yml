@@ -1,4 +1,4 @@
-name: Larger strategic chart and raised camera preview
+name: Final wide-sector summary and depth-safe chart preview
 on:
   push:
     branches: [dot/preview-332-single]

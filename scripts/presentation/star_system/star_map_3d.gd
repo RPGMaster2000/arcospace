@@ -634,17 +634,22 @@ func _sync_stellar_shafts(enabled: bool) -> void:
 
 
 func _fit_stellar_depth() -> void:
-	if not is_instance_valid(_stellar_field): return
-	# The dust shader renders the far faces of its expanded box. Clipping
-	# those faces can erase light even while the sun itself is in frame.
-	var bounds := _stellar_field.custom_aabb
-	var field_transform := _stellar_field.global_transform
-	var forward := -camera.global_basis.z
-	var center_depth := forward.dot(field_transform * bounds.get_center() - camera.global_position)
-	var extent := bounds.size * 0.5
-	var axes := field_transform.basis
-	var radius := absf(forward.dot(axes.x)) * extent.x + absf(forward.dot(axes.y)) * extent.y + absf(forward.dot(axes.z)) * extent.z
-	var required_far := maxf(_base_camera_far, ceilf(center_depth + radius) + 1.0)
+	if not is_instance_valid(_stellar_field) and not is_instance_valid(sector_summary): return
+	var required_far: float = _base_camera_far
+	if is_instance_valid(_stellar_field):
+		# The dust shader renders the far faces of its expanded box. Clipping
+		# those faces can erase light even while the sun itself is in frame.
+		var bounds := _stellar_field.custom_aabb
+		var field_transform := _stellar_field.global_transform
+		var forward := -camera.global_basis.z
+		var center_depth := forward.dot(field_transform * bounds.get_center() - camera.global_position)
+		var extent := bounds.size * 0.5
+		var axes := field_transform.basis
+		var radius := absf(forward.dot(axes.x)) * extent.x + absf(forward.dot(axes.y)) * extent.y + absf(forward.dot(axes.z)) * extent.z
+		required_far = maxf(required_far, ceilf(center_depth + radius) + 1.0)
+	# Perimeter labels extend beyond the celestial field even when stellar
+	# shafts are disabled. Fit their actual glyph bounds independently.
+	if is_instance_valid(sector_summary): required_far = maxf(required_far, sector_summary.required_far_depth(camera))
 	if camera.far != required_far:
 		camera.far = required_far
 
@@ -798,6 +803,8 @@ func _process(delta: float) -> void:
 	if is_instance_valid(sector_summary):
 		var had_integrity: bool = sector_summary.shows_integrity()
 		sector_summary.update(self, delta)
+		# Layout can place a group beyond the old far plane in this frame.
+		if sector_summary.required_far_depth(camera) > camera.far: _fit_stellar_depth()
 		if had_integrity != sector_summary.shows_integrity() and is_instance_valid(defense_effects):
 			defense_effects._place_homeworld()
 
