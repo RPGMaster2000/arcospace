@@ -57,8 +57,10 @@ void fragment() {
 	float broad=noise2(land_pos.xz*0.095);
 	float detail=noise2(land_pos.xz*0.64);
 	float variation=clamp(land_mask.r*0.65+broad*0.35,0.0,1.0);
+	// Broken pockets of exposed stone, rather than a uniform slope wash.
 	float breakup=(detail-0.5)*0.13;
-	float stony=smoothstep(0.085,0.42,1.0-n.y+(land_mask.g-0.45)*0.24+breakup);
+	float exposed=1.0-n.y+(land_mask.g-0.45)*0.20+(broad-0.5)*0.22+breakup*1.4;
+	float stony=smoothstep(0.13,0.36,exposed);
 	float worn=smoothstep(0.04,0.92,clamp(land_mask.b+breakup*land_mask.b,0.0,1.0));
 	vec2 g_uv=land_pos.xz*(0.21*surface_scale);
 	vec2 t_uv=land_pos.xz*(0.28*surface_scale);

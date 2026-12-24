@@ -69,6 +69,36 @@ func check_scatter(field:Node3D):
 						gap=minf(gap,p.y-field.height_at(p.x,p.z))
 			check(gap<=.002,"Imported asset has actual contact: %s gap %.4f"%[group,gap])
 
+func check_geology(field: Node3D) -> void:
+	var count := 0
+	var exposed := 0
+	var batches := 0
+	for node in field.get_children():
+		if not node is MultiMeshInstance3D or not str(node.name).begins_with("GeologyOutcrop"): continue
+		batches+=1
+		var mesh: Mesh = node.multimesh.mesh
+		var bounds := mesh.get_aabb()
+		for pose in node.get_meta("grounding_transforms"):
+			var box: AABB = pose * bounds
+			count+=1
+			var low := INF
+			var high := -INF
+			for surface in mesh.get_surface_count():
+				for vertex in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+					var v: Vector3 = pose*vertex
+					var gap: float = v.y-field.height_at(v.x,v.z)
+					low=minf(low,gap);high=maxf(high,gap)
+			check(low<-.12,"Geology mass is deliberately embedded, not floating")
+			exposed+=int(high>.6)
+			for k in 4:
+				var p := Vector2(box.position.x if k%2==0 else box.end.x,box.position.z if k<2 else box.end.z)
+				check(field._road_gap(p.x,p.y)>7.8,"Outcrop bounds stay beyond playable terrace")
+		check(mesh.surface_get_material(0) is ShaderMaterial,"Outcrops use stratified licensed cliff material")
+	check(batches<=3 and count==field.get_meta("geology_pieces") and count<=88,"Outcrops are bounded to three instanced batches")
+	check(count>=12 and exposed>=count*.75,"Seed has recognizable exposed rock mass")
+	print("GEOLOGY pieces=",count," exposed=",exposed," clusters=",field.get_meta("geology_clusters"))
+
+
 func run():
 	root.size=Vector2i(1280,720)
 	Prefs.set_ui_motion(0)
@@ -108,6 +138,7 @@ func run():
 					var origin:Vector3=placement.origin
 					check(field._road_gap(origin.x,origin.z)>5.7,"Natural seam assets stay away from combat lanes")
 
+		check_geology(field)
 		check_scatter(field)
 		for lane in 3:
 			var curve:Curve3D=field.curves[lane]

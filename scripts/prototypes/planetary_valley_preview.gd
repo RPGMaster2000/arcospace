@@ -87,6 +87,7 @@ func build(field_seed:int,theme:=3) -> void:
 	preload("res://scripts/prototypes/planetary_valley_bases.gd").build(self, terminal_foundations, shared_terminal)
 	_scatter(rng)
 	_blend_foundation_edges()
+	preload("res://scripts/prototypes/planetary_valley_geology.gd").build(self)
 	print("VALLEY seed=", field_seed, " lanes=", curves.map(func(c): return snappedf(c.get_baked_length(),0.01)),
 		" trees=",tree_count," rocks=",rock_count," theme=",theme_id," profile=",terrain_profile," shared=",shared_terminal," visual=",visual_curves.map(func(c):return snappedf(c.get_baked_length(),.01)))
 
