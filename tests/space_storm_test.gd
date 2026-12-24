@@ -65,6 +65,21 @@ func generation_checks() -> Dictionary:
 			check(data == Save.encode(disabled), "Storm generation leaves all existing save data and RNG streams unchanged")
 	return examples
 
+func art_checks() -> void:
+	var profiles := {}
+	var motion_count := 0
+	for seed_value in range(90):
+		var storm := Storms.generate(seed_value, 1, 1.0, [], [])
+		var original := storm.duplicate(true)
+		var art := StormVisual.appearance(storm)
+		check(art == StormVisual.appearance(JSON.parse_string(JSON.stringify(storm))), "Saved storm reproduces artwork")
+		check(storm == original, "Cosmetic selection leaves the authoritative storm unchanged")
+		profiles[art.profile] = true
+		if art.drift > 0.0: motion_count += 1
+		check(art.drift >= 0.0 and art.drift <= 0.16 and art.offset.length() < 0.05, "Interior drift stays bounded")
+	check(profiles.size() == StormVisual.PLATES.size(), "All three distinct cloud plates appear")
+	check(motion_count > 15 and motion_count < 50, "Only some storm interiors drift")
+
 func environment_checks(examples: Dictionary) -> void:
 	var state := fresh("defense")
 	state.salvage = 100
@@ -171,12 +186,30 @@ func presentation_checks(examples: Dictionary) -> void:
 		var visual: Node3D = map.visual_root.get_node("PhysicalSpaceStorm")
 		check(visual.position == State.Defense.point(storm.position) and visual.get_child_count() == 4, "World proxy uses saved origin and four draws")
 		var axes: Vector3 = State.Defense.point(storm.region.axes)
+		var art := StormVisual.appearance(storm)
+		check(visual.get_meta("storm_appearance") == art, "Scene uses deterministic art")
+		var ring := visual.get_node("EngagementBoundary") as MeshInstance3D
+		var vertices: PackedVector3Array = ring.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for i in range(1, vertices.size(), 2):
+			var vertex := vertices[i]
+			check(absf(Vector2(vertex.x / axes.x, vertex.z / axes.z).length() - 1.0) < 0.0001,
+				"Outer boundary stays on the authoritative ellipse")
+		visual._sync_motion(0)
 		for i in range(StormVisual.SLICES.size()):
 			var sheet: MeshInstance3D = visual.get_child(i)
 			var height: float = StormVisual.SLICES[i]
 			check(is_equal_approx(sheet.position.y, axes.y * height)
 				and is_equal_approx(sheet.scale.x, axes.x * sqrt(1.0 - height * height))
 				and is_equal_approx(sheet.scale.z, axes.z * sqrt(1.0 - height * height)), "Sheet fits its authoritative ellipsoid section")
+			var material := sheet.material_override as ShaderMaterial
+			check(material.get_shader_parameter("cloud_plate") == StormVisual.PLATES[art.profile]
+				and material.get_shader_parameter("shape_profile") == art.profile
+				and material.get_shader_parameter("pattern_angle") == art.angle, "Cloud sheet uses selected artwork and its shape profile")
+			check(material.get_shader_parameter("motion_enabled") == 0.0, "Reduced motion freezes all cloud layers")
+		visual._sync_motion(1)
+		for material in visual.materials:
+			check(material.get_shader_parameter("motion_enabled") == 1.0, "Live motion preference restores normal animation")
+		visual._sync_motion(StormVisual.Preferences.ui_motion())
 		check(not is_instance_valid(map.storm_legend), "Persistent storm-family HUD legend is removed")
 		await capture(subtype)
 		host._inspect_marker(0)
@@ -213,6 +246,7 @@ func presentation_checks(examples: Dictionary) -> void:
 func run() -> void:
 	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().is_empty():
 		check(RenderingServer.get_current_rendering_method() == OS.get_cmdline_user_args()[0], "Requested renderer is active")
+	art_checks()
 	var examples := generation_checks()
 	if examples.size() == 3:
 		environment_checks(examples)
