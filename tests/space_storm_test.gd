@@ -203,7 +203,8 @@ func presentation_checks(examples: Dictionary) -> void:
 				and is_equal_approx(sheet.scale.z, axes.z * sqrt(1.0 - height * height)), "Sheet fits its authoritative ellipsoid section")
 			var material := sheet.material_override as ShaderMaterial
 			check(material.get_shader_parameter("cloud_plate") == StormVisual.PLATES[art.profile]
-				and material.get_shader_parameter("pattern_angle") == art.angle, "Cloud sheet uses selected artwork")
+				and material.get_shader_parameter("shape_profile") == art.profile
+				and material.get_shader_parameter("pattern_angle") == art.angle, "Cloud sheet uses selected artwork and its shape profile")
 			check(material.get_shader_parameter("motion_enabled") == 0.0, "Reduced motion freezes all cloud layers")
 		visual._sync_motion(1)
 		for material in visual.materials:

@@ -9,6 +9,7 @@ uniform float phase;
 uniform float density;
 uniform float layer;
 uniform float front_strength = 0.0;
+uniform int shape_profile = 0;
 uniform float pattern_angle;
 uniform vec2 pattern_offset;
 uniform float pattern_flip = 1.0;
@@ -33,7 +34,23 @@ void fragment() {
 	float si = sin(pattern_angle);
 	vec2 q = mat2(vec2(co, si), vec2(-si, co)) * (p + current);
 	q.x *= pattern_flip;
-	q.y += 0.09 * sin(q.x * 2.6 + phase + layer);
+	// The art is not merely rotated: three distinct flow geometries break up
+	// the otherwise identical elliptical silhouettes.
+	if (shape_profile == 1) {
+		// Broken banks: offset the two halves across a soft, oblique seam.
+		q.y += 0.23 * smoothstep(-0.25, 0.4, q.x) - 0.10;
+		q.x *= 1.17;
+	} else if (shape_profile == 2) {
+		// Curl the dust ridge around the centre without rotating the hazard.
+		float twist = 1.65 * (1.0 - clamp(radius, 0.0, 1.0));
+		float ct = cos(twist);
+		float st = sin(twist);
+		q = mat2(vec2(ct, st), vec2(-st, ct)) * q;
+		q.y += 0.17 * sin(q.x * 2.8 + phase + layer);
+	} else {
+		// Thin, branching fronts sweep diagonally through the volume.
+		q.y += 0.09 * sin(q.x * 2.6 + phase + layer);
+	}
 	vec2 sample_uv = vec2(0.5) + q * vec2(0.32, 0.31) + pattern_offset;
 	float core = plate_density(texture(cloud_plate, sample_uv).rgb);
 	float veil = plate_density(texture(cloud_plate, sample_uv * 0.68 + vec2(0.13, 0.16) +
