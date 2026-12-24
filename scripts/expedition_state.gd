@@ -58,6 +58,21 @@ func is_defense() -> bool:
 func planetary_post(index: int) -> Dictionary:
 	return defense.invasion.planet(index) if is_defense() and defense != null and defense.invasion != null else {}
 
+func planet_occupied(index: int) -> bool:
+	var post := planetary_post(index)
+	return not post.is_empty() and not post.get("liberated", false)
+
+
+# Keep the original data/model kind for all saves and reward tables.
+func poi_display_name(index: int) -> String:
+	var encounter := encounter_at(index)
+	if is_defense() and defense != null and defense.invasion != null and encounter.get("kind") == "poi":
+		var poi: Resource = encounter.get("poi")
+		if is_instance_valid(poi) and poi.resource_path.get_file().get_basename() == "gas_giant":
+			return "Atmospheric Harvester"
+	return str(encounter.get("title", ""))
+
+
 func can_assault(index: int) -> bool:
 	return not planetary_post(index).is_empty() and not defense.complete and can_visit(index) and navigation_origin == index and defense.invasion.can_assault(index)
 
@@ -1353,6 +1368,7 @@ func _complete_encounter(index: int) -> bool:
 
 
 func can_survey(index: int) -> bool:
+	if planet_occupied(index): return false
 	if is_warzone() and not _at_warzone_discovery(index): return false
 	if is_defense() and defense_poi_version == 1: return false
 	if not can_visit(index) or index == SERVICE_INDEX or objective_locked(index) or encounters[index].kind != "poi":
@@ -1696,7 +1712,7 @@ func locked_reason(approach: Resource) -> String:
 # Validate/pay the approach, roll its outcome and complete the PoI before applying rewards.
 # forced_roll is a deterministic test hook; normal play uses this expedition's RNG.
 func resolve_approach(index: int, approach_index: int, forced_roll: float = -1.0, present: Callable = Callable()) -> bool:
-	if not planetary_post(index).is_empty(): return false
+	if planet_occupied(index): return false
 	if index == SERVICE_INDEX or not can_visit(index) or objective_locked(index) or encounter_at(index).kind != "poi":
 		return false
 	if is_warzone() and not _at_warzone_discovery(index): return false

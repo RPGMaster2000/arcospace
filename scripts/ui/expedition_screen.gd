@@ -957,6 +957,7 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 				"index": index,
 				"mothership": state.is_defense() and state.defense.unit_for(index).get("mothership", false),
 				"name": post.name if not post.is_empty() else encounter.title,
+				"service_name": state.poi_display_name(index),
 				"model_kind": key,
 				"independent_discovery": discovery,
 				"fleet": state.is_warzone() and encounter.kind == "battle",
@@ -1083,6 +1084,7 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	approach_note.text = ""
 	confirm_button.text = "Confirm Action"
 	header.configure(poi)
+	if state.is_defense() and state.defense.invasion != null: header.title.text = state.poi_display_name(index)
 	var wreck_visit := is_instance_valid(derelict_arrival)
 	if state.is_defense(): header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
 	else: header.title.remove_theme_font_override("font")

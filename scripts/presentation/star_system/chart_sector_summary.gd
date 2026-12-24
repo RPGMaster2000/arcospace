@@ -80,8 +80,8 @@ func update(map: Control, delta: float) -> void:
 	var camera = map.camera
 	var chart = map.chart_labels
 	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
-	var active: bool = ratio < Chart.ZOOM_LABELS_ON and map.settings.starfront_label_mode != 2 		and not map.focused and not map.introducing and not map.inspection_active 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() 		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
-	opacity = 1.0 - smoothstep(0.78, Chart.ZOOM_LABELS_ON, ratio) if active else 0.0
+	var active: bool = ratio < Chart.ZOOM_LABELS_FULL and map.settings.starfront_label_mode != 2 		and not map.focused and not map.introducing and not map.inspection_active 		and not map.presentation_blocked and not map.report_suspended and map.is_visible_in_tree() 		and camera.viewing == &"overview" and absf(camera.global_basis.z.y) >= 0.40
+	opacity = 1.0 - Chart.zoom_name_opacity(ratio) if active else 0.0
 	if opacity <= 0.015 or not is_instance_valid(map.defense_effects) or not chart._homeworld_plane_available(map):
 		hide()
 		footprints.clear()

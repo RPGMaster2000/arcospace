@@ -23,3 +23,9 @@ static func facing_alpha(surface: Node3D, site: Dictionary, at: Vector3, eye: Ve
 	# The inverse transpose follows the actual flattened gas-giant surface.
 	var normal := (surface.global_basis.inverse().transposed() * Vector3(site.direction)).normalized()
 	return smoothstep(0.12, 0.36, normal.dot((eye - at).normalized()))
+
+
+# Strategic sites are fixed on the astronomical map, not the slowly
+# rotating cosmetic surface. The real destination index stays unchanged.
+static func map_point(body: Node3D, site: Dictionary) -> Vector3:
+	return body.global_position + Vector3(site.direction) * float(body.get_meta("radius", 1.0)) * float(site.radius_factor)
