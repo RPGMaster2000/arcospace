@@ -332,6 +332,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	chart_labels = null
 	sector_summary = null
 	if defense_view.has("invasion") and warzone_view == null:
+		ChartLabels.number_planets(visual_data)
 		chart_labels = ChartLabels.new()
 		chart_labels.name = "StarfrontChartLabels"
 		chart_labels.hide()
@@ -1812,6 +1813,12 @@ func _exit_tree() -> void:
 func _orbit_radius(index: int) -> float:
 	return maxf(settings.orbit_radius,float(objects[index].get_meta("radius",0.0))+1.0)
 
+func planet_display_name(index: int, fallback: String) -> String:
+	if is_instance_valid(chart_labels) and visual_data.assignments.has(index):
+		return str(visual_data.planets[visual_data.assignments[index]].name)
+	return fallback
+
+
 func _marker_text(entry: Dictionary) -> String:
 	if is_instance_valid(chart_labels) and entry.get("profile") == null:
 		if entry.get("model_kind") == "gas_giant": return "ATMOSPHERIC HARVESTER"
@@ -2287,7 +2294,7 @@ func _sync_occupied_planets(snapshot: Dictionary) -> void:
 		var tint := Color("44b7ff") if post.liberated else Color("ff6978")
 		halo.material_override.set_shader_parameter("ring_color", tint)
 		if markers.has(index):
-			markers[index].tooltip_text = post.name + (" · Liberated" if post.liberated else " · Enemy occupied")
+			markers[index].tooltip_text = planet_display_name(index, str(post.name)) + (" · Liberated" if post.liberated else " · Enemy occupied")
 			if not post.liberated and post.cooldown > 0: markers[index].tooltip_text += " · Retry in %ds" % ceili(post.cooldown)
 
 func planet_liberated(index: int) -> void:

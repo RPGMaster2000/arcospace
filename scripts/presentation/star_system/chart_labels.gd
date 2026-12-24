@@ -87,6 +87,26 @@ static func _celestial_face(weight: int, tracking: int) -> FontVariation:
 	return face
 
 
+# Names belong to the astronomical chart, not encounter IDs. Homeworld has
+# a unique identity and is excluded from the numbered series.
+static func number_planets(data: Dictionary) -> void:
+	var worlds: Array = data.planets.filter(func(p): return int(p.index) != 0)
+	worlds.sort_custom(func(a, b):
+		return int(a.index) < int(b.index) if is_equal_approx(float(a.distance), float(b.distance)) else float(a.distance) < float(b.distance))
+	for i in worlds.size():
+		worlds[i].name = "%s %s" % [str(data.name).to_upper(), roman_number(i + 1)]
+
+
+static func roman_number(value: int) -> String:
+	var symbols := [[1000,"M"],[900,"CM"],[500,"D"],[400,"CD"],[100,"C"],[90,"XC"],[50,"L"],[40,"XL"],[10,"X"],[9,"IX"],[5,"V"],[4,"IV"],[1,"I"]]
+	var result := ""
+	for pair in symbols:
+		while value >= int(pair[0]):
+			result += str(pair[1])
+			value -= int(pair[0])
+	return result
+
+
 static func zoom_name_opacity(ratio: float) -> float:
 	return soft_fade(ZOOM_LABELS_ON, ZOOM_LABELS_FULL, ratio)
 
@@ -137,7 +157,7 @@ func update(map: Control, _delta: float) -> void:
 		var body: Node3D = map.planet_nodes.get(planet.index)
 		if not is_instance_valid(body): continue
 		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
-		var title: String = "HOMEWORLD" if planet.index == 0 else str(post.get("name", planet.name)).to_upper()
+		var title: String = "HOMEWORLD" if planet.index == 0 else str(planet.name).to_upper()
 		var tint := FRIENDLY if planet.index == 0 else (GAS_GIANT_INK if planet.type == "gas_giant" else INK)
 		var radius: float = body.get_meta("radius", planet.radius * 1.5)
 		# Fixed positive-X anchor; a ring is part of the authored body envelope.

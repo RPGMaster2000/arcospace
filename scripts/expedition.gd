@@ -2207,7 +2207,7 @@ func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
 	_clear("poi")
-	title.text = post.name
+	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)
 	view.add_child(_label("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED", 22))
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
@@ -2246,7 +2246,7 @@ func _start_planetary(index: int) -> void:
 	scene.player_profile = state.ship()
 	scene.player_pool.assign(state.player_pool())
 	scene.enemy_profile = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
-	scene.planet_name = post.name
+	scene.planet_name = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	scene.environment_index = int(post.environment)
 	scene.assault_seed = int(post.seed)
 	scene.player_values = state.planetary_start_values()

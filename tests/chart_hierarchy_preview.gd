@@ -24,6 +24,11 @@ func run() -> void:
 	var fitted: float = camera.chart_fitted_overview_zoom(map.settings)
 	var snapshot: Dictionary = host.state.defense.snapshot()
 	print("FITTED ",fitted," size ",map.size)
+	var numbered: Array = map.visual_data.planets.filter(func(p): return int(p.index) != 0)
+	numbered.sort_custom(func(a, b): return int(a.index) < int(b.index) if is_equal_approx(float(a.distance), float(b.distance)) else float(a.distance) < float(b.distance))
+	for i in numbered.size():
+		check(numbered[i].name == str(map.visual_data.name).to_upper()+" "+Chart.roman_number(i+1), "Contiguous Roman numbers in orbital order")
+	print("PLANET NUMBERS ", numbered.map(func(p): return p.name))
 	check(Chart.holo_edge_opacity(Vector2(160.8,360), Vector2(1608,720)) > 0.999,"Central 80 percent is fully opaque")
 	check(Chart.holo_edge_opacity(Vector2(80.4,360), Vector2(1608,720)) > 0.49 and Chart.holo_edge_opacity(Vector2(80.4,360), Vector2(1608,720)) < 0.51,"Edge fades smoothly")
 	var stable := {}
