@@ -75,7 +75,7 @@ static func soften(mask: PackedFloat32Array, side: int, center_weight:=2.0) -> P
 # Opaque architecture uses conservative bounding boxes; organic canopies and
 # rock contacts taper outward, rather than casting giant rectangular silhouettes.
 static func stamp(blockers: PackedFloat32Array, ground: PackedFloat32Array,
-		box: AABB, organic: bool, side := SIDE, spacing := SPACING, half := HALF) -> void:
+		box: AABB, organic: bool, side := SIDE, spacing := SPACING, half := HALF, max_relief := INF) -> void:
 	var center := box.get_center()
 	var extent := Vector2(maxf(box.size.x * 0.5, spacing * 0.5), maxf(box.size.z * 0.5, spacing * 0.5))
 	var at := Vector2(center.x, center.z)
@@ -92,7 +92,7 @@ static func stamp(blockers: PackedFloat32Array, ground: PackedFloat32Array,
 			var top := box.end.y
 			if organic:
 				top = lerpf(maxf(box.position.y, ground[i]), top, 1.0 - 0.55 * clampf(edge, 0.0, 1.0))
-			blockers[i] = maxf(blockers[i], top)
+			blockers[i] = maxf(blockers[i], minf(top,ground[i]+max_relief))
 
 
 static func _stamp_batch(field: Node3D, node: MultiMeshInstance3D, organic: bool,
@@ -105,7 +105,10 @@ static func _stamp_batch(field: Node3D, node: MultiMeshInstance3D, organic: bool
 	var local := field.global_transform.affine_inverse() * node.global_transform
 	for i in count:
 		var placement: Transform3D = poses[i] if i < poses.size() else batch.get_instance_transform(i)
-		stamp(blockers, ground, (local * placement) * batch.mesh.get_aabb(), organic)
+		# Embedded rock faces already share the terrain relief. Their wide
+		# AABBs must not cast a long black stripe down the whole cliff.
+		var relief := 1.65 if str(node.name).begins_with("GeologyOutcrop") else INF
+		stamp(blockers, ground, (local * placement) * batch.mesh.get_aabb(), organic,SIDE,SPACING,HALF,relief)
 	return count
 
 

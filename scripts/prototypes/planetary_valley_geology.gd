@@ -1,5 +1,5 @@
 extends RefCounted
-## Low-cost cliff outcrops using the three existing CC0 natural rock meshes.
+## Low-cost cliff outcrops using decimated CC0 Poly Haven faces and existing stone.
 ## Shape bands follow the seeded terrain contours, with buried/intersecting
 ## pieces rather than flat slope texture alone. No path, heightfield or RNG edits.
 const Assets = preload("res://scripts/prototypes/planetary_valley_asset_scatter.gd")
@@ -7,6 +7,8 @@ const Themes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const CliffShader = preload("res://scripts/prototypes/planetary_valley_geology.gdshader")
 const MAX_GROUPS := 22
 const MAX_PIECES := MAX_GROUPS * 4
+const MAX_SCANS := 18
+const SCANS := ["res://third_party/polyhaven_geology/rock_face_01.obj","res://third_party/polyhaven_geology/rock_face_02.obj"]
 const NORMAL_SIZE := 1.0
 const CLEARANCE := 4.8
 
@@ -30,8 +32,9 @@ static func _material(field: Node3D) -> ShaderMaterial:
 	var cliff := {"cliff":"cliff_side"}
 	mat.set_shader_parameter("cliff_albedo",Themes.texture_for(cliff,"cliff"))
 	mat.set_shader_parameter("cliff_normal",Themes.normal_for(cliff,"cliff"))
-	var tint: Vector3 = field.landscape.rock_high
-	mat.set_shader_parameter("rock_tint",tint*1.12)
+	var tint: Vector3 = field.landscape.rock_low.lerp(field.landscape.rock_high,.53)
+	mat.set_shader_parameter("rock_tint",tint)
+	mat.set_shader_parameter("texture_scale",.26*float(field.landscape.surface_scale))
 	mat.set_shader_parameter("original_color",0.86 if field.theme_id==1 else 0.10)
 	return mat
 
@@ -53,6 +56,8 @@ static func build(field: Node3D) -> void:
 	candidates.sort_custom(func(a,b):return a.score>b.score)
 	var centers: Array[Vector2] = []
 	var groups: Array[Array] = [[],[],[]]
+	var scans: Array[Array] = [[],[]]
+	var scanned := 0
 	var total := 0
 	var near_groups := 0
 	var outer_groups := 0
@@ -65,8 +70,26 @@ static func build(field: Node3D) -> void:
 		var uphill: Vector2 = candidate.grad.normalized()
 		var tangent := Vector2(-uphill.y,uphill.x)
 		var pieces := 0
-		# Two interlocking strata, a cap and a smaller exposed talus at the foot.
-		for k in 4:
+		# Broad real scanned face: orient its exposed +Z toward the valley,
+		# push the backside and base into the hill. Narrower if near a lane.
+		if scanned<MAX_SCANS and candidate.grad.length()>.58:
+			var width := rng.randf_range(7.5,11.0) if near else rng.randf_range(10.0,13.8)
+			var depth := rng.randf_range(3.8,5.1) if near else rng.randf_range(5.0,7.2)
+			var height := rng.randf_range(5.7,7.5) if near else rng.randf_range(6.7,9.3)
+			var loc := at+uphill*.6
+			var radius := Vector2(width,depth).length()*.65
+			if _clear(field,loc,radius):
+				var downhill := -uphill
+				var yaw := atan2(downhill.x,downhill.y)+rng.randf_range(-.12,.12)
+				var basis := Basis(Vector3.UP,yaw).scaled_local(Vector3(width,height,depth))
+				var h: float = field.height_at(loc.x,loc.y)
+				scans[scanned%2].append(Transform3D(basis,Vector3(loc.x,h-height*.38,loc.y)))
+				scanned+=1
+				pieces+=1
+				total+=1
+		# Smaller overlapping cap and talus flank the broad face without
+		# overspending triangles. Unscanned shoulders retain three-piece strata.
+		for k in range(1,4) if pieces>0 else range(4):
 			var along: float = [-1.6,1.3,-.25,.8][k]+rng.randf_range(-.45,.45)
 			var across: float = [0.0,.3,1.15,-1.7][k]+rng.randf_range(-.20,.20)
 			var loc := at+tangent*along*(.78 if near else 1.0)+uphill*across*(.75 if near else 1.0)
@@ -77,13 +100,13 @@ static func build(field: Node3D) -> void:
 				# Smaller ledges bridge the actual road cut banks and keep
 				# the high silhouette out of the engagement shelf.
 				width*=.76;depth*=.67;height*=.67
-			var radius := Vector2(width,depth).length()*.54
+			var radius := Vector2(width,depth).length()*.65
 			if not _clear(field,loc,radius): continue
 			var yaw := atan2(-tangent.y,tangent.x)+rng.randf_range(-.20,.20)
 			# Build an upright anisotropic chunk, then bury its base on the incline.
 			var basis := Basis(Vector3.UP,yaw).scaled_local(Vector3(width,height,depth))
 			var h: float = field.height_at(loc.x,loc.y)
-			var t := Transform3D(basis,Vector3(loc.x,h-rng.randf_range(.45,.95),loc.y))
+			var t := Transform3D(basis,Vector3(loc.x,h-rng.randf_range(.62,1.10),loc.y))
 			groups[rng.randi_range(0,2)].append(t)
 			pieces+=1
 			total+=1
@@ -96,6 +119,11 @@ static func build(field: Node3D) -> void:
 		var list: Array[Transform3D] = []
 		list.assign(groups[i])
 		Assets.batch(field,"GeologyOutcrop","Rock_Medium_%d"%(i+1),list,NORMAL_SIZE,false,Color.WHITE,false,false,mat)
+	for i in 2:
+		var list: Array[Transform3D] = []
+		list.assign(scans[i])
+		Assets.batch(field,"GeologyOutcrop",SCANS[i],list,NORMAL_SIZE,false,Color.WHITE,false,false,mat)
+	field.set_meta("geology_scan_count",scanned)
 	field.set_meta("geology_near_clusters",near_groups)
 	field.set_meta("geology_clusters",centers.size())
 	field.set_meta("geology_pieces",total)
