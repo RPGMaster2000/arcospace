@@ -1,4 +1,4 @@
-name: Starfront chart hierarchy preview
+name: Starfront typography preview
 on:
   push:
     branches: [dot/preview-332-single]

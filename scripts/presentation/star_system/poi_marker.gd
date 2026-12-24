@@ -34,6 +34,12 @@ const CATEGORY_INK := {
 	"gas": Color("e4c9a1"), "mining": Color("ffcc83"), "utility": Color("81caff"), "wreck": Color("ccab99"),
 }
 # Strokes are pairs of x/y coordinates centered on the tag.
+# Muted but distinguishable service hues; hostile contact red remains reserved.
+const CHART_HOLO_INK := {
+	"hazard": Color("e6bd84"), "distress": Color("e1a58f"), "anomaly": Color("c2abed"),
+	"trade": Color("92dec9"), "mining": Color("e3cb9c"), "utility": Color("a4cbee"),
+	"wreck": Color("c8b7aa"), "gas": Color("a4cbee"),
+}
 const STROKES := {
 	"hazard": [[0,-13, 12,9, -12,9, 0,-13], [0,-5, 0,1], [-1,5, 1,5]],
 	"distress": [[0,-13, 13,0, 0,13, -13,0, 0,-13], [0,-5, 0,2], [-1,6, 1,6]],
@@ -246,8 +252,8 @@ func _draw_contextual_label() -> void:
 		if not is_instance_valid(planet_name) or not planet_name.visible or get_meta("chart_occupied", false): return
 		var plate := Rect2(planet_name.position - Vector2(6, 2), planet_name.size + Vector2(12, 4))
 		var opacity := planet_name.modulate.a
-		var ink := Color(accent.lightened(0.35), 0.85 * opacity)
-		draw_rect(plate, Color(Color("071523"), 0.70 * opacity))
+		var ink := Color(_chart_ink(), 0.85 * opacity)
+		draw_rect(plate, Color(Color("071523").lerp(_chart_ink().darkened(0.80), 0.20), 0.70 * opacity))
 		draw_line(plate.position, Vector2(plate.end.x, plate.position.y), ink, 1.2, true)
 		draw_line(plate.position, plate.position + Vector2(0, 5), ink, 1.4, true)
 		draw_line(plate.end - Vector2(0, 5), plate.end, ink, 1.4, true)
@@ -333,9 +339,19 @@ func _refresh_state() -> void:
 	queue_redraw()
 
 
+func _chart_ink() -> Color:
+	if combat_contact: return accent.lightened(0.25)
+	var tint: Color = CHART_HOLO_INK.get(category, Color("b4cfe0"))
+	var kind: String = get_meta("chart_poi_kind", "")
+	if kind == "raider_cache": tint = Color("e3ae9a")
+	elif kind == "pirate_debris_field": tint = Color("c8bec3")
+	elif kind == "gas_giant": tint = Color("a8cee4")
+	return tint.lerp(Color.WHITE, 0.05)
+
+
 func _name_ink(faction_ink: Color) -> Color:
 	if tactical:
-		if has_meta("chart_holo"): return accent.lightened(0.35)
+		if has_meta("chart_holo"): return _chart_ink()
 		if highlighted() or urgent: return StarfrontArt.priority_name_color
 		return StarfrontArt.marker_name_color.darkened(0.18) if completed else StarfrontArt.marker_name_color
 	if lattice_tag and warzone_importance == 2: return Color("ffe4a2")
@@ -429,6 +445,7 @@ func _draw() -> void:
 	if not category.is_empty():
 		var ink: Color = CATEGORY_INK.get(category, accent.lightened(0.26))
 		if combat_contact: ink = accent
+		elif has_meta("chart_holo"): ink = _chart_ink()
 		elif tactical:
 			var gray := ink.get_luminance()
 			ink = ink.lerp(Color(gray, gray, gray), 0.40).darkened(0.12)
@@ -520,7 +537,7 @@ func _draw() -> void:
 		var direction := anchor_point - size * 0.5
 		var ratio: float = minf(size.x * 0.5 / maxf(absf(direction.x), 0.001), size.y * 0.5 / maxf(absf(direction.y), 0.001))
 		var edge := size * 0.5 + direction * ratio
-		var color := accent
+		var color := _chart_ink() if has_meta("chart_holo") else accent
 		color = Holo.STRATEGIC.friendly if selected else color
 		color.a = 0.75 if highlighted() else (0.15 if completed else 0.34)
 		draw_line(anchor_point,edge,color,1.25 if highlighted() else 1.0,true)

@@ -13,7 +13,7 @@ const SITE_MARKER_RADIUS := 0.075
 const INK := Color("e1e6ed")
 const GAS_GIANT_INK := Color("c6d7ef")
 const STAR_INK := Color("f3dfa9")
-const CLASS_INK := Color("d0b46f")
+const CLASS_INK := Color("c4cbd7")
 const ENEMY := Color("ff8797")
 const FRIENDLY := Color("8ed8eb")
 const NEUTRAL := Color("d7b987")
@@ -23,7 +23,7 @@ const NAME_OUTLINE := 5
 const STATUS_OUTLINE := 4
 const FONT_SIZE := 34
 const TYPE_SCALE := 0.64
-const STATUS_SCALE := 0.29
+const STATUS_SCALE := 0.40
 # World units per reference font pixel, calibrated to the original 720-high
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
@@ -52,6 +52,10 @@ const PLANE_Y := 0.18
 const MAX_LABELS := 10
 const MAX_LOCAL_SITES := 1
 
+# The two celestial lines share one geometric family, but the subtitle has
+# a lighter weight and smaller authored size. Sector summary stays untouched.
+var planet_name_face: Font = _celestial_face(690, 1)
+var planet_subtitle_face: Font = _celestial_face(560, 0)
 var labels: Dictionary = {}
 var status_labels: Dictionary = {}
 var site_markers: Dictionary = {}
@@ -73,6 +77,14 @@ var _usable := Rect2()
 var _tick := 0.0
 var _mode := -1
 var _size := Vector2.ZERO
+
+
+static func _celestial_face(weight: int, tracking: int) -> FontVariation:
+	var face := FontVariation.new()
+	face.base_font = NameFace.base_font
+	face.variation_opentype = {2003265652: weight}
+	face.spacing_glyph = tracking
+	return face
 
 
 static func zoom_name_opacity(ratio: float) -> float:
@@ -138,7 +150,7 @@ func update(map: Control, _delta: float) -> void:
 		var at := Vector3(body.global_position.x + gap, PLANE_Y, body.global_position.z)
 		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity)
 		var subtitle := PoiText.planet_subtitle(str(planet.type))
-		_fixed_label(status_labels, planet.index, subtitle, CLASS_INK, at + Vector3(0,0,1.30), _zoom_opacity * _close_opacity, true)
+		_fixed_label(status_labels, planet.index, subtitle, tint.lerp(CLASS_INK, 0.65).darkened(0.13), at + Vector3(0,0,1.37), _zoom_opacity * _close_opacity, true)
 	# The system/star name already appears in the persistent upper-left HUD.
 	# Avoid repeating it across the brightest central object.
 	# Project the fixed labels only for the benefit of the holographic layers.
@@ -146,17 +158,32 @@ func update(map: Control, _delta: float) -> void:
 	for group in [labels, status_labels]:
 		for label: Label3D in group.values():
 			if not label.visible or camera.is_position_behind(label.global_position): continue
-			var rect := _projected_box(label.text, camera, Vector3.RIGHT,
-				camera.unproject_position(label.global_position), label.pixel_size, group == status_labels)
+			var rect := _fixed_label_box(camera, label)
 			if rect.has_area(): footprints.append(rect)
 	_sync_homeworld(map)
+
+
+func _fixed_label_box(camera: Camera3D, label: Label3D) -> Rect2:
+	var width := label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x
+	var height := label.font.get_height(label.font_size)
+	var padding := float(label.outline_size)
+	var first := true
+	var box := Rect2()
+	for x in [-padding, width + padding]:
+		for y in [-height * 0.5 - padding, height * 0.5 + padding]:
+			var p := label.global_transform * (Vector3(float(x), float(y), 0.0) * label.pixel_size)
+			if camera.is_position_behind(p): return Rect2()
+			var point := camera.unproject_position(p)
+			box = Rect2(point, Vector2.ZERO) if first else box.expand(point)
+			first = false
+	return box.grow(2.0)
 
 
 func _fixed_label(group: Dictionary, key: int, value: String, ink: Color, at: Vector3, alpha: float, secondary := false) -> void:
 	var label: Label3D = group.get(key)
 	if not is_instance_valid(label):
 		label = Label3D.new()
-		label.font = label_face(key, secondary)
+		label.font = planet_subtitle_face if secondary else planet_name_face
 		label.font_size = FONT_SIZE
 		label.pixel_size = label_world_pixel_size(key, secondary)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -166,6 +193,8 @@ func _fixed_label(group: Dictionary, key: int, value: String, ink: Color, at: Ve
 		label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(label)
 		group[key] = label
+	var current_face: Font = planet_subtitle_face if secondary else planet_name_face
+	if label.font != current_face: label.font = current_face
 	label.text = value
 	label.modulate = Color(ink, alpha)
 	label.outline_modulate = Color(OUTLINE, alpha)
