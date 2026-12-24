@@ -70,6 +70,9 @@ static func build(storm: Dictionary) -> Node3D:
 		material.set_shader_parameter("phase", storm.visual.phase)
 		material.set_shader_parameter("cloud_plate", PLATES[art.plate])
 		material.set_shader_parameter("shape_profile", art.profile)
+		# Mobile samples source-colour textures in linear space; calibrate cloud
+		# density only, not the global environment or hazard geometry.
+		material.set_shader_parameter("mobile_lift", 1.0 if RenderingServer.get_current_rendering_method() == "mobile" else 0.0)
 		material.set_shader_parameter("pattern_angle", art.angle)
 		material.set_shader_parameter("pattern_offset", art.offset)
 		material.set_shader_parameter("pattern_flip", art.flip)

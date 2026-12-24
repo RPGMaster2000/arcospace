@@ -15,10 +15,11 @@ uniform vec2 pattern_offset;
 uniform float pattern_flip = 1.0;
 uniform float drift_amount = 0.0;
 uniform float motion_enabled = 1.0;
+uniform float mobile_lift = 0.0;
 
 float plate_density(vec3 sample_color) {
 	// Max channel also preserves the fine structure of saturated plates.
-	return sqrt(max(max(sample_color.r, sample_color.g), sample_color.b));
+	return pow(max(max(sample_color.r, sample_color.g), sample_color.b), mix(0.5, 0.33, mobile_lift));
 }
 
 void fragment() {
@@ -52,7 +53,7 @@ void fragment() {
 		// Sweep a curved crescent around a smaller, diffuse inner cloud.
 		float arc = length((v - vec2(-0.18, 0.10)) * vec2(0.91, 1.16));
 		float band = abs(arc - 0.55) + ripples;
-		silhouette = (1.0 - smoothstep(0.13, 0.35, band)) *
+		silhouette = (1.0 - smoothstep(0.15, 0.41, band)) *
 			smoothstep(-0.76, 0.02, v.y + 0.34 * v.x);
 		float twist = 2.45 * (1.0 - clamp(radius, 0.0, 1.0));
 		float ct = cos(twist);
@@ -97,13 +98,13 @@ void fragment() {
 	float cloud = structure * 0.84 + wisps * 0.16;
 	// Texture breaks up every contour; a faint diffuse haze suggests the
 	// broader hazard region without tracing its perimeter.
-	float feather = mix(0.15 * wisps, 1.0, silhouette) *
+	float feather = mix(0.23 * wisps, 1.0, silhouette) *
 		(0.65 + 0.35 * smoothstep(0.10, 0.70, core));
 	float glimmer = (0.5 + 0.5 * sin(t * 0.22 + phase)) * motion_enabled *
 		drift_amount * 0.55 * ridge;
 	vec3 ink = storm_color.rgb * (0.72 + structure * 0.55);
 	vec3 silver = mix(storm_color.rgb, vec3(0.84, 0.91, 1.0), 0.40);
 	ALBEDO = mix(ink, silver * 1.24, ridge * 0.72 + glimmer);
-	float strength = mix(1.05, 1.26, front_strength);
+	float strength = mix(1.05, 1.26, front_strength) * mix(1.0, 1.21, mobile_lift);
 	ALPHA = edge * min(0.79, density * strength * feather * (cloud * 1.30 + ridge * 0.24));
 }
