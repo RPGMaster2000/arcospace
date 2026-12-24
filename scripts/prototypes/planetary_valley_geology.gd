@@ -26,6 +26,17 @@ static func _clear(field: Node3D, at: Vector2, radius: float) -> bool:
 			return false
 	return true
 
+# A long thin cliff runs along the contour, not a circle. Check its
+# oriented rectangle so the wide face can sit near a bank without crossing
+# a lane. Conservative padded corners and midpoints cover the true mesh.
+static func _scan_clear(field: Node3D, at: Vector2, axis: Vector2, cross: Vector2, width: float, depth: float) -> bool:
+	for x in [-1.0,0.0,1.0]:
+		for z in [-1.0,0.0,1.0]:
+			var p := at+axis*width*.5*float(x)+cross*depth*.5*float(z)
+			if not _clear(field,p,.65): return false
+	return true
+
+
 static func _material(field: Node3D) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = CliffShader
@@ -73,17 +84,18 @@ static func build(field: Node3D) -> void:
 		# Broad real scanned face: orient its exposed +Z toward the valley,
 		# push the backside and base into the hill. Narrower if near a lane.
 		if scanned<MAX_SCANS and candidate.grad.length()>.58:
-			var width := rng.randf_range(7.5,11.0) if near else rng.randf_range(10.0,13.8)
-			var depth := rng.randf_range(3.8,5.1) if near else rng.randf_range(5.0,7.2)
-			var height := rng.randf_range(5.7,7.5) if near else rng.randf_range(6.7,9.3)
-			var loc := at+uphill*.6
-			var radius := Vector2(width,depth).length()*.65
-			if _clear(field,loc,radius):
-				var downhill := -uphill
-				var yaw := atan2(downhill.x,downhill.y)+rng.randf_range(-.12,.12)
+			var width := rng.randf_range(8.5,11.5) if near else rng.randf_range(10.0,13.8)
+			var depth := rng.randf_range(2.6,3.8) if near else rng.randf_range(4.5,6.2)
+			var height := rng.randf_range(6.5,8.5) if near else rng.randf_range(7.5,10.3)
+			var loc := at-uphill*.25
+			var downhill := -uphill
+			var yaw := atan2(downhill.x,downhill.y)+rng.randf_range(-.12,.12)
+			var axis := Vector2(cos(yaw),-sin(yaw))
+			var across := Vector2(sin(yaw),cos(yaw))
+			if _scan_clear(field,loc,axis,across,width,depth):
 				var basis := Basis(Vector3.UP,yaw).scaled_local(Vector3(width,height,depth))
 				var h: float = field.height_at(loc.x,loc.y)
-				scans[scanned%2].append(Transform3D(basis,Vector3(loc.x,h-height*.38,loc.y)))
+				scans[scanned%2].append(Transform3D(basis,Vector3(loc.x,h-height*.23,loc.y)))
 				scanned+=1
 				pieces+=1
 				total+=1

@@ -90,9 +90,13 @@ func check_geology(field: Node3D) -> void:
 					low=minf(low,gap);high=maxf(high,gap)
 			check(low<-.12,"Geology mass is deliberately embedded, not floating")
 			exposed+=int(high>.6)
-			for k in 4:
-				var p := Vector2(box.position.x if k%2==0 else box.end.x,box.position.z if k<2 else box.end.z)
-				check(field._road_gap(p.x,p.y)>3.65,"Outcrop bounds stay beyond physical road and shoulder: "+str(node.name))
+			# Test the actual rotated footprint rather than the enclosing
+			# world AABB (whose empty corners can overlap a curved lane).
+			for x in [0.0,.5,1.0]:
+				for z in [0.0,.5,1.0]:
+					var local := Vector3(lerpf(bounds.position.x,bounds.end.x,x),bounds.position.y,lerpf(bounds.position.z,bounds.end.z,z))
+					var p: Vector3 = pose*local
+					check(field._road_gap(p.x,p.z)>3.65,"Outcrop projected footprint stays outside physical road: "+str(node.name))
 		check(mesh.surface_get_material(0) is ShaderMaterial,"Outcrops use stratified licensed cliff material")
 	check(batches<=5 and count==field.get_meta("geology_pieces") and count<=88,"Outcrops are bounded to five instanced batches")
 	check(count>=12 and exposed>=count*.75,"Seed has recognizable exposed rock mass")
