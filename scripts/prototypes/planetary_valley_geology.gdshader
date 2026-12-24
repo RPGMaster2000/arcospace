@@ -8,6 +8,7 @@ uniform sampler2D cliff_albedo : source_color, filter_linear_mipmap, repeat_enab
 uniform sampler2D cliff_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 rock_tint = vec3(0.75, 0.79, 0.77);
 uniform float original_color = 0.0;
+uniform float texture_scale = 0.26;
 varying vec3 world_pos;
 varying vec3 world_normal;
 void vertex() {
@@ -20,7 +21,7 @@ void fragment() {
 	vec3 w = pow(abs(n), vec3(5.0));
 	w /= max(w.x + w.y + w.z, 0.0001);
 	// Shared horizontal band elevation across all pieces; restrained tiling.
-	vec3 p = world_pos * vec3(0.32, 0.36, 0.32);
+	vec3 p = world_pos * texture_scale;
 	vec3 dx = dFdx(p);
 	vec3 dy = dFdy(p);
 	vec3 c = vec3(0.0);

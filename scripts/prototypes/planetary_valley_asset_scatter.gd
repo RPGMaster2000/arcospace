@@ -41,14 +41,19 @@ static func _gather(node:Node,parents:Transform3D,out:Array[Dictionary])->void:
 
 static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Transform3D],size:float,normalize_height:bool,tint:Color,shadows:bool,glow:=false,geology:ShaderMaterial=null)->void:
 	if transforms.is_empty(): return
-	var packed:=load(ROOT+asset+".gltf") as PackedScene
-	if packed==null:
-		push_error("Missing nature asset "+asset)
-		return
-	var root:=packed.instantiate()
 	var parts:Array[Dictionary]=[]
-	_gather(root,Transform3D.IDENTITY,parts)
-	root.free()
+	if asset.begins_with("res://"):
+		var imported:=load(asset) as Mesh
+		if imported!=null:
+			var materials:Array[Material]=[]
+			for i in imported.get_surface_count():materials.append(imported.surface_get_material(i))
+			parts.append({"mesh":imported,"transform":Transform3D.IDENTITY,"materials":materials})
+	else:
+		var packed:=load(ROOT+asset+".gltf") as PackedScene
+		if packed!=null:
+			var root:=packed.instantiate()
+			_gather(root,Transform3D.IDENTITY,parts)
+			root.free()
 	if parts.is_empty():
 		push_error("No meshes in "+asset)
 		return
@@ -127,7 +132,7 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 			mm.set_instance_transform(j,placed)
 			placements.append(placed)
 		var instance:=MultiMeshInstance3D.new()
-		instance.name="%s_%s_%d"%[label,asset,i]
+		instance.name="%s_%s_%d"%[label,asset.get_file().get_basename(),i]
 		instance.multimesh=mm
 		# Keep compact source transforms for diagnostics; headless Godot has no GPU
 		# MultiMesh readback and returns identity for every instance.
