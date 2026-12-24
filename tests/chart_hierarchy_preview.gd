@@ -58,6 +58,7 @@ func run() -> void:
 			check(label.global_basis.is_equal_approx(Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP)), "Fixed map basis")
 			if stable.has(key): check(label.global_position.is_equal_approx(stable[key]), "Planet anchor remains fixed through zoom and pan")
 			stable[key] = label.global_position
+			check(label.modulate.a <= 0.851, "Celestial titles are capped at 85 percent opacity")
 		for index in map.markers:
 			var marker = map.markers[index]
 			if marker.combat_contact: continue
@@ -73,24 +74,6 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://test-results/preview")
 			root.get_texture().get_image().save_png("res://test-results/preview/chart-"+str(view[1])+".png")
-	# Compare the same close composition using bundled typefaces, one shared
-	# font family per celestial pair. Only this disposable probe changes style.
-	if DisplayServer.get_name() != "headless":
-		for option in [["rajdhani", Chart.PoiFace.base_font], ["barlow", Chart.StatusFace.base_font]]:
-			var headline := FontVariation.new()
-			headline.base_font = option[1]
-			headline.variation_embolden = 0.35
-			headline.spacing_glyph = 2
-			var detail_face := FontVariation.new()
-			detail_face.base_font = option[1]
-			detail_face.spacing_glyph = 1
-			chart.planet_name_face = headline
-			chart.planet_subtitle_face = detail_face
-			for i in range(8):
-				map._process(0.06)
-				await process_frame
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("res://test-results/preview/font-"+str(option[0])+".png")
 	check(snapshot == host.state.defense.snapshot(),"Preview preserves strategic state")
 	print("HIERARCHY PREVIEW failures=",failures)
 	quit(1 if failures else 0)

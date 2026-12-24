@@ -54,8 +54,8 @@ const MAX_LOCAL_SITES := 1
 
 # The two celestial lines share one geometric family, but the subtitle has
 # a lighter weight and smaller authored size. Sector summary stays untouched.
-var planet_name_face: Font = _celestial_face(690, 1)
-var planet_subtitle_face: Font = _celestial_face(560, 0)
+var planet_name_face: Font = _celestial_face(0.55, 0)
+var planet_subtitle_face: Font = _celestial_face(0.15, 0)
 var labels: Dictionary = {}
 var status_labels: Dictionary = {}
 var site_markers: Dictionary = {}
@@ -79,10 +79,10 @@ var _mode := -1
 var _size := Vector2.ZERO
 
 
-static func _celestial_face(weight: int, tracking: int) -> FontVariation:
+static func _celestial_face(embolden: float, tracking: int) -> FontVariation:
 	var face := FontVariation.new()
-	face.base_font = NameFace.base_font
-	face.variation_opentype = {2003265652: weight}
+	face.base_font = StatusFace.base_font
+	face.variation_embolden = embolden
 	face.spacing_glyph = tracking
 	return face
 
@@ -168,9 +168,9 @@ func update(map: Control, _delta: float) -> void:
 				var bounds: AABB = (body.global_transform.affine_inverse() * ring.global_transform) * ring.get_aabb()
 				gap = maxf(gap, maxf(absf(bounds.position.x), absf(bounds.end.x)) + 0.24)
 		var at := Vector3(body.global_position.x + gap, PLANE_Y, body.global_position.z)
-		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity)
+		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity * 0.85)
 		var subtitle := PoiText.planet_subtitle(str(planet.type))
-		_fixed_label(status_labels, planet.index, subtitle, tint.lerp(CLASS_INK, 0.65).darkened(0.13), at + Vector3(0,0,1.37), _zoom_opacity * _close_opacity, true)
+		_fixed_label(status_labels, planet.index, subtitle, tint.lerp(CLASS_INK, 0.65).darkened(0.13), at + Vector3(0,0,1.37), _zoom_opacity * _close_opacity * 0.85, true)
 	# The system/star name already appears in the persistent upper-left HUD.
 	# Avoid repeating it across the brightest central object.
 	# Project the fixed labels only for the benefit of the holographic layers.
