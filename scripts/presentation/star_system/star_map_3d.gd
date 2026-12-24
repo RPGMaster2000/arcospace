@@ -444,7 +444,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			companion_material.set_shader_parameter("flare_intensity", 0.04)
 			companion_node.material_override = companion_material
 	for item in environment_instances():
-		if item.type == "SPACE_STORM" and StormVisual.Storms.valid(item): visual_root.add_child(StormVisual.build(item))
+		if item.type == "SPACE_STORM" and StormVisual.Storms.valid(item):
+			# Keep each storm identifiable when several roots share a base name.
+			visual_root.add_child(StormVisual.build(item), true)
 	for entry in entries:
 		var index: int = entry.index
 		if not objects.has(index):
