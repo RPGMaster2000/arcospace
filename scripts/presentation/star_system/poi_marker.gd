@@ -345,6 +345,7 @@ func _name_ink(faction_ink: Color) -> Color:
 func set_label(value: String, symbol: String, is_planet: bool, kind := "") -> void:
 	category = "" if lattice_tag else CATEGORY.get(kind, "")
 	if tactical and category.is_empty(): category = TACTICAL_CATEGORIES.get(kind, "utility")
+	if has_meta("chart_holo") and kind == "gas_giant": category = "utility"
 	_paths.clear()
 	if not category.is_empty():
 		for stroke: Array in STROKES[category]:

@@ -816,6 +816,7 @@ func _process(delta: float) -> void:
 		placed_enemies.append(button)
 	if is_instance_valid(feedback) and is_instance_valid(feedback.direction_caption):
 		feedback.direction_caption.modulate.a = _map_label_opacity(chart_opacity, feedback.direction_arrow.position)
+	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
 	elif system_variation.get("version") == 2 or not defense_view.is_empty():
@@ -844,7 +845,6 @@ func _process(delta: float) -> void:
 		# not bring back a suppressed map name or a screen-facing planet name.
 		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or button.get_meta("chart_occupied", false)):
 			button.planet_name.hide()
-	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 	if is_instance_valid(sector_summary):
 		var had_integrity: bool = sector_summary.shows_integrity()
 		sector_summary.update(self, delta)
@@ -909,6 +909,9 @@ func _recenter_player() -> void:
 func _space_environment_markers(chart_opacity: float) -> void:
 	var placed: Array = hud_regions.duplicate()
 	var defensive := not defense_view.is_empty()
+	if is_instance_valid(chart_labels) and chart_labels.visible:
+		for rect: Rect2 in chart_labels.footprints:
+			placed.append(Rect2(rect.position + global_position, rect.size).grow(4.0))
 	if is_instance_valid(defense_effects) and is_instance_valid(defense_effects.home_panel) and defense_effects.home_panel.visible:
 		placed.append(defense_effects.home_panel.get_global_rect())
 	var visible: Array = markers.keys().filter(func(index): return markers[index].visible)
@@ -984,7 +987,12 @@ func _space_defense_markers(visible: Array, bounds: Rect2, placed: Array, chart_
 				var name_rect := Rect2(candidate.position + Vector2((candidate.size.x - name_size.x) * 0.5, -name_size.y - 4.0), name_size)
 				footprint = footprint.merge(name_rect.grow(6.0))
 			if not bounds.encloses(footprint): continue
-			if placed.any(func(area: Rect2): return area.intersects(footprint)): continue
+			var reservations: Array = placed
+			if is_instance_valid(chart_labels) and (marker.combat_contact or marker.get_meta("chart_occupied", false)):
+				reservations = placed.filter(func(area: Rect2):
+					return not chart_labels.footprints.any(func(rect: Rect2):
+						return Rect2(rect.position + global_position, rect.size).grow(4.0) == area))
+			if reservations.any(func(area: Rect2): return area.intersects(footprint)): continue
 			marker.global_position = candidate.position
 			marker.anchor_point = anchor - marker.global_position
 			placed.append(footprint)
