@@ -139,10 +139,12 @@ func run() -> void:
 		"Far zoom suppresses normal PoI, planet, and hostile names")
 	check(map.markers.values().any(func(marker): return marker.is_visible_in_tree()),
 		"Far zoom keeps usable map icons")
-	check(map.defense_effects.home_panel.is_visible_in_tree(), "Far zoom keeps Homeworld integrity HUD")
+	check(map.sector_summary.shows_integrity() != map.defense_effects.home_panel.is_visible_in_tree(),
+		"Far zoom shows exactly one integrity readout, using outer telemetry when it fits")
 	check(is_zero_approx(map.feedback.direction_caption.modulate.a),
 		"Far zoom fades the YOU caption without hiding its arrow")
 	map._select_destination(original_selection)
+	await verify_sector_summary(host, map, fitted)
 	set_zoom(map, fitted * 0.91)
 	var fading := 0
 	for label: Label3D in chart.labels.values():
@@ -151,6 +153,7 @@ func run() -> void:
 		check(label.modulate.a > 0.0 and label.modulate.a < 1.0 and is_equal_approx(label.modulate.a, label.outline_modulate.a),
 			"Text and outline fade together before the far cutoff")
 	check(fading > 0 and not has_legacy_planet_name(map), "The fade never swaps to old planet labels")
+	check(not map.sector_summary.visible, "Summary disappears before individual labels return")
 	set_zoom(map, fitted * 1.10)
 	check(chart.detail == 1 and not chart.footprints.is_empty(), "Overview restores short map-plane names")
 	set_zoom(map, fitted * 1.32)
@@ -221,8 +224,8 @@ func run() -> void:
 	map.defense_effects.clear_display_integrity()
 	set_zoom(map, fitted * 0.80)
 	map.defense_effects._place_homeworld()
-	check(not chart.shows_homeworld() and map.defense_effects.home_panel.visible,
-		"At far zoom the Homeworld retains a compact integrity fallback")
+	check(not chart.shows_homeworld() and map.sector_summary.shows_integrity() != map.defense_effects.home_panel.visible,
+		"At far zoom the Homeworld retains exactly one integrity readout")
 	if is_instance_valid(purchase): purchase.show()
 	camera.pan_offset = prev_pan
 	verify_contrast()
@@ -254,6 +257,54 @@ func run() -> void:
 		await verify_variant_layout(seed_value)
 	print("Starfront chart labels: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func verify_sector_summary(host, map, fitted: float) -> void:
+	var summary = map.sector_summary
+	var camera = map.camera
+	var old_pan: Vector2 = camera.pan_offset
+	camera.pan_offset = Vector2.ZERO
+	camera.zoom_by(0.001)
+	set_zoom(map, camera.zoom_target)
+	check(summary.shows_integrity() and summary.footprints.size() == 3, "Actual minimum zoom shows all three strategic readouts")
+	check(not map.chart_labels.visible and not map.defense_effects.home_panel.visible,
+		"Uncluttered far chart replaces local text and Homeworld fallback")
+	var nums: Array = summary.snapshot_values(map.defense_view)
+	check(summary.values[0].text == "%d%%" % nums[0] and summary.values[1].text == "%02d" % nums[1]
+		and summary.values[2].text == "%02d" % nums[2], "Text reflects the actual snapshot")
+	for i in summary.values.size():
+		check(summary.values[i].pixel_size > map.chart_labels.label_world_pixel_size(-1) and summary.values[i].billboard == BaseMaterial3D.BILLBOARD_DISABLED
+			and summary.values[i].global_basis.z.is_equal_approx(Vector3.UP), "Summary values are larger and flat on the map plane")
+		if i >= summary.footprints.size(): continue
+		var box: Rect2 = summary.footprints[i]
+		check(not box.intersects(summary.rim) and Rect2(Vector2.ZERO, map.size).encloses(box), "Strategic text sits outside the outer orbit")
+		for hud: Rect2 in map.hud_regions:
+			check(not box.intersects(Rect2(hud.position - map.global_position,hud.size)), "Summary leaves HUD unobstructed")
+		for j in range(i):
+			check(not box.intersects(summary.footprints[j]), "Summary groups do not overlap")
+	var before: Dictionary = host.state.defense.snapshot()
+	map.defense_effects.set_display_integrity(73)
+	summary.update(map,1.0)
+	check(summary.values[0].text == "73%", "Summary tracks displayed integrity animation")
+	map.defense_effects.clear_display_integrity()
+	var sample := {"integrity": 60, "maximum_integrity": 150, "invasion":{"planets":{"a":{"liberated":false},"b":{"liberated":true}}},
+		"revealed":false,"units":[{"status":"active","mothership":true},{"status":"active"},{"status":"reserve"},{"status":"neutralized"}]}
+	check(summary.snapshot_values(sample) == [40,1,1], "Summary excludes liberated planets, reserves, defeated and unrevealed enemies")
+	sample.revealed = true
+	check(summary.snapshot_values(sample) == [40,1,2], "Revealed active mothership contributes to fleet count")
+	check(host.state.defense.snapshot() == before, "Sector summary never mutates strategic state")
+	summary.update(map,1.0)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-sector-summary-ultrawide.png")
+	var mode: int = map.settings.starfront_label_mode
+	map.settings.starfront_label_mode = 2
+	set_zoom(map,camera.zoom_target)
+	check(not summary.visible, "Minimal labels preference hides the strategic summary")
+	map.settings.starfront_label_mode = mode
+	camera.pan_offset = old_pan
+	set_zoom(map,fitted * 0.80)
 
 
 func has_status(chart) -> bool:

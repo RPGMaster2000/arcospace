@@ -69,6 +69,8 @@ var visual_data: Dictionary = {}
 var visual_root: Node3D
 const ChartLabels = preload("res://scripts/presentation/star_system/chart_labels.gd")
 var chart_labels: Node3D
+const SectorSummary = preload("res://scripts/presentation/star_system/chart_sector_summary.gd")
+var sector_summary: Node3D
 var destination_root: Node3D
 var background: Node3D
 var planet_nodes: Dictionary = {}
@@ -328,11 +330,15 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	visual_root.name = "GeneratedSystem"
 	world.add_child(visual_root)
 	chart_labels = null
+	sector_summary = null
 	if defense_view.has("invasion") and warzone_view == null:
 		chart_labels = ChartLabels.new()
 		chart_labels.name = "StarfrontChartLabels"
 		chart_labels.hide()
 		visual_root.add_child(chart_labels)
+		sector_summary = SectorSummary.new()
+		sector_summary.name = "StarfrontSectorSummary"
+		visual_root.add_child(sector_summary)
 	destination_root = Node3D.new()
 	destination_root.name = "EncounterRepresentations"
 	world.add_child(destination_root)
@@ -789,6 +795,9 @@ func _process(delta: float) -> void:
 		if is_instance_valid(chart_labels) and (chart_opacity <= 0.001 or visual_data.assignments.has(index) or button.has_meta("chart_poi_title")):
 			button.planet_name.hide()
 	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
+	if is_instance_valid(sector_summary):
+		sector_summary.update(self, delta)
+		if is_instance_valid(defense_effects): defense_effects._place_homeworld()
 
 
 func _refresh_edge_contacts() -> void:
