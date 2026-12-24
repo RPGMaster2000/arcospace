@@ -190,6 +190,8 @@ func presentation_checks(examples: Dictionary) -> void:
 		check(visual.position == State.Defense.point(storm.position) and visual.get_child_count() == StormVisual.SLICES.size(), "World proxy uses saved origin and only cloud draws")
 		var axes: Vector3 = State.Defense.point(storm.region.axes)
 		var art := StormVisual.appearance(storm)
+		var slice_plates := {}
+		var slice_angles := {}
 		check(visual.get_meta("storm_appearance") == art, "Scene uses deterministic art")
 		check(not visual.has_node("EngagementBoundary"), "No visible geometric storm outline")
 		check(is_equal_approx(visual.rotation.y, float(storm.region.get("angle", 0.0))), "Storm preserves authoritative rotation")
@@ -201,11 +203,18 @@ func presentation_checks(examples: Dictionary) -> void:
 				and is_equal_approx(sheet.scale.x, axes.x * sqrt(1.0 - height * height))
 				and is_equal_approx(sheet.scale.z, axes.z * sqrt(1.0 - height * height)), "Sheet fits its authoritative ellipsoid section")
 			var material := sheet.material_override as ShaderMaterial
-			check(material.get_shader_parameter("cloud_plate") == StormVisual.PLATES[art.plate]
+			var detail := StormVisual.layer_appearance(art, int(signf(height)))
+			check(material.get_shader_parameter("cloud_plate") == StormVisual.PLATES[detail.plate]
+				and material.get_shader_parameter("veil_plate") == StormVisual.PLATES[detail.veil]
+				and material.get_shader_parameter("fog_plate") == StormVisual.PLATES[detail.fog]
 				and material.get_shader_parameter("shape_profile") == art.profile
-				and material.get_shader_parameter("pattern_angle") == art.angle, "Cloud sheet uses selected artwork and its shape profile")
+				and material.get_shader_parameter("pattern_angle") == detail.angle
+				and material.get_shader_parameter("pattern_scale") == detail.scale, "Cloud sheet uses distinct seeded artwork and its shape profile")
+			slice_plates[material.get_shader_parameter("cloud_plate")] = true
+			slice_angles[material.get_shader_parameter("pattern_angle")] = true
 			check(material.get_shader_parameter("motion_enabled") == 0.0, "Reduced motion freezes all cloud layers")
 			check(material.get_shader_parameter("mobile_lift") == (1.0 if RenderingServer.get_current_rendering_method() == "mobile" else 0.0), "Storm-only density calibration uses the active renderer")
+		check(slice_plates.size() == 3 and slice_angles.size() == 3, "All three physical cloud slices have different plates and orientations")
 		visual._sync_motion(1)
 		for material in visual.materials:
 			check(material.get_shader_parameter("motion_enabled") == 1.0, "Live motion preference restores normal animation")

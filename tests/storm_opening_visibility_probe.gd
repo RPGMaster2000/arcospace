@@ -47,6 +47,15 @@ func run():
 			await RenderingServer.frame_post_draw
 			var without_storm := root.get_texture().get_image()
 			without_storm.save_png("%s/clear-%s-%d.png" % [dir,method,seed_value])
+			for visual in visuals: visual.show()
+			var front: Dictionary = fronts[0]
+			var center := State.Defense.point(front.position)
+			var radius: float = maxf(front.region.axes[0],front.region.axes[2])
+			var distance := clampf(radius * 2.4, 14.0, 38.0)
+			map.camera.frame(center + Vector3(0.30, 0.59, 0.75).normalized() * distance, center, 0.0, &"destination")
+			for i in 4: await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("%s/close-%s-%d.png" % [dir,method,seed_value])
 		print("OPENING visibility seed ",seed_value," fronts ",fronts.size()," visual roots ",visuals.size())
 		host.free()
 		await process_frame

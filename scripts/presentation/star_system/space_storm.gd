@@ -29,6 +29,24 @@ static func appearance(storm: Dictionary) -> Dictionary:
 		"flip":1.0 if rng.randf() < 0.5 else -1.0,
 		"drift":rng.randf_range(0.08, 0.16) if rng.randf() < 0.35 else 0.0}
 
+# Three genuinely different cloud volumes within the same saved region.
+# The middle keeps the approved seeded silhouette; upper/lower wisps use
+# different artwork, scale, phase and direction without touching gameplay.
+static func layer_appearance(art: Dictionary, tier: int) -> Dictionary:
+	var plate := posmod(int(art.plate) + tier, PLATES.size())
+	var handedness: float = art.flip
+	return {
+		"plate": plate,
+		"veil": (plate + 1) % PLATES.size(),
+		"fog": (plate + 2) % PLATES.size(),
+		"angle": float(art.angle) + tier * handedness * 0.46,
+		"offset": art.offset + Vector2(tier * handedness * 0.075, tier * -0.058),
+		"flip": handedness if tier == 0 else -handedness,
+		"scale": 1.0 + tier * 0.14,
+		"phase_offset": tier * 1.35,
+	}
+
+
 class StormRoot extends Node3D:
 	var materials: Array[ShaderMaterial] = []
 
@@ -56,6 +74,8 @@ static func build(storm: Dictionary) -> Node3D:
 	# Dense sectors can have nine overlapping fronts. No geometric outline;
 	# each sheet fades naturally inside the unchanged authoritative region.
 	for slice in ([0.0] if front else SLICES):
+		var tier := 0 if front else int(signf(float(slice)))
+		var detail := layer_appearance(art, tier)
 		# Every cloud sheet fits the matching cross section of the saved ellipsoid.
 		var scale_factor := sqrt(1.0 - float(slice) * float(slice))
 		var sheet := MeshInstance3D.new()
@@ -67,15 +87,18 @@ static func build(storm: Dictionary) -> Node3D:
 		material.shader = Cloud
 		material.render_priority = -10
 		material.set_shader_parameter("storm_color", tint)
-		material.set_shader_parameter("phase", storm.visual.phase)
-		material.set_shader_parameter("cloud_plate", PLATES[art.plate])
+		material.set_shader_parameter("phase", float(storm.visual.phase) + detail.phase_offset)
+		material.set_shader_parameter("cloud_plate", PLATES[detail.plate])
+		material.set_shader_parameter("veil_plate", PLATES[detail.veil])
+		material.set_shader_parameter("fog_plate", PLATES[detail.fog])
+		material.set_shader_parameter("pattern_scale", detail.scale)
 		material.set_shader_parameter("shape_profile", art.profile)
 		# Mobile samples source-colour textures in linear space; calibrate cloud
 		# density only, not the global environment or hazard geometry.
 		material.set_shader_parameter("mobile_lift", 1.0 if RenderingServer.get_current_rendering_method() == "mobile" else 0.0)
-		material.set_shader_parameter("pattern_angle", art.angle)
-		material.set_shader_parameter("pattern_offset", art.offset)
-		material.set_shader_parameter("pattern_flip", art.flip)
+		material.set_shader_parameter("pattern_angle", detail.angle)
+		material.set_shader_parameter("pattern_offset", detail.offset)
+		material.set_shader_parameter("pattern_flip", detail.flip)
 		material.set_shader_parameter("drift_amount", art.drift)
 		root.materials.append(material)
 		material.set_shader_parameter("density", float(storm.intensity) * (0.60 if front else (0.36 if slice == 0.0 else 0.30)))

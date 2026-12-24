@@ -55,8 +55,11 @@ func run() -> void:
 				"Storm interior has bounded movement")
 			if not state.system_variation.has("weather"): continue
 			check(node.get_child_count() == 1 and not node.has_node("EngagementBoundary"), "One outline-free cloud sheet per front")
-			check(node.get_child(0).material_override.get_shader_parameter("front_strength") == 1.0,
-				"Front cloud shader active")
+			var material: ShaderMaterial = node.get_child(0).material_override
+			check(material.get_shader_parameter("front_strength") == 1.0, "Front cloud shader active")
+			var plates := [material.get_shader_parameter("cloud_plate"), material.get_shader_parameter("veil_plate"), material.get_shader_parameter("fog_plate")]
+			check(plates.all(func(item): return item != null) and plates[0] != plates[1] and plates[1] != plates[2] and plates[0] != plates[2],
+				"Modern front composites three distinct textures in one draw")
 		check(size == fronts.size(), "Every authoritative front draws")
 		if size >= 5:
 			check(profiles.size() >= 2, "Dense sectors have varied cloud silhouettes")
