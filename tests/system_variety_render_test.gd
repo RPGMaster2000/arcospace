@@ -108,23 +108,19 @@ func run() -> void:
 			(companion != null) == (not host.state.system_variation.companion.is_empty()),
 			"Companion matches saved configuration"
 		)
-		# Godot may assign a numeric suffix when multiple storm roots share a name.
+		# Count the actual cloud roots; their readable unique names must survive
+		# when Godot adds several storms as siblings, without an outline mesh.
 		var storm_count := 0
 		for node in map.visual_root.get_children():
-			if node.name.begins_with("PhysicalSpaceStorm") or node.has_node("EngagementBoundary"):
+			if node.has_meta("storm_appearance"):
+				check(node.name.begins_with("PhysicalSpaceStorm"), "Storm root has a readable unique name")
+				check(node.get_child_count() > 0 and not node.has_node("EngagementBoundary"), "Storm has cloud geometry without an outline")
 				storm_count += 1
 		check(
-			(
-				storm_count
-				== (
-					host
-					. state
-					. environmental_instances
-					. filter(func(item): return item.type == "SPACE_STORM")
-					. size()
-				)
-			),
-			"Every physical storm renders"
+			storm_count == host.state.environmental_instances.filter(
+				func(item): return item.type == "SPACE_STORM"
+			).size(),
+			"Every physical storm renders " + label
 		)
 		await capture("%s-seed-%d" % [label, examples[label]])
 		if label == "binary":

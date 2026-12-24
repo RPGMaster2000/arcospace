@@ -15,16 +15,18 @@ uniform vec2 pattern_offset;
 uniform float pattern_flip = 1.0;
 uniform float drift_amount = 0.0;
 uniform float motion_enabled = 1.0;
+uniform float mobile_lift = 0.0;
 
 float plate_density(vec3 sample_color) {
 	// Max channel also preserves the fine structure of saturated plates.
-	return sqrt(max(max(sample_color.r, sample_color.g), sample_color.b));
+	return pow(max(max(sample_color.r, sample_color.g), sample_color.b), mix(0.5, 0.33, mobile_lift));
 }
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float radius = length(p);
-	float edge = 1.0 - smoothstep(0.73, 1.0, radius);
+	// Broad, deliberately irregular feather rather than a visible ellipse.
+	float edge = 1.0 - smoothstep(0.62, 1.0, radius);
 	// The outer support never moves. Some fronts have slow, bounded internal
 	// motion; reduced motion uses one stable phase for the exact same storm.
 	float t = TIME * motion_enabled;
@@ -34,22 +36,56 @@ void fragment() {
 	float si = sin(pattern_angle);
 	vec2 q = mat2(vec2(co, si), vec2(-si, co)) * (p + current);
 	q.x *= pattern_flip;
-	// The art is not merely rotated: three distinct flow geometries break up
-	// the otherwise identical elliptical silhouettes.
+	// Shape and plate are independent. Distances describe diffuse bands and
+	// cloud masses, not lines; all contours dissolve before the region edge.
+	float silhouette = 1.0;
+	vec2 v = q;
+	float ripples = 0.045 * sin(v.x * 11.0 + phase) +
+		0.035 * sin(v.y * 13.0 - phase + layer);
 	if (shape_profile == 1) {
-		// Broken banks: offset the two halves across a soft, oblique seam.
-		q.y += 0.23 * smoothstep(-0.25, 0.4, q.x) - 0.10;
+		// Broken archipelago: two offset, irregular lobes with a soft seam.
+		float a = length((v - vec2(-0.31, -0.22)) * vec2(1.05, 1.58));
+		float b = length((v - vec2(0.31, 0.25)) * vec2(1.18, 1.55));
+		silhouette = 1.0 - smoothstep(0.29, 0.69, min(a, b) + ripples);
+		q.y += 0.26 * smoothstep(-0.25, 0.4, q.x) - 0.11;
 		q.x *= 1.17;
 	} else if (shape_profile == 2) {
-		// Curl the dust ridge around the centre without rotating the hazard.
-		float twist = 1.65 * (1.0 - clamp(radius, 0.0, 1.0));
+		// Sweep a curved crescent around a smaller, diffuse inner cloud.
+		float arc = length((v - vec2(-0.18, 0.10)) * vec2(0.91, 1.16));
+		float band = abs(arc - 0.55) + ripples;
+		silhouette = (1.0 - smoothstep(0.15, 0.41, band)) *
+			smoothstep(-0.76, 0.02, v.y + 0.34 * v.x);
+		float twist = 2.45 * (1.0 - clamp(radius, 0.0, 1.0));
 		float ct = cos(twist);
 		float st = sin(twist);
 		q = mat2(vec2(ct, st), vec2(-st, ct)) * q;
-		q.y += 0.17 * sin(q.x * 2.8 + phase + layer);
+	} else if (shape_profile == 3) {
+		// Long sinuous river / squall: a wide S-shaped ribbon.
+		float river = 0.36 * sin(v.x * 3.8);
+		silhouette = 1.0 - smoothstep(0.10, 0.44, abs(v.y - river) + ripples);
+		q.y -= river;
+		q.y *= 1.6;
+	} else if (shape_profile == 4) {
+		// Turbulent bloom: asymmetrical billows of different scales.
+		float a = length((v - vec2(-0.22, 0.08)) * vec2(1.15, 1.0));
+		float b = length((v - vec2(0.36, -0.26)) * vec2(1.72, 1.35));
+		float c = length((v - vec2(0.20, 0.43)) * vec2(1.65, 1.9));
+		silhouette = 1.0 - smoothstep(0.30, 0.68, min(a, min(b, c)) + ripples);
+		q += vec2(sin(v.y * 3.4), cos(v.x * 3.6)) * 0.16;
+	} else if (shape_profile == 5) {
+		// Fan: several separated wispy arms from a shared core.
+		float sector = atan(v.y + 0.12, v.x + 0.36);
+		float arms = 0.5 + 0.5 * cos(sector * 5.0 + radius * 2.4);
+		silhouette = mix(1.0, smoothstep(0.24, 0.86, arms), smoothstep(0.05, 0.54, radius));
+		silhouette *= 1.0 - smoothstep(0.50, 0.98, length(v + vec2(0.16, 0.0)));
+		q.y += 0.21 * sin(q.x * 4.0 + phase);
 	} else {
-		// Thin, branching fronts sweep diagonally through the volume.
-		q.y += 0.09 * sin(q.x * 2.6 + phase + layer);
+		// Forked ion front: two branching, feathered cloud bands.
+		float sweep = 0.17 * sin(v.x * 3.4);
+		float fork = 0.48 * smoothstep(-0.35, 0.75, v.x);
+		float branch = min(abs(v.y - sweep - fork), abs(v.y - sweep + fork * 0.67));
+		silhouette = 1.0 - smoothstep(0.10, 0.37, branch + ripples);
+		q.y -= sweep;
 	}
 	vec2 sample_uv = vec2(0.5) + q * vec2(0.32, 0.31) + pattern_offset;
 	float core = plate_density(texture(cloud_plate, sample_uv).rgb);
@@ -60,11 +96,21 @@ void fragment() {
 	float ridge = smoothstep(0.51, 0.94, core);
 	// Light rims and translucent folds, not a uniform coloured disk.
 	float cloud = structure * 0.84 + wisps * 0.16;
+	// Texture breaks up every contour; a faint diffuse haze suggests the
+	// broader hazard region without tracing its perimeter.
+	float feather = mix(0.23 * wisps, 1.0, silhouette) *
+		(0.65 + 0.35 * smoothstep(0.10, 0.70, core));
 	float glimmer = (0.5 + 0.5 * sin(t * 0.22 + phase)) * motion_enabled *
 		drift_amount * 0.55 * ridge;
-	vec3 ink = storm_color.rgb * (0.72 + structure * 0.55);
+	vec3 ink = storm_color.rgb * (0.84 + structure * 0.35);
 	vec3 silver = mix(storm_color.rgb, vec3(0.84, 0.91, 1.0), 0.40);
-	ALBEDO = mix(ink, silver * 1.24, ridge * 0.72 + glimmer);
-	float strength = mix(1.05, 1.26, front_strength);
-	ALPHA = edge * min(0.76, density * strength * (0.020 + cloud * 0.96 + ridge * 0.20));
+	ALBEDO = mix(ink, silver * 1.12, ridge * 0.65 + glimmer);
+	float strength = mix(1.05, 1.26, front_strength) * mix(1.0, 1.21, mobile_lift);
+	// Soft-knee opacity compression: faint textured folds get a lift;
+	// bright folds approach a ceiling rather than blowing out. No
+	// constant opacity floor outside the silhouette or the saved region.
+	float textured_floor = 0.045 * silhouette * smoothstep(0.04, 0.34, core + veil * 0.35);
+	float raw = density * strength * (feather * (cloud * 1.30 + ridge * 0.24) + textured_floor);
+	float balanced = 0.68 * raw / (0.34 + raw);
+	ALPHA = edge * min(0.52, balanced);
 }

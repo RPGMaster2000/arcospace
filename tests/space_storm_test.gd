@@ -67,6 +67,7 @@ func generation_checks() -> Dictionary:
 
 func art_checks() -> void:
 	var profiles := {}
+	var plates := {}
 	var motion_count := 0
 	for seed_value in range(90):
 		var storm := Storms.generate(seed_value, 1, 1.0, [], [])
@@ -75,9 +76,11 @@ func art_checks() -> void:
 		check(art == StormVisual.appearance(JSON.parse_string(JSON.stringify(storm))), "Saved storm reproduces artwork")
 		check(storm == original, "Cosmetic selection leaves the authoritative storm unchanged")
 		profiles[art.profile] = true
+		plates[art.plate] = true
 		if art.drift > 0.0: motion_count += 1
 		check(art.drift >= 0.0 and art.drift <= 0.16 and art.offset.length() < 0.05, "Interior drift stays bounded")
-	check(profiles.size() == StormVisual.PLATES.size(), "All three distinct cloud plates appear")
+	check(profiles.size() == StormVisual.SHAPE_COUNT, "All six distinct flow shapes appear")
+	check(plates.size() == StormVisual.PLATES.size(), "All three distinct cloud plates appear")
 	check(motion_count > 15 and motion_count < 50, "Only some storm interiors drift")
 
 func environment_checks(examples: Dictionary) -> void:
@@ -184,16 +187,12 @@ func presentation_checks(examples: Dictionary) -> void:
 		map.camera.overview(map.settings, true)
 		for frame in range(3): await process_frame
 		var visual: Node3D = map.visual_root.get_node("PhysicalSpaceStorm")
-		check(visual.position == State.Defense.point(storm.position) and visual.get_child_count() == 4, "World proxy uses saved origin and four draws")
+		check(visual.position == State.Defense.point(storm.position) and visual.get_child_count() == StormVisual.SLICES.size(), "World proxy uses saved origin and only cloud draws")
 		var axes: Vector3 = State.Defense.point(storm.region.axes)
 		var art := StormVisual.appearance(storm)
 		check(visual.get_meta("storm_appearance") == art, "Scene uses deterministic art")
-		var ring := visual.get_node("EngagementBoundary") as MeshInstance3D
-		var vertices: PackedVector3Array = ring.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		for i in range(1, vertices.size(), 2):
-			var vertex := vertices[i]
-			check(absf(Vector2(vertex.x / axes.x, vertex.z / axes.z).length() - 1.0) < 0.0001,
-				"Outer boundary stays on the authoritative ellipse")
+		check(not visual.has_node("EngagementBoundary"), "No visible geometric storm outline")
+		check(is_equal_approx(visual.rotation.y, float(storm.region.get("angle", 0.0))), "Storm preserves authoritative rotation")
 		visual._sync_motion(0)
 		for i in range(StormVisual.SLICES.size()):
 			var sheet: MeshInstance3D = visual.get_child(i)
@@ -202,10 +201,11 @@ func presentation_checks(examples: Dictionary) -> void:
 				and is_equal_approx(sheet.scale.x, axes.x * sqrt(1.0 - height * height))
 				and is_equal_approx(sheet.scale.z, axes.z * sqrt(1.0 - height * height)), "Sheet fits its authoritative ellipsoid section")
 			var material := sheet.material_override as ShaderMaterial
-			check(material.get_shader_parameter("cloud_plate") == StormVisual.PLATES[art.profile]
+			check(material.get_shader_parameter("cloud_plate") == StormVisual.PLATES[art.plate]
 				and material.get_shader_parameter("shape_profile") == art.profile
 				and material.get_shader_parameter("pattern_angle") == art.angle, "Cloud sheet uses selected artwork and its shape profile")
 			check(material.get_shader_parameter("motion_enabled") == 0.0, "Reduced motion freezes all cloud layers")
+			check(material.get_shader_parameter("mobile_lift") == (1.0 if RenderingServer.get_current_rendering_method() == "mobile" else 0.0), "Storm-only density calibration uses the active renderer")
 		visual._sync_motion(1)
 		for material in visual.materials:
 			check(material.get_shader_parameter("motion_enabled") == 1.0, "Live motion preference restores normal animation")
@@ -243,6 +243,34 @@ func presentation_checks(examples: Dictionary) -> void:
 		host.free()
 		await process_frame
 
+func capture_shape_gallery() -> void:
+	if DisplayServer.get_name() == "headless" or OS.get_environment("ARCOSPACE_STORM_GALLERY") != "1": return
+	root.size = Vector2i(1608, 720)
+	var state := fresh("defense", 0.0, 1042)
+	var gallery := {}
+	for seed_value in range(120):
+		var storm := Storms.front(seed_value, 1, 0, Vector2(15, 8), Vector2(11.0, 8.0), 0.0, "ion", 0.88, 0.7)
+		var art := StormVisual.appearance(storm)
+		if not gallery.has(art.profile): gallery[art.profile] = storm
+		if gallery.size() == StormVisual.SHAPE_COUNT: break
+	for profile in range(StormVisual.SHAPE_COUNT):
+		check(gallery.has(profile), "Gallery contains each deterministic shape")
+		if not gallery.has(profile): continue
+		state.environmental_instances = [gallery[profile]]
+		var host = preload("res://scenes/expedition.tscn").instantiate()
+		host.persistence_enabled = false
+		host.play_system_intro = false
+		host.resume_data = {"state":state, "battle":{}}
+		root.add_child(host)
+		for frame in range(5): await process_frame
+		host.star_map.camera.overview(host.star_map.settings, true)
+		for frame in range(3): await process_frame
+		var visual = host.star_map.visual_root.get_node("PhysicalSpaceStorm")
+		check(visual.get_child_count() == 1 and not visual.has_node("EngagementBoundary"), "Preview uses a single outline-free front")
+		await capture("gallery-%d" % profile)
+		host.free()
+		await process_frame
+
 func run() -> void:
 	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().is_empty():
 		check(RenderingServer.get_current_rendering_method() == OS.get_cmdline_user_args()[0], "Requested renderer is active")
@@ -251,5 +279,6 @@ func run() -> void:
 	if examples.size() == 3:
 		environment_checks(examples)
 		await presentation_checks(examples)
+	await capture_shape_gallery()
 	print("Physical space storms: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
