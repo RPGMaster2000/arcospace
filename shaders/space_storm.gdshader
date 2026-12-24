@@ -4,6 +4,8 @@ render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
 // Reuse the painted Starfront cloud plates as density maps (not as opaque
 // rectangles). Every sample is clipped inside the actual ellipsoid section.
 uniform sampler2D cloud_plate : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D veil_plate : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D fog_plate : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 storm_color : source_color;
 uniform float phase;
 uniform float density;
@@ -13,6 +15,7 @@ uniform int shape_profile = 0;
 uniform float pattern_angle;
 uniform vec2 pattern_offset;
 uniform float pattern_flip = 1.0;
+uniform float pattern_scale = 1.0;
 uniform float drift_amount = 0.0;
 uniform float motion_enabled = 1.0;
 uniform float mobile_lift = 0.0;
@@ -20,6 +23,13 @@ uniform float mobile_lift = 0.0;
 float plate_density(vec3 sample_color) {
 	// Max channel also preserves the fine structure of saturated plates.
 	return pow(max(max(sample_color.r, sample_color.g), sample_color.b), mix(0.5, 0.33, mobile_lift));
+}
+
+// Analytic ellipsoidal puffs, no particles, 3D noise or ray marching.
+// Vary their size and overlap so the body reads as a cloud, not a flat ribbon.
+float soft_puff(vec2 p, vec2 center, vec2 axes) {
+	vec2 d = (p - center) / axes;
+	return 1.0 - smoothstep(0.06, 1.0, dot(d, d));
 }
 
 void fragment() {
@@ -87,22 +97,36 @@ void fragment() {
 		silhouette = 1.0 - smoothstep(0.10, 0.37, branch + ripples);
 		q.y -= sweep;
 	}
-	vec2 sample_uv = vec2(0.5) + q * vec2(0.32, 0.31) + pattern_offset;
+	// Independent texture domains, rather than repeating the same plate
+	// at three heights. A broad third texture supplies the fog body.
+	vec2 sample_uv = vec2(0.5) + q * vec2(0.32, 0.31) * pattern_scale + pattern_offset;
 	float core = plate_density(texture(cloud_plate, sample_uv).rgb);
-	float veil = plate_density(texture(cloud_plate, sample_uv * 0.68 + vec2(0.13, 0.16) +
-		vec2(sin(phase + layer), cos(phase + layer)) * 0.09 - current * 0.06).rgb);
+	vec2 veil_q = vec2(-q.y, q.x) * vec2(0.76, 0.91);
+	vec2 veil_uv = vec2(0.49, 0.52) + veil_q * 0.29
+		+ vec2(sin(phase + layer), cos(phase + layer)) * 0.085 - current * 0.07;
+	float veil = plate_density(texture(veil_plate, veil_uv).rgb);
+	vec2 fog_uv = vec2(0.53, 0.47) + (v + vec2(0.11, -0.08)) * 0.21
+		- pattern_offset * 0.5 + current * 0.04;
+	float fog_sample = plate_density(texture(fog_plate, fog_uv).rgb);
 	float structure = smoothstep(0.15, 0.74, core);
 	float wisps = smoothstep(0.13, 0.65, veil);
 	float ridge = smoothstep(0.51, 0.94, core);
-	// Light rims and translucent folds, not a uniform coloured disk.
-	float cloud = structure * 0.84 + wisps * 0.16;
-	// Texture breaks up every contour; a faint diffuse haze suggests the
-	// broader hazard region without tracing its perimeter.
+	// Broad, uneven softly shaded puffs, broken up by independent cloud art.
+	// Keep them inside the existing irregular outline and fade before the
+	// exact ellipsoid edge. No extra transparent surfaces are required.
+	vec2 fog_point = v + vec2(0.10 * sin(v.y * 3.2 + phase), 0.08 * cos(v.x * 3.6 - phase));
+	float puff_a = soft_puff(fog_point, vec2(-0.25, -0.11), vec2(0.57, 0.45));
+	float puff_b = soft_puff(fog_point, vec2(0.26, 0.12), vec2(0.48, 0.63));
+	float puff_c = soft_puff(fog_point, vec2(-0.02, 0.34), vec2(0.48, 0.41));
+	float fog_body = max(puff_a, max(puff_b, puff_c)) * (0.32 + 0.68 * smoothstep(0.11, 0.72, fog_sample));
+	float cloud = structure * 0.68 + wisps * 0.32;
 	float feather = mix(0.23 * wisps, 1.0, silhouette) *
 		(0.65 + 0.35 * smoothstep(0.10, 0.70, core));
 	float glimmer = (0.5 + 0.5 * sin(t * 0.22 + phase)) * motion_enabled *
 		drift_amount * 0.55 * ridge;
-	vec3 ink = storm_color.rgb * (0.84 + structure * 0.35);
+	// Lower sheets suggest shadowed bulk; top/fine folds catch light.
+	float depth_shade = 0.81 + 0.17 * smoothstep(-0.65, 0.65, layer) + 0.17 * fog_sample;
+	vec3 ink = storm_color.rgb * (0.84 + structure * 0.35) * depth_shade;
 	vec3 silver = mix(storm_color.rgb, vec3(0.84, 0.91, 1.0), 0.40);
 	ALBEDO = mix(ink, silver * 1.12, ridge * 0.65 + glimmer);
 	float strength = mix(1.05, 1.26, front_strength) * mix(1.0, 1.21, mobile_lift);
@@ -110,7 +134,8 @@ void fragment() {
 	// bright folds approach a ceiling rather than blowing out. No
 	// constant opacity floor outside the silhouette or the saved region.
 	float textured_floor = 0.045 * silhouette * smoothstep(0.04, 0.34, core + veil * 0.35);
-	float raw = density * strength * (feather * (cloud * 1.30 + ridge * 0.24) + textured_floor);
+	float fog_mass = fog_body * (0.17 + 0.43 * silhouette);
+	float raw = density * strength * (feather * (cloud * 1.18 + ridge * 0.23) + fog_mass * 0.42 + textured_floor);
 	float balanced = 0.68 * raw / (0.34 + raw);
 	ALPHA = edge * min(0.52, balanced);
 }
