@@ -102,9 +102,15 @@ void fragment() {
 		(0.65 + 0.35 * smoothstep(0.10, 0.70, core));
 	float glimmer = (0.5 + 0.5 * sin(t * 0.22 + phase)) * motion_enabled *
 		drift_amount * 0.55 * ridge;
-	vec3 ink = storm_color.rgb * (0.72 + structure * 0.55);
+	vec3 ink = storm_color.rgb * (0.84 + structure * 0.35);
 	vec3 silver = mix(storm_color.rgb, vec3(0.84, 0.91, 1.0), 0.40);
-	ALBEDO = mix(ink, silver * 1.24, ridge * 0.72 + glimmer);
+	ALBEDO = mix(ink, silver * 1.12, ridge * 0.65 + glimmer);
 	float strength = mix(1.05, 1.26, front_strength) * mix(1.0, 1.21, mobile_lift);
-	ALPHA = edge * min(0.79, density * strength * feather * (cloud * 1.30 + ridge * 0.24));
+	// Soft-knee opacity compression: faint textured folds get a lift;
+	// bright folds approach a ceiling rather than blowing out. No
+	// constant opacity floor outside the silhouette or the saved region.
+	float textured_floor = 0.045 * silhouette * smoothstep(0.04, 0.34, core + veil * 0.35);
+	float raw = density * strength * (feather * (cloud * 1.30 + ridge * 0.24) + textured_floor);
+	float balanced = 0.68 * raw / (0.34 + raw);
+	ALPHA = edge * min(0.52, balanced);
 }
