@@ -3,6 +3,14 @@ extends RefCounted
 const Storms = preload("res://scripts/expedition/storm_regions.gd")
 const Modifiers = preload("res://scripts/combat_modifier.gd")
 const Cloud = preload("res://shaders/space_storm.gdshader")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+# Existing, original Arcospace art, with varied silhouettes: branching sheet,
+# broken cloud islands, and a curling dust ridge. No new texture memory on disk.
+const PLATES = [
+	preload("res://assets/background/starfront_clouds/silver-dawn.webp"),
+	preload("res://assets/background/starfront_clouds/aquamarine-tide.webp"),
+	preload("res://assets/background/starfront_clouds/amethyst-veil.webp"),
+]
 const SLICES = [-0.54, 0.0, 0.52]
 const BOUNDARY_SEGMENTS = 72
 
@@ -12,8 +20,28 @@ static func primary(instances: Array) -> Dictionary:
 		if Storms.valid_visual(item.get("visual"), item.configuration.subtype): return item
 	return {}
 
+# Read-only cosmetic stream deliberately separate from strategic RNG and saves.
+static func appearance(storm: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s:%s:storm-art-v2" % [storm.id, storm.generation.seed])
+	return {"profile":rng.randi_range(0, PLATES.size()-1),
+		"angle":rng.randf_range(0.0, TAU), "offset":Vector2(rng.randf_range(-0.035, 0.035), rng.randf_range(-0.035, 0.035)),
+		"flip":1.0 if rng.randf() < 0.5 else -1.0,
+		"drift":rng.randf_range(0.08, 0.16) if rng.randf() < 0.35 else 0.0}
+
+class StormRoot extends Node3D:
+	var materials: Array[ShaderMaterial] = []
+
+	func _ready() -> void:
+		_sync_motion(Preferences.ui_motion())
+		Preferences.events.ui_motion_changed.connect(_sync_motion)
+
+	func _sync_motion(profile: int) -> void:
+		for material in materials:
+			material.set_shader_parameter("motion_enabled", 0.0 if profile == 0 else 1.0)
+
 static func build(storm: Dictionary) -> Node3D:
-	var root := Node3D.new()
+	var root := StormRoot.new()
 	root.name = "PhysicalSpaceStorm"
 	if storm.is_empty(): return root
 	var axes := Vector3(storm.region.axes[0], storm.region.axes[1], storm.region.axes[2])
@@ -23,6 +51,8 @@ static func build(storm: Dictionary) -> Node3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(2.0, 2.0)
 	var front: bool = storm.generation.get("front", false)
+	var art := appearance(storm)
+	root.set_meta("storm_appearance", art)
 	# Dense sectors can have nine overlapping fronts. One sheet with the same
 	# exact engagement boundary replaces three legacy sheets per instance.
 	for slice in ([0.0] if front else SLICES):
@@ -38,6 +68,12 @@ static func build(storm: Dictionary) -> Node3D:
 		material.render_priority = -10
 		material.set_shader_parameter("storm_color", tint)
 		material.set_shader_parameter("phase", storm.visual.phase)
+		material.set_shader_parameter("cloud_plate", PLATES[art.profile])
+		material.set_shader_parameter("pattern_angle", art.angle)
+		material.set_shader_parameter("pattern_offset", art.offset)
+		material.set_shader_parameter("pattern_flip", art.flip)
+		material.set_shader_parameter("drift_amount", art.drift)
+		root.materials.append(material)
 		material.set_shader_parameter("density", float(storm.intensity) * (0.60 if front else (0.36 if slice == 0.0 else 0.30)))
 		if front: material.set_shader_parameter("front_strength", 1.0)
 		material.set_shader_parameter("layer", float(slice))
@@ -52,14 +88,19 @@ static func _boundary(axes: Vector3, tint: Color, front: bool) -> MeshInstance3D
 	for i in range(BOUNDARY_SEGMENTS + 1):
 		var angle := TAU * i / BOUNDARY_SEGMENTS
 		var at := Vector3(cos(angle) * axes.x, 0.035, sin(angle) * axes.z)
-		mesh.surface_add_vertex(Vector3(at.x * 0.986, at.y, at.z * 0.986))
+		var accent := 0.5 + 0.5 * cos(angle * 12.0)
+		var ink := Color(tint, lerpf(0.11, 0.39 if front else 0.31, accent))
+		mesh.surface_set_color(ink)
+		mesh.surface_add_vertex(Vector3(at.x * 0.984, at.y, at.z * 0.984))
+		mesh.surface_set_color(Color(ink, ink.a * 0.52))
 		mesh.surface_add_vertex(at)
 	mesh.surface_end()
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.albedo_color = Color(tint, 0.44 if front else 0.32)
+	material.vertex_color_use_as_albedo = true
+	material.albedo_color = Color.WHITE
 	var ring := MeshInstance3D.new()
 	ring.name = "EngagementBoundary"
 	ring.mesh = mesh

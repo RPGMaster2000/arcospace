@@ -5,7 +5,7 @@ extends Resource
 @export_range(1, 5) var initial_fighters := 4
 @export var first_missile := Vector2(8, 12)
 @export var missile_interval := Vector2(15, 20)
-@export var first_fighter := Vector2(20, 30)
+@export var first_fighter := Vector2(4, 8)
 @export var fighter_interval := Vector2(35, 45)
 @export_range(1, 4) var fighters_per_planet := 2
 @export_range(0.01, 2.0, 0.01) var missile_speed := 0.30

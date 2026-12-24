@@ -1,4 +1,4 @@
-name: Starfront chart label preview
+name: Starfront storm preview
 on:
   push:
     branches: [dot/preview-332-single]
@@ -6,8 +6,12 @@ permissions:
   contents: read
 jobs:
   preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [gl_compatibility, mobile]
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - name: Install same Godot and software renderer as regression
@@ -22,17 +26,21 @@ jobs:
           ubuntu_apt=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
           sudo apt-get "${ubuntu_apt[@]}" update -qq
           sudo apt-get "${ubuntu_apt[@]}" install -y -qq xvfb mesa-vulkan-drivers
-      - name: Render only the Starfront chart label fixture
+      - name: Render isolated and dense storm scenes
         shell: bash
         run: |
           set -euo pipefail
           export LIBGL_ALWAYS_SOFTWARE=1
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer gl_compatibility --script starfront_chart_labels_test --results test-results/preview
+          if [ "${{ matrix.renderer }}" = mobile ]; then
+            for icd in /usr/share/vulkan/icd.d/*lvp*; do export VK_ICD_FILENAMES="$icd"; done
+          fi
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer ${{ matrix.renderer }} --script space_storm_test --script extreme_weather_render_test --results test-results/preview
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: starfront-chart-preview
+          name: starfront-storm-preview-${{ matrix.renderer }}
           include-hidden-files: true
           path: |
-            .godot/testlogs/starfront-chart-*.png
+            .godot/testlogs/space-storms/
+            .godot/testlogs/extreme-weather/
             test-results/preview/

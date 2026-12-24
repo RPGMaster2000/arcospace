@@ -88,11 +88,11 @@ func arrive(unit: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
 		unit.status = "arrived"
 		fleet.encounter_ledger[unit.encounter].completed = true
 
-func event(span: float) -> Dictionary:
+func event(span: float, production_enabled: bool = true) -> Dictionary:
 	var next := {"time": span, "kind": ""}
 	for key in planets:
 		var post: Dictionary = planets[key]
-		if post.liberated: continue
+		if post.liberated or not production_enabled: continue
 		for clock in ["missile", "fighter"]:
 			if post[clock] < next.time - 0.000001 or (next.kind.is_empty() and post[clock] <= next.time):
 				next = {"time": float(post[clock]), "kind": clock, "planet": int(key)}
