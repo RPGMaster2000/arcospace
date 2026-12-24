@@ -205,6 +205,7 @@ func presentation_checks(examples: Dictionary) -> void:
 				and material.get_shader_parameter("shape_profile") == art.profile
 				and material.get_shader_parameter("pattern_angle") == art.angle, "Cloud sheet uses selected artwork and its shape profile")
 			check(material.get_shader_parameter("motion_enabled") == 0.0, "Reduced motion freezes all cloud layers")
+			check(material.get_shader_parameter("mobile_lift") == (1.0 if RenderingServer.get_current_rendering_method() == "mobile" else 0.0), "Storm-only density calibration uses the active renderer")
 		visual._sync_motion(1)
 		for material in visual.materials:
 			check(material.get_shader_parameter("motion_enabled") == 1.0, "Live motion preference restores normal animation")
@@ -248,7 +249,7 @@ func capture_shape_gallery() -> void:
 	var state := fresh("defense", 0.0, 1042)
 	var gallery := {}
 	for seed_value in range(120):
-		var storm := Storms.front(seed_value, 1, 0, Vector2(12, -9), Vector2(7.5, 6.0), 0.0, "ion", 0.88, 0.7)
+		var storm := Storms.front(seed_value, 1, 0, Vector2(15, 8), Vector2(11.0, 8.0), 0.0, "ion", 0.88, 0.7)
 		var art := StormVisual.appearance(storm)
 		if not gallery.has(art.profile): gallery[art.profile] = storm
 		if gallery.size() == StormVisual.SHAPE_COUNT: break
