@@ -275,6 +275,7 @@ func verify_sector_summary(host, map, fitted: float) -> void:
 	camera.zoom_by(0.001)
 	set_zoom(map, camera.zoom_target)
 	check(summary.shows_integrity() and summary.footprints.size() == 3, "Actual minimum zoom shows all three strategic readouts")
+	check(summary.required_far_depth(camera) <= camera.far, "Camera depth includes every actual summary glyph")
 	check(not map.chart_labels.visible and not map.defense_effects.home_panel.visible,
 		"Uncluttered far chart replaces local text and Homeworld fallback")
 	var nums: Array = summary.snapshot_values(map.defense_view)

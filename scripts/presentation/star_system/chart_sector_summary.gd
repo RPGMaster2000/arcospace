@@ -60,6 +60,22 @@ func shows_integrity() -> bool:
 	return is_visible_in_tree() and opacity > 0.30 and footprints.size() == 3
 
 
+# The existing far plane fits celestial geometry, not distant chart text.
+# Include the actual extents of the accepted groups; only when visible.
+func required_far_depth(camera: Camera3D) -> float:
+	if not is_visible_in_tree() or footprints.size() != 3: return 0.0
+	var forward := -camera.global_basis.z
+	var needed := 0.0
+	for i in headers.size():
+		for label in [headers[i], values[i]]:
+			var width: float = (label.font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x + label.outline_size * 2.0) * label.pixel_size
+			var height: float = (label.font.get_height(label.font_size) + label.outline_size * 2.0) * label.pixel_size
+			var center_depth: float = forward.dot(label.global_position - camera.global_position)
+			var extent: float = absf(forward.dot(label.global_basis.x)) * width + absf(forward.dot(label.global_basis.y)) * height * 0.5
+			needed = maxf(needed, center_depth + extent + 2.0)
+	return ceilf(needed)
+
+
 func update(map: Control, delta: float) -> void:
 	var camera = map.camera
 	var chart = map.chart_labels
