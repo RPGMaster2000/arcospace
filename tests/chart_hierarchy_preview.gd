@@ -74,6 +74,27 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://test-results/preview")
 			root.get_texture().get_image().save_png("res://test-results/preview/chart-"+str(view[1])+".png")
+	# External OFL serif samples are fetched and checksum-verified only by
+	# this disposable preview workflow, not included in the release build.
+	if DisplayServer.get_name() != "headless":
+		for option in [["cinzel", "Cinzel.ttf", 690, 540], ["source-serif", "SourceSerif4.ttf", 700, 550]]:
+			var font: FontFile = load("res://assets/fonts/ui/preview-serif/"+str(option[1]))
+			check(is_instance_valid(font), "Imported licensed serif sample")
+			if not is_instance_valid(font): continue
+			var headline := FontVariation.new()
+			headline.base_font = font
+			headline.variation_opentype = {2003265652: int(option[2])}
+			headline.spacing_glyph = 1
+			var subline := FontVariation.new()
+			subline.base_font = font
+			subline.variation_opentype = {2003265652: int(option[3])}
+			chart.planet_name_face = headline
+			chart.planet_subtitle_face = subline
+			for i in range(8):
+				map._process(0.06)
+				await process_frame
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("res://test-results/preview/font-"+str(option[0])+".png")
 	check(snapshot == host.state.defense.snapshot(),"Preview preserves strategic state")
 	print("HIERARCHY PREVIEW failures=",failures)
 	quit(1 if failures else 0)

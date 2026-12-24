@@ -1,4 +1,4 @@
-name: Starfront typography preview
+name: Starfront serif typography comparison
 on:
   push:
     branches: [dot/preview-332-single]
@@ -35,7 +35,18 @@ jobs:
           if [ "${{ matrix.renderer }}" = mobile ]; then
             for icd in /usr/share/vulkan/icd.d/*lvp*; do export VK_ICD_FILENAMES="$icd"; done
           fi
-          mkdir -p test-results/preview
+          mkdir -p test-results/preview assets/fonts/ui/preview-serif
+          cd assets/fonts/ui/preview-serif
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/cinzel/Cinzel%5Bwght%5D.ttf' -o Cinzel.ttf
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/cinzel/OFL.txt' -o Cinzel-OFL.txt
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/sourceserif4/SourceSerif4%5Bopsz,wght%5D.ttf' -o SourceSerif4.ttf
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/google/fonts/main/ofl/sourceserif4/OFL.txt' -o SourceSerif4-OFL.txt
+          echo 'f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34  Cinzel.ttf' | sha256sum -c -
+          echo 'f2b3029aba64c378bf0963b62945eee15e564fe4330b934c8f2eb058282b5e83  Cinzel-OFL.txt' | sha256sum -c -
+          echo '97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b  SourceSerif4.ttf' | sha256sum -c -
+          echo '5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9  SourceSerif4-OFL.txt' | sha256sum -c -
+          cd ../../../..
+          pwd
           Godot_v4.7.2-stable_linux.x86_64 --headless --path . --editor --import --quit > test-results/preview/import.log 2>&1
           export ARCOSPACE_BATTLE_CINEMATICS=0 ARCOSPACE_BATTLE_HUD_BOOT=0
           xvfb-run -a -s "-screen 0 1920x1080x24" Godot_v4.7.2-stable_linux.x86_64 --display-driver x11 --audio-driver Dummy --path . --rendering-method ${{ matrix.renderer }} --resolution 1608x720 --script res://tests/chart_hierarchy_preview.gd 2>&1 | tee test-results/preview/opening.log
