@@ -18,6 +18,7 @@ uniform vec3 rock_high=vec3(0.91,0.94,0.85);
 uniform vec3 trail_tint=vec3(0.64,0.61,0.52);
 uniform float normal_strength : hint_range(0.0,1.0)=0.37;
 uniform float ground_roughness : hint_range(0.0,1.0)=0.92;
+uniform float rock_original_color=1.0;
 uniform float rock_roughness : hint_range(0.0,1.0)=0.83;
 uniform float trail_roughness : hint_range(0.0,1.0)=0.94;
 uniform float surface_scale=1.0;
@@ -45,6 +46,9 @@ float noise2(vec2 p) {
 	return mix(mix(hash2(cell),hash2(cell+vec2(1.0,0.0)),f.x),
 		mix(hash2(cell+vec2(0.0,1.0)),hash2(cell+vec2(1.0,1.0)),f.x),f.y);
 }
+vec3 rock_color(vec3 c) {
+	return mix(vec3(dot(c,vec3(0.2126,0.7152,0.0722))),c,rock_original_color);
+}
 void vertex() {
 	land_pos = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	land_normal = normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -57,12 +61,14 @@ void fragment() {
 	float broad=noise2(land_pos.xz*0.095);
 	float detail=noise2(land_pos.xz*0.64);
 	float variation=clamp(land_mask.r*0.65+broad*0.35,0.0,1.0);
+	// Broken pockets of exposed stone, rather than a uniform slope wash.
 	float breakup=(detail-0.5)*0.13;
-	float stony=smoothstep(0.085,0.42,1.0-n.y+(land_mask.g-0.45)*0.24+breakup);
+	float exposed=1.0-n.y+(land_mask.g-0.45)*0.20+(broad-0.5)*0.22+breakup*1.4;
+	float stony=smoothstep(0.075,0.31,exposed);
 	float worn=smoothstep(0.04,0.92,clamp(land_mask.b+breakup*land_mask.b,0.0,1.0));
 	vec2 g_uv=land_pos.xz*(0.21*surface_scale);
 	vec2 t_uv=land_pos.xz*(0.28*surface_scale);
-	float rs=0.16*surface_scale;
+	float rs=0.26*surface_scale;
 	// Use explicit gradients calculated outside the conditional samples. Low
 	// weight layers can then be omitted without incorrect mip selection at
 	// the transition. Full quality retains all five color/normal pairs.
@@ -95,19 +101,19 @@ void fragment() {
 	// Retain triplanar color and normal mapping on all substantial cliff
 	// projections, while planar surfaces ordinarily need only one projection.
 	if (rw.x>cutoff) {
-		color+=textureGrad(rock_texture,land_pos.zy*rs,dx.zy*rs,dy.zy*rs).rgb*rock_tint*rw.x;
+		color+=rock_color(textureGrad(rock_texture,land_pos.zy*rs,dx.zy*rs,dy.zy*rs).rgb)*rock_tint*rw.x;
 		vec2 rx=textureGrad(rock_normal,land_pos.zy*rs,dx.zy*rs,dy.zy*rs).rg*2.0-1.0;
 		bump+=vec3(0.0,rx.y,rx.x)*rw.x;
 		weight+=rw.x;
 	}
 	if (rw.y>cutoff) {
-		color+=textureGrad(rock_texture,land_pos.xz*rs,dx.xz*rs,dy.xz*rs).rgb*rock_tint*rw.y;
+		color+=rock_color(textureGrad(rock_texture,land_pos.xz*rs,dx.xz*rs,dy.xz*rs).rgb)*rock_tint*rw.y;
 		vec2 ry=textureGrad(rock_normal,land_pos.xz*rs,dx.xz*rs,dy.xz*rs).rg*2.0-1.0;
 		bump+=vec3(ry.x,0.0,ry.y)*rw.y;
 		weight+=rw.y;
 	}
 	if (rw.z>cutoff) {
-		color+=textureGrad(rock_texture,land_pos.xy*rs,dx.xy*rs,dy.xy*rs).rgb*rock_tint*rw.z;
+		color+=rock_color(textureGrad(rock_texture,land_pos.xy*rs,dx.xy*rs,dy.xy*rs).rgb)*rock_tint*rw.z;
 		vec2 rz=textureGrad(rock_normal,land_pos.xy*rs,dx.xy*rs,dy.xy*rs).rg*2.0-1.0;
 		bump+=vec3(rz.x,rz.y,0.0)*rw.z;
 		weight+=rw.z;

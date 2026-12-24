@@ -39,16 +39,21 @@ static func _gather(node:Node,parents:Transform3D,out:Array[Dictionary])->void:
 	for child in node.get_children(): _gather(child,at,out)
 
 
-static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Transform3D],size:float,normalize_height:bool,tint:Color,shadows:bool,glow:=false)->void:
+static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Transform3D],size:float,normalize_height:bool,tint:Color,shadows:bool,glow:=false,geology:ShaderMaterial=null)->void:
 	if transforms.is_empty(): return
-	var packed:=load(ROOT+asset+".gltf") as PackedScene
-	if packed==null:
-		push_error("Missing nature asset "+asset)
-		return
-	var root:=packed.instantiate()
 	var parts:Array[Dictionary]=[]
-	_gather(root,Transform3D.IDENTITY,parts)
-	root.free()
+	if asset.begins_with("res://"):
+		var imported:=load(asset) as Mesh
+		if imported!=null:
+			var materials:Array[Material]=[]
+			for i in imported.get_surface_count():materials.append(imported.surface_get_material(i))
+			parts.append({"mesh":imported,"transform":Transform3D.IDENTITY,"materials":materials})
+	else:
+		var packed:=load(ROOT+asset+".gltf") as PackedScene
+		if packed!=null:
+			var root:=packed.instantiate()
+			_gather(root,Transform3D.IDENTITY,parts)
+			root.free()
 	if parts.is_empty():
 		push_error("No meshes in "+asset)
 		return
@@ -81,7 +86,7 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 	var grounded:Array[Transform3D]=[]
 	for src in transforms:
 		var t:=src
-		if not normalize_height:
+		if not normalize_height and geology==null:
 			var x:=src.origin.x;var z:=src.origin.z
 			var dx:float=parent.height_at(x+.3,z)-parent.height_at(x-.3,z)
 			var dz:float=parent.height_at(x,z+.3)-parent.height_at(x,z-.3)
@@ -91,7 +96,12 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 		for v in contacts.values():
 			var p3:Vector3=t*Vector3(v)
 			gap=minf(gap,p3.y-parent.height_at(p3.x,p3.z))
-		if gap!=INF:t.origin.y-=gap+.08
+		if gap!=INF:
+			if geology!=null:
+				# Keep cliff strata upright, embedded into the slope rather than
+				# lifting the entire mass to its highest support point.
+				t.origin.y=minf(t.origin.y,t.origin.y-gap-.18)
+			else: t.origin.y-=gap+.08
 		grounded.append(t)
 	transforms=grounded
 	for i in parts.size():
@@ -99,7 +109,9 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 		var mesh:Mesh=part.mesh.duplicate()
 		for si in mesh.get_surface_count():
 			var material:Material=part.materials[si]
-			if material is StandardMaterial3D:
+			if geology!=null:
+				mesh.surface_set_material(si,geology)
+			elif material is StandardMaterial3D:
 				var mat:=material.duplicate() as StandardMaterial3D
 				mat.albedo_color*=tint
 				if glow:
@@ -120,7 +132,7 @@ static func batch(parent:Node3D,label:String,asset:String,transforms:Array[Trans
 			mm.set_instance_transform(j,placed)
 			placements.append(placed)
 		var instance:=MultiMeshInstance3D.new()
-		instance.name="%s_%s_%d"%[label,asset,i]
+		instance.name="%s_%s_%d"%[label,asset.get_file().get_basename(),i]
 		instance.multimesh=mm
 		# Keep compact source transforms for diagnostics; headless Godot has no GPU
 		# MultiMesh readback and returns identity for every instance.

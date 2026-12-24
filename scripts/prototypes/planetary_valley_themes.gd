@@ -7,7 +7,7 @@ const NAMES := ["Frozen uplands","Copper desert","Volcanic wastes","Temperate va
 static func profile(theme:int) -> Dictionary:
 	var p:=ENVS.palette(theme)
 	var data:Dictionary={
-		"ground":"aerial_grass_rock","rock":"aerial_rocks_02","trail":"rocky_trail",
+		"ground":"aerial_grass_rock","rock":"cliff_side","trail":"rocky_trail",
 		"ground_low":Vector3(.40,.56,.27),"ground_high":Vector3(.72,.83,.47),
 		"rock_low":Vector3(.52,.61,.58),"rock_high":Vector3(.87,.90,.80),
 		"trail_tint":Vector3(.64,.61,.52),"rock_prop":Color("98978a"),
@@ -18,7 +18,7 @@ static func profile(theme:int) -> Dictionary:
 	}
 	match theme:
 		0:
-			data.merge({"ground":"snow_02","rock":"aerial_rocks_02","trail":"snow_03",
+			data.merge({"ground":"snow_02","rock":"cliff_side","trail":"snow_03",
 				"ground_low":Vector3(.64,.80,.95),"ground_high":Vector3(.91,.97,1.0),
 				"rock_low":Vector3(.51,.62,.75),"rock_high":Vector3(.78,.89,.98),"trail_tint":Vector3(.73,.82,.91),
 				"rock_prop":Color("c4d2de"),"sky_top":Color("7295b9"),"horizon":Color("d4e4ed"),
@@ -32,21 +32,21 @@ static func profile(theme:int) -> Dictionary:
 				"ambient":Color("c7baa5"),"sun":Color("ffe0ad"),"fog":.0024,"ambient_energy":.31,"sun_energy":1.08,
 				"relief":.82,"rough":.68,"forest":18,"rocks":300,"normal_strength":.46,"surface_scale":.88},true)
 		2:
-			data.merge({"ground":"rocks_ground_01","rock":"aerial_rocks_02","trail":"dry_ground_01",
+			data.merge({"ground":"rocks_ground_01","rock":"cliff_side","trail":"dry_ground_01",
 				"ground_low":Vector3(.21,.17,.15),"ground_high":Vector3(.43,.31,.25),
 				"rock_low":Vector3(.28,.25,.27),"rock_high":Vector3(.46,.35,.30),"trail_tint":Vector3(.32,.23,.19),
 				"rock_prop":Color("4a3b3e"),"sky_top":Color("47383f"),"horizon":Color("cc8b6a"),
 				"ambient":Color("ab8591"),"sun":Color("ffd1a0"),"fog":.0034,"ambient_energy":.34,"sun_energy":1.25,
 				"relief":1.13,"rough":1.5,"forest":14,"rocks":330,"normal_strength":.56,"ground_roughness":.87,"rock_roughness":.73},true)
 		4:
-			data.merge({"ground":"rocks_ground_01","rock":"aerial_rocks_02","trail":"rocky_trail",
+			data.merge({"ground":"rocks_ground_01","rock":"cliff_side","trail":"rocky_trail",
 				"ground_low":Vector3(.35,.38,.43),"ground_high":Vector3(.68,.70,.72),
 				"rock_low":Vector3(.39,.42,.49),"rock_high":Vector3(.68,.68,.72),"trail_tint":Vector3(.44,.45,.48),
 				"rock_prop":Color("7c7e8d"),"sky_top":Color("111926"),"horizon":Color("202733"),
 				"ambient":Color("8491c0"),"sun":Color("edf1ff"),"fog":0.0,"ambient_energy":.18,"sun_energy":1.15,
 				"relief":.78,"rough":.95,"forest":0,"rocks":390,"normal_strength":.50,"ground_roughness":.95},true)
 		5:
-			data.merge({"ground":"rocky_terrain_03","rock":"aerial_rocks_02","trail":"rocky_trail",
+			data.merge({"ground":"rocky_terrain_03","rock":"cliff_side","trail":"rocky_trail",
 				"ground_low":Vector3(.31,.38,.55),"ground_high":Vector3(.62,.44,.77),
 				"rock_low":Vector3(.43,.38,.62),"rock_high":Vector3(.81,.63,.89),"trail_tint":Vector3(.48,.43,.65),
 				"rock_prop":Color("817aaf"),"sky_top":Color("413575"),"horizon":Color("92b8c5"),

@@ -87,6 +87,7 @@ func build(field_seed:int,theme:=3) -> void:
 	preload("res://scripts/prototypes/planetary_valley_bases.gd").build(self, terminal_foundations, shared_terminal)
 	_scatter(rng)
 	_blend_foundation_edges()
+	preload("res://scripts/prototypes/planetary_valley_geology.gd").build(self)
 	print("VALLEY seed=", field_seed, " lanes=", curves.map(func(c): return snappedf(c.get_baked_length(),0.01)),
 		" trees=",tree_count," rocks=",rock_count," theme=",theme_id," profile=",terrain_profile," shared=",shared_terminal," visual=",visual_curves.map(func(c):return snappedf(c.get_baked_length(),.01)))
 
@@ -496,6 +497,7 @@ func _make_terrain() -> void:
 	mat.shader = TerrainShader
 	mat.set_shader_parameter("grass_texture",Themes.texture_for(landscape,"ground"))
 	mat.set_shader_parameter("rock_texture",Themes.texture_for(landscape,"rock"))
+	mat.set_shader_parameter("rock_original_color",.86 if theme_id==1 else .10)
 	mat.set_shader_parameter("trail_texture",Themes.texture_for(landscape,"trail"))
 	for pair in [["grass_normal","ground"],["rock_normal","rock"],["trail_normal","trail"]]:
 		mat.set_shader_parameter(pair[0],Themes.normal_for(landscape,pair[1]))
