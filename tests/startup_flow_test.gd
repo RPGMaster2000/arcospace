@@ -56,11 +56,29 @@ func opening_contact(state: Resource, requested: int) -> int:
 func crossing_contact_regression() -> void:
 	var state := State.new()
 	state.start(2, Rules, 190244942142896, {}, State.SkillProgress.GRID)
-	check(not state.can_engage(0), "Remote opening target remains ineligible")
-	var actual := opening_contact(state, 0)
-	check(actual == 4 and state.defense.contact == actual and state.can_engage(actual),
+	# Exported packs can generate a different exact opening layout. Arrange
+	# two real active attackers on one swept path in either build profile.
+	var attackers: Array = state.defense.units.filter(func(unit):
+		return not unit.mothership and state.defense.available(unit))
+	check(attackers.size() >= 2, "Opening crossing fixture has two active enemies")
+	if attackers.size() < 2: return
+	var target: Dictionary = attackers[0]
+	var crossing: Dictionary = attackers[1]
+	var player: Vector3 = State.Defense.point(state.navigation.position)
+	var range_to_contact: float = state.defense.tuning.interception_radius
+	var direction: Vector3 = (target.position - player).normalized()
+	check(player.distance_to(target.position) > range_to_contact + 2.0,
+		"Requested enemy starts beyond crossing contact")
+	crossing.position = player + direction * (range_to_contact + 0.2)
+	crossing.route_origin = crossing.position
+	var requested: int = target.encounter
+	var expected: int = crossing.encounter
+	check(not state.can_engage(requested) and not state.can_engage(expected),
+		"Both remote opening enemies remain ineligible")
+	var actual := opening_contact(state, requested)
+	check(actual == expected and state.defense.contact == actual and state.can_engage(actual),
 		"Opening smoke test follows the real first swept battle contact")
-	check(not state.can_engage(0), "Blocked requested target remains ineligible after crossing")
+	check(not state.can_engage(requested), "Blocked requested target remains ineligible after crossing")
 
 
 func run() -> void:
