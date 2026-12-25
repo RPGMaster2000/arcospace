@@ -5,6 +5,7 @@ const CardScene = preload("res://scenes/card.tscn")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
+const CardEffects = preload("res://scripts/cards/card_effects.gd")
 const Traps = preload("res://scripts/combat/traps.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Feedback = preload("res://scripts/prototypes/planetary_feedback.gd")
@@ -1081,42 +1082,91 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	var actual_lane := model.target_lane(side, slot, lane, discard)
 	var card: Resource = model.hands[side].cards[slot]
 	var actor_color := ALLY if side == "player" else HOSTILE
-	var hidden: bool = side == "enemy" and (card.effects.has("trap") or model.trap_slot(side) == slot)
+	var private_order: bool = (not discard and card.effects.has("trap")) or model.trap_slot(side) == slot
+	var hidden: bool = side == "enemy" and (private_order or discard)
 	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", "ORBITAL" if global_order else Model.NAMES[actual_lane]]
-	var display_name: String = "Hidden trap" if hidden else card.card_name
-	_show_phase(caption + " · " + display_name, -1 if global_order else actual_lane, actor_color)
+	if hidden: caption = "HOSTILE DISCARD" if discard else "HOSTILE ORDER"
+	var display_name: String = ("Hidden card" if discard else "Hidden trap") if hidden else card.card_name
+	# Start enemy framing at the declaration, while the existing shared
+	# played-card reveal is animating. Use an isolated copy of the exact
+	# resolver inputs; only the real action callback may mutate the battle.
+	var directed := side == "enemy"
+	if directed:
+		tactical.begin_direction()
+		if not private_order and not discard and _predict_durability(side, actual_lane, card):
+			tactical.direct_lane(actual_lane)
+		else:
+			tactical.direct_overview()
+	_show_phase(caption + " · " + display_name, -1 if global_order or hidden else actual_lane, actor_color)
 	var outcome := {}
 	var commit := func():
-		var resolved: Dictionary = await _resolve_presented_order(side, slot, lane, discard, replacement, ticket, global_order, actual_lane, card, actor_color, caption)
+		var resolved: Dictionary = await _resolve_presented_order(side, slot, lane, discard, replacement, ticket, global_order, actual_lane, card, actor_color, caption, private_order)
 		outcome.merge(resolved, true)
 	var motion = card_motion
 	motion.settings.enabled = CardPreferences.ui_motion() > 0
 	# Match starship battles: an armed/arming trap is not an ordinary card reveal.
-	if (not discard and card.effects.has("trap")) or model.trap_slot(side) == slot:
+	if private_order:
 		Sound.play(&"card_discard" if discard else &"card_play", self)
 		await commit.call()
 	else:
 		var source: Control = cards[slot] if side == "player" else null
-		await motion.animate_action(card, source, side, discard, commit)
+		var face := card
+		var price := Persistent.cost(card, model.snapshot(side, actual_lane))
+		if not discard and price != card.cost:
+			face = card.duplicate()
+			face.set_meta("payable_cost", price)
+			face.set_meta("card_identity", card.identity_key())
+		await motion.animate_action(face, source, side, discard, commit)
 	if not _alive(ticket): return {}
 	await motion.finish_player_action()
-	return outcome if _alive(ticket) else {}
+	if not _alive(ticket): return {}
+	if directed or tactical.directing: tactical.finish_direction()
+	return outcome
 
-func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool, replacement: int, ticket: int, global_order: bool, actual_lane: int, card: Resource, actor_color: Color, caption: String) -> Dictionary:
-	if not _alive(ticket) or not (await _wait(1.45, ticket)): return {}
+# Enemy-only advance cue. Resolve a nonprivate visible card against independent
+# dictionaries and a cloned RNG. No hand operations, payment, lane settlement,
+# or live RNG state are changed by the camera. The actual result remains the
+# authority at the impact cue (including reactions and stored-value caps).
+func _predict_durability(side: String, lane: int, card: Resource) -> bool:
+	var opponent := Model.other(side)
+	var before := model.lane_view(lane)
+	var actor := model.snapshot(side, lane)
+	var target := model.snapshot(opponent, lane)
+	var copy_rng := RandomNumberGenerator.new()
+	copy_rng.state = model.rng.state
+	if not CardEffects.play(card, actor, target, copy_rng): return false
+	var impact := {side: actor, opponent: target}
+	for owner in [side, opponent]:
+		var values: Dictionary = impact[owner]
+		values.hull = maxi(0, values.hull)
+		values.shields = maxi(0, values.shields)
+		if owner == "enemy":
+			values.hull = mini(values.hull, before.enemy.hull_capacity)
+			values.shields = mini(values.shields, before.enemy.armor_capacity)
+	return order_changes_durability(before, impact)
+
+func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool, replacement: int, ticket: int, global_order: bool, actual_lane: int, card: Resource, actor_color: Color, caption: String, private_order: bool) -> Dictionary:
+	# The shared CardMotion already waits for its reveal/activation. Do
+	# not add a second long pre-action hold. Concealed traps still get a
+	# brief acknowledgement because there is no ordinary card reveal.
+	if not _alive(ticket) or not (await _wait(1.0 if private_order and side == "player" else 0.25, ticket)): return {}
 	var before := _all_values()
 	var result := model.play(side, slot, lane, discard, replacement)
 	if result.is_empty():
 		feedback.hide_order()
 		return {}
 	var after := _all_values()
-	# Use the actual committed local impact, not card names or guessed effect types.
-	# The physical formations still represent the pre-resolution engagement here.
+	# Trust only the actual committed durability for the impact. A global
+	# order can trigger a real local reaction, and a heal at full armor
+	# can be a no-op. Do not restart the enemy camera or its saved view.
 	var focused_card := not discard and actual_lane >= 0 and order_changes_durability(before.lanes[actual_lane], result.impact)
 	if focused_card:
-		tactical.begin_direction()
+		if side == "player": tactical.begin_direction()
+		var already_framed := tactical.directing and tactical.engagement_lane == actual_lane
 		tactical.direct_lane(actual_lane)
-		if tactical.directing and not (await _wait(0.30, ticket)): return {}
+		if not already_framed and tactical.directing and not (await _wait(0.30, ticket)): return {}
+	elif side == "enemy":
+		tactical.direct_overview()
 	var messages := PackedStringArray()
 	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) > 0:
 		feedback.card_tracer(actual_lane, side, card)
@@ -1158,11 +1208,13 @@ func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool,
 	if result.extra: messages.append("PLAY AGAIN")
 	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
-	_show_phase(caption + " RESOLVED · " + effects_text, -1 if global_order else actual_lane, actor_color, not conquest.is_empty())
+	_show_phase(caption + " RESOLVED · " + effects_text, actual_lane if focused_card or (not global_order and side == "player") else -1, actor_color, not conquest.is_empty())
 	_present_reinforcements()
-	if not (await _wait(2.0 + (CONQUEST_HOLD if not conquest.is_empty() else 0.0), ticket)): return {}
+	# Let the result breathe; checkpoint advancement keeps its full
+	# destruction hold and movement time before the next action.
+	var result_hold := CONQUEST_HOLD + ADVANCE_TIME + 0.10 if not conquest.is_empty() else 0.85
+	if not (await _wait(result_hold, ticket)): return {}
 	feedback.hide_order()
-	if focused_card: tactical.finish_direction()
 	return result
 
 static func order_changes_durability(before: Dictionary, impact: Dictionary) -> bool:

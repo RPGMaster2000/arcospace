@@ -775,6 +775,53 @@ func run() -> void:
 	while not scene.tactical.directing and scene.busy and Time.get_ticks_msec() < direction_deadline: await process_frame
 	check(scene.tactical.directing and scene.tactical.engagement_target.is_equal_approx(card_target), "A real damage card directs the camera to its two formations before feedback")
 	check(is_instance_valid(scene.card_motion.action_card) and scene.card_motion.action_card.name=="PressedCard" and not scene.feedback.overlay.visible,"A real card plays in its original slot using shared starship activation")
+	# Exercise real hostile actions, not just the camera helper. Camera
+	# targets must be established at declaration, before the reveal resolves.
+	scene._restart()
+	await process_frame
+	scene.model.current_actor = "enemy"
+	scene.model.hands.enemy.cards[0] = Laser
+	scene.model.shared.enemy.energy = 50
+	scene.tactical.focus_lane(0)
+	var enemy_before: Dictionary = scene._all_values()
+	var enemy_rng: int = scene.model.rng.state
+	var enemy_midpoint: Vector3 = scene.groups[2].player.global_position.lerp(scene.groups[2].enemy.global_position, 0.5)
+	scene._present_order("enemy", 0, 2, false)
+	check(scene.tactical.directing and scene.tactical.engagement_lane == 2 and scene.tactical.engagement_target.is_equal_approx(enemy_midpoint),
+		"Hostile damage order immediately frames its selected lane during the card reveal")
+	check(scene._all_values() == enemy_before and scene.model.rng.state == enemy_rng and scene.model.hands.enemy.cards[0] == Laser,
+		"Early camera prediction does not commit costs, durability, hand changes or RNG")
+	var enemy_deadline := Time.get_ticks_msec() + 4000
+	while scene.tactical.directing and Time.get_ticks_msec() < enemy_deadline: await process_frame
+	check(scene.model.hands.enemy.cards[0] == null and scene.tactical.engagement_lane == 0,
+		"Hostile attack resolves exactly once and restores the player's prior lane")
+	scene._restart()
+	await process_frame
+	scene.model.current_actor = "enemy"
+	scene.model.hands.enemy.cards[0] = Orders
+	scene.model.shared.enemy.crew = 50
+	scene.tactical.focus_lane(2)
+	var original_angles := Vector2(scene.tactical.yaw, scene.tactical.pitch)
+	var original_target: Vector3 = scene.tactical.engagement_target
+	scene._present_order("enemy", 0, 1, false)
+	check(scene.tactical.directing and not scene.tactical.engagement_focused and is_equal_approx(scene.tactical.zoom, 1.0),
+		"Hostile logistics order pulls back immediately instead of picking an arbitrary lane")
+	enemy_deadline = Time.get_ticks_msec() + 4000
+	while scene.tactical.directing and Time.get_ticks_msec() < enemy_deadline: await process_frame
+	check(scene.model.hands.enemy.cards[0] == null and scene.tactical.engagement_lane == 2
+		and scene.tactical.engagement_target.is_equal_approx(original_target)
+		and Vector2(scene.tactical.yaw, scene.tactical.pitch).is_equal_approx(original_angles),
+		"Overview cue restores the original lane and both orbit angles")
+	scene._restart()
+	await process_frame
+	CardPreferences.set_ui_motion(0)
+	scene.model.current_actor = "enemy"
+	scene.model.hands.enemy.cards[0] = Laser
+	scene.model.shared.enemy.energy = 50
+	scene.tactical.focus_lane(0)
+	scene._present_order("enemy", 0, 2, false)
+	check(not scene.tactical.directing and scene.tactical.engagement_lane == 0,
+		"Reduced motion suppresses automatic hostile camera changes")
 	# Restore the fixture's preference before its other resolution checks.
 	CardPreferences.set_ui_motion(prior_motion)
 	CardPreferences.set_skip_cinematics(prior_skip)
