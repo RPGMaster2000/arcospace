@@ -55,27 +55,27 @@ func _process(_delta: float) -> void:
 	match step:
 		Step.OBJECTIVE:
 			anchors["lanes"] = host.lane_stack
-			_show("Planetary Assault", "Capture two of the three lanes. Each lane contains three checkpoints. Destroy them to advance; losing two lanes means defeat. Blue formations are yours; red formations are the defenders.", anchors, [], _advance.bind(Step.LANE))
+			_show("Planetary Assault", "Capture two lanes to win. Clear three checkpoints per lane; losing two lanes means defeat. Blue is yours, red is hostile.", anchors, [], _advance.bind(Step.LANE))
 		Step.LANE:
 			for i in host.lane_buttons.size():
 				if host.model.active_lane(i):
 					anchors["lane_%d" % i] = host.lane_buttons[i]
-			_show("Choose a lane", "Tap a lane above to direct your next local card. The colored fill shows its capture progress. Health bars and blue armor icons show the strength of the opposing formations.", anchors, anchors.keys())
+			_show("Choose a lane", "Tap a lane to direct local orders. Its fill shows capture progress; bars and blue shield icons show Health and Armor.", anchors, anchors.keys())
 		Step.CARD:
 			for i in host.cards.size():
 				if host.model.can_use("player", i, host.selected, false) and not host.model.is_global_order("player", i, false):
 					anchors["card_%d" % i] = host.cards[i]
-			var copy := "Play a highlighted card to affect the selected lane. Damage and repairs target its formations. Resources and production are shared across all lanes."
+			var copy := "Play a highlighted card on the selected lane. Damage and repairs affect its formations; all lanes share resources and production."
 			if anchors.is_empty():
 				for i in host.cards.size():
 					if host.model.can_use("player", i, host.selected, false):
 						anchors["card_%d" % i] = host.cards[i]
-				copy = "No local card is affordable right now. Play an available shared-resource card or pass; you can target a lane when a local card is available."
+				copy = "No local card is affordable. Play a shared order or pass until another local card is available."
 				anchors["pass"] = host.pass_button
 			_show("Play an order", copy, anchors, anchors.keys())
 		Step.PASS:
 			anchors["pass"] = host.pass_button
-			_show("Pass turn", "Ordinary cards and discards end your action automatically. You can also pass without playing a card. The formations exchange fire as turns resolve. Choose a lane and keep fighting at your own pace.", anchors, ["pass"], _finish)
+			_show("Pass turn", "Most cards and discards end your action. Pass instead if needed; formations exchange fire as turns resolve.", anchors, ["pass"], _finish)
 
 func _show(title: String, copy: String, anchors: Dictionary, allowed: Array, next: Callable = Callable()) -> void:
 	for id in anchors:
@@ -86,8 +86,8 @@ func _show(title: String, copy: String, anchors: Dictionary, allowed: Array, nex
 	if next.is_valid(): actions.append({"text": "Got it", "run": next, "role": Holo.ActionRole.PRIMARY})
 	actions.append({"text": "Skip Assault tutorial", "run": _finish})
 	if focus.present({"targets": anchors.keys(), "allowed": allowed, "policy": Focus.Policy.RESTRICTED,
-			"title": title, "rows": [{"text": copy}], "actions": actions, "outline": true,
-			"opacity": 0.48, "descriptor_height": 250.0, "centered": true, "cancel": _finish}):
+			"title": title, "rows": [{"text": copy}], "actions": actions, "outline": true, "tutorial": true,
+			"opacity": 0.36, "descriptor_height": 250.0, "centered": true, "cancel": _finish}):
 		if not allowed.is_empty():
 			var first := focus.resolve(allowed[0])
 			if first != null: first.grab_focus()

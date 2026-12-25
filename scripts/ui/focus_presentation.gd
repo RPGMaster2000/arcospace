@@ -39,6 +39,8 @@ var _custom_surface: Control
 var _visual_origin := Rect2()
 var _centered := false
 var _top_aligned := false
+var _tutorial := false
+var _tutorial_age := 0.0
 
 
 func _ready() -> void:
@@ -129,6 +131,21 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 	_descriptor_height = maxf(140.0, options.get("descriptor_height", 340.0))
 	_centered = options.get("centered", false)
 	_top_aligned = options.get("top_aligned", false)
+	_tutorial = options.get("tutorial", false) and visual == null
+	_tutorial_age = 0.0
+	_panel_extent = Vector2.ZERO if _tutorial else _panel_extent
+	var frame := Holo.frame("dialog")
+	if _tutorial:
+		# Tutorial-only surface: no translucent nine-slice over text.
+		frame.frame_texture = null
+		frame.background_texture = null
+		frame.ornament = null
+		frame.bg_color = Color(0.055, 0.105, 0.16, 0.98)
+		frame.border_color = Color(Holo.DEFAULT.edge, 0.74)
+		frame.details = 1
+		frame.cut = 8.0
+		frame.set_content_margin_all(12.0)
+	_panel.add_theme_stylebox_override("panel", frame)
 	active = true
 	_root.show()
 	set_process(true)
@@ -148,7 +165,17 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 		for i in targets.size():
 			var outline := Panel.new()
 			outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			outline.add_theme_stylebox_override("panel", Holo.frame("focus"))
+			var style := Holo.frame("focus")
+			if _tutorial:
+				style.frame_texture = null
+				style.background_texture = null
+				style.ornament = null
+				style.border_width_top = 1.15
+				style.border_color = Color(Holo.DEFAULT.edge, 0.76)
+				style.details = 1
+				style.shadow_size = 1
+				outline.self_modulate.a = 0.0 if Motion.duration(1.0, true) > 0.0 else 0.90
+			outline.add_theme_stylebox_override("panel", style)
 			_root.add_child(outline)
 			_outlines.append(outline)
 	_heading.text = options.get("title", "")
@@ -167,7 +194,19 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 		button.disabled = action.get("disabled", false)
 		button.tooltip_text = action.get("reason", "")
 		button.pressed.connect(action.run)
+		var primary: bool = action.get("role", Holo.ActionRole.SECONDARY) == Holo.ActionRole.PRIMARY
+		button.set_meta("tutorial_primary", primary)
 		Holo.contextual_action(button, action.get("role", Holo.ActionRole.SECONDARY))
+		if _tutorial and not primary:
+			var quiet := Holo.frame("compact")
+			quiet.frame_texture = null
+			quiet.background_texture = null
+			quiet.ornament = null
+			quiet.bg_color = Color(0.06, 0.12, 0.18, 0.58)
+			quiet.border_color = Color(Holo.DEFAULT.edge, 0.28)
+			quiet.details = 0
+			quiet.shadow_size = 0
+			button.add_theme_stylebox_override("normal", quiet)
 		_actions.add_child(button)
 	_scroll.set_deferred("scroll_vertical", 0)
 	var seconds := Motion.duration(options.get("duration", Holo.FOCUS_ENTER))
@@ -207,7 +246,9 @@ func _layout(seconds := 0.0) -> void:
 	for button in _actions.get_children():
 		button.add_theme_font_size_override("font_size", font)
 		button.custom_minimum_size = Vector2(0, metrics.action_height())
-	if _foreground != null:
+	if _tutorial:
+		panel_area = _tutorial_layout(metrics, panel_area)
+	elif _foreground != null:
 		var hand_top := panel_area.end.y
 		for id in allowed:
 			var bounds := bounds_for(id)
@@ -253,12 +294,101 @@ func _layout(seconds := 0.0) -> void:
 	_update_holes()
 
 
+# All highlighted and permitted discrete targets are exclusion rectangles.
+# The large skill-map canvas is an input surface, not a discrete highlighted
+# button; keep its actual node/region anchor clear instead.
+func _tutorial_exclusions(safe: Rect2) -> Array[Rect2]:
+	var exclusions: Array[Rect2] = []
+	var ids := targets.duplicate()
+	for id in allowed:
+		if id not in ids: ids.append(id)
+	for id in ids:
+		if id in native_directional: continue
+		var bounds := bounds_for(id).intersection(safe)
+		if not bounds.has_area() or bounds.get_area() > safe.get_area() * 0.6: continue
+		exclusions.append(bounds.grow(12.0).intersection(safe))
+	return exclusions
+
+
+func _tutorial_layout(metrics, safe: Rect2) -> Rect2:
+	var font: int = metrics.font_pixels(19)
+	_heading.add_theme_font_size_override("font_size", metrics.font_pixels(24, 16.0))
+	for label in _content.get_children():
+		label.add_theme_font_size_override("font_size", font)
+	for button in _actions.get_children():
+		var primary: bool = button.get_meta("tutorial_primary", false)
+		button.add_theme_font_size_override("font_size", font if primary else metrics.font_pixels(16))
+		# A quieter secondary control still has a full accessible touch target.
+		button.custom_minimum_size = Vector2(102.0 if primary else 0.0, metrics.action_height(42.0))
+	var exclusions := _tutorial_exclusions(safe)
+	var union := Rect2()
+	for bounds in exclusions:
+		union = union.merge(bounds) if union.has_area() else bounds
+	var center := union.get_center() if union.has_area() else safe.get_center()
+	var width := minf(safe.size.x, 620.0 if metrics.mode == Metrics.Mode.COMPACT else 520.0)
+	# Measure actual wrapped font and action row, rather than a fixed 265px
+	# empty panel. Longer lessons retain a scrollable body.
+	var body_height := 0.0
+	for label in _content.get_children():
+		body_height += label.get_theme_font("font").get_multiline_string_size(
+			label.text, HORIZONTAL_ALIGNMENT_LEFT, width - 32.0, font).y + 6.0
+	var action_height: float = metrics.action_height(42.0)
+	var row_width := 0.0
+	var rows := 1
+	for button in _actions.get_children():
+		var minimum: Vector2 = button.get_combined_minimum_size()
+		if row_width + minimum.x + 8.0 > width - 24.0 and row_width > 0.0:
+			rows += 1
+			row_width = 0.0
+		row_width += minimum.x + 8.0
+	var title_height: float = _heading.get_theme_font("font").get_height(_heading.get_theme_font_size("font_size"))
+	var height_cap := minf(safe.size.y * 0.52, maxf(_descriptor_height, 330.0 if metrics.mode == Metrics.Mode.COMPACT else 250.0))
+	var height := minf(safe.size.y, maxf(120.0, minf(height_cap, body_height + title_height + rows * (action_height + 6.0) + 52.0)))
+	var size := Vector2(width, height)
+	# Retain a valid previous position while world anchors move. A change of
+	# viewport, content size, or actual occlusion triggers fresh placement.
+	var previous := Rect2(_panel.position, size)
+	if _panel_extent == size and safe.encloses(previous) and _tutorial_overlap(previous, exclusions) == 0.0:
+		return previous
+	var xs: Array[float] = [safe.position.x, safe.end.x - width, center.x - width * 0.5]
+	var ys: Array[float] = [safe.position.y, safe.end.y - height, center.y - height * 0.5]
+	for bounds in exclusions:
+		xs.append(bounds.position.x - width)
+		xs.append(bounds.end.x)
+		ys.append(bounds.position.y - height)
+		ys.append(bounds.end.y)
+	# Favor a centered briefing away from the focused target. Overlap takes
+	# precedence over distance, including when many card slots are highlighted.
+	var preferred := Vector2(center.x - width * 0.5,
+		union.position.y - height - 12.0 if union.has_area() and center.y > safe.get_center().y else center.y + 24.0)
+	if not union.has_area(): preferred = safe.get_center() - size * 0.5
+	var best := Rect2(safe.position, size)
+	var best_score := INF
+	for x in xs:
+		for y in ys:
+			var at := Vector2(clampf(x, safe.position.x, safe.end.x - width),
+				clampf(y, safe.position.y, safe.end.y - height))
+			var option := Rect2(at, size)
+			var score := _tutorial_overlap(option, exclusions) * 1000.0 + at.distance_squared_to(preferred) / 1000.0
+			if score < best_score:
+				best_score = score
+				best = option
+	return best
+
+
+func _tutorial_overlap(panel: Rect2, exclusions: Array[Rect2]) -> float:
+	var area := 0.0
+	for bounds in exclusions:
+		area += panel.intersection(bounds).get_area()
+	return area
+
+
 func _update_holes() -> void:
 	_bounds.clear()
 	for id in targets:
 		_bounds.append(bounds_for(id))
 	for i in _outlines.size():
-		var rect := _bounds[i].grow(5.0)
+		var rect := _bounds[i].grow(3.0 if _tutorial else 5.0)
 		_outlines[i].position = rect.position
 		_outlines[i].size = rect.size
 	var holes := PackedVector4Array()
@@ -278,11 +408,18 @@ func _update_holes() -> void:
 	_dimmer.set_shader_parameter("hole_count", count)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if get_tree().paused:
 		dismiss(false, false)
 		return
 	if _closing: return
+	if _tutorial:
+		_tutorial_age += delta
+		var animated := Motion.duration(1.0, true) > 0.0
+		var pulse := 0.74 + 0.22 * sin(_tutorial_age * TAU / 2.4)
+		var alpha := pulse * smoothstep(0.0, 0.30, _tutorial_age) if animated else 0.90
+		for outline in _outlines:
+			outline.self_modulate.a = alpha
 	# Flow containers can briefly report the previous wrapped minimum after a
 	# switch or resize. Restore the requested height when that layout settles.
 	if _panel.size != _panel_extent and _panel_extent.y >= _panel.get_combined_minimum_size().y:

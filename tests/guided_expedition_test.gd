@@ -286,8 +286,36 @@ func accept() -> void:
 
 
 func hint(id: String) -> bool:
-	return await wait_for(func(): return host.tutorial.focus.active and host.tutorial.lesson == id,
+	var ready := await wait_for(func(): return host.tutorial.focus.active and host.tutorial.lesson == id,
 		"Lesson " + id)
+	if not ready: return false
+	var original := root.size
+	var sizes := [original]
+	if DisplayServer.get_name() == "headless" or id in ["opening.turns", "opening.protection", "opening.hand"]:
+		sizes = [Vector2i(804, 360), Vector2i(1608, 720), original]
+	for size in sizes:
+		root.size = size
+		for frame in 4: await process_frame
+		var focus = host.tutorial.focus
+		var panel: Rect2 = focus._panel.get_global_rect()
+		var safe: Rect2 = root.get_visible_rect()
+		check(safe.grow(0.5).encloses(panel), "%s tutorial fits viewport %s" % [id, size])
+		var anchors: Array = focus.targets.duplicate()
+		anchors.append_array(focus.allowed)
+		for key in anchors:
+			if key == "skills.canvas": continue # Whole interactive canvas, not a discrete control.
+			var bounds: Rect2 = focus.bounds_for(key)
+			if not bounds.has_area() or bounds.intersection(safe).get_area() > safe.get_area() * 0.6: continue
+			check(not panel.intersects(bounds), "%s %s panel overlaps highlighted target %s: %s vs %s" % [id, size, key, panel, bounds])
+		if id in ["opening.turns", "opening.protection", "opening.hand"]:
+			check(not focus._scroll.get_v_scroll_bar().visible, "%s short instruction is fully readable at %s" % [id, size])
+			for button in focus._actions.get_children():
+				check(panel.grow(0.5).encloses(button.get_global_rect()), "%s action %s stays inside panel" % [id, button.text])
+		if size == Vector2i(1608, 720) and id in ["opening.turns", "opening.protection", "opening.hand"]:
+			await capture("ftue-" + id.trim_prefix("opening.") + "-ultrawide", true)
+	root.size = original
+	for frame in 3: await process_frame
+	return true
 
 
 func wait_for(predicate: Callable, message: String) -> bool:
@@ -300,8 +328,8 @@ func wait_for(predicate: Callable, message: String) -> bool:
 	return ok
 
 
-func capture(name: String) -> void:
-	if not photos: return
+func capture(name: String, force := false) -> void:
+	if DisplayServer.get_name() == "headless" or not (photos or force): return
 	await RenderingServer.frame_post_draw
 	var path := "res://.godot/testlogs/guided-expedition"
 	DirAccess.make_dir_recursive_absolute(path)
