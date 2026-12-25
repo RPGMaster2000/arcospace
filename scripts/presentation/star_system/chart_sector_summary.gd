@@ -144,67 +144,28 @@ func _place(map: Control, camera: Camera3D, chart: Node3D) -> bool:
 	right = right.normalized()
 	var up := -right.cross(Vector3.UP)
 	var safe := Rect2(Vector2(24, 32), map.size - Vector2(48, 72))
-	var reserved: Array[Rect2] = []
-	for rect in map.hud_regions:
-		reserved.append(Rect2(rect.position - map.global_position, rect.size).grow(6))
-	for marker in map.markers.values():
-		if marker.is_visible_in_tree():
-			var rect: Rect2 = marker.get_global_rect()
-			reserved.append(Rect2(rect.position - map.global_position, rect.size).grow(5))
-	for contact in map.edge_contacts.contacts:
-		reserved.append(Rect2(contact.position - Vector2(25, 25), Vector2(50, 50)))
-	if map.feedback.direction_arrow.visible:
-		reserved.append(Rect2(map.feedback.direction_arrow.position - Vector2(32, 32), Vector2(64, 64)))
-	var middle := rim.get_center()
+	var middle_y: float = map.size.y * 0.50
+	var dy: float = map.size.y * 0.135
 	var left_x := (safe.position.x + rim.position.x) * 0.5
 	var right_x := (safe.end.x + rim.end.x) * 0.5
-	var top_y := (safe.position.y + rim.position.y) * 0.5
-	var bottom_y := (safe.end.y + rim.end.y) * 0.5
-	var dy: float = map.size.y * 0.135
-	var dx: float = map.size.x * 0.20
-	# Prefer a quiet left-side Homeworld and two right-side operational
-	# readouts. Fall back to the remaining perimeter on narrower displays.
-	var candidates := [
-		[Vector2(left_x, middle.y), Vector2(left_x, middle.y - dy), Vector2(left_x, middle.y + dy), Vector2(right_x,middle.y),Vector2(middle.x,top_y),Vector2(middle.x,bottom_y)],
-		[Vector2(right_x, middle.y - dy), Vector2(right_x, middle.y - dy * 1.65), Vector2(right_x, middle.y - dy * 0.45), Vector2(right_x, middle.y), Vector2(left_x, middle.y - dy), Vector2(middle.x - dx, top_y), Vector2(middle.x + dx, bottom_y)],
-		[Vector2(right_x, middle.y + dy), Vector2(right_x, middle.y + dy * 1.6), Vector2(right_x, middle.y + dy * 0.48), Vector2(left_x, middle.y + dy), Vector2(middle.x + dx, top_y), Vector2(middle.x - dx, bottom_y)]
-	]
 	var basis := Basis(right, up, Vector3.UP)
 	for i in values.size():
-		var placed := false
-		var order := range(candidates[i].size())
-		if _slots[i] >= 0:
-			order.erase(_slots[i])
-			order.push_front(_slots[i])
-		# Explore nearby orbit-adjacent slots before falling back to the
-		# middle of the free perimeter. This avoids unnecessarily distant text.
-		for snug in [true, false]:
-			for slot in order:
-				var at: Vector2 = candidates[i][slot]
-				var layout := _group_layout(chart, camera, right, up, i, at)
-				if layout.is_empty(): continue
-				var box: Rect2 = layout.box
-				if snug:
-					if is_equal_approx(at.x, left_x):
-						at.x += rim.position.x - 12.0 - box.end.x
-					elif is_equal_approx(at.x, right_x):
-						at.x += rim.end.x + 12.0 - box.position.x
-					layout = _group_layout(chart, camera, right, up, i, at)
-					if layout.is_empty(): continue
-					box = layout.box
-				if not safe.encloses(box) or box.intersects(rim) or reserved.any(func(other): return other.intersects(box)): continue
-				headers[i].global_transform = Transform3D(basis, layout.header)
-				values[i].global_transform = Transform3D(basis, layout.value)
-				footprints.append(box)
-				reserved.append(box.grow(8))
-				_slots[i] = slot
-				placed = true
-				break
-			if placed: break
-		if not placed:
-			_slots[i] = -1
-			footprints.clear()
-			return false
+		var at := Vector2(left_x if i == 0 else right_x, middle_y + (0.0 if i == 0 else (-dy if i == 1 else dy)))
+		var layout := _group_layout(chart, camera, right, up, i, at)
+		if layout.is_empty(): return false
+		var box: Rect2 = layout.box
+		at.x += rim.position.x - 12.0 - box.end.x if i == 0 else rim.end.x + 12.0 - box.position.x
+		layout = _group_layout(chart, camera, right, up, i, at)
+		if layout.is_empty(): return false
+		box = layout.box
+		if not safe.encloses(box):
+			at.x += clampf(box.position.x, safe.position.x, safe.end.x - box.size.x) - box.position.x
+			layout = _group_layout(chart, camera, right, up, i, at)
+			if layout.is_empty(): return false
+			box = layout.box
+		headers[i].global_transform = Transform3D(basis, layout.header)
+		values[i].global_transform = Transform3D(basis, layout.value)
+		footprints.append(box)
 	return true
 
 

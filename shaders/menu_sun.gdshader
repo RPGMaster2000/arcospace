@@ -20,12 +20,22 @@ void vertex() {
 	source_visibility = source_clip.w > 0.0 ? smoothstep(-0.03,0.04,edge) : 0.0;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 }
-float surface_noise(vec2 position) {
+float surface_hash(highp vec2 cell) {
+	highp vec3 p = fract(vec3(cell.xyx) * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+float surface_noise(highp vec2 position) {
 	vec2 cell = floor(position);
 	vec2 blend = fract(position);
 	blend = blend * blend * (3.0 - 2.0 * blend);
-	vec4 phases = dot(cell, vec2(127.1, 311.7)) + vec4(0.0, 127.1, 311.7, 438.8);
-	vec4 corners = fract(sin(phases) * 43758.5453);
+	vec4 corners;
+	if (starfront_surface_heat > 0.0) {
+		corners = vec4(surface_hash(cell), surface_hash(cell + vec2(1.0, 0.0)), surface_hash(cell + vec2(0.0, 1.0)), surface_hash(cell + vec2(1.0)));
+	} else {
+		vec4 phases = dot(cell, vec2(127.1, 311.7)) + vec4(0.0, 127.1, 311.7, 438.8);
+		corners = fract(sin(phases) * 43758.5453);
+	}
 	return mix(mix(corners.x, corners.y, blend.x), mix(corners.z, corners.w, blend.x), blend.y);
 }
 void fragment() {
@@ -60,7 +70,8 @@ void fragment() {
 			vec3 hot_cells = OUTPUT_IS_SRGB ? vec3(1.0, 0.97, 0.68) : vec3(1.0, 0.902, 0.42);
 			if (disc > 0.0) {
 				vec2 local = p / core_radius;
-				float granules = surface_noise(local * 12.0) * 0.71 + surface_noise(local * 32.0) * 0.29;
+				vec2 rotated = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * local;
+				float granules = surface_noise(local * 19.0) * 0.55 + surface_noise(rotated * 43.0) * 0.45;
 				float center_heat = sqrt(max(0.0, 1.0 - dot(local, local)));
 				float mottled_heat = clamp(0.21 + 0.49 * center_heat + 0.34 * granules, 0.0, 0.96);
 				vec3 orange_rim = mix(hot_edge * 0.84, hot_cells, mottled_heat);

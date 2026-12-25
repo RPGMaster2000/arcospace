@@ -26,6 +26,8 @@ const CLOSE_FADE_START := 1.48
 const CLOSE_FADE_END := 1.65
 const ZOOM_LABELS_ON := 0.82
 const ZOOM_LABELS_FULL := 0.98
+const POI_NAMES_ON := 1.48
+const POI_NAMES_FULL := 1.78
 const OUTLINE := Color("07101c")
 enum Detail { FAR, MIDDLE, CLOSE }
 var detail := Detail.MIDDLE
@@ -78,6 +80,10 @@ static func zoom_name_opacity(ratio: float) -> float:
 
 # Names have one zoom fade, not a second center-screen fade. Keep this helper
 # independent of screen position so panning cannot dim a clear label.
+static func poi_name_opacity(ratio: float) -> float:
+	return soft_fade(POI_NAMES_ON, POI_NAMES_FULL, ratio)
+
+
 static func screen_name_opacity(_at: Vector2, _dimensions: Vector2) -> float:
 	return 1.0
 
@@ -126,7 +132,7 @@ func update(map: Control, _delta: float) -> void:
 			var radius: float = body.get_meta("radius", planet.radius * 1.5)
 			# The body envelope is authored once; the occupation halo is
 			# reserved even after liberation. Camera motion cannot move text.
-			gap = radius * (1.70 if not post.is_empty() else 1.12) + 0.21
+			gap = radius * (2.20 if not post.is_empty() else 1.12) + 0.21
 			for ring in body.find_children("*Ring*", "MeshInstance3D", true, false):
 				if ring.mesh != null:
 					var bounds: AABB = (body.global_transform.affine_inverse() * ring.global_transform) * ring.get_aabb()
@@ -135,16 +141,21 @@ func update(map: Control, _delta: float) -> void:
 		var at := Vector3(body.global_position.x + gap, PLANE_Y, body.global_position.z)
 		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity * 0.85)
 		var subtitle := PoiText.planet_subtitle(str(planet.type))
-		_fixed_label(status_labels, planet.index, subtitle, tint.lerp(CLASS_INK, 0.65).darkened(0.13), at + Vector3(0,0,1.37 * CELESTIAL_LABEL_SCALE), _zoom_opacity * _close_opacity * 0.85, true)
+		var detail_alpha := _close_opacity
+		var subtitle_tint := tint.lerp(CLASS_INK, 0.65).darkened(0.13)
+		if planet.index == 0:
+			var maximum := maxf(1.0, float(map.defense_view.get("maximum_integrity", 100.0)))
+			var integrity := float(map.defense_view.get("integrity", maximum))
+			if is_instance_valid(map.defense_effects):
+				integrity = map.defense_effects.integrity_bar.value
+			var percent := clampi(roundi(100.0 * integrity / maximum), 0, 100)
+			subtitle = "INTEGRITY %d%%" % percent
+			subtitle_tint = ENEMY if percent < 35 else FRIENDLY
+			detail_alpha = 1.0
+		_fixed_label(status_labels, planet.index, subtitle, subtitle_tint, at + Vector3(0,0,1.37 * CELESTIAL_LABEL_SCALE), _zoom_opacity * detail_alpha * 0.85, true)
 	# The system/star name already appears in the persistent upper-left HUD.
 	# Avoid repeating it across the brightest central object.
-	# Project the fixed labels only for the benefit of the holographic layers.
-	# Nothing here can reposition, rescale or fade the celestial typography.
-	for group in [labels, status_labels]:
-		for label: Label3D in group.values():
-			if not label.visible or camera.is_position_behind(label.global_position): continue
-			var rect := _fixed_label_box(camera, label)
-			if rect.has_area(): footprints.append(rect)
+	# No screen-space collision allocator: the actual map anchors are stable.
 	_sync_homeworld(map)
 
 
