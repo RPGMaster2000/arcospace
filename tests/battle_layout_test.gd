@@ -1,5 +1,6 @@
 extends SceneTree
 const WindowWait = preload("res://tests/window_transition_wait.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 # Integration contract: navigation, tactical drawers and unobstructed battle geometry.
 var failures: int = 0
 var checks: int = 0
@@ -51,6 +52,8 @@ func capture(caption: String) -> void:
 
 
 func run() -> void:
+	var previous_mode := Preferences.card_interaction()
+	Preferences.set_card_interaction(Preferences.CardInteraction.DIRECT_PLAY)
 	var layout := preload("res://scripts/ui/battle_layout.gd")
 	var insets: Vector4 = layout.scaled_insets(
 		Rect2i(90, 20, 2160, 1040), Vector2i(2340, 1080), Vector2(1560, 720)
@@ -295,7 +298,9 @@ func run() -> void:
 				playable = slot
 				break
 		check(playable >= 0, "Fixture has a playable card")
+		var action_completed := [false]
 		if playable >= 0:
+			board.action_finished.connect(func(side, _discard): action_completed[0] = side == "player", CONNECT_ONE_SHOT)
 			await activate(board.get_node(board.card_slots[playable]), touch)
 			check(not player_panel.open, "Playing a card closes the player drawer")
 		for index in range(6):
@@ -322,7 +327,17 @@ func run() -> void:
 				and is_equal_approx(board.get_node("PlayerResource1").position.x,
 					board.size.x - board.get_node("EnemyResource1").get_rect().end.x),
 				"The larger cutout inset applies to both resource rails")
+		# Direct Play now starts a real exchange. Do not destroy the scene
+		# while the command director is awaiting a frame of its presentation.
+		if playable >= 0:
+			var deadline := Time.get_ticks_msec() + 30000
+			while not action_completed[0] and Time.get_ticks_msec() < deadline:
+				await process_frame
+			check(action_completed[0] and not board.command_director.active,
+				"Direct Play completes its exchange before layout fixture teardown")
+		board.enemy_timer.stop()
 		board.free()
 		await process_frame
+	Preferences.set_card_interaction(previous_mode)
 	print("Battle layout: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
