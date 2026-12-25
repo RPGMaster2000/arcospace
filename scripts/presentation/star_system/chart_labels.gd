@@ -21,6 +21,7 @@ const STATUS_SCALE := 0.40
 # World units per reference font pixel, calibrated to the original 720-high
 # fitted overview. Never recompute this value from camera zoom or window size.
 const REFERENCE_WORLD_PER_PIXEL := 0.060
+const CELESTIAL_LABEL_SCALE := 0.70
 const CLOSE_FADE_START := 1.48
 const CLOSE_FADE_END := 1.65
 const ZOOM_LABELS_ON := 0.82
@@ -134,7 +135,7 @@ func update(map: Control, _delta: float) -> void:
 		var at := Vector3(body.global_position.x + gap, PLANE_Y, body.global_position.z)
 		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity * 0.85)
 		var subtitle := PoiText.planet_subtitle(str(planet.type))
-		_fixed_label(status_labels, planet.index, subtitle, tint.lerp(CLASS_INK, 0.65).darkened(0.13), at + Vector3(0,0,1.37), _zoom_opacity * _close_opacity * 0.85, true)
+		_fixed_label(status_labels, planet.index, subtitle, tint.lerp(CLASS_INK, 0.65).darkened(0.13), at + Vector3(0,0,1.37 * CELESTIAL_LABEL_SCALE), _zoom_opacity * _close_opacity * 0.85, true)
 	# The system/star name already appears in the persistent upper-left HUD.
 	# Avoid repeating it across the brightest central object.
 	# Project the fixed labels only for the benefit of the holographic layers.
@@ -211,7 +212,7 @@ func _sphere_box(camera: Camera3D, center: Vector3, radius: float) -> Rect2:
 
 # Role-specific world sizes never change in response to camera or screen.
 static func label_world_pixel_size(key: int, secondary := false) -> float:
-	return REFERENCE_WORLD_PER_PIXEL * (STATUS_SCALE if secondary else TYPE_SCALE) * (1.13 if key == 0 else 1.0)
+	return REFERENCE_WORLD_PER_PIXEL * CELESTIAL_LABEL_SCALE * (STATUS_SCALE if secondary else TYPE_SCALE) * (1.13 if key == 0 else 1.0)
 
 
 func _plane_point(camera: Camera3D, at: Vector2) -> Variant:
