@@ -92,11 +92,20 @@ func verify_playtest_profile() -> void:
 	settings.present()
 	check(not settings.main_menu_button.visible, "Playtest title has no developer launch or disabled menu button")
 	var shafts: CheckButton = settings.stellar_shafts_toggle
-	check(shafts.is_visible_in_tree() and not shafts.button_pressed,
-		"The public stellar shafts option is visible but off by default")
-	check(settings.extra_settings.get_children().all(func(control):
-		return control == shafts or not control is CheckButton or not control.visible or not control.text.to_lower().contains("experimental")),
-		"Settings hide all other experimental controls before developer unlock")
+	check(not shafts.is_visible_in_tree() and not shafts.button_pressed,
+		"Experimental stellar shafts are hidden from playtesters and off by default")
+	for control in [settings.strategic_time_toggle, settings.cinematic_drift_toggle,
+		settings.shield_fields_toggle, settings.celestial_cutouts_toggle, settings._lens_toggle,
+		settings._qvantor_toggle, settings._overdrive_toggle, settings._grade_button,
+		settings._force_ftue_button, settings.find_child("CrescentPreview", true, false)]:
+		check(is_instance_valid(control) and not control.is_visible_in_tree(), "Locked settings hide " + str(control.name))
+	for control in settings.extra_settings.find_children("*", "OptionButton", true, false):
+		if control.accessibility_name.begins_with("Battle choreography"):
+			check(not control.is_visible_in_tree(), "Locked settings hide experimental choreography tuning")
+	for control in [settings.music_toggle, settings.music_volume, settings.sfx_volume,
+		settings.cinematics_toggle, settings.battle_vfx_toggle, settings.ui_motion,
+		settings.card_interaction, settings.skip_tutorials, settings._feedback]:
+		check(control.is_visible_in_tree(), "Locked settings retain " + str(control.name))
 	check(not settings.highlight_glow_toggle.visible, "Experimental battle glow is hidden before developer unlock")
 	check(settings.build_label.text == "Build " + Build.identification(), "Visible build ID matches the release identifier")
 	title._open_developer_testing()
@@ -117,6 +126,8 @@ func verify_playtest_profile() -> void:
 	check(Build.developer_tools() and settings.main_menu_button.is_visible_in_tree(),
 		"Correct PIN, including any leading zero, reveals developer controls")
 	check(settings.highlight_glow_toggle.is_visible_in_tree(), "Developer unlock exposes experimental battle glow")
+	check(shafts.is_visible_in_tree() and settings.celestial_cutouts_toggle.is_visible_in_tree()
+		and settings.cinematic_drift_toggle.is_visible_in_tree(), "Developer unlock retains all experimental tuning")
 	check(not Build.overdrive_enabled(), "Unlock does not enable Overdrive")
 	settings._overdrive_toggle.set_pressed(true)
 	check(Build.overdrive_enabled(), "Overdrive is a separate opt-in")
@@ -124,7 +135,7 @@ func verify_playtest_profile() -> void:
 	check(not Build.developer_tools() and not Build.overdrive_enabled() and not settings.main_menu_button.visible,
 		"Relock immediately removes developer controls and resets Overdrive")
 	check(not settings.highlight_glow_toggle.visible, "Relock hides experimental battle glow")
-	check(shafts.is_visible_in_tree() and not shafts.button_pressed, "Relock leaves the public option accessible and off")
+	check(not shafts.is_visible_in_tree() and not shafts.button_pressed, "Relock hides the experimental option without changing its preference")
 
 	settings.dismiss()
 	title.free()

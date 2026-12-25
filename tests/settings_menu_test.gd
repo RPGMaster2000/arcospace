@@ -1,6 +1,8 @@
 extends SceneTree
 const WindowWait = preload("res://tests/window_transition_wait.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Build = preload("res://scripts/build_profile.gd")
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 var failures: int = 0
 var checks: int = 0
 
@@ -66,6 +68,7 @@ func run() -> void:
 	var music: Node = root.get_node("Music")
 	var original_enabled: bool = music.enabled
 	check_presentation_preferences(music)
+	await check_public_settings(menu.settings_button.menu)
 	for dimensions in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
@@ -184,6 +187,49 @@ func run() -> void:
 	current_scene.free()
 	print("Settings: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func check_public_settings(settings: CanvasLayer) -> void:
+	var was_developer := Build.developer_tools()
+	Build.lock()
+	var original := root.size
+	settings.present()
+	for dimensions in [Vector2i(686, 384), Vector2i(804, 360), Vector2i(1608, 720)]:
+		root.size = dimensions
+		await settle()
+		var rect: Rect2 = settings.panel.get_global_rect()
+		check(root.get_visible_rect().grow(0.5).encloses(rect), "Public settings fit %s" % dimensions)
+		check(not settings._advanced_controls.is_visible_in_tree(), "No developer section in locked settings")
+		var metric = Metrics.from_control(settings.shade)
+		for control in [settings.music_toggle, settings.music_volume, settings.sfx_volume,
+			settings.cinematics_toggle, settings.battle_vfx_toggle, settings.ui_motion,
+			settings.card_interaction, settings.skip_tutorials]:
+			check(control.is_visible_in_tree(), "Essential public setting is visible")
+			settings._settings_scroll.ensure_control_visible(control)
+			await process_frame
+			check(rect.grow(0.5).encloses(control.get_global_rect()), "Setting remains reachable at %s" % dimensions)
+			check(control.size.y * metric.scale >= 39.5, "Public control meets physical touch target")
+		settings._settings_scroll.scroll_vertical = 0
+		await settle()
+		print("Public settings %s: panel %s, columns %d, body scroll %s" % [dimensions, rect.size, settings._settings_rows.columns, settings._settings_scroll.get_v_scroll_bar().visible])
+		if dimensions.x != 686:
+			check(settings._settings_rows.columns == 2 and not settings._settings_scroll.get_v_scroll_bar().visible,
+				"Essential public settings fit at a glance on ultrawide output")
+		for control in [settings.close_button, settings._feedback, settings._developer_button,
+			settings._credits_button, settings.quit_button]:
+			check(control.is_visible_in_tree() and rect.grow(0.5).encloses(control.get_global_rect()),
+				"Footer or close stays reachable at %s: %s" % [dimensions, control.text])
+		await capture("public-%d" % dimensions.x)
+	settings._credits_button.pressed.emit()
+	await settle()
+	check(settings._credits.is_visible_in_tree() and settings._credits.get_child_count() == 4,
+		"Credits and both attribution links remain accessible without developer unlock")
+	settings._credits_button.pressed.emit()
+	check(not settings._credits.visible, "Credits collapse out of the default menu")
+	settings.dismiss()
+	root.size = original
+	if was_developer: Build.unlock(Build.DEVELOPER_PIN)
+	await settle()
 
 
 func check_presentation_preferences(music: Node) -> void:

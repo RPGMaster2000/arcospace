@@ -61,7 +61,7 @@ func run() -> void:
 	menu.present()
 	var toggle := menu.find_child("StellarShafts", true, false) as CheckButton
 	check(is_instance_valid(toggle) and toggle.is_visible_in_tree() and not toggle.button_pressed,
-		"The ordinary Graphics & Presentation menu shows an unchecked opt-in")
+		"Developer settings retain the unchecked high-end opt-in")
 	if not is_instance_valid(toggle):
 		menu.free()
 		host.free()

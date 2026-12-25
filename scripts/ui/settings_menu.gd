@@ -4,6 +4,7 @@ const BuildProfile = preload("res://scripts/build_profile.gd")
 
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 
 # RESPONSIBILITY: Present audio/settings controls and pause gameplay while open.
 # DOES NOT: Reset an expedition; the owning screen handles main_menu_requested.
@@ -50,6 +51,11 @@ var _qvantor_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
 var _header: HBoxContainer
+var _footer: HFlowContainer
+var _advanced_controls: VBoxContainer
+var _credits: VBoxContainer
+var _credits_button: Button
+var _volume_labels: Dictionary = {}
 var _feedback: Button
 var _launch_test: Callable
 var _feedback_details: Callable
@@ -74,18 +80,26 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Holo.frame("dialog"))
+	var dialog := Holo.frame("dialog")
+	dialog.frame_texture = null
+	dialog.background_texture = null
+	dialog.ornament = null
+	dialog.bg_color = Color(0.055, 0.105, 0.16, 0.98)
+	dialog.details = 1
+	panel.add_theme_stylebox_override("panel", dialog)
 	shade.add_child(panel)
 	_margin = MarginContainer.new()
 	panel.add_child(_margin)
 	_column = VBoxContainer.new()
-	_column.add_theme_constant_override("separation", 14)
+	_column.add_theme_constant_override("separation", 10)
 	_margin.add_child(_column)
 	_header = HBoxContainer.new()
 	_column.add_child(_header)
 	var title := Label.new()
 	title.text = "Settings"
 	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_override("font", Presentation.UI_FONT)
+	title.add_theme_color_override("font_color", Holo.DEFAULT.text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header.add_child(title)
 	close_button = _button("Close")
@@ -111,16 +125,20 @@ func _ready() -> void:
 	music_toggle.text = "Music"
 	music_toggle.custom_minimum_size.y = 52
 	music_toggle.add_theme_font_size_override("font_size", 22)
-	_audio_controls.add_child(music_toggle)
 	extra_settings = VBoxContainer.new()
 	extra_settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	extra_settings.add_theme_constant_override("separation", Holo.DEFAULT.related_gap)
 	_settings_rows.add_child(extra_settings)
-	music_volume = _volume_slider("Music Volume", _music.volume, _music.set_volume)
-	sfx_volume = _volume_slider("Sound Effects Volume", _sfx.volume, _sfx.set_volume)
-	_section(extra_settings, "Graphics & Presentation")
+	_advanced_controls = VBoxContainer.new()
+	_advanced_controls.name = "DeveloperAdjustments"
+	_advanced_controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_advanced_controls.add_theme_constant_override("separation", Holo.DEFAULT.related_gap)
+	_section(_advanced_controls, "Developer adjustments")
+	music_volume = _volume_slider("Music volume", _music.volume, _music.set_volume, music_toggle)
+	sfx_volume = _volume_slider("Sound effects", _sfx.volume, _sfx.set_volume)
+	_section(extra_settings, "Gameplay & accessibility")
 	cinematics_toggle = CheckButton.new()
-	cinematics_toggle.text = "Skip Cinematics"
+	cinematics_toggle.text = "Skip cinematics"
 	cinematics_toggle.custom_minimum_size.y = 52
 	cinematics_toggle.add_theme_font_size_override("font_size", 22)
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
@@ -138,6 +156,7 @@ func _ready() -> void:
 			notice.popup_centered(Vector2i(460, 160)))
 	battle_vfx_toggle = CheckButton.new()
 	battle_vfx_toggle.text = "Battle effects"
+	battle_vfx_toggle.tooltip_text = "Disable for lower graphics load; combat rules are unchanged."
 	battle_vfx_toggle.custom_minimum_size.y = 52
 	battle_vfx_toggle.add_theme_font_size_override("font_size", 22)
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
@@ -157,7 +176,7 @@ func _ready() -> void:
 	strategic_time_toggle.add_theme_font_size_override("font_size", 22)
 	strategic_time_toggle.tooltip_text = "Watch timed map actions unfold in real time"
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
-	extra_settings.add_child(strategic_time_toggle)
+	_advanced_controls.add_child(strategic_time_toggle)
 	strategic_time_toggle.toggled.connect(func(value: bool):
 		if Preferences.set_strategic_time_overview(value) != OK:
 			strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
@@ -168,20 +187,24 @@ func _ready() -> void:
 			notice.confirmed.connect(notice.queue_free)
 			notice.popup_centered(Vector2i(460, 160)))
 	var motion_heading := Label.new()
-	motion_heading.text = "Interface Motion"
-	motion_heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
-	extra_settings.add_child(motion_heading)
+	motion_heading.text = "Interface motion"
+	motion_heading.add_theme_font_size_override("font_size", 20)
+	motion_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var motion_row := HBoxContainer.new()
+	motion_row.add_theme_constant_override("separation", 10)
+	_audio_controls.add_child(motion_row)
+	motion_row.add_child(motion_heading)
 	ui_motion = OptionButton.new()
 	ui_motion.name = "UIMotion"
 	ui_motion.accessibility_name = "Interface Motion"
-	ui_motion.tooltip_text = "Minimal reduces UI animation and removes decorative pulses."
+	ui_motion.tooltip_text = "Reduced minimizes UI animation and removes decorative pulses."
 	ui_motion.custom_minimum_size.y = Holo.DEFAULT.touch_height
-	for profile in ["Minimal", "Standard", "Cinematic"]: ui_motion.add_item(profile)
+	for profile in ["Reduced", "Standard", "Cinematic"]: ui_motion.add_item(profile)
 	Presentation.action(ui_motion)
 	ui_motion.select(Preferences.ui_motion())
 	ui_motion.item_selected.connect(func(profile: int):
 		if Preferences.set_ui_motion(profile) != OK: ui_motion.select(Preferences.ui_motion()))
-	extra_settings.add_child(ui_motion)
+	motion_row.add_child(ui_motion)
 	var command = preload("res://scripts/presentation/command_presentation_director.gd")
 	var pacing := OptionButton.new()
 	pacing.accessibility_name = "Battle choreography"
@@ -197,9 +220,9 @@ func _ready() -> void:
 	Presentation.action(playback)
 	var command_label := Label.new()
 	command_label.text = "Battle choreography"
-	extra_settings.add_child(command_label)
-	extra_settings.add_child(pacing)
-	extra_settings.add_child(playback)
+	_advanced_controls.add_child(command_label)
+	_advanced_controls.add_child(pacing)
+	_advanced_controls.add_child(playback)
 	var saved := Preferences.command_presentation()
 	pacing.select(saved.x)
 	playback.select(saved.y)
@@ -213,13 +236,13 @@ func _ready() -> void:
 	cinematic_drift_toggle = CheckButton.new()
 	cinematic_drift_toggle.name = "CinematicDrift"
 	cinematic_drift_toggle.text = "Cinematic Drift"
-	cinematic_drift_toggle.tooltip_text = "Slow battlefield camera motion. Minimal Interface Motion pauses it."
+	cinematic_drift_toggle.tooltip_text = "Slow battlefield camera motion. Reduced Interface Motion pauses it."
 	cinematic_drift_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	cinematic_drift_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_cinematic_drift(enabled) != OK:
 			cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift()))
-	extra_settings.add_child(cinematic_drift_toggle)
+	_advanced_controls.add_child(cinematic_drift_toggle)
 	shield_fields_toggle = CheckButton.new()
 	shield_fields_toggle.name = "ShieldFields"
 	shield_fields_toggle.text = "Resting shield fields"
@@ -229,7 +252,7 @@ func _ready() -> void:
 	shield_fields_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_shield_fields(enabled) != OK:
 			shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields()))
-	extra_settings.add_child(shield_fields_toggle)
+	_advanced_controls.add_child(shield_fields_toggle)
 	highlight_glow_toggle = CheckButton.new()
 	highlight_glow_toggle.name = "HighlightGlow"
 	highlight_glow_toggle.text = "Experimental battle glow"
@@ -239,7 +262,7 @@ func _ready() -> void:
 	highlight_glow_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_highlight_glow(enabled) != OK:
 			highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow()))
-	extra_settings.add_child(highlight_glow_toggle)
+	_advanced_controls.add_child(highlight_glow_toggle)
 	stellar_shafts_toggle = CheckButton.new()
 	stellar_shafts_toggle.name = "StellarShafts"
 	stellar_shafts_toggle.text = "Experimental stellar light shafts"
@@ -249,7 +272,7 @@ func _ready() -> void:
 	stellar_shafts_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_stellar_shafts(enabled) != OK:
 			stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts()))
-	extra_settings.add_child(stellar_shafts_toggle)
+	_advanced_controls.add_child(stellar_shafts_toggle)
 	celestial_cutouts_toggle = CheckButton.new()
 	celestial_cutouts_toggle.name = "CelestialCutouts"
 	celestial_cutouts_toggle.text = "Celestial cutout preview"
@@ -259,7 +282,7 @@ func _ready() -> void:
 	celestial_cutouts_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_celestial_cutouts(enabled) != OK:
 			celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts()))
-	extra_settings.add_child(celestial_cutouts_toggle)
+	_advanced_controls.add_child(celestial_cutouts_toggle)
 	if is_main_menu:
 		var crescent_toggle := CheckButton.new()
 		crescent_toggle.name = "CrescentPreview"
@@ -270,14 +293,18 @@ func _ready() -> void:
 		crescent_toggle.toggled.connect(func(enabled: bool):
 			if Preferences.set_crescent_preview(enabled) != OK:
 				crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested()))
-		extra_settings.add_child(crescent_toggle)
+		_advanced_controls.add_child(crescent_toggle)
 	var card_heading := Label.new()
-	card_heading.text = "Card Interaction"
-	card_heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
-	extra_settings.add_child(card_heading)
+	card_heading.text = "Card input"
+	card_heading.add_theme_font_size_override("font_size", 20)
+	card_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var card_row := HBoxContainer.new()
+	card_row.add_theme_constant_override("separation", 10)
+	extra_settings.add_child(card_row)
+	card_row.add_child(card_heading)
 	card_interaction = OptionButton.new()
 	card_interaction.name = "CardInteraction"
-	card_interaction.accessibility_name = card_heading.text
+	card_interaction.accessibility_name = "Card Interaction"
 	card_interaction.tooltip_text = "Tactical Selection opens a forecast before committing. Direct Play uses the existing tap and hold controls."
 	card_interaction.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	for choice in ["Tactical Selection", "Direct Play"]: card_interaction.add_item(choice)
@@ -285,7 +312,7 @@ func _ready() -> void:
 	card_interaction.select(Preferences.card_interaction())
 	card_interaction.item_selected.connect(func(value: int):
 		if Preferences.set_card_interaction(value) != OK: card_interaction.select(Preferences.card_interaction()))
-	extra_settings.add_child(card_interaction)
+	card_row.add_child(card_interaction)
 	skip_tutorials = CheckButton.new()
 	skip_tutorials.text = "Skip Tutorials"
 	skip_tutorials.custom_minimum_size.y = Holo.DEFAULT.touch_height
@@ -300,14 +327,14 @@ func _ready() -> void:
 	_lens_toggle.add_theme_font_size_override("font_size", 22)
 	_lens_toggle.disabled = not SunLensEffects.supported()
 	_lens_toggle.toggled.connect(func(value: bool): SunLensEffects.requested = value)
-	extra_settings.add_child(_lens_toggle)
+	_advanced_controls.add_child(_lens_toggle)
 	_overdrive_toggle = CheckButton.new()
 	_overdrive_toggle.text = "Resource Overdrive"
 	_overdrive_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	_overdrive_toggle.toggled.connect(func(value: bool):
 		BuildProfile.set_overdrive(value)
 		developer_settings_changed.emit())
-	extra_settings.add_child(_overdrive_toggle)
+	_advanced_controls.add_child(_overdrive_toggle)
 	_qvantor_toggle = CheckButton.new()
 	_qvantor_toggle.name = "QvantorAudioPreview"
 	_qvantor_toggle.text = "Experimental sound effects"
@@ -317,35 +344,39 @@ func _ready() -> void:
 	_qvantor_toggle.toggled.connect(func(value: bool):
 		if _sfx.set_qvantor_preview(value) != OK:
 			_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested()))
-	extra_settings.add_child(_qvantor_toggle)
+	_advanced_controls.add_child(_qvantor_toggle)
 	_grade_button = _button("Cinematic Grade Lab")
 	_grade_button.tooltip_text = "Live scene-only color grading, local presets and before/after captures."
 	_grade_button.pressed.connect(func():
 		dismiss()
 		get_node("/root/CinematicGrade").open_panel())
-	extra_settings.add_child(_grade_button)
-	_developer_button = _button("Developer Access")
-	_developer_button.pressed.connect(_toggle_developer_access)
-	extra_settings.add_child(_developer_button)
+	_advanced_controls.add_child(_grade_button)
 	_force_ftue_button = _button("Force FTUE (Reset Tutorials)")
 	_force_ftue_button.tooltip_text = "Reset tutorial history and lock the fleet to Endeavour. Start a new expedition to test onboarding. Existing expedition saves are not changed by this button."
 	_force_ftue_button.pressed.connect(_force_ftue)
-	extra_settings.add_child(_force_ftue_button)
+	_advanced_controls.add_child(_force_ftue_button)
+	extra_settings.add_child(_advanced_controls)
 	if is_main_menu:
+		_credits = VBoxContainer.new()
+		_credits.name = "Credits"
+		_credits.add_theme_constant_override("separation", 5)
+		_audio_controls.add_child(_credits)
+		_credits.hide()
+		_section(_credits, "Credits")
 		var credit := Label.new()
 		credit.text = "Tarantula Reach and Iris Veil imagery\nNASA, ESA, CSA, and STScI · CC BY 4.0"
 		credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		extra_settings.add_child(credit)
+		_credits.add_child(credit)
 		var source := LinkButton.new()
 		source.text = "Tarantula Nebula source"
 		source.uri = "https://esawebb.org/images/weic2212a/"
 		source.custom_minimum_size.y = Holo.DEFAULT.touch_height
-		extra_settings.add_child(source)
+		_credits.add_child(source)
 		var cliffs := LinkButton.new()
 		cliffs.text = "Cosmic Cliffs source"
 		cliffs.uri = "https://esawebb.org/images/weic2205a/"
 		cliffs.custom_minimum_size.y = Holo.DEFAULT.touch_height
-		extra_settings.add_child(cliffs)
+		_credits.add_child(cliffs)
 	_pin = preload("res://scripts/ui/developer_pin.gd").new()
 	_column.add_child(_pin)
 	_pin.hide()
@@ -353,21 +384,42 @@ func _ready() -> void:
 	_pin.unlocked.connect(func():
 		_close_pin()
 		developer_settings_changed.emit())
+	_footer = HFlowContainer.new()
+	_footer.name = "SettingsFooter"
+	_footer.add_theme_constant_override("h_separation", 8)
+	_footer.add_theme_constant_override("v_separation", 5)
+	_column.add_child(_footer)
 	build_label = Label.new()
+	build_label.add_theme_font_size_override("font_size", 15)
+	build_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	build_label.text = "Build " + BuildProfile.identification()
 	build_label.add_theme_color_override("font_color", Color("9ab9cd"))
 	build_label.tooltip_text = "Include this build, your device and the steps to reproduce when reporting feedback."
-	_column.add_child(build_label)
-	_feedback = _button("Copy Feedback Details")
-	_feedback.hide()
+	_header.add_child(build_label)
+	_header.move_child(build_label, 1)
+	_feedback = _footer_button("Copy Feedback")
+	_feedback.accessibility_name = "Copy Feedback Details"
+	_feedback.tooltip_text = "Copy build, platform and current run details for a bug report."
 	_feedback.pressed.connect(func():
-		if not _feedback_details.is_valid(): return
-		DisplayServer.clipboard_set("Build " + BuildProfile.identification() + "\n" + str(_feedback_details.call()))
+		var details := "Build " + BuildProfile.identification()
+		if _feedback_details.is_valid(): details += "\n" + str(_feedback_details.call())
+		DisplayServer.clipboard_set(details)
 		_feedback.text = "Details Copied")
-	_column.add_child(_feedback)
+	_footer.add_child(_feedback)
+	if is_main_menu:
+		_credits_button = _footer_button("Credits")
+		_footer.add_child(_credits_button)
+		_credits_button.pressed.connect(func():
+			_credits.visible = not _credits.visible
+			_credits_button.text = "Close Credits" if _credits.visible else "Credits"
+			_fit())
+	_developer_button = _footer_button("Developer Access")
+	_developer_button.pressed.connect(_toggle_developer_access)
+	_footer.add_child(_developer_button)
 	_actions = HBoxContainer.new()
-	_actions.add_theme_constant_override("separation", 12)
-	_column.add_child(_actions)
+	_actions.add_theme_constant_override("separation", 8)
+	_actions.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_footer.add_child(_actions)
 	main_menu_button = _button("Main Menu")
 	main_menu_button.disabled = is_main_menu
 	main_menu_button.visible = not is_main_menu
@@ -376,14 +428,14 @@ func _ready() -> void:
 	main_menu_button.pressed.connect(_request_main_menu)
 	quit_button = _button("Quit Game")
 	quit_button.disabled = OS.has_feature("web")
-	if quit_button.disabled:
-		quit_button.tooltip_text = "Close the browser tab to quit."
+	quit_button.visible = not quit_button.disabled
 	_actions.add_child(quit_button)
 	quit_button.pressed.connect(_request_quit)
 	music_toggle.toggled.connect(_music.set_enabled)
 	_music.enabled_changed.connect(_sync_music)
 	_sync_music(_music.enabled)
 	shade.resized.connect(_fit)
+	get_window().size_changed.connect(_fit)
 	_refresh_developer_controls()
 	_fit()
 	shade.hide()
@@ -391,16 +443,29 @@ func _ready() -> void:
 
 func _section(parent: Control, caption: String) -> void:
 	var heading := Label.new()
-	heading.text = caption
-	heading.add_theme_font_size_override("font_size", Holo.DEFAULT.heading_size)
+	heading.text = caption.to_upper()
+	heading.add_theme_font_override("font", Presentation.UI_FONT)
+	heading.add_theme_color_override("font_color", Holo.DEFAULT.edge)
+	heading.add_theme_font_size_override("font_size", 20)
 	parent.add_child(heading)
 
 
-func _volume_slider(caption: String, value: float, change: Callable) -> HSlider:
-	var label := Label.new()
-	label.text = caption
-	label.add_theme_font_size_override("font_size", 20)
-	_audio_controls.add_child(label)
+func _volume_slider(caption: String, value: float, change: Callable, toggle: CheckButton = null) -> HSlider:
+	var row := HBoxContainer.new()
+	_audio_controls.add_child(row)
+	if toggle != null:
+		toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(toggle)
+	else:
+		var label := Label.new()
+		label.text = caption
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label.add_theme_font_size_override("font_size", 20)
+		row.add_child(label)
+	var percentage := Label.new()
+	percentage.add_theme_color_override("font_color", Holo.DEFAULT.edge)
+	percentage.add_theme_font_size_override("font_size", 20)
+	row.add_child(percentage)
 	var slider := HSlider.new()
 	slider.min_value = 0.0
 	slider.max_value = 1.0
@@ -409,6 +474,9 @@ func _volume_slider(caption: String, value: float, change: Callable) -> HSlider:
 	slider.custom_minimum_size = Vector2(220, 40)
 	slider.tooltip_text = caption
 	slider.value_changed.connect(change)
+	slider.value_changed.connect(func(v: float): percentage.text = "%d%%" % roundi(v * 100.0))
+	percentage.text = "%d%%" % roundi(value * 100.0)
+	_volume_labels[slider] = percentage
 	_audio_controls.add_child(slider)
 	return slider
 
@@ -423,14 +491,42 @@ func _button(caption: String) -> Button:
 	return button
 
 
+func _footer_button(caption: String) -> Button:
+	var button := _button(caption)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	button.custom_minimum_size = Vector2(0, 40)
+	button.add_theme_font_size_override("font_size", 16)
+	var quiet := Holo.frame("compact")
+	quiet.bg_color = Color(0.06, 0.12, 0.18, 0.55)
+	quiet.border_color = Color(Holo.DEFAULT.edge, 0.28)
+	quiet.shadow_size = 0
+	quiet.details = 0
+	button.add_theme_stylebox_override("normal", quiet)
+	return button
+
+
 func _fit() -> void:
 	var layout = preload("res://scripts/ui/battle_layout.gd")
+	var metrics = Metrics.from_control(shade)
 	var safe: Rect2 = layout.safe_bounds(shade.size, layout.safe_insets(shade)).grow(-24)
-	var padding := roundi(Holo.DEFAULT.padding.y) if shade.size.y < 480 else Holo.DEFAULT.section_gap
+	# Scale typography and touch areas against the physical output, not merely
+	# the logical 1280x720 canvas. Keep developer PIN's own layout separate.
+	for control in [_header, _settings_rows, _footer]:
+		for child in control.find_children("*", "Control", true, false):
+			if child is Label or child is BaseButton or child is LinkButton:
+				if not child.has_meta("settings_font"):
+					child.set_meta("settings_font", child.get_theme_font_size("font_size"))
+				var preferred: int = child.get_meta("settings_font")
+				var minimum := 13.0 if child == build_label else Metrics.ESSENTIAL_PIXELS
+				child.add_theme_font_size_override("font_size", metrics.font_pixels(preferred, minimum))
+				child.add_theme_font_override("font", Presentation.UI_FONT)
+			if child is BaseButton or child is LinkButton or child is HSlider:
+				child.custom_minimum_size.y = metrics.action_height(42.0)
+	var padding := roundi(Holo.DEFAULT.padding.y) if metrics.mode == Metrics.Mode.COMPACT else Holo.DEFAULT.section_gap
 	var frame_size := panel.get_theme_stylebox("panel").get_minimum_size()
 	var required_width := _audio_controls.get_combined_minimum_size().x + extra_settings.get_combined_minimum_size().x
 	required_width += Holo.DEFAULT.section_gap + frame_size.x + 2 * padding + 18
-	panel.size.x = minf(720, safe.size.x)
+	panel.size.x = minf(1180.0 if metrics.mode == Metrics.Mode.COMPACT else 940.0, safe.size.x)
 	_settings_rows.columns = 2 if panel.size.x >= required_width else 1
 	for edge in ["left", "right", "top", "bottom"]:
 		_margin.add_theme_constant_override("margin_" + edge, padding)
@@ -457,7 +553,10 @@ func present() -> void:
 	_owns_pause = true
 	get_tree().paused = true
 	_refresh_developer_controls()
-	_feedback.text = "Copy Feedback Details"
+	_feedback.text = "Copy Feedback"
+	if is_instance_valid(_credits):
+		_credits.hide()
+		_credits_button.text = "Credits"
 	_sync_music(_music.enabled)
 	cinematics_toggle.set_pressed_no_signal(Preferences.skip_cinematics())
 	battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
@@ -471,6 +570,8 @@ func present() -> void:
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
 	music_volume.set_value_no_signal(_music.volume)
 	sfx_volume.set_value_no_signal(_sfx.volume)
+	for slider in _volume_labels:
+		_volume_labels[slider].text = "%d%%" % roundi(slider.value * 100.0)
 	HoloMotion.open_window(shade)
 	_fit()
 	close_button.grab_focus()
@@ -523,11 +624,13 @@ func configure_developer_testing(action: Callable) -> void:
 
 func configure_feedback(details: Callable) -> void:
 	_feedback_details = details
-	_feedback.visible = details.is_valid()
+	_feedback.show()
+	if is_instance_valid(panel): _fit.call_deferred()
 
 
 func _refresh_developer_controls() -> void:
 	var enabled := BuildProfile.developer_tools()
+	_advanced_controls.visible = enabled
 	_grade_button.visible = enabled
 	get_node("/root/CinematicGrade").settings_access_changed()
 	highlight_glow_toggle.visible = enabled
@@ -566,8 +669,7 @@ func _toggle_developer_access() -> void:
 	_header.hide()
 	_settings_scroll.hide()
 	_actions.hide()
-	build_label.hide()
-	_feedback.hide()
+	_footer.hide()
 	_pin.begin()
 	_fit()
 
@@ -578,8 +680,8 @@ func _close_pin() -> void:
 	_header.show()
 	_settings_scroll.show()
 	_actions.show()
-	build_label.show()
-	_feedback.visible = _feedback_details.is_valid()
+	_footer.show()
+	_feedback.show()
 	_refresh_developer_controls()
 	_fit()
 	_developer_button.grab_focus()
@@ -648,11 +750,11 @@ func _input(event: InputEvent) -> void:
 			if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL:
 				if not control is BaseButton or not control.disabled:
 					controls.append(control)
-		if _feedback.is_visible_in_tree(): controls.append(_feedback)
-		if main_menu_button.is_visible_in_tree() and not main_menu_button.disabled:
-			controls.append(main_menu_button)
-		if quit_button.is_visible_in_tree() and not quit_button.disabled:
-			controls.append(quit_button)
+		if not _pin.visible:
+			for control in _footer.find_children("*", "Control", true, false):
+				if control.is_visible_in_tree() and control.focus_mode == Control.FOCUS_ALL:
+					if not control is BaseButton or not control.disabled: controls.append(control)
+
 		if controls.is_empty(): return
 		var current: int = controls.find(get_viewport().gui_get_focus_owner())
 		controls[posmod(current + (-1 if event.shift_pressed else 1), controls.size())].grab_focus()
