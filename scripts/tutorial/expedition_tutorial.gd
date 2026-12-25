@@ -95,7 +95,7 @@ func _covered() -> bool:
 	if inspection != null and inspection.is_open(): return true
 	if is_instance_valid(board):
 		return (board.settings_button.popup.visible or board.settings_button.information.shade.visible
-			or board.card_focus.focus.active)
+			or board.card_focus.focus.active or is_instance_valid(board.hud.tactical.source))
 	return (host.settings_button.menu.shade.visible or host.strategic_overview.active or host.warzone_victory_banner.active
 		or host.playtest_milestone.shade.visible or host.screen.confirmation.shade.visible
 		or host.screen.resource_bar.overlay.shade.visible)
@@ -286,7 +286,9 @@ func _update_map(current: String) -> void:
 					host.state.guided.encounter = -1
 					_set_step("free")
 		_:
-			var goal := " Defeat the mothership, then clear any remaining threats to secure Starfront." if host.state.defense.invasion != null else ""
+			# The mothership is visible immediately in the current Starfront
+			# opening. Explain it once, alongside the existing mission.
+			var goal := " Defeat the mothership, then clear remaining threats to secure Starfront. Liberation is optional." if current == "mission" and host.state.defense.invasion != null else ""
 			_opening(current, {"map.mission":host.screen.overview_hud.objective_panel}, [], goal)
 
 
@@ -316,7 +318,26 @@ func _update_battle(board: Control) -> void:
 			var entry: Array = Lessons.BATTLE[slot]
 			var source: Control = board.get_node(board.card_slots[slot])
 			var detail := _combat_details(board, slot)
-			_show("opening.card.%d" % slot, entry[0], entry[1] + detail, {"combat.card":source}, Callable(), ["combat.card"])
+			var instruction: String = Lessons.BATTLE_TACTICAL[slot] if _tactical_selection() else entry[1]
+			var anchors := {"combat.card":source}
+			var allowed := ["combat.card"]
+			if slot == 4 and not _tactical_selection():
+				# The streamlined hand has a dedicated Discard command.
+				# Enter recovery mode before offering the actual card.
+				var discard: Control = board.get_node_or_null("DiscardMode")
+				if is_instance_valid(discard) and discard.is_visible_in_tree():
+					if not board.discard_mode:
+						anchors = {"combat.discard":discard}
+						allowed = ["combat.discard"]
+					else:
+						instruction = "Tap Torpedo Salvo to recover Crew, draw a replacement and end your turn."
+						anchors["combat.discard"] = discard
+						allowed.append("combat.discard")
+				else:
+					anchors["combat.discard"] = source.get_node("DiscardButton")
+					allowed = ["combat.discard"]
+					instruction = "Tap the card’s Discard footer to gain Crew, draw a replacement and end your turn."
+			_show("opening.card.%d" % slot, entry[0], instruction + detail, anchors, Callable(), allowed)
 		elif not _finish_reviewed:
 			_show("opening.finish", "Finish the battle",
 				"Choose an affordable attack that will finish the enemy.",
@@ -341,11 +362,17 @@ func _update_battle(board: Control) -> void:
 			for i in board.card_slots.size(): targets["combat.hand.%d" % i] = board.get_node(board.card_slots[i])
 	if current in BATTLE_INTRO:
 		var extra := ""
-		if current in ["materials", "energy", "crew"]:
+		if current == "hand":
+			extra = " Select a card to review, then choose Play or Discard." if _tactical_selection() else " Hold to preview or inspect safely. Close the preview and tap once to play."
+		elif current in ["materials", "energy", "crew"]:
 			var index := ["materials", "energy", "crew"].find(current)
 			extra = " %d stored and %+d per turn." % [board.get("player_" + current),
 				board.get("player_" + ["synthesizer", "reactor", "quarters"][index])]
 		_opening(current, targets, [], extra)
+
+
+func _tactical_selection() -> bool:
+	return Preferences.card_interaction() == Preferences.CardInteraction.TACTICAL_SELECTION
 
 
 func _combat_details(board: Control, slot: int) -> String:
@@ -364,7 +391,7 @@ func _tactical_guidance(slot: int) -> Dictionary:
 		return {"instruction":Lessons.CONTEXT.trap[1]}
 	if step() != "battle" or GuidedBattle.expected_slot(board) != slot: return {}
 	_hide()
-	return {"instruction":Lessons.BATTLE[slot][1], "discard":slot == 4, "skip":_skip, "settings":_settings}
+	return {"instruction":Lessons.BATTLE_TACTICAL[slot], "discard":slot == 4, "skip":_skip, "settings":_settings}
 
 
 func _receipt(board: Control) -> void:
@@ -575,10 +602,6 @@ func _update_map_context() -> void:
 	elif host.view_kind == "system":
 		if state.is_defense():
 			var overview: Control = screen.overview_hud
-			var mothership_note := ""
-			if state.defense.invasion != null:
-				mothership_note = " You can engage it now. Liberating every occupied planet is optional and earns Orbital Superiority."
-			if state.defense.revealed and _offer("mothership", _map_marker(state.defense.mothership_index()), mothership_note): return
 			for key in state.defense.missiles.active:
 				var marker: Control = _map_marker(int(key))
 				if _offer("missile", marker): return
@@ -645,10 +668,6 @@ func _update_combat_context(board: Control) -> void:
 	if not board.card_input_ready() or board.allocation_popup.shade.visible:
 		_hide()
 		return
-	if board.major_overdrive.cooldown == board.ResourceOverdrive.DATA.cooldown:
-		var panel: Control = board.hud.player_panel
-		var anchor: Control = board.overdrive_button if panel.open else panel.handle
-		if _offer("overdrive_release", anchor, " Both modes recharge for %d turns." % board.major_overdrive.cooldown): return
 	if Time.get_ticks_msec() < next_context_at: return
 	if board.systems_failure.remaining.player >= 0 or board.systems_failure.remaining.enemy >= 0:
 		if _offer("failure", board.hud.header.turn): return
@@ -658,12 +677,6 @@ func _update_combat_context(board: Control) -> void:
 		if _offer("emp", board.get_node("FTLPanel"), consequence): return
 	if not board.ship_snapshot("enemy").get("armed_trap", {}).is_empty() and _offer("enemy_trap", board.hud.header.enemy_trap): return
 	if board.get_meta("confirmed_trap_reaction", false) and _offer("trap_reaction", board.hud.header.turn): return
-	if is_instance_valid(board.overdrive_button) and not board.overdrive_button.disabled:
-		var definition: Dictionary = board.ResourceOverdrive.DATA
-		var panel: Control = board.hud.player_panel
-		var anchor: Control = board.overdrive_button if panel.open else panel.handle
-		if _offer("overdrive", anchor, " Pay %d %s for %d damage or +%d Shields. Cooldown is %d turns." % [
-				definition.cost, board.major_overdrive.linked_resource.capitalize(), definition.damage, definition.shields, definition.cooldown]): return
 	if board.turn_number >= 3 and _offer("allocation", board.allocation_button,
 			" Matching draws receive %.1f× relative weight." % board.allocation_settings.matching_draw_weight, true): return
 	for slot in board.hand.cards.size():

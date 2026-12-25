@@ -18,7 +18,7 @@ const OPENING := {
 	"materials":["Materials","The Synthesizer replenishes Materials at the start of your turn.","energy"],
 	"energy":["Energy","The Reactor replenishes Energy at the start of your turn.","crew"],
 	"crew":["Crew","Quarters replenish Crew at the start of your turn.","hand"],
-	"hand":["Your hand","Select a card to preview it. Playing or discarding usually refills that slot.","battle"],
+	"hand":["Your hand","Playing or discarding a card usually refills its slot.","battle"],
 	"rewards_salvage":["Salvage","Spend Salvage on station services and strategic purchases.","rewards_skills"],
 	"rewards_skills":["Skill Points","Spend Skill Points in Engineering for lasting improvements.","rewards_hull"],
 	"rewards_hull":["Hull remaining","Hull damage carries into the expedition. Repair when needed.","develop"],
@@ -35,12 +35,22 @@ const OPENING := {
 }
 
 const BATTLE := [
-	["First attack","Select Laser Burst. Review the Energy cost and damage forecast, then play it."],
-	["Restore Shields","Select Shield Recharge and check how many Shields it restores."],
-	["Repair Hull","Select Emergency Repairs to repair the damage from the last attack."],
-	["Improve production","Select Reactor Upgrade to earn more Energy each normal turn."],
-	["Discard a card","Select Torpedo Salvo and choose Discard. Gain Crew, draw a replacement and end your turn."],
-	["Play Again","Play Energy Surge for another action. No extra production is added."],
+	["First attack","Tap Laser Burst to attack. Hold to preview its effects first."],
+	["Restore Shields","Tap Shield Recharge to restore your Shields."],
+	["Repair Hull","Tap Emergency Repairs to repair your lost Hull."],
+	["Improve production","Tap Reactor Upgrade to earn more Energy each normal turn."],
+	["Discard a card","Tap Discard, then Torpedo Salvo. Gain Crew, draw a replacement and end your turn."],
+	["Play Again","Tap Energy Surge for another action. No extra production is added."],
+]
+
+# The player may explicitly opt into the alternate presentation in Settings.
+const BATTLE_TACTICAL := [
+	"Select Laser Burst. Review the Energy cost and damage forecast, then play it.",
+	"Select Shield Recharge, review its effect, then play it.",
+	"Select Emergency Repairs to repair your lost Hull.",
+	"Select Reactor Upgrade to earn more Energy each normal turn.",
+	"Select Torpedo Salvo and choose Discard. Gain Crew, draw a replacement and end your turn.",
+	"Play Energy Surge for another action. No extra production is added.",
 ]
 
 # Each entry is [heading, instruction]. The adapter only offers entries with a
@@ -76,7 +86,6 @@ const CONTEXT := {
 	"pressure":["Pressure rising","As pressure rises, new threats arrive. Intercept incoming hostiles to buy time."],
 	"reinforcements":["Reinforcements","New hostiles have arrived. Check their routes before intercepting."],
 	"homeworld_damage":["Homeworld hit","Intercept incoming ships and missiles to prevent further damage."],
-	"mothership":["Mothership detected","Defeat the mothership to stop reinforcements, then clear remaining threats."],
 	"missile":["Incoming missile","Inspect its route and available interception actions."],
 	"occupied_planet":["Occupied planet","Red halos mark launch sites. Travel here and choose Planetary Assault to stop this planet launching new fighters and missiles."],
 	"orbital_superiority":["Orbital Superiority","All occupied planets are liberated. Your attack cards deal more damage to the mothership."],
@@ -86,8 +95,6 @@ const CONTEXT := {
 	"hazard":["Environmental hazard","Check the map hazard and the encounter’s actual battlefield condition."],
 	"fleet":["Fleet unlocked","System 1 is secured. Five more ships are now available for future expeditions."],
 	"boon":["Major Boon","Choose the resource that powers Overdrive for this expedition."],
-	"overdrive":["Resource Overdrive","Choose a mode in the player tactics panel. Charging takes your action; it releases next turn."],
-	"overdrive_release":["Overdrive released","You can take your normal action. Check the recharge indicator."],
 	"warzone":["Warzone","Help allied fleets and capture supplied territory. Follow the current objective."],
 	"warzone_ship":["Your ship","Travel to threats, allies or supplied objectives."],
 	"warzone_allied":["Allied fleets","Inspect their strength and destination. Nearby allies may support battles."],

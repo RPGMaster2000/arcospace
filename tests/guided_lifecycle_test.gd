@@ -25,6 +25,9 @@ func run() -> void:
 	root.size = Vector2i(1280, 720)
 	for step in ["welcome", "intercept", "briefing", "skill_open", "upgrade", "battle", "rewards_skills"]:
 		await skip_step(step)
+	PREFS.set_card_interaction(PREFS.CardInteraction.TACTICAL_SELECTION)
+	await skip_step("battle")
+	PREFS.set_card_interaction(PREFS.CardInteraction.DIRECT_PLAY)
 	await resume_with_skip()
 	var state := STATE.new()
 	state.start(0, RULES, 88115, {}, STATE.SkillProgress.GRID)
@@ -90,9 +93,14 @@ func skip_step(step: String) -> void:
 	if is_instance_valid(board):
 		combat = board._both_states()
 		cards = board.hand.cards.duplicate()
-		board.get_node(board.card_slots[0]).pressed.emit()
-		await process_frame
-		if board.card_focus.focus.active: presenter = board.card_focus.focus
+		if PREFS.card_interaction() == PREFS.CardInteraction.TACTICAL_SELECTION:
+			board.get_node(board.card_slots[0]).pressed.emit()
+			await process_frame
+			check(board.card_focus.focus.active, "Explicit Tactical Selection still offers its focused descriptor")
+			if board.card_focus.focus.active: presenter = board.card_focus.focus
+		else:
+			# Skipping during a highlighted Direct Play card must not commit it.
+			check(not board.card_focus.focus.active, "Guided Direct Play does not force a tactical descriptor")
 	var pressed := false
 	for control in presenter._actions.get_children():
 		if control.text == "Skip Tutorial":

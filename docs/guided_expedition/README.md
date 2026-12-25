@@ -1,6 +1,6 @@
 # First-Time User Experience and Guided Expedition
 
-The opening begins in a real Starfront Defense expedition aboard Endeavour. It uses the Focus Presentation System and Tactical Selection from the merged UI foundation. [Audit proposal](https://github.com/RPGMaster2000/arcospace/blob/docs/ui-ux-audit/docs/ui_ux_audit/ftue_proposal.md)
+The opening begins in a real Starfront Defense expedition aboard Endeavour. It uses the shared Focus Presentation System and the player's configured card interaction mode. Fresh profiles default to Direct Play; previously selected Tactical Selection remains supported. [Audit proposal](https://github.com/RPGMaster2000/arcospace/blob/docs/ui-ux-audit/docs/ui_ux_audit/ftue_proposal.md)
 
 ## Profile and settings
 
@@ -11,9 +11,9 @@ The opening begins in a real Starfront Defense expedition aboard Endeavour. It u
 
 ## Opening route
 
-1. Read the welcome and mission, then find the live ship, visible hostiles, homeworld and a Point of Interest. Select the highlighted hostile through ordinary map interaction. Touch uses single-tap travel; a hold inspects the marker.
+1. Read the welcome and mission (including the visible mothership and clearing remaining threats), then find the live ship, visible hostiles, homeworld and a Point of Interest. Select the highlighted hostile through ordinary map interaction. Touch uses single-tap travel; a hold inspects the marker.
 2. Read the tactical briefing and enter combat using the normal action. Find Hull, Shields, turns, EMP, Systems Failure and the three reserves and producers before selecting the first card.
-3. Use the actual card forecast to attack, restore Shields, repair genuine Hull damage, increase Reactor production, discard an unaffordable card and use Play Again. Choose the finishing attack independently.
+3. Optionally hold to preview or inspect safely; close the preview, then tap once to attack, restore Shields, repair genuine Hull damage, increase Reactor production and use Play Again. Use the ordinary Discard control on the unaffordable card. The explicitly selected Tactical Selection mode instead uses the card forecast and Play/Discard controls. Choose the finishing attack independently.
 4. Read the committed Salvage, Skill Points and Hull receipt. Use Develop Ship to enter Fleet Command, spend one Skill Point on its first connected Materials node, then upgrade Laser Burst in the Tactical Archive.
 5. Return to the live system with the rest of the player’s resources and choices. Optional guidance is offered at relevant decision points during the remainder of the expedition.
 
@@ -34,14 +34,14 @@ Hand and replacement identities are authored from existing cards. The settled co
 
 ## Presentation and scheduling
 
-`tutorial_lessons.gd` holds stable lesson IDs, headings, copy and opening transitions. `expedition_tutorial.gd` adapts those lessons to the current screens and authoritative observations. The same shared presenter resolves controls by semantic anchor, with real projected bounds for map objects and skill graph nodes. Guided card selection hands control to the existing tactical presenter and supplies an instruction and the currently permitted action. Opening and selecting never spend resources. Settlement, travel contact, recorded victory and committed progression advance their respective steps.
+`tutorial_lessons.gd` holds stable lesson IDs, headings, copy and opening transitions. `expedition_tutorial.gd` adapts those lessons to the current screens and authoritative observations. The same shared presenter resolves controls by semantic anchor, with real projected bounds for map objects and skill graph nodes. Direct Play guides the existing card and Discard controls; holding or opening the preview or inspection spends nothing and temporarily gives those read-only views input priority. The subsequent ordinary card tap commits the legal action. Explicit Tactical Selection uses the existing tactical presenter with the currently permitted action; selecting never spends resources. Settlement, travel contact, recorded victory and committed progression advance their respective steps.
 
-Only one instructional focus is presented at a time. Contextual hints are acknowledged per profile, wait for a usable control and a decision boundary, and share a cooldown. Longer explanations remain in the real Game Reference. Back can dismiss contextual instruction, open the real Settings menu during guided explanations, or return from Tactical Selection to the current step. Restored controls re-register from the live scene instead of retaining a screen coordinate. Missing anchors decline or defer the hint, and a lost opening interception target releases map restrictions.
+Only one instructional focus is presented at a time. Contextual hints are acknowledged per profile, wait for a usable control and a decision boundary, and share a cooldown. Longer explanations (including Resource Overdrive) remain in the real Game Reference. There is no separate contextual mothership reveal or Overdrive charge/release popup. Back can dismiss contextual instruction, open the real Settings menu during guided explanations, or return from Tactical Selection to the current step. Restored controls re-register from the live scene instead of retaining a screen coordinate. Missing anchors decline or defer the hint, and a lost opening interception target releases map restrictions.
 
 ## Validation and timing
 
-`guided_expedition_test.gd` drives the real title, native map input, battle, Save & Quit, Continue, reward receipt, skill purchase and Archive upgrade. It exercises mouse input, keyboard Accept and simulated touch. `guided_lifecycle_test.gd` exercises early, combat and progression skips, invalid tutorial records and profile fleet persistence. `guided_context_test.gd` stages separate later-game decision points.
+`guided_expedition_test.gd` drives the real title, native map input, battle, Save & Quit, Continue, reward receipt, skill purchase and Archive upgrade. It exercises native mouse input, optional read-only preview and inspection, Direct Play, keyboard Accept and simulated map touch. The optional `-- --tactical` run exercises explicitly selected Tactical Selection. `guided_lifecycle_test.gd` exercises early, combat and progression skips, invalid tutorial records and profile fleet persistence. `guided_context_test.gd` stages separate later-game decision points.
 
-One headless automated journey reached the first resolved attack in 19.4 seconds, victory in 40.8 seconds, the first skill purchase in 41.5 seconds and the upgrade in 42.1 seconds. It returned to free exploration in 42.3 seconds after 52 deliberate inputs across 38 opening lesson cues. Those timings include runtime waits and automated input. Human reading time, comprehension and the five-to-eight-minute pacing target still need first-player playtesting.
+One headless automated Direct Play journey, including an optional hold and full inspection, reached the first resolved attack in 13.3 seconds, victory in 34.1 seconds, the first skill purchase in 35.6 seconds and the upgrade in 36.3 seconds. It returned to free exploration in 36.6 seconds after 48 deliberate inputs. Those timings include runtime waits and automated input. Human reading time, comprehension and the five-to-eight-minute pacing target still need first-player playtesting.
 
 [Coverage and outstanding validation](./coverage.md) · [Native visual evidence](./captures.md)

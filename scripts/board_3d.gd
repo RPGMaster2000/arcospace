@@ -1155,7 +1155,8 @@ func _install_discard_button() -> void:
 
 func _discard_available() -> bool:
 	return (is_instance_valid(_discard_toggle) and interface_design.streamlined_hand
-		and not (battle_setup != null and battle_setup.guided))
+		and (battle_setup == null or not battle_setup.guided
+			or CardPreferences.card_interaction() == CardPreferences.CardInteraction.DIRECT_PLAY))
 
 
 func _set_discard_mode(enabled: bool) -> void:

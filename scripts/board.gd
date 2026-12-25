@@ -505,7 +505,7 @@ func card_input_ready(include_pause := true) -> bool:
 
 func _hand_pressed(slot: int, discard: bool) -> void:
 	if not card_input_ready(): return
-	if GuidedBattle.active(self) or CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION or card_focus.focus.active:
+	if CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION or card_focus.focus.active:
 		card_focus.choose(slot)
 	elif discard:
 		_discard_card(slot)
@@ -514,7 +514,7 @@ func _hand_pressed(slot: int, discard: bool) -> void:
 
 
 func _tactical_hold(slot: int) -> bool:
-	if not GuidedBattle.active(self) and CardPreferences.card_interaction() != CardPreferences.CardInteraction.TACTICAL_SELECTION and not card_focus.focus.active:
+	if CardPreferences.card_interaction() != CardPreferences.CardInteraction.TACTICAL_SELECTION and not card_focus.focus.active:
 		return false
 	card_focus.choose(slot)
 	return true
@@ -1825,7 +1825,7 @@ func _display_snapshot() -> Dictionary:
 		"combat_other": _other_combat_effects(),
 		"presentation_locked": _presentation_locked(),
 		"card_input_ready": card_input_ready(false),
-		"tactical_selection": GuidedBattle.active(self) or CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION,
+		"tactical_selection": CardPreferences.card_interaction() == CardPreferences.CardInteraction.TACTICAL_SELECTION,
 		"emp":
 		{
 			"charge": ftl.charge,

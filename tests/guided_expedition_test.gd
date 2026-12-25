@@ -15,6 +15,7 @@ var started_at := 0
 var store := SAVE.new()
 var host: Control
 var photos := false
+var alternate_tactical := false
 
 
 func _initialize() -> void:
@@ -25,6 +26,12 @@ func run() -> void:
 	photos = "--captures" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
 	PROFILE.initialize()
 	check(not PROFILE.skipped() and not PROFILE.fleet_unlocked(), "Fresh profile enables tutorials and starts with Endeavour")
+	check(PREFS.card_interaction() == PREFS.CardInteraction.DIRECT_PLAY, "Fresh installation defaults to Direct Play")
+	PREFS.set_card_interaction(PREFS.CardInteraction.TACTICAL_SELECTION)
+	PREFS._card_interaction = -1
+	check(PREFS.card_interaction() == PREFS.CardInteraction.TACTICAL_SELECTION, "An explicitly saved Tactical Selection preference survives reload")
+	alternate_tactical = "--tactical" in OS.get_cmdline_user_args()
+	PREFS.set_card_interaction(PREFS.CardInteraction.TACTICAL_SELECTION if alternate_tactical else PREFS.CardInteraction.DIRECT_PLAY)
 	PREFS.set_skip_cinematics(true)
 	PREFS.set_ui_motion(0)
 	PREFS.set_battle_vfx(false)
@@ -84,6 +91,7 @@ func opening() -> bool:
 		if not await hint("opening." + step): return false
 		if step == "mission":
 			check(guide.focus.resolve("map.mission") == host.screen.overview_hud.objective_panel, "Mission highlights the current Starfront objective panel")
+			check(guide.focus._content.get_child(0).text.contains("mothership") and guide.focus._content.get_child(0).text.contains("remaining threats"), "The mission explains the visible mothership and remaining threats together")
 		await capture("map-" + step)
 		if step == "ship":
 			for output in OUTPUTS:
@@ -133,21 +141,49 @@ func battle() -> bool:
 		if slot == 2: check(board.player_hull < initial_hull, "The enemy dealt real Hull damage before the repair lesson")
 		if slot == 4: check(before.crew < COMBAT.PLAYER_HAND[4].cost, "Discard lesson presents an unaffordable card")
 		await capture("lesson-%d" % slot)
-		await click(guide.focus.resolve(&"combat.card"))
-		if not await wait_for(func(): return board.card_focus.selected_slot == slot, "Card selection opens the normal tactical descriptor"):
-			return false
-		check(board.ship_snapshot("player") == before and board.hand.rng.state == card_rng, "Selection neither pays nor draws")
-		if slot == 0:
-			for output in OUTPUTS:
-				root.size = output
-				for frame in 4: await process_frame
-				check(root.get_visible_rect().encloses(board.card_focus.focus._panel.get_global_rect()),
-					"Guided tactical descriptor fits shipping output %s" % output)
-				await capture("first-forecast-%d" % output.x)
-			root.size = Vector2i(1280, 720)
-		var action: Button = board.card_focus.focus._actions.get_child(0)
-		check(not action.disabled, "The guided action is legal")
-		await click(action)
+		if alternate_tactical:
+			await click(guide.focus.resolve(&"combat.card"))
+			if not await wait_for(func(): return board.card_focus.selected_slot == slot, "Explicit Tactical Selection opens the normal descriptor"):
+				return false
+			check(board.ship_snapshot("player") == before and board.hand.rng.state == card_rng, "Selection neither pays nor draws")
+			var action: Button = board.card_focus.focus._actions.get_child(0)
+			check(not action.disabled, "The guided tactical action remains legal")
+			await click(action)
+		else:
+			if slot == 0:
+				# Normal hold is optional, uses the ordinary preview and inspection,
+				# and must not spend resources or draw a replacement.
+				var source: Control = guide.focus.resolve(&"combat.card")
+				var point: Vector2 = source.get_global_rect().get_center()
+				mouse_edge(point, true)
+				await create_timer(source.presentation_settings.hold_duration + 0.1).timeout
+				mouse_edge(point, false)
+				check(board.hud.tactical.source == source and not board.card_focus.focus.active, "Optional hold uses the normal Direct Play preview, not a forced tactical descriptor")
+				check(board.ship_snapshot("player") == before and board.hand.rng.state == card_rng, "Holding is read-only")
+				if board.hud.tactical.source != source: return false
+				await wait_for(func(): return not board.hud.tactical.inspect.disabled, "Native Inspect button is accessible")
+				await click(board.hud.tactical.inspect)
+				var inspector: Node = root.get_node_or_null("CardInspection")
+				check(is_instance_valid(inspector) and inspector.is_open(), "The optional full inspection is accessible during the guided battle")
+				if not is_instance_valid(inspector) or not inspector.is_open(): return false
+				check(board.ship_snapshot("player") == before and board.hand.rng.state == card_rng, "Inspection is read-only")
+				await click(inspector.close_button)
+				await wait_for(func(): return not inspector.is_open(), "Inspection closes")
+				# Native outside dismissal returns to the authored target.
+				mouse_edge(Vector2(640, 200), true)
+				mouse_edge(Vector2(640, 200), false)
+				await create_timer(0.35).timeout
+				if not await hint("opening.card.0"): return false
+			elif slot == 4:
+				var discard: Control = guide.focus.resolve(&"combat.discard")
+				check(is_instance_valid(discard) and discard.is_visible_in_tree(), "Guidance points to the ordinary discard mode control")
+				if not is_instance_valid(discard): return false
+				await click(discard)
+				if not await wait_for(func(): return board.discard_mode and guide.focus.allowed.has("combat.card"), "Discard mode exposes the actual guided card"): return false
+			var card: Control = guide.focus.resolve(&"combat.card")
+			check(is_instance_valid(card) and not card.disabled, "Guided card tap is legal in the active mode")
+			await click(card)
+			check(not board.card_focus.focus.active, "Direct Play does not open a confirmation descriptor")
 		if not await wait_for(func(): return board.card_input_ready() and board.hand.cards[slot] == COMBAT.PLAYER_REFILLS[slot],
 				"Resolved action refills the authored slot"): return false
 		match slot:
@@ -166,8 +202,9 @@ func battle() -> bool:
 	if not await hint("opening.finish"): return false
 	await click(guide.focus._actions.get_child(0))
 	await click(board.get_node(board.card_slots[1]))
-	if not await wait_for(func(): return board.card_focus.selected_slot == 1, "Independent finishing decision is available"): return false
-	await click(board.card_focus.focus._actions.get_child(0))
+	if alternate_tactical:
+		if not await wait_for(func(): return board.card_focus.selected_slot == 1, "Tactical finishing decision remains available"): return false
+		await click(board.card_focus.focus._actions.get_child(0))
 	if not await hint("opening.rewards_salvage"): return false
 	check(board.winner == "player" and board.result_cause == "hull" and host.state.battles_won == 1,
 		"Ordinary card resolution commits one Hull victory")
@@ -273,6 +310,15 @@ func click(control: Control) -> void:
 		event.pressed = pressed
 		root.push_input(event, true)
 		await process_frame
+
+
+func mouse_edge(point: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = point
+	event.global_position = point
+	event.pressed = down
+	root.push_input(event, true)
 
 
 func accept() -> void:

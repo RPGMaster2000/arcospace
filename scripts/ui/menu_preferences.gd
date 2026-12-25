@@ -9,10 +9,10 @@ static func card_interaction() -> int:
 	if _card_interaction < 0:
 		var config := ConfigFile.new()
 		config.load(PATH)
-		# Older installs can have either preferences or an expedition checkpoint.
-		var existing := FileAccess.file_exists(PATH) or FileAccess.file_exists("user://expedition_save.json")
+		# Direct Play is the default for unconfigured installs; explicit choices
+		# remain authoritative on existing installations.
 		_card_interaction = clampi(int(config.get_value("presentation", "card_interaction",
-			CardInteraction.DIRECT_PLAY if existing else CardInteraction.TACTICAL_SELECTION)), 0, 1)
+			CardInteraction.DIRECT_PLAY)), 0, 1)
 		if not config.has_section_key("presentation", "card_interaction"):
 			config.set_value("presentation", "card_interaction", _card_interaction)
 			config.save(PATH)
