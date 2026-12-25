@@ -97,7 +97,7 @@ func check_planet_layout(state: State, loaded: State) -> void:
 	check(decorative == state.defense.decorative_bodies, "Map and strategic clearance use identical decorative bodies")
 	var kinds := {}
 	if state.layout_expansion > 0.0:
-		check(state.defense.planet_layout_version == 3, "New expanded generation uses the revised spacing policy")
+		check(state.defense.planet_layout_version == 4, "New expanded generation uses the revised spacing policy")
 		check(data.planets.size() <= 6, "New sector has at most six planets including Homeworld")
 		check(state.orbit_clearance >= 0.80, "New authoritative orbits have wider clearance")
 		for a in data.planets:
@@ -118,6 +118,38 @@ func check_planet_layout(state: State, loaded: State) -> void:
 				check(absf(body.distance - other.distance) >= extent + Visual.planet_extent(other) + (maxf(state.orbit_clearance, 1.10) if state.defense.planet_layout_version >= 3 else state.orbit_clearance) - 0.001, "Decorative orbital shells remain disjoint")
 			check(not kinds.has(body.type), "Decorative planets have distinct material families")
 			kinds[body.type] = true
+
+# Exercise real first-run seeds, not a forced storm fixture. Validate the
+# user's density/variety request without sacrificing the new orbit clearance.
+func opening_generation_variety() -> void:
+	var storms := 0
+	var styles := {}
+	var outer := 0
+	for seed_value in range(1, 124):
+		var state := State.new()
+		state.start(seed_value % 6, Rules, seed_value, {}, State.SkillProgress.GRID)
+		var data := planet_layout(state)
+		if state.environmental_instances.any(func(item): return item.type == "SPACE_STORM"): storms += 1
+		styles[state.system_variation.get("archetype", "")] = true
+		check(data.planets.size() <= 6 and state.defense.invasion.planets.size() == 2, "Opening variety retains six-planet maximum and both liberation objectives")
+		for body in data.planets:
+			var extent := Visual.planet_extent(body)
+			if body.index > 0 and body.encounter == -1 and body.distance > data.planets[0].distance: outer += 1
+			check(body.distance - extent >= State.SystemLayout.stellar_clearance(state.system_variation) - 0.001, "Varied planets remain outside the star")
+			check(not state.environmental_instances.any(func(item): return item.type == "ASTEROID_FIELD" and Clearance.intersects_sphere(item, body.position, extent)), "Varied worlds avoid asteroid fields")
+			for other in data.planets:
+				if body.index >= other.index: continue
+				check(absf(body.distance - other.distance) >= extent + Visual.planet_extent(other) + state.orbit_clearance - 0.001, "Varied orbital shells retain the increased clearance")
+	check(storms >= 60 and storms <= 88, "Storms appear in a majority but not all of 123 fresh openings")
+	check(styles.size() >= 5 and outer >= 8, "Opening layouts retain diverse archetypes and genuine outer decorative worlds")
+	var disabled := Rules.duplicate(true)
+	disabled.space_storm_chance = 0.0
+	for seed_value in [3, 21, 54]:
+		var state := State.new()
+		state.start(0, disabled, seed_value, {}, State.SkillProgress.GRID)
+		check(not state.environmental_instances.any(func(item): return item.type == "SPACE_STORM"), "Explicit storm disable still wins")
+	print("Opening variety: ", storms, "/123 with storms; ", styles.size(), " archetypes; ", outer, " outer decorative worlds")
+
 
 func _invasion_decoy() -> void:
 	var state := fresh()
@@ -197,6 +229,7 @@ func liberated_service() -> void:
 
 
 func run() -> void:
+	opening_generation_variety()
 	liberated_service()
 	opening_flagship_balance()
 	_invasion_decoy()
@@ -504,9 +537,9 @@ func run() -> void:
 	# reconstruct the original scenery for existing active expedition saves.
 	var legacy_layout := fresh(false)
 	if legacy_layout.defense.planet_layout_version > 0:
-		check(legacy_layout.defense.planet_layout_version == 3, "New expanded invasion uses the capped spacious scenery layout")
+		check(legacy_layout.defense.planet_layout_version == 4, "New expanded invasion uses the capped spacious scenery layout")
 		var anchors_before: Dictionary = legacy_layout.defense.anchors.duplicate(true)
-		for version in [1,2]:
+		for version in [1,2,3]:
 			legacy_layout.defense.planet_layout_version = version
 			legacy_layout.refresh_defense_bodies()
 			var old_layout := planet_layout(legacy_layout)

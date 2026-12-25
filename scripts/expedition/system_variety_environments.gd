@@ -27,6 +27,8 @@ static func storms(state: Resource, candidates: Array, existing: Array) -> Array
 			else hash("%d:%d:extra-storm:v1" % [state.seed_used, index])
 		)
 		var chance: float = state.rules.space_storm_chance
+		if state.is_defense() and state.defense.planet_layout_version >= 4 and chance > 0.0:
+			chance = minf(1.0, chance * 1.65)
 		if varied and profile.archetype == "storm_dominated" and chance > 0:
 			chance = 1.0
 		elif profile.get("version") == 2 and profile.archetype in ["unstable", "chaotic"]:

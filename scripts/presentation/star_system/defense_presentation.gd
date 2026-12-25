@@ -159,7 +159,11 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array, layout_version := 1) -> void:
 	var prefer_space := layout_version >= 2
 	var spacious := layout_version >= 3
-	# Versions 1 and 2 reconstruct their previously committed scenery unchanged.
+	var varied_layout := layout_version >= 4
+	var layout_rng := VisualSystem.random_for(generated[0].material_seed, 0, "starfront-orbital-composition-v4")
+	var layout_style := layout_rng.randi_range(0, 2)
+	var layout_axis := layout_rng.randf_range(0.0, TAU)
+	# Versions 1 through 3 reconstruct their previously committed scenery unchanged.
 	var scenery_gap := maxf(clearance, STARFRONT_SCENERY_CLEARANCE) if spacious else clearance
 	var used := {}
 	for body in data.planets:
@@ -190,6 +194,11 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 			var extent := VisualSystem.planet_extent(planet)
 			var low := stellar + extent + (1.3 if spacious else 0.8)
 			var high: float = data.planets[0].distance - VisualSystem.planet_extent(data.planets[0]) - extent - scenery_gap
+			if varied_layout:
+				# Compact interior / distant outer worlds / asymmetric system.
+				# All three retain full orbital shell, stellar and static clearance.
+				if layout_style == 1 or (layout_style == 0 and kind == "gas_giant"):
+					high = maxf(high, 28.0 * factor - extent - 0.25)
 			if kind == "gas_giant": low = maxf(low + 2.5, maxf(11.0 * factor, solar_clearance + extent))
 			if high <= low: continue
 			# Sample the available radial space, rather than snapping every world
@@ -207,6 +216,13 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 				for other in obstacles: gap = minf(gap, at.distance_to(other))
 				if obstacles.any(func(other): return at.distance_to(other) < maxf(4.8 if spacious else 4.0, extent + 1.7)): continue
 				if asteroids.any(func(item): return Clearance.intersects_sphere(item, at, extent + 0.35)): continue
+				if varied_layout:
+					if layout_style == 0:
+						gap += (distance if kind == "gas_giant" else -distance) * 0.08
+					elif layout_style == 1:
+						gap += distance * 0.10
+					else:
+						gap += cos(phase - layout_axis) * 1.4
 				if gap > best_gap:
 					best_gap = gap
 					best_position = at
