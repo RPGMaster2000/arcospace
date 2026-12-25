@@ -300,11 +300,44 @@ func _power_allocation_checks() -> void:
 	model.free()
 
 
+func _ground_card_audit() -> void:
+	var library = Model.GroundCards.Library
+	var summary = preload("res://scripts/ui/card_face_text.gd")
+	var excluded := 0
+	for base in library.CARDS:
+		if not Model.GroundCards.eligible(base): excluded += 1
+		for level in range(base.max_upgrades + 1):
+			var original: Resource = base.with_upgrade(level)
+			var copy: Resource = Model.GroundCards.display(original)
+			check(copy != original and copy.identity_key() == original.identity_key() and copy.effects == original.effects and copy.cost == original.cost and copy.upgrade_level == original.upgrade_level, "Ground copy preserves authored card identity, level and effects")
+			for compact in [false, true]:
+				var words: String = summary.card_text(copy, compact).to_lower()
+				check(not words.contains("shield") and not words.contains("hull") and not words.contains("shld."), "Ground card face uses health and armor language")
+	check(excluded == 1, "Only Shield Exchange is excluded from ground combat")
+	var swap = preload("res://cards/26_shield_exchange.tres")
+	var model := Model.new()
+	root.add_child(model)
+	model.configure(Ships.PLAYERS[0], Ships.ENEMIES[0], [swap, swap.with_upgrade(1), Laser], 42)
+	check(model.hands.player.card_pool == [Laser], "Unsupported swap variants excluded while eligible cards remain")
+	model.hands.player.cards[0] = swap.with_upgrade(2)
+	model.shared.player.energy = 100
+	check(not model.can_use("player", 0, 0, false), "Injected upgraded armor swap cannot execute")
+	model.free()
+	check(not Model.GroundCards.battle_pool([swap], []).is_empty() and Model.GroundCards.battle_pool([swap], []).all(Model.GroundCards.eligible), "All-excluded pools have compatible fallback")
+	check(summary.card_text(Plating).contains("Shields"), "Space card face unchanged")
+	check(Model.GroundCards.title("Shield Nullifier++") == "Armor Nullifier++" and Model.GroundCards.title("Boarding Party+") == "Assault Team+" and Model.GroundCards.title("Fleet Quartermaster") == "Field Quartermaster", "Ground flavor aliases retain upgrade suffixes")
+	var aliased := fresh()
+	aliased.hands.player.cards[0] = Plating
+	aliased.play("player", 0, 0, false)
+	check(aliased.last_order.contains("Armor Plating") and not aliased.last_order.contains("Shield"), "Resolved order uses ground vocabulary")
+	aliased.free()
+
 func run() -> void:
+	_ground_card_audit()
 	await _assault_tutorial_checks()
 	_power_allocation_checks()
 	var model := fresh()
-	check(model.hands.player.card_pool == Ships.PLAYERS[0].starting_cards, "Full selected ship deck is retained")
+	check(model.hands.player.card_pool == Model.GroundCards.filtered(Ships.PLAYERS[0].starting_cards), "All compatible selected ship cards are retained")
 	for lane in model.lanes:
 		check(lane.conquered == 0 and lane.checkpoints.size() == 3, "All lanes start at their first checkpoint")
 		check(Model.checkpoint_state(lane, 0) == "active" and Model.checkpoint_state(lane, 1) == "upcoming"
@@ -656,7 +689,7 @@ func run() -> void:
 	scene.feedback.clear()
 	scene.feedback.show_order(Laser, "HOSTILE ORDER", false, false, Color.RED)
 	await process_frame
-	check(scene.feedback.overlay.visible and scene.feedback.face.card_data == Laser, "Hostile reveal uses original card face and description")
+	check(scene.feedback.overlay.visible and scene.feedback.face.card_data.identity_key() == Laser.identity_key() and scene.feedback.face.card_data.get_meta("planetary_copy", false), "Hostile reveal preserves card identity and uses ground copy")
 	check(scene.tray.get_global_rect().grow(4.0).encloses(scene.feedback.overlay.get_global_rect()), "Card reveal stays inside the bottom command area")
 	scene.feedback.order_result("-6 ARM")
 	check(scene.feedback.result.text == "-6 ARM", "Visible resolved effect replaces preview text")

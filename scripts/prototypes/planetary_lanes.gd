@@ -11,6 +11,7 @@ const Traps = preload("res://scripts/combat/traps.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const AI = preload("res://scripts/enemy_ai.gd")
 const Checkpoints = preload("res://scripts/prototypes/planetary_checkpoints.gd")
+const GroundCards = preload("res://scripts/prototypes/planetary_cards.gd")
 const Skills = preload("res://scripts/combat/skill_passives.gd")
 const GLOBAL_KEYS = Ship.RESOURCES + Ship.PRODUCTION
 const GLOBAL_EFFECTS = ["tax", "discount", "production_guard", "production_boost", "production_jam", "scheduled_gain"]
@@ -54,8 +55,8 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 				if player_values.has(key): shared[side][key] = player_values[key].duplicate(true)
 		var hand := Hand.new()
 		add_child(hand)
-		hand.card_pool.assign(pool if side == "player" and not pool.is_empty() else profile.starting_cards)
-		hand.signature_card = profile.signature_card
+		hand.card_pool.assign(GroundCards.battle_pool(pool if side == "player" else [], profile.starting_cards))
+		hand.signature_card = profile.signature_card if GroundCards.eligible(profile.signature_card) else null
 		if side == "player": hand.identity_weights = weights.duplicate()
 		hand.rng.seed = rng.randi()
 		hand.occupied_trap_slot = trap_slot.bind(side)
@@ -228,6 +229,7 @@ func can_use(side: String, slot: int, selected_lane: int, discard: bool, replace
 	if card == null: return false
 	var actor := snapshot(side, i)
 	if not discard:
+		if not GroundCards.eligible(card): return false
 		if card.effects.has("trap") and trap_lane(side) >= 0: return false
 		if not Effects.can_pay(card, actor): return false
 	return Execution.can_play(card, discard, actor) and Tactics.legal(card, slot, discard, _action(side, slot, card, replacement))
@@ -253,7 +255,7 @@ func play(side: String, slot: int, selected_lane: int, discard: bool, replacemen
 		hands[opponent].replace_card(previous_trap)
 	last_order = "%s %s %s · %s" % ["You" if side == "player" else "Hostile command",
 		"discarded" if discard else ("armed" if result.armed else "played"),
-		"a hidden trap" if side == "enemy" and (result.armed or result.disarmed) else card.card_name, "ORBITAL" if global_order else NAMES[i]]
+		"a hidden trap" if side == "enemy" and (result.armed or result.disarmed) else GroundCards.title(card.card_name), "ORBITAL" if global_order else NAMES[i]]
 	var impact := lane_view(i)
 	_settle_lanes()
 	return {"extra": result.extra_action and outcome.is_empty(), "lane": i, "card": card.card_name,

@@ -125,13 +125,14 @@ func show_order(card: Resource, caption: String, hidden: bool, discard: bool, co
 	hide_order()
 	title.text = caption
 	title.add_theme_color_override("font_color", color)
-	result.text = "Hidden trap" if hidden else ("Discard · reserve recovery" if discard else card.description)
+	var displayed: Resource = preload("res://scripts/prototypes/planetary_cards.gd").display(card)
+	result.text = "Hidden trap" if hidden else ("Discard · reserve recovery" if discard else displayed.description)
 	result.tooltip_text = result.text
 	face_mount.visible = not hidden
 	if not hidden:
 		var view = card_scene.instantiate()
 		view.use_collection_face()
-		view.card_data = card
+		view.card_data = displayed
 		face_mount.add_child(view)
 		face = view
 		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,7 +182,7 @@ static func effect_delta(before: Dictionary, after: Dictionary) -> String:
 			changes.append(Persistent.describe(current[key]))
 	for key in old:
 		if not current.has(key): changes.append(str(old[key].get("kind", key)).replace("_", " ").capitalize() + " spent")
-	return " · ".join(changes)
+	return preload("res://scripts/prototypes/planetary_cards.gd").words(" · ".join(changes))
 
 func shared_gains(before: Dictionary, after: Dictionary, anchors: Dictionary) -> void:
 	for i in KEYS.size():

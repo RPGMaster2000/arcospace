@@ -559,7 +559,13 @@ func refresh_card() -> void:
 		+ "\n"
 		+ preload("res://scripts/cards/card_data.gd").describe_effects(card_data.effects)
 	)
-	tooltip_text += "\nHold / I / middle-click: inspect · Right-click: discard"
+	if card_data.get_meta("planetary_copy", false):
+		tooltip_text = (display_title if not display_title.is_empty() else card_data.card_name) + "\n" + Summary.card_text(card_data)
+		if card_data.effects.has("trap"): tooltip_text += "\nReacts to card actions, not automatic volleys."
+		if inspection_enabled: tooltip_text += "\nHold / I / middle-click: inspect"
+		tooltip_text += "\nRight-click: discard"
+	else:
+		tooltip_text += "\nHold / I / middle-click: inspect · Right-click: discard"
 	_sync_compact_recovery()
 	if _projected_material != null: _inherit_projection(self)
 
