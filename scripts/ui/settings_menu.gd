@@ -506,6 +506,8 @@ func _footer_button(caption: String) -> Button:
 
 
 func _fit() -> void:
+	# A deferred fit/resize can arrive after this menu's scene is detached.
+	if not is_instance_valid(shade) or not shade.is_inside_tree() or not is_instance_valid(shade.get_window()): return
 	var layout = preload("res://scripts/ui/battle_layout.gd")
 	var metrics = Metrics.from_control(shade)
 	var safe: Rect2 = layout.safe_bounds(shade.size, layout.safe_insets(shade)).grow(-24)
