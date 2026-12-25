@@ -23,11 +23,13 @@ Create the output directory before exporting. Keep Custom Features empty on both
 
 ### Internal developer access
 
-Open **Settings → Developer Access** and enter the four-digit PIN using the keypad or keyboard. Configure the PIN in `scripts/build_profile.gd` under `DEVELOPER_PIN`. The current default is `0427`. Keep it as a string to preserve leading zeroes. This local prompt prevents accidental access.
+Open the small **Developer Access** control in the Settings footer and enter the four-digit PIN using the keypad or keyboard. Configure the PIN in `scripts/build_profile.gd` under `DEVELOPER_PIN`. The current default is `0427`. Keep it as a string to preserve leading zeroes. This local prompt prevents accidental access.
 
 Developer access is session-only. Choose **Lock Developer Settings** to relock immediately. All standard exports (Web, Android and Windows) start with developer tools locked; use the PIN to unlock them for the current session. Editor runs retain their development defaults; launch with `-- --playtest` to exercise the locked interface from source. Custom exports explicitly tagged `arcospace_dev` retain their opt-in behavior. **Developer Testing** creates a temporary expedition separate from normal saves.
 
 **Resource Overdrive** starts disabled on every launch. Enable it explicitly in unlocked Settings. Relocking resets the toggle and removes access in active combat. One-Hit Kill remains available in developer expeditions only.
+
+Locked Settings shows audio, battle effects, Skip cinematics, Interface Motion, Card Interaction and Skip Tutorials. Experimental visual tuning, alternate assets, timing and choreography controls, grade lab and diagnostics remain available only under Developer adjustments after unlock. The stored preferences are not reset by hiding the controls. Title Credits opens the original attribution and source links; Copy Feedback is accessible on the title as well (build/platform only until in an expedition).
 
 ## Start and give feedback
 
@@ -35,7 +37,7 @@ From ship selection, choose **Begin Expedition**. If a run exists, **Continue Ex
 
 Current main starts with Starfront Defense. Defend the Homeworld, liberate occupied planets to stop their launches, and destroy the mothership. See [Starfront liberation](starfront_liberation.md) for the updated rules. The separately pinned browser build retains its original rules. Use FTL when available to conclude the public playtest with a completion screen. Return to Title preserves the completed expedition; Continue shows the ending again. Developer-unlocked runs can continue to Warzone, and older saves already beyond Starfront retain their previous campaign path. The earlier System 2 milestone still serves those runs.
 
-Use **Settings → Copy Feedback Details** to copy the build, platform, ship, current system and expedition seed. Add your device model and the action or steps that led to the issue. A screenshot or a short recording helps when the issue involves touch or layout. Describe both what you expected and what happened.
+Use **Settings → Copy Feedback** to copy the build, platform, ship, current system and expedition seed. Add your device model and the action or steps that led to the issue. A screenshot or a short recording helps when the issue involves touch or layout. Describe both what you expected and what happened.
 
 ## Player-facing cleanup
 
