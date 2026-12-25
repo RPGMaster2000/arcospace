@@ -2243,6 +2243,7 @@ func _start_planetary(index: int) -> void:
 	if is_instance_valid(star_map): star_map.set_active(false)
 	var scene = preload("res://scenes/prototypes/planetary_assault.tscn").instantiate()
 	scene.expedition_mode = true
+	scene.offer_assault_tutorial = developer_test.is_empty()
 	scene.player_profile = state.ship()
 	scene.player_pool.assign(state.player_pool())
 	scene.enemy_profile = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
