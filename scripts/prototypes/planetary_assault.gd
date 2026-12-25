@@ -102,6 +102,9 @@ var cue_lane := -1
 var cue_color := Color.WHITE
 const Bookends = preload("res://scripts/prototypes/planetary_bookends.gd")
 var bookends: Bookends
+var offer_assault_tutorial := false
+var assault_tutorial: Node
+const AssaultTutorial = preload("res://scripts/tutorial/assault_tutorial.gd")
 
 static func launch(host: Node, profile: Resource, pool: Array = [], map_index := 0) -> void:
 	var tree := host.get_tree()
@@ -292,6 +295,10 @@ func _ready() -> void:
 	bookends = Bookends.new()
 	add_child(bookends)
 	bookends.arrive(self)
+	if AssaultTutorial.eligible(expedition_mode and offer_assault_tutorial):
+		assault_tutorial = AssaultTutorial.new()
+		assault_tutorial.host = self
+		add_child(assault_tutorial)
 
 func _setup_allocation(parent: Control) -> void:
 	allocation_popup = preload("res://scripts/ui/power_allocation_popup.gd").new()
@@ -786,6 +793,7 @@ func _restart() -> void:
 func _select_lane(i: int, focus_camera := false) -> void:
 	if not is_instance_valid(model) or busy or not model.active_lane(i): return
 	selected = i
+	if is_instance_valid(assault_tutorial): assault_tutorial.lane_selected()
 	if focus_camera or tactical.mobile_engagement or tactical.isometric_view: tactical.focus_lane(i)
 	_refresh(false)
 
@@ -1165,6 +1173,7 @@ static func order_changes_durability(before: Dictionary, impact: Dictionary) -> 
 
 func _player_order(slot: int, discard: bool) -> void:
 	if busy or model.current_actor != "player" or not model.can_use("player", slot, selected, discard): return
+	if not discard and is_instance_valid(assault_tutorial): assault_tutorial.played_card()
 	busy = true
 	discard_mode = false
 	var ticket := revision
@@ -1181,6 +1190,7 @@ func _player_order(slot: int, discard: bool) -> void:
 
 func _pass() -> void:
 	if not busy and model.current_actor == "player" and model.outcome.is_empty():
+		if is_instance_valid(assault_tutorial): assault_tutorial.passed()
 		discard_mode = false
 		_next_round()
 

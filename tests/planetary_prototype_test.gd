@@ -301,6 +301,7 @@ func _power_allocation_checks() -> void:
 
 
 func run() -> void:
+	await _assault_tutorial_checks()
 	_power_allocation_checks()
 	var model := fresh()
 	check(model.hands.player.card_pool == Ships.PLAYERS[0].starting_cards, "Full selected ship deck is retained")
@@ -883,3 +884,73 @@ func _verify_midpoint(scene) -> void:
 	enemy.position = original
 	scene.tactical.reset_view()
 	scene.tactical.update_view(1.0)
+
+func _assault_tutorial_checks() -> void:
+	var original_size := root.size
+	root.size = Vector2i(804, 360)
+	var profile = preload("res://scripts/tutorial/tutorial_profile.gd")
+	var tutorial = preload("res://scripts/tutorial/assault_tutorial.gd")
+	profile.reset_for_testing()
+	check(tutorial.eligible(true) and not tutorial.eligible(false), "Only normal first assaults are eligible")
+	profile.skip(true)
+	check(not tutorial.eligible(true), "Existing global tutorial skip is respected")
+	profile.skip(false)
+	var scene = Scene.instantiate()
+	scene.expedition_mode = true
+	scene.offer_assault_tutorial = true
+	scene.player_profile = Ships.PLAYERS[0]
+	scene.enemy_profile = Ships.ENEMIES[0]
+	scene.assault_seed = 42
+	root.add_child(scene)
+	scene.bookends.cancel()
+	await process_frame
+	await process_frame
+	var guide = scene.assault_tutorial
+	check(is_instance_valid(guide) and guide.focus.active and guide.step == tutorial.Step.OBJECTIVE, "First expedition assault presents the objective")
+	guide._advance(tutorial.Step.LANE)
+	await process_frame
+	await process_frame
+	check(guide.focus.active and guide.focus.allowed.has("lane_0"), "Lane tutorial highlights accessible lane controls")
+	for id in guide.focus.allowed:
+		check(not guide.focus._panel.get_global_rect().has_point(guide.focus.bounds_for(id).get_center()), "Lane target remains tappable at compact landscape size")
+	scene.lane_buttons[0].pressed.emit()
+	check(scene.selected == 0 and guide.step == tutorial.Step.CARD, "Real lane button advances lesson without changing combat")
+	scene.model.shared.player.energy = 50
+	scene.model.hands.player.cards[0] = Laser
+	scene._refresh(false)
+	await process_frame
+	await process_frame
+	check(guide.focus.active and guide.focus.allowed.has("card_0"), "Affordable local card is highlighted")
+	for id in guide.focus.allowed:
+		check(not guide.focus._panel.get_global_rect().has_point(guide.focus.bounds_for(id).get_center()), "Card target remains tappable at compact landscape size")
+	var before: Dictionary = scene.model.local_values("enemy", 0).duplicate(true)
+	var prior_round: int = scene.model.round_number
+	scene.cards[0].pressed.emit()
+	check(scene.busy and guide.step == tutorial.Step.PASS and not guide.focus.active, "Actual card action dismisses targeting lesson")
+	var speed := Engine.time_scale
+	Engine.time_scale = 16.0
+	var deadline := Time.get_ticks_msec() + 20000
+	var saw_impact := false
+	while scene.busy and Time.get_ticks_msec() < deadline:
+		await process_frame
+		var post: Dictionary = scene.model.local_values("enemy", 0)
+		saw_impact = saw_impact or post.hull < before.hull or post.shields < before.shields or scene.model.lanes[0].conquered > 0
+	Engine.time_scale = speed
+	await process_frame
+	check(not scene.busy and saw_impact and scene.model.round_number > prior_round, "Tutorial order resolves through the ordinary model")
+	check(guide.step == tutorial.Step.PASS and guide.focus.active and guide.focus.allowed.has("pass"), "Pass lesson appears after control returns to player")
+	scene.pass_button.pressed.emit()
+	check(guide.step == tutorial.Step.DONE and profile.seen(tutorial.LESSON) and not tutorial.eligible(true), "Pass completes the tutorial once")
+	scene.queue_free()
+	await process_frame
+	profile.reset_for_testing()
+	check(tutorial.eligible(true), "Developer tutorial reset supports replay")
+	var developer = Scene.instantiate()
+	developer.expedition_mode = false
+	developer.offer_assault_tutorial = false
+	root.add_child(developer)
+	await process_frame
+	check(not is_instance_valid(developer.assault_tutorial), "Standalone developer assault does not show tutorial")
+	developer.queue_free()
+	await process_frame
+	root.size = original_size

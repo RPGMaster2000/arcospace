@@ -254,3 +254,16 @@ and does not establish phone loading time. On the OnePlus compare the same
 seed, daylight and mobile quality profile with Real-time, Baked and Off after
 sustained play. In particular, inspect the approximate tree/building shadow
 shapes, the road overlay, moving unit contacts, FPS and thermal state.
+
+## First normal assault tutorial
+
+The first standard expedition assault presents a short optional walkthrough of
+the two-lane objective, lane health/armor and capture progress, the first legal
+local card, and Pass Turn. It uses the actual generated battlefield and hand,
+never grants free actions or changes combat state, and falls back to available
+shared orders or Pass Turn when no local card is affordable. Ordinary orders
+end the player's action automatically; Pass Turn is explained when control
+returns. Completing or skipping the lesson remembers it in the local tutorial
+profile. The existing global Skip Tutorial setting is respected; the developer
+Reset Tutorials action can replay the lesson on a normal expedition, while
+temporary Developer Testing assaults do not display it.
