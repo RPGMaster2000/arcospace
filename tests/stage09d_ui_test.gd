@@ -108,11 +108,40 @@ func run() -> void:
 		for index in map.markers:
 			var tag: Control = map.markers[index]
 			if not tag.visible: continue
-			var point: Vector3 = map.objects[index].position + Vector3.UP * float(map.objects[index].get_meta("radius", 0.65))
+			var body: Node3D = map.objects[index]
+			var point: Vector3 = body.position + Vector3.UP * float(body.get_meta("radius", 0.65))
+			# Modern planet-backed services have a geographic site distinct
+			# from the celestial body. The site, not the north pole, is the
+			# source of the hologram's projection at every aspect ratio.
+			var localized: bool = is_instance_valid(map.chart_labels) and not tag.get_meta("chart_occupied", false) \
+				and map.visual_data.assignments.has(index) and body.has_meta("chart_planet_site")
+			if localized:
+				var site: Dictionary = body.get_meta("chart_planet_site")
+				point = body.global_position + Vector3(site.direction) * float(body.get_meta("radius")) * float(site.radius_factor)
+				check(Vector3(tag.get_meta("chart_site_world", Vector3.INF)).is_equal_approx(point),
+					"Starfront service %d keeps the independently seeded world point" % index)
 			var projected: Vector2 = map.camera.unproject_position(point)
 			var lift: Vector2 = Vector2.ZERO if tag.lattice_tag else Vector2(map.settings.label_offset.x, -absf(map.settings.label_offset.y))
 			var intended := projected + lift - Vector2(tag.size.x * 0.5, tag.size.y)
-			check(tag.position.is_equal_approx(intended), "Starfront marker %d never slides from its world projection" % index)
+			var modern_service: bool = is_instance_valid(map.chart_labels) and not tag.combat_contact and not tag.get_meta("chart_occupied", false) and index != preload("res://scripts/expedition/evacuation_convoy.gd").MARKER
+			if modern_service:
+				# The new compact name occupies real screen space and may use
+				# a bounded alternate local anchor to avoid celestial text.
+				# Test actual endpoints independently of the placement solver.
+				var anchor_world: Vector3 = point if localized else body.global_position
+				var endpoint: Vector2 = map.camera.unproject_position(anchor_world)
+				check((tag.position + tag.anchor_point).distance_to(endpoint) < 0.05, "Starfront service %d leader points to its actual world site/model" % index)
+				var half: Vector2 = tag.size * 0.5
+				var name_half: float = tag.planet_name.get_minimum_size().x * 0.5
+				var max_offset: float = maxf(half.x + 12.0, name_half + 14.0)
+				var relative: Vector2 = tag.position + half - endpoint
+				check(tag.position.is_equal_approx(intended) or (absf(relative.x) <= max_offset + 0.05 and absf(relative.y) <= maxf(44.0, half.y+12.0) + 0.05),
+					"Starfront service %d only uses a bounded world-relative anchor, never a floating screen slot" % index)
+				if map.settings.starfront_label_mode != 2:
+					check(tag.planet_name.is_visible_in_tree() and safe.encloses(tag.planet_name.get_global_rect()),
+						"Visible Starfront service %d keeps a complete readable name within the safe screen" % index)
+			else:
+				check(tag.position.is_equal_approx(intended), "Starfront marker %d never slides from its world projection" % index)
 		check(home.integrity_bar.value == host.state.defense.integrity, "Integrity matches the Homeworld")
 		check(not is_instance_valid(home.home_panel.find_child("DefensiveConstruction", true, false)), "Homeworld telemetry has no purchase control")
 		check(hud._jump_button.disabled == not host.state.can_jump() and not hud._jump_button.is_visible_in_tree(), "Locked FTL action is absent until liberation")

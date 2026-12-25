@@ -1397,7 +1397,7 @@ func approach_text(approach: Resource) -> String:
 
 
 func show_poi(index: int) -> void:
-	if not state.planetary_post(index).is_empty():
+	if state.planet_occupied(index):
 		_show_planetary(index)
 		return
 	if transitioning or phase == Phase.EXITED:
@@ -1742,7 +1742,7 @@ func _select_approach(slot: int) -> void:
 	if inspecting: return
 	if presenting_outcome:
 		return
-	if view_kind != "poi" or not state.can_visit(selected_encounter):
+	if view_kind != "poi" or state.planet_occupied(selected_encounter) or not state.can_visit(selected_encounter):
 		return
 	if selected_encounter == state.SERVICE_INDEX:
 		if is_instance_valid(outpost_screen):
@@ -2207,7 +2207,7 @@ func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
 	_clear("poi")
-	title.text = post.name
+	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)
 	view.add_child(_label("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED", 22))
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
@@ -2246,7 +2246,7 @@ func _start_planetary(index: int) -> void:
 	scene.player_profile = state.ship()
 	scene.player_pool.assign(state.player_pool())
 	scene.enemy_profile = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
-	scene.planet_name = post.name
+	scene.planet_name = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	scene.environment_index = int(post.environment)
 	scene.assault_seed = int(post.seed)
 	scene.player_values = state.planetary_start_values()
@@ -2293,7 +2293,11 @@ func _finish_planetary(won: bool, index: int) -> void:
 	banner.add_theme_font_size_override("font_size", 25)
 	banner.add_theme_color_override("font_color", Color("9fe9ff"))
 	banner.add_theme_constant_override("outline_size", 8)
-	banner.text = ("PLANET LIBERATED" if won else "ASSAULT DEFEATED") + "\n" + state.last_outcome
+	var result_text: String = state.last_outcome
+	if is_instance_valid(star_map):
+		var historical: String = str(state.planetary_post(index).get("name", ""))
+		if not historical.is_empty(): result_text = result_text.replace(historical, star_map.planet_display_name(index, historical))
+	banner.text = ("PLANET LIBERATED" if won else "ASSAULT DEFEATED") + "\n" + result_text
 	if state.defense.invasion.warning_pending:
 		banner.text += "\nMOTHERSHIP ADVANCING ON HOMEWORLD"
 		state.defense.invasion.warning_pending = false

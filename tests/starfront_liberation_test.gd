@@ -156,7 +156,39 @@ func _invasion_weather() -> void:
 	check(loaded != null and State.TemporalRift.active_all(loaded.environmental_instances).size() == live.size(),
 		"Live invasion weather survives save/load")
 
+func liberated_service() -> void:
+	var state := fresh()
+	quiet(state)
+	var index := int(state.defense.invasion.planets.keys()[0])
+	arrive(state,index)
+	var before := Save.encode(state)
+	check(state.planet_occupied(index) and not state.resolve_approach(index,0,0.0) and Save.encode(state)==before,
+		"Occupied planet cannot resolve the concealed service, with no committed changes")
+	for post in state.defense.invasion.planets.values():
+		post.missile=100.0
+		post.fighter=100.0
+	state.active_battle=index
+	check(state.record_planetary_result(index,true), "Existing assault transaction liberates the site")
+	# The fixture's normal bonus is an upgrade; finish the real reward
+	# flow before visiting another destination. Never bypass that gate.
+	if state.pending_choice == "upgrade":
+		check(not state.resolve_approach(index,0,0.0), "Pending liberation upgrade must be resolved first")
+		check(state.choose_upgrade(state.upgrade_candidates()[0].identity_key()), "Choose the actual liberation reward")
+	check(state.pending_choice.is_empty(), "Liberation reward selection finishes before site redemption")
+	check(not state.planet_occupied(index) and not state.encounters[index].completed and not state.can_assault(index),
+		"Liberation reveals an unspent ordinary service but cannot repeat the assault")
+	check(state.resolve_approach(index,0,0.0) and state.encounters[index].completed,
+		"Underlying service becomes redeemable using the existing approach transaction")
+	var settled := Save.encode(state)
+	check(not state.resolve_approach(index,0,0.0) and Save.encode(state)==settled,
+		"Liberated site cannot award its service twice")
+	var loaded := Save.new().decode(settled,state.rules) as State
+	check(loaded != null and loaded.planetary_post(index).liberated and loaded.encounters[index].completed,
+		"Liberated and redeemed service preserves both ledgers after save/load")
+
+
 func run() -> void:
+	liberated_service()
 	opening_flagship_balance()
 	_invasion_decoy()
 	_invasion_weather()
@@ -412,7 +444,7 @@ func run() -> void:
 	check(is_instance_valid(host.ground_assault), "Planet encounter opens the actual Planetary Assault scene")
 	if is_instance_valid(host.ground_assault):
 		var assault = host.ground_assault
-		check(assault.planet_name == invasion.planet(index).name and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
+		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
 		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile == State.Ships.ENEMIES[int(invasion.planet(index).deck)], "Scene uses persisted environment and enemy deck")
 		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == int(invasion.planet(index).environment), "Actual planet encounter uses its persisted procedural biome; stock maps remain developer options")
 		check(assault.daylight_button == null, "Normal assault does not show developer daylight control")
@@ -448,6 +480,10 @@ func run() -> void:
 		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
 		var allied_halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
 		check(allied_halo != null and allied_halo.material_override is ShaderMaterial and allied_halo.material_override.get_shader_parameter("ring_color") == Color("44b7ff"), "Liberated strategic planet has a blue halo")
+		host.show_poi(index)
+		await process_frame
+		check(host.header.title.text == state.poi_display_name(index) and not host.approach_buttons.is_empty(),
+			"Liberated world opens the actual service panel rather than repeating the assault report")
 	host.queue_free()
 	await process_frame
 	var catalogue = preload("res://scripts/expedition/defense_poi_approaches.gd")
