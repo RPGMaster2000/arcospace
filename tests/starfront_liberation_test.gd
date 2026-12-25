@@ -96,6 +96,15 @@ func check_planet_layout(state: State, loaded: State) -> void:
 	var decorative: Array = data.planets.slice(1).filter(func(body): return body.encounter == -1)
 	check(decorative == state.defense.decorative_bodies, "Map and strategic clearance use identical decorative bodies")
 	var kinds := {}
+	if state.layout_expansion > 0.0:
+		check(state.defense.planet_layout_version == 3, "New expanded generation uses the revised spacing policy")
+		check(data.planets.size() <= 6, "New sector has at most six planets including Homeworld")
+		check(state.orbit_clearance >= 0.80, "New authoritative orbits have wider clearance")
+		for a in data.planets:
+			for b in data.planets:
+				if a.index >= b.index: continue
+				check(absf(a.distance - b.distance) >= Visual.planet_extent(a) + Visual.planet_extent(b) + state.orbit_clearance - 0.001, "Every pair of new planet shells has increased clearance")
+		check(data.planets.filter(func(body): return body.encounter >= 0).size() == State.SystemLayout.planetary_indices(state.encounters).size(), "All service and liberation worlds are retained")
 	for body in data.planets:
 		var extent := Visual.planet_extent(body)
 		check(body.position.length() - extent >= State.SystemLayout.stellar_clearance(state.system_variation), "Planet surface clears the star")
@@ -106,7 +115,7 @@ func check_planet_layout(state: State, loaded: State) -> void:
 		elif body.index > 0:
 			for other in data.planets:
 				if other.index == body.index: continue
-				check(absf(body.distance - other.distance) >= extent + Visual.planet_extent(other) + state.orbit_clearance - 0.001, "Decorative orbital shells remain disjoint")
+				check(absf(body.distance - other.distance) >= extent + Visual.planet_extent(other) + (maxf(state.orbit_clearance, 1.10) if state.defense.planet_layout_version >= 3 else state.orbit_clearance) - 0.001, "Decorative orbital shells remain disjoint")
 			check(not kinds.has(body.type), "Decorative planets have distinct material families")
 			kinds[body.type] = true
 
@@ -211,7 +220,7 @@ func run() -> void:
 			check(legacy_one != null and legacy_one.defense.invasion.planets.size() == 1 and legacy_one.defense.planet_layout_version == 0,
 				"An existing single-occupation save remains valid under the new shipping default")
 
-	for seed_value in range(1, 41):
+	for seed_value in range(1, 41) + [178]:
 		var varied := State.new()
 		varied.start(0, Rules, seed_value)
 		var loaded := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(varied))), Rules) as State
@@ -491,19 +500,20 @@ func run() -> void:
 	check(catalogue.invasion_definitions("radiation_nebula")[1].reward.hull == -4 and catalogue.invasion_definitions("radiation_nebula")[1].reward.next_battle.energy == 18, "Radiation offers explicit Hull tradeoff")
 	check(catalogue.invasion_definitions("quarantined_colony")[2].approach.requirement.is_empty(), "Colony repair has no production gate")
 	check(catalogue.definitions("derelict_starship")[1].reward.has("cards"), "Historical reward catalogue unchanged")
-	# Layout v2 seeks comfortable cosmetic spacing. Version 1 must still
+	# Layout v3 caps and spaces scenery. Both prior versions must still
 	# reconstruct the original scenery for existing active expedition saves.
 	var legacy_layout := fresh(false)
 	if legacy_layout.defense.planet_layout_version > 0:
-		check(legacy_layout.defense.planet_layout_version == 2, "New expanded invasion uses the spacious scenery layout")
+		check(legacy_layout.defense.planet_layout_version == 3, "New expanded invasion uses the capped spacious scenery layout")
 		var anchors_before: Dictionary = legacy_layout.defense.anchors.duplicate(true)
-		legacy_layout.defense.planet_layout_version = 1
-		legacy_layout.refresh_defense_bodies()
-		var old_layout := planet_layout(legacy_layout)
-		var old_reload := Save.new().decode(Save.encode(legacy_layout), legacy_layout.rules)
-		check(old_reload != null and old_reload.defense.planet_layout_version == 1
-			and old_layout == planet_layout(old_reload) and old_reload.defense.anchors == anchors_before,
-			"Version-one saved systems retain their original scenery and strategic anchors")
+		for version in [1,2]:
+			legacy_layout.defense.planet_layout_version = version
+			legacy_layout.refresh_defense_bodies()
+			var old_layout := planet_layout(legacy_layout)
+			var old_reload := Save.new().decode(Save.encode(legacy_layout), legacy_layout.rules)
+			check(old_reload != null and old_reload.defense.planet_layout_version == version
+				and old_layout == planet_layout(old_reload) and old_reload.defense.anchors == anchors_before,
+				"Historical version %d retains original scenery and strategic anchors" % version)
 	var palettes := {}
 	for environment_index in range(6):
 		var assault = preload("res://scenes/prototypes/planetary_assault.tscn").instantiate()

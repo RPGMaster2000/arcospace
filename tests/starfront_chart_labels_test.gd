@@ -55,6 +55,10 @@ func verify_fade() -> void:
 		var ratio := 0.82+i*0.0016
 		var alpha := Chart.zoom_name_opacity(ratio)
 		check(alpha >= 0.0 and alpha <= 1.0 and is_equal_approx(Chart.planet_edge_opacity(dimensions*Vector2(0.01,0.5),dimensions),1.0), "Planet zoom fade never depends on screen position")
+	for key in [0,1,7]:
+		for secondary in [false,true]:
+			var previous := 0.060 * (0.40 if secondary else 0.64) * (1.13 if key == 0 else 1.0)
+			check(is_equal_approx(Chart.label_world_pixel_size(key, secondary), previous * 0.70), "Every planet title and type, including Homeworld, is exactly 30% smaller")
 	check(Chart.roman_number(4) == "IV" and Chart.roman_number(9) == "IX" and Chart.roman_number(14) == "XIV", "Roman numbering works beyond the first few planets")
 
 

@@ -32,6 +32,9 @@ const SPACING = 0.16
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Layout = preload("res://scripts/expedition/system_layout.gd")
 const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
+# Cap includes Homeworld. Never discard an authoritative service or occupied world.
+const STARFRONT_PLANET_CAP := 6
+const STARFRONT_SCENERY_CLEARANCE := 1.10
 
 static func point(value: Array) -> Vector3:
 	return Vector3(value[0], value[1], value[2])
@@ -108,7 +111,7 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 	var later: bool = geometry.get("version") == 2
 	var stellar := Layout.stellar_clearance(geometry)
 	if snapshot.get("planet_layout_version", 0) > 0:
-		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments, int(snapshot.get("planet_layout_version", 0)) >= 2)
+		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments, int(snapshot.get("planet_layout_version", 0)))
 		return
 	var distances := [5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 12.0] if expansion > 0.0 else [5.0, 7.0, 9.0, 12.0]
 	if later:
@@ -153,7 +156,11 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 
 
 static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vector2], obstacles: Array,
-		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array, prefer_space := false) -> void:
+		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array, layout_version := 1) -> void:
+	var prefer_space := layout_version >= 2
+	var spacious := layout_version >= 3
+	# Versions 1 and 2 reconstruct their previously committed scenery unchanged.
+	var scenery_gap := maxf(clearance, STARFRONT_SCENERY_CLEARANCE) if spacious else clearance
 	var used := {}
 	for body in data.planets:
 		body.starfront_variant = int(used.get(body.type, 0))
@@ -161,6 +168,7 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 		body.material_seed = hash("%s:%d:world-look-v1" % [body.material_seed, body.encounter])
 	var asteroids := environments.filter(func(item): return item.type == "ASTEROID_FIELD")
 	for original in generated.slice(0, mini(3, generated.size() - 1)):
+		if spacious and data.planets.size() >= STARFRONT_PLANET_CAP: break
 		var rng := VisualSystem.random_for(original.material_seed, 0, "starfront-scenery-v1")
 		var choices := VisualSystem.TYPES.filter(func(kind): return not used.has(kind))
 		if choices.is_empty(): choices = VisualSystem.TYPES.duplicate()
@@ -180,8 +188,8 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 			planet.radius = rng.randf_range(1.05, 1.34) if kind == "gas_giant" else rng.randf_range(0.57, 1.02)
 			if fallback > 0: planet.radius = 0.52
 			var extent := VisualSystem.planet_extent(planet)
-			var low := stellar + extent + 0.8
-			var high: float = data.planets[0].distance - VisualSystem.planet_extent(data.planets[0]) - extent - clearance
+			var low := stellar + extent + (1.3 if spacious else 0.8)
+			var high: float = data.planets[0].distance - VisualSystem.planet_extent(data.planets[0]) - extent - scenery_gap
 			if kind == "gas_giant": low = maxf(low + 2.5, maxf(11.0 * factor, solar_clearance + extent))
 			if high <= low: continue
 			# Sample the available radial space, rather than snapping every world
@@ -192,12 +200,12 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 			var best_phase := 0.0
 			for attempt in 96:
 				var distance := rng.randf_range(low, high)
-				if bands.any(func(other): return absf(other.x - distance) < other.y + extent + clearance): continue
+				if bands.any(func(other): return absf(other.x - distance) < other.y + extent + scenery_gap): continue
 				var phase := rng.randf_range(0, TAU)
 				var at := Vector3(cos(phase), 0.0, sin(phase)) * distance
 				var gap := distance - extent - stellar
 				for other in obstacles: gap = minf(gap, at.distance_to(other))
-				if obstacles.any(func(other): return at.distance_to(other) < maxf(4.0, extent + 1.7)): continue
+				if obstacles.any(func(other): return at.distance_to(other) < maxf(4.8 if spacious else 4.0, extent + 1.7)): continue
 				if asteroids.any(func(item): return Clearance.intersects_sphere(item, at, extent + 0.35)): continue
 				if gap > best_gap:
 					best_gap = gap
