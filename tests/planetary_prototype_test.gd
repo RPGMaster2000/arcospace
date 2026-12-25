@@ -987,12 +987,26 @@ func _assault_tutorial_checks() -> void:
 	await process_frame
 	var guide = scene.assault_tutorial
 	check(is_instance_valid(guide) and guide.focus.active and guide.step == tutorial.Step.OBJECTIVE, "First expedition assault presents the objective")
+	var prior_motion := CardPreferences.ui_motion()
+	CardPreferences.set_ui_motion(1)
+	guide.focus._tutorial_age = 0.0
+	guide.focus._process(0.5)
+	var pulse_a: float = guide.focus._outlines[0].self_modulate.a
+	guide.focus._process(0.8)
+	var pulse_b: float = guide.focus._outlines[0].self_modulate.a
+	check(absf(pulse_a - pulse_b) > 0.08 and minf(pulse_a, pulse_b) > 0.5, "Tutorial highlight pulses gently without disappearing")
+	CardPreferences.set_ui_motion(0)
+	guide.focus._process(1.0)
+	var reduced_alpha: float = guide.focus._outlines[0].self_modulate.a
+	guide.focus._process(1.0)
+	check(is_equal_approx(reduced_alpha, guide.focus._outlines[0].self_modulate.a), "Reduced Motion keeps the tutorial highlight static")
+	CardPreferences.set_ui_motion(prior_motion)
 	guide._advance(tutorial.Step.LANE)
 	await process_frame
 	await process_frame
 	check(guide.focus.active and guide.focus.allowed.has("lane_0"), "Lane tutorial highlights accessible lane controls")
 	for id in guide.focus.allowed:
-		check(not guide.focus._panel.get_global_rect().has_point(guide.focus.bounds_for(id).get_center()), "Lane target remains tappable at compact landscape size")
+		check(not guide.focus._panel.get_global_rect().intersects(guide.focus.bounds_for(id)), "Entire lane target remains clear at compact landscape size")
 	scene.lane_buttons[0].pressed.emit()
 	check(scene.selected == 0 and guide.step == tutorial.Step.CARD, "Real lane button advances lesson without changing combat")
 	scene.model.shared.player.energy = 50
@@ -1002,7 +1016,7 @@ func _assault_tutorial_checks() -> void:
 	await process_frame
 	check(guide.focus.active and guide.focus.allowed.has("card_0"), "Affordable local card is highlighted")
 	for id in guide.focus.allowed:
-		check(not guide.focus._panel.get_global_rect().has_point(guide.focus.bounds_for(id).get_center()), "Card target remains tappable at compact landscape size")
+		check(not guide.focus._panel.get_global_rect().intersects(guide.focus.bounds_for(id)), "Entire card target remains clear at compact landscape size")
 	var before: Dictionary = scene.model.local_values("enemy", 0).duplicate(true)
 	var prior_round: int = scene.model.round_number
 	scene.cards[0].pressed.emit()

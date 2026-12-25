@@ -173,7 +173,7 @@ func _show(key: String, title: String, body: String, anchors: Dictionary,
 		actions.append({"text":"Settings", "run":_settings})
 	actions.append({"text":"Skip Tutorial", "run":_skip})
 	var options := {"targets":targets, "allowed":allowed, "policy":Focus.Policy.RESTRICTED,
-		"title":title, "rows":[{"text":body}], "actions":actions, "outline":true, "opacity":0.48,
+		"title":title, "rows":[{"text":body}], "actions":actions, "outline":true, "tutorial":true, "opacity":0.36,
 		"descriptor_height":265.0 if key.begins_with("opening.") else 285.0,
 		"native_directional":["skills.canvas"] if "skills.canvas" in allowed else [],
 		"cancel":next if key.begins_with("context.") and next.is_valid() else _settings}
