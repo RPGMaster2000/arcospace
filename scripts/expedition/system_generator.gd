@@ -302,9 +302,15 @@ static func _generate_defense(state: Resource) -> void:
 		if not placed:
 			_deploy_defense(state, initial + [attackers], reserves, slots, facing, flank, poi_phase, v2)
 	if invasion:
+		if state.layout_expansion > 0.0:
+			# Only new sectors: optimize chart clearance before invasion
+			# reserves, obstacles and environmental records are committed.
+			preload("res://scripts/presentation/star_system/chart_placement.gd").rephase(state)
+			state.defense.construction_sites = state.defense.Installations.sites(
+				state.defense.home, state.defense.anchors, state.encounters, state.layout_expansion)
 		state.defense.invasion = preload("res://scripts/expedition/starfront_invasion.gd").new()
 		state.defense.invasion.configure(state)
-		state.defense.planet_layout_version = 4 if state.layout_expansion > 0.0 else 0
+		state.defense.planet_layout_version = 5 if state.layout_expansion > 0.0 else 0
 	state.previous_defense_environment = state.system_variation.get("archetype", "")
 	if not overrides.is_empty() and state.system_variation.get("version") == 2:
 		print("Starfront environment seed=%d system=%d %s / %s / %s / %s / %s" % [state.seed_used,

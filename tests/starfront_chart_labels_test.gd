@@ -122,6 +122,29 @@ func verify_holograms(map, chart, far: bool, minimal := false) -> void:
 		check(ordinary > 0, "Regional view shows ordinary services")
 
 
+# This is the exact seed and camera used by the close Tusizuo screenshot
+# that had names behind adjacent worlds and the star.
+func verify_tusizuo_close_clearance(map, chart) -> void:
+	var camera = map.camera
+	var screen := Rect2(Vector2.ZERO,map.size)
+	var names := {}
+	for key in chart.labels:
+		var label: Label3D = chart.labels[key]
+		if label.visible: names[key] = chart._fixed_label_box(camera,label).intersection(screen)
+	for key in names:
+		var bounds: Rect2 = names[key]
+		if not bounds.has_area(): continue
+		var star: Node3D = map.objects[-100]
+		var star_box: Rect2 = chart._sphere_box(camera,star.global_position,map._stellar_radius)
+		check(bounds.intersection(star_box).get_area() < bounds.get_area()*0.10, "Tusizuo close title clears the actual projected stellar core")
+		for other in names:
+			if key == other: continue
+			check(bounds.intersection(names[other]).get_area() < bounds.get_area()*0.10, "Tusizuo close name clears neighboring name")
+			var body: Node3D = map.planet_nodes[other]
+			var body_box: Rect2 = chart._sphere_box(camera,body.global_position,float(body.get_meta("radius",1.0)))
+			check(bounds.intersection(body_box).get_area() < bounds.get_area()*0.10, "Tusizuo close name clears neighboring planet")
+
+
 func verify_fixed_marker_projections(map) -> void:
 	var camera = map.camera
 	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
@@ -241,6 +264,7 @@ func run() -> void:
 			settle_map(map)
 			verify_names(map,chart,float(view[0]),prior)
 			verify_fixed_marker_projections(map)
+			if seed_value == 31 and is_equal_approx(float(view[0]),2.05): verify_tusizuo_close_clearance(map,chart)
 			check(not map.defense_effects.home_panel.visible,"Homeworld never falls back to a floating name")
 			await capture("starfront-chart-seed-%d-zoom-%d"%[seed_value,roundi(float(view[0])*100)])
 		# A complete up/down pinch across the tier threshold retains exact world transforms.
