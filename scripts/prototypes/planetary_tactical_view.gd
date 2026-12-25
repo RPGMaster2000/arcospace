@@ -363,6 +363,9 @@ func focus_lane(i: int) -> void:
 
 func show_overview() -> void:
 	directing = false
+	_set_overview_pose()
+
+func _set_overview_pose() -> void:
 	engagement_focused = false
 	engagement_lane = -1
 	pan_offset = Vector2.ZERO
@@ -402,13 +405,16 @@ func direct_lane(i: int) -> void:
 	if Preferences.ui_motion() == 0 or Preferences.skip_cinematics(): finish_direction()
 	if directing: focus_lane(i)
 
+func direct_overview() -> void:
+	if Preferences.ui_motion() == 0 or Preferences.skip_cinematics(): finish_direction()
+	if directing: _set_overview_pose()
+
 func finish_direction() -> void:
 	if directing:
 		pan_offset = Vector2(saved_view.x, saved_view.y)
 		zoom = saved_view.z
-		if mobile_engagement or isometric_view:
-			yaw = saved_angles.x
-			pitch = saved_angles.y
+		yaw = saved_angles.x
+		pitch = saved_angles.y
 		engagement_target = saved_engagement
 		engagement_focused = saved_engagement_focused
 		engagement_lane = saved_engagement_lane
