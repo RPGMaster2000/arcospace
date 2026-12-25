@@ -252,9 +252,9 @@ func _draw_contextual_label() -> void:
 		if not is_instance_valid(planet_name) or not planet_name.visible or get_meta("chart_occupied", false): return
 		var plate := Rect2(planet_name.position - Vector2(6, 2), planet_name.size + Vector2(12, 4))
 		var opacity := planet_name.modulate.a
-		var ink := Color(_chart_ink(), 0.85 * opacity)
-		draw_rect(plate, Color(Color("071523").lerp(_chart_ink().darkened(0.80), 0.20), 0.70 * opacity))
-		draw_line(plate.position, Vector2(plate.end.x, plate.position.y), ink, 1.2, true)
+		var ink := Color(_chart_ink(), 0.68 * opacity)
+		draw_rect(plate, Color(Color("071523").lerp(_chart_ink().darkened(0.80), 0.20), 0.38 * opacity))
+		draw_line(plate.position, Vector2(plate.end.x, plate.position.y), ink, 1.0, true)
 		draw_line(plate.position, plate.position + Vector2(0, 5), ink, 1.4, true)
 		draw_line(plate.end - Vector2(0, 5), plate.end, ink, 1.4, true)
 		return
@@ -544,7 +544,7 @@ func _draw() -> void:
 		draw_line(anchor_point,edge,color,1.25 if highlighted() else 1.0,true)
 		draw_circle(anchor_point,1.8,color)
 		if tactical:
-			draw_arc(anchor_point, 5.0, 0.0, TAU, 16, color, 1.0, true)
+			draw_arc(anchor_point, 8.0 if get_meta("chart_surface_site", false) else 5.0, 0.0, TAU, 24, color, 1.4 if get_meta("chart_surface_site", false) else 1.0, true)
 		if selected:
 			for side in 4:
 				var start := float(side) * TAU / 4.0 - 0.28

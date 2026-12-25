@@ -123,25 +123,22 @@ func run() -> void:
 			var projected: Vector2 = map.camera.unproject_position(point)
 			var lift: Vector2 = Vector2.ZERO if tag.lattice_tag else Vector2(map.settings.label_offset.x, -absf(map.settings.label_offset.y))
 			var intended := projected + lift - Vector2(tag.size.x * 0.5, tag.size.y)
-			var modern_service: bool = is_instance_valid(map.chart_labels) and not tag.combat_contact and not tag.get_meta("chart_occupied", false) and index != preload("res://scripts/expedition/evacuation_convoy.gd").MARKER
-			if modern_service:
-				# The new compact name occupies real screen space and may use
-				# a bounded alternate local anchor to avoid celestial text.
-				# Test actual endpoints independently of the placement solver.
+			if is_instance_valid(map.chart_labels) and index != preload("res://scripts/expedition/evacuation_convoy.gd").MARKER:
+				var ratio: float = map.camera.zoom_scale / map.camera.chart_fitted_overview_zoom(map.settings)
+				var alpha: float = map.chart_labels.zoom_name_opacity(ratio)
 				var anchor_world: Vector3 = point if localized else body.global_position
-				var endpoint: Vector2 = map.camera.unproject_position(anchor_world)
-				check((tag.position + tag.anchor_point).distance_to(endpoint) < 0.05, "Starfront service %d leader points to its actual world site/model" % index)
-				var half: Vector2 = tag.size * 0.5
-				var name_half: float = tag.planet_name.get_minimum_size().x * 0.5
-				var max_offset: float = maxf(half.x + 12.0, name_half + 14.0)
-				var relative: Vector2 = tag.position + half - endpoint
-				check(tag.position.is_equal_approx(intended) or (absf(relative.x) <= max_offset + 0.05 and absf(relative.y) <= maxf(44.0, half.y+12.0) + 0.05),
-					"Starfront service %d only uses a bounded world-relative anchor, never a floating screen slot" % index)
-				if map.settings.starfront_label_mode != 2:
-					check(tag.planet_name.is_visible_in_tree() and safe.encloses(tag.planet_name.get_global_rect()),
-						"Visible Starfront service %d keeps a complete readable name within the safe screen" % index)
+				if localized:
+					var direction: Vector3 = body.get_meta("chart_planet_site").direction
+					var radius: float = body.get_meta("radius")
+					projected = map.camera.unproject_position(point + Vector3((-1.0 if direction.x < 0.0 else 1.0) * (radius * 0.70 + 0.65), 0.4, -radius * 0.70 - 0.5))
+				var ground: Vector2 = map.camera.unproject_position(Vector3(anchor_world.x, 0.0, anchor_world.z))
+				var endpoint: Vector2 = ground.lerp(map.camera.unproject_position(anchor_world), alpha)
+				check((tag.position + tag.anchor_point).distance_to(endpoint) < 0.05, "Marker leader remains attached to its actual world site/model")
+				check(tag.position.is_equal_approx(ground.lerp(projected + lift, alpha) - tag.icon_center), "Marker uses its authored anchor, never a competing screen slot")
+				if not tag.combat_contact and not tag.get_meta("chart_occupied", false) and map.settings.starfront_label_mode != 2:
+					check(tag.planet_name.is_visible_in_tree() == (map.chart_labels.poi_name_opacity(ratio) > 0.001), "Service names reveal only at close zoom")
 			else:
-				check(tag.position.is_equal_approx(intended), "Starfront marker %d never slides from its world projection" % index)
+				check(tag.position.is_equal_approx(intended), "Legacy Starfront marker never slides from its world projection")
 		check(home.integrity_bar.value == host.state.defense.integrity, "Integrity matches the Homeworld")
 		check(not is_instance_valid(home.home_panel.find_child("DefensiveConstruction", true, false)), "Homeworld telemetry has no purchase control")
 		check(hud._jump_button.disabled == not host.state.can_jump() and not hud._jump_button.is_visible_in_tree(), "Locked FTL action is absent until liberation")

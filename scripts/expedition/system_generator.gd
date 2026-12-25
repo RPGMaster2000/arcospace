@@ -174,7 +174,15 @@ static func _generate_defense(state: Resource) -> void:
 	var previous: String = state.defense.military.get("formation", "") if state.defense != null else ""
 	state.system_number += 1
 	state.system_name = "Starfront %d" % state.system_number
-	var legacy_environment := Variation.generate(state.seed_used, state.system_number, state.rules.system_variety) if state.rules.defense_v2 and state.layout_expansion > 0.0 else {}
+	var historical_test: bool = not state.developer_test.get("formation", "").is_empty() or state.developer_test.has("convoy_integrity") or state.developer_test.get("convoy_force_pursuit", false)
+	var invasion: bool = state.rules.defense_v2 and state.rules.starfront_rules != null and not historical_test
+	var variety: Resource = state.rules.system_variety
+	if invasion and state.layout_expansion > 0.0 and variety != null:
+		variety = variety.duplicate()
+		# Ordinary openings retain the same bounded archetypes, but less
+		# often choose the conventional arrangement.
+		variety.layout_weights *= Vector4(0.64, 1.60, 1.0, 1.0)
+	var legacy_environment := Variation.generate(state.seed_used, state.system_number, variety) if state.rules.defense_v2 and state.layout_expansion > 0.0 else {}
 	var overrides: Dictionary = state.developer_test if state.system_number == state.developer_test.get("stage") else {}
 	state.system_variation = Variation.later(legacy_environment.duplicate(true), state.seed_used,
 		state.system_number, state.rules.system_variety, state.previous_defense_environment, overrides)
@@ -201,8 +209,6 @@ static func _generate_defense(state: Resource) -> void:
 		for profile in Ships.ENEMIES:
 			if profile.enemy_rank == 0: ordinary.append(profile)
 	var v2: bool = state.rules.defense_v2
-	var historical_test: bool = not state.developer_test.get("formation", "").is_empty() or state.developer_test.has("convoy_integrity") or state.developer_test.get("convoy_force_pursuit", false)
-	var invasion: bool = v2 and state.rules.starfront_rules != null and not historical_test
 	if invasion and state.layout_expansion > 0.0:
 		state.orbit_clearance = maxf(state.orbit_clearance, 0.80)
 	var opening_spacing: float = state.rules.opening_invasion_spacing if invasion and state.system_number == 1 and state.layout_expansion > 0.0 else 1.0
@@ -298,7 +304,7 @@ static func _generate_defense(state: Resource) -> void:
 	if invasion:
 		state.defense.invasion = preload("res://scripts/expedition/starfront_invasion.gd").new()
 		state.defense.invasion.configure(state)
-		state.defense.planet_layout_version = 3 if state.layout_expansion > 0.0 else 0
+		state.defense.planet_layout_version = 4 if state.layout_expansion > 0.0 else 0
 	state.previous_defense_environment = state.system_variation.get("archetype", "")
 	if not overrides.is_empty() and state.system_variation.get("version") == 2:
 		print("Starfront environment seed=%d system=%d %s / %s / %s / %s / %s" % [state.seed_used,

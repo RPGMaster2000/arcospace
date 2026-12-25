@@ -731,9 +731,12 @@ func _process(delta: float) -> void:
 		_face(next - ship.position, delta * 5)
 		ship.position = next
 	var chart_opacity := 1.0
+	var poi_text_alpha := 1.0
 	var modern_chart: bool = is_instance_valid(chart_labels) and camera.viewing == &"overview"
 	if modern_chart:
-		chart_opacity = ChartLabels.zoom_name_opacity(camera.zoom_scale / camera.chart_fitted_overview_zoom(settings))
+		var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(settings)
+		chart_opacity = ChartLabels.zoom_name_opacity(ratio)
+		poi_text_alpha = ChartLabels.poi_name_opacity(ratio)
 	var projection := camera.get_viewport().get_visible_rect()
 	for index in markers:
 		var button = markers[index]
@@ -752,6 +755,7 @@ func _process(delta: float) -> void:
 			var post: Dictionary = defense_view.get("invasion", {}).get("planets", {}).get(str(index), {})
 			occupied = not post.is_empty() and not post.get("liberated", false)
 			button.set_meta("chart_occupied", occupied)
+			button.set_meta("chart_surface_site", false)
 			if not occupied and visual_data.assignments.has(index) and objects[index].has_meta("chart_planet_site"):
 				var body: Node3D = objects[index]
 				var site: Dictionary = body.get_meta("chart_planet_site")
@@ -760,6 +764,7 @@ func _process(delta: float) -> void:
 				var at: Vector3 = ChartLabels.Site.map_point(body, site)
 				var site_screen := Spatial.project_world(camera, at, projection)
 				button.set_meta("chart_site_world", at)
+				button.set_meta("chart_surface_site", not site.orbital)
 				if site_screen.is_finite():
 					center = site_screen
 					point = at
@@ -777,9 +782,20 @@ func _process(delta: float) -> void:
 			button.set_meta("chart_holo", true)
 			button.modulate.a = 1.0
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
-		if modern_chart and visual_data.assignments.has(index) and not occupied: top = center
+		if modern_chart and index != Evacuation.MARKER and visual_data.assignments.has(index) and not occupied and objects[index].has_meta("chart_planet_site"):
+			var site: Dictionary = objects[index].get_meta("chart_planet_site")
+			var side := -1.0 if float(site.direction.x) < 0.0 else 1.0
+			var radius: float = objects[index].get_meta("radius", 1.0)
+			var pin := point + Vector3(side * (radius * 0.70 + 0.65), 0.4, -radius * 0.70 - 0.5)
+			top = camera.unproject_position(pin)
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
 		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
+		if modern_chart and index != Evacuation.MARKER:
+			# One authored anchor, never relocate when a neighbor or HUD crosses it.
+			# Lower the icon/leader continuously into the strategic overview plane.
+			var ground_center := camera.unproject_position(Vector3(point.x, 0.0, point.z))
+			button.position = ground_center.lerp(top + lift, chart_opacity) - button.icon_center
+			center = ground_center.lerp(center, chart_opacity)
 		if index == Evacuation.MARKER and not defense_view.is_empty():
 			# Evacuation starts close to the homeworld, whose integrity/Defenses
 			# card occupies the upper anchor. Use a fixed lower model-relative
@@ -825,7 +841,7 @@ func _process(delta: float) -> void:
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
 	elif system_variation.get("version") == 2 or not defense_view.is_empty():
-		_space_environment_markers(chart_opacity)
+		_space_environment_markers(chart_opacity, poi_text_alpha)
 	if is_instance_valid(convoy_route_visual):
 		convoy_route_visual.project_beacon(self)
 		var label_center: Vector2 = convoy_route_visual.extraction_label.get_global_rect().get_center() - global_position
@@ -911,7 +927,7 @@ func _recenter_player() -> void:
 	camera.overview(settings)
 
 
-func _space_environment_markers(chart_opacity: float) -> void:
+func _space_environment_markers(chart_opacity: float, poi_text_alpha := 1.0) -> void:
 	var placed: Array = hud_regions.duplicate()
 	var defensive := not defense_view.is_empty()
 	if is_instance_valid(chart_labels) and chart_labels.visible:
@@ -923,6 +939,19 @@ func _space_environment_markers(chart_opacity: float) -> void:
 	if visible.is_empty(): return
 	var bounds := get_global_rect().grow(-4.0)
 	if inspection_active and inspection_area.is_valid(): placed.append(inspection_area.call())
+	if defensive and is_instance_valid(chart_labels):
+		# Modern chart: do not run the adaptive collision/slot allocator.
+		# Input and projection stay attached to the original world anchor.
+		for index in visible:
+			var marker = markers[index]
+			var label: Label = marker.planet_name
+			label.size = label.get_minimum_size()
+			label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
+			var alpha := chart_opacity if marker.combat_contact or index == Evacuation.MARKER else poi_text_alpha
+			if settings.starfront_label_mode == 2 or marker.get_meta("chart_occupied", false): alpha = 0.0
+			label.modulate.a = alpha
+			label.visible = alpha > 0.001 and not label.text.is_empty()
+		return
 	if defensive:
 		_space_defense_markers(visible, bounds, placed, chart_opacity)
 		return

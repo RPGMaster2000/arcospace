@@ -82,14 +82,14 @@ func verify_names(map, chart, ratio: float, prior: Dictionary) -> void:
 		check(is_equal_approx(label.modulate.a,alpha) and is_equal_approx(label.outline_modulate.a,alpha), "All clear celestial titles share the same 85-percent zoom-only opacity")
 		var status: Label3D = chart.status_labels[key]
 		if status.is_visible_in_tree(): status_count += 1
-		check(status.text == Chart.PoiText.planet_subtitle(planet.type) and status.font == chart.planet_subtitle_face, "Subtitle is only the corresponding planet type in the same family")
+		check((status.text.begins_with("INTEGRITY ") if key == 0 else status.text == Chart.PoiText.planet_subtitle(planet.type)) and status.font == chart.planet_subtitle_face, "Homeworld shows live integrity and other planets show type in the same family")
 		check(is_equal_approx(status.global_position.x,label.global_position.x) and status.global_position.z > label.global_position.z, "Subtitle stays directly beneath its own title")
 		check(is_equal_approx(status.pixel_size,Chart.label_world_pixel_size(key,true)) and status.global_basis == label.global_basis, "Subtitle has an authored fixed size and flat basis")
 		if prior.has(key):
 			check(prior[key].is_equal_approx(label.global_transform), "Pan, pinch and tilt cannot move or rotate an authored celestial name")
 		else: prior[key] = label.global_transform
 	check(visible == map.planet_nodes.size() and chart.labels.size() == visible, "Every planet keeps its name, with no projected or duplicate PoI labels")
-	check(status_count == (map.planet_nodes.size() if ratio >= Chart.CLOSE_FADE_END else 0), "Close zoom alone reveals full planet classifications")
+	check(status_count == (map.planet_nodes.size() if ratio >= Chart.CLOSE_FADE_END else 1), "Close zoom alone reveals full planet classifications")
 
 
 func verify_holograms(map, chart, far: bool, minimal := false) -> void:
@@ -108,18 +108,41 @@ func verify_holograms(map, chart, far: bool, minimal := false) -> void:
 		else:
 			ordinary += 1
 			if not minimal:
-				check(marker.planet_name.is_visible_in_tree() and not marker.planet_name.text.is_empty(), "Every visible ordinary hologram has its own service name")
+				var ratio: float = map.camera.zoom_scale / map.camera.chart_fitted_overview_zoom(map.settings)
+				check(marker.planet_name.is_visible_in_tree() == (Chart.poi_name_opacity(ratio) > 0.001), "Ordinary services reveal names only at closer zoom")
 			else: check(not marker.planet_name.is_visible_in_tree(), "Minimal preference hides text without removing service targets")
 			check(marker.modulate.a <= 1.0 and marker.modulate.a >= 0.0, "Hologram and all its children share bounded opacity")
 			if marker.modulate.a >= 0.15:
 				var target: Vector2 = marker.get_global_rect().get_center()
-				if not marker.disabled and not marker.unavailable and not map.point_is_reserved(target) and not map._player_locator_hit(target) and not map.edge_contacts.hit(target-map.global_position):
+				if not map.markers.values().any(func(other): return other != marker and other.visible and other.get_global_rect().grow(12).has_point(target)) and not marker.disabled and not marker.unavailable and not map.point_is_reserved(target) and not map._player_locator_hit(target) and not map.edge_contacts.hit(target-map.global_position):
 					check(map.nearest_marker(target)==index, "Visible selectable service icon is still an actual input target")
 	if far:
 		check(ordinary == 0 and hostile > 0, "Far overview keeps threats, not ordinary service markers")
 	else:
 		check(ordinary > 0, "Regional view shows ordinary services")
 
+
+func verify_fixed_marker_projections(map) -> void:
+	var camera = map.camera
+	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
+	var blend := Chart.zoom_name_opacity(ratio)
+	for index in map.markers:
+		var marker = map.markers[index]
+		if not marker.is_visible_in_tree() or index == preload("res://scripts/expedition/evacuation_convoy.gd").MARKER: continue
+		var body: Node3D = map.objects[index]
+		var point := body.global_position
+		var radius: float = body.get_meta("radius", 0.65)
+		var pin := point + Vector3.UP * radius
+		if not marker.get_meta("chart_occupied", false) and body.has_meta("chart_planet_site"):
+			var site: Dictionary = body.get_meta("chart_planet_site")
+			point = Chart.Site.map_point(body, site)
+			pin = point + Vector3((-1.0 if site.direction.x < 0.0 else 1.0)*(radius*0.70+0.65),0.4,-radius*0.70-0.5)
+		var lift := Vector2.ZERO if marker.lattice_tag else Vector2(map.settings.label_offset.x,-absf(map.settings.label_offset.y))
+		var ground: Vector2 = camera.unproject_position(Vector3(point.x,0,point.z))
+		var expected: Vector2 = ground.lerp(camera.unproject_position(pin)+lift,blend)
+		check((marker.position + marker.icon_center).distance_to(expected) < 0.05, "Pan and zoom retain the exact authored marker projection")
+		var endpoint: Vector2 = ground.lerp(camera.unproject_position(point), blend)
+		check((marker.position + marker.anchor_point).distance_to(endpoint) < 0.05, "Leader terminates at the site; far contacts sit directly on the plane")
 
 func verify_sites(map, chart, fitted: float) -> void:
 	var camera = map.camera
@@ -195,12 +218,19 @@ func run() -> void:
 		settle_map(map)
 		check(chart.detail==Chart.Detail.FAR and not chart.visible and map.sector_summary.visible,"Extreme far view replaces chart text with three live statistics")
 		verify_holograms(map,chart,true)
-		if seed_value == 31: await verify_sector_summary(host,map,fitted)
+		verify_fixed_marker_projections(map)
+		await verify_sector_summary(host,map,fitted)
 		set_zoom(map,fitted*1.12)
 		settle_map(map)
 		var prior := {}
 		verify_names(map,chart,1.12,prior)
 		verify_holograms(map,chart,false)
+		verify_fixed_marker_projections(map)
+		var home := chart.status_labels[0] as Label3D
+		map.defense_effects.set_display_integrity(73)
+		chart.update(map, 1.0)
+		check(home.text == "INTEGRITY 73%", "Homeworld label tracks displayed integrity in middle zoom")
+		map.defense_effects.clear_display_integrity()
 		check(not map.sector_summary.visible,"Middle view has no perimeter telemetry")
 		await capture("starfront-chart-seed-%d-middle"%seed_value)
 		if seed_value==31: await capture("starfront-chart-ultrawide")
@@ -210,6 +240,7 @@ func run() -> void:
 			set_zoom(map,fitted*float(view[0]),1.0/120.0)
 			settle_map(map)
 			verify_names(map,chart,float(view[0]),prior)
+			verify_fixed_marker_projections(map)
 			check(not map.defense_effects.home_panel.visible,"Homeworld never falls back to a floating name")
 			await capture("starfront-chart-seed-%d-zoom-%d"%[seed_value,roundi(float(view[0])*100)])
 		# A complete up/down pinch across the tier threshold retains exact world transforms.
@@ -244,6 +275,7 @@ func verify_sector_summary(host, map, fitted: float) -> void:
 	camera.zoom_by(0.001)
 	set_zoom(map, camera.zoom_target)
 	check(summary.shows_integrity() and summary.footprints.size() == 3, "Actual minimum zoom shows all three strategic readouts")
+	check(absf(summary.footprints[0].get_center().y - map.size.y * 0.5) < 30.0 and absf((summary.footprints[1].get_center().y + summary.footprints[2].get_center().y) * 0.5 - map.size.y * 0.5) < 30.0, "Stats retain a centered vertical composition")
 	check(summary.required_far_depth(camera) <= camera.far, "Camera depth includes every actual summary glyph")
 	check(not map.chart_labels.visible and not map.defense_effects.home_panel.visible,
 		"Uncluttered far chart replaces local text and Homeworld fallback")
@@ -272,7 +304,7 @@ func verify_sector_summary(host, map, fitted: float) -> void:
 	check(summary.snapshot_values(sample) == [40,1,2], "Revealed active mothership contributes to fleet count")
 	check(host.state.defense.snapshot() == before, "Sector summary never mutates strategic state")
 	summary.update(map,1.0)
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and map.run_seed == 31:
 		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 		root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-sector-summary-ultrawide.png")
