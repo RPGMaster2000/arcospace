@@ -32,6 +32,7 @@ const SPACING = 0.16
 const VisualSystem = preload("res://scripts/presentation/star_system/visual_system.gd")
 const Layout = preload("res://scripts/expedition/system_layout.gd")
 const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
+const ChartPlacement = preload("res://scripts/presentation/star_system/chart_placement.gd")
 # Cap includes Homeworld. Never discard an authoritative service or occupied world.
 const STARFRONT_PLANET_CAP := 6
 const STARFRONT_SCENERY_CLEARANCE := 1.10
@@ -111,7 +112,7 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 	var later: bool = geometry.get("version") == 2
 	var stellar := Layout.stellar_clearance(geometry)
 	if snapshot.get("planet_layout_version", 0) > 0:
-		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments, int(snapshot.get("planet_layout_version", 0)))
+		_varied_scenery(data, generated_planets, planetary_radii, obstacles, factor, clearance, stellar, solar_clearance, environments, int(snapshot.get("planet_layout_version", 0)), snapshot.get("invasion", {}))
 		return
 	var distances := [5.0, 6.0, 7.0, 8.0, 9.0, 11.0, 12.0] if expansion > 0.0 else [5.0, 7.0, 9.0, 12.0]
 	if later:
@@ -156,14 +157,18 @@ static func layout(data: Dictionary, snapshot: Dictionary, planetary: Array = []
 
 
 static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vector2], obstacles: Array,
-		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array, layout_version := 1) -> void:
+		factor: float, clearance: float, stellar: float, solar_clearance: float, environments: Array, layout_version := 1, invasion := {}) -> void:
 	var prefer_space := layout_version >= 2
 	var spacious := layout_version >= 3
 	var varied_layout := layout_version >= 4
+	var chart: RefCounted = ChartPlacement.new(data.name) if layout_version >= 5 else null
+	var chart_entries: Array = []
+	if chart != null:
+		for body in data.planets: chart_entries.append(chart.for_planet(body,invasion))
 	var layout_rng := VisualSystem.random_for(generated[0].material_seed, 0, "starfront-orbital-composition-v4")
 	var layout_style := layout_rng.randi_range(0, 2)
 	var layout_axis := layout_rng.randf_range(0.0, TAU)
-	# Versions 1 through 3 reconstruct their previously committed scenery unchanged.
+	# Versions 1 through 4 reconstruct their previously committed scenery unchanged.
 	var scenery_gap := maxf(clearance, STARFRONT_SCENERY_CLEARANCE) if spacious else clearance
 	var used := {}
 	for body in data.planets:
@@ -207,7 +212,8 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 			var best_position := Vector3.ZERO
 			var best_distance := 0.0
 			var best_phase := 0.0
-			for attempt in 96:
+			var best_conflict := INF
+			for attempt in (192 if chart != null else 96):
 				var distance := rng.randf_range(low, high)
 				if bands.any(func(other): return absf(other.x - distance) < other.y + extent + scenery_gap): continue
 				var phase := rng.randf_range(0, TAU)
@@ -223,13 +229,22 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 						gap += distance * 0.10
 					else:
 						gap += cos(phase - layout_axis) * 1.4
-				if gap > best_gap:
+				# Clearance of static world-space names takes precedence over
+				# merely maximizing Euclidean spacing. Retain the best legal
+				# candidate and use the original archetype score as tie break.
+				var conflict: float = chart.conflict(chart.footprint(at,float(planet.radius)*1.5),chart_entries,stellar) if chart != null else 0.0
+				if conflict < best_conflict - 0.00001 or (absf(conflict-best_conflict) <= 0.00001 and gap > best_gap):
+					best_conflict = conflict
 					best_gap = gap
 					best_position = at
 					best_distance = distance
 					best_phase = phase
 				# Preserve the original first-valid draw sequence for already saved systems.
 				if not prefer_space: break
+			# Optional scenery may fall back to a smaller body, or be omitted
+			# if even that has no clear name corridor. Never sacrifice an
+			# authoritative service/occupied world merely to declutter labels.
+			if chart != null and best_conflict > 0.001: continue
 			if best_gap > -INF:
 				planet.position = best_position
 				planet.distance = best_distance
@@ -240,6 +255,7 @@ static func _varied_scenery(data: Dictionary, generated: Array, bands: Array[Vec
 				data.planets.append(planet)
 				obstacles.append(best_position)
 				bands.append(Vector2(planet.distance, extent))
+				if chart != null: chart_entries.append(chart.for_planet(planet,invasion))
 				placed = true
 			if placed: break
 

@@ -97,7 +97,7 @@ func check_planet_layout(state: State, loaded: State) -> void:
 	check(decorative == state.defense.decorative_bodies, "Map and strategic clearance use identical decorative bodies")
 	var kinds := {}
 	if state.layout_expansion > 0.0:
-		check(state.defense.planet_layout_version == 4, "New expanded generation uses the revised spacing policy")
+		check(state.defense.planet_layout_version == 5, "New expanded generation uses the revised spacing policy")
 		check(data.planets.size() <= 6, "New sector has at most six planets including Homeworld")
 		check(state.orbit_clearance >= 0.80, "New authoritative orbits have wider clearance")
 		for a in data.planets:
@@ -123,12 +123,17 @@ func check_planet_layout(state: State, loaded: State) -> void:
 # user's density/variety request without sacrificing the new orbit clearance.
 func opening_generation_variety() -> void:
 	var storms := 0
+	var clear_labels := 0
 	var styles := {}
 	var outer := 0
 	for seed_value in range(1, 124):
 		var state := State.new()
 		state.start(seed_value % 6, Rules, seed_value, {}, State.SkillProgress.GRID)
 		var data := planet_layout(state)
+		var chart := preload("res://scripts/presentation/star_system/chart_placement.gd").new(data.name)
+		var conflict: float = chart.layout_conflict(data.planets,state.defense.snapshot().invasion,state.defense.stellar_clearance())
+		if conflict < 0.001: clear_labels += 1
+		if seed_value == 31: check(conflict < 0.001, "Previously clustered Tusizuo has clear authored name corridors")
 		if state.environmental_instances.any(func(item): return item.type == "SPACE_STORM"): storms += 1
 		styles[state.system_variation.get("archetype", "")] = true
 		check(data.planets.size() <= 6 and state.defense.invasion.planets.size() == 2, "Opening variety retains six-planet maximum and both liberation objectives")
@@ -140,6 +145,7 @@ func opening_generation_variety() -> void:
 			for other in data.planets:
 				if body.index >= other.index: continue
 				check(absf(body.distance - other.distance) >= extent + Visual.planet_extent(other) + state.orbit_clearance - 0.001, "Varied orbital shells retain the increased clearance")
+	check(clear_labels >= 114, "At least 92% of 123 fresh openings clear conservative chart footprints")
 	check(storms >= 60 and storms <= 88, "Storms appear in a majority but not all of 123 fresh openings")
 	check(styles.size() >= 5 and outer >= 8, "Opening layouts retain diverse archetypes and genuine outer decorative worlds")
 	var disabled := Rules.duplicate(true)
@@ -148,7 +154,7 @@ func opening_generation_variety() -> void:
 		var state := State.new()
 		state.start(0, disabled, seed_value, {}, State.SkillProgress.GRID)
 		check(not state.environmental_instances.any(func(item): return item.type == "SPACE_STORM"), "Explicit storm disable still wins")
-	print("Opening variety: ", storms, "/123 with storms; ", styles.size(), " archetypes; ", outer, " outer decorative worlds")
+	print("Opening variety: ", storms, "/123 with storms; ", styles.size(), " archetypes; ", outer, " outer decorative worlds; ", clear_labels, "/123 clear chart envelopes")
 
 
 func _invasion_decoy() -> void:
@@ -537,9 +543,9 @@ func run() -> void:
 	# reconstruct the original scenery for existing active expedition saves.
 	var legacy_layout := fresh(false)
 	if legacy_layout.defense.planet_layout_version > 0:
-		check(legacy_layout.defense.planet_layout_version == 4, "New expanded invasion uses the capped spacious scenery layout")
+		check(legacy_layout.defense.planet_layout_version == 5, "New expanded invasion uses the capped spacious scenery layout")
 		var anchors_before: Dictionary = legacy_layout.defense.anchors.duplicate(true)
-		for version in [1,2,3]:
+		for version in [1,2,3,4]:
 			legacy_layout.defense.planet_layout_version = version
 			legacy_layout.refresh_defense_bodies()
 			var old_layout := planet_layout(legacy_layout)
