@@ -294,7 +294,10 @@ static func card_text(card: Resource, compact := false) -> String:
 	if card.play_again:
 		var spent: bool = card.get_meta("tactical_extra_spent", false)
 		text.append("Extra action used." if spent else "Play again.")
-	return "\n".join(text)
+	var joined := "\n".join(text)
+	if card.get_meta("planetary_copy", false):
+		joined = preload("res://scripts/prototypes/planetary_cards.gd").words(joined)
+	return joined
 
 
 static func fit(card: Resource, label: Label, available_height: float) -> Dictionary:

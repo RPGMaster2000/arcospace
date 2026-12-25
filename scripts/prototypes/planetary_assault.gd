@@ -897,9 +897,8 @@ func _refresh(animate: bool) -> void:
 		var i_lane: int = model.target_lane("player", i, selected)
 		if i_lane < 0: i_lane = selected # Terminal hand display only.
 		var price := Persistent.cost(card, model.snapshot("player", i_lane))
-		var displayed: Resource = card
+		var displayed: Resource = Model.GroundCards.display(card)
 		if price != card.cost:
-			displayed = card.duplicate()
 			displayed.set_meta("payable_cost", price)
 			displayed.set_meta("card_identity", card.identity_key())
 		face.card_data = displayed
@@ -1086,7 +1085,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 	var hidden: bool = side == "enemy" and (private_order or discard)
 	var caption := "%s %s · %s" % ["ALLIED" if side == "player" else "HOSTILE", "DISCARD" if discard else "ORDER", "ORBITAL" if global_order else Model.NAMES[actual_lane]]
 	if hidden: caption = "HOSTILE DISCARD" if discard else "HOSTILE ORDER"
-	var display_name: String = ("Hidden card" if discard else "Hidden trap") if hidden else card.card_name
+	var display_name: String = ("Hidden card" if discard else "Hidden trap") if hidden else Model.GroundCards.title(card.card_name)
 	# Start enemy framing at the declaration, while the existing shared
 	# played-card reveal is animating. Use an isolated copy of the exact
 	# resolver inputs; only the real action callback may mutate the battle.
@@ -1110,10 +1109,9 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 		await commit.call()
 	else:
 		var source: Control = cards[slot] if side == "player" else null
-		var face := card
+		var face := Model.GroundCards.display(card)
 		var price := Persistent.cost(card, model.snapshot(side, actual_lane))
 		if not discard and price != card.cost:
-			face = card.duplicate()
 			face.set_meta("payable_cost", price)
 			face.set_meta("card_identity", card.identity_key())
 		await motion.animate_action(face, source, side, discard, commit)
@@ -1197,8 +1195,9 @@ func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool,
 		feedback.support_pulse(actual_lane, side)
 	if not result.trap.is_empty():
 		var trap_instrument = groups[actual_lane][Model.other(side)].get_node("FormationInstrument")
-		trap_instrument.reveal_trap(str(result.trap.get("name", "Reaction")))
-		messages.append("TRAP TRIGGERED: " + str(result.trap.get("name", "Reaction")))
+		var trap_title := Model.GroundCards.title(str(result.trap.get("name", "Reaction")))
+		trap_instrument.reveal_trap(trap_title)
+		messages.append("TRAP TRIGGERED: " + trap_title)
 		Sound.play(&"trap_trigger", self)
 	if result.armed: messages.append("Trap armed")
 	if result.disarmed: messages.append("Trap disarmed")

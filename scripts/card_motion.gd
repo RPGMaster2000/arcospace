@@ -78,6 +78,8 @@ func animate_action(
 	if side == "enemy":
 		var profile: Resource = shared_enemy_profile if shared_enemy_profile != null else get_parent().get("enemy_ship_data")
 		visual.display_title = Flavor.title(card, profile)
+		if card.get_meta("planetary_copy", false):
+			visual.display_title = preload("res://scripts/prototypes/planetary_cards.gd").title(visual.display_title)
 	visual.card_data = card
 	clipper.add_child(visual)
 	visual.size = card_size

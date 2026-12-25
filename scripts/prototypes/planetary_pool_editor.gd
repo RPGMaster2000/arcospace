@@ -7,6 +7,7 @@ const ValleyLaunch = preload("res://scripts/prototypes/planetary_valley_launch_o
 
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Library = preload("res://scripts/cards/card_library.gd")
+const GroundCards = preload("res://scripts/prototypes/planetary_cards.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Composition = preload("res://scripts/ui/deck_composition.gd")
 var initial_ship := 0
@@ -81,9 +82,10 @@ func _ready() -> void:
 	available = OptionButton.new()
 	available.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(available)
-	catalogue.assign(Library.CARDS)
+	catalogue.assign(GroundCards.filtered(Library.CARDS))
+	available.tooltip_text = "Shield Exchange is space-only; ground armor cannot be exchanged."
 	catalogue.sort_custom(func(a, b): return a.card_name < b.card_name)
-	for card in catalogue: available.add_item(card.card_name)
+	for card in catalogue: available.add_item(GroundCards.title(card.card_name))
 	upgrade = OptionButton.new()
 	row.add_child(upgrade)
 	for level in ["Base", "+1", "+2"]: upgrade.add_item(level)
@@ -127,7 +129,7 @@ func _action(parent: Control, caption: String, action: Callable) -> void:
 
 
 func _stock() -> void:
-	pool.assign(Ships.PLAYERS[ship.selected].starting_cards)
+	pool.assign(GroundCards.battle_pool([], Ships.PLAYERS[ship.selected].starting_cards))
 	_refresh()
 
 
@@ -154,6 +156,6 @@ func _remove() -> void:
 func _refresh() -> void:
 	equipped.clear()
 	for card in pool:
-		equipped.add_item(card.card_name + "+".repeat(card.upgrade_level))
+		equipped.add_item(GroundCards.title(card.card_name))
 	composition.display(pool, pool.size())
 	get_ok_button().disabled = pool.is_empty()
