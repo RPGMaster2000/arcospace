@@ -81,7 +81,15 @@ adding an error-message exception. Reassess this workaround when upgrading Godot
 
 The workflow runs on pull requests as well as its existing push/manual triggers.
 Rendered tests default to 120 seconds. See `TIMEOUTS` in each runner for the
-existing longer budgets. Exported-startup validation remains a separate job.
+existing longer budgets. The rendered Starfront presentation fixture has a 240s
+process budget because both pre-optimization main and its zoom candidate hit
+120s after 54–62s of initial setup and three screenshot sizes on hosted Mobile
+Vulkan (runs 51949071036 and 51976913554). Stage timestamps distinguish setup,
+actual travel, combat, FTL, defeat and PoI from engine shutdown. All gameplay
+assertions, 20s internal readiness checks, completion marker, exit-code and
+aggregate coverage requirements are unchanged. The longer process budget is
+not a claim that a real gameplay failure has been fixed; inspect any failing
+stage. Exported-startup validation remains a separate job.
 
 ## Performance runner and CI shards
 

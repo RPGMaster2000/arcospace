@@ -1,5 +1,9 @@
 extends SceneTree
 var failures := 0
+var started_msec := 0
+
+func stage(label: String) -> void:
+	print("Starfront presentation stage [%d ms]: %s" % [Time.get_ticks_msec() - started_msec, label])
 func _initialize() -> void: call_deferred("run")
 func check(ok: bool, message: String) -> void:
 	if not ok:
@@ -60,6 +64,8 @@ func abort_fixture(host: Node) -> void:
 
 
 func run() -> void:
+	started_msec = Time.get_ticks_msec()
+	stage("setup")
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -71,6 +77,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	var map = host.star_map
+	stage("map ready")
 	if DisplayServer.get_name() != "headless":
 		for size in [Vector2i(960,540), Vector2i(1280,720), Vector2i(1680,720)]:
 			root.size = size
@@ -79,6 +86,7 @@ func run() -> void:
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 			root.get_texture().get_image().save_png("res://.godot/testlogs/starfront-%s-%d.png" % [RenderingServer.get_current_rendering_method(), size.x])
 		root.size = Vector2i(1280,720)
+	stage("initial viewport samples complete")
 	check(host.state.is_defense() and map.planet_nodes.size() >= 2, "Playable defense homeworld rendered")
 	check(not map.objects[2].visible and map.objects[0].visible and map.objects[1].visible, "Hidden mothership and two visible attackers")
 	check(absf(map.objects[2].scale.x / map.objects[0].scale.x - 2.5) < 0.001 and is_equal_approx(host.state.rules.defense_tuning.interception_radius, 2.5), "Mothership is 2.5 times larger without altering collision tuning")
@@ -117,6 +125,7 @@ func run() -> void:
 	await create_timer(0.1).timeout
 	check(host.state.defense.units[0].position == enemy, "Idle overview freezes strategic movement")
 	check(map.defense_effects.histories[-999].size() > 1, "Player history records actual travel")
+	stage("travel and pause checks complete")
 	await create_timer(1.0).timeout
 	var chosen: int = 0 if map.markers[0].visible else 1
 	check(map.markers[chosen].visible, "At least one attacker has a visible touch target")
@@ -160,6 +169,7 @@ func run() -> void:
 			return
 		check(is_instance_valid(host.battle), "Existing card battle starts from moving contact")
 		var board = host.battle
+		stage("first combat authorized")
 		var normal_threshold: int = board.ftl.charge_target
 		var battle_positions: Dictionary = host.state.defense.snapshot()
 		check(normal_threshold == host.state.ship().ftl_turns, "Ordinary encounter retains authored EMP threshold")
@@ -172,6 +182,7 @@ func run() -> void:
 		check(board.result_recorded and host.state.defense.revealed and host.state.salvage == host.state.defense.tuning.emp_recovery_salvage[rank], "Actual EMP combat result neutralizes attacker and pays recovery")
 		check(not map.defense_effects.histories.has(index) and not map.defense_effects.plumes.has(index), "EMP immediately releases hostile trail and exhaust")
 		board._continue_encounter()
+		stage("first EMP committed")
 		await create_timer(1.4).timeout
 		check(map.objects[2].visible and not host.state.defense.reveal_pending and host.phase == host.Phase.OVERVIEW, "Post-combat mothership reveal completes once")
 		map.travel(2)
@@ -201,6 +212,7 @@ func run() -> void:
 			await abort_fixture(host)
 			return
 		board = host.battle
+		stage("mothership combat authorized")
 		check(is_instance_valid(board), "Mothership existing card battle starts")
 		if is_instance_valid(board):
 			check(board.ftl.charge_target == normal_threshold + 2, "Actual mothership combat enforces flat EMP resistance")
@@ -231,12 +243,14 @@ func run() -> void:
 			check(host.state.can_jump() and host.state.defense.complete, "FTL becomes available after all remaining threats are cleared")
 			var departure_origin: Vector3 = map.ship.position
 			host._jump()
+			stage("FTL departure authorized")
 			await create_timer(2.4).timeout
 			check(map.ship.position.distance_to(departure_origin) > 0.1, "FTL presentation animates departure without advancing defense")
 			for frame in range(500):
 				await create_timer(0.02).timeout
 				if host.state.system_number == 2 and host.phase == host.Phase.OVERVIEW: break
 			check(host.state.system_number == 2 and host.state.defense.integrity == 100 and not host.state.defense.revealed and host.state.defense.units[0].status == "active", "FTL cinematic generates next playable defense loop")
+	stage("combat and FTL checks complete")
 	host.queue_free()
 	await process_frame
 	await process_frame
@@ -260,6 +274,7 @@ func run() -> void:
 	await create_timer(0.6).timeout
 	var labels: Array = defeated.homeworld_sequence.overlay.find_children("*", "Label", true, false)
 	check(labels.any(func(label): return label.text.to_lower().contains("all attackers reached")), "Defeat explains why the mothership is unreachable")
+	stage("defeat checks complete")
 	defeated.queue_free()
 	await process_frame
 	var exploring = preload("res://scenes/expedition.tscn").instantiate()
@@ -325,6 +340,7 @@ func run() -> void:
 				and not exploring.state.navigation.leg_active, "Outside touch leaves the arrived PoI without travelling")
 			check(not exploring.state.encounters[poi_index].completed and exploring.state.defense.snapshot() == paused_units,
 				"Leaving does not spend strategic time or resolve the PoI")
+	stage("PoI checks complete")
 	exploring.queue_free()
 	await process_frame
 	print("Starfront presentation: %d failures" % failures)
