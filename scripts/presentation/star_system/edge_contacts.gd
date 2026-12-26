@@ -35,37 +35,46 @@ func hit(point: Vector2) -> bool:
 
 # Reserve full icon footprints. Try nearest perimeter slot first, then an
 # interior fallback in a crowded viewport. Direction remains world-derived.
+static func _reserved(candidate: Vector2, reserved: Array) -> bool:
+	var footprint := Rect2(candidate - Vector2.ONE * RADIUS, Vector2.ONE * RADIUS * 2.0)
+	for area: Rect2 in reserved:
+		if area.intersects(footprint): return true
+	return false
+
+
 static func slot(desired: Vector2, safe: Rect2, reserved: Array) -> Vector2:
+	# The clamped desired point is the unique nearest in-bounds point, so
+	# a clear first choice cannot be improved by scanning 84 other slots.
+	var preferred := desired.clamp(safe.position, safe.end)
+	if not _reserved(preferred, reserved): return preferred
 	var best := Vector2.INF
 	var cost := INF
-	var candidates: Array[Vector2] = [desired.clamp(safe.position, safe.end)]
+	# Preserve exact original perimeter order and strict distance tie-break.
 	for x in range(25):
 		var px := lerpf(safe.position.x, safe.end.x, float(x) / 24.0)
-		candidates.append(Vector2(px, safe.position.y))
-		candidates.append(Vector2(px, safe.end.y))
+		for y in [safe.position.y, safe.end.y]:
+			var candidate := Vector2(px, y)
+			var distance := candidate.distance_squared_to(desired)
+			if distance >= cost or _reserved(candidate, reserved): continue
+			cost = distance
+			best = candidate
 	for y in range(17):
 		var py := lerpf(safe.position.y, safe.end.y, float(y) / 16.0)
-		candidates.append(Vector2(safe.position.x, py))
-		candidates.append(Vector2(safe.end.x, py))
-	for candidate in candidates:
-		var footprint := Rect2(candidate - Vector2.ONE * RADIUS, Vector2.ONE * RADIUS * 2.0)
-		if reserved.any(func(rect): return rect.intersects(footprint)): continue
-		var distance := candidate.distance_squared_to(desired)
-		if distance < cost:
+		for x in [safe.position.x, safe.end.x]:
+			var candidate := Vector2(x, py)
+			var distance := candidate.distance_squared_to(desired)
+			if distance >= cost or _reserved(candidate, reserved): continue
 			cost = distance
 			best = candidate
 	if best.is_finite(): return best
 	for x in range(1, 24):
 		for y in range(1, 16):
 			var candidate := safe.position + safe.size * Vector2(float(x) / 24.0, float(y) / 16.0)
-			var footprint := Rect2(candidate - Vector2.ONE * RADIUS, Vector2.ONE * RADIUS * 2.0)
-			if reserved.any(func(rect): return rect.intersects(footprint)): continue
 			var distance := candidate.distance_squared_to(desired)
-			if distance < cost:
-				cost = distance
-				best = candidate
+			if distance >= cost or _reserved(candidate, reserved): continue
+			cost = distance
+			best = candidate
 	return best
-
 
 func refresh(camera: Camera3D, subjects: Array[Dictionary], reserved: Array) -> void:
 	contacts.clear()

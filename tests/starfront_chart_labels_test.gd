@@ -270,6 +270,22 @@ func run() -> void:
 		var prior := {}
 		verify_names(map,chart,1.12,prior)
 		verify_holograms(map,chart,false)
+		# Projected service leaders already replace their legacy world rings.
+		# A settled visible service must not attach and detach a hidden ring
+		# from the rendering server on every map update.
+		var ring_events := [0]
+		var count_ring := func(): ring_events[0] += 1
+		var service_rings: Array = []
+		for index in map.markers:
+			if not map.markers[index].combat_contact and map.markers[index].visible and not map.markers[index].completed:
+				var ring = map.selection_rings[index]
+				service_rings.append(ring)
+				ring.visibility_changed.connect(count_ring)
+		settle_map(map)
+		for ring in service_rings:
+			ring.visibility_changed.disconnect(count_ring)
+			check(not ring.visible, "Modern service keeps its world selection ring hidden")
+		check(not service_rings.is_empty() and ring_events[0] == 0, "Modern services do not repeatedly show/hide legacy rings (%d)" % ring_events[0])
 		verify_fixed_marker_projections(map)
 		var home := chart.status_labels[0] as Label3D
 		map.defense_effects.set_display_integrity(73)
