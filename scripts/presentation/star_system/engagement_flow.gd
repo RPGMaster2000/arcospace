@@ -122,14 +122,19 @@ func open(host: Node, contact: int) -> void:
 		var offset: Vector3 = camera.global_basis.z * maxf(15.0, camera.global_position.distance_to(location) * 0.80)
 		camera.frame(location + offset, location, 0.76, &"contact_approach")
 		if not await _wait(host, 0.78, revision, owner): return
-	var loading: CanvasLayer = host._show_loading("CONTACT ACQUIRED", "Preparing ships and battlefield")
-	await loading.painted()
-	if not _current(host, revision, owner): return
+	# The frozen map render IS the contact cover. Do not layer the generic
+	# transit screen over this transition; the viewport is parked below and
+	# its last texture is retained without a GPU readback.
 	_cover(host, map.viewport.get_texture())
 	map.set_active(false)
 	host.capture_hud.dismiss()
 	host.screen.hide_for_battle()
 	host.screen.kind = "preview"
+	if is_instance_valid(cover):
+		# Paint the frozen frame before the expensive synchronous construction.
+		for frame in 2:
+			await host.get_tree().process_frame
+			if not _current(host, revision, owner): return
 	board = host.BOARD.instantiate()
 	board.engagement_preview = true
 	board.engagement_bearing = owner.defense.contact_bearing
@@ -163,7 +168,6 @@ func open(host: Node, contact: int) -> void:
 	panel.settings_requested.connect(func(): host.settings_button.menu.present())
 	await host.get_tree().process_frame
 	if not _current(host, revision, owner): return
-	host._release_loading()
 	if is_instance_valid(cover):
 		cover.reveal_assessment(not skip, 0.78)
 		if not await _wait(host, 0.78, revision, owner): return

@@ -16,7 +16,7 @@ static func tint(timeline: Tween, cover: ColorRect, color: Color, seconds: float
 	return timeline.tween_property(cover, "color", color, seconds).set_trans(Tween.TRANS_SINE)
 
 
-static func release_scene(destination: Node, color: Color, seconds: float, was_paused: bool) -> void:
+static func release_scene(destination: Node, color: Color, seconds: float, was_paused: bool, prepare_frame := Callable()) -> void:
 	var tree := destination.get_tree()
 	var cover := CanvasLayer.new()
 	cover.layer = 300
@@ -31,6 +31,10 @@ static func release_scene(destination: Node, color: Color, seconds: float, was_p
 	destination.tree_exiting.connect(restore, CONNECT_ONE_SHOT)
 	var reveal := destination.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tint(reveal, plate, Color(color, 0), seconds)
+	# During the color fade, the camera may already be moving while the
+	# destination simulation is still paused. Keep the projections in sync.
+	if prepare_frame.is_valid():
+		reveal.parallel().tween_method(func(_progress: float): prepare_frame.call(), 0.0, 1.0, seconds)
 	reveal.tween_callback(func():
 		destination.tree_exiting.disconnect(restore)
 		restore.call()

@@ -2,6 +2,7 @@ extends RefCounted
 ## Planetary production and stationed attacks share DefenseState's swept clock.
 const Ships = preload("res://scripts/ships/ship_library.gd")
 const Layout = preload("res://scripts/expedition/system_layout.gd")
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 const Factions = preload("res://scripts/expedition/faction_catalog.gd")
 const EnvironmentNames := ["Frozen world", "Desert world", "Volcanic world", "Temperate world", "Barren moon", "Alien world"]
 var rules: Resource
@@ -19,12 +20,14 @@ func configure(state: Resource) -> void:
 	rng.seed = hash("%d:%d:planetary-invasion" % [state.seed_used, state.system_number])
 	var fleet: RefCounted = state.defense
 	var staged_opening: bool = state.system_number == 1 and rules.opening_initial_fighters > 0
-	var candidates := Layout.planetary_indices(state.encounters).filter(func(i): return suitable(state.encounters[i].poi))
+	var planetary := Layout.planetary_indices(state.encounters)
+	var names := Names.planet_names(state.seed_used, state.system_number)
+	var candidates := planetary.filter(func(i): return suitable(state.encounters[i].poi))
 	var count := mini(2 if rng.randf() < rules.two_planets_chance else 1, candidates.size())
 	for ordinal in range(count):
 		var index: int = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
 		var deck := rng.randi_range(0, 3)
-		var name := preload("res://scripts/presentation/star_system/astronomical_names.gd").system_name(state.seed_used, state.system_number) + " " + str(index)
+		var name: String = names[planetary.find(index)]
 		var post := {"name": name, "liberated": false, "locked": false, "attempts": 0, "cooldown": 0.0, "environment": rng.randi_range(0, 5),
 			"deck": deck, "seed": str(rng.randi()), "reward": "", "missile": _opening_delay(rules.first_missile, ordinal, count),
 			"fighter": _first_fighter_delay(ordinal, count, staged_opening), "fighters": []}

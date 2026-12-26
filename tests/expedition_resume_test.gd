@@ -3,6 +3,7 @@ const Save = preload("res://scripts/persistence/expedition_save.gd")
 const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Cards = preload("res://scripts/cards/card_library.gd")
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
 var failures: int = 0
 func check(ok: bool, message: String) -> void:
 	if not ok:
@@ -30,6 +31,84 @@ func opening(board: Node) -> Dictionary:
 		"modifier_rng": str(board.modifier.rng.state), "next_round": board.modifier.next_round,
 		"ai_rng": str(board.enemy_ai.rng.state), "emp_rng": str(board.ftl.rng.state),
 		"hand_rng": str(board.hand.rng.state), "enemy_hand_rng": str(board.enemy_hand.rng.state)}
+func settle_dialog() -> void:
+	for frame in range(6): await process_frame
+
+func click(control: Control) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = control.get_global_rect().get_center()
+	root.push_input(motion, true)
+	await process_frame
+	check(root.gui_get_hovered_control() == control, "Checkpoint pointer reaches " + control.name)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = control.get_global_rect().get_center()
+		event.pressed = pressed
+		root.push_input(event, true)
+		await process_frame
+	await settle_dialog()
+
+func key_input(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+		await process_frame
+
+func check_save_quit_modal(settings: CanvasLayer, store: RefCounted) -> void:
+	var checkpoint_before := FileAccess.get_file_as_string(store.path)
+	var dimensions_before := root.size
+	root.size = Vector2i(804,360)
+	await settle_dialog()
+	settings.present()
+	await settle_dialog()
+	await click(settings.main_menu_button)
+	var modal = settings.save_quit_confirmation
+	check(is_instance_valid(modal) and modal.visible and paused, "Battle Save and Quit presents the in-game checkpoint modal while paused")
+	if not is_instance_valid(modal):
+		quit(1)
+		return
+	check(modal.copy.text == "Your current battle will restart when you continue.", "Battle Save and Quit explains restart policy")
+	check(modal.title_label.text == "SAVE & RETURN TO TITLE?", "Return-to-title intent is clear")
+	check(root.gui_get_focus_owner() == modal.cancel_button, "Cancel is the safe initial keyboard focus")
+	for dimensions in [Vector2i(804,360), Vector2i(1280,720), Vector2i(1680,720), Vector2i(686,384)]:
+		root.size = dimensions
+		await settle_dialog()
+		var rect: Rect2 = modal.panel.get_global_rect()
+		check(root.get_visible_rect().grow(0.5).encloses(rect), "Save confirmation centered and fully visible at %s" % dimensions)
+		check(rect.get_center().distance_to(root.get_visible_rect().get_center()) < 2.0, "Save confirmation centered after wrapped layout at %s" % dimensions)
+		var metrics = Metrics.from_control(modal)
+		for control in [modal.title_label, modal.copy, modal.cancel_button, modal.confirm_button]:
+			check(rect.grow(0.5).encloses(control.get_global_rect()), "Readable checkpoint controls stay inside panel at %s" % dimensions)
+		for button in [modal.cancel_button, modal.confirm_button]:
+			check(button.size.y * metrics.scale >= 39.5, "Checkpoint action meets physical touch target at %s" % dimensions)
+		check(not modal.cancel_button.get_global_rect().intersects(modal.confirm_button.get_global_rect()), "Checkpoint actions do not overlap at %s" % dimensions)
+		if DisplayServer.get_name() != "headless":
+			await create_timer(0.16).timeout
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+			root.get_texture().get_image().save_png("res://.godot/testlogs/save-quit-%s.png" % dimensions.x)
+	await key_input(KEY_TAB)
+	check(root.gui_get_focus_owner() == modal.confirm_button, "Tab reaches confirmation without entering settings")
+	await key_input(KEY_TAB)
+	check(root.gui_get_focus_owner() == modal.cancel_button, "Tab wraps within checkpoint modal")
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await settle_dialog()
+	check(not modal.visible and settings.shade.visible and paused, "Android Back cancels the top modal without closing Settings")
+	check(FileAccess.get_file_as_string(store.path) == checkpoint_before, "Cancel does not write or replace the checkpoint")
+	root.size = Vector2i(804,360)
+	await settle_dialog()
+	settings._request_quit()
+	await settle_dialog()
+	check(modal.visible and modal.title_label.text == "SAVE & QUIT GAME?", "Native Quit Game explains the distinct exit intent")
+	await click(modal.cancel_button)
+	check(not modal.visible and not settings._quit_after_save and paused, "Cancel clears native quit intent and retains pause")
+	check(FileAccess.get_file_as_string(store.path) == checkpoint_before, "Canceling native exit leaves save untouched")
+	settings.dismiss()
+	root.size = dimensions_before
+
 func run() -> void:
 	var store = Save.new()
 	store.path = "user://test_resume.json"
@@ -55,18 +134,20 @@ func run() -> void:
 	check(host.battle != null, "Durable entry starts battle")
 	host.battle.enemy_timer.stop()
 	var settings = host.battle.settings_button.menu
-	settings.present()
-	settings.main_menu_button.pressed.emit()
-	var notices: Array[Node] = settings.find_children("*", "ConfirmationDialog", false, false)
-	check(not notices.is_empty() and notices[0].dialog_text == "Your current battle will restart when you continue.", "Battle Save and Quit explains restart policy")
-	for notice in notices: notice.queue_free()
-	settings.dismiss()
+	await check_save_quit_modal(settings, store)
 	var expected: Dictionary = opening(host.battle)
 	var checkpoint: Dictionary = store.load_run()
 	check(checkpoint.battle.index == battle_index and checkpoint.state.pending_bonuses.energy == 5, "Entry checkpoint retains exact unconsumed bonuses")
 	host.battle.player_hull = 1
 	host.battle.salvage = 0
-	check(host._save_and_quit(), "Save and Quit succeeds")
+	root.size = Vector2i(1280,720)
+	await settle_dialog()
+	settings.present()
+	await settle_dialog()
+	await click(settings.main_menu_button)
+	check(settings.save_quit_confirmation.visible, "Save confirmation reopens after Cancel")
+	await click(settings.save_quit_confirmation.confirm_button)
+	check(current_scene != host or host.phase == host.Phase.EXITED, "Explicit Save and Quit succeeds")
 	while current_scene == host: await process_frame
 	while current_scene.has_node("SceneLoadingCover"): await process_frame
 	var menu = current_scene
@@ -105,14 +186,31 @@ func run() -> void:
 	while current_scene.has_node("SceneLoadingCover"): await process_frame
 	host = current_scene
 	host.battle.enemy_timer.stop()
+	# The title handoff owns the initial pause until its independent reveal
+	# completes. Exercise settings after that actual input barrier clears.
+	var reveal_deadline := Time.get_ticks_msec() + 2000
+	while paused and Time.get_ticks_msec() < reveal_deadline: await process_frame
+	check(not paused, "Resumed battle releases its initial reveal pause")
 	check(opening(host.battle) == expected, "Same enemy modifier stats opening decks and RNG after interruption")
 	check(host.state.salvage == 99 and host.state.battles_won == 0, "No interrupted-battle gains or losses persist")
 	# Failure keeps the existing scene and live battle intact.
 	DirAccess.make_dir_absolute(store.path + ".tmp")
 	var live: Node = host.battle
 	check(not host._save_and_quit() and current_scene == host and host.battle == live, "Write failure preserves the active session")
+	host.save_error.hide()
+	settings = host.battle.settings_button.menu
+	settings.present()
+	await settle_dialog()
+	settings.main_menu_button.pressed.emit()
+	await settle_dialog()
+	settings.save_quit_confirmation.confirm_button.pressed.emit()
+	await settle_dialog()
+	check(current_scene == host and host.battle == live and host.save_error.visible and settings.shade.visible and paused,
+		"Failed confirmation keeps the live battle paused and reports the save failure")
+	check(not settings.save_quit_confirmation.visible and not settings._quit_after_save, "Failed save closes only the confirmation and clears exit intent")
 	DirAccess.remove_absolute(store.path + ".tmp")
 	host.save_error.hide()
+	settings.dismiss()
 	# Quitting with already-determined lethal damage still restarts the encounter.
 	host.battle.modifier.configure(0)
 	host.battle.enemy_shields = 3

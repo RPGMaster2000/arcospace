@@ -1,10 +1,11 @@
 extends Control
-## A destructive confirmation must keep the original checkpoint until the
-## player explicitly chooses Replace. Cancel is the safe keyboard default.
+## Checkpoint decisions share the same readable holographic layout.
+## Cancel is the safe keyboard default; callers own the actual save transaction.
 signal confirmed
 signal canceled
 
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
@@ -14,8 +15,10 @@ var panel: PanelContainer
 var cancel_button: Button
 var confirm_button: Button
 var title_label: Label
+var eyebrow: Label
 var copy: Label
 var _return_focus: Control
+var _save_quit_mode := false
 
 
 func _ready() -> void:
@@ -41,7 +44,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 13)
 	panel.add_child(column)
-	var eyebrow := Label.new()
+	eyebrow = Label.new()
 	eyebrow.text = "NEW EXPEDITION  /  SAVE CHECKPOINT"
 	eyebrow.add_theme_font_override("font", Typography.face(Typography.Command))
 	eyebrow.add_theme_color_override("font_color", Holo.DEFAULT.warning)
@@ -96,6 +99,24 @@ func _ready() -> void:
 	hide()
 
 
+# Reuse the proven replacement dialog layout without duplicating its safe-area,
+# touch/focus handling or deferred first-open layout.
+func present_save_quit(quit_game: bool) -> void:
+	if visible: return
+	_save_quit_mode = true
+	name = "SaveQuitConfirmation"
+	eyebrow.text = "EXPEDITION  /  SAVE CHECKPOINT"
+	title_label.text = "SAVE & QUIT GAME?" if quit_game else "SAVE & RETURN TO TITLE?"
+	copy.text = "Your current battle will restart when you continue."
+	confirm_button.text = "SAVE & QUIT"
+	present()
+	Motion.open_window(self)
+
+
+func cancel() -> void:
+	_cancel()
+
+
 func present() -> void:
 	if visible: return
 	_return_focus = get_viewport().gui_get_focus_owner()
@@ -141,6 +162,7 @@ func _confirm() -> void:
 
 
 func _close() -> void:
+	Motion.reset_window(self)
 	hide()
 	if is_instance_valid(_return_focus) and _return_focus.is_visible_in_tree():
 		_return_focus.grab_focus()
@@ -154,5 +176,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible:
+	# In Settings, BackInput dispatches one Escape to the topmost modal.
+	# Handling the notification as well would cancel both modal and Settings.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible and not _save_quit_mode:
 		_cancel()

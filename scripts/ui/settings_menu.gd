@@ -18,6 +18,7 @@ var is_main_menu: bool = false
 var save_quit_action: Callable
 var battle_restart_notice: bool = false
 var _quit_after_save: bool = false
+var save_quit_confirmation: Control
 var shade: ColorRect
 var panel: PanelContainer
 var close_button: Button
@@ -615,6 +616,9 @@ func present() -> void:
 
 
 func _request_dismiss() -> void:
+	if _save_confirmation_open():
+		save_quit_confirmation.cancel()
+		return
 	if _pin.visible:
 		_close_pin()
 		return
@@ -622,6 +626,7 @@ func _request_dismiss() -> void:
 
 
 func dismiss() -> void:
+	if _save_confirmation_open(): save_quit_confirmation.cancel()
 	if _pin.visible: _close_pin()
 	HoloMotion.reset_window(shade)
 	shade.hide()
@@ -768,7 +773,12 @@ func configure_test_exit(action: Callable) -> void:
 	main_menu_button.tooltip_text = "Return to the main menu without saving"
 
 
+func _save_confirmation_open() -> bool:
+	return is_instance_valid(save_quit_confirmation) and save_quit_confirmation.is_visible_in_tree()
+
+
 func _request_main_menu() -> void:
+	if _save_confirmation_open(): return
 	if _launch_test.is_valid():
 		if BuildProfile.developer_tools() and not _pin.visible:
 			dismiss()
@@ -776,14 +786,12 @@ func _request_main_menu() -> void:
 		return
 	if save_quit_action.is_valid():
 		if battle_restart_notice:
-			var notice := ConfirmationDialog.new()
-			notice.dialog_text = "Your current battle will restart when you continue."
-			notice.ok_button_text = "Save & Quit"
-			notice.process_mode = Node.PROCESS_MODE_ALWAYS
-			add_child(notice)
-			notice.confirmed.connect(func(): _run_save_quit(); notice.queue_free())
-			notice.canceled.connect(func(): _quit_after_save = false; notice.queue_free())
-			notice.popup_centered(Vector2i(460, 160))
+			if not is_instance_valid(save_quit_confirmation):
+				save_quit_confirmation = preload("res://scripts/ui/replace_expedition_dialog.gd").new()
+				shade.add_child(save_quit_confirmation)
+				save_quit_confirmation.confirmed.connect(_run_save_quit)
+				save_quit_confirmation.canceled.connect(func(): _quit_after_save = false)
+			save_quit_confirmation.present_save_quit(_quit_after_save)
 		else:
 			_run_save_quit()
 		return
@@ -801,6 +809,7 @@ func _run_save_quit() -> void:
 
 
 func _request_quit() -> void:
+	if _save_confirmation_open(): return
 	if save_quit_action.is_valid():
 		_quit_after_save = true
 		_request_main_menu()
@@ -811,6 +820,9 @@ func _request_quit() -> void:
 func _input(event: InputEvent) -> void:
 	if not shade.visible:
 		return
+	# The checkpoint modal owns cancellation and keyboard focus while visible.
+	# Its two focus neighbours trap Tab/arrow navigation instead of Settings.
+	if _save_confirmation_open(): return
 	if HoloMotion.window_closing(shade):
 		get_viewport().set_input_as_handled()
 		return

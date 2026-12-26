@@ -8,8 +8,61 @@ func check(ok: bool, text: String) -> void:
 	if not ok:
 		failures += 1
 		push_error(text)
+func reference_slot(desired: Vector2, safe: Rect2, reserved: Array) -> Vector2:
+	var best := Vector2.INF
+	var cost := INF
+	var candidates: Array[Vector2] = [desired.clamp(safe.position, safe.end)]
+	for x in range(25):
+		var px := lerpf(safe.position.x, safe.end.x, float(x) / 24.0)
+		candidates.append(Vector2(px, safe.position.y))
+		candidates.append(Vector2(px, safe.end.y))
+	for y in range(17):
+		var py := lerpf(safe.position.y, safe.end.y, float(y) / 16.0)
+		candidates.append(Vector2(safe.position.x, py))
+		candidates.append(Vector2(safe.end.x, py))
+	for candidate in candidates:
+		var footprint := Rect2(candidate - Vector2.ONE * Edge.RADIUS, Vector2.ONE * Edge.RADIUS * 2.0)
+		if reserved.any(func(rect): return rect.intersects(footprint)): continue
+		var distance := candidate.distance_squared_to(desired)
+		if distance < cost:
+			cost = distance
+			best = candidate
+	if best.is_finite(): return best
+	for x in range(1, 24):
+		for y in range(1, 16):
+			var candidate := safe.position + safe.size * Vector2(float(x) / 24.0, float(y) / 16.0)
+			var footprint := Rect2(candidate - Vector2.ONE * Edge.RADIUS, Vector2.ONE * Edge.RADIUS * 2.0)
+			if reserved.any(func(rect): return rect.intersects(footprint)): continue
+			var distance := candidate.distance_squared_to(desired)
+			if distance < cost:
+				cost = distance
+				best = candidate
+	return best
+
+
+# Match the previous exhaustive perimeter allocator, including tie order and
+# interior fallback. No rendering, input or layout changes are acceptable.
+func verify_slot_equivalence() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 987632
+	for i in range(360):
+		var safe := Rect2(24,24, 1232.0 if i%2 == 0 else 1560.0,672)
+		var desired := Vector2(rng.randf_range(-100.0, safe.end.x + 100.0), rng.randf_range(-100.0, safe.end.y + 100.0))
+		var reserved: Array = []
+		for j in range(i%22):
+			reserved.append(Rect2(Vector2(rng.randf_range(safe.position.x-70.0,safe.end.x), rng.randf_range(safe.position.y-70.0,safe.end.y)), Vector2(rng.randf_range(25,240),rng.randf_range(25,190))))
+		if i % 9 == 0:
+			reserved.append(Rect2(safe.position-Vector2.ONE*30,Vector2(safe.size.x+60,80)))
+			reserved.append(Rect2(Vector2(safe.position.x-30,safe.end.y-50),Vector2(safe.size.x+60,80)))
+			reserved.append(Rect2(safe.position-Vector2.ONE*30,Vector2(80,safe.size.y+60)))
+			reserved.append(Rect2(Vector2(safe.end.x-50,safe.position.y-30),Vector2(80,safe.size.y+60)))
+		if i % 37 == 0: reserved.append(safe.grow(100))
+		var expected := reference_slot(desired,safe,reserved)
+		check(Edge.slot(desired,safe,reserved) == expected, "Optimized slot is exactly the original nearest legal candidate, fixture %d" % i)
+
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
+	verify_slot_equivalence()
 	root.size = Vector2i(1280,720)
 	var canvas := Control.new()
 	canvas.size = Vector2(1280,720)

@@ -3,6 +3,8 @@
 100 IAU WGSN-approved names, selected from the WGSN catalog hosted by exopla.net,
 retrieved 2026-10-25. Names and identifications are factual catalog data.
 Source: https://exopla.net/star-names/modern-iau-star-names/
+
+For new modern Starfront systems, the sun names the system; ordinary worlds borrow separate short names from the same catalog as fictional planet names. The compact subset and seed-specific ordering are independent of system-name selection, procedural geometry and the simulation random streams. Each local name is distinct from the sun and every other planet; Homeworld remains Homeworld. Historical sectors keep their stored names and legacy Roman chart labels until the next generation.
 IAU catalog link: https://www.iau.org/IAU/IAU/Astronomy-FAQs/FAQs.aspx
 
 | Name | Designation | Constellation | Language | Adoption |

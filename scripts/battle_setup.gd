@@ -338,7 +338,7 @@ func _start() -> void:
 
 
 func _present_hangar_launch(candidate: Resource) -> void:
-	launch_data = {"state": candidate, "battle": {}}
+	launch_data = {"state": candidate, "battle": {}, "opening_launch": true}
 	_set_actions_enabled(false)
 	showcase.select_ship(selected_ship, true)
 	HoloMotion.stop($Selection, &"panel")
@@ -452,6 +452,7 @@ func _launch(data: Dictionary, color: Color) -> void:
 	if not is_inside_tree() or is_queued_for_deletion(): return
 	var expedition = expedition_scene.instantiate()
 	expedition.opening_arrival_duration = float(data.get("arrival_duration", 0.0))
+	expedition.opening_launch = bool(data.get("opening_launch", false))
 	expedition.selected_ship = data.state.player_ship
 	expedition.resume_data = data
 	expedition.save_store = save_store
@@ -460,9 +461,14 @@ func _launch(data: Dictionary, color: Color) -> void:
 	var seconds := minf(map_reveal_duration, 0.12) if showcase.reduced_motion() else map_reveal_duration
 	tree.paused = true
 	get_parent().add_child(expedition)
-	tree.current_scene = expedition
-	Cinematic.release_scene(expedition, color, seconds, was_paused)
 	cover.reparent(expedition, false)
+	cover.advance("Aligning chart and instruments" if data.get("battle", {}).is_empty() else "Preparing battlefield display")
+	await expedition.prepare_map_reveal()
+	if not is_instance_valid(expedition) or not expedition.is_inside_tree() or expedition.is_queued_for_deletion():
+		tree.paused = was_paused
+		return
+	tree.current_scene = expedition
+	Cinematic.release_scene(expedition, color, seconds, was_paused, expedition.prime_map_frame)
 	cover.release()
 	queue_free()
 
