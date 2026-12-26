@@ -134,6 +134,8 @@ func derelict_arrival() -> void:
 	preferences.set_skip_cinematics(false)
 	await travel_to_derelict(host, index)
 	arrival = host.screen.derelict_arrival
+	var pre_reward_pose: Transform3D = host.star_map.camera.transform
+	var pre_reward_zoom: float = host.star_map.camera.zoom_scale
 	var salvage: int = state.salvage
 	var reward: Dictionary = state.poi_approaches(index)[0].get_meta("strategic_reward")
 	var expected: int = salvage + int(reward.salvage)
@@ -146,7 +148,41 @@ func derelict_arrival() -> void:
 		await process_frame
 	check(state.encounters[index].completed and state.salvage == expected,
 		"Confirming during arrival grants the normal completion and reward exactly once")
-	host.show_system()
+	for frame in range(8): await process_frame
+	var receipt: Control = host.screen.get("poi_reward_receipt")
+	check(is_instance_valid(receipt) and host.phase == host.Phase.REWARD
+		and not host.screen.ui.visible and not host.screen.compact_focus,
+		"A completed PoI uses the dedicated receipt, not the old split HUD")
+	check(host.star_map.camera.transform.is_equal_approx(pre_reward_pose)
+		and is_equal_approx(host.star_map.camera.zoom_scale, pre_reward_zoom)
+		and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"The reward reveal preserves the camera pose and parks the map")
+	var post_reward_pressure: float = state.defense.pressure
+	if is_instance_valid(receipt):
+		check(receipt.detail_labels.size() == 1 and receipt.detail_labels[0].text == state.last_outcome,
+			"The receipt reports the exact committed outcome")
+		check(receipt.actions.size() == 1 and receipt.actions[0].text == "CONTINUE" and not host._map_input_allowed(),
+			"Only the receipt's Continue action is available")
+		var original_size := root.size
+		for resolution in [Vector2i(1280,720), Vector2i(804,360)]:
+			root.size = resolution
+			for frame in range(6): await process_frame
+			check(root.get_visible_rect().encloses(receipt.panel.get_global_rect())
+				and receipt.panel.get_global_rect().encloses(receipt.actions[0].get_global_rect()),
+				"Receipt and primary action fit desktop and ultrawide mobile")
+		root.size = original_size
+		await create_timer(0.65).timeout
+		check(is_equal_approx(receipt.panel.modulate.a, 1.0) and is_equal_approx(receipt.scan, 1.0),
+			"Reward reveal settles without a continuous animation")
+		await capture("poi-reward-receipt")
+		var continue_button: Button = receipt.actions[0]
+		continue_button.pressed.emit()
+		continue_button.pressed.emit()
+	else:
+		host.show_system()
+	check(is_equal_approx(state.defense.pressure, post_reward_pressure) and state.salvage == expected,
+		"Viewing and dismissing the receipt never advances strategic time or grants a second reward")
+	check(not is_instance_valid(host.screen.get("poi_reward_receipt")), "Continuing releases the receipt")
 	check(host.view_kind == "system" and host.star_map.interactive
 		and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"Resolved visit returns to a live and interactive map")
@@ -156,6 +192,68 @@ func derelict_arrival() -> void:
 	preferences.set_skip_cinematics(skip)
 	preferences.set_ui_motion(initial_motion)
 	await process_frame
+
+func invasion_receipt() -> void:
+	var preferences = preload("res://scripts/ui/menu_preferences.gd")
+	var motion: int = preferences.ui_motion()
+	var skip: bool = preferences.skip_cinematics()
+	var strategic: bool = preferences.strategic_time_overview()
+	preferences.set_ui_motion(0)
+	preferences.set_skip_cinematics(false)
+	preferences.set_strategic_time_overview(false)
+	var rules: Resource = Rules.duplicate(true)
+	rules.game_mode = "defense"
+	rules.log_rolls = false
+	var state := State.new()
+	state.start(0, rules, 1042, {}, State.SkillProgress.GRID)
+	var index := -1
+	for slot in state.encounters.size():
+		if (state.encounters[slot].kind == "poi" and not state.planet_occupied(slot)
+				and not state.poi_approaches(slot).is_empty() and state.locked_reason(state.poi_approaches(slot)[0]).is_empty()):
+			index = slot
+			break
+	check(state.defense.invasion != null and index >= 0, "Normal Starfront seed has an available PoI")
+	if index >= 0:
+		var host = host_for(state)
+		for frame in range(8): await process_frame
+		await travel_to_derelict(host, index)
+		var deadline := Time.get_ticks_msec() + 3000
+		while host.screen.focus_transition and Time.get_ticks_msec() < deadline: await process_frame
+		await create_timer(host.star_system_settings.camera_duration + 0.08).timeout
+		var pose: Transform3D = host.star_map.camera.transform
+		host.approach_buttons[0].pressed.emit()
+		check(host.confirmation.shade.visible, "Normal invasion PoI can confirm an operation")
+		host.confirm_button.pressed.emit()
+		deadline = Time.get_ticks_msec() + 5000
+		while host.phase != host.Phase.REWARD and Time.get_ticks_msec() < deadline: await process_frame
+		var receipt: Control = host.screen.get("poi_reward_receipt")
+		check(is_instance_valid(receipt) and state.encounters[index].completed and state.pending_choice.is_empty(),
+			"Normal Starfront operation commits and presents the receipt")
+		if is_instance_valid(receipt):
+			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0 and receipt.scan == 1.0,
+				"Reduced Motion shows a settled, immediately usable receipt")
+			check(host.star_map.camera.transform.is_equal_approx(pose), "Normal PoI receipt does not reframe the camera")
+			check(receipt.detail_labels[0].text == state.last_outcome, "Normal invasion outcome keeps mechanical qualifiers")
+			await capture("poi-reward-invasion")
+			preferences.set_ui_motion(1)
+			preferences.set_skip_cinematics(true)
+			var before: int = state.salvage
+			host.show_outcome()
+			receipt = host.screen.get("poi_reward_receipt")
+			check(is_instance_valid(receipt) and receipt.reveal_motion == null, "Skip Cinematics also presents a static receipt")
+			check(state.salvage == before, "Rebuilding the receipt never repeats its transaction")
+			var Save = preload("res://scripts/persistence/expedition_save.gd")
+			var restored = Save.new().decode(Save.encode(state), state.rules)
+			check(restored != null and restored.salvage == before and restored.encounters[index].completed
+				and restored.last_outcome == state.last_outcome, "Existing checkpoint codec retains the committed reward")
+			if is_instance_valid(receipt): receipt.actions[0].pressed.emit()
+		check(host.view_kind == "system" and host.star_map.interactive, "Normal Starfront resumes its live interactive map")
+		host.free()
+		await process_frame
+	preferences.set_ui_motion(motion)
+	preferences.set_skip_cinematics(skip)
+	preferences.set_strategic_time_overview(strategic)
+
 
 func travel_to_derelict(host: Node, index: int) -> void:
 	var map = host.star_map
@@ -168,7 +266,7 @@ func travel_to_derelict(host: Node, index: int) -> void:
 	while host.phase == host.Phase.TRAVELING and Time.get_ticks_msec() < deadline:
 		await process_frame
 	check(host.state.navigation_origin == index and host.phase == host.Phase.DESTINATION,
-		"The live map travel leg arrives at the wreck")
+		"The live map travel leg arrives at the PoI")
 
 
 func run() -> void:
@@ -234,6 +332,7 @@ func run() -> void:
 		host.free()
 		await process_frame
 	await derelict_arrival()
+	await invasion_receipt()
 	# A real production journey crosses the fuel boundary in one travel command.
 	var state := fresh()
 	state.poi_effects.fuel = 2

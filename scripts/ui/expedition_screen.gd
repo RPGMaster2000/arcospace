@@ -62,6 +62,8 @@ var _derelict_seen: Dictionary = {}
 var port_visit: Control
 var _port_departure: Control
 var _last_port_key := ""
+var poi_reward_mode := false
+var poi_reward_receipt: Control
 
 var hull_pulse_period: float = 1.45
 var hull_pulse_scale: float = 1.03
@@ -264,6 +266,7 @@ func mount_map(map: Control) -> void:
 	map_layer = map
 	_sync_report_render()
 	map.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	if poi_reward_mode: map.size = size
 	add_child(map)
 	move_child(map, 1)
 	_sync_map_rect()
@@ -424,6 +427,8 @@ func end_port_visit(restore_map: bool) -> void:
 
 
 func _sync_map_rect() -> void:
+	# A receipt reads the parked map texture; resizing it would discard the still.
+	if poi_reward_mode: return
 	if is_instance_valid(derelict_arrival) or (is_instance_valid(port_visit) and port_visit.visible): return
 	if is_instance_valid(map_layer) and is_instance_valid(body):
 		map_layer.position = Vector2.ZERO if overview_hud.active or compact_focus else body.global_position-global_position
@@ -492,7 +497,9 @@ func add_tile(
 
 
 # Query-only State input: the controller has already established field-repair eligibility.
-func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable) -> void:
+func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable, reward_mode := false) -> void:
+	_dismiss_poi_receipt()
+	poi_reward_mode = reward_mode
 	_reset_encounter_panel()
 	if is_instance_valid(contact_summary):
 		sidebar.remove_child(contact_summary)
@@ -644,6 +651,7 @@ func allows_activation() -> bool:
 
 
 func hide_for_battle() -> void:
+	_dismiss_poi_receipt()
 	_reset_encounter_panel()
 	end_port_visit(false)
 	_end_derelict()
@@ -1164,6 +1172,9 @@ func _add_poi_note(value: String, font_size: int, cinematic: bool) -> void:
 
 func present_rewards(state: Resource, visual_settings: Resource, map_3d: bool,
 		attribute: Callable, continue_requested: Callable) -> void:
+	if poi_reward_mode:
+		_present_poi_receipt(state, attribute, continue_requested)
+		return
 	if compact_focus:
 		return_button.disabled = not state.pending_choice.is_empty()
 		return_button.tooltip_text = "Complete the reward selection first" if return_button.disabled else "Return to system overview"
@@ -1194,6 +1205,31 @@ func present_rewards(state: Resource, visual_settings: Resource, map_3d: bool,
 					_label("Your ship was destroyed. Expedition ended.", 22)
 				)
 			add_action("Continue", continue_requested)
+
+
+func _present_poi_receipt(state: Resource, attribute: Callable, continue_requested: Callable) -> void:
+	ui.hide()
+	focus_backing.hide()
+	return_button.hide()
+	overview_hud.set_mode(EdgeHUD.Mode.HIDDEN)
+	var frozen: Texture2D = null
+	if is_instance_valid(map_layer) and is_instance_valid(map_layer.viewport):
+		frozen = map_layer.viewport.get_texture()
+	poi_reward_receipt = preload("res://scripts/ui/poi_reward_receipt.gd").new()
+	add_child(poi_reward_receipt)
+	var index: int = state.navigation_origin
+	var context := "Point of Interest"
+	if index >= 0 and index < state.encounters.size(): context = state.poi_display_name(index)
+	poi_reward_receipt.present(state, context, frozen, attribute, continue_requested)
+
+
+func _dismiss_poi_receipt() -> void:
+	poi_reward_mode = false
+	if is_instance_valid(poi_reward_receipt):
+		poi_reward_receipt.hide()
+		remove_child(poi_reward_receipt)
+		poi_reward_receipt.queue_free()
+	poi_reward_receipt = null
 
 
 func set_defense_status(state: Resource) -> void:
