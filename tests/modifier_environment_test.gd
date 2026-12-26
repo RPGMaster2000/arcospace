@@ -195,6 +195,7 @@ func run() -> void:
 	root.content_scale_size = Vector2i(1280, 720)
 	root.size = Vector2i(1280, 720)
 	await source_data_checks()
+	await viridian_checks()
 	for modifier in range(1, 8):
 		var label: String = ["asteroid", "ion", "solar", "nebula", "rift", "metal", "psionic"][
 			modifier - 1
@@ -254,6 +255,85 @@ func run() -> void:
 	Preferences.set_skip_cinematics(previous_skip)
 	print("Modifier environments: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+
+# Use the actual board entry and frozen region snapshot; the legacy scene remains
+# the control. Capture the seeded production profile in both hosted renderers.
+func viridian_checks() -> void:
+	var catalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
+	var scene_path: String = catalog.SCENES[3]
+	var state = preload("res://scripts/expedition_state.gd").new()
+	state.start(0, preload("res://encounters/expedition_rules.tres"), 42)
+	var region: Dictionary = preload("res://scripts/expedition/asteroid_regions.gd").generate(7, 1, [])[0]
+	region.position = [0.0, 0.0, 0.0]
+	region.region = {"shape": "belt", "inner":8.0, "outer":12.0, "ratio":1.0, "angle":0.0, "half_height":1.0}
+	var data = preload("res://scripts/expedition/battle_environment.gd")
+	var chosen: Dictionary = {}
+	var found_ordinary := false
+	for i in 48:
+		region.id = "belt-viridian-%d" % i
+		var snapshot: Dictionary = data.evaluate(state, [10,0,0], [region], 0)
+		var profile: Resource = catalog.for_battle(scene_path, snapshot)
+		if profile.resource_path == catalog.VIRIDIAN_SEA:
+			chosen = snapshot
+		else: found_ordinary = true
+	check(not chosen.is_empty() and found_ordinary, "Seeded belt retains both cinematic and ordinary profiles")
+	if chosen.is_empty(): return
+	check(data.valid_snapshot(chosen), "Viridian uses valid physical asteroid snapshot")
+	check(catalog.for_battle(scene_path, data.snapshot(chosen)).resource_path == catalog.VIRIDIAN_SEA, "Snapshot roundtrip keeps the same scenery")
+	check(catalog.for_battle(scene_path, {}).title == "Umber Belt", "Legacy and developer-default arena stays unchanged")
+	var board = Board.instantiate()
+	board.setup_settings = {"player_ship": 0, "enemy_data": PROFILES[0], "modifier": 1}
+	board.battle_setup = preload("res://scripts/combat/battle_setup.gd").new()
+	board.battle_setup.battle_seed = 42
+	board.battle_setup.modifier = 1
+	board.battle_setup.environment = chosen
+	board.get_node("BattleEffects").enabled = false
+	root.add_child(board)
+	board.enemy_timer.stop()
+	await settle()
+	var sea: Node3D = board.environment_look._scenery
+	check(sea.name == "ViridianSea" and board.modifier.kind == 1, "Production board selects the visual variation without modifier changes")
+	if sea.name != "ViridianSea":
+		board.queue_free()
+		await settle()
+		return
+	geometry_checks(board, "viridian")
+	var before: Dictionary = board._both_states()
+	var rng: Array = [board.hand.rng.state, board.enemy_hand.rng.state, board.enemy_ai.rng.state, board.modifier.rng.state]
+	var old_motion := Preferences.ui_motion()
+	var old_vfx := Preferences.battle_vfx()
+	Preferences.set_battle_vfx(true)
+	Preferences.set_ui_motion(1)
+	var t0: float = sea.elapsed
+	var rock: Transform3D = sea._heroes[0].transform
+	await create_timer(0.35).timeout
+	check(sea.elapsed > t0 and sea._heroes[0].transform != rock, "Live asteroid drift and cloud animation advance")
+	check(board._fill_sweep_active and is_equal_approx(sea._clouds[0].get_shader_parameter("elapsed"), sea.elapsed), "Existing fill sweep and cloud shader animate together")
+	await capture("viridian-sea")
+	if DisplayServer.get_name() != "headless":
+		root.size = Vector2i(1280, 573)
+		sea._process(7.0) # Advance only cosmetic time for a second reproducible visual sample.
+		await settle()
+		await capture("viridian-sea-ultrawide")
+		root.size = Vector2i(1280, 720)
+	Preferences.set_ui_motion(0)
+	var stopped: float = sea.elapsed
+	await create_timer(0.1).timeout
+	check(sea.elapsed == stopped and not sea.is_processing(), "Reduced Motion freezes all added weather animation")
+	Preferences.set_ui_motion(1)
+	Preferences.set_battle_vfx(false)
+	await process_frame
+	check(not sea.is_processing() and not board._fill_sweep_active, "Disabled battle effects freeze optional animation")
+	sea.set_world_quality(true)
+	for band in sea._bands:
+		check(band.multimesh.visible_instance_count < band.multimesh.instance_count, "Compact renderer reduces rocks, not the landmarks")
+	check(sea._heroes.size() == 3 and sea._clouds.size() == 2 and is_instance_valid(sea._planet), "Compact keeps hero silhouettes, cloud depth and planetary limb")
+	check(before == board._both_states() and rng == [board.hand.rng.state, board.enemy_hand.rng.state, board.enemy_ai.rng.state, board.modifier.rng.state], "Weather motion/quality leave combat state and RNG unchanged")
+	Preferences.set_ui_motion(old_motion)
+	Preferences.set_battle_vfx(old_vfx)
+	board.queue_free()
+	await settle()
 
 
 func sequence_checks(board: Node, label: String) -> void:

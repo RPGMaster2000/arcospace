@@ -826,7 +826,7 @@ func _build_surface_controls() -> void:
 
 func _build_environment_controls() -> void:
 	var list := _tab("Environment")
-	var arena := _choice(list, "Environment profile", ["Tarantula Reach", "Aureline Orbit", "Iris Veil", "Umber Belt"])
+	var arena := _choice(list, "Environment profile", ["Tarantula Reach", "Aureline Orbit", "Iris Veil", "Umber Belt", "Viridian Sea"])
 	var sky := _choice(list, "Visible backdrop", ["Profile default", "Authored arena", "Tarantula · Stage 03", "Rose Nebula"])
 	var scenic := CheckButton.new()
 	scenic.text = "Cinematic treatment"

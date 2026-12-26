@@ -1,0 +1,15 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/environments/environment_profile.gd" id="Profile"]
+[ext_resource type="Resource" path="res://resources/presentation/backdrops/viridian_playable.tres" id="Backdrop"]
+[ext_resource type="Resource" path="res://resources/presentation/lighting/viridian.tres" id="Lighting"]
+[ext_resource type="PackedScene" path="res://scenes/environment_viridian_sea.tscn" id="Belt"]
+
+[resource]
+script = ExtResource("Profile")
+title = "Viridian Sea"
+backdrop = ExtResource("Backdrop")
+lighting = ExtResource("Lighting")
+hidden = Array[NodePath]([NodePath("EnvironmentGeometry/RockyMiddleField"), NodePath("EnvironmentGeometry/DistantRockClusters"), NodePath("EnvironmentGeometry/ForegroundFormation0"), NodePath("EnvironmentGeometry/ForegroundFormation1"), NodePath("EnvironmentGeometry/ForegroundFormation2"), NodePath("Asteroids")])
+scenery = ExtResource("Belt")
+scenery_mount = NodePath("EnvironmentGeometry")

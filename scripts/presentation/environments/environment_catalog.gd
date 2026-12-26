@@ -30,3 +30,18 @@ static func modifier_lighting(scene_path: String) -> Resource:
 static func for_scene(scene_path: String) -> Profile:
 	var index := SCENES.find(scene_path)
 	return load(PROFILES[index]) as Profile if index >= 0 else null
+
+
+const VIRIDIAN_SEA := "res://resources/presentation/environments/viridian_sea.tres"
+
+static func cosmetic_seed(snapshot: Dictionary) -> int:
+	return hash("%s:%s:%s:viridian-sea" % [snapshot.get("run_seed", "0"), snapshot.get("system_number", 1), snapshot.get("instance_id", "")])
+
+
+static func for_battle(scene_path: String, snapshot: Dictionary) -> Profile:
+	# Physical asteroid encounters only. A region keeps its look across visits and
+	# restores without changing the saved snapshot or combat seed.
+	if scene_path == SCENES[3] and snapshot.get("type") == "ASTEROID_FIELD" and not str(snapshot.get("instance_id", "")).is_empty():
+		if posmod(cosmetic_seed(snapshot), 3) == 0:
+			return load(VIRIDIAN_SEA) as Profile
+	return for_scene(scene_path)

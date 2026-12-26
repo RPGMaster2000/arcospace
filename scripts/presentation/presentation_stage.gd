@@ -22,10 +22,13 @@ var selected_lighting: LightingRig.Profile
 var backdrop: BackdropBinding
 var selected_backdrop: BackdropBinding.Profile
 var environment_look: EnvironmentBinding
+var _environment_override: EnvironmentBinding.Profile
 var compact_backdrop := OS.has_feature("android"):
 	set(value):
 		compact_backdrop = value
-		if is_instance_valid(field): _apply_ship_detail_quality()
+		if is_instance_valid(field):
+			_apply_ship_detail_quality()
+			if environment_look != null: environment_look.set_compact(value)
 var objects_visible := true
 var revised_surfaces: Array[bool] = [true, true]
 var material_previews: Array[BaseMaterial3D] = [null, null]
@@ -135,7 +138,7 @@ func rebuild(preserve_look := false) -> void:
 	lighting = LightingRig.new(world, sun, fill)
 	backdrop = BackdropBinding.new(field.get_node("MeshInstance3D"))
 	environment_look = EnvironmentBinding.new(field, backdrop)
-	var authored := EnvironmentCatalog.for_scene(field.scene_file_path)
+	var authored := _environment_override if _environment_override != null else EnvironmentCatalog.for_scene(field.scene_file_path)
 	environment_look.apply(authored, compact_backdrop)
 	if look.is_empty():
 		select_lighting(authored.lighting if authored != null else default_lighting)
@@ -179,13 +182,14 @@ func select_backdrop(profile: BackdropBinding.Profile) -> void:
 
 
 func select_environment(index: int) -> void:
-	field_scene = load(EnvironmentCatalog.SCENES[index]) as PackedScene
+	_environment_override = load(EnvironmentCatalog.VIRIDIAN_SEA) as EnvironmentBinding.Profile if index == EnvironmentCatalog.SCENES.size() else null
+	field_scene = load(EnvironmentCatalog.SCENES[3 if _environment_override != null else index]) as PackedScene
 	objects_visible = true
 	rebuild()
 
 
 func reset_environment() -> void:
-	var authored := EnvironmentCatalog.for_scene(field.scene_file_path)
+	var authored := _environment_override if _environment_override != null else EnvironmentCatalog.for_scene(field.scene_file_path)
 	environment_look.apply(authored, compact_backdrop)
 	select_backdrop(authored.backdrop if authored != null else default_backdrop)
 	select_lighting(authored.lighting if authored != null else default_lighting)

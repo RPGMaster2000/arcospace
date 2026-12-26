@@ -312,7 +312,7 @@ func _ready() -> void:
 	preload("res://scripts/presentation/permanent_rim.gd").apply_tree($BattleView/Viewport/Battlefield)
 	var camera: Camera3D = $BattleView/Viewport/Battlefield/Camera3D
 	var field := camera.get_parent()
-	var environment_profile := EnvironmentCatalog.for_scene(field.scene_file_path)
+	var environment_profile := EnvironmentCatalog.for_battle(field.scene_file_path, battle_environment)
 	# Keep the existing 16:9 framing, then reveal more horizontally on wider screens.
 	if camera.keep_aspect == Camera3D.KEEP_WIDTH:
 		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(camera.fov) * 0.5) / (1280.0 / 395.0)))
@@ -649,7 +649,7 @@ func _fit_engagement_hulls(ships: Array = []) -> void:
 func set_environment_profile(profile: EnvironmentBinding.Profile) -> bool:
 	if environment_look == null or not set_lighting_profile(profile.lighting if profile != null else null):
 		return false
-	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact)
+	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact, EnvironmentCatalog.cosmetic_seed(battle_environment))
 	_apply_system_cloud()
 	return true
 
@@ -667,7 +667,10 @@ func _apply_system_cloud() -> void:
 	# deep-space vista gives the actual system's cloud more visual weight.
 	var deep: bool = battle_camera.get_parent().scene_file_path == BATTLEFIELDS[0].resource_path
 	var art := ContactLook.sky_composition(battle_environment, deep)
-	material.set_shader_parameter("system_cloud_gain", art.gain)
+	var gain: float = art.gain
+	if environment_look != null and environment_look.profile != null and environment_look.profile.resource_path == EnvironmentCatalog.VIRIDIAN_SEA:
+		gain *= 0.45
+	material.set_shader_parameter("system_cloud_gain", gain)
 	material.set_shader_parameter("system_cloud_layout", art.layout)
 	var span: float = art.span
 	material.set_shader_parameter("system_cloud_half_span", Vector2(span, span * float(texture.get_height()) / float(texture.get_width())))
@@ -1083,6 +1086,8 @@ func _update_environment_fill(delta: float) -> void:
 	# The LGT audition is a static comparison; never overwrite its pose.
 	if lighting_preview_index != 0: return
 	var enabled := _motion_allowed and winner.is_empty() and not checkpoint_exit
+	if _lighting_profile.resource_path == "res://resources/presentation/lighting/viridian.tres":
+		enabled = enabled and CardPreferences.battle_vfx()
 	if not enabled:
 		if _fill_sweep_active:
 			lighting_rig.sample_fill_sweep(_lighting_reference, _lighting_profile, 0.0, 0.0)

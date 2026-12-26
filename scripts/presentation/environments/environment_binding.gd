@@ -18,7 +18,7 @@ func _init(root_node: Node3D, backdrop_binding: Backdrop) -> void:
 	_backdrop = backdrop_binding
 
 
-func apply(next: Profile, compact: bool) -> void:
+func apply(next: Profile, compact: bool, cosmetic_seed: int = 1701) -> void:
 	_cancel_transition()
 	if is_instance_valid(_scenery): _scenery.free()
 	_scenery = null
@@ -50,6 +50,7 @@ func apply(next: Profile, compact: bool) -> void:
 		var mount := _root.get_node_or_null(profile.scenery_mount) as Node3D
 		if mount == _root or (mount != null and _root.is_ancestor_of(mount)):
 			_scenery = profile.scenery.instantiate() as Node3D
+			if _scenery.has_method("set_cosmetic_seed"): _scenery.set_cosmetic_seed(cosmetic_seed)
 			if _scenery.has_method("set_world_quality"): _scenery.set_world_quality(compact)
 			mount.add_child(_scenery)
 
