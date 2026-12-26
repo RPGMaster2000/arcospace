@@ -250,6 +250,19 @@ func run() -> void:
 		settle_map(map)
 		check(chart.detail==Chart.Detail.FAR and not chart.visible and map.sector_summary.visible,"Extreme far view replaces chart text with three live statistics")
 		verify_holograms(map,chart,true)
+		# Hidden, settled service holograms must not show/hide on every map
+		# update. This also covers the far-zoom drawing and layout churn.
+		var visibility_events := [0]
+		var count_visibility := func(): visibility_events[0] += 1
+		var hidden_services: Array = []
+		for marker in map.markers.values():
+			if not marker.combat_contact and not marker.visible:
+				hidden_services.append(marker)
+				marker.visibility_changed.connect(count_visibility)
+		settle_map(map)
+		for marker in hidden_services: marker.visibility_changed.disconnect(count_visibility)
+		check(not hidden_services.is_empty() and visibility_events[0] == 0,
+			"Fully faded services stay hidden without repeated visibility invalidation (%d)" % visibility_events[0])
 		verify_fixed_marker_projections(map)
 		await verify_sector_summary(host,map,fitted)
 		set_zoom(map,fitted*1.12)

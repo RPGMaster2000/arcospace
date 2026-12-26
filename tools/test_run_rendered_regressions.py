@@ -73,6 +73,21 @@ class RenderedSelectionTests(unittest.TestCase):
             summary = json.loads((Path(directory) / "summary.json").read_text())
             self.assertCountEqual([row["name"] for row in summary["runs"]], names)
 
+    def test_starfront_presentation_budget_preserves_failure_contract(self):
+        def run(args, log, timeout, completion_pattern):
+            self.assertEqual(timeout, 240)
+            self.assertEqual(completion_pattern, r"\b0 failures\b")
+            self.assertIn("res://tests/starfront_presentation_test.gd", args)
+            log.write_text("fixture timed out before completion")
+            return dict(name=log.stem, status="failed", seconds=240, log=str(log))
+
+        with tempfile.TemporaryDirectory() as directory, patch("run_rendered_regressions.run_process", run):
+            with patch("builtins.print"):
+                self.assertEqual(main(["--skip-import", "--renderer", "mobile", "--results", directory,
+                                       "--script", "starfront_presentation_test"]), 1)
+            summary = json.loads((Path(directory) / "summary.json").read_text())
+            self.assertEqual([row["status"] for row in summary["runs"]], ["failed"])
+
     def test_mobile_command_requests_mobile_not_compatibility(self):
         args = command("godot", Path("project"), "mobile", "star_system_render_smoke_test")
         self.assertEqual(args[args.index("--rendering-method") + 1], "mobile")

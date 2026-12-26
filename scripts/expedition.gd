@@ -1,4 +1,5 @@
 extends Control
+const FrameTiming = preload("res://scripts/ui/frame_capture.gd")
 const HoloFrame = preload("res://scripts/ui/holographic/frame.gd")
 
 const WarzoneVictoryBanner = preload("res://scripts/ui/warzone_victory_banner.gd")
@@ -233,7 +234,12 @@ func profile_target() -> Dictionary:
 		return {"viewport": command_center.status.bay.viewport, "seed": state.seed_used}
 	var board := battle if is_instance_valid(battle) else engagement.board
 	if is_instance_valid(board) and board.has_method("profile_target"): return board.profile_target()
-	return {"viewport": star_map.viewport if is_instance_valid(star_map) else null, "seed": state.seed_used}
+	var target := {"viewport": star_map.viewport if is_instance_valid(star_map) else null, "seed": state.seed_used}
+	if is_instance_valid(star_map) and is_instance_valid(star_map.camera):
+		target.map_zoom_ratio = star_map.camera.zoom_scale / maxf(0.001, star_map.camera.chart_fitted_overview_zoom(star_map.settings))
+		target.map_pinching = star_map.pinching
+		target.map_traveling = star_map.traveling
+	return target
 
 
 func _ready() -> void:
@@ -634,6 +640,13 @@ func _open_command_center(tab := -1, focus_owner: Control = null) -> void:
 
 
 func _save_progress() -> bool:
+	var started := FrameTiming.begin_work()
+	var result := _perform_save_progress()
+	FrameTiming.end_work("checkpoint_save", started)
+	return result
+
+
+func _perform_save_progress() -> bool:
 	if strategic_overview.activity != null: _finish_strategic_action()
 	_checkpoint_navigation_position()
 	if is_instance_valid(ground_assault):
@@ -2798,7 +2811,9 @@ func _sample_navigation_position(arriving: bool = false) -> void:
 		state.navigation.rebase_movement()
 		return
 	var at: Vector3 = star_map.ship.position
+	var started := FrameTiming.begin_work()
 	state.navigation.report_movement([at.x,at.y,at.z])
+	FrameTiming.end_work("navigation", started)
 
 
 func _checkpoint_navigation_position() -> void:
@@ -2904,6 +2919,12 @@ func _defense_span_committed(events: Dictionary) -> void:
 
 
 func _defense_updated(events: Dictionary) -> void:
+	var started := FrameTiming.begin_work()
+	_present_defense_update(events)
+	FrameTiming.end_work("strategic_presentation", started)
+
+
+func _present_defense_update(events: Dictionary) -> void:
 	var show_impact := phase not in [Phase.BATTLE_ENTRY, Phase.BATTLE, Phase.REWARD]
 	show_impact = show_impact and not is_instance_valid(ground_assault) and not is_instance_valid(battle) \
 		and not is_instance_valid(_return_board) and not _aftermath_running
@@ -3208,13 +3229,22 @@ func _update_decoy_controls() -> void:
 	var show_decoy := decoy_camera.is_empty() and _decoy_available()
 	var show_turret := decoy_camera.is_empty() and _turret_available()
 	var row: HBoxContainer = screen.overview_hud.deployment_actions
-	if decoy_button.visible != show_decoy or turret_button.visible != show_turret or row.visible != (show_decoy or show_turret):
+	var layout_changed := decoy_button.visible != show_decoy or turret_button.visible != show_turret or row.visible != (show_decoy or show_turret)
+	if layout_changed:
 		decoy_button.visible = show_decoy
 		turret_button.visible = show_turret
 		row.visible = show_decoy or show_turret
-		screen.overview_hud.queue_layout()
-	if show_decoy: decoy_button.text = "Decoy · %d" % state.decoys
-	if show_turret: turret_button.text = "Turret · %d" % state.turret_inventory
+	if show_decoy:
+		var caption := "Decoy · %d" % state.decoys
+		if decoy_button.text != caption:
+			decoy_button.text = caption
+			layout_changed = true
+	if show_turret:
+		var caption := "Turret · %d" % state.turret_inventory
+		if turret_button.text != caption:
+			turret_button.text = caption
+			layout_changed = true
+	if layout_changed: screen.overview_hud.queue_layout()
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
 	var bottom: float = star_map.size.y - 18.0
 	for region: Rect2 in star_map.hud_regions:

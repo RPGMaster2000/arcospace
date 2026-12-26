@@ -38,6 +38,17 @@ func run() -> void:
 	root.add_child(host)
 	await settle()
 	var hud = host.screen.overview_hud
+	# Travel publishes repeated status snapshots even when the visible
+	# objectives have not changed. The dock must not relayout on every sample.
+	var layouts := [0]
+	var count_layout := func(): layouts[0] += 1
+	hud.geometry_changed.connect(count_layout)
+	for i in 12:
+		host.screen.set_defense_status(host.state)
+		await process_frame
+	await settle()
+	hud.geometry_changed.disconnect(count_layout)
+	check(layouts[0] <= 2, "Unchanged strategic snapshots do not repeatedly relayout the dock (got %d)" % layouts[0])
 	check(hud.details_button.text.is_empty() and hud.details_button.icon == null and hud.details_button.tooltip_text == "System Status","System identity is the report action without a separate globe")
 	check(hud.command_dock is HBoxContainer and not hud.panels[1].visible and not hud.panels[2].visible,"One horizontal dock replaces the detached groups")
 	for dimensions in [Vector2i(1920,1080),Vector2i(1280,720),Vector2i(960,540),Vector2i(1280,573),Vector2i(686,384)]:
