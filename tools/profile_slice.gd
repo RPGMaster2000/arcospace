@@ -4,6 +4,8 @@ const Prefs = preload("res://scripts/ui/menu_preferences.gd")
 const Options = preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 const Fixture = preload("res://scripts/ui/semantic_audition.gd")
 const Setup = preload("res://scripts/combat/battle_setup.gd")
+const ROUTES := ["hangar", "map", "battle", "valley", "journey", "orders", "formations", "shadows", "grids"]
+const PRESETS := ["auto", "mobile", "power", "high"]
 var output: String
 var frames := 60
 var cycle := 0
@@ -16,6 +18,8 @@ var pending := false
 var phase := ""
 var trace := PackedStringArray()
 var stamp := 0
+var restore_preferences := false
+var saved_preferences := PackedByteArray()
 
 func trace_frame() -> void:
 	var now := Time.get_ticks_usec()
@@ -27,25 +31,58 @@ func trace_frame() -> void:
 func _initialize() -> void:
 	run.call_deferred()
 
+func _finalize() -> void:
+	if not restore_preferences: return
+	var file := FileAccess.open(Prefs.PATH, FileAccess.WRITE)
+	if file != null: file.store_buffer(saved_preferences)
+	else: push_error("Could not restore " + Prefs.PATH)
+
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() < 4 or not args[0].is_absolute_path() or args[1].to_int() < 1 or args[2].to_int() < 1:
 		printerr("Expected absolute output directory, sample frames, cycles, battle scale and optional scene names")
 		quit(1)
 		return
+	for route in args.slice(4):
+		if route not in ROUTES:
+			fail("Unknown route " + route)
+			quit(1)
+			return
 	output = args[0]
 	frames = args[1].to_int()
 	scale = args[3].to_float()
-	if args[3] in ["mobile", "high", "auto", "power"]:
+	# Use an isolated profile for repeatability. Also guard against an
+	# accidental invocation with the developer's existing preferences.
+	if FileAccess.file_exists(Prefs.PATH):
+		var settings := FileAccess.open(Prefs.PATH, FileAccess.READ)
+		if settings == null:
+			fail("Cannot back up current preferences")
+			quit(1)
+			return
+		saved_preferences = settings.get_buffer(settings.get_length())
+		restore_preferences = true
+	if args[3] in PRESETS:
 		var quality = root.get_node("DisplayProfile").get("quality")
 		if quality == null:
 			fail("Profile not available on this revision")
 			quit(1)
 			return
-		quality.select(["auto", "mobile", "power", "high"].find(args[3]))
+		quality.select(PRESETS.find(args[3]))
+		if quality.preset != PRESETS.find(args[3]):
+			fail("Could not apply requested preset")
+			quit(1)
+			return
 		scale = 0.0
+	elif not args[3].is_valid_float() or scale < 0.25 or scale > 2.0:
+		fail("Expected a preset or a scale between 0.25 and 2.0")
+		quit(1)
+		return
 	rendered = DisplayServer.get_name() != "headless"
-	DirAccess.make_dir_recursive_absolute(output)
+	if DirAccess.make_dir_recursive_absolute(output) != OK:
+		fail("Cannot create output directory")
+		quit(1)
+		return
 	root.size = Vector2i(960, 540)
 	root.content_scale_size = root.size
 	Prefs.set_skip_cinematics(true)
@@ -56,8 +93,8 @@ func run() -> void:
 	process_frame.connect(trace_frame)
 	for i in args[2].to_int():
 		cycle = i
-		for route in ["hangar", "map", "battle", "valley", "journey", "orders"]:
-			if route in ["journey", "orders"] and route not in args: continue
+		for route in ROUTES:
+			if route in ["journey", "orders", "formations", "shadows", "grids"] and route not in args: continue
 			if args.size() > 4 and route not in args: continue
 			var initial := get_node_count() - root.get_node("Music").get_child_count()
 			trace = PackedStringArray(["phase,frame_ms"])
@@ -65,9 +102,7 @@ func run() -> void:
 			stamp = Time.get_ticks_usec()
 			await call(route)
 			phase = ""
-			var file := FileAccess.open(output.path_join("%02d-%s.csv" % [cycle, route]), FileAccess.WRITE)
-			file.store_string("\n".join(trace))
-			file.close()
+			write_text(output.path_join("%02d-%s.csv" % [cycle, route]), "\n".join(trace))
 			root.get_node("Music").play_track("", true)
 			root.get_node("Sfx").stop_all()
 			for j in 6: await process_frame
@@ -133,15 +168,19 @@ func map() -> void:
 	await measure("zoom", chart.viewport, chart)
 	chart.camera.overview(chart.settings, true)
 	host._open_command_center()
+	if not host.command_center.shade.visible: fail("Command Center did not open")
 	await measure("command", chart.viewport)
 	host.command_center.request_close()
 	await until(func(): return not host.command_center.shade.visible, "Command Center close")
+	var visited := false
 	for index in host.state.encounters.size():
 		var entry: Dictionary = host.state.encounter_at(index)
 		if entry.get("poi") != null and not host.state.planet_occupied(index):
 			host.show_poi(index)
+			visited = true
 			await measure("poi", chart.viewport)
 			break
+	if not visited: fail("No accessible PoI")
 	host.free()
 
 func battle() -> void:
@@ -176,6 +215,9 @@ func valley(orders_enabled := false) -> void:
 	host.valley_quality = load("res://resources/planetary_valley_mobile.tres")
 	host.valley_shadow_override = Options.Shadows.BAKED
 	mount(host)
+	# The standalone preview normally randomizes only this cosmetic title.
+	host.planet_name = "KAUS MEDIA II"
+	host._refresh_resources()
 	host.tactical.pitch = 40.0
 	host.tactical.yaw = -12.0
 	host.tactical.zoom = .85
@@ -263,6 +305,71 @@ func journey() -> void:
 	Prefs.set_skip_cinematics(true)
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 
+# Headless microbenchmarks, kept out of the timed frame samples.
+func grids() -> void:
+	for value in [44, 42, 1043, 57031]:
+		var field = load("res://scripts/prototypes/planetary_valley_preview.gd").new()
+		root.add_child(field)
+		var start := Time.get_ticks_usec()
+		field.build(value, value % 6)
+		var elapsed := (Time.get_ticks_usec() - start) / 1000.0
+		print("GRID ", value, " ", elapsed, " ", hash(field.height_grid), " ", field.tree_count, " ", field.rock_count)
+		var path := output.path_join("%02d-%d.grid" % [cycle, value])
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			fail("Cannot write " + path)
+		else:
+			file.store_buffer(field.height_grid.to_byte_array())
+			file.close()
+		field.free()
+		await process_frame
+
+
+func formations() -> void:
+	for index in [0, 9]:
+		var host = spawn("prototypes/planetary_assault", 44)
+		host.assault_seed = run_seed
+		host.environment_index = index
+		host.daylight_override = 2
+		host.mobile_engagement_view = true
+		host.valley_quality = load("res://resources/planetary_valley_mobile.tres")
+		host.valley_shadow_override = Options.Shadows.BAKED
+		mount(host)
+		host._select_lane(1, true)
+		for i in 180: await process_frame
+		var meshes := {}
+		var paints := {}
+		for group in host.groups:
+			for formation in [group.player] + group.defenders:
+				for part in formation.find_children("*", "MeshInstance3D", true, false):
+					if part.mesh: meshes[part.mesh] = true
+					if part.material_override: paints[part.material_override] = true
+		var start := Time.get_ticks_usec()
+		for i in 1000: host._process(0.0)
+		var callback := (Time.get_ticks_usec() - start) / 1000.0
+		start = Time.get_ticks_usec()
+		for i in 100: host._sync_world(host.model.lane_views(), false)
+		var sync := (Time.get_ticks_usec() - start) / 100.0
+		print("FORMATIONS ", JSON.stringify({"cycle": cycle, "environment": index, "callback_us": callback,
+			"sync_us": sync, "meshes": meshes.size(), "overrides": paints.size()}))
+		host.free()
+		await process_frame
+
+
+func shadows() -> void:
+	var menu = spawn("battle_setup", 31)
+	mount(menu)
+	var dock = menu.showcase.hangar
+	var start := Time.get_ticks_usec()
+	var masks := []
+	for i in dock.bays.size():
+		var model = menu.showcase.models[i].get_child(0)
+		var result: Dictionary = dock.HullShadow._bake(dock.bays[i], model)
+		masks.append(hash(result.image.get_data()))
+	print("SHADOWS ", JSON.stringify({"cycle": cycle, "bake_ms": (Time.get_ticks_usec() - start) / 1000.0, "masks": masks}))
+	menu.free()
+
+
 func counters() -> Dictionary:
 	return {"nodes": get_node_count(), "orphans": Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT), "resources": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
@@ -304,6 +411,7 @@ func measure(label: String, view: SubViewport, steady: Node = null) -> void:
 	for emitter in view.find_children("*", "GPUParticles3D", true, false):
 		if emitter.emitting and emitter.is_visible_in_tree(): particles += emitter.amount
 	result.merge({"scene": label, "cycle": cycle, "seed": run_seed, "frames": frames, "output": str(root.size),
+		"requested": OS.get_cmdline_user_args()[3], "fps_cap": Engine.max_fps,
 		"renderer": RenderingServer.get_current_rendering_method() if rendered else "headless",
 		"adapter": RenderingServer.get_video_adapter_name(), "viewport": str(view.size), "scale": view.scaling_3d_scale, "updating": updating,
 		"prepare_ms": preparation, "warm_ms": warm, "fps": frames * 1000.0 / wall.reduce(func(a,b): return a+b),
@@ -328,6 +436,13 @@ func measure(label: String, view: SubViewport, steady: Node = null) -> void:
 		result.callback_us = percentile(samples, .5)
 	var json := JSON.stringify(result)
 	print("PROFILE ", json)
-	var file := FileAccess.open(path + ".json", FileAccess.WRITE)
-	file.store_line(json)
+	write_text(path + ".json", json + "\n")
+
+
+func write_text(path: String, data: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		fail("Cannot write " + path)
+		return
+	file.store_string(data)
 	file.close()
