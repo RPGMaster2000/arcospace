@@ -3371,7 +3371,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		show_system()
 	elif is_instance_valid(battle):
 		battle.settings_button.pressed.emit()
-	elif phase in [Phase.OVERVIEW, Phase.TRAVELING]:
+	elif phase in [Phase.OVERVIEW, Phase.TRAVELING] or (phase == Phase.REWARD and screen.poi_reward_mode):
 		settings_button.menu.present()
 
 

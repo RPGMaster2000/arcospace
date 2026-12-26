@@ -1220,7 +1220,7 @@ func _present_poi_receipt(state: Resource, attribute: Callable, continue_request
 	var index: int = state.navigation_origin
 	var context := "Point of Interest"
 	if index >= 0 and index < state.encounters.size(): context = state.poi_display_name(index)
-	poi_reward_receipt.present(state, context, frozen, attribute, continue_requested)
+	poi_reward_receipt.present(state, context, frozen, attribute, continue_requested, settings_button.menu.present)
 
 
 func _dismiss_poi_receipt() -> void:

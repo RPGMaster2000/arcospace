@@ -15,6 +15,7 @@ var heading: Label
 var location: Label
 var detail_labels: Array[Label] = []
 var actions: Array[Button] = []
+var settings_action: Button
 var accent := Holo.DEFAULT.reward
 var reveal_motion: Tween
 var _scan_layer: Control
@@ -36,7 +37,7 @@ func _ready() -> void:
 
 
 func present(state: Resource, poi_name: String, frozen_map: Texture2D,
-		attribute: Callable, continue_requested: Callable) -> void:
+		attribute: Callable, continue_requested: Callable, settings_requested: Callable) -> void:
 	# A parked viewport texture is deliberately a GPU reference: no readback,
 	# copied skybox, animated 3D view, or change to camera zoom/framing.
 	var background := ColorRect.new()
@@ -115,6 +116,9 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 		var amount := _label(sentence.strip_edges(), Typography.Reserve, Holo.DEFAULT.text)
 		detail_labels.append(amount)
 		item.add_child(amount)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 10)
+	column.add_child(footer)
 	if state.pending_choice in ["resource", "production"]:
 		var instruction := _label("SELECT ONE REWARD", Typography.Command, Holo.DEFAULT.muted)
 		details.add_child(instruction)
@@ -124,7 +128,16 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 			text += " · Next battle" if state.pending_choice == "resource" else " · Expedition production"
 			_add_button(details, text, Holo.family(key), attribute.bind(key))
 	else:
-		_add_button(column, "CONTINUE", Holo.DEFAULT.friendly, continue_requested)
+		_add_button(footer, "CONTINUE", Holo.DEFAULT.friendly, continue_requested)
+	settings_action = Button.new()
+	settings_action.text = "SETTINGS"
+	settings_action.tooltip_text = "Settings and Save & Quit"
+	Holo.tactical_action(settings_action, false, Holo.DEFAULT.muted)
+	Motion.bind_button(settings_action)
+	Sound.bind_ui(settings_action)
+	footer.add_child(settings_action)
+	settings_action.pressed.connect(func():
+		if not _submitted and is_visible_in_tree(): settings_requested.call())
 	_fit()
 	_queue_fit()
 	if not actions.is_empty(): actions[0].grab_focus.call_deferred()
@@ -194,7 +207,7 @@ func _fit() -> void:
 	heading.add_theme_font_size_override("font_size", metrics.font_pixels(32 if not compact else 28, 17))
 	for label in detail_labels:
 		label.add_theme_font_size_override("font_size", metrics.font_pixels(29 if label.text.length() <= 45 else 23, 15))
-	for button in actions:
+	for button in actions + [settings_action]:
 		button.custom_minimum_size.y = metrics.action_height(52.0)
 		button.add_theme_font_size_override("font_size", metrics.font_pixels(20, 15))
 	panel.size = Vector2(minf(730.0, bounds.size.x), minf(430.0, bounds.size.y))

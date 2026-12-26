@@ -162,7 +162,7 @@ func derelict_arrival() -> void:
 		check(receipt.detail_labels.size() == 1 and receipt.detail_labels[0].text == state.last_outcome,
 			"The receipt reports the exact committed outcome")
 		check(receipt.actions.size() == 1 and receipt.actions[0].text == "CONTINUE" and not host._map_input_allowed(),
-			"Only the receipt's Continue action is available")
+			"Continue is the single reward action; underlying map input is blocked")
 		var original_size := root.size
 		for resolution in [Vector2i(1280,720), Vector2i(804,360)]:
 			root.size = resolution
@@ -175,6 +175,19 @@ func derelict_arrival() -> void:
 		check(is_equal_approx(receipt.panel.modulate.a, 1.0) and is_equal_approx(receipt.scan, 1.0),
 			"Reward reveal settles without a continuous animation")
 		await capture("poi-reward-receipt")
+		receipt.settings_action.pressed.emit()
+		check(host.settings_button.menu.shade.is_visible_in_tree() and paused
+			and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"Receipt Settings opens the existing modal without resuming the parked map")
+		host.settings_button.menu.dismiss()
+		check(not paused and receipt.is_visible_in_tree(), "Settings dismissal leaves the same receipt")
+		var back := InputEventAction.new()
+		back.action = &"ui_cancel"
+		back.pressed = true
+		root.push_input(back, true)
+		await process_frame
+		check(host.settings_button.menu.shade.is_visible_in_tree(), "Android Back / Desktop Escape opens Settings from the receipt")
+		host.settings_button.menu.dismiss()
 		var continue_button: Button = receipt.actions[0]
 		continue_button.pressed.emit()
 		continue_button.pressed.emit()
