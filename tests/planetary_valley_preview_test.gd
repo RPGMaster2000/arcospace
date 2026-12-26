@@ -195,6 +195,17 @@ func run():
 				var group: Node3D = mobile.groups[j][side]
 				var ribbon := group.get_node("FormationOutline") as MeshInstance3D
 				check(ribbon.visible == (j==lane),"Only selected formation pair has a ground outline")
+				if j == lane:
+					var mesh: Mesh = ribbon.mesh
+					mobile.FormationVisuals.update_outline(group, mobile.terrain.valley, true)
+					check(ribbon.mesh == mesh, "Static formations reuse their projected outline")
+					var unit: Node3D = group.get_child(0)
+					var pose := unit.transform
+					unit.position.z += 0.25
+					mobile.FormationVisuals.update_outline(group, mobile.terrain.valley, true)
+					check(ribbon.mesh != mesh, "Movement invalidates projected geometry")
+					unit.transform = pose
+					mobile.FormationVisuals.update_outline(group, mobile.terrain.valley, true)
 				if j==lane and ribbon.mesh!=null:
 					var points:PackedVector3Array=ribbon.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 					check(not points.is_empty() and points.size()<360,"Ground-conforming ribbon has a bounded mesh")

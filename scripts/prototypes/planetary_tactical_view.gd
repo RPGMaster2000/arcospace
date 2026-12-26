@@ -686,8 +686,6 @@ func update_view(delta: float) -> void:
 			aim += (pose.basis.y * screen_offset.y - pose.basis.x * screen_offset.x) * units_per_pixel
 		else:
 			aim += up_on_ground.normalized() * screen_offset.y * units_per_pixel / maxf(0.5, sin(elevation))
-	camera.global_position = aim + offset
-	camera.look_at(aim, Vector3.UP)
 	if explore_valley and is_instance_valid(terrain.valley):
 		var screen_offset := safe_area.get_center() - size * 0.5 if safe_area.has_area() else Vector2.ZERO
 		var targets: Array[Vector3] = []
@@ -695,8 +693,12 @@ func update_view(delta: float) -> void:
 			for side in ["player", "enemy"]:
 				var target := Occlusion.formation_target(groups[engagement_lane][side])
 				if target.w > 0.0: targets.append(Vector3(target.x, target.y, target.z))
-		camera.global_transform = occlusion.smoothed_pose(terrain.valley, focus, displayed_yaw, displayed_pitch, distance, screen_offset, size.y, displayed_fov, targets, delta, Preferences.ui_motion() == 0)
+		var corrected := occlusion.smoothed_pose(terrain.valley, focus, displayed_yaw, displayed_pitch, distance, screen_offset, size.y, displayed_fov, targets, delta, Preferences.ui_motion() == 0)
+		if camera.global_transform != corrected: camera.global_transform = corrected
 		update_cutaway(delta)
+	else:
+		camera.global_position = aim + offset
+		camera.look_at(aim, Vector3.UP)
 
 func update_cutaway(delta: float) -> void:
 	if not explore_valley or not is_instance_valid(camera): return

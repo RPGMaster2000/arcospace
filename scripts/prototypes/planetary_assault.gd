@@ -52,6 +52,7 @@ var result_sent := false
 var planet_name := ""
 var resource_rows := {}
 var top_shadows: Dictionary = {}
+var _parts := FormationVisuals.Parts.new()
 var settings_button: Button
 var allocation_button: Button
 var allocation_popup
@@ -683,22 +684,6 @@ func _map_input(event: InputEvent) -> void:
 	if is_instance_valid(tactical) and tactical.handle_input(event, _select_lane):
 		map_container.accept_event()
 
-func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.88
-	return material
-
-func _box(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = dimensions
-	part.mesh = shape
-	part.material_override = _material(tint)
-	part.position = at
-	parent.add_child(part)
-	return part
-
 func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	var group := Node3D.new()
 	world.add_child(group)
@@ -713,54 +698,30 @@ func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 		if _valley_trial():
 			FormationVisuals.add_vehicle(unit, enemy)
 		elif enemy:
-			_build_emplacement(unit, stage, lane, i, mobile_visual)
+			_build_emplacement(unit, stage, lane, i)
 		else:
-			_box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
-			var turret := _box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
-			if mobile_visual:
-				# Distinct faction surface, readable under any seeded light.
-				var paint := turret.material_override as StandardMaterial3D
-				paint.albedo_color = Color("38b9cd")
-				paint.emission_enabled = true
-				paint.emission = Color("32b7d0")
-				paint.emission_energy_multiplier = .32
-			_box(unit, Vector3(0.25, 0.5, 0), Vector3(0.44, 0.10, 0.10), tint.lightened(0.25))
+			_parts.box(unit, Vector3(0, 0.23, 0), Vector3(0.63, 0.34, 0.46), tint.darkened(0.22))
+			_parts.box(unit, Vector3(0, 0.49, 0), Vector3(0.34, 0.25, 0.32), tint)
+			_parts.box(unit, Vector3(0.25, 0.5, 0), Vector3(0.44, 0.10, 0.10), tint.lightened(0.25))
 	var instrument := FormationInstrument.new()
 	instrument.name = "FormationInstrument"
-	instrument.configure(tint)
+	instrument.configure(tint, _parts)
 	group.add_child(instrument)
 	if _valley_trial(): FormationVisuals.add_outline(group, enemy)
 	if _valley_trial() and valley_shadow_mode == ValleyLaunch.Shadows.BAKED:
 		BakedShadows.add_contacts(group)
 	return group
 
-func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int, mobile_visual := false) -> void:
+func _build_emplacement(unit: Node3D, stage: int, lane: int, index: int) -> void:
 	var steel := Color("455467").lerp(Color("77665f"), lane * 0.2)
 	var height := 0.24 + stage * 0.14
-	_box(unit, Vector3(0, height * 0.5, 0), Vector3(0.72, height, 0.78), steel)
-	var housing: MeshInstance3D
+	_parts.box(unit, Vector3(0, height * 0.5, 0), Vector3(0.72, height, 0.78), steel)
 	if index % 2 == 0:
-		housing = _box(unit, Vector3(0, height + 0.16, 0), Vector3(0.42 + stage * 0.09, 0.30, 0.42), steel.lightened(0.22))
-		_box(unit, Vector3(-0.32, height + 0.22, 0), Vector3(0.55, 0.12 + stage * 0.035, 0.14), Color("252f39"))
+		_parts.box(unit, Vector3(0, height + 0.16, 0), Vector3(0.42 + stage * 0.09, 0.30, 0.42), steel.lightened(0.22))
+		_parts.box(unit, Vector3(-0.32, height + 0.22, 0), Vector3(0.55, 0.12 + stage * 0.035, 0.14), Color("252f39"))
 	else:
-		housing = _box(unit, Vector3(0, height + 0.22, 0), Vector3(0.22, 0.42 + stage * 0.12, 0.38 + stage * 0.08), steel.lightened(0.14))
-	if mobile_visual:
-		var paint := housing.material_override as StandardMaterial3D
-		paint.albedo_color = Color("ba4942")
-		paint.emission_enabled = true
-		paint.emission = Color("eb5645")
-		paint.emission_energy_multiplier = .24
-	var lamp := _box(unit, Vector3(-0.35, height + 0.06, 0), Vector3(0.035, 0.09, 0.22), HOSTILE)
-	if mobile_visual:
-		# Red command stripe uses the existing lamp mesh, no extra geometry.
-		lamp.position = Vector3(0.18,height + .021,0)
-		lamp.mesh.size = Vector3(.20,.045,.71)
-	var material := lamp.material_override as StandardMaterial3D
-	material.emission_enabled = true
-	material.emission = Color("f25a4a") if mobile_visual else HOSTILE
-	if mobile_visual:
-		material.albedo_color = Color("c23e34")
-		material.emission_energy_multiplier = .50
+		_parts.box(unit, Vector3(0, height + 0.22, 0), Vector3(0.22, 0.42 + stage * 0.12, 0.38 + stage * 0.08), steel.lightened(0.14))
+	_parts.box(unit, Vector3(-0.35, height + 0.06, 0), Vector3(0.035, 0.09, 0.22), HOSTILE, FormationVisuals.Parts.Finish.LAMP)
 
 
 func _battle_bounds() -> Rect2:
