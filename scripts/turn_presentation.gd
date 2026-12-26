@@ -13,6 +13,12 @@ var _hand := Rect2()
 func _ready() -> void:
 	base_resting_y = position.y - (get_parent().size.y - 720.0)
 	resting_y = position.y
+	# The live card row owns placement; scene center/bottom anchors must not
+	# additionally move the banner after a resize has fitted that row.
+	var initial := get_rect()
+	set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	position = initial.position
+	size = initial.size
 	get_parent().resized.connect(_fit_banner)
 	position.y = resting_y - 100.0
 	modulate.a = 0.0
@@ -47,6 +53,7 @@ func _fit_banner() -> void:
 		transition.kill()
 	resting_y = base_resting_y + get_parent().size.y - 720.0
 	if _hand.has_area():
+		size.x = maxf(_hand.size.x, get_combined_minimum_size().x)
 		position.x = _hand.get_center().x - size.x * 0.5
 		resting_y = _hand.position.y - size.y - 8.0
 	position.y = resting_y if enemy_active else resting_y - 100.0

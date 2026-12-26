@@ -1,0 +1,12 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/cameras/camera_shot.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Top Down"
+offset = Vector3(0, 2.4, 0.6)
+fov = 34.0
+hull_limit = Vector2(0.94, 0.94)
+center_limit = Vector2(0.82, 0.84)
+preferred_widths = Vector2(0.34, 0.30)

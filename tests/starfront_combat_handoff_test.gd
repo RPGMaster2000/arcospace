@@ -44,6 +44,25 @@ func run() -> void:
 	root.size = Vector2i(800, 450)
 	Preferences.set_skip_cinematics(false)
 	Preferences.set_ui_motion(1)
+	# A loading cover is UI, not simulation: even a stalled render or slow
+	# simulation must not retain an input barrier after its wall-clock fade.
+	gate = loading_script.mount(root, "PLANETARY ASSAULT", "Preparing terrain")
+	var old_scale := Engine.time_scale
+	Engine.time_scale = 0.01
+	if DisplayServer.get_name() == "headless":
+		# Headless release intentionally dismisses immediately; exercise its
+		# shared rendered reveal routine directly to test the clock contract.
+		gate._start_reveal(0.22)
+	else:
+		gate.release()
+		await process_frame
+		await process_frame
+	OS.delay_msec(350)
+	for frame in 4: await process_frame
+	check(not is_instance_valid(gate), "Loading reveal releases at real elapsed time despite slow simulation")
+	Engine.time_scale = old_scale
+	if is_instance_valid(gate): gate.dismiss()
+	await process_frame
 	var host := await fresh()
 	if await arrive(host, 0, true):
 		await capture("assessment")

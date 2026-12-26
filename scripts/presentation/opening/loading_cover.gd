@@ -13,6 +13,8 @@ var heading: Label
 var closing := false
 var covered := false
 var motion: Tween
+var _reveal_start_usec := 0
+var _reveal_duration_usec := 0
 
 
 static func mount(host: Node, title: String, stage: String) -> CanvasLayer:
@@ -25,6 +27,7 @@ static func mount(host: Node, title: String, stage: String) -> CanvasLayer:
 
 
 func _ready() -> void:
+	set_process(false)
 	layer = 310
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	plate = ColorRect.new()
@@ -114,12 +117,29 @@ func release(seconds := REVEAL_SECONDS) -> void:
 	if Preferences.ui_motion() == 0 or Preferences.skip_cinematics():
 		dismiss()
 		return
-	motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	motion.tween_property(plate, "modulate:a", 0.0, seconds).set_trans(Tween.TRANS_SINE)
-	motion.tween_callback(dismiss)
+	_start_reveal(seconds)
+
+
+func _start_reveal(seconds: float) -> void:
+	# Presentation time must not depend on clamped simulation deltas. A first
+	# terrain render can be very slow (especially on software/mobile renderers).
+	# Keep the already-painted first frame, then finish at real elapsed time.
+	if seconds <= 0.0:
+		dismiss()
+		return
+	_reveal_start_usec = Time.get_ticks_usec()
+	_reveal_duration_usec = maxi(1, roundi(seconds * 1000000.0))
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	var progress := clampf(float(Time.get_ticks_usec() - _reveal_start_usec) / _reveal_duration_usec, 0.0, 1.0)
+	plate.modulate.a = (1.0 + cos(progress * PI)) * 0.5
+	if progress >= 1.0: dismiss()
 
 
 func dismiss() -> void:
+	set_process(false)
 	closing = true
 	hide()
 	queue_free()

@@ -40,6 +40,7 @@ func run() -> void:
 	var board := make_board(0, preload("res://ships/enemy/marauder.tres"))
 	await settle()
 	var snapshot := Checkpoint.capture(board)
+	await check_public_camera(board)
 	var full = board.interface_design.duplicate()
 	check(full.command_console and board.hud.console.visible, "The mounted console is the production default")
 	for dimensions in SIZES:
@@ -68,6 +69,64 @@ func run() -> void:
 	quit(1 if failures else 0)
 
 
+func check_public_camera(board: Control) -> void:
+	var button: MenuButton = board.get_node("PreviewCamera")
+	var popup := button.get_popup()
+	Build.lock()
+	board.settings_button.menu.developer_settings_changed.emit()
+	await settle()
+	check(button.visible and not button.flat and not button.disabled,
+		"Locked playtest presents a real functional camera button")
+	check(popup.item_count == 3 and popup.get_item_text(0) == "Default"
+		and popup.get_item_text(1) == "Top Down" and popup.get_item_text(2) == "Over the Shoulder",
+		"Locked playtest shows only the three public camera options")
+	check(button.text.contains("DEFAULT"), "Public camera button shows the active named view")
+	check(not board.set_preview_camera(2), "Locked playtest rejects a developer-only angle")
+	if popup.item_count == 3:
+		popup.id_pressed.emit(popup.get_item_id(1))
+		check(board.battle_camera.global_basis.z.y > 0.90 and button.text.contains("TOP DOWN"),
+			"Choosing Top Down mounts a true overhead view and updates the button")
+		popup.id_pressed.emit(popup.get_item_id(2))
+		check(board.camera_preview_index == 3 and button.text.contains("SHOULDER"),
+			"Choosing Over the Shoulder mounts the existing shoulder shot")
+	Build.unlock(Build.DEVELOPER_PIN)
+	board.settings_button.menu.developer_settings_changed.emit()
+	check(popup.item_count >= 7 and board.set_preview_camera(2), "Developer access restores the original extra angles")
+	Build.lock()
+	board.settings_button.menu.developer_settings_changed.emit()
+	check(board.camera_preview_index == 0 and button.text.contains("DEFAULT"),
+		"Relocking returns a developer-only camera to Default")
+	for dimensions in [Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(804, 360), Vector2i(686, 384)]:
+		root.size = dimensions
+		await settle()
+		var safe: Rect2 = board._battle_bounds()
+		var tray: Rect2 = board.hud.console.tray
+		tray.position += board.hud.console.position
+		check(safe.encloses(button.get_rect()) and button.size.y >= 48.0
+			and not button.get_rect().intersects(tray) and not button.get_rect().intersects(board._discard_toggle.get_rect()),
+			"Public camera has its own safe touch region at " + str(dimensions))
+		popup.id_pressed.emit(popup.get_item_id(1))
+		check(board.battle_camera.global_basis.z.y > 0.90 and popup.is_item_checked(1),
+			"The overhead selection remains correctly framed and marked after resize at " + str(dimensions))
+		var lens: Camera3D = board.battle_camera
+		for ship: Node3D in [board.cinematic_director.player, board.cinematic_director.enemy]:
+			var center := ship.to_global(ship.measure_hull().get_center())
+			check(not lens.is_position_behind(center) and lens.get_viewport().get_visible_rect().has_point(lens.unproject_position(center)),
+				"Top Down retains both hull centers inside the visible frame")
+		popup.id_pressed.emit(popup.get_item_id(0))
+		var banner: Label = board.get_node("EnemyTurnBanner")
+		banner.show_enemy_turn(true, board.card_slots)
+		await create_timer(0.30).timeout
+		var hand: Rect2 = board.hud.cards.front().get_rect().merge(board.hud.cards.back().get_rect())
+		check(absf(banner.get_rect().get_center().x - hand.get_center().x) < 0.1 and is_equal_approx(banner.modulate.a, 1.0),
+			"Visible enemy-turn text stays centered on the actual resting hand at " + str(dimensions))
+		banner.show_enemy_turn(false, board.card_slots)
+	root.size = SIZES[0]
+	await settle()
+	Build.unlock(Build.DEVELOPER_PIN)
+	board.settings_button.menu.developer_settings_changed.emit()
+
+
 func make_board(player: int, enemy: Resource) -> Control:
 	var board := Board.instantiate()
 	board.setup_settings = {"player_ship": player, "enemy_data": enemy}
@@ -82,6 +141,10 @@ func make_board(player: int, enemy: Resource) -> Control:
 
 func check_layout(board: Control, dimensions: Vector2i) -> void:
 	var location := str(dimensions)
+	var banner: Label = board.get_node("EnemyTurnBanner")
+	var actual_hand: Rect2 = board.hud.cards.front().get_rect().merge(board.hud.cards.back().get_rect())
+	check(absf(banner.get_rect().get_center().x - actual_hand.get_center().x) < 0.1,
+		"Production enemy-turn banner is geometrically centered on the six resting cards at " + location)
 	var hud = board.hud
 	var console: Control = hud.console
 	var tray := Rect2(console.position + console.tray.position, console.tray.size)

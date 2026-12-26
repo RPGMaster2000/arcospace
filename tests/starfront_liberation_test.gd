@@ -516,6 +516,10 @@ func run() -> void:
 			await process_frame
 		check(is_instance_valid(host.ground_assault), "Ground scene is constructed under the loading cover")
 		var reveal_deadline := Time.get_ticks_msec() + 8000
+		# The destination's first frame and the wall-clock fade completion
+		# need process callbacks even if the first software-rendered frame
+		# itself exceeds the wall budget. CI still bounds the whole suite.
+		for frame in 3: await process_frame
 		while is_instance_valid(loading) and Time.get_ticks_msec() < reveal_deadline:
 			await process_frame
 		check(not is_instance_valid(loading), "Loading input barrier releases after ground scene is ready")

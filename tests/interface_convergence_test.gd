@@ -108,7 +108,7 @@ func run() -> void:
 	check(not line.visible and board.player_hull_label.position == fixed, "Scripted ownership retires the line and keeps the HUD")
 	board.cinematic_director.cancel()
 	check(board.audition_interface(Design.stage09(), false, false), "The baseline audition applies after cancellation")
-	check(board.gameplay_shots().size() == 4, "Stage 09 audition restores the four views")
+	check(board.gameplay_shots().size() == 5, "Stage 09 audition retains all four original views and the new overhead view")
 	check(not board.get_node("FTLPanel")._radial, "Stage 09 audition restores the previous EMP strip")
 	check(not line.visible, "Stage 09 audition retires the revised leader")
 	check(Checkpoint.capture(board) == start, "Resizing, orbit, camera ownership and auditions preserve the combat snapshot")

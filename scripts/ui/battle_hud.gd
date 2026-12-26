@@ -944,7 +944,10 @@ func fit_combat_controls(bounds: Rect2) -> void:
 	for index in range(cards.size()):
 		var card: Control = cards[index]
 		card.fit_battle_hand_card(card_scale, hand.position + Vector2(index * (Layout.CARD_SIZE.x * card_scale + Layout.CARD_GAP), 0.0), bounds.get_center().x)
-	nodes["EnemyTurnBanner"].fit_hand(hand)
+	# Fit against the physical six slots after layout, not a viewport estimate;
+	# a hidden slot or a transient raised inspection does not move the row.
+	var laid_out_hand: Rect2 = cards.front().get_rect().merge(cards.back().get_rect()) if not cards.is_empty() else hand
+	nodes["EnemyTurnBanner"].fit_hand(laid_out_hand)
 	var hand_top := hand.position.y
 	nodes["HandRule"].visible = design == null or not design.command_console
 	nodes["HandRule"].position.y = hand_top - 8 - 359
