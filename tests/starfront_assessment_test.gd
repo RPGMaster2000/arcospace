@@ -224,6 +224,18 @@ func arena(kind: int) -> void:
 		if kind == 0:
 			check(setup.environment.local_presentation.orbit and field.scene_file_path == board.PLANETARY_BATTLEFIELD.resource_path, "Nearby planet selects the authored orbital arena")
 			check(field.has_node("BackgroundObjects/Planet/ContactPlanetAppearance"), "Nearby planet retains its material, clouds and atmosphere at battle scale")
+			var contact_planet: Node3D = field.get_node("BackgroundObjects/Planet")
+			var scene_art := preload("res://scripts/presentation/environments/contact_look.gd").orbital_composition(setup.environment.local_presentation.planet)
+			var pose: Transform3D = board._authored_pose
+			var distance: float = scene_art.distance
+			var expected := pose.origin + pose.basis * Vector3(scene_art.side * distance * scene_art.edge * 0.37, scene_art.height * distance, -distance)
+			check(contact_planet.global_position.is_equal_approx(expected), "Actual orbital arena uses the frozen seeded composition")
+			var camera: Camera3D = board.battle_camera
+			var center := camera.unproject_position(contact_planet.global_position)
+			var edge := camera.unproject_position(contact_planet.global_position + camera.global_basis.x * 47.0)
+			var radius := absf(edge.x - center.x)
+			var viewport: Rect2 = camera.get_viewport().get_visible_rect()
+			check(not camera.is_position_behind(contact_planet.global_position) and viewport.intersects(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)), "Seeded orbital limb remains visible in actual battle camera")
 		else:
 			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
 		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")

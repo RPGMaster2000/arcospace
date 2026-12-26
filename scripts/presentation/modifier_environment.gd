@@ -2,6 +2,10 @@ extends Node3D
 ## Modifier-scene scenery only. Builds once from a private cosmetic seed; owns no
 ## combat/scheduler/navigation state. All large objects stay behind the clear arena.
 const Meshes = preload("res://scripts/presentation/environment_meshes.gd")
+const StormArt = preload("res://scripts/presentation/star_system/space_storm.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+var _cloud_materials: Array[ShaderMaterial] = []
+var _energy_materials: Array[ShaderMaterial] = []
 @export_enum("asteroid", "ion", "solar", "nebula", "rift", "metal", "psionic")
 var environment_kind := "asteroid"
 @export var scenery_seed: int = 1701
@@ -43,6 +47,15 @@ func _ready() -> void:
 			_metal()
 		"psionic":
 			_psionic()
+	_sync_cloud_motion(Preferences.ui_motion())
+	Preferences.events.ui_motion_changed.connect(_sync_cloud_motion)
+
+
+func _sync_cloud_motion(profile: int) -> void:
+	for material in _cloud_materials:
+		material.set_shader_parameter("motion_enabled", 0.0 if profile == 0 else 1.0)
+	for material in _energy_materials:
+		material.set_shader_parameter("motion_scale", 0.0 if profile == 0 else motion_scale)
 
 
 func _energy(color: Color, phase: float = 0.0, electrical: bool = false) -> ShaderMaterial:
@@ -52,6 +65,7 @@ func _energy(color: Color, phase: float = 0.0, electrical: bool = false) -> Shad
 	material.set_shader_parameter("phase", phase)
 	material.set_shader_parameter("electrical", electrical)
 	material.set_shader_parameter("motion_scale", motion_scale)
+	_energy_materials.append(material)
 	return material
 
 
@@ -91,8 +105,22 @@ func _cloud(
 	material.shader = preload("res://shaders/space_storm.gdshader")
 	material.set_shader_parameter("storm_color", tint)
 	material.set_shader_parameter("phase", angle)
-	material.set_shader_parameter("density", density)
-	material.set_shader_parameter("layer", angle)
+	# The map storm shader now requires three independent painted density
+	# plates. Previously the combat cloud path supplied NONE, leaving almost
+	# invisible sheets. Use bounded, distinct domains and fog silhouette.
+	var plate := posmod(int(angle * 10.0), StormArt.PLATES.size())
+	material.set_shader_parameter("cloud_plate", StormArt.PLATES[plate])
+	material.set_shader_parameter("veil_plate", StormArt.PLATES[(plate + 1) % StormArt.PLATES.size()])
+	material.set_shader_parameter("fog_plate", StormArt.PLATES[(plate + 2) % StormArt.PLATES.size()])
+	material.set_shader_parameter("shape_profile", posmod(int(angle * 7.0), StormArt.SHAPE_COUNT))
+	material.set_shader_parameter("pattern_angle", angle * 0.71)
+	material.set_shader_parameter("pattern_offset", Vector2(sin(angle), cos(angle)) * 0.045)
+	material.set_shader_parameter("pattern_flip", -1.0 if plate == 1 else 1.0)
+	material.set_shader_parameter("drift_amount", 0.13)
+	material.set_shader_parameter("mobile_lift", 1.0 if RenderingServer.get_current_rendering_method() == "mobile" else 0.0)
+	material.set_shader_parameter("density", minf(density * 1.75, 0.36))
+	material.set_shader_parameter("layer", sin(angle) * 0.55)
+	_cloud_materials.append(material)
 	var node := Meshes.part(self, label, mesh, at, material)
 	node.rotation = Vector3(0.10, angle * 0.04, angle * 0.10)
 
@@ -287,6 +315,8 @@ func _rift() -> void:
 
 
 func _metal() -> void:
+	_cloud("CopperDustFront", Vector3(-36, 9, -112), Vector2(108, 59), Color("b18c52"), cloud_opacity, 3.4)
+	_cloud("DistantEmberFog", Vector3(36, -12, -139), Vector2(118, 64), Color("805044"), cloud_opacity * 0.90, 1.7)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/battle_wreckage.gdshader")
 	material.set_shader_parameter("motion_scale", motion_scale)
@@ -324,6 +354,8 @@ func _metal() -> void:
 
 
 func _psionic() -> void:
+	_cloud("VioletAnomalyVeil", Vector3(-36, 11, -91), Vector2(68, 46), Color("9a66c9"), cloud_opacity, 2.8)
+	_cloud("DistantMagentaVeil", Vector3(40, -8, -153), Vector2(108, 74), Color("c278a7"), cloud_opacity * 0.95, 4.7)
 	var violet := _energy(Color("b078e8"), 1.0)
 	var pink := _energy(Color("e083c5"), 3.0)
 	violet.set_shader_parameter("distortion", 0.04)

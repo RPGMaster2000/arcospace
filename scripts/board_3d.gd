@@ -649,8 +649,14 @@ func _apply_system_cloud() -> void:
 	var texture: Texture2D = StarfrontSkyArt.painted_bank_texture(int(battle_environment.starfront_cloud))
 	if texture == null: return
 	material.set_shader_parameter("system_cloud_texture", texture)
-	material.set_shader_parameter("system_cloud_gain", 0.16)
-	material.set_shader_parameter("system_cloud_half_span", Vector2(0.8, 0.8 * float(texture.get_height()) / float(texture.get_width())))
+	# A quiet, authored landmark remains behind every arena. Only the standard
+	# deep-space vista gives the actual system's cloud more visual weight.
+	var deep: bool = battle_camera.get_parent().scene_file_path == BATTLEFIELDS[0].resource_path
+	var art := ContactLook.sky_composition(battle_environment, deep)
+	material.set_shader_parameter("system_cloud_gain", art.gain)
+	material.set_shader_parameter("system_cloud_layout", art.layout)
+	var span: float = art.span
+	material.set_shader_parameter("system_cloud_half_span", Vector2(span, span * float(texture.get_height()) / float(texture.get_width())))
 
 
 func set_lighting_profile(profile: LightingRig.Profile) -> bool:
