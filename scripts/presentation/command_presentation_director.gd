@@ -14,7 +14,7 @@ const SPEED_LABELS := ["1×", "1.5×", "2×", "3×"]
 const SPEEDS := [1.0, 1.5, 2.0, 3.0]
 const PILOTS := {
 	"12_laser_burst": "Pulse volley",
-	"75_adaptive_command": "Shield reinforcement and logistics",
+	"75_adaptive_command": "Shield reinforcement, logistics and suppressive fire",
 	"82_power_siphon": "Exotic strike and energy recovery",
 	"22_energy_siphon": "Energy transfer",
 }

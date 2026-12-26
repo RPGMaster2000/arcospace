@@ -7,6 +7,8 @@ const Build = preload("res://scripts/build_profile.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const CardProjection = preload("res://scripts/ui/holographic/card_projection.gd")
 const EffectRows = preload("res://scripts/ui/battle_effect_rows.gd")
+const Fixture = preload("res://scripts/ui/semantic_audition.gd")
+const Framing = preload("res://scripts/presentation/cameras/camera_framing.gd")
 const SIZES := [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(1560, 720), Vector2i(686, 384)]
 
 var checks := 0
@@ -62,6 +64,7 @@ func run() -> void:
 	board = make_board(2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
 	await settle()
 	check_camera(board)
+	await check_default_shots(board)
 	await retire(board)
 	Preferences.set_ui_motion(saved_motion)
 	Preferences.set_shield_fields(saved_fields)
@@ -335,6 +338,80 @@ func check_camera(board: Control) -> void:
 		check(coverage.has_area() and coverage.size.x > field.size.x * 0.075
 			and coverage.end.y <= before.position.y + 4.0,
 			"Close Pursuit keeps %s readable above the console (%s, console %.1f)" % [ship.name, coverage, before.position.y])
+
+
+func check_default_shots(board: Control) -> void:
+	var saved_skip := Preferences.skip_cinematics()
+	var saved_motion := Preferences.ui_motion()
+	Preferences.set_skip_cinematics(false)
+	Preferences.set_ui_motion(2)
+	board._drift_enabled = false
+	var motion := board.get_node("CardMotion")
+	motion.settings = motion.settings.duplicate()
+	motion.settings.enabled = false
+	check(board.set_preview_camera(0), "Default camera selected for cadence")
+	var rest: Transform3D = board._classic_pose
+	var rest_fov: float = board._classic_fov
+	var lens: Camera3D = board.battle_camera
+	var sample: Dictionary = Fixture.CASES[6]
+	Fixture.prepare(board, sample, "player", 0)
+	check(await board._act("player", 0, true), "Real discard settles without consuming a camera move")
+	check(board._default_shot_moves == 0 and lens.global_transform.is_equal_approx(rest), "Discard leaves the resting composition alone")
+	for i in board.DEFAULT_SHOT_INTERVAL:
+		var side: String = board.current_actor
+		Fixture.prepare(board, sample, side, 0)
+		check(await board._act(side, 0, false), "Real utility card %d settles" % (i + 1))
+		board._update_default_shot(0.0)
+		if i < board.DEFAULT_SHOT_INTERVAL - 1:
+			check(lens.global_transform.is_equal_approx(rest) and board._default_shot_requested == 0, "Resting shot stays stable before cadence boundary")
+	check(board._default_shot_moves == board.DEFAULT_SHOT_INTERVAL and board._default_shot_requested == 1, "Four actual card plays request one camera variation")
+	var checkpoint := Checkpoint.capture(board)
+	var hud_rect: Rect2 = board.hud.console.get_rect()
+	board._update_default_shot(board.DEFAULT_SHOT_SECONDS * .5)
+	var interim: Transform3D = lens.global_transform
+	check(not interim.is_equal_approx(rest) and not board._default_shot_blend.is_empty(), "First variation eases through intermediate framing")
+	board._update_default_shot(board.DEFAULT_SHOT_SECONDS)
+	check(board._default_shot_index == 1 and not lens.global_transform.is_equal_approx(interim) and not lens.global_transform.is_equal_approx(rest), "Four moves reach a distinct focused composition")
+	check(not is_equal_approx(lens.fov, rest_fov), "Variation also changes the lens")
+	check(Checkpoint.capture(board) == checkpoint and board.hud.console.get_rect().is_equal_approx(hud_rect), "Camera variation preserves combat state, RNG and HUD anchors")
+	var varied: Transform3D = lens.global_transform
+	var varied_fov := lens.fov
+	var director = board.cinematic_director
+	director._begin("camera_fixture", true)
+	# A pending variation must wait for the real cinematic owner.
+	board._default_shot_requested = 2
+	board._update_default_shot(1.0)
+	check(lens.global_transform.is_equal_approx(varied) and is_equal_approx(lens.fov, varied_fov), "Cinematic ownership pauses automatic changes")
+	director._finish()
+	board._update_default_shot(1.0)
+	check(board._default_shot_index == 2 and not lens.global_transform.is_equal_approx(varied), "Next cadence resumes after cinematic settlement")
+	Preferences.set_ui_motion(0)
+	board._update_default_shot(1.0)
+	check(lens.global_transform.is_equal_approx(rest) and is_equal_approx(lens.fov, rest_fov) and board._default_shot_index == 0, "Reduced Motion restores the fixed authored camera")
+	Preferences.set_ui_motion(2)
+	check(board.set_preview_camera(3), "Over the Shoulder remains explicitly selectable")
+	var explicit: Transform3D = lens.global_transform
+	for i in 12: board.action_finished.emit("enemy", false)
+	board._update_default_shot(2.0)
+	check(lens.global_transform.is_equal_approx(explicit) and board.camera_preview_index == 3, "Explicit manual preset is never overridden")
+	check(board.set_preview_camera(0), "Manual Default resets cadence")
+	Preferences.set_skip_cinematics(true)
+	for i in board.DEFAULT_SHOT_INTERVAL: board.action_finished.emit("player", false)
+	board._update_default_shot(1.0)
+	check(lens.global_transform.is_equal_approx(rest) and board._default_shot_requested == 0, "Skipping cinematics retains the authored default")
+	Preferences.set_skip_cinematics(false)
+	# Check the production camera recipes at compact and wide viewport fits.
+	for dimensions in [Vector2i(1280, 720), Vector2i(1680, 720), Vector2i(804, 360)]:
+		root.size = dimensions
+		await settle()
+		check(board.set_preview_camera(0), "Default fits %s" % str(dimensions))
+		var aspect: float = board.get_node("BattleView").size.aspect()
+		for index in range(1, board.DEFAULT_SHOTS.size()):
+			var shot: Dictionary = board._compose_default_shot(index, board._classic_pose, board._classic_fov)
+			check(not (shot.pose as Transform3D).is_equal_approx(board._classic_pose), "Variant %d is distinct at %s" % [index, dimensions])
+			check(board._default_shot_fits(shot.pose, shot.fov, aspect), "Variant %d retains both hulls at %s" % [index, dimensions])
+	Preferences.set_skip_cinematics(saved_skip)
+	Preferences.set_ui_motion(saved_motion)
 
 
 func check_hand_projection(board: Control, profile: Resource) -> void:

@@ -37,7 +37,7 @@ Allocation categories intact.
 
 | Ship | Removed from starter pool | Card and cost | Base → Upgrade I → Upgrade II |
 |---|---|---|---|
-| Endeavour | Missile Team | Emergency Orders · 4 Crew | Next Offense card costs 3 → 4 → 5 less. Play Again. |
+| Endeavour | Missile Team | Emergency Orders · 4 Crew | Deal 1 → 1 → 2 damage. Next Offense card costs 3 → 4 → 5 less. Play Again. |
 | Endeavour | Structural Reinforcement | Contingency Screen · 5 Materials | Gain 3 Shields. Prevent up to 4 → 5 → 6 Hull damage from the first Hull hit next enemy turn. |
 | Thunderbolt | Missile Team | Target Lock · 4 Crew | Next damaging card gains 4 → 5 → 6 damage. Play Again. |
 | Thunderbolt | Shield Exchange | Flanking Orders · 4 Energy | Next eligible damaging card gains 25 → 35 → 45 percentage points of Shield penetration. Play Again. |
@@ -52,8 +52,8 @@ Allocation categories intact.
 | Orion | Shield Breachers | Field Scrambler · 5 Energy | Remove 4 enemy Shields. Reduce the first Shield restoration next enemy turn by up to 4 → 6 → 8. |
 
 Endeavour already has heavy attacks in Torpedo Salvo and Missile Barrage.
-Emergency Orders gives those attacks a cheaper opening while Contingency
-Screen provides a defensive choice beside Adaptive Maneuver. Thunderbolt
+Emergency Orders gives those attacks a cheaper opening with a small shield-first
+suppression hit while Contingency Screen provides a defensive choice beside Adaptive Maneuver. Thunderbolt
 trades a flat attack, a Shield swap and generic raiding for attack chaining
 and recovery suppression. Titania keeps its plating and repair staples.
 Revenge Shot rewards accepting a measured Hull loss, while Armored Systems
