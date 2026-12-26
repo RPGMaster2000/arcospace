@@ -13,6 +13,8 @@ const DEFAULT_DRIFT = preload("res://resources/presentation/cameras/cinematic_dr
 const DockLayout = preload("res://scripts/ui/battle_layout.gd")
 const Spatial = preload("res://scripts/ui/holographic/spatial_anchor.gd")
 const CameraShots = preload("res://resources/presentation/cameras/spacecraft_shots.tres")
+const TopDownShot = preload("res://resources/presentation/cameras/top_down.tres")
+const CameraTypography = preload("res://scripts/ui/holographic/typography.gd")
 const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_binding.gd")
 const ShipEventReadouts = preload("res://scripts/ui/ship_event_readouts.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
@@ -248,6 +250,7 @@ var _defense_offset := 0.0
 # Player selection is battle-local. Scripted sequences acquire the authored resting view.
 var camera_preview_index := 0
 var _camera_button: MenuButton
+var _camera_menu_developer := false
 var lighting_preview_index := 0
 var _lighting_button: MenuButton
 var _lighting_reference: Dictionary = {}
@@ -758,7 +761,12 @@ func _install_camera_button() -> void:
 	_camera_button.accessibility_name = "Battle camera"
 	_camera_button.focus_mode = Control.FOCUS_NONE
 	_camera_button.custom_minimum_size = Vector2(108, 48)
-	preload("res://scripts/ui/encounter_presentation.gd").action(_camera_button)
+	preload("res://scripts/ui/encounter_presentation.gd").action(_camera_button, true)
+	BattleHUD.Holo.action(_camera_button, Color("#55bdff"), true)
+	_camera_button.add_theme_font_override("font", CameraTypography.face(CameraTypography.Heading))
+	_camera_button.add_theme_font_size_override("font_size", 13)
+	_camera_button.flat = false
+	_camera_button.clip_text = true
 	add_child(_camera_button)
 	var menu := _camera_button.get_popup()
 	menu.add_theme_constant_override("v_separation", 20)
@@ -850,30 +858,19 @@ func _fit_lighting_button() -> void:
 func _fit_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
 	var bounds := _battle_bounds()
-	_camera_button.flat = interface_design.command_console
 	if interface_design.command_console:
-		_camera_button.custom_minimum_size = Vector2(72, 48)
-		_camera_button.clip_text = false
-		_camera_button.add_theme_font_size_override("font_size", 13)
-		if not _camera_button.has_meta(&"preview_button_normal"):
-			_camera_button.set_meta(&"preview_button_normal", _camera_button.get_theme_stylebox("normal"))
-			var padding := StyleBoxEmpty.new()
-			padding.set_content_margin_all(4.0)
-			_camera_button.add_theme_stylebox_override("normal", padding)
+		var edge: float = hud.console.get_rect().end.x + 8.0
+		var room := bounds.end.x - edge - 10.0
+		var width := clampf(room - 2.0, 76.0, 110.0)
+		_camera_button.custom_minimum_size = Vector2(width, 48.0)
 		_camera_button.size = _camera_button.custom_minimum_size
-		_camera_button.position = bounds.end - Vector2(80, 48)
+		_camera_button.position = Vector2(bounds.end.x - width - 8.0, bounds.end.y - 48.0)
 		if _discard_available():
-			var edge: float = hud.console.get_rect().end.x + 8.0
-			var room := bounds.end.x - edge - 10.0
 			_discard_toggle.size = Vector2(clampf(room - 2.0, 65.0, 110.0), 70.0)
 			_discard_toggle.position = Vector2(edge, bounds.end.y - 81.0)
 			if _discard_toggle.get_rect().intersects(_camera_button.get_rect()):
 				_camera_button.position.y = _discard_toggle.position.y - _camera_button.size.y - 2.0
 		return
-	if _camera_button.has_meta(&"preview_button_normal"):
-		_camera_button.add_theme_stylebox_override("normal", _camera_button.get_meta(&"preview_button_normal"))
-		_camera_button.remove_meta(&"preview_button_normal")
-		_camera_button.remove_theme_font_size_override("font_size")
 	if interface_design.aerospace and bounds.size.x >= 650.0:
 		_fit_corner_commands(bounds)
 		return
@@ -913,13 +910,30 @@ func gameplay_shots() -> Array:
 	var shots := CameraShots.gameplay.duplicate()
 	if interface_design.aerospace: shots.append(CameraShots.confrontation)
 	if interface_design.command_console: shots.append(CameraShots.close_pursuit)
+	shots.append(TopDownShot)
 	return shots
+
+
+func _public_camera_ids() -> Array[int]:
+	# Existing authored indices stay stable for developer replay and auditions.
+	return [0, gameplay_shots().size() - 1, 3]
+
+
+func _camera_name(index: int) -> String:
+	if index == 0: return "Default"
+	if index == 3: return "Over the Shoulder"
+	if index == gameplay_shots().size() - 1: return "Top Down"
+	return gameplay_shots()[index].title
 
 
 func _load_camera_choices() -> void:
 	var popup := _camera_button.get_popup()
+	popup.hide()
 	popup.clear()
-	for shot in gameplay_shots(): popup.add_radio_check_item(shot.title)
+	_camera_menu_developer = BuildProfile.developer_tools()
+	var indices: Array = range(gameplay_shots().size()) if _camera_menu_developer else _public_camera_ids()
+	for index: int in indices:
+		popup.add_radio_check_item(_camera_name(index), index)
 
 
 func _camera_switch_allowed() -> bool:
@@ -929,21 +943,32 @@ func _camera_switch_allowed() -> bool:
 
 func _update_camera_button() -> void:
 	if not is_instance_valid(_camera_button): return
-	_camera_button.text = ("CAM %d" if interface_design.command_console else "CAM %d ▾") % (camera_preview_index + 1)
-	_camera_button.tooltip_text = gameplay_shots()[camera_preview_index].title
-	_camera_button.get_popup().set_item_checked(camera_preview_index, true)
-	_camera_button.visible = (winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
-		and (not interface_design.command_console or BuildProfile.developer_tools()))
+	if _camera_menu_developer != BuildProfile.developer_tools():
+		_load_camera_choices()
+	if not _camera_menu_developer and not _public_camera_ids().has(camera_preview_index):
+		camera_preview_index = 0
+		if _preview_applied and not cinematic_director.active: _restore_classic_camera()
+		_callout_slots.clear()
+	var caption := _camera_name(camera_preview_index)
+	_camera_button.text = caption.to_upper()
+	if caption == "Over the Shoulder": _camera_button.text = "OVER THE\nSHOULDER"
+	elif caption == "Cinematic Confrontation": _camera_button.text = "CINEMATIC\nCONFRONTATION"
+	elif caption == "Elevated close-up": _camera_button.text = "ELEVATED\nCLOSE-UP"
+	_camera_button.tooltip_text = "Camera: " + caption
+	var popup := _camera_button.get_popup()
+	for option in popup.item_count:
+		popup.set_item_checked(option, popup.get_item_id(option) == camera_preview_index)
+	_camera_button.visible = winner.is_empty() and not cinematic_director.active and not cinematic_director.exiting
 	_camera_button.disabled = not _camera_switch_allowed()
-	if _camera_button.disabled: _camera_button.get_popup().hide()
+	if _camera_button.disabled or not _camera_button.visible: popup.hide()
 
 
 func set_preview_camera(index: int) -> bool:
 	if not _camera_switch_allowed() or index < 0 or index >= gameplay_shots().size(): return false
+	if not BuildProfile.developer_tools() and not _public_camera_ids().has(index): return false
 	_restore_classic_camera()
 	# Cache the classic ship spacing for the HUD before the angle changes.
 	_defense_flank_offset()
-	_camera_button.get_popup().set_item_checked(camera_preview_index, false)
 	camera_preview_index = index
 	_callout_slots.clear()
 	if index != 0: _apply_preview_camera()
@@ -1452,13 +1477,14 @@ func _update_callouts(delta: float) -> void:
 
 func audition_interface(design: InterfaceDesign, ambient: bool, motion: bool) -> bool:
 	if cinematic_director.active or not winner.is_empty(): return false
+	var was_top_down := camera_preview_index == gameplay_shots().size() - 1
 	interface_design = design.duplicate()
 	_apply_ship_detail_quality()
 	if environment_look != null:
 		environment_look.set_compact(OS.has_feature("android") or interface_design.compact)
 	_apply_highlight_glow(CardPreferences.highlight_glow())
 	hud.design = interface_design
-	camera_preview_index = mini(camera_preview_index, gameplay_shots().size() - 1)
+	camera_preview_index = gameplay_shots().size() - 1 if was_top_down else mini(camera_preview_index, gameplay_shots().size() - 2)
 	_load_camera_choices()
 	_callout_slots.clear()
 	_drift_enabled = ambient

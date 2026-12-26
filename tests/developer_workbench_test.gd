@@ -118,8 +118,8 @@ func run() -> void:
 	var preview_button: MenuButton = preview_board.get_node("PreviewCamera")
 	var menu := preview_button.get_popup()
 	check(not preview_button.disabled and preview_button.visible and preview_button.size.y >= 48.0
-		and menu.item_count == 6 and menu.is_item_checked(0)
-		and menu.get_item_text(4) == "Cinematic Confrontation" and menu.get_item_text(5) == "Close Pursuit",
+		and menu.item_count == 7 and menu.is_item_checked(0)
+		and menu.get_item_text(4) == "Cinematic Confrontation" and menu.get_item_text(5) == "Close Pursuit" and menu.get_item_text(6) == "Top Down",
 		"The developer camera menu exposes both cinematic views and the current selection")
 	for index in range(1, 4):
 		check(preview_board.set_preview_camera(index) and not preview_board.battle_camera.global_transform.is_equal_approx(classic_pose),
