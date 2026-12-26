@@ -17,19 +17,67 @@ func _initialize() -> void:
 	run.call_deferred()
 
 
+func report_phase(phase: String, started: int) -> void:
+	# Leave a last completed phase in the log even if the process times out.
+	print("REGRESSION_METRIC " + JSON.stringify({
+		"phase": phase, "seconds": (Time.get_ticks_msec() - started) / 1000.0
+	}))
+
+
 func run() -> void:
+	# A standalone invocation still exercises the entire suite.
+	await run_cases(["standard"] if "--split-camera" in OS.get_cmdline_user_args() else
+		["standard", "multi_hit", "premium", "interruptions"])
+
+
+func run_cases(groups: Array) -> void:
 	Preferences.set_battle_vfx(true)
 	Preferences.set_ui_motion(2)
 	Preferences.set_skip_cinematics(false)
 	if DisplayServer.get_name() != "headless":
 		check(RenderingServer.get_current_rendering_method() == OS.get_cmdline_user_args()[0], "Requested backend active")
-	for i in [0, 1, 4, 5, 7]:
+	if "standard" in groups:
+		await compare_exchanges([0, 1, 4])
+	if "multi_hit" in groups:
+		await compare_exchanges([5, 7])
+		await compare_premium([1])
+	if "premium" in groups:
+		await compare_premium([3, 4])
+	if "interruptions" in groups:
+		# In the combined suite these follow the wide missile exchange.
+		root.size = Vector2i(1680, 720)
+		await check_interruptions()
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	for frame in 8: await process_frame
+	print("Command camera: %d checks, %d failures" % [checks, failures])
+	quit(int(failures != 0))
+
+
+func compare_exchanges(indices: Array) -> void:
+	for i in indices:
+		var started := Time.get_ticks_msec()
 		var sample: Dictionary = Fixture.WEAPON_CASES[i]
+		# The undirected control records gameplay, RNG and signal order only.
+		# Keep scene processing live and render every directed exchange.
+		var drawing := RenderingServer.render_loop_enabled
+		RenderingServer.render_loop_enabled = false
 		var original := await exchange(sample, false)
+		RenderingServer.render_loop_enabled = drawing
 		var directed := await exchange(sample, true)
 		for key in original: check(original[key] == directed.get(key), "%s preserves %s" % [sample.id, key])
-	for index in [1, 3, 4]:
+		report_phase("exchange_" + sample.id, started)
+
+
+func compare_premium(indices: Array) -> void:
+	for index in indices:
+		var started := Time.get_ticks_msec()
 		await premium_exchange(Fixture.WEAPON_CASES[index])
+		report_phase("premium_" + Fixture.WEAPON_CASES[index].id, started)
+
+
+func check_interruptions() -> void:
+	var remaining := Time.get_ticks_msec()
 	await premium_preferences()
 	await fallback_exclusivity()
 	await ownership()
@@ -37,11 +85,7 @@ func run() -> void:
 	await interrupted(true)
 	await interrupted(true, true)
 	await consecutive()
-	root.get_node("Music").play_track("", true)
-	root.get_node("Sfx").stop_all()
-	for frame in 8: await process_frame
-	print("Command camera: %d checks, %d failures" % [checks, failures])
-	quit(int(failures != 0))
+	report_phase("preferences_and_interruptions", remaining)
 
 
 func make_board(player := 0) -> Node:
@@ -260,6 +304,10 @@ func fallback_exclusivity() -> void:
 		await process_frame
 
 
+func track_action(board: Node, result: Array) -> void:
+	result.append(await board._act("player", 0, false))
+
+
 func interrupted(cancel: bool, premium := false) -> void:
 	var board := make_board()
 	Fixture.prepare(board, Fixture.WEAPON_CASES[1], "player", 0)
@@ -271,10 +319,12 @@ func interrupted(cancel: bool, premium := false) -> void:
 	director.premium_camera_enabled = premium
 	var commits := []
 	board.command_resolved.connect(func(events): commits.append(events))
-	board._act("player", 0, false)
-	var deadline := Time.get_ticks_msec() + 7000
-	while rig.phase != "delivery" and Time.get_ticks_msec() < deadline: await process_frame
-	check(rig.active and director.toggle_pause(), "Pause in flight")
+	# Director release can precede the rest of the board's action coroutine.
+	var result := []
+	track_action(board, result)
+	var delivery_deadline := Time.get_ticks_msec() + 7000
+	while rig.phase != "delivery" and Time.get_ticks_msec() < delivery_deadline: await process_frame
+	check(rig.phase == "delivery" and rig.active and director.toggle_pause(), "Pause in flight")
 	var paused := lens.global_transform
 	await create_timer(0.1).timeout
 	check(paused.is_equal_approx(lens.global_transform) and commits.is_empty(), "No competing camera or early commit")
@@ -283,7 +333,12 @@ func interrupted(cancel: bool, premium := false) -> void:
 		board.battle_effects.cancel_preview()
 	else:
 		director.skip()
-	while director.active and Time.get_ticks_msec() < deadline: await process_frame
+	# Rendering the flight and pause can consume the delivery budget before
+	# skip/cancel even starts. Bound release independently from delivery.
+	var release := Time.get_ticks_msec()
+	while (director.active or result.is_empty()) and Time.get_ticks_msec() - release < 7000: await process_frame
+	report_phase("cancel_premium" if premium else ("cancel" if cancel else "skip"), release)
+	check(not result.is_empty(), "Interrupted action returns before the board is freed")
 	check(not director.active and not rig.active and rest.is_equal_approx(lens.global_transform), "Interrupt restores the manual pose")
 	check(commits.size() == int(not cancel), "Finish commits once, cancelled shot never commits")
 	board.queue_free()

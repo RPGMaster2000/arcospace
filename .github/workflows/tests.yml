@@ -9,6 +9,13 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+env:
+  # Used by both dispatch and independent coverage validation.
+  RENDERED_SHARDS: '{"gl_compatibility":3,"mobile":4}'
+  TEXTURE_PATHS: |
+    .godot/imported/*.jpg-*
+    .godot/imported/*.webp-*
+    .godot/imported/*.png-*
 jobs:
   headless-shard:
     strategy:
@@ -19,6 +26,15 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # Only deterministic texture outputs and their import checksums. Always
+      # run the editor import and keep exported-startup on a clean checkout.
+      - name: Restore imported textures
+        id: textures
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ env.TEXTURE_PATHS }}
+          key: textures-linux-4.7.2-v1-${{ hashFiles('project.godot', '**/*.jpg*', '**/*.webp*', '**/*.png*', '**/*.glb', '**/*.gltf', '**/*.bin', '!docs/**') }}
       - name: Install Godot
         shell: bash
         run: |
@@ -32,6 +48,15 @@ jobs:
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
       - name: Import and run all regression scripts
         run: python3 tools/run_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --workers 2 --shard-index ${{ matrix.shard }} --shard-count 2
+      - name: Save imported textures from a successful main shard
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 &&
+          steps.textures.outcome == 'success' && steps.textures.outputs.cache-hit != 'true' && steps.textures.outputs.cache-primary-key != ''
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ env.TEXTURE_PATHS }}
+          key: ${{ steps.textures.outputs.cache-primary-key }}
       - name: Publish shard timings
         if: always()
         run: |
@@ -52,9 +77,18 @@ jobs:
       fail-fast: false
       matrix:
         renderer: [gl_compatibility, mobile]
-        shard: [1, 2]
+        shard: [1, 2, 3]
+        include:
+          - renderer: mobile
+            shard: 4
     steps:
       - uses: actions/checkout@v4
+      - name: Restore imported textures
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ env.TEXTURE_PATHS }}
+          key: textures-linux-4.7.2-v1-${{ hashFiles('project.godot', '**/*.jpg*', '**/*.webp*', '**/*.png*', '**/*.glb', '**/*.gltf', '**/*.bin', '!docs/**') }}
       - name: Install Godot and software renderers
         shell: bash
         run: |
@@ -71,6 +105,7 @@ jobs:
       - name: Run recurring rendered suite
         shell: bash
         env:
+          SHARD_COUNT: ${{ fromJSON(env.RENDERED_SHARDS)[matrix.renderer] }}
           RENDERER: ${{ matrix.renderer }}
         run: |
           set -euo pipefail
@@ -78,7 +113,7 @@ jobs:
           if [ "$RENDERER" = mobile ]; then
             for icd in /usr/share/vulkan/icd.d/*lvp*; do export VK_ICD_FILENAMES="$icd"; done
           fi
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer "$RENDERER" --results "test-results/rendered-$RENDERER" --shard-index ${{ matrix.shard }} --shard-count 2
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tools/run_rendered_regressions.py --godot Godot_v4.7.2-stable_linux.x86_64 --renderer "$RENDERER" --results "test-results/rendered-$RENDERER" --shard-index ${{ matrix.shard }} --shard-count "$SHARD_COUNT"
       - name: Check lens effects from exported pack
         if: matrix.shard == 1
         shell: bash
@@ -145,11 +180,12 @@ jobs:
           path: shard-results
       - name: Validate complete rendered coverage
         env:
+          SHARD_COUNT: ${{ fromJSON(env.RENDERED_SHARDS)[matrix.renderer] }}
           RENDERER: ${{ matrix.renderer }}
         run: |
-          python3 tools/check_regression_matrix.py --suite "$RENDERER" --results shard-results > timing.md
+          python3 tools/check_regression_matrix.py --suite "$RENDERER" --shard-count "$SHARD_COUNT" --results shard-results > timing.md
           cat timing.md >> "$GITHUB_STEP_SUMMARY"
-          for shard in 1 2; do
+          for ((shard = 1; shard <= SHARD_COUNT; shard++)); do
             artifact="shard-results/rendered-$RENDERER-shard-$shard"
             if [ -z "$(find "$artifact" -type f -name rendered-shard-passed -print -quit)" ]; then
               echo "::error::Rendered $RENDERER shard $shard did not pass all required steps"

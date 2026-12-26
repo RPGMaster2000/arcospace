@@ -4,12 +4,14 @@ Run under an existing display, e.g. xvfb-run -a python3 tools/run_rendered_regre
 The renderer must be selected explicitly in CI; Mobile uses Vulkan, never GL fallback.
 """
 import argparse
-import json
 import os
+import sys
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from run_regressions import positive_seconds, run_process
+from run_regressions import positive_seconds, run_process, userdata_for
 from regression_support import completion_for, markdown, select_shard, write_summary
 
 # One selection shared by local verification and CI. These are presentation checks,
@@ -67,7 +69,11 @@ COMPATIBILITY = (
 # Vulkan after reproducible shutdown timeouts. All original assertions remain required;
 # Compatibility and the combined headless fixture still exercise the full sequence.
 MOBILE = ("desktop_display_test", "playtest_readiness_ii_test", "game_reference_test", "strategic_time_overview_test", "developer_launch_test", "warzone_presentation_test", "warzone_lattice_presentation_test", "battle_layout_test", "card_motifs_test","card_upgrade_ui_test","card_management_test","enemy_identity_test","atmospheric_accents_render_test","modifier_environment_test","system_variety_render_test","starfront_environment_render_test", "extreme_weather_render_test", "starfront_convoy_render_test", "holographic_skin_test", "persistent_effects_presentation_test", "reactive_trap_hand_test", "hand_tactics_presentation_test", "battle_telemetry_test", "battle_interface_motion_test","beam_depth_test","battlefield_depth_test","battle_cinematic_test", "battle_departure_test","defense_hud_layout_test","faction_expansion_visual_test","faction_presentation_test","card_theme_test", "minimal_card_layout_test", "minimal_card_hand_test", "card_inspection_test","result_upgrade_input_test", "result_animation_test", "weekend_homeworld_test", "weekend_results_test", "weekend_locator_test", "tactical_decoy_test", "defense_poi_presentation_test", "starfront_port_test","starfront_assessment_test","starfront_combat_handoff_test","starfront_angle_entrance_test","starfront_player_pursuit_test","starfront_v2_test","starfront_liberation_test", "star_system_expansion_test", "temporal_rift_test", "space_storm_test", "starfront_pressure_turrets_test", "stellar_shafts_render_test", "stellar_shafts_prototype_test", "star_system_lighting_test", "space_parallax_test", "solar_render_test", "asteroid_render_test", "starfront_touch_gesture_test", "starfront_inspection_test", "starfront_presentation_test", "stage09d_ui_test", "star_system_render_smoke_test", "star_system_lens_effects_test", "imported_combat_vfx_test", "combat_beam_test", "combat_feedback_test", "developer_workbench_test", "card_vfx_timing_test", "tactical_resize_test", "hud_ownership_test", "metagame_ui_test")
-SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + (
+# Separate processes bound expensive software-Vulkan camera exchanges. Keep
+# the original combined fixture on GL and headless, including all RNG comparisons.
+CAMERA_PARTS = ("command_camera_multi_hit_mobile", "command_camera_premium_mobile",
+                "command_camera_interruptions_mobile")
+SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + CAMERA_PARTS + (
     "starfront_chart_labels_test",
     "planetary_valley_render_test",
     "starfront_poi_navigation_test",
@@ -108,8 +114,31 @@ def command(godot, project, renderer, name):
     args = [godot, "--display-driver", display_driver, "--rendering-method", renderer]
     if renderer == "mobile":
         args += ["--rendering-driver", "vulkan"]
-    return args + ["--audio-driver", "Dummy", "--path", str(project),
-                   "--script", "res://tests/" + name + ".gd", "--", renderer]
+    args += ["--audio-driver", "Dummy", "--path", str(project),
+             "--script", "res://tests/" + name + ".gd", "--", renderer]
+    if renderer == "mobile" and name == "command_camera_test":
+        args.append("--split-camera")
+    return args
+
+
+@contextmanager
+def shared_shaders(log_path, cache):
+    """Only compiled shaders cross process boundaries in a sequential rendered run."""
+    if cache is None:
+        yield
+        return
+    link = userdata_for(log_path) / "godot" / "app_userdata" / "Arcospace" / "shader_cache"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        link.symlink_to(cache, target_is_directory=True)
+    except FileExistsError:
+        # A previous local run may already own this path. Leave it alone.
+        yield
+        return
+    try:
+        yield
+    finally:
+        link.unlink()
 
 
 def main(argv=None):
@@ -128,6 +157,8 @@ def main(argv=None):
     project = args.project.resolve()
     if args.script and set(args.script) - set(SUITES[args.renderer]):
         parser.error("focused tests must belong to the selected renderer")
+    if args.renderer == "mobile" and args.script and "command_camera_test" in args.script:
+        args.script.extend(part for part in CAMERA_PARTS if part not in args.script)
     try:
         names = select_shard(args.script or SUITES[args.renderer], args.renderer, args.shard_index, args.shard_count)
     except ValueError as error:
@@ -161,19 +192,25 @@ def main(argv=None):
         if imported["status"] != "passed":
             print((results / "import.log").read_text(encoding="utf-8", errors="replace"), flush=True)
             return 1
-    for name in names:
-        summary["running"] = name
-        save()
-        result = run_process(command(args.godot, project, args.renderer, name),
-                             results / (name + ".log"),
-                             TIMEOUTS.get(name, args.timeout), completion_pattern=completion_for(name))
-        result["name"] = name
-        summary["runs"].append(result)
-        summary["running"] = None
-        save()
-        print(f"{result['status'].upper()} {name} ({args.renderer}, {result['seconds']}s)", flush=True)
-        if result["status"] != "passed":
-            print(Path(result["log"]).read_text(encoding="utf-8", errors="replace"), flush=True)
+    # Cold on every invocation. Never persist driver data, user settings or saves
+    # between tests. Linux Godot uses XDG_DATA_HOME for user://.
+    reuse = sys.platform == "linux" and len(names) > 1
+    shaders = TemporaryDirectory(prefix="arcospace-shaders-") if reuse else nullcontext()
+    with shaders as cache:
+        for name in names:
+            summary["running"] = name
+            save()
+            log = results / (name + ".log")
+            with shared_shaders(log, cache):
+                result = run_process(command(args.godot, project, args.renderer, name), log,
+                                     TIMEOUTS.get(name, args.timeout), completion_pattern=completion_for(name))
+            result["name"] = name
+            summary["runs"].append(result)
+            summary["running"] = None
+            save()
+            print(f"{result['status'].upper()} {name} ({args.renderer}, {result['seconds']}s)", flush=True)
+            if result["status"] != "passed":
+                print(Path(result["log"]).read_text(encoding="utf-8", errors="replace"), flush=True)
     summary["complete"] = True
     save()
     return int(any(result["status"] != "passed" for result in summary["runs"]))

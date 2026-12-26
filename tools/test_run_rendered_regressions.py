@@ -1,6 +1,11 @@
+import json
+import sys
+import tempfile
 import unittest
 from pathlib import Path
-from run_rendered_regressions import COMPATIBILITY, MOBILE, SUITES, command
+from unittest.mock import patch
+from run_regressions import userdata_for
+from run_rendered_regressions import COMPATIBILITY, MOBILE, SUITES, command, main, shared_shaders
 
 
 class RenderedSelectionTests(unittest.TestCase):
@@ -24,6 +29,49 @@ class RenderedSelectionTests(unittest.TestCase):
         self.assertNotIn("world_presentation_test", SUITES["mobile"])
         for name in ("world_stations_test", "world_environment_test", "world_preview_test", "world_preview_hangar_test"):
             self.assertIn(name, SUITES["mobile"])
+
+    @unittest.skipUnless(sys.platform == "linux", "Godot XDG layout")
+    def test_only_shaders_shared_and_links_removed_even_on_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory) / "compiled"
+            cache.mkdir()
+            for name in ("first", "second"):
+                log = Path(directory) / (name + ".log")
+                profile = userdata_for(log) / "godot/app_userdata/Arcospace"
+                shaders = profile / "shader_cache"
+                with self.assertRaisesRegex(RuntimeError, "test failed"), shared_shaders(log, cache):
+                    self.assertFalse((profile / "save").exists())
+                    (profile / "save").touch()
+                    self.assertEqual((shaders / "compiled").exists(), name == "second")
+                    (shaders / "compiled").touch()
+                    raise RuntimeError("test failed")
+                self.assertFalse(shaders.is_symlink())
+                self.assertTrue((profile / "save").exists())
+            shaders.mkdir()
+            with shared_shaders(log, cache):
+                self.assertFalse((shaders / "compiled").exists())
+            self.assertTrue(shaders.is_dir())
+
+    def test_mobile_camera_selection_runs_all_groups_even_on_failure(self):
+        names = {"command_camera_test", "command_camera_multi_hit_mobile",
+                 "command_camera_premium_mobile", "command_camera_interruptions_mobile"}
+        self.assertTrue(names <= set(SUITES["mobile"]))
+        self.assertEqual(names.intersection(COMPATIBILITY), {"command_camera_test"})
+        self.assertNotIn("--split-camera", command("godot", Path("."), "gl_compatibility", "command_camera_test"))
+
+        def run(args, log, timeout, completion_pattern):
+            self.assertEqual(timeout, 120)
+            self.assertEqual("--split-camera" in args, log.stem == "command_camera_test")
+            log.write_text("fixture")
+            status = "failed" if log.stem == "command_camera_premium_mobile" else "passed"
+            return dict(name=log.stem, status=status, seconds=1, log=str(log))
+
+        with tempfile.TemporaryDirectory() as directory, patch("run_rendered_regressions.run_process", run):
+            with patch("builtins.print"):
+                self.assertEqual(main(["--skip-import", "--renderer", "mobile", "--results", directory,
+                                       "--script", "command_camera_test"]), 1)
+            summary = json.loads((Path(directory) / "summary.json").read_text())
+            self.assertCountEqual([row["name"] for row in summary["runs"]], names)
 
     def test_mobile_command_requests_mobile_not_compatibility(self):
         args = command("godot", Path("project"), "mobile", "star_system_render_smoke_test")

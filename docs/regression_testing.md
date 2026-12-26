@@ -38,8 +38,8 @@ containing spaces. `--project` can point to another checkout; `--results` select
 the output directory (default: `test-results` relative to the working directory).
 Use a separate results directory for concurrent runs.
 
-Use `--workers 1` for the original sequential behavior (the local default). CI runs
-three independent Godot processes concurrently, retaining separate logs, user-data
+Use `--workers 1` for sequential execution (the local default). Each headless CI
+shard runs two independent Godot processes concurrently, retaining separate logs, user-data
 paths, test timeouts and all assertions. The import remains serialized. Completed
 results are saved as tests finish, and the final summary follows discovery order.
 Newer commits cancel older runs of the same pull request or branch to save CI time.
@@ -80,24 +80,48 @@ This leaves runtime threading unchanged and keeps import errors fatal instead of
 adding an error-message exception. Reassess this workaround when upgrading Godot.
 
 The workflow runs on pull requests as well as its existing push/manual triggers.
-Rendered tests retain their existing selection and now have individual 120-second
-bounds, except Power Allocation (300 seconds for its statistical sampling and
-all-ship/viewport UI matrix on software rendering). The combined regression job
-has a 20-minute bound. Exported-startup validation remains a separate job. Lifecycle ownership
-investigation and splitting headless/rendered jobs remain future work.
-
+Rendered tests default to 120 seconds. See `TIMEOUTS` in each runner for the
+existing longer budgets. Exported-startup validation remains a separate job.
 
 ## Performance runner and CI shards
 
-The full CI matrix uses two independent hosts for each of headless, GL Compatibility
-and Mobile Vulkan. Headless uses two isolated processes per host; each renderer
-remains sequential on its own host. Every shard imports once. The static historical
-cost table balances work deterministically and only affects order/membership of
-shards; it cannot remove a discovered test. Update estimates from measured runs,
-not by changing assertions or dropping expensive cases.
+| Suite | Hosts | Concurrent test processes per host |
+| --- | ---: | ---: |
+| Headless | 2 | 2 |
+| GL Compatibility | 3 | 1 |
+| Mobile Vulkan | 4 | 1 |
 
-Use `--script <test_stem>` (repeatable) for focused validation. Both runners accept
-`--shard-index 1 --shard-count 2`; run every index for a complete suite. Focused
+Every shard runs the editor import and checks diagnostics. A successful first
+headless shard on a main push can populate the optional texture cache. Jobs
+restore only matching JPG, WebP and PNG import products and checksums. The key
+covers Godot, project settings, texture sources, their import settings and model
+inputs. Bump both restore keys when changing Godot. Exported startup always
+imports from a clean checkout.
+
+Linux rendered runs share only Godot's compiled
+`shader_cache` between sequential processes in that invocation. Saves, settings
+and logs stay in separate profiles. The first test starts cold. A pre-existing
+local shader directory is left alone. A cache miss requires no setup changes.
+
+The cost table uses per-suite medians of passing process times from Actions
+runs #1197, #1200, #1203 and #1204. New tests use the suite median until measured.
+To refresh, extract recent shard artifacts into separate directories under a
+common folder outside the project. Run
+`python3 tools/update_regression_costs.py /path/to/extracted-runs` and review the
+diff. The tool ignores partial and focused shards, imports and failed samples.
+Unmeasured active tests retain their previous estimates. Costs affect scheduling
+only. Source discovery and the rendered lists define coverage.
+
+Use `--script <test_stem>` (repeatable) for focused validation. On Mobile,
+`--script command_camera_test` selects four required processes. Each comparison
+keeps its control, directed exchange and deterministic state checks together.
+Headless and Compatibility run the combined fixture. The Mobile camera weights
+apportion the previous combined median using local phase timings until fresh
+hosted artifacts are available.
+
+Both runners accept
+`--shard-index 1 --shard-count N`. Use the host count above for N and run every
+index for a complete suite. Pass the same `--shard-count N` to the validator. Focused
 runs cannot satisfy the full CI aggregate validator. `tools/check_regression_matrix.py`
 requires complete, disjoint selections matching source discovery, successful runs
 and completion messages for every script. Existing aggregate check names remain.
