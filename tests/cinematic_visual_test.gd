@@ -85,6 +85,15 @@ func run() -> void:
 	menu._request_new()
 	await settle()
 	check(menu.overwrite_confirmation.visible, "Replacement confirmation appears over the drydock")
+	# Verify the first presentation after the hidden modal was resized repeatedly,
+	# before any subsequent viewport resize could accidentally repair stale sizing.
+	var dialog = menu.overwrite_confirmation
+	var modal_bounds := Rect2(Vector2.ZERO, dialog.size)
+	check(modal_bounds.encloses(dialog.panel.get_global_rect()),
+		"First replacement modal fits viewport after hidden resize")
+	for control in [dialog.title_label, dialog.copy, dialog.cancel_button, dialog.confirm_button]:
+		check(modal_bounds.encloses(control.get_global_rect()) and dialog.panel.get_global_rect().encloses(control.get_global_rect()),
+			"First replacement modal content and actions are onscreen")
 	await capture("03-replace-expedition-ultrawide")
 	menu.overwrite_confirmation.cancel_button.pressed.emit()
 	check(not menu.overwrite_confirmation.visible, "Replacement preview cancels safely")

@@ -2,6 +2,9 @@ extends SceneTree
 const Cards = preload("res://scripts/cards/card_library.gd")
 const Settings = preload("res://resources/card_presentation.tres")
 const Data = preload("res://scripts/cards/card_data.gd")
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Ground = preload("res://scripts/prototypes/planetary_cards.gd")
 var checks: int = 0
 var failures: int = 0
 var taps: int = 0
@@ -78,7 +81,7 @@ func run() -> void:
 	check(overlay().current_card==view.card_data and overlay().visual.card_data==view.card_data,"Original card resource reused")
 	check(overlay().visual.get_node("DescriptionLabel").text==view.get_node("DescriptionLabel").text and overlay().visual.get_node("ArtPlaceholder").get_rect()==view.get_node("ArtPlaceholder").get_rect(),"Identical internal text and artwork geometry")
 	check(overlay().visual.scale.x==overlay().visual.scale.y and not overlay().visual.get_node("DiscardButton").visible,"Uniform noninteractive copy")
-	for size in [Vector2i(1280,720),Vector2i(1680,720),Vector2i(960,540),Vector2i(800,450),Vector2i(686,384)]:
+	for size in [Vector2i(1280,720),Vector2i(1680,720),Vector2i(960,540),Vector2i(800,450),Vector2i(686,384),Vector2i(804,360),Vector2i(1608,720),Vector2i(2048,917)]:
 		root.size=size
 		await settle()
 		var inspect=overlay()
@@ -87,6 +90,18 @@ func run() -> void:
 		check(inspect.info.get_global_rect().end.y<=inspect.shade.size.y-15,"Panel fits viewport %s: panel=%s shade=%s minimum=%s" % [size,inspect.info.get_global_rect(),inspect.shade.size,inspect.info.get_minimum_size()])
 		check(inspect.close_button.get_global_rect().end.y<=inspect.info.get_global_rect().end.y,"Close always visible")
 		check(inspect.level_panels.size()==3 and inspect.level_panels[0].get_meta("current_level"),"All levels, highlighted base")
+		var metrics = Metrics.from_control(inspect.shade)
+		var panel_style = inspect.info.get_theme_stylebox("panel")
+		check(panel_style is Holo.Frame and panel_style.frame_texture == null and panel_style.bg_color.a >= 0.96, "Inspection uses an opaque procedural tactical panel")
+		check(inspect.visual.scale.x <= 1.22, "Compact card companion does not dominate details")
+		check(inspect.close_button.size.y * metrics.scale >= 39.9 and inspect.close_button.size.x * metrics.scale >= 59.9, "Close is a touch-safe action at the actual output resolution %s: %s @ %.3f" % [size, inspect.close_button.size, metrics.scale])
+		check(inspect.metadata.get_theme_font_size("font_size") * metrics.scale >= 14.9, "Readable metadata at actual output resolution %s: %d @ %.3f" % [size, inspect.metadata.get_theme_font_size("font_size"), metrics.scale])
+		var art: Control = inspect.visual.get_node("ArtPlaceholder")
+		var motif: TextureRect = art.get_node("EffectMotif")
+		if motif.visible:
+			check(motif.size.y * motif.scale.y <= art.size.y - 5.9, "Inspection motif has breathing room instead of clipping")
+		var card_style = inspect.visual.get_theme_stylebox("normal")
+		check(card_style is Holo.Frame and card_style.frame_texture == null and card_style.shadow_size == 0 and card_style.border_width_top <= 1.6, "Static card preview uses a quiet frame instead of copying selected glow")
 		await capture("landscape-%d" % size.x)
 	overlay().close_button.pressed.emit()
 	root.size=Vector2i(1281,720) # A resize during dismissal must not strand a modal.
@@ -130,6 +145,48 @@ func run() -> void:
 	await settle()
 	check(not overlay().is_open(),"Hidden source closes inspection")
 	view.show()
+	# Full inspection is shared with ground battle copies: every effect row must retain local terminology.
+	var durability_card: Resource = Cards.CARDS.filter(func(candidate): return Data.describe_effects(candidate.effects).contains("Hull"))[0]
+	view.card_data = Ground.display(durability_card.with_upgrade(1))
+	root.size = Vector2i(804,360)
+	await settle()
+	overlay().present(view, view, Settings)
+	await create_timer(.25).timeout
+	check(overlay().is_open(), "Planetary card opens shared inspection at compact landscape size")
+	for panel in overlay().level_panels:
+		var effect_text: String = panel.get_child(0).get_child(1).text
+		check(not effect_text.contains("Hull") and not effect_text.contains("Shield"), "Ground upgrade rows retain Health/Armor vocabulary")
+	await capture("ground-ultrawide")
+	overlay().dismiss(true)
+	# A reserve trap has extra rule copy. Keep the Close action pinned while
+	# all effect levels and the full explanatory text remain scrollable.
+	var reserve_trap = Cards.CARDS.filter(func(candidate): return candidate.effects.get("trap", {}).get("kind", "") == "reserve")[0]
+	view.card_data = reserve_trap.with_upgrade(2)
+	overlay().present(view, view, Settings)
+	await create_timer(.25).timeout
+	await settle()
+	var dense = overlay()
+	var notes: Array[String] = []
+	for label in dense.details.find_children("*", "Label", true, false): notes.append(label.text)
+	check(" ".join(notes).contains("Arming ends your turn") and " ".join(notes).contains("Supply means an ordinary Systems card"), "Long trap rules survive inside the scrollable dossier")
+	check(dense.info_scroll.size.y > 0.0 and dense.info.get_global_rect().encloses(dense.close_button.get_global_rect()), "Dense card still keeps Close pinned and scroll viewport usable")
+	var scrollbar: VScrollBar = dense.info_scroll.get_v_scroll_bar()
+	check(scrollbar.max_value > scrollbar.page, "Dense compact dossier exposes scrolling")
+	dense.info_scroll.scroll_vertical = roundi(scrollbar.max_value)
+	await settle()
+	check(dense.info_scroll.scroll_vertical > 0 and dense.info.get_global_rect().encloses(dense.close_button.get_global_rect()), "Scrolling dense rules does not move Close")
+	await capture("dense-field-notes")
+	dense.dismiss(true)
+	var motion_before: int = Preferences.ui_motion()
+	Preferences.set_ui_motion(0)
+	dense.present(view, view, Settings)
+	check(dense.info.modulate.a == 1.0 and is_equal_approx(dense.shade.color.a, Settings.background_dim_opacity), "Reduced motion opens the complete panel without tweening")
+	dense.dismiss()
+	check(not dense.is_open(), "Reduced motion dismisses synchronously")
+	Preferences.set_ui_motion(motion_before)
+	root.size = Vector2i(1280,720)
+	await settle()
+	point = view.get_global_rect().get_center()
 	view.card_data=null
 	click(point,MOUSE_BUTTON_MIDDLE,true)
 	await process_frame
@@ -281,7 +338,12 @@ func test_battle() -> void:
 	await create_timer(.25).timeout
 	check(overlay().is_open(), "Inspect opens existing full overlay from unaffordable preview")
 	check(JSON.stringify([board._both_states(),board.turn_number,board.current_actor,board.hand.cards,board.salvage])==before,"Combat inspection never spends, discards, draws or advances turn")
-	await capture("combat")
+	check(overlay().visual._compact_finish == card._compact_finish and overlay().visual.get_node("TitleLabel").text == card.get_node("TitleLabel").text, "Actual tactical hand reuses its production face recipe at rest")
+	root.size = Vector2i(1608,720)
+	await settle()
+	await capture("combat-ultrawide")
+	root.size = Vector2i(1280,720)
+	await settle()
 	overlay().dismiss(true)
 	board.hud.tactical.dismiss(true)
 	# A pending hold changing to another card cancels release activation on the new identity too.
