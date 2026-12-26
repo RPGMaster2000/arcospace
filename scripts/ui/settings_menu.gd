@@ -33,6 +33,8 @@ var stellar_shafts_toggle: CheckButton
 var celestial_cutouts_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
+var graphics: OptionButton
+var _adaptive: CheckButton
 var card_interaction: OptionButton
 const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
 var skip_tutorials: CheckButton
@@ -102,6 +104,18 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Holo.DEFAULT.text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header.add_child(title)
+	var quality = get_node("/root/DisplayProfile").quality
+	graphics = OptionButton.new()
+	graphics.name = "Graphics"
+	graphics.accessibility_name = "Graphics quality"
+	graphics.tooltip_text = "Mobile limits 3D sampling and targets 60 or 30 FPS. High restores supersampling. Scene detail changes on next load."
+	graphics.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	for choice in quality.TITLES: graphics.add_item("Graphics · " + choice)
+	Presentation.action(graphics)
+	graphics.item_selected.connect(func(value: int):
+		quality.select(value)
+		_sync_graphics())
+	_header.add_child(graphics)
 	close_button = _button("Close")
 	close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_header.add_child(close_button)
@@ -177,6 +191,13 @@ func _ready() -> void:
 	strategic_time_toggle.tooltip_text = "Watch timed map actions unfold in real time"
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	_advanced_controls.add_child(strategic_time_toggle)
+	_adaptive = CheckButton.new()
+	_adaptive.text = "Adaptive battle 3D · Mobile"
+	_adaptive.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	_adaptive.toggled.connect(func(enabled: bool):
+		quality.set_adaptive(enabled)
+		_sync_graphics())
+	_advanced_controls.add_child(_adaptive)
 	strategic_time_toggle.toggled.connect(func(value: bool):
 		if Preferences.set_strategic_time_overview(value) != OK:
 			strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
@@ -641,7 +662,16 @@ func configure_feedback(details: Callable) -> void:
 	if is_instance_valid(panel): _fit.call_deferred()
 
 
+func _sync_graphics() -> void:
+	var quality = get_node("/root/DisplayProfile").quality
+	graphics.select(quality.preset)
+	_adaptive.disabled = not quality.mobile()
+	_adaptive.set_pressed_no_signal(quality.adaptive)
+
+
 func _refresh_developer_controls() -> void:
+	if not BuildProfile.developer_tools(): get_node("/root/DisplayProfile").quality.set_adaptive(false)
+	_sync_graphics()
 	var enabled := BuildProfile.developer_tools()
 	_advanced_controls.visible = enabled
 	_grade_button.visible = enabled

@@ -175,7 +175,7 @@ var dragging: bool = false
 
 func _fit_render_scale() -> void:
 	if is_instance_valid(viewport):
-		viewport.scaling_3d_scale = DisplayPolicy.render_scale(get_window(), 1.0, 1.0)
+		viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
 
 
 func _ready() -> void:
@@ -195,6 +195,7 @@ func _ready() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if report_suspended else SubViewport.UPDATE_ALWAYS
 	container.add_child(viewport)
 	_fit_render_scale()
+	get_node("/root/DisplayProfile").quality.changed.connect(_fit_render_scale)
 	resized.connect(_fit_render_scale)
 	world = Node3D.new()
 	viewport.add_child(world)

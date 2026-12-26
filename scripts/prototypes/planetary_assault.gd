@@ -506,9 +506,11 @@ func _build_map(parent: Control) -> void:
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	map_container.add_child(viewport)
+	var mobile_budget: bool = get_node("/root/DisplayProfile").quality.mobile(OS.has_feature("mobile"))
 	if _valley_trial():
-		valley_shadow_mode = ValleyLaunch.mode(valley_shadow_override, OS.has_feature("mobile"))
-	if _valley_trial() and valley_quality == null and OS.has_feature("mobile"):
+		# High on phones must never implicitly re-enable realtime shadows.
+		valley_shadow_mode = ValleyLaunch.mode(valley_shadow_override, mobile_budget or OS.has_feature("mobile"))
+	if _valley_trial() and valley_quality == null and mobile_budget:
 		valley_quality = MobileValleyQuality
 	if _valley_trial() and valley_quality != null:
 		viewport.scaling_3d_scale = valley_quality.render_scale

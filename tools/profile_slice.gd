@@ -36,6 +36,14 @@ func run() -> void:
 	output = args[0]
 	frames = args[1].to_int()
 	scale = args[3].to_float()
+	if args[3] in ["mobile", "high", "auto", "power"]:
+		var quality = root.get_node("DisplayProfile").get("quality")
+		if quality == null:
+			fail("Profile not available on this revision")
+			quit(1)
+			return
+		quality.select(["auto", "mobile", "power", "high"].find(args[3]))
+		scale = 0.0
 	rendered = DisplayServer.get_name() != "headless"
 	DirAccess.make_dir_recursive_absolute(output)
 	root.size = Vector2i(960, 540)
@@ -249,7 +257,9 @@ func journey() -> void:
 		phase = "ftl"
 		if not await chart.ftl_departure(host.transition): fail("FTL interrupted")
 		chart.overview()
-	host.free()
+		await host.transition.fade(0.0, 0.2)
+		await process_frame
+	host.queue_free()
 	Prefs.set_skip_cinematics(true)
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 

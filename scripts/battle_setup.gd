@@ -113,6 +113,7 @@ func _ready() -> void:
 	$Selection/Information.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
 	$Selection.hide()
 	_update_chrome()
+	get_node("/root/DisplayProfile").quality.changed.connect(_fit_density)
 	resized.connect(_layout)
 	_layout()
 
@@ -134,8 +135,12 @@ func _selection_ready() -> void:
 	start_button.grab_focus()
 
 
+func _fit_density() -> void:
+	$World/Viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
+
+
 func _layout() -> void:
-	$World/Viewport.scaling_3d_scale = DisplayPolicy.render_scale(get_window(), 1.0, 1.0)
+	_fit_density()
 	var compact: bool = Responsive.from_control(self).mode == Responsive.Mode.COMPACT
 	var heading_size := 21 if compact else 27
 	$Selection/Information.anchor_top = 0.55 if compact else 0.59
