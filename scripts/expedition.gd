@@ -39,6 +39,7 @@ var _strategic_shutdown := false
 const StarfrontHandoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
 var _starfront_handoff: StarfrontHandoff
 const EngagementFlow = preload("res://scripts/presentation/star_system/engagement_flow.gd")
+const LoadingCover = preload("res://scripts/presentation/opening/loading_cover.gd")
 var engagement := EngagementFlow.new()
 var _starfront_return: Dictionary = {}
 var _return_board: Node
@@ -119,6 +120,7 @@ var station_preview: VBoxContainer:
 	get: return outpost_screen.preview if is_instance_valid(outpost_screen) else null
 var star_map: Control
 var transition: CanvasLayer
+var loading_cover: CanvasLayer
 # Ephemeral presentation only; authoritative travel/rewards remain in State/Deck.
 enum Phase { OVERVIEW, TRAVELING, CHASEDOWN, DESTINATION, RESOLVING, REWARD, BATTLE_ENTRY, BATTLE, FTL, INTRO, EXITED }
 var phase: Phase = Phase.OVERVIEW
@@ -466,7 +468,19 @@ func _presentation_current(revision: int, owner: Resource) -> bool:
 	return revision == _presentation_revision and state == owner and is_inside_tree() and not is_queued_for_deletion() and phase != Phase.EXITED
 
 
+func _show_loading(title: String, stage: String) -> CanvasLayer:
+	if is_instance_valid(loading_cover): loading_cover.dismiss()
+	loading_cover = LoadingCover.mount(self, title, stage)
+	return loading_cover
+
+
+func _release_loading() -> void:
+	if is_instance_valid(loading_cover): loading_cover.release()
+
+
 func _cancel_presentation() -> void:
+	if is_instance_valid(loading_cover): loading_cover.dismiss()
+	loading_cover = null
 	if is_instance_valid(warzone_victory_banner): warzone_victory_banner.finish()
 	homeworld_sequence.cancel()
 	if state != null: state.navigation.rebase_movement()
@@ -1163,12 +1177,17 @@ func _jump() -> void:
 	if not _presentation_current(revision, departing_state):
 		return
 	# Sole progression call, after reaching white. Rebuild without unlocking input.
+	var cover := _show_loading("FTL TRANSIT", "Charting the next star system")
+	await cover.painted()
+	if not _presentation_current(revision, departing_state): return
 	if state.generate_system():
 		show_system(true)
+		_release_loading()
 		await _introduce_system(true)
 		return
 	else:
 		star_map.overview()
+	_release_loading()
 	await _reveal_presentation(revision, departing_state, Phase.OVERVIEW)
 
 
@@ -2139,17 +2158,23 @@ func _enter_battle(index: int) -> void:
 	if not state.boons.pending.is_empty():
 		_show_major_boon()
 		return
-	if not _uses_3d_map() or not is_instance_valid(star_map):
-		start_battle(index)
-		return
+	var previous_phase := phase
 	var revision: int = _begin_presentation(Phase.BATTLE_ENTRY)
 	var entering_state: Resource = state
-	if not await star_map.battle_entry(transition):
+	var map_entry := _uses_3d_map() and is_instance_valid(star_map)
+	if map_entry and not await star_map.battle_entry(transition):
 		_abort_presentation(revision, entering_state, Phase.DESTINATION)
 		return
 	if not _presentation_current(revision, entering_state):
 		return
+	var cover := _show_loading("ENTERING COMBAT", "Preparing ships and battlefield")
+	await cover.painted()
+	if not _presentation_current(revision, entering_state): return
 	start_battle(index)
+	_release_loading()
+	if not map_entry:
+		phase = Phase.BATTLE if is_instance_valid(battle) else previous_phase
+		return
 	if not is_instance_valid(battle):
 		star_map.overview()
 	await _reveal_presentation(revision, entering_state, Phase.BATTLE if is_instance_valid(battle) else Phase.DESTINATION)
@@ -2227,12 +2252,22 @@ func _show_planetary(index: int) -> void:
 	return_button.show()
 	return_button.disabled = false
 
-func _start_planetary(index: int) -> void:
-	if not state.can_assault(index) or is_instance_valid(ground_assault) or is_instance_valid(battle): return
+func _start_planetary(index: int, already_covered := false) -> void:
+	if transitioning or not state.can_assault(index) or is_instance_valid(ground_assault) or is_instance_valid(battle): return
+	var previous_phase := phase
+	var owner: Resource = state
+	if not already_covered:
+		var ticket := _begin_presentation(Phase.BATTLE_ENTRY)
+		var cover := _show_loading("PLANETARY ASSAULT", "Preparing terrain and ground forces")
+		await cover.painted()
+		if not _presentation_current(ticket, owner): return
 	var post: Dictionary = state.planetary_post(index)
 	ground_marker = {"index": index, "seed": post.seed, "planetary": true}
 	persistence.battle_checkpoint = persistence.Save.encode(state)
 	if persistence.enabled and not persistence.store.save_data(persistence.battle_checkpoint, ground_marker):
+		phase = previous_phase
+		ground_marker.clear()
+		_release_loading()
 		_show_save_error()
 		return
 	homeworld_sequence.pending.clear()
@@ -2258,9 +2293,10 @@ func _start_planetary(index: int) -> void:
 	scene.settings_button.main_menu_requested.disconnect(scene._exit)
 	scene.settings_button.main_menu_requested.connect(_save_and_quit)
 	_configure_settings_exit(scene.settings_button.menu, true)
+	if not already_covered: _release_loading()
 
 func _finish_planetary(won: bool, index: int) -> void:
-	if not is_instance_valid(ground_assault): return
+	if phase == Phase.EXITED or not is_instance_valid(ground_assault): return
 	ground_assault.hide()
 	ground_assault.queue_free()
 	ground_assault = null
@@ -2313,7 +2349,7 @@ func _finish_planetary(won: bool, index: int) -> void:
 
 func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false, starfront_entry := false, deployment: Node = null) -> void:
 	if not state.planetary_post(index).is_empty():
-		_start_planetary(index)
+		_start_planetary(index, restoring)
 		return
 	if is_instance_valid(battle) or presenting_outcome or phase in [Phase.FTL, Phase.EXITED]:
 		return
@@ -2617,11 +2653,19 @@ func _prepare_departure() -> void:
 func _go_to_menu() -> void:
 	_prepare_departure()
 	get_tree().paused = false
+	var cover := _show_loading("RETURNING TO DRYDOCK", "Preparing the launch bay")
+	# Save already committed; no old-scene process may advance during the wait.
+	process_mode = Node.PROCESS_MODE_DISABLED
+	await cover.painted()
+	if not is_inside_tree() or is_queued_for_deletion(): return
 	var setup = load("res://scenes/battle_setup.tscn").instantiate()
 	setup.initial_settings = {"player_ship": selected_ship}
 	setup.save_store = save_store
 	get_parent().add_child(setup)
 	get_tree().current_scene = setup
+	cover.reparent(setup, false)
+	loading_cover = null
+	cover.release()
 	queue_free()
 
 

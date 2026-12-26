@@ -8,6 +8,7 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
 const Sound = preload("res://scripts/audio/sfx.gd")
 const Cinematic = preload("res://scripts/presentation/opening/cinematic_transition.gd")
+const LoadingCover = preload("res://scripts/presentation/opening/loading_cover.gd")
 const EXPEDITION_SCENE := "res://scenes/expedition.tscn"
 # RESPONSIBILITY: Select a profile and use the existing new-run/Continue pathways.
 # Presentation owns camera and cinematic timing; persistence owns disk data.
@@ -41,6 +42,7 @@ var developer_menu: CanvasLayer
 var presentation_lab: CanvasLayer
 var skip_button: Button
 var expedition_scene: PackedScene
+var expedition_prefetch := false
 @onready var showcase = $World/Viewport/MainMenu3D
 @onready var deck_button: Button = $Selection/Actions/ViewDeck
 @onready var begin_button: Button = $Selection/Actions/Begin
@@ -408,12 +410,32 @@ func _fade_to_game(data: Dictionary, seconds: float, color := Cinematic.NIGHT) -
 
 
 func _prepare_expedition() -> void:
-	if expedition_scene == null:
-		expedition_scene = load(EXPEDITION_SCENE)
+	# Warm up resource loading during ship selection rather than freezing its
+	# camera; scene construction/ready still belongs to the main thread.
+	if expedition_scene == null and not expedition_prefetch:
+		if DisplayServer.get_name() == "headless":
+			expedition_scene = load(EXPEDITION_SCENE)
+			return
+		expedition_prefetch = ResourceLoader.load_threaded_request(EXPEDITION_SCENE) == OK
 
 
 func _launch(data: Dictionary, color: Color) -> void:
+	var cover := LoadingCover.mount(self, "RESUMING EXPEDITION" if not data.get("battle", {}).is_empty() else "ENTERING STAR SYSTEM", "Preparing expedition resources")
+	await cover.painted()
+	if not is_inside_tree() or is_queued_for_deletion(): return
 	_prepare_expedition()
+	if expedition_scene == null and expedition_prefetch:
+		var status := ResourceLoader.load_threaded_get_status(EXPEDITION_SCENE)
+		while status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+			if not is_inside_tree() or is_queued_for_deletion(): return
+			status = ResourceLoader.load_threaded_get_status(EXPEDITION_SCENE)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			expedition_scene = ResourceLoader.load_threaded_get(EXPEDITION_SCENE)
+	if expedition_scene == null: expedition_scene = load(EXPEDITION_SCENE)
+	cover.advance("Preparing battlefield" if not data.get("battle", {}).is_empty() else "Building star system")
+	await cover.painted()
+	if not is_inside_tree() or is_queued_for_deletion(): return
 	var expedition = expedition_scene.instantiate()
 	expedition.opening_arrival_duration = float(data.get("arrival_duration", 0.0))
 	expedition.selected_ship = data.state.player_ship
@@ -426,6 +448,8 @@ func _launch(data: Dictionary, color: Color) -> void:
 	get_parent().add_child(expedition)
 	tree.current_scene = expedition
 	Cinematic.release_scene(expedition, color, seconds, was_paused)
+	cover.reparent(expedition, false)
+	cover.release()
 	queue_free()
 
 

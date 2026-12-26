@@ -67,7 +67,8 @@ func run() -> void:
 	host.battle.player_hull = 1
 	host.battle.salvage = 0
 	check(host._save_and_quit(), "Save and Quit succeeds")
-	await process_frame
+	while current_scene == host: await process_frame
+	while current_scene.has_node("SceneLoadingCover"): await process_frame
 	var menu = current_scene
 	menu.showcase.skip_cinematics = true
 	menu.continue_fade_duration = 0.001
@@ -101,7 +102,8 @@ func run() -> void:
 	DirAccess.remove_absolute(store.path + ".tmp")
 	menu.save_notice.hide()
 	menu._continue_expedition()
-	for frame in range(8): await process_frame
+	while current_scene == menu: await process_frame
+	while current_scene.has_node("SceneLoadingCover"): await process_frame
 	host = current_scene
 	host.battle.enemy_timer.stop()
 	check(opening(host.battle) == expected, "Same enemy modifier stats opening decks and RNG after interruption")
@@ -124,7 +126,7 @@ func run() -> void:
 	host.battle._resolve_card("player", 0, false, lethal)
 	check(not host.battle.damage_timeline.pending.is_empty(), "Lethal Hull is waiting for its impact cue")
 	check(host._save_and_quit(), "Pending impact can safely quit")
-	await process_frame
+	while current_scene == host: await process_frame
 	check(not store.load_run().battle.is_empty() and store.load_run().state.battles_won == 0, "Scene cleanup cannot commit phantom rewards")
 	current_scene.queue_free()
 	await process_frame

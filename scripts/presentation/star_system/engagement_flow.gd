@@ -122,6 +122,9 @@ func open(host: Node, contact: int) -> void:
 		var offset: Vector3 = camera.global_basis.z * maxf(15.0, camera.global_position.distance_to(location) * 0.80)
 		camera.frame(location + offset, location, 0.76, &"contact_approach")
 		if not await _wait(host, 0.78, revision, owner): return
+	var loading: CanvasLayer = host._show_loading("CONTACT ACQUIRED", "Preparing ships and battlefield")
+	await loading.painted()
+	if not _current(host, revision, owner): return
 	_cover(host, map.viewport.get_texture())
 	map.set_active(false)
 	host.capture_hud.dismiss()
@@ -160,6 +163,7 @@ func open(host: Node, contact: int) -> void:
 	panel.settings_requested.connect(func(): host.settings_button.menu.present())
 	await host.get_tree().process_frame
 	if not _current(host, revision, owner): return
+	host._release_loading()
 	if is_instance_valid(cover):
 		cover.reveal_assessment(not skip, 0.78)
 		if not await _wait(host, 0.78, revision, owner): return

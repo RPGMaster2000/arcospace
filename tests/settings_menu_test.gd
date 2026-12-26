@@ -171,7 +171,7 @@ func run() -> void:
 	await activate(board.settings_button.settings_option)
 	check(paused and board.settings_button.menu.shade.visible, "Settings remains reachable over the victory shade")
 	await activate(board.settings_button.menu.main_menu_button)
-	var returned_to_setup := current_scene.scene_file_path.ends_with("battle_setup.tscn")
+	var returned_to_setup := await WindowWait.scene_ready(self, "battle_setup.tscn")
 	check(not paused and returned_to_setup, "Battle Main Menu returns to ship selection and unpauses")
 	check(not is_instance_valid(host) and not is_instance_valid(board), "Leaving battle removes the expedition")
 	if returned_to_setup:
@@ -275,9 +275,12 @@ func check_exploration_main_menu() -> void:
 	current_scene.white_fade_duration = 0.001
 	current_scene.map_reveal_duration = 0.001
 	current_scene._start()
-	await settle()
+	if not await WindowWait.scene_ready(self, "expedition.tscn"):
+		check(false, "Start reaches the ready exploration scene")
+		return
 	var exploration = current_scene
 	await create_timer(exploration.star_system_settings.introduction_duration*1.1).timeout
 	await activate(exploration.settings_button)
 	await activate(exploration.settings_button.menu.main_menu_button)
-	check(not paused and current_scene.scene_file_path.ends_with("battle_setup.tscn"), "Exploration Main Menu returns to ship selection")
+	var returned_to_setup := await WindowWait.scene_ready(self, "battle_setup.tscn")
+	check(not paused and returned_to_setup, "Exploration Main Menu returns to ship selection")

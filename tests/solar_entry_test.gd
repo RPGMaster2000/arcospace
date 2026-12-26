@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const State = preload("res://scripts/expedition_state.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const EnvironmentData = preload("res://scripts/expedition/battle_environment.gd")
@@ -78,7 +79,10 @@ func run() -> void:
 	state.environmental_instances.append(EnvironmentData.instance("future", EnvironmentData.TEMPORAL_RIFT))
 	check(node.battle.battle_environment == snapshot, "Live movement/world changes never replace active snapshot")
 	check(node._save_and_quit(), "Real Save and Quit succeeds")
-	await process_frame
+	if not await WindowWait.scene_ready(self, "battle_setup.tscn"):
+		check(false, "Save and Quit reaches the ready ship selection")
+		quit(1)
+		return
 	var menu = current_scene
 	check(menu.saved_run.battle.environment == snapshot, "Menu Continue reads the frozen entry")
 	# Existing Continue path, with test-only cinematic timing.
@@ -92,7 +96,10 @@ func run() -> void:
 	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
 	menu._selection_ready()
 	menu._continue_expedition()
-	for frame in range(8): await process_frame
+	if not await WindowWait.scene_ready(self, "expedition.tscn"):
+		check(false, "Continue reaches the ready expedition")
+		quit(1)
+		return
 	node = current_scene
 	check(node.has_method("start_battle") and is_instance_valid(node.battle), "Continue reconstructs battle")
 	if node.has_method("start_battle") and is_instance_valid(node.battle):
