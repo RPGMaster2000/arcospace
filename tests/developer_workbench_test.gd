@@ -433,6 +433,12 @@ func check_environment_looks(stage: Node3D) -> void:
 	stage.environment_look.apply(null, false)
 	check(not mount.has_node("UmberBelt") and mount.get_node("RockyMiddleField").visible
 		and stage.environment_look.amount == 0.0, "Restoring the field releases scenery and cancels its transition")
+	stage.select_environment(4)
+	check(stage.environment_look.profile.title == "Viridian Sea" and stage.field.get_node("EnvironmentGeometry").has_node("ViridianSea"), "Developer can directly preview new seeded belt variation")
+	stage.rebuild(true)
+	check(stage.environment_look.profile.title == "Viridian Sea", "Viridian preview survives ship rebuild")
+	stage.reset_environment()
+	check(stage.environment_look.profile.title == "Viridian Sea", "Reset retains selected cinematic environment")
 	stage.compact_backdrop = false
 	stage.select_environment(0)
 
