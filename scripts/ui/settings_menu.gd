@@ -33,6 +33,7 @@ var stellar_shafts_toggle: CheckButton
 var celestial_cutouts_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
+var _paused_view: SubViewport
 var graphics: OptionButton
 var _adaptive: CheckButton
 var card_interaction: OptionButton
@@ -587,6 +588,7 @@ func present() -> void:
 	_was_paused = get_tree().paused
 	_owns_pause = true
 	get_tree().paused = true
+	_park_background()
 	_refresh_developer_controls()
 	_feedback.text = "Copy Feedback"
 	if is_instance_valid(_credits):
@@ -628,7 +630,34 @@ func dismiss() -> void:
 		_previous_focus.grab_focus()
 
 
+# Tree pause stops simulation but UPDATE_ALWAYS still submits the entire
+# battlefield. Keep the last frame and repaint once on resize or resampling.
+# Never acquire an already parked map, hit-stop or preview viewport.
+func _park_background() -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene) or not scene.has_method("profile_target"): return
+	var target: Dictionary = scene.profile_target()
+	var view: SubViewport = target.get("viewport")
+	if not is_instance_valid(view) or view.render_target_update_mode != SubViewport.UPDATE_ALWAYS: return
+	_paused_view = view
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	view.size_changed.connect(_refresh_background)
+	get_node("/root/DisplayProfile").quality.changed.connect(_refresh_background)
+
+
+func _refresh_background() -> void:
+	if is_instance_valid(_paused_view):
+		_paused_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _restore_pause() -> void:
+	if is_instance_valid(_paused_view):
+		_paused_view.size_changed.disconnect(_refresh_background)
+		_paused_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_paused_view = null
+	var display := get_node_or_null("/root/DisplayProfile")
+	if display != null and display.quality.changed.is_connected(_refresh_background):
+		display.quality.changed.disconnect(_refresh_background)
 	if _owns_pause:
 		get_tree().paused = _was_paused
 		_owns_pause = false

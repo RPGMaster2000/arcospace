@@ -227,6 +227,7 @@ func profile_section() -> String:
 
 
 func profile_target() -> Dictionary:
+	if state == null: return {}
 	if is_instance_valid(ground_assault): return ground_assault.profile_target()
 	if is_instance_valid(command_center) and command_center.shade.visible:
 		return {"viewport": command_center.status.bay.viewport, "seed": state.seed_used}

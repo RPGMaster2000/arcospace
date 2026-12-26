@@ -76,6 +76,9 @@ func run() -> void:
 		await activate(menu.settings_button, dimensions.x == 960)
 		var settings = menu.settings_button.menu
 		check(settings.shade.visible and paused, "Settings opens and pauses gameplay")
+		var drydock: SubViewport = menu.get_node("World/Viewport")
+		check(drydock.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED],
+			"Settings retains the last drydock texture without continuous submissions")
 		check(not settings.main_menu_button.disabled and settings.main_menu_button.text == "Developer Testing",
 			"Title settings offer Developer Testing instead of returning to the same menu")
 		check(music.player.can_process(), "Music remains active while gameplay is paused")
@@ -98,6 +101,7 @@ func run() -> void:
 			check(paused and not settings.HoloMotion.window_closing(settings.shade), "Reopening interrupts close without losing pause ownership")
 			root.push_input(escape, true)
 		await WindowWait.until_closed(settings.shade)
+		check(drydock.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Dismissal restores the active drydock")
 		await settle()
 		check(not paused and not settings.shade.visible, "Escape closes settings and restores play")
 		music.play_starmap()

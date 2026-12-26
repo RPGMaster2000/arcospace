@@ -434,6 +434,9 @@ func _launch(data: Dictionary, color: Color) -> void:
 	var cover := LoadingCover.mount(self, "RESUMING EXPEDITION" if not data.get("battle", {}).is_empty() else "ENTERING STAR SYSTEM", "Preparing expedition resources")
 	await cover.painted()
 	if not is_inside_tree() or is_queued_for_deletion(): return
+	# The opaque loading plate has painted. This scene now only waits for
+	# resources and hands off the cover, so the drydock can stop drawing.
+	$World/Viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_prepare_expedition()
 	if expedition_scene == null and expedition_prefetch:
 		var status := ResourceLoader.load_threaded_get_status(EXPEDITION_SCENE)
