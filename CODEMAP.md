@@ -4,6 +4,12 @@ Baseline main: `d60065cc93e2940ab96bef22e39491f6860f05f5` (recorded 2026-12-17).
 
 Use this map for the three small tasks below. Read any applicable repository instructions first. The baseline has no root AGENTS.md, README.md, CONTRIBUTING.md or previous CODEMAP.md. Start with the linked feature guidance and the named files. Search within the relevant code and tests for the requested wording or symbol. Expand only if a dependency requires it.
 
+## Combat depth and balance
+
+- [Study, reproduction and phone scenarios](docs/balance/combat-depth.md) and [paired results](docs/balance/combat-depth-tables.md). [combat_depth.gd](tools/combat_depth.gd) runs the independent pilots through [space simulation](tests/six_ship_gameplay_simulation.gd), [Starfront routes](tests/starfront_opening_balance.gd) and the live lane model. [report_combat_depth.py](tools/report_combat_depth.py) verifies the paired matrices and exports card counts.
+- [Space tactics](scripts/enemy_ai.gd) rank certain modifier outcomes and marginal shield gains. Check [AI turns](tests/ai_turn_test.gd), [modifier forecasts](tests/ai_modifier_forecast_test.gd) and [card progression](tests/card_progression_test.gd) when adjusting [Sentinel](ships/enemy/sentinel.tres) or [Vanguard](ships/enemy/marauder_vanguard.tres).
+- [Ground orders](scripts/prototypes/planetary_lanes.gd) compare legal lane and slot pairs against local caps and shared resources. [Planetary regression](tests/planetary_prototype_test.gd) covers public information, second-lane kills, capped support, production and preview isolation.
+
 ## 1. Rename a card · [PR #251](https://github.com/RPGMaster2000/arcospace/pull/251)
 
 - The example is [cards/03_hull_patch.tres](cards/03_hull_patch.tres), whose `card_name` is now Emergency Repairs. Check [tutorial_lessons.gd](scripts/tutorial/tutorial_lessons.gd) (`BATTLE`, Repair Hull lesson) and [semantic_audition.gd](scripts/ui/semantic_audition.gd) (`Repair`, `CASES`, repair-block label) for matching current copy.

@@ -404,43 +404,83 @@ func autonomous_round() -> void:
 			" " + lanes[i].status if not lanes[i].status.is_empty() else ""])
 	last_round = " · ".join(notes)
 
-func _front_priority(i: int) -> float:
-	var allied := local_values("player", i)
-	var post := local_values("enemy", i)
-	var breach_risk := clampf(1.0 - (post.hull + post.shields - firepower(allied)) / 12.0, 0.0, 1.0)
-	var vulnerability := 1.0 - (float(allied.hull) + float(allied.shields) * 0.5) / (CAPACITY + 4.0)
-	return breach_risk * (16.0 + lanes[i].conquered * 5.0) + vulnerability * 18.0
+
+# Checkpoint limits and simultaneous fire matter more here than ship capacity
+# or the space-only Systems Failure clock. Score one legal order on copies.
+func _order_value(i: int, slot: int, actor: Dictionary, target: Dictionary, options: Dictionary) -> float:
+	var card: Resource = hands.enemy.cards[slot]
+	var post := actor.duplicate(true)
+	var unit := target.duplicate(true)
+	if not Effects.play(card, post, unit, null, true): return -INF
+	if post.hull <= 0 and unit.hull > 0: return -INF
+	if unit.hull <= 0:
+		# A simultaneous knockout also costs the attacking formation its lane.
+		return INF if lost_count() > 0 else 100.0 + lanes[i].conquered
+	post.hull = mini(post.hull, post.hull_capacity)
+	post.shields = mini(post.shields, post.armor_capacity)
+	var weights: Dictionary = ai.tactical_weights
+	var pressure: float = target.hull - unit.hull + (target.shields - unit.shields) * 0.65
+	var support: float = post.hull - actor.hull + (post.shields - actor.shields) * 0.75
+	var score := pressure * float(weights.get("damage", 1.0))
+	score += support * float(weights.get("hull", 1.0))
+	# Compare the expected volley, never roll the live multiplier. Saving a
+	# late objective buys time even if a different post could absorb more.
+	if actor.hull + actor.shields <= roundi(firepower(target)) and post.hull + post.shields > roundi(firepower(unit)):
+		score += 3.0 + lanes[i].conquered * 2.0
+	# At full value early, declining to one third as the battle advances.
+	var horizon := clampf(4.0 - round_number * 0.25, 1.0, 3.0)
+	var resources := float(weights.get("resources", 0.3))
+	score += AI.expected_random_gain(card.effects) * resources
+	for j in Ship.RESOURCES.size():
+		var wallet: String = Ship.RESOURCES[j]
+		var rate: String = Ship.PRODUCTION[j]
+		var reserve: float = post[wallet] - actor[wallet]
+		var denial: float = target[wallet] - unit[wallet]
+		score += (post[rate] - actor[rate]) * float(weights.get("production", 4.0)) * horizon / 3.0
+		denial += (target[rate] - unit[rate]) * horizon
+		score += reserve * resources
+		score += denial * float(weights.get("disruption", 0.4))
+	if card.effects.has("trap"):
+		score += Traps.value(card.effects.trap, actor, target, false) - 1.0
+	if Persistent.includes(card.effects, "persistent"):
+		score += ai.additional_effect_value(actor, post, unit, hands.enemy.cards, slot)
+		score += ai.additional_effect_value(target, unit, post, [], -1)
+	if card.play_again and not (card.effects.has("hand_tactic") and hands.enemy.tactical_extra_used):
+		score += float(weights.get("play_again", 1.0))
+	return score + float(options.get("value", 0.0))
+
 
 func enemy_move() -> Dictionary:
 	if not outcome.is_empty() or current_actor != "enemy": return {}
-	var candidates: Array[int] = []
-	for i in lanes.size():
-		if active_lane(i) and local_values("enemy", i).hull > 0: candidates.append(i)
-	if candidates.is_empty(): return {}
-	candidates.sort_custom(func(a, b):
-		var first := _front_priority(a)
-		var second := _front_priority(b)
-		return a < b if is_equal_approx(first, second) else first > second)
+	var best := {}
 	var fallback := {}
-	var armed_lane := trap_lane("enemy")
-	var armed_slot := trap_slot("enemy")
-	for i in candidates:
+	var best_score := 0.0
+	var first := true
+	# One variation per card, shared by every lane. At most 6 x 3 previews.
+	var variation := {}
+	for i in lanes.size():
+		if not active_lane(i) or local_values("enemy", i).hull <= 0: continue
 		var actor := snapshot("enemy", i)
-		var target := snapshot("player", i)
-		var cards: Array = hands.enemy.cards.duplicate()
-		if armed_lane >= 0:
-			for slot in cards.size():
-				if slot == armed_slot:
-					if i != armed_lane: cards[slot] = null
-				elif cards[slot] != null and cards[slot].effects.has("trap"):
-					cards[slot] = null
-		var context := Tactics.ai_options(hands.enemy, hands.player, actor, Traps.public_ship(target), {})
-		var move: Dictionary = ai.choose(cards, actor, target, context)
-		if not move.is_empty() and can_use("enemy", move.slot, i, move.discard, move.get("selected", -1)):
-			move.lane = i
-			if not move.discard: return move
-			if fallback.is_empty(): fallback = move
-		for slot in cards.size():
-			if fallback.is_empty() and can_use("enemy", slot, i, true):
-				fallback = {"slot": slot, "lane": i, "discard": true}
-	return fallback
+		var target := Traps.public_ship(snapshot("player", i))
+		var context := Tactics.ai_options(hands.enemy, hands.player, actor, target, {})
+		for slot in hands.enemy.cards.size():
+			var card: Resource = hands.enemy.cards[slot]
+			if card == null: continue
+			if first and can_use("enemy", slot, i, true):
+				if fallback.is_empty() or fallback.slot == trap_slot("enemy"):
+					fallback = {"slot": slot, "lane": i, "discard": true}
+			if not first and is_global_order("enemy", slot, false): continue
+			var options: Dictionary = context.get("hand_options", {}).get(slot, {})
+			var selected: int = options.get("selected", -1)
+			if not can_use("enemy", slot, i, false, selected): continue
+			var value := _order_value(i, slot, actor, target, options)
+			if value <= 0.0: continue
+			if value == INF: return {"slot": slot, "lane": i, "discard": false, "selected": selected}
+			if not variation.has(slot):
+				variation[slot] = ai.rng.randf_range(1.0 - ai.tactical_variation, 1.0 + ai.tactical_variation)
+			value *= variation[slot]
+			if value > best_score:
+				best_score = value
+				best = {"slot": slot, "lane": i, "discard": false, "selected": selected}
+		first = false
+	return fallback if best.is_empty() else best
