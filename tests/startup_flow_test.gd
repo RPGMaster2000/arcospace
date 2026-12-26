@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("window_transition_wait.gd")
 # Exercise the shipped entry scene and its real Start transition, including packed exports.
 const Build = preload("res://scripts/build_profile.gd")
 const Ships = preload("res://scripts/ships/ship_library.gd")
@@ -125,7 +126,10 @@ func run() -> void:
 		check(menu.showcase.models.size() == 6, "Preview contains camera, lighting and model")
 		check(await preview_has_ship(viewport), "Preview has visible ship pixels: " + Ships.PLAYERS[index].ship_name)
 		menu.start_button.pressed.emit()
-		await settle()
+		if not await WindowWait.scene_ready(self, "expedition.tscn"):
+			check(false, "Start reaches the ready expedition")
+			quit(1)
+			return
 		var expedition = current_scene
 		check(expedition != menu and expedition.state != null, "Start reaches the expedition")
 		if expedition == menu or expedition.state == null:
@@ -173,7 +177,10 @@ func run() -> void:
 			resume._selection_ready()
 			check(resume.start_button.text == "CONTINUE EXPEDITION", "Packed export detects the saved expedition")
 			resume.start_button.pressed.emit()
-			await settle()
+			if not await WindowWait.scene_ready(self, "expedition.tscn"):
+				check(false, "Packed Continue reaches the ready expedition")
+				quit(1)
+				return
 			var resumed = current_scene
 			check(resumed != resume and resumed.state.player_ship == index, "Packed export continues the saved ship")
 			resumed.queue_free()

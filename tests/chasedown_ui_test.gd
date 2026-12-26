@@ -1,4 +1,5 @@
 extends SceneTree
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 var failures: int = 0
 var checks: int = 0
@@ -94,6 +95,10 @@ func run() -> void:
 				host.show_system()
 				check(host.view_kind == "battle" and not host.state.choose_chasedown_response(0), "Chosen response restores existing battle without reapplying modifiers")
 			else: host._chasedown_response(3)
+			if not await WindowWait.battle_ready(self, host):
+				check(false, "Interception reaches the ready battle")
+				quit(1)
+				return
 			var battle = host.battle
 			battle.battle_effects.enabled = false
 			battle.get_node("ModifierDisplay").cinematic_enabled = false
