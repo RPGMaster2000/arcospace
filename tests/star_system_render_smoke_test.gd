@@ -127,12 +127,36 @@ func run():
 	check(not host.star_map.focus_orbit_enabled,"Pursuit camera remains fixed")
 	check(host.scroll.get_v_scroll_bar().max_value <= host.scroll.get_v_scroll_bar().page+1,"Interception actions remain visible")
 	await frame("chasedown")
-	# The last capture resumes inside frame_post_draw. Retire the expedition
-	# outside that callback and let the renderer process the empty scene.
-	host.queue_free()
-	await host.tree_exited
+	# The last capture resumes inside frame_post_draw. Enter the ordinary
+	# expedition departure path before retiring its live strategic viewport.
+	# In software Vulkan the old fixture completed all assertions at 19.4s
+	# but was still alive 100.8s later (CI 52007128081, Mobile shard 2).
+	# Drain the disabled presentation, then retire it and drain empty frames
+	# before requesting normal process shutdown. Keep the same process limit.
+	await process_frame
+	print("Star-system teardown: quiescing expedition")
+	host._prepare_departure()
+	host.star_map.set_active(false)
+	host.process_mode = Node.PROCESS_MODE_DISABLED
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
+		await process_frame
+		RenderingServer.force_sync()
+	print("Star-system teardown: freeing expedition")
+	host.queue_free()
+	await host.tree_exited
+	# Verbose headless baseline also reports a live MP3 playback/stream at
+	# engine exit. Stop real audio through its public API after the scene has
+	# retired, then give the audio server time to release the playback.
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	await create_timer(0.15).timeout
+	if DisplayServer.get_name() != "headless":
+		for i in range(3):
+			await RenderingServer.frame_post_draw
+			await process_frame
+		RenderingServer.force_sync()
 	await process_frame
+	print("Star-system teardown: renderer drained; requesting normal quit")
 	print("Star-system rendered input: %d checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)
