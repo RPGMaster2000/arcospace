@@ -78,6 +78,15 @@ const EXPECTED = [
 const SkillHistory = preload("res://tests/fixtures/skill_card_history.gd")
 var trace: Array = []
 
+# 6b9297b valued all shield points equally. Keep the historical decision
+# inputs here, just like the old storm sequence and card identities below.
+class HistoricalAI extends "res://scripts/enemy_ai.gd":
+	func _shield_delta(before: int, after: int) -> float:
+		return float(after - before)
+
+func make_ai() -> Node:
+	return HistoricalAI.new()
+
 class HistoricalModifier extends "res://scripts/combat_modifier.gd":
 	func begin_round(round_number: int) -> String:
 		var before := rng.state

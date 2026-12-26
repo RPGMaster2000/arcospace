@@ -332,7 +332,75 @@ func _ground_card_audit() -> void:
 	check(aliased.last_order.contains("Armor Plating") and not aliased.last_order.contains("Shield"), "Resolved order uses ground vocabulary")
 	aliased.free()
 
+func _enemy_orders() -> void:
+	var model := fresh()
+	model.finish_turn()
+	model.ai.tactical_variation = 0.0
+	var hand: Node = model.hands.enemy
+	hand.cards.fill(null)
+	hand.cards[0] = Laser
+	# A threatened North battery would previously distract from a game-ending kill.
+	model.lanes[0].conquered = 2
+	model.local_values("enemy", 0).hull = 1
+	model.local_values("enemy", 0).shields = 0
+	model.lanes[1].status = "lost"
+	model.lanes[1].player.hull = 0
+	model.lanes[2].player.hull = 5
+	model.lanes[2].player.shields = 0
+	var before := model.lane_views()
+	var wallet := model.shared.duplicate(true)
+	var dice := model.rng.state
+	var move := model.enemy_move()
+	check(move.lane == 2 and not move.discard, "A second lost lane wins immediately, even when another battery faces a breach")
+	check(before == model.lane_views() and wallet == model.shared and dice == model.rng.state,
+		"Enemy comparisons leave formations, shared production and live volley RNG untouched")
+	var result := model.play("enemy", move.slot, move.lane, move.discard)
+	check(not result.is_empty() and model.outcome == "DEFEAT", "Chosen finisher resolves through ordinary lane settlement")
+	model.free()
+
+	model = fresh()
+	model.finish_turn()
+	model.ai.tactical_variation = 0.0
+	hand = model.hands.enemy
+	hand.cards.fill(null)
+	hand.cards[0] = preload("res://cards/10_shield_recharge.tres")
+	for i in [0, 2]:
+		var full := model.local_values("enemy", i)
+		full.shields = full.armor_capacity
+	model.local_values("enemy", 0).hull = 1
+	model.local_values("enemy", 1).shields = 0
+	move = model.enemy_move()
+	check(move.lane == 1 and not move.discard, "A capped post cannot absorb Armor meant for an exposed lane")
+	model.local_values("enemy", 1).shields = model.local_values("enemy", 1).armor_capacity
+	move = model.enemy_move()
+	check(move.discard and model.can_use("enemy", move.slot, move.lane, true), "Recycle pure Armor at three full posts")
+	hand.cards[1] = Upgrade
+	move = model.enemy_move()
+	check(move.slot == 1 and not move.discard, "Invest in shared production early instead of discarding every order")
+	hand.cards[1] = preload("res://cards/43_emergency_reserves.tres")
+	dice = model.rng.state
+	move = model.enemy_move()
+	check(not move.discard and move.slot == 1 and dice == model.rng.state, "Value a random supply range without rolling it")
+	model.free()
+
+	var choices := []
+	for hidden in [Trap, preload("res://cards/148_contingency_reserve.tres")]:
+		model = fresh()
+		model.hands.player.cards.fill(Laser if hidden == Trap else Repairs)
+		model.hands.player.cards[0] = hidden
+		check(not model.play("player", 0, 1, false).is_empty(), "Hidden trap arms on Central")
+		model.finish_turn()
+		hand = model.hands.enemy
+		hand.cards.fill(null)
+		hand.cards[0] = Laser
+		hand.cards[1] = Plating
+		choices.append(model.enemy_move())
+		model.free()
+	check(not choices[0].is_empty() and choices[0] == choices[1], "Unseen hands and trap identities do not affect seeded targeting")
+
+
 func run() -> void:
+	_enemy_orders()
 	_ground_card_audit()
 	await _assault_tutorial_checks()
 	_power_allocation_checks()
