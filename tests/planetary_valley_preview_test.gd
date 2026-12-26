@@ -19,6 +19,26 @@ func spawn_map(seed_id:int,index:int):
 	return scene
 func model_signature(scene:Control)->Array:
 	return [scene.model.lane_views(),scene.model.shared.duplicate(true),scene.model.rng.state,scene.model.hands.player.cards.map(func(card):return card.card_name)]
+# Exhaust the original window independently of the block index. Compare both
+# gap and grade, including equal distances at joins and the two road ends.
+func check_road_index(field: Node3D) -> void:
+	for lane in 3:
+		var points: PackedVector3Array = field.samples[lane]
+		for x in range(-85, 86, 5):
+			var lo := 0
+			while lo + 2 < points.size() and points[lo + 1].x < x: lo += 1
+			for z in [-33, -14, -3, 0, 7, 16, 29]:
+				var at := Vector2(x, z)
+				var expected := Vector2(INF, 0)
+				for j in range(maxi(0, lo - 22), mini(points.size() - 1, lo + 23)):
+					var a := Vector2(points[j].x, points[j].z)
+					var b := Vector2(points[j+1].x, points[j+1].z)
+					var t := clampf((at-a).dot(b-a) / maxf((b-a).length_squared(), .0001), 0, 1)
+					var gap := at.distance_to(a.lerp(b, t))
+					if gap < expected.x:
+						expected = Vector2(gap, lerpf(points[j].y, points[j+1].y, t) - .12)
+				check(field._route_nearest(x, z, lane) == expected, "Exact road gap and grade at %s" % at)
+
 func run():
 	root.size=Vector2i(1280,720)
 	Prefs.set_ui_motion(0)
@@ -35,6 +55,7 @@ func run():
 		await process_frame
 		await process_frame
 		var field=scene.terrain.valley
+		check_road_index(field)
 		check(is_instance_valid(field),"Valley trial is a separate generated map")
 		check(scene.terrain.curves.size()==3 and scene.terrain.checkpoints.size()==3,"Three routes and checkpoint arrays")
 		check(field.tree_count>200 and field.rock_count>60,"Bounded scatter generated trees and stone")
@@ -174,6 +195,17 @@ func run():
 				var group: Node3D = mobile.groups[j][side]
 				var ribbon := group.get_node("FormationOutline") as MeshInstance3D
 				check(ribbon.visible == (j==lane),"Only selected formation pair has a ground outline")
+				if j == lane:
+					var mesh: Mesh = ribbon.mesh
+					mobile.FormationVisuals.update_outline(group, mobile.terrain.valley, true)
+					check(ribbon.mesh == mesh, "Static formations reuse their projected outline")
+					var unit: Node3D = group.get_child(0)
+					var pose := unit.transform
+					unit.position.z += 0.25
+					mobile.FormationVisuals.update_outline(group, mobile.terrain.valley, true)
+					check(ribbon.mesh != mesh, "Movement invalidates projected geometry")
+					unit.transform = pose
+					mobile.FormationVisuals.update_outline(group, mobile.terrain.valley, true)
 				if j==lane and ribbon.mesh!=null:
 					var points:PackedVector3Array=ribbon.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 					check(not points.is_empty() and points.size()<360,"Ground-conforming ribbon has a bounded mesh")

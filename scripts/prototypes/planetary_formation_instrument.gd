@@ -12,40 +12,24 @@ var _present := false
 var _reveal_tween: Tween
 
 
-func configure(_tint: Color) -> void:
+const Parts = preload("res://scripts/prototypes/planetary_formation_visuals.gd").Parts
+
+
+func configure(_tint: Color, parts := Parts.new()) -> void:
 	position = Vector3(0, 2.15, 0)
 	# Tilt the physical trap card toward the tactical camera; never billboard.
 	rotation_degrees.x = -38.0
 	trap_card = Node3D.new()
 	add_child(trap_card)
 	trap_card.position = Vector3(0, 1.0, 0)
-	_box(trap_card, Vector3.ZERO, Vector3(0.76, 1.06, 0.10), Color("422263"))
-	_box(trap_card, Vector3(0, 0, 0.06), Vector3(0.64, 0.93, 0.035), Color("211335"))
-	_box(trap_card, Vector3(0, 0.40, 0.09), Vector3(0.48, 0.035, 0.025), TRAP_INK)
-	_box(trap_card, Vector3(0, -0.40, 0.09), Vector3(0.48, 0.035, 0.025), TRAP_INK)
-	var diamond := _box(trap_card, Vector3(0, 0, 0.09), Vector3(0.30, 0.30, 0.04), TRAP_INK)
+	parts.box(trap_card, Vector3.ZERO, Vector3(0.76, 1.06, 0.10), Color("422263"), Parts.Finish.TRAP)
+	parts.box(trap_card, Vector3(0, 0, 0.06), Vector3(0.64, 0.93, 0.035), Color("211335"), Parts.Finish.TRAP)
+	parts.box(trap_card, Vector3(0, 0.40, 0.09), Vector3(0.48, 0.035, 0.025), TRAP_INK, Parts.Finish.TRAP)
+	parts.box(trap_card, Vector3(0, -0.40, 0.09), Vector3(0.48, 0.035, 0.025), TRAP_INK, Parts.Finish.TRAP)
+	var diamond := parts.box(trap_card, Vector3(0, 0, 0.09), Vector3(0.30, 0.30, 0.04), TRAP_INK, Parts.Finish.TRAP)
 	diamond.rotation.z = PI / 4.0
 	trap_caption = _label(trap_card, "TRAP", Vector3(0, -0.22, 0.13), Color.WHITE, 20)
 	trap_card.hide()
-
-
-func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	return material
-
-
-func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = dimensions
-	node.mesh = shape
-	node.material_override = _material(color)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.position = at
-	parent.add_child(node)
-	return node
 
 
 func _label(parent: Node3D, value: String, at: Vector3, color: Color, font_size: int) -> Label3D:
@@ -66,8 +50,8 @@ func orient(camera: Camera3D) -> void:
 	# Two fixed faces, selected only when orbiting behind the instrument.
 	# The trap card retains its own physical depth, tilt and perspective.
 	var direction := camera.global_position - global_position
-	if direction.z > 0.35: rotation_degrees.y = 0.0
-	elif direction.z < -0.35: rotation_degrees.y = 180.0
+	if direction.z > 0.35 and not is_zero_approx(rotation.y): rotation_degrees.y = 0.0
+	elif direction.z < -0.35 and not is_equal_approx(absf(rotation.y), PI): rotation_degrees.y = 180.0
 
 
 func sync(formation: Dictionary, present: bool, active: bool, _animate: bool) -> void:

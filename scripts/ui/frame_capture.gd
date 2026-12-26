@@ -2,6 +2,7 @@ extends Node
 ## Opt-in developer diagnostics. Samples monotonic wall-clock frame intervals,
 ## not simulation deltas, and never writes a file until Export is pressed.
 const DevBuild = preload("res://scripts/build_profile.gd")
+const Prefs = preload("res://scripts/ui/menu_preferences.gd")
 const WINDOW_USEC := 60_000_000
 const MAX_SAMPLES := 65_536
 
@@ -18,6 +19,12 @@ var _toggle: Button
 var _export: Button
 var _summary: Label
 var _graph: Graph
+var _json: Button
+var _samples: Array[Dictionary] = []
+var _next_sample := 0
+var _view: SubViewport
+var _timing := false
+var _section := ""
 
 
 class Graph extends Control:
@@ -36,9 +43,19 @@ class Graph extends Control:
 			draw_line(Vector2(x, size.y), Vector2(x, y), ink, 2.0)
 
 
-func configure(menu: CanvasLayer, context: Callable) -> void:
-	_context = context
+func _ready() -> void:
 	set_process(false)
+
+
+# A single recording survives scene changes. Build tools only for the open
+# settings panel and never keep the old scene or its viewport alive.
+func configure(menu: CanvasLayer, context := Callable()) -> void:
+	_context = context
+	if is_instance_valid(_panel):
+		if _panel.get_parent() != menu.extra_settings:
+			_panel.reparent(menu.extra_settings, false)
+		_refresh_panel()
+		return
 	_panel = VBoxContainer.new()
 	_panel.name = "FrameTimingDiagnostics"
 	menu.extra_settings.add_child(_panel)
@@ -58,8 +75,14 @@ func configure(menu: CanvasLayer, context: Callable) -> void:
 	_export.custom_minimum_size.y = 42
 	_export.pressed.connect(_export_csv)
 	_panel.add_child(_export)
-	menu.developer_settings_changed.connect(_refresh_panel)
-	menu.shade.visibility_changed.connect(_refresh_panel)
+	_json = Button.new()
+	_json.text = "Export performance JSON"
+	_json.custom_minimum_size.y = 42
+	_json.pressed.connect(_export_json)
+	_panel.add_child(_json)
+	if context.is_valid():
+		menu.developer_settings_changed.connect(_refresh_panel)
+		menu.shade.visibility_changed.connect(_refresh_panel)
 	_refresh_panel()
 
 
@@ -76,7 +99,10 @@ func _process(_delta: float) -> void:
 	if get_tree().paused:
 		_previous = 0
 		return
-	var section := str(_context.call())
+	var scene := get_tree().current_scene
+	var section := str(_context.call()) if _context.is_valid() else "transition"
+	if is_instance_valid(scene) and scene.has_method("profile_section"):
+		section = scene.profile_section()
 	if section.is_empty():
 		_previous = 0
 		return
@@ -84,6 +110,65 @@ func _process(_delta: float) -> void:
 	if _previous > 0 and now > _previous:
 		_append(now, (now - _previous) / 1000.0, section)
 	_previous = now
+	if now >= _next_sample or section != _section:
+		_next_sample = now + 500_000
+		_section = section
+		_sample(scene, now, section)
+
+
+func _release_view() -> void:
+	if _timing and is_instance_valid(_view):
+		RenderingServer.viewport_set_measure_render_time(_view.get_viewport_rid(), false)
+	_timing = false
+	_view = null
+
+
+func _exit_tree() -> void:
+	_release_view()
+
+
+func _sample(scene: Node, now: int, section: String) -> void:
+	var target: Dictionary = {}
+	if is_instance_valid(scene) and scene.has_method("profile_target"):
+		target = scene.profile_target()
+	var quality = get_node("/root/DisplayProfile").quality
+	var view: SubViewport = target.get("viewport")
+	var current := is_instance_valid(view) and view.render_target_update_mode != SubViewport.UPDATE_DISABLED
+	var record := {
+		"seconds": (now - _start) / 1e6, "section": section, "seed": target.get("seed"),
+		"scene": scene.scene_file_path if is_instance_valid(scene) else "",
+		"output": str(get_window().size), "canvas": str(get_window().get_visible_rect().size),
+		"vfx": Prefs.battle_vfx(), "motion": Prefs.ui_motion(), "stellar_shafts": Prefs.stellar_shafts(),
+		"glow": Prefs.highlight_glow(), "shields": Prefs.shield_fields(),
+		"profile": quality.TITLES[quality.preset], "fps_cap": Engine.max_fps, "adaptive": quality.adaptive,
+		"draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"primitives": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		"pipeline_draw": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW),
+		"static_bytes": OS.get_static_memory_usage(), "vram_bytes": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),
+		"nodes": get_tree().get_node_count(), "orphans": Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+		"objects": Performance.get_monitor(Performance.OBJECT_COUNT),
+		"resources": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		"render_cpu_ms": null, "render_gpu_ms": null, "updating": current
+	}
+	if current:
+		record.viewport = str(view.size)
+		record.scale_3d = view.scaling_3d_scale
+		record.shadows = view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+	if not current or view != _view:
+		_release_view()
+		if current and DisplayServer.get_name() != "headless":
+			_view = view
+			_timing = true
+			RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+	elif _timing:
+		var rid := view.get_viewport_rid()
+		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		if cpu > 0.0: record.render_cpu_ms = cpu
+		if gpu > 0.0: record.render_gpu_ms = gpu
+	_samples.append(record)
+	while _samples[0].seconds <= record.seconds - 60.0 or _samples.size() > 512:
+		_samples.pop_front()
 
 
 func _append(now: int, duration_ms: float, section: String) -> void:
@@ -99,7 +184,16 @@ func _append(now: int, duration_ms: float, section: String) -> void:
 		_head = 0
 
 
+func lock() -> void:
+	_reset()
+	_refresh_panel()
+
+
 func _reset() -> void:
+	_release_view()
+	_samples.clear()
+	_next_sample = 0
+	_section = ""
 	_recording = false
 	_previous = 0
 	_start = 0
@@ -113,6 +207,7 @@ func _reset() -> void:
 func _toggle_capture() -> void:
 	if not DevBuild.developer_tools(): return
 	if _recording:
+		_release_view()
 		_recording = false
 		_previous = 0
 		set_process(false)
@@ -133,6 +228,7 @@ func _refresh_panel() -> void:
 	_toggle.text = "Stop frame capture" if _recording else "Start frame capture"
 	var count := _stamps.size() - _head
 	_export.disabled = count == 0
+	_json.disabled = count == 0
 	_graph.visible = count > 0
 	if count == 0:
 		_summary.text = "60-second frame timing · Start, close Settings and play, then reopen to review."
@@ -151,8 +247,22 @@ func _refresh_panel() -> void:
 		worst = maxf(worst, ms)
 	_graph.peaks = peaks
 	_graph.queue_redraw()
-	_summary.text = "Last 60 seconds · %.1f s span · %d frames · %.1f FPS avg · %.1f ms worst\nGraph: peaks per half-second; guides at 60/30 FPS. Settings pauses capture." % [
-		(last - first) / 1_000_000.0, count, 1000.0 * count / total, worst]
+	var stats := _percentiles()
+	_summary.text = "%.1f s · %d frames · %.1f FPS · %.1f ms worst\np50 / p95 / p99 · %.1f / %.1f / %.1f ms\nHalf-second peaks with 60 and 30 FPS guides. Settings pauses capture." % [
+		(last - first) / 1_000_000.0, count, 1000.0 * count / total, worst, stats.p50, stats.p95, stats.p99]
+
+
+func _percentiles() -> Dictionary:
+	var sorted := _durations.slice(_head)
+	sorted.sort()
+	return {"p50": sorted[ceili(sorted.size() * .50) - 1], "p95": sorted[ceili(sorted.size() * .95) - 1],
+		"p99": sorted[ceili(sorted.size() * .99) - 1]}
+
+
+func _report() -> String:
+	return JSON.stringify({"build": DevBuild.identification(), "renderer": RenderingServer.get_current_rendering_method(),
+		"adapter": RenderingServer.get_video_adapter_name(), "frame_ms": _percentiles(), "samples": _samples,
+		"frames_csv": _csv()})
 
 
 func _csv() -> String:
@@ -164,17 +274,25 @@ func _csv() -> String:
 
 func _export_csv() -> void:
 	if not DevBuild.developer_tools() or _stamps.size() == _head: return
+	_save("csv", _csv())
+
+
+func _export_json() -> void:
+	if not DevBuild.developer_tools() or _stamps.size() == _head: return
+	_save("json", _report())
+
+
+func _save(extension: String, data: String) -> void:
 	var timestamp := Time.get_datetime_string_from_system(true).replace(":", "-")
-	var path := "user://frame-timing-%s-%d.csv" % [timestamp, Time.get_ticks_msec()]
-	var csv := _csv()
+	var path := "user://frame-timing-%s-%d.%s" % [timestamp, Time.get_ticks_msec(), extension]
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		_summary.text = "Could not write frame timing CSV."
+		_summary.text = "Could not write frame timing file."
 		return
-	file.store_string(csv)
+	file.store_string(data)
 	file.close()
+	var message := extension.to_upper() + " saved locally."
 	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
-		DisplayServer.clipboard_set(csv)
-		_summary.text = "CSV copied to clipboard and saved locally.\n" + ProjectSettings.globalize_path(path)
-	else:
-		_summary.text = "CSV saved locally.\n" + ProjectSettings.globalize_path(path)
+		DisplayServer.clipboard_set(data)
+		message = extension.to_upper() + " copied and saved locally."
+	_summary.text = message + "\n" + ProjectSettings.globalize_path(path)

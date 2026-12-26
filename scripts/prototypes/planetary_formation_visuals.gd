@@ -9,6 +9,44 @@ const OUTLINE_NAME := "FormationOutline"
 const ALLIED_INK := Color("54c8ce")
 const HOSTILE_INK := Color("ed6559")
 
+# Per-assault immutable geometry and paint. Keep transforms, visibility and
+# feedback on the individual instances, including every independent trap.
+class Parts:
+	enum Finish { STEEL, LAMP, TRAP }
+	var shapes: Dictionary[Vector3, BoxMesh] = {}
+	var finishes := [{}, {}, {}]
+
+	func box(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color, finish := Finish.STEEL) -> MeshInstance3D:
+		if not shapes.has(dimensions):
+			var shape := BoxMesh.new()
+			shape.size = dimensions
+			shapes[dimensions] = shape
+		var paints: Dictionary = finishes[finish]
+		if not paints.has(tint):
+			var material := StandardMaterial3D.new()
+			material.albedo_color = tint
+			if finish == Finish.TRAP:
+				material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			else:
+				material.roughness = .88
+				if finish == Finish.LAMP:
+					material.emission_enabled = true
+					material.emission = tint
+			paints[tint] = material
+		var part := MeshInstance3D.new()
+		part.mesh = shapes[dimensions]
+		part.material_override = paints[tint]
+		if finish == Finish.TRAP: part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.position = at
+		parent.add_child(part)
+		return part
+
+
+class Outline extends MeshInstance3D:
+	var footprint := PackedVector2Array()
+	var relative := Transform3D.IDENTITY
+
+
 static func add_vehicle(unit: Node3D, enemy: bool) -> void:
 	var model: Node3D = (HOSTILE if enemy else ALLIED).instantiate()
 	model.name = "RoverVisual"
@@ -28,7 +66,7 @@ static func add_vehicle(unit: Node3D, enemy: bool) -> void:
 	if model is MeshInstance3D: (model as MeshInstance3D).material_override = _paint
 
 static func add_outline(group: Node3D, enemy: bool) -> void:
-	var mark := MeshInstance3D.new()
+	var mark := Outline.new()
 	mark.name = OUTLINE_NAME
 	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ink := StandardMaterial3D.new()
@@ -43,7 +81,7 @@ static func add_outline(group: Node3D, enemy: bool) -> void:
 # Only selected/acting formations display it; no per-frame overlap scans.
 # Sample the actual visible heightfield at each edge, not the group origin.
 static func update_outline(group: Node3D, field: Node3D, enabled: bool) -> void:
-	var mark := group.get_node_or_null(OUTLINE_NAME) as MeshInstance3D
+	var mark := group.get_node_or_null(OUTLINE_NAME) as Outline
 	if mark == null: return
 	group.set_meta("outline_enabled", enabled)
 	if not enabled or not is_instance_valid(field):
@@ -59,6 +97,12 @@ static func update_outline(group: Node3D, field: Node3D, enabled: bool) -> void:
 				points.append(Vector2(p.x,p.z))
 	if points.size() < 3:
 		mark.hide()
+		return
+	# Terrain is immutable for this formation's lifetime. Reuse the ribbon
+	# across HUD refreshes, invalidating on movement or a changed survivor set.
+	var relative := field.global_transform.affine_inverse() * group.global_transform
+	if mark.mesh != null and points == mark.footprint and relative == mark.relative:
+		mark.show()
 		return
 	var hull := Geometry2D.convex_hull(points)
 	var vertices := PackedVector3Array()
@@ -84,6 +128,8 @@ static func update_outline(group: Node3D, field: Node3D, enabled: bool) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	var ribbon := ArrayMesh.new()
 	ribbon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	mark.footprint = points
+	mark.relative = relative
 	mark.mesh = ribbon
 	mark.show()
 

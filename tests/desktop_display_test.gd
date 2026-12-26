@@ -1,6 +1,7 @@
 extends SceneTree
 # Exercise real menu, map and battle viewports at the desktop layout size.
 const Policy = preload("res://scripts/presentation/display_profile.gd")
+const Quality = preload("res://scripts/presentation/graphics_quality.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -22,7 +23,33 @@ func capture(label: String) -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/desktop-display")
 	root.get_texture().get_image().save_webp("res://.godot/testlogs/desktop-display/" + label + ".webp", false, 0.9)
 
+func check_resolution() -> void:
+	var policy := Quality.new()
+	check(policy.mobile(true) and not policy.mobile(false), "Auto follows the platform even on software Mobile")
+	for target in [30, 60]:
+		var control := Quality.Resolution.new()
+		var now := 1_000_000
+		var budget := roundi(1_000_000.0 / target)
+		for i in 8 * target:
+			now += budget if i % 60 else 500_000
+			check(not control.sample(now, target), "Occasional stalls do not change resolution")
+		for i in 4 * target:
+			now += roundi(budget * 1.4)
+			control.sample(now, target)
+		check(control.level == 1, "Sustained overload drops only one step")
+		for i in 10 * target:
+			now += roundi(budget * 1.10)
+			check(not control.sample(now, target), "Dead band avoids thrashing")
+		for i in 12 * target:
+			now += budget
+			control.sample(now, target)
+		check(control.level == 0, "Sustained recovery restores the ceiling")
+
 func run() -> void:
+	check_resolution()
+	var quality: Quality = root.get_node("DisplayProfile").quality
+	var saved := quality.preset
+	quality.select(Quality.Preset.HIGH)
 	for output in [Vector2i(686, 384), Vector2i(2340, 1080), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 		check(Policy.logical_size(output, false) == Vector2i(1280, 720), "Mobile and Web retain existing stretch reference")
 	check(Policy.logical_size(Vector2i(960, 540), true) == Vector2i(1280, 720), "Small desktop retains legacy fit")
@@ -120,6 +147,15 @@ func run() -> void:
 	for i in mobile_centers.size():
 		check(absf(mobile_centers[i] - desktop_centers[i]) < 0.005, "Desktop preserves reference ship placement across viewport width")
 	await capture("battle-legacy-reference")
+	var viewport_size := battle_view.size
+	var previous_rect := hand.get_global_rect()
+	quality.select(Quality.Preset.MOBILE)
+	check(battle_view.scaling_3d_scale == 1.0 and Engine.max_fps == 60, "Mobile removes only 3D supersampling")
+	quality.select(Quality.Preset.POWER)
+	check(battle_view.scaling_3d_scale == 1.0 and Engine.max_fps == 30, "Low power caps presentation")
+	check(battle_view.size == viewport_size and previous_rect == hand.get_global_rect() and camera.global_transform == desktop_pose,
+		"Quality changes preserve card input and camera geometry")
+	quality.select(saved)
 	board.free()
 	print("Desktop display: %d failures" % failures)
 	quit(1 if failures else 0)

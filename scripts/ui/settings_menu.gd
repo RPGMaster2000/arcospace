@@ -33,6 +33,9 @@ var stellar_shafts_toggle: CheckButton
 var celestial_cutouts_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
+var _paused_view: SubViewport
+var graphics: OptionButton
+var _adaptive: CheckButton
 var card_interaction: OptionButton
 const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
 var skip_tutorials: CheckButton
@@ -102,6 +105,18 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Holo.DEFAULT.text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header.add_child(title)
+	var quality = get_node("/root/DisplayProfile").quality
+	graphics = OptionButton.new()
+	graphics.name = "Graphics"
+	graphics.accessibility_name = "Graphics quality"
+	graphics.tooltip_text = "Mobile limits 3D sampling and targets 60 or 30 FPS. High restores supersampling. Scene detail changes on next load."
+	graphics.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	for choice in quality.TITLES: graphics.add_item("Graphics · " + choice)
+	Presentation.action(graphics)
+	graphics.item_selected.connect(func(value: int):
+		quality.select(value)
+		_sync_graphics())
+	_header.add_child(graphics)
 	close_button = _button("Close")
 	close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_header.add_child(close_button)
@@ -177,6 +192,13 @@ func _ready() -> void:
 	strategic_time_toggle.tooltip_text = "Watch timed map actions unfold in real time"
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	_advanced_controls.add_child(strategic_time_toggle)
+	_adaptive = CheckButton.new()
+	_adaptive.text = "Adaptive battle 3D · Mobile"
+	_adaptive.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	_adaptive.toggled.connect(func(enabled: bool):
+		quality.set_adaptive(enabled)
+		_sync_graphics())
+	_advanced_controls.add_child(_adaptive)
 	strategic_time_toggle.toggled.connect(func(value: bool):
 		if Preferences.set_strategic_time_overview(value) != OK:
 			strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
@@ -561,10 +583,12 @@ func present() -> void:
 			HoloMotion.open_window(shade)
 			close_button.grab_focus()
 		return
+	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
 	_previous_focus = get_viewport().gui_get_focus_owner()
 	_was_paused = get_tree().paused
 	_owns_pause = true
 	get_tree().paused = true
+	_park_background()
 	_refresh_developer_controls()
 	_feedback.text = "Copy Feedback"
 	if is_instance_valid(_credits):
@@ -606,7 +630,34 @@ func dismiss() -> void:
 		_previous_focus.grab_focus()
 
 
+# Tree pause stops simulation but UPDATE_ALWAYS still submits the entire
+# battlefield. Keep the last frame and repaint once on resize or resampling.
+# Never acquire an already parked map, hit-stop or preview viewport.
+func _park_background() -> void:
+	var scene := get_tree().current_scene
+	if not is_instance_valid(scene) or not scene.has_method("profile_target"): return
+	var target: Dictionary = scene.profile_target()
+	var view: SubViewport = target.get("viewport")
+	if not is_instance_valid(view) or view.render_target_update_mode != SubViewport.UPDATE_ALWAYS: return
+	_paused_view = view
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	view.size_changed.connect(_refresh_background)
+	get_node("/root/DisplayProfile").quality.changed.connect(_refresh_background)
+
+
+func _refresh_background() -> void:
+	if is_instance_valid(_paused_view):
+		_paused_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func _restore_pause() -> void:
+	if is_instance_valid(_paused_view):
+		_paused_view.size_changed.disconnect(_refresh_background)
+		_paused_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_paused_view = null
+	var display := get_node_or_null("/root/DisplayProfile")
+	if display != null and display.quality.changed.is_connected(_refresh_background):
+		display.quality.changed.disconnect(_refresh_background)
 	if _owns_pause:
 		get_tree().paused = _was_paused
 		_owns_pause = false
@@ -641,7 +692,16 @@ func configure_feedback(details: Callable) -> void:
 	if is_instance_valid(panel): _fit.call_deferred()
 
 
+func _sync_graphics() -> void:
+	var quality = get_node("/root/DisplayProfile").quality
+	graphics.select(quality.preset)
+	_adaptive.disabled = not quality.mobile()
+	_adaptive.set_pressed_no_signal(quality.adaptive)
+
+
 func _refresh_developer_controls() -> void:
+	if not BuildProfile.developer_tools(): get_node("/root/DisplayProfile").quality.set_adaptive(false)
+	_sync_graphics()
 	var enabled := BuildProfile.developer_tools()
 	_advanced_controls.visible = enabled
 	_grade_button.visible = enabled
@@ -674,6 +734,7 @@ func _force_ftue() -> void:
 func _toggle_developer_access() -> void:
 	if BuildProfile.developer_tools():
 		BuildProfile.lock()
+		get_node("/root/DisplayProfile").capture.lock()
 		SunLensEffects.requested = false
 		_refresh_developer_controls()
 		developer_settings_changed.emit()
@@ -688,6 +749,7 @@ func _toggle_developer_access() -> void:
 
 
 func _close_pin() -> void:
+	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
 	_pin.hide()
 	_pin.entry.clear()
 	_header.show()

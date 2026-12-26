@@ -55,6 +55,14 @@ func _enter_tree() -> void:
 	$World/Viewport/MainMenu3D.skip_cinematics = Preferences.skip_cinematics()
 
 
+func profile_section() -> String:
+	return "drydock" if showcase.phase == showcase.Phase.SHIP_SELECTION else "opening"
+
+
+func profile_target() -> Dictionary:
+	return {"viewport": $World/Viewport}
+
+
 func _ready() -> void:
 	TutorialProfile.initialize()
 	get_node("/root/Music").play_title()
@@ -113,6 +121,7 @@ func _ready() -> void:
 	$Selection/Information.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
 	$Selection.hide()
 	_update_chrome()
+	get_node("/root/DisplayProfile").quality.changed.connect(_fit_density)
 	resized.connect(_layout)
 	_layout()
 
@@ -134,8 +143,12 @@ func _selection_ready() -> void:
 	start_button.grab_focus()
 
 
+func _fit_density() -> void:
+	$World/Viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
+
+
 func _layout() -> void:
-	$World/Viewport.scaling_3d_scale = DisplayPolicy.render_scale(get_window(), 1.0, 1.0)
+	_fit_density()
 	var compact: bool = Responsive.from_control(self).mode == Responsive.Mode.COMPACT
 	var heading_size := 21 if compact else 27
 	$Selection/Information.anchor_top = 0.55 if compact else 0.59
@@ -421,6 +434,9 @@ func _launch(data: Dictionary, color: Color) -> void:
 	var cover := LoadingCover.mount(self, "RESUMING EXPEDITION" if not data.get("battle", {}).is_empty() else "ENTERING STAR SYSTEM", "Preparing expedition resources")
 	await cover.painted()
 	if not is_inside_tree() or is_queued_for_deletion(): return
+	# The opaque loading plate has painted. This scene now only waits for
+	# resources and hands off the cover, so the drydock can stop drawing.
+	$World/Viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_prepare_expedition()
 	if expedition_scene == null and expedition_prefetch:
 		var status := ResourceLoader.load_threaded_get_status(EXPEDITION_SCENE)

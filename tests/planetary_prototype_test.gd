@@ -385,6 +385,10 @@ func run() -> void:
 	root.add_child(scene)
 	await process_frame
 	await process_frame
+	var first_hull: MeshInstance3D = scene.groups[0].player.get_child(0).get_child(0)
+	var second_hull: MeshInstance3D = scene.groups[0].player.get_child(1).get_child(0)
+	check(first_hull != second_hull and first_hull.mesh == second_hull.mesh and first_hull.material_override == second_hull.material_override,
+		"Independent unit roots share immutable hull meshes and finishes")
 	check(scene.cards.size() == 6 and scene.lane_buttons.size() == 3 and scene.groups.size() == 3, "Production card views and 3D graybox instantiate")
 	var expected_scale := BattleLayout.hand_scale(Rect2(Vector2.ZERO, scene.size), BattleDesign.streamlined_hand, BattleDesign)
 	check(scene.cards[0].scale.x <= expected_scale, "Assault fits cards within the regular battle scale cap")

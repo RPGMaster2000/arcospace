@@ -36,6 +36,9 @@ var destruction_started: bool = false
 var destruction_pending: bool = false
 @export var cinematic_settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
 var cinematic_director: Node
+const Graphics = preload("res://scripts/presentation/graphics_quality.gd")
+var _quality: Graphics
+var _resolution: Graphics.Resolution
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 var _beam_choreographed := false
 var _skip_destruction_camera := false
@@ -279,6 +282,14 @@ var discard_mode := false
 @export var drift_profile: Drift = DEFAULT_DRIFT
 
 
+func profile_section() -> String:
+	return "victory" if not winner.is_empty() else "battle"
+
+
+func profile_target() -> Dictionary:
+	return {"viewport": $BattleView/Viewport, "seed": battle_setup.battle_seed if battle_setup != null else null}
+
+
 func _ready() -> void:
 	interface_design = (interface_design if interface_design != null else DEFAULT_INTERFACE).duplicate()
 	drift_profile = (drift_profile if drift_profile != null else DEFAULT_DRIFT).duplicate()
@@ -330,6 +341,9 @@ func _ready() -> void:
 	_classic_backdrop = backdrop.transform
 	_classic_backdrop_scale = backdrop.scale
 	_classic_fov = camera.fov
+	_quality = get_node("/root/DisplayProfile").quality
+	_quality.changed.connect(_reset_density)
+	_reset_density()
 	resized.connect(_fit_backdrop)
 	_fit_backdrop()
 	# Create the curtain first so the director cancels before it exits the tree.
@@ -700,20 +714,30 @@ func set_revised_materials(enabled: bool) -> void:
 		ship.apply_surface_set(ship.authored_surface_set() if enabled else null)
 
 
+func _reset_density() -> void:
+	_resolution = Graphics.Resolution.new() if _quality.adaptive else null
+	_apply_density()
+
+
+func _apply_density() -> void:
+	# Leave the combat camera, viewport coordinates and HUD completely alone.
+	var viewport: SubViewport = $BattleView/Viewport
+	var scale_3d := DisplayPolicy.battle_render_scale(get_window(), OS.has_feature("android"))
+	if interface_design.compact and interface_design.full_battlefield and not OS.has_feature("android"):
+		scale_3d = maxf(1.0, scale_3d * sqrt(maxf(1.0, size.y - 325.0) / maxf(1.0, size.y)))
+	if _quality != null: scale_3d = _quality.density(scale_3d)
+	if _resolution != null: scale_3d = Graphics.Resolution.SCALES[_resolution.level]
+	if not is_equal_approx(viewport.scaling_3d_scale, scale_3d):
+		viewport.scaling_3d_scale = scale_3d
+
+
 func _fit_backdrop() -> void:
 	# Fit the final gameplay camera against the authored poses, then restore the
 	# current deployment sample below (including a resize mid-maneuver).
 	if engagement_preview:
 		for ship in _engagement_ship_rest: ship.transform = _engagement_ship_rest[ship]
 	if is_instance_valid(cinematic_director): cinematic_director.command_camera.release()
-	# Android reduces 3D supersampling without changing viewport/UI dimensions.
-	# Other platforms retain the existing display density policy.
-	var viewport: SubViewport = $BattleView/Viewport
-	var render_scale := DisplayPolicy.battle_render_scale(get_window(), OS.has_feature("android"))
-	if interface_design.compact and interface_design.full_battlefield and not OS.has_feature("android"):
-		render_scale = maxf(1.0, render_scale * sqrt(maxf(1.0, size.y - 325.0) / maxf(1.0, size.y)))
-	if not is_equal_approx(viewport.scaling_3d_scale, render_scale):
-		viewport.scaling_3d_scale = render_scale
+	_apply_density()
 	# The flat starfield must cover the extra camera view as well as the viewport.
 	var height_scale: float = maxf(1.0, (size.y - 325.0) / 395.0)
 	var fitted_fov := rad_to_deg(2.0 * atan(tan(deg_to_rad(baseline_fov) * 0.5) * height_scale))
@@ -1071,6 +1095,11 @@ func _update_environment_fill(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _resolution != null:
+		if engagement_preview or not is_visible_in_tree() or $BattleView/Viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+			_resolution.last = 0
+		elif _resolution.sample(Time.get_ticks_usec(), _quality.frame_limit()):
+			_apply_density()
 	_update_environment_fill(delta)
 	if engagement_preview: return
 	_update_cinematic_drift(delta)

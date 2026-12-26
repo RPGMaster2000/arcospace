@@ -16,6 +16,21 @@ class MockSettings extends CanvasLayer:
 		shade.add_child(extra_settings)
 
 
+class SampleScene extends Node:
+	var view := SubViewport.new()
+
+	func _ready() -> void:
+		view.size = Vector2i(640, 360)
+		view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(view)
+
+	func profile_section() -> String:
+		return "assessment"
+
+	func profile_target() -> Dictionary:
+		return {"viewport": view, "seed": 4702}
+
+
 func _initialize() -> void: run.call_deferred()
 
 
@@ -53,7 +68,39 @@ func run() -> void:
 	check(lines.size() == 3 and lines[0] == "capture_seconds,frame_ms,section", "CSV header and rolling 60-second cut")
 	check(lines[1].ends_with(",44.250,point_of_interest") and lines[2].ends_with(",8.330,travel"), "Export includes slow frame and scene context")
 	check(not capture._export.disabled and capture._graph.peaks[119] == 44.25, "Graph bins retain peaks instead of smoothing stutters")
+	var report: Dictionary = JSON.parse_string(capture._report())
+	check(report.frame_ms.p50 == 8.33 and report.frame_ms.p95 == 44.25 and report.frame_ms.p99 == 44.25, "Nearest-rank stats respect rolling window")
+	check(report.frames_csv == capture._csv(), "JSON preserves individual intervals")
+	var probe = root.get_node("DisplayProfile").capture
+	check(not probe.is_processing(), "Process-wide recording is opt-in")
+	var sample := SampleScene.new()
+	root.add_child(sample)
+	current_scene = sample
+	probe.configure(menu)
+	probe._toggle_capture()
+	for i in 4: await process_frame
+	var other := MockSettings.new()
+	root.add_child(other)
+	probe.configure(other)
+	var captured: Dictionary = JSON.parse_string(probe._report())
+	check(captured.samples.size() == 1 and captured.samples[0].has("profile") and captured.samples[0].has("draws")
+		and captured.samples[0].render_gpu_ms == null, "Counters sampled at bounded cadence without invented GPU time")
+	check(probe._recording and probe._panel.get_parent() == other.extra_settings, "Recorder follows settings across owners")
+	var first: Dictionary = captured.samples[0]
+	check(first.section == "assessment" and first.seed == 4702 and first.updating and first.viewport == "(640, 360)",
+		"Scene supplies a seeded view without retaining it in the report")
+	sample.view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	probe._sample(sample, Time.get_ticks_usec(), "paused")
+	check(not probe._samples[-1].updating and probe._view == null and probe._samples[-1].render_cpu_ms == null,
+		"Parked targets release timing and cannot report stale costs")
+	current_scene = null
+	sample.free()
+	for i in 2: await process_frame
+	check(probe._samples[-1].section == "transition", "Can record between scenes after target disposal")
 	DevBuild.lock()
+	probe.lock()
+	check(not probe._recording and probe._samples.is_empty() and not probe._panel.visible, "Relock clears shared diagnostics")
+	other.queue_free()
 	menu.developer_settings_changed.emit()
 	check(not capture._panel.visible and not capture.is_processing() and capture._stamps.is_empty(), "Relocking stops and clears capture")
 	capture.queue_free()

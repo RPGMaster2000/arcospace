@@ -209,6 +209,33 @@ var selected_encounter: int = -1
 var homeworld_sequence = preload("res://scripts/presentation/star_system/homeworld_sequence.gd").new()
 var homeworld_previous_phase: Phase = Phase.OVERVIEW
 
+func profile_section() -> String:
+	if state == null or _application_suspended: return ""
+	if is_instance_valid(loading_cover): return "loading"
+	if is_instance_valid(ground_assault): return "planetary"
+	if is_instance_valid(command_center) and command_center.shade.visible: return "command_center"
+	if phase == Phase.FTL: return "ftl"
+	if phase == Phase.BATTLE_ENTRY: return "approach"
+	if is_instance_valid(battle): return "victory" if not battle.winner.is_empty() else "battle"
+	if is_instance_valid(engagement.panel): return "assessment"
+	if transitioning: return "transition"
+	match phase:
+		Phase.OVERVIEW: return "map"
+		Phase.TRAVELING: return "travel"
+		Phase.DESTINATION: return "point_of_interest"
+	return "expedition"
+
+
+func profile_target() -> Dictionary:
+	if state == null: return {}
+	if is_instance_valid(ground_assault): return ground_assault.profile_target()
+	if is_instance_valid(command_center) and command_center.shade.visible:
+		return {"viewport": command_center.status.bay.viewport, "seed": state.seed_used}
+	var board := battle if is_instance_valid(battle) else engagement.board
+	if is_instance_valid(board) and board.has_method("profile_target"): return board.profile_target()
+	return {"viewport": star_map.viewport if is_instance_valid(star_map) else null, "seed": state.seed_used}
+
+
 func _ready() -> void:
 	if resume_data.has("state"):
 		developer_test = resume_data.state.developer_test
@@ -280,17 +307,6 @@ func _ready() -> void:
 	outcome_flash.visual_settings = visual_settings
 	add_child(outcome_flash)
 	_setup_field_repairs()
-	var frame_capture := preload("res://scripts/ui/frame_capture.gd").new()
-	add_child(frame_capture)
-	frame_capture.configure(settings_button.menu, func() -> String:
-		# Starfront only; never bridge pauses or non-map battle transitions.
-		if state == null or not state.is_defense() or _application_suspended or transitioning:
-			return ""
-		match phase:
-			Phase.OVERVIEW: return "map"
-			Phase.TRAVELING: return "travel"
-			Phase.DESTINATION: return "point_of_interest" if not is_instance_valid(engagement.panel) else ""
-		return "")
 	if persistence_enabled or not developer_test.is_empty():
 		_previous_auto_quit = get_tree().auto_accept_quit
 		get_tree().auto_accept_quit = false
@@ -338,6 +354,9 @@ func _build_ui() -> void:
 	screen.skill_button.pressed.connect(_open_command_center)
 	command_center = CommandCenter.new()
 	add_child(command_center)
+	# Capture the backdrop before parking the already covered map texture.
+	screen.command_overlay = command_center.shade
+	command_center.shade.visibility_changed.connect(screen._sync_report_render)
 	command_center.grid = skill_grid
 	command_center.closed.connect(func():
 		screen.process_mode = Node.PROCESS_MODE_INHERIT
