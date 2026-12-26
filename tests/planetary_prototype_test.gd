@@ -529,7 +529,7 @@ func run() -> void:
 	var arrows: Array[Button] = scene.tactical.lane_arrows
 	check(arrows.size() == 2 and arrows[0].text == "‹" and arrows[1].text == "›",
 		"Lane navigation uses the ship-select chevrons")
-	check(arrows.all(func(arrow): return arrow.mouse_filter == Control.MOUSE_FILTER_STOP and arrow.size.x >= 48.0 and arrow.size.y >= 48.0), "Lane arrows have distinct accessible touch targets")
+	check(arrows.all(func(arrow): return arrow.mouse_filter == Control.MOUSE_FILTER_STOP and arrow.size.x >= 84.0 and arrow.size.y >= 72.0 and not arrow.flat), "Lane arrows have enlarged, framed accessible touch targets")
 	arrows[1].pressed.emit()
 	check(scene.selected == 0 and scene.tactical.engagement_lane == 0 and scene.lane_buttons[0].button_pressed, "Next wraps from south to north and focuses actual lane")
 	arrows[0].pressed.emit()
@@ -1057,6 +1057,13 @@ func _assault_tutorial_checks() -> void:
 	scene.bookends.cancel()
 	await process_frame
 	await process_frame
+	for arrow: Button in scene.tactical.lane_arrows:
+		var arrow_rect := arrow.get_global_rect()
+		check(arrow.size.x >= 84.0 and arrow.size.y >= 48.0 and not arrow.flat,
+			"Compact landscape lanes retain big framed touch targets")
+		check(scene.map_container.get_global_rect().encloses(arrow_rect) and not arrow_rect.intersects(scene.lane_stack.get_global_rect())
+			and not arrow_rect.intersects(scene.tray.get_global_rect()) and not arrow_rect.intersects(scene.footer.get_global_rect()),
+			"Compact lane arrows clear the lane strip, card hand and command footer")
 	var guide = scene.assault_tutorial
 	check(is_instance_valid(guide) and guide.focus.active and guide.step == tutorial.Step.OBJECTIVE, "First expedition assault presents the objective")
 	var prior_motion := CardPreferences.ui_motion()
