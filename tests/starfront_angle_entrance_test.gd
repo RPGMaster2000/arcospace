@@ -8,6 +8,7 @@ const Host = preload("res://scenes/expedition.tscn")
 const Routes = preload("res://scripts/expedition/poi_navigation.gd")
 var checks := 0
 var failures := 0
+var _first_contact := true
 
 
 func _initialize() -> void: run.call_deferred()
@@ -145,38 +146,46 @@ func record_rear(board: Node, label: String, state: Resource, wire: Dictionary) 
 	return Vector2i(frame, start_msec)
 
 func run() -> void:
-	rear_trajectory()
-	for example in [[0.0, "front"], [45.0, "front"], [-45.0, "front"], [45.0001, "flank"],
-		[-134.9999, "flank"], [135.0, "rear"], [-135.0, "rear"], [180.0, "rear"], [null, "neutral"]]:
-		check(Tracks.select(example[0]).name == example[1], "Angle boundary " + str(example[0]))
-	check(Tracks.select(-90.0).mirror == -1.0 and Tracks.select(90.0).mirror == 1.0, "Signed flanks mirror")
-	check(Defense.approach_bearing(Vector3.ZERO, Vector3.RIGHT) == null and Defense.approach_bearing(Vector3.RIGHT, Vector3.ZERO) == null, "Stationary/coincident contact has neutral fallback")
-	var rear := Tracks.Rear.sample(0.0, 1.0, 0.7)
-	var buildup := Tracks.Rear.sample(0.35, 1.0, 0.7)
-	check(buildup.player == rear.player and buildup.enemy != rear.enemy, "Forced pursuer closes before the player boosts")
+	await run_cases("animated" if "--split-angle" in OS.get_cmdline_user_args() else "all")
+
+
+func run_cases(group: String) -> void:
+	print("Angle fixture group: " + group)
+	if group != "controls":
+		rear_trajectory()
+		for example in [[0.0, "front"], [45.0, "front"], [-45.0, "front"], [45.0001, "flank"],
+			[-134.9999, "flank"], [135.0, "rear"], [-135.0, "rear"], [180.0, "rear"], [null, "neutral"]]:
+			check(Tracks.select(example[0]).name == example[1], "Angle boundary " + str(example[0]))
+		check(Tracks.select(-90.0).mirror == -1.0 and Tracks.select(90.0).mirror == 1.0, "Signed flanks mirror")
+		check(Defense.approach_bearing(Vector3.ZERO, Vector3.RIGHT) == null and Defense.approach_bearing(Vector3.RIGHT, Vector3.ZERO) == null, "Stationary/coincident contact has neutral fallback")
+		var rear := Tracks.Rear.sample(0.0, 1.0, 0.7)
+		var buildup := Tracks.Rear.sample(0.35, 1.0, 0.7)
+		check(buildup.player == rear.player and buildup.enemy != rear.enemy, "Forced pursuer closes before the player boosts")
 	var motion := Preferences.ui_motion()
 	var skip := Preferences.skip_cinematics()
 	var drift := Preferences.cinematic_drift()
 	Preferences.set_cinematic_drift(false)
 	Preferences.set_ui_motion(1)
 	Preferences.set_skip_cinematics(false)
-	var fixtures := [["front", 0.0, "front", true], ["flank-right", 90.0, "flank", false], ["flank-left", -90.0, "flank", false], ["rear", 165.0, "rear", false], ["fallback", null, "neutral", false]]
-	if OS.get_environment("ARCOSPACE_REAR_CAPTURE_ONLY") == "1": fixtures = [["rear", 165.0, "rear", false]]
-	for fixture in fixtures:
-		await contact(fixture[0], fixture[1], fixture[2], fixture[3], true)
-	if DisplayServer.get_name() != "headless" and OS.get_environment("ARCOSPACE_REAR_CAPTURE") == "1":
-		await contact("rear-large", -165.0, "rear", false, true, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
-		await contact("rear-small", 165.0, "rear", false, true, 1, preload("res://ships/enemy/scrap_skiff.tres"))
-		await contact("rear-mid-skip", -165.0, "rear", false, false)
-	Preferences.set_ui_motion(0)
-	await contact("reduced", -90.0, "flank", false, false)
-	await contact("rear-reduced", -165.0, "rear", false, false)
-	Preferences.set_ui_motion(1)
-	Preferences.set_skip_cinematics(true)
-	await contact("skip", 165.0, "rear", false, false)
-	if DisplayServer.get_name() == "headless":
-		await contact("large hulls", 90.0, "flank", false, false, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
-		await contact("small hulls", -90.0, "flank", false, false, 1, preload("res://ships/enemy/scrap_skiff.tres"))
+	if group != "controls":
+		var fixtures := [["front", 0.0, "front", true], ["flank-right", 90.0, "flank", false], ["flank-left", -90.0, "flank", false], ["rear", 165.0, "rear", false], ["fallback", null, "neutral", false]]
+		if OS.get_environment("ARCOSPACE_REAR_CAPTURE_ONLY") == "1": fixtures = [["rear", 165.0, "rear", false]]
+		for fixture in fixtures:
+			await contact(fixture[0], fixture[1], fixture[2], fixture[3], true)
+		if DisplayServer.get_name() != "headless" and OS.get_environment("ARCOSPACE_REAR_CAPTURE") == "1":
+			await contact("rear-large", -165.0, "rear", false, true, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
+			await contact("rear-small", 165.0, "rear", false, true, 1, preload("res://ships/enemy/scrap_skiff.tres"))
+			await contact("rear-mid-skip", -165.0, "rear", false, false)
+	if group != "animated":
+		Preferences.set_ui_motion(0)
+		await contact("reduced", -90.0, "flank", false, false)
+		await contact("rear-reduced", -165.0, "rear", false, false)
+		Preferences.set_ui_motion(1)
+		Preferences.set_skip_cinematics(true)
+		await contact("skip", 165.0, "rear", false, false)
+		if DisplayServer.get_name() == "headless" and group == "all":
+			await contact("large hulls", 90.0, "flank", false, false, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
+			await contact("small hulls", -90.0, "flank", false, false, 1, preload("res://ships/enemy/scrap_skiff.tres"))
 	Preferences.set_cinematic_drift(drift)
 	Preferences.set_ui_motion(motion)
 	Preferences.set_skip_cinematics(skip)
@@ -235,14 +244,15 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	# failed on unrelated pre-balance commits. Diagnose the authoritative
 	# contact independently, so renderer overhead cannot excuse bad navigation.
 	var started := Time.get_ticks_msec()
-	var cold_software := label == "front" and DisplayServer.get_name() != "headless" \
+	var cold_software := _first_contact and DisplayServer.get_name() != "headless" \
 		and RenderingServer.get_current_rendering_method() == "mobile" \
 		and RenderingServer.get_video_adapter_name().to_lower().contains("llvmpipe")
+	_first_contact = false
 	var committed := true
 	if cold_software:
 		committed = await until(func(): return state.defense.contact >= 0)
-		check(committed and state.defense.contact == 0, "front: authoritative contact commits within normal 20s bound")
-		print("Angle front contact [%d ms]: contact=%d phase=%d" % [Time.get_ticks_msec() - started, state.defense.contact, host.phase])
+		check(committed and state.defense.contact == 0, label + ": authoritative contact commits within normal 20s bound")
+		print("Angle %s contact [%d ms]: contact=%d phase=%d" % [label, Time.get_ticks_msec() - started, state.defense.contact, host.phase])
 	var ready := false
 	if committed:
 		ready = await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), 45000 if cold_software else 20000)

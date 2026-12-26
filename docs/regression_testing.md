@@ -91,13 +91,17 @@ aggregate coverage requirements are unchanged. The longer process budget is
 not a claim that a real gameplay failure has been fixed; inspect any failing
 stage. The angle-entrance fixture has a similarly recurring first frontal
 assessment failure on llvmpipe (pre-balance run 51927874179, candidate run
-51996865363). Only that first cold Mobile software-rendered case separates the
-unchanged 20s actual strategic contact deadline from a bounded 45s presentation
-readiness window. The original assessment and contact-ID assertions, all
-other wait limits, and whole-process bounds remain required. Logs report
-contact ID, phase, board and panel readiness independently; failure before
-contact remains a failure, not a graphics timeout. Exported-startup validation
-remains a separate job.
+51996865363). Run 52002962552 independently confirmed actual contact in 2.167s
+and assessment readiness in 29.877s, then reached the 240s process cap after
+seven of eight fixtures without assertion failure. On Mobile the original
+script now runs the normal animated front/flanks/rear/fallback and trajectory
+checks; `starfront_angle_controls_mobile` runs reduced-motion and skip cases in
+an independent process. Both retain the 240s process cap; the first cold
+llvmpipe case of each retains the 20s actual contact bound and 45s assessment
+window. All original assertions, other deadlines, completion/exit checks and
+aggregate matrix requirements remain. GL/headless keep the combined fixture
+(with headless-only hull tests). The Mobile cost weights are conservative
+estimates until measured. Exported-startup validation remains a separate job.
 
 ## Performance runner and CI shards
 

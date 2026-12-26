@@ -73,6 +73,27 @@ class RenderedSelectionTests(unittest.TestCase):
             summary = json.loads((Path(directory) / "summary.json").read_text())
             self.assertCountEqual([row["name"] for row in summary["runs"]], names)
 
+    def test_mobile_angle_selection_preserves_both_groups_and_failure(self):
+        names = {"starfront_angle_entrance_test", "starfront_angle_controls_mobile"}
+        self.assertTrue(names <= set(SUITES["mobile"]))
+        self.assertEqual(names.intersection(COMPATIBILITY), {"starfront_angle_entrance_test"})
+        self.assertNotIn("--split-angle", command("godot", Path("."), "gl_compatibility", "starfront_angle_entrance_test"))
+
+        def run(args, log, timeout, completion_pattern):
+            self.assertEqual(timeout, 240)
+            self.assertEqual("--split-angle" in args, log.stem == "starfront_angle_entrance_test")
+            self.assertEqual(completion_pattern, r"\b0 failures\b")
+            log.write_text("fixture")
+            status = "failed" if log.stem == "starfront_angle_controls_mobile" else "passed"
+            return dict(name=log.stem, status=status, seconds=1, log=str(log))
+
+        with tempfile.TemporaryDirectory() as directory, patch("run_rendered_regressions.run_process", run):
+            with patch("builtins.print"):
+                self.assertEqual(main(["--skip-import", "--renderer", "mobile", "--results", directory,
+                                       "--script", "starfront_angle_entrance_test"]), 1)
+            summary = json.loads((Path(directory) / "summary.json").read_text())
+            self.assertCountEqual([row["name"] for row in summary["runs"]], names)
+
     def test_starfront_presentation_budget_preserves_failure_contract(self):
         def run(args, log, timeout, completion_pattern):
             self.assertEqual(timeout, 240)
