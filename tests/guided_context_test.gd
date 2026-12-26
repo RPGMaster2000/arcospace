@@ -65,16 +65,17 @@ func combat_lessons() -> void:
 	board.player_energy = board.ResourceOverdrive.DATA.cost
 	board.refresh_display()
 	host.tutorial.next_context_at = 0
-	await lesson(host, "overdrive")
-	check(host.tutorial.focus.resolve("context.target") == board.hud.player_panel.handle,
-		"An affordable Overdrive is introduced through the closed player panel's handle")
-	end_lesson(host, "overdrive")
-	check(board.activate_overdrive(board.ResourceOverdrive.Mode.SHIELDS, "energy"), "The player can choose to charge Overdrive through its ordinary action")
+	for i in 10: await process_frame
+	check(host.tutorial.lesson != "context.overdrive", "An affordable Overdrive no longer interrupts play with a tutorial")
+	check(board.activate_overdrive(board.ResourceOverdrive.Mode.SHIELDS, "energy"), "The player can still charge Overdrive through its ordinary action")
 	check(board.major_overdrive.charging >= 0 and board.battle_effects.overdrive_family == "energy",
 		"Charging uses the live combat indicator")
-	await lesson(host, "overdrive_release")
+	deadline = Time.get_ticks_msec() + 20000
+	while not board.card_input_ready() and Time.get_ticks_msec() < deadline: await process_frame
+	for i in 10: await process_frame
 	check(board.card_input_ready() and board.major_overdrive.charging < 0 and board.major_overdrive.cooldown > 0,
-		"The release hint waits until combat returns the normal player action")
+		"The actual Overdrive release remains functional")
+	check(host.tutorial.lesson != "context.overdrive_release", "Overdrive release does not interrupt the next turn")
 	host.queue_free()
 	await process_frame
 
@@ -89,9 +90,9 @@ func system_lessons() -> void:
 		state.encounters[unit.encounter].completed = true
 	state._advance_strategy(52.0, home, home, true)
 	var host := open(state)
-	await lesson(host, "mothership")
-	check(state.defense.revealed, "Mothership explanation follows a legitimate pressure reveal")
-	end_lesson(host, "mothership")
+	for i in 30: await process_frame
+	check(state.defense.revealed, "Mothership remains revealed")
+	check(host.tutorial.lesson != "context.mothership", "Revealed mothership does not interrupt play with a second mission explanation")
 	host.queue_free()
 	await process_frame
 	var completed := STATE.new()

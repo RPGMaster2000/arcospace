@@ -9,6 +9,7 @@
 | Interception and briefing | Real contact and Enter Combat | Journey, including simulated touch |
 | Hull victory, Systems Failure and EMP overview | Ready first combat turn | Journey |
 | Hull, Shields, hand, reserves and production | Ready first combat turn | Journey |
+| Direct Play default, optional safe preview/inspection, explicit Tactical Selection | First guided card; alternate saved preference | Journey (including alternate mode) |
 | Damage, Shield recovery and Hull recovery | Authored required actions and legal enemy responses | Journey |
 | Production and income | Reactor upgrade and following normal turn | Journey |
 | Unaffordable card, discard and replacement | Round five’s unaffordable Torpedo Salvo | Journey |
@@ -29,10 +30,10 @@
 | Universal Engineering | Open Universal graph | Integrated |
 | Station, merchant, prepaid Arsenal and preparation | Actual ledger or service panel | Integrated |
 | Pressure, homeworld damage and reinforcements | Public pressure, integrity and reinforcement state | Integrated |
-| Mothership, missile and defensive installations | Actual reveal, visible missile or open construction panel | Mothership reveal staged. Missile and installation guidance integrated. |
+| Mothership, missile and defensive installations | Existing opening mission, visible missile or open construction panel | Mothership objective in Journey; no interrupting reveal lesson. Missile and installation guidance integrated. |
 | Decoys and evacuation | Available controls and visible convoy | Integrated |
 | System completion and Major Boon acquisition | System completion and pending boon ledger | Staged |
-| Overdrive payment, charge and cooldown | Affordable player panel action, combat charge indicator and settled release into cooldown | Staged through an actual activation |
+| Overdrive payment, charge and cooldown | Ordinary player panel and settled release; no interrupting tutorial popup | Staged through an actual activation and checks for absent popups |
 | Warzone, ship, fleets, facilities, lattice and War Effort | First safe contexts in Warzone | Warzone introduction staged. Specific objective and fleet hints integrated. |
 | Warzone capture, engagements, logistics, preparation, reinforcements, losses and final objectives | Actual decision panel or public fleet and facility state | Integrated |
 | Warzone supply interruption and faction economy | Interrupted allied capture or first allied capture credit | Supply interruption staged. Faction economy integrated. |
