@@ -61,6 +61,11 @@ var _encounter_backing: StyleBox
 var _derelict_seen: Dictionary = {}
 var port_visit: Control
 var poi_miniature: Control
+var poi_intro: VBoxContainer
+var _dossier_map_marker: CanvasItem
+var _dossier_marker_alpha := 1.0
+var _dossier_direction: CanvasItem
+var _dossier_direction_alpha := 1.0
 var _port_departure: Control
 var _last_port_key := ""
 
@@ -320,15 +325,26 @@ func _apply_geometry() -> void:
 			tile.minimum_height = maxf(100, available_height / 2)
 	if compact_focus:
 		_fit_focus()
-		var content_height := sidebar.get_minimum_size().y + view.get_combined_minimum_size().y
-		sidebar.custom_minimum_size.y = minf(body.size.y, content_height)
+		var target_height := 0.0
+		if _has_poi_tableau():
+			sidebar.size_flags_vertical = Control.SIZE_FILL
+		else:
+			var content_height := sidebar.get_minimum_size().y + view.get_combined_minimum_size().y
+			target_height = minf(body.size.y, content_height)
+		if not is_equal_approx(sidebar.custom_minimum_size.y, target_height):
+			sidebar.custom_minimum_size.y = target_height
 		var pad := Vector2(6,5) if contextual_focus else Vector2(10,8)
-		focus_backing.position = sidebar.global_position-global_position-pad
-		focus_backing.size = sidebar.size+pad*2
+		var frame_rect := Rect2(sidebar.global_position - global_position, sidebar.size)
+		if _has_poi_tableau():
+			frame_rect = frame_rect.merge(Rect2(model_space.global_position - global_position, model_space.size))
+		focus_backing.position = frame_rect.position - pad
+		focus_backing.size = frame_rect.size + pad * 2
 	if is_instance_valid(derelict_arrival):
 		derelict_arrival.fit_wreck(Rect2(model_space.global_position - global_position, model_space.size))
 	if is_instance_valid(port_visit):
 		port_visit.fit_port(Rect2(model_space.global_position - global_position, model_space.size))
+	if is_instance_valid(poi_miniature):
+		poi_miniature._sync_render()
 	_sync_map_rect()
 	if is_instance_valid(contact_summary) and is_instance_valid(map_layer) and map_layer.camera.viewing == &"tactical":
 		map_layer.fit_contact_assessment(Rect2(model_space.global_position - map_layer.global_position, model_space.size))
@@ -344,6 +360,7 @@ func present_derelict_arrival(map: Control, visit_key: String, marker_origin: Ve
 	move_child(derelict_arrival, map.get_index() + 1)
 	var motion := HoloMotion.duration(1.0) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
 	derelict_arrival.present(frozen, motion, _derelict_seen.has(visit_key), marker_origin)
+	focus_layout_size = Vector2(-1, -1)
 	_derelict_seen[visit_key] = true
 	_cancel_focus_motion()
 	focus_link.hide()
@@ -356,6 +373,8 @@ func style_poi_frame(accent: Color) -> void:
 		_encounter_backing = focus_backing.get_theme_stylebox("panel")
 	var plate := Holo.instrument_frame(accent, 0.88, 12.0)
 	plate.bg_color = Color("101b26f0")
+	plate.border_color = Color("44dce8")
+	plate.border_width_top = 1.5
 	plate.details = 0
 	focus_backing.add_theme_stylebox_override("panel", plate)
 	_request_layout()
@@ -409,6 +428,7 @@ func present_port_visit(map: Control, visit_key: String, marker: Vector2) -> voi
 	move_child(port_visit, map.get_index() + 1)
 	var motion := HoloMotion.duration(1.0) > 0.0 and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics()
 	port_visit.present(texture, marker, motion, _last_port_key == visit_key)
+	focus_layout_size = Vector2(-1, -1)
 	_last_port_key = visit_key
 	set_port_visit_visible(true)
 	_request_layout()
@@ -500,11 +520,21 @@ func add_tile(
 
 # Query-only State input: the controller has already established field-repair eligibility.
 func _clear_poi_miniature() -> void:
+	if is_instance_valid(_dossier_map_marker):
+		_dossier_map_marker.modulate.a = _dossier_marker_alpha
+	_dossier_map_marker = null
+	if is_instance_valid(_dossier_direction):
+		_dossier_direction.modulate.a = _dossier_direction_alpha
+	_dossier_direction = null
 	if is_instance_valid(poi_miniature):
 		poi_miniature.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		poi_miniature.get_parent().remove_child(poi_miniature)
 		poi_miniature.queue_free()
 		poi_miniature = null
+	if is_instance_valid(poi_intro):
+		poi_intro.get_parent().remove_child(poi_intro)
+		poi_intro.queue_free()
+		poi_intro = null
 
 
 func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable) -> void:
@@ -819,6 +849,10 @@ func _fit_contextual_width() -> void:
 	model_space.size_flags_stretch_ratio = 1.0 - sidebar.size_flags_stretch_ratio
 
 
+func _has_poi_tableau() -> bool:
+	return kind == "poi" and (is_instance_valid(poi_miniature) or is_instance_valid(derelict_arrival) or is_instance_valid(port_visit))
+
+
 func _fit_focus() -> void:
 	_fit_contextual_width()
 	var safe := preload("res://scripts/ui/battle_layout.gd").safe_insets(self)
@@ -834,6 +868,7 @@ func _fit_focus() -> void:
 	_focus_safe_insets = safe
 	_focus_dock_bounds = dock_bounds
 	var edge: int = roundi(maxf(16,(size.x-1440)*0.5+16))
+	if _has_poi_tableau(): edge = roundi(maxf(edge, (size.x - minf(size.x * 0.88, 1320.0)) * 0.5))
 	ui.add_theme_constant_override("margin_left",edge+roundi(safe.x))
 	ui.add_theme_constant_override("margin_right",edge+roundi(safe.z))
 	ui.add_theme_constant_override("margin_top",maxi(76+roundi(safe.y), ceili(dock_bounds.x)))
@@ -1105,11 +1140,33 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	header.configure(poi)
 	if state.is_defense() and state.defense.invasion != null: header.title.text = state.poi_display_name(index)
 	var wreck_visit := is_instance_valid(derelict_arrival)
+	if state.is_defense() and map_3d and not inspecting and not wreck_visit:
+		header.encounter_caption = "POINT OF INTEREST"
+		header._fit()
 	if state.is_defense() and map_3d and not wreck_visit:
 		style_poi_frame(Presentation.COLORS[Presentation.classification(state.encounter_at(index))])
 		poi_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
 		model_space.add_child(poi_miniature)
 		poi_miniature.present(poi.resource_path.get_file().get_basename(), hash("%d:%d" % [state.system_number, index]))
+		# The map's projected ship marker otherwise draws over the miniature.
+		if is_instance_valid(map_layer) and is_instance_valid(map_layer.feedback) and is_instance_valid(map_layer.feedback.player_marker):
+			_dossier_map_marker = map_layer.feedback.player_marker
+			_dossier_marker_alpha = _dossier_map_marker.modulate.a
+			_dossier_map_marker.modulate.a = 0.0
+			if is_instance_valid(map_layer.feedback.direction_arrow):
+				_dossier_direction = map_layer.feedback.direction_arrow
+				_dossier_direction_alpha = _dossier_direction.modulate.a
+				_dossier_direction.modulate.a = 0.0
+		model_space.visibility_changed.connect(poi_miniature._sync_render)
+		poi_miniature._sync_render.call_deferred()
+		focus_layout_size = Vector2(-1, -1)
+		_request_layout()
+	if state.is_defense() and map_3d:
+		poi_intro = VBoxContainer.new()
+		poi_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		poi_intro.add_theme_constant_override("separation", 4)
+		sidebar.add_child(poi_intro)
+		sidebar.move_child(poi_intro, scroll.get_index())
 	if state.is_defense(): header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
 	else: header.title.remove_theme_font_override("font")
 	if wreck_visit: style_encounter_panel("DERELICT SIGNAL")
@@ -1120,6 +1177,13 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	var risk: String = state.pressure_risk_description(index)
 	if not risk.is_empty(): _add_poi_note(risk, 16, wreck_visit)
 	if map_3d: _add_poi_note(state.poi_description(index), 18, wreck_visit)
+	if is_instance_valid(poi_intro):
+		var caption := _label("SELECT AN ACTION", 15)
+		caption.add_theme_font_override("font", TacticalType.face(TacticalType.Command))
+		caption.add_theme_color_override("font_color", Color("80e9f1"))
+		poi_intro.add_child(caption)
+		if not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics():
+			HoloMotion.reveal(poi_intro, 0.18)
 	var options = add_grid(1 if map_3d else 2)
 	var approaches: Array = state.poi_approaches(index)
 	for slot in range(approaches.size()):
@@ -1171,6 +1235,9 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 
 func _add_poi_note(value: String, font_size: int, cinematic: bool) -> void:
 	var note := _label(value, font_size)
+	if is_instance_valid(poi_intro):
+		poi_intro.add_child(note)
+		return
 	if not cinematic:
 		view.add_child(note)
 		return

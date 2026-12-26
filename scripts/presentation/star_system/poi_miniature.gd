@@ -43,7 +43,9 @@ func present(kind: String, seed_value: int) -> void:
 	camera.position = Vector3(4.5, 3.0, 6.5)
 	world.add_child(camera)
 	camera.look_at(Vector3.ZERO)
-	camera.fov = 34.0
+	# Facilities and wreckage need a closer read, while broad phenomena retain
+	# enough room for their translucent edges at both landscape ratios.
+	camera.fov = 38.0 if kind in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole"] else 26.0
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = viewport.get_texture()

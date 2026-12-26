@@ -196,10 +196,24 @@ func run() -> void:
 		for frame in range(8): await process_frame
 		host.map_destination = index
 		var rng_before: int = state.rng.state
+		var marker: CanvasItem = host.star_map.feedback.player_marker
+		var marker_alpha: float = marker.modulate.a
+		var direction: CanvasItem = host.star_map.feedback.direction_arrow
+		var direction_alpha: float = direction.modulate.a
 		host.show_poi(index)
 		for frame in range(16): await process_frame
 		check(is_instance_valid(host.screen.poi_miniature), "Starfront PoI mounts a destination miniature")
 		check(state.rng.state == rng_before, "Miniature creation does not consume gameplay RNG")
+		check(is_zero_approx(marker.modulate.a), "Map ship marker does not overlap the miniature")
+		check(is_zero_approx(direction.modulate.a), "Map direction arrow does not overlap the miniature")
+		check(is_instance_valid(host.screen.poi_intro) and host.screen.poi_intro.get_parent() == host.screen.sidebar,
+			"Description belongs above the independently scrolling actions")
+		check(host.screen.poi_intro.get_global_rect().end.y <= host.screen.scroll.get_global_rect().position.y + 1,
+			"Description and action scroll do not overlap")
+		var panel_rect: Rect2 = host.screen.focus_backing.get_global_rect()
+		check(panel_rect.encloses(host.screen.model_space.get_global_rect())
+			and panel_rect.encloses(host.screen.sidebar.get_global_rect()),
+			"One dossier frame encloses the miniature and actions")
 		if id == "research_station":
 			var former = host.screen.poi_miniature
 			var render_view: SubViewport = former.viewport
@@ -236,6 +250,8 @@ func run() -> void:
 			host.show_system()
 			for frame in range(8): await process_frame
 			check(not is_instance_id_valid(miniature_id), "Returning to the map frees the miniature and viewport")
+			check(is_equal_approx(marker.modulate.a, marker_alpha), "Returning restores the map ship marker")
+			check(is_equal_approx(direction.modulate.a, direction_alpha), "Returning restores the map direction arrow")
 			var key: String = State.Defense.Installations.FREE_PREFIX + str(index)
 			var construction = host.star_map.defense_effects.construction
 			check(construction.rings.has(key), "Existing renderer displays the free PoI turret and ring")

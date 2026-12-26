@@ -2,6 +2,10 @@ extends "res://tests/defense_poi_presentation_test.gd"
 ## Capture the real interaction fixture at two landscape aspect ratios.
 
 func run() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--poi="):
+			await _capture_one(argument.trim_prefix("--poi="))
+			return
 	if "--outpost" not in OS.get_cmdline_user_args():
 		await super.run()
 		return
@@ -17,6 +21,32 @@ func run() -> void:
 	check(is_instance_valid(host.outpost_screen), "Outpost services mounted")
 	check(is_instance_valid(host.screen.port_visit), "Outpost arrival mounted")
 	await capture("trading-outpost")
+	host.free()
+	quit(int(failures > 0))
+
+
+func _capture_one(id: String) -> void:
+	DirAccess.make_dir_recursive_absolute(capture_directory)
+	var state := fresh()
+	var index := -1
+	for slot in state.encounters.size():
+		if state.encounters[slot].kind == "poi":
+			index = slot
+			break
+	if index < 0:
+		quit(1)
+		return
+	var poi: Resource = load("res://encounters/%s.tres" % id)
+	state.encounters[index].poi = poi
+	state.encounters[index].title = poi.title
+	state.navigation_origin = index
+	var host := host_for(state)
+	for frame in range(12): await process_frame
+	host.map_destination = index
+	host.show_poi(index)
+	while host.screen.focus_transition: await process_frame
+	for frame in range(12): await process_frame
+	await capture(id)
 	host.free()
 	quit(int(failures > 0))
 
