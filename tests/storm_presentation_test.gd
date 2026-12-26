@@ -48,6 +48,16 @@ func run() -> void:
 				check(geometry.has_node("HullPlating") and geometry.has_node("TwistedGirders") and geometry.has_node("BrokenHullFrames"), "Metal Storm has actual industrial wreckage")
 			else:
 				check(geometry.has_node("AnomalousRing0") and geometry.has_node("DistantMonolith0") and geometry.has_node("GeometricShards"), "Psionic Storm has actual rings, monoliths and shards")
+			var storms := 0
+			for child in geometry.get_children():
+				if child is MeshInstance3D and child.material_override is ShaderMaterial and child.material_override.shader.resource_path == "res://shaders/space_storm.gdshader":
+					storms += 1
+					var fog: ShaderMaterial = child.material_override
+					check(fog.get_shader_parameter("cloud_plate") != null and fog.get_shader_parameter("veil_plate") != null
+						and fog.get_shader_parameter("fog_plate") != null, "Combat storm uses all explicitly bound cloud textures")
+					check(fog.get_shader_parameter("cloud_plate") != fog.get_shader_parameter("veil_plate"), "Independent storm material domains")
+					check(float(fog.get_shader_parameter("density")) <= 0.36, "Storm cloud density cap protects combat silhouettes")
+			check(storms >= 2 and storms <= 3, "Each storm has two or three distinct low-cost depth veils")
 			check(backdrop.get_shader_parameter("panorama") != null, "Storm panorama texture is assigned")
 			check(backdrop.get_shader_parameter("panorama_tint") != ion_backdrop.get_shader_parameter("panorama_tint"), "Storm variant preserves distinct atmosphere tint")
 			check(not field.has_node("BackgroundObjects/Planet"),"No planetary decoration in either storm")

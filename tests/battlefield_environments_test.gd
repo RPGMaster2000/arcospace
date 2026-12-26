@@ -79,6 +79,9 @@ func run() -> void:
 			var board = Board.instantiate()
 			board.setup_settings = {"player_ship":0,"enemy_ship":0,"modifier":selection if selection < 8 else 0}
 			board.get_node("CardHand").rng.seed = 777
+			# One deterministic Deep Space fixture; retain ordinary random selection at other sizes.
+			if selection == 0 and dimensions == Vector2i(1280,720):
+				board.normal_battlefield = paths[0]
 			if selection == 8:
 				board.setup_settings.modifier = 0
 				board.normal_battlefield = Planet
@@ -102,10 +105,32 @@ func run() -> void:
 				and is_equal_approx(initial_sky.get_shader_parameter("system_cloud_gain"), 0.16)
 				and initial_sky.get_shader_parameter("panorama") == initial_panorama,
 				"Seeded ink uses the same shared shader without replacing authored panorama")
+			if field.scene_file_path == paths[0].resource_path:
+				cloud_setup.environment.run_seed = "1337"
+				cloud_setup.environment.system_number = 1
+				board._apply_system_cloud()
+				var first: Vector4 = initial_sky.get_shader_parameter("system_cloud_layout")
+				var gain: float = initial_sky.get_shader_parameter("system_cloud_gain")
+				check(gain >= 0.28 and gain <= 0.39 and first != Vector4(0,0,0,1), "Actual seeded deep space has stronger distinct system art")
+				board._apply_system_cloud()
+				check(initial_sky.get_shader_parameter("system_cloud_layout") == first, "Same system preserves exact sky composition")
+				cloud_setup.environment.run_seed = "1338"
+				board._apply_system_cloud()
+				check(initial_sky.get_shader_parameter("system_cloud_layout") != first, "Different system seed changes sky composition")
 			board.battle_setup = null
 			# Render each seeded variation in this fixture; the next scene's default
 			# zero-gain check also proves that the previous board did not leak art.
 
+			if selection in [2, 6, 7]:
+				var storm_geometry: Node = field.get_node("EnvironmentGeometry")
+				var clouds: Array[ShaderMaterial] = storm_geometry._cloud_materials
+				check(clouds.size() >= 2 and clouds.size() <= 3, "Storm has bounded depth cloud layers")
+				for fog in clouds:
+					check(fog.get_shader_parameter("cloud_plate") != null and fog.get_shader_parameter("veil_plate") != null
+						and fog.get_shader_parameter("fog_plate") != null, "All storm arenas bind painted cloud domains")
+				storm_geometry._sync_cloud_motion(0)
+				check(clouds.all(func(fog): return fog.get_shader_parameter("motion_enabled") == 0.0), "Storm sheets honor Reduced Motion")
+				storm_geometry._sync_cloud_motion(1)
 			var storm = Catalog.modifier_lighting(field.scene_file_path)
 			if storm != null:
 				check(board._lighting_profile == storm and board.lighting_rig != null, "Production uses authored storm profile")

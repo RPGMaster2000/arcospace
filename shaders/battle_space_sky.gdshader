@@ -23,8 +23,10 @@ uniform vec2 cloud_black_point = vec2(0.0);
 // Only modern Starfront battles carry a validated bank. Zero strength preserves
 // the authored sky for all other boards and historical combat checkpoints.
 uniform sampler2D system_cloud_texture : source_color, filter_linear_mipmap, repeat_disable;
-uniform float system_cloud_gain : hint_range(0.0, 0.2) = 0.0;
+uniform float system_cloud_gain : hint_range(0.0, 0.42) = 0.0;
 uniform vec2 system_cloud_half_span = vec2(0.8, 0.36);
+// Independent seeded world-space composition; neutral for old checkpoints.
+uniform vec4 system_cloud_layout = vec4(0.0, 0.0, 0.0, 1.0);
 
 vec2 focus_uv(vec2 uv) {
 	vec2 angular_distance = abs(uv);
@@ -128,6 +130,11 @@ void fragment() {
 		// A feathered distant cloud fades off-axis during cinematic camera moves.
 		vec2 local = vec2(composed_ray.x, -composed_ray.y) /
 			(max(-composed_ray.z, 0.02) * system_cloud_half_span);
+		local -= system_cloud_layout.xy;
+		float c = cos(system_cloud_layout.z);
+		float s = sin(system_cloud_layout.z);
+		local = mat2(vec2(c, s), vec2(-s, c)) * local;
+		local.x *= system_cloud_layout.w;
 		float edge = (1.0 - smoothstep(0.75, 1.0, max(abs(local.x), abs(local.y)))) * step(composed_ray.z, 0.0);
 		vec3 painted = texture(system_cloud_texture, clamp(local * 0.5 + 0.5, vec2(0.0), vec2(1.0))).rgb;
 		float peak = max(background.r, max(background.g, background.b));

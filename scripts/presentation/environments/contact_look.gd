@@ -4,24 +4,62 @@ const Planets = preload("res://scripts/presentation/star_system/planet_models.gd
 const Settings = preload("res://resources/presentation/star_system_settings.tres")
 
 
+# Stable cosmetics from the frozen snapshot, not combat RNG and not the
+# camera's current pose. A historic snapshot/explicit dev audition remains
+# compatible without requiring any new save fields.
+static func sky_composition(snapshot: Dictionary, deep: bool) -> Dictionary:
+	if not deep or not snapshot.has("run_seed"):
+		return {"gain":0.16, "span":0.8, "layout":Vector4(0,0,0,1)}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s:%s:%s:combat-sky" % [snapshot.run_seed, snapshot.get("system_number", 1), snapshot.get("starfront_cloud", 0)])
+	return {"gain":rng.randf_range(0.28, 0.39), "span":rng.randf_range(0.74, 1.02),
+		"layout":Vector4(rng.randf_range(-0.31, 0.31), rng.randf_range(-0.17, 0.17),
+			rng.randf_range(-0.19, 0.19), 1.0 if rng.randf() > 0.5 else -1.0)}
+
+
+static func orbital_composition(record: Dictionary) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s:combat-orbit" % record.seed)
+	return {"side":-1.0 if rng.randf() < 0.5 else 1.0,
+		"height":rng.randf_range(0.06, 0.20), "distance":rng.randf_range(120.0, 174.0),
+		"edge":rng.randf_range(0.86, 1.10), "light_yaw":rng.randf_range(-36.0, 36.0),
+		"light_pitch":rng.randf_range(-18.0, 16.0)}
+
+
 static func apply(board: Node, look: Dictionary) -> void:
 	if look.is_empty(): return
 	var field: Node3D = board.battle_camera.get_parent()
 	if board.lighting_rig != null:
 		var sun: DirectionalLight3D = field.get_node_or_null("Sun")
 		var fill: DirectionalLight3D = field.get_node_or_null("RimLight")
-		if sun != null: sun.light_color = sun.light_color.lerp(Color.html(look.star_tint), 0.28)
+		if sun != null:
+			sun.light_color = sun.light_color.lerp(Color.html(look.star_tint), 0.58)
 		if fill != null: fill.light_energy = maxf(fill.light_energy, 0.68)
 		var environment: Environment = board.lighting_rig.world.environment
 		environment.ambient_light_energy = maxf(environment.ambient_light_energy, 0.20)
 		board._lighting_reference = board.lighting_rig.capture_audition()
 	if not look.orbit or not look.has("planet") or board.battle_setup.modifier != 0: return
 	var record: Dictionary = look.planet
-	# Gas giants keep the high-detail authored orbital composition and rings.
-	if record.type == "gas_giant": return
 	var planet: MeshInstance3D = field.get_node_or_null("BackgroundObjects/Planet")
 	if planet == null or not planet.mesh is SphereMesh: return
 	var radius: float = planet.mesh.radius
+	var art := orbital_composition(record)
+	# Freeze a broad off-centre astronomical composition in authored camera
+	# coordinates, leaving the central ship action clear. This never tracks the
+	# moving camera. Keep the orbital station and secondary moon in world space.
+	var pose: Transform3D = board._authored_pose
+	var depth: float = art.distance
+	var x: float = art.side * depth * art.edge * 0.37
+	planet.global_position = pose.origin + pose.basis * Vector3(x, depth * art.height, -depth)
+	var star := field.get_node_or_null("Sun") as DirectionalLight3D
+	var stellar_direction := Vector3(-300, 240, 250)
+	if star != null:
+		star.rotation_degrees += Vector3(art.light_pitch, art.light_yaw, 0.0)
+		stellar_direction = star.global_basis.z * 600.0
+		if board.lighting_rig != null:
+			board._lighting_reference = board.lighting_rig.capture_audition()
+	# Keep the detailed ring mesh for gas giants while matching their actual
+	# seeded surface and atmosphere.
 	var data := {"index": 0, "type": record.type, "radius": float(record.radius),
 		"rotation": float(record.rotation), "material_seed": int(record.seed), "alien": record.get("alien", false)}
 	var appearance: Node3D = Planets.build(data, Settings, true)
@@ -35,7 +73,7 @@ static func apply(board: Node, look: Dictionary) -> void:
 			mesh.mesh.radial_segments = 48
 			mesh.mesh.rings = 24
 		if mesh.material_override is ShaderMaterial:
-			mesh.material_override.set_shader_parameter("stellar_position", planet.global_position + Vector3(-300, 240, 250))
+			mesh.material_override.set_shader_parameter("stellar_position", planet.global_position + stellar_direction)
 	planet.mesh = null
 	var rings: Node3D = planet.get_node_or_null("Rings")
-	if rings != null: rings.hide()
+	if rings != null: rings.visible = record.type == "gas_giant"
