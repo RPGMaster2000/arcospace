@@ -12,6 +12,7 @@ const Turret = preload("res://cards/142_automated_turret.tres")
 const Incendiary = preload("res://cards/138_incendiary_breach.tres")
 const Trap = preload("res://cards/147_threat_response.tres")
 const Orders = preload("res://cards/134_emergency_orders.tres")
+const GlobalOrders = preload("res://cards/144_capacitor_routing.tres")
 const Tactic = preload("res://cards/159_adaptive_planning.tres")
 const Scene = preload("res://scenes/prototypes/planetary_assault.tscn")
 const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
@@ -209,7 +210,7 @@ func _recovery_and_targeting() -> void:
 	model.free()
 
 	model = fresh()
-	model.hands.player.cards[0] = Orders
+	model.hands.player.cards[0] = GlobalOrders
 	var lanes := model.lane_views()
 	var result := model.play("player", 0, -1, false)
 	check(result.global and result.extra and model.lane_views() == lanes, "Global discount needs no selected lane and leaves physical fronts intact")
@@ -424,7 +425,7 @@ func run() -> void:
 	var old_energy: int = model.shared.player.energy
 	check(not model.play("player", 3, 2, false).is_empty(), "Discounted attack on another lane")
 	check(model.shared.player.energy == old_energy - 3 and model.local_values("enemy", 2).hull == 1
-		and model.local_values("enemy", 0).shields == 1, "Global discount and lane-local damage")
+		and model.local_values("enemy", 0).shields == 0, "Orders chips the selected lane and discounts the subsequent attack on another lane")
 	model.hands.player.cards[4] = Trap
 	check(not model.play("player", 4, 0, false).is_empty() and model.trap_lane("player") == 0, "One armed trap bound to its lane")
 	model.hands.player.cards[5] = Trap
@@ -903,7 +904,7 @@ func run() -> void:
 	scene._restart()
 	await process_frame
 	scene.model.current_actor = "enemy"
-	scene.model.hands.enemy.cards[0] = Orders
+	scene.model.hands.enemy.cards[0] = GlobalOrders
 	scene.model.shared.enemy.crew = 50
 	scene.tactical.focus_lane(2)
 	var original_angles := Vector2(scene.tactical.yaw, scene.tactical.pitch)
@@ -932,14 +933,14 @@ func run() -> void:
 	CardPreferences.set_skip_cinematics(prior_skip)
 	scene._restart()
 	await process_frame
-	scene.model.hands.player.cards[0] = Orders
+	scene.model.hands.player.cards[0] = GlobalOrders
 	scene.model.shared.player.crew = 50
 	scene.feedback.clear()
 	scene._player_order(0, false)
 	scene.settings_button.menu.present()
 	var paused_rng: int = scene.model.rng.state
 	await create_timer(2.0, true).timeout
-	check(scene.busy and scene.model.hands.player.cards[0] == Orders and scene.model.rng.state == paused_rng,
+	check(scene.busy and scene.model.hands.player.cards[0] == GlobalOrders and scene.model.rng.state == paused_rng,
 		"Opening settings during the reveal pauses commitment")
 	scene.settings_button.menu.dismiss()
 	var global_deadline := Time.get_ticks_msec() + 4000

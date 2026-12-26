@@ -87,8 +87,9 @@ func run() -> void:
 	check(kinds(laser) == ["payment", "attack", "shield_absorption", "hull_damage", "condition", "attack", "hull_damage"]
 		and laser[2].side == "player" and laser[6].amount == -3, "Laser resolves absorption, overflow and its conditional hit in order")
 	var repair := trace(Adaptive.with_upgrade(2), state(20))
-	check(kinds(repair) == ["payment", "shield_restore", "resource", "resource"]
-		and repair[1].amount == 8 and repair[3].amount == 3, "Upgraded reinforcement precedes both reserve gains")
+	check(kinds(repair) == ["payment", "shield_restore", "resource", "resource", "attack", "shield_absorption"]
+		and repair[1].amount == 8 and repair[3].amount == 3 and repair[5].amount == -3,
+		"Upgraded reinforcement and both reserve gains precede the new shield-first chip hit")
 	var siphon := trace(Power, state(8))
 	check(kinds(siphon) == ["payment", "attack", "shield_absorption", "resource"]
 		and siphon[0].amount == -14 and siphon[3].amount == 6 and siphon[3].before == 36,
