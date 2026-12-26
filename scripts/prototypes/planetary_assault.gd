@@ -130,6 +130,14 @@ static func launch(host: Node, profile: Resource, pool: Array = [], map_index :=
 	cover.release()
 	if is_instance_valid(old): old.queue_free()
 
+func profile_section() -> String:
+	return "planetary"
+
+
+func profile_target() -> Dictionary:
+	return {"viewport": camera.get_viewport() if is_instance_valid(camera) else null, "seed": assault_seed}
+
+
 func _ready() -> void:
 	var background := ColorRect.new()
 	background.color = Color("0d1822")

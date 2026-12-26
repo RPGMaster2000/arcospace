@@ -282,6 +282,14 @@ var discard_mode := false
 @export var drift_profile: Drift = DEFAULT_DRIFT
 
 
+func profile_section() -> String:
+	return "victory" if not winner.is_empty() else "battle"
+
+
+func profile_target() -> Dictionary:
+	return {"viewport": $BattleView/Viewport, "seed": battle_setup.battle_seed if battle_setup != null else null}
+
+
 func _ready() -> void:
 	interface_design = (interface_design if interface_design != null else DEFAULT_INTERFACE).duplicate()
 	drift_profile = (drift_profile if drift_profile != null else DEFAULT_DRIFT).duplicate()

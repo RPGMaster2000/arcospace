@@ -55,6 +55,14 @@ func _enter_tree() -> void:
 	$World/Viewport/MainMenu3D.skip_cinematics = Preferences.skip_cinematics()
 
 
+func profile_section() -> String:
+	return "drydock" if showcase.phase == showcase.Phase.SHIP_SELECTION else "opening"
+
+
+func profile_target() -> Dictionary:
+	return {"viewport": $World/Viewport}
+
+
 func _ready() -> void:
 	TutorialProfile.initialize()
 	get_node("/root/Music").play_title()

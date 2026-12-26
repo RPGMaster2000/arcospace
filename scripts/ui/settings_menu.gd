@@ -582,6 +582,7 @@ func present() -> void:
 			HoloMotion.open_window(shade)
 			close_button.grab_focus()
 		return
+	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
 	_previous_focus = get_viewport().gui_get_focus_owner()
 	_was_paused = get_tree().paused
 	_owns_pause = true
@@ -704,6 +705,7 @@ func _force_ftue() -> void:
 func _toggle_developer_access() -> void:
 	if BuildProfile.developer_tools():
 		BuildProfile.lock()
+		get_node("/root/DisplayProfile").capture.lock()
 		SunLensEffects.requested = false
 		_refresh_developer_controls()
 		developer_settings_changed.emit()
@@ -718,6 +720,7 @@ func _toggle_developer_access() -> void:
 
 
 func _close_pin() -> void:
+	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
 	_pin.hide()
 	_pin.entry.clear()
 	_header.show()

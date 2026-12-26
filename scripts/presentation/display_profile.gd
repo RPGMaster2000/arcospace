@@ -2,6 +2,7 @@ extends Node
 ## Native desktop layout policy. Keep the existing touch-first reference on
 ## Android/iOS/Web and in small desktop windows. Do not select by renderer:
 ## native desktop can run Mobile or Compatibility just as before.
+var capture := preload("res://scripts/ui/frame_capture.gd").new()
 var quality := preload("res://scripts/presentation/graphics_quality.gd").new()
 
 const LEGACY_SIZE := Vector2i(1280, 720)
@@ -64,6 +65,7 @@ static func active(window: Window) -> bool:
 
 func _ready() -> void:
 	quality.initialize()
+	add_child(capture)
 	if not native_desktop() or DisplayServer.get_name() == "headless":
 		return
 	# Standalone regression and capture scripts own their own fixture sizes.
