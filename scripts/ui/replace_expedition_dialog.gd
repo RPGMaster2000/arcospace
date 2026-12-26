@@ -89,7 +89,10 @@ func _ready() -> void:
 	cancel_button.pressed.connect(_cancel)
 	confirm_button.pressed.connect(_confirm)
 	resized.connect(_fit)
-	_fit()
+	# A hidden Container has not laid out its wrapped labels. Their minimum
+	# height can initially be thousands of pixels at a one-pixel width.
+	# Recenter after the actual visible layout has updated that minimum.
+	panel.minimum_size_changed.connect(_center, CONNECT_DEFERRED)
 	hide()
 
 
@@ -102,7 +105,7 @@ func present() -> void:
 
 
 func _fit() -> void:
-	if panel == null: return
+	if panel == null or not is_visible_in_tree(): return
 	var metrics = Responsive.from_control(self)
 	var bounds := Layout.safe_bounds(size, Layout.safe_insets(self)).grow(-14.0)
 	title_label.add_theme_font_size_override("font_size", metrics.font_pixels(26, 13))
@@ -119,7 +122,7 @@ func _fit() -> void:
 
 
 func _center() -> void:
-	if not is_inside_tree() or panel == null: return
+	if not is_inside_tree() or not is_visible_in_tree() or panel == null: return
 	var bounds := Layout.safe_bounds(size, Layout.safe_insets(self)).grow(-14.0)
 	panel.size.y = panel.get_combined_minimum_size().y
 	panel.position = bounds.get_center() - panel.size * 0.5

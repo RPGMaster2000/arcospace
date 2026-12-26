@@ -6,7 +6,11 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 # RESPONSIBILITY: Present one read-only enlarged original card and its full effect/upgrade panel.
 # One lazily created, read-only overlay per SceneTree. Uses the original card scene, never a second renderer.
 const Data = preload("res://scripts/cards/card_data.gd")
-const Style = preload("res://scripts/ui/encounter_presentation.gd")
+const Typography = preload("res://scripts/ui/holographic/typography.gd")
+const Metrics = preload("res://scripts/ui/responsive_metrics.gd")
+const Ground = preload("res://scripts/prototypes/planetary_cards.gd")
+const CARD_SIZE := Vector2(198, 294)
+const COMPANION_SCALE := 1.20
 var shade: ColorRect
 var info: PanelContainer
 var column: VBoxContainer
@@ -34,26 +38,36 @@ func _ready() -> void:
 	layer = 200
 	shade = ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0, 0, 0, 0)
+	shade.color = Color(0.013, 0.023, 0.038, 0)
 	add_child(shade)
 	shade.gui_input.connect(_outside)
 	info = PanelContainer.new()
 	shade.add_child(info)
 	column = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 8)
 	info.add_child(column)
 	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
 	column.add_child(row)
-	heading = _label("", 22)
+	heading = _label("", 24, true)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(heading)
 	close_button = Button.new()
-	close_button.text = "Close"
-	close_button.custom_minimum_size = Vector2(72, 48)
-	Style.action(close_button)
+	close_button.text = "CLOSE"
+	close_button.custom_minimum_size = Vector2(120, 48)
+	Holo.contextual_action(close_button, Holo.ActionRole.PRIMARY)
+	close_button.add_theme_font_override("font", Typography.face(Typography.Heading))
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var button_style: Holo.Frame = close_button.get_theme_stylebox(state)
+		button_style.frame_texture = null
+		button_style.background_texture = null
+		button_style.ornament = null
+		button_style.shadow_size = 0
+		button_style.details = 1 if state in ["focus", "pressed"] else 0
 	row.add_child(close_button)
 	close_button.pressed.connect(dismiss)
 	metadata = _label("", 18)
+	metadata.add_theme_color_override("font_color", Holo.DEFAULT.text.lerp(Holo.DEFAULT.muted, 0.36))
 	column.add_child(metadata)
 	info_scroll = ScrollContainer.new()
 	info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -61,19 +75,47 @@ func _ready() -> void:
 	column.add_child(info_scroll)
 	details = VBoxContainer.new()
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.add_theme_constant_override("separation", 12)
+	details.add_theme_constant_override("separation", 6)
 	info_scroll.add_child(details)
 	shade.resized.connect(_resize)
+	# Same-aspect physical resizes can retain the logical canvas size.
+	get_window().size_changed.connect(_resize, CONNECT_DEFERRED)
 	shade.hide()
 
 
-func _label(text: String, font_size: int) -> Label:
+func _label(text: String, font_size: int, bold := false) -> Label:
 	var label = Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_override("font", Typography.face(Typography.Heading if bold else Typography.Body))
+	label.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	label.add_theme_constant_override("line_spacing", 1)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+# Use the same procedural holographic silhouette as the revised tactical UI, not
+# the imported busy nine-slice on every effect row. Only the current level receives the stronger edge.
+func _surface(accent: Color, row := false, active := false) -> Holo.Frame:
+	var box := Holo.frame("compact" if row else "dialog", accent)
+	box.frame_texture = null
+	box.background_texture = null
+	box.ornament = null
+	box.shadow_size = 0
+	box.details = 1 if active or not row else 0
+	box.cut = 6.0 if row else 12.0
+	box.bg_color = Color("152c3b").lerp(accent, 0.10) if active else Color("0c1925") if row else Color("0d1b29")
+	box.depth_color = Color("09131e")
+	box.border_width_top = 1.35 if active else 1.0
+	box.border_color = Color(accent, 0.82 if active else 0.28 if row else 0.57)
+	box.set_content_margin_all(7 if row else 14)
+	return box
+
+
+func _effect_text(effects: Dictionary) -> String:
+	var copy := Data.describe_effects(effects)
+	return Ground.words(copy) if current_card.get_meta("planetary_copy", false) else copy
 
 
 func is_open() -> bool:
@@ -111,72 +153,59 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 		child.queue_free()
 	level_panels.clear()
 	var base: Resource = current_card.get_meta("inspection_base", current_card)
-	var shown_name: String = original.display_title if not original.display_title.is_empty() else base.card_name
+	var shown_name: String = original.display_title if not original.display_title.is_empty() else current_card.card_name
 	heading.text = shown_name.trim_suffix("++").trim_suffix("+")
 	metadata.text = (
-		"%s · Cost %d · Tier %d · %s\nCurrent: %s"
+		"%s · Cost %d · Tier %d · %s"
 		% [
 			current_card.family.capitalize(),
 			current_card.cost,
 			current_card.tier,
-			current_card.allocation_category.capitalize(),
-			["Base", "Upgrade I", "Upgrade II"][current_card.upgrade_level]
+			current_card.allocation_category.capitalize()
 		]
 	)
+	var notes := PackedStringArray()
 	if not current_card.mechanical_tags.is_empty():
 		var tags: Array = Array(current_card.mechanical_tags).map(func(tag): return tag.capitalize())
-		metadata.text += "\n" + " · ".join(tags)
+		notes.append(" · ".join(tags))
 	if current_card.effects.has("trap"):
-		metadata.text += "\nArming ends your turn and holds this slot until triggered. Disarming costs a turn and gives no refund."
+		notes.append("Arming ends your turn and holds this slot until triggered. Disarming costs a turn and gives no refund.")
 		if current_card.effects.trap.kind in ["reserve", "salvage"]:
-			metadata.text += "\nSupply means an ordinary Systems card that grants resources or production. Hand commands have their own rules."
+			notes.append("Supply means an ordinary Systems card that grants resources or production. Hand commands have their own rules.")
 	var tactic: Dictionary = current_card.effects.get("hand_tactic", {})
 	match tactic.get("kind", ""):
-		"seek": metadata.text += "\nYour played slot refills from the requested group. If unavailable, draw normally."
-		"replace": metadata.text += "\nChoose another slot. Protected traps stay put. No discard refund."
-		"scan": metadata.text += "\nSee the card in the enemy drawer until it leaves the slot or the enemy completes two turns."
-		"jam": metadata.text += "\nThe scanned card takes priority. Otherwise target a random eligible slot. The card can still be discarded."
-		"scramble": metadata.text += "\nThe scanned card takes priority. Otherwise target a random eligible slot. No discard refund."
+		"seek": notes.append("Your played slot refills from the requested group. If unavailable, draw normally.")
+		"replace": notes.append("Choose another slot. Protected traps stay put. No discard refund.")
+		"scan": notes.append("See the card in the enemy drawer until it leaves the slot or the enemy completes two turns.")
+		"jam": notes.append("The scanned card takes priority. Otherwise target a random eligible slot. The card can still be discarded.")
+		"scramble": notes.append("The scanned card takes priority. Otherwise target a random eligible slot. No discard refund.")
 	if current_card.effects.has("hand_tactic") and current_card.play_again:
-		metadata.text += "\nOnly one tactical Play Again per turn."
+		notes.append("Only one tactical Play Again per turn.")
 	if current_card.payable_cost() != current_card.cost:
-		metadata.text += "\nPay %d this action" % current_card.payable_cost()
-	metadata.add_theme_font_size_override("font_size", settings.information_panel_text_size)
-	var accent: Color = {
-		"materials": Color("ec8277"), "energy": Color("7dcbea"), "crew": Color("8bdfa1")
-	}[current_card.family]
-	var box: Holo.Frame = Style.style(accent).duplicate()
-	for edge in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-		box.set_content_margin(edge, 12)
-	info.add_theme_stylebox_override("panel", box)
+		metadata.text += " · Pay %d this action" % current_card.payable_cost()
+	var accent: Color = Holo.family(current_card.family)
+	heading.add_theme_color_override("font_color", accent.lerp(Holo.DEFAULT.text, 0.52))
+	info.add_theme_stylebox_override("panel", _surface(accent))
 	for level in range(3):
 		var panel = PanelContainer.new()
 		var active: bool = level == current_card.upgrade_level
-		var style: Holo.Frame = Style.style(accent if active else Color("34495b")).duplicate()
-		style.bg_color = Color("183243") if active else Color("101e2a")
-		for edge in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
-			style.set_content_margin(edge, 8)
-		panel.add_theme_stylebox_override("panel", style)
+		panel.add_theme_stylebox_override("panel", _surface(accent, true, active))
 		details.add_child(panel)
 		level_panels.append(panel)
 		panel.set_meta("current_level", active)
 		var rows = VBoxContainer.new()
+		rows.add_theme_constant_override("separation", 1)
 		panel.add_child(rows)
-		rows.add_child(
-			_label(
-				(
-					["BASE EFFECT", "UPGRADE I", "UPGRADE II"][level]
-					+ (" · CURRENT" if active else "")
-				),
-				settings.information_panel_text_size
-			)
-		)
+		var caption := _label(["BASE EFFECT", "UPGRADE I", "UPGRADE II"][level] + ("  ·  CURRENT" if active else ""), 16, true)
+		caption.set_meta("inspection_caption", true)
+		caption.add_theme_color_override("font_color", accent if active else Holo.DEFAULT.muted.lerp(Holo.DEFAULT.text, 0.35))
+		rows.add_child(caption)
 		var effects: Dictionary = (
 			base.effects
 			if level == 0
 			else base.upgrade_effects[level - 1] if level <= base.upgrade_effects.size() else {}
 		)
-		var text: String = Data.describe_effects(effects)
+		var text: String = _effect_text(effects)
 		if base.play_again:
 			text += "; play again"
 		rows.add_child(
@@ -194,19 +223,21 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 	if current_card.effects != actual:
 		details.add_child(
 			_label(
-				"CURRENT COMBAT PREVIEW\n" + Data.describe_effects(current_card.effects),
+				"CURRENT COMBAT PREVIEW\n" + _effect_text(current_card.effects),
 				settings.information_panel_text_size
 			)
 		)
 	if current_card.effects.get("hand_tactic", {}).get("kind") == "seek":
-		details.add_child(_label(
-			"Seek filters the replacement for this card. Normal eligibility and rarity rules still apply. If the filter cannot be used, draw normally.",
-			settings.information_panel_text_size
-		))
+		notes.append("Seek filters the replacement for this card. Normal eligibility and rarity rules still apply. If the filter cannot be used, draw normally.")
+	if not notes.is_empty():
+		var note_heading := _label("FIELD NOTES", 16, true)
+		note_heading.set_meta("inspection_caption", true)
+		note_heading.add_theme_color_override("font_color", Holo.DEFAULT.muted.lerp(Holo.DEFAULT.text, 0.35))
+		details.add_child(note_heading)
+		for note in notes:
+			details.add_child(_label(note, settings.information_panel_text_size))
 	visual = load("res://scenes/card.tscn").instantiate()
-	visual.inspection_enabled = false
-	visual.presentation_settings = original.presentation_settings
-	visual.discard_target_height = original.discard_target_height
+	visual.adopt_face(original)
 	visual.display_title = original.display_title
 	visual.card_data = current_card
 	shade.add_child(visual)
@@ -215,29 +246,30 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 	for control in [visual] + visual.find_children("*", "Control", true, false):
 		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		control.focus_mode = Control.FOCUS_NONE
-	# Keep current preview styling/tints, rather than rebuilding an approximation of the selected card.
-	for name in [
-		"TitleLabel",
-		"CostLabel",
-		"TierLabel",
-		"DescriptionLabel",
-		"ResourceIcon",
-		"ArtPlaceholder",
-		"FullCardArt",
-		"ThemeWash",
-		"CostRule"
-	]:
-		visual.get_node(name).modulate = original.get_node(name).modulate
-	for name in ["normal", "hover", "pressed", "disabled"]:
-		visual.add_theme_stylebox_override(name, original.get_theme_stylebox(name).duplicate())
-	visual.modulate = original.modulate
-	visual.self_modulate = original.self_modulate
+	# Use the original production card renderer at rest instead of copying the
+	# transient selected glow or the unavailable-card dimmer. Its tint still
+	# communicates the resource family, and the original data remains read-only.
+	var card_art: Control = visual.get_node("ArtPlaceholder")
+	var motif: TextureRect = card_art.get_node("EffectMotif")
+	motif.pivot_offset = motif.size * 0.5
+	var motif_scale := minf(1.0, maxf(1.0, card_art.size.y - 6.0) / maxf(1.0, motif.size.y))
+	motif.scale = Vector2.ONE * motif_scale
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var card_frame: Holo.Frame = visual.get_theme_stylebox(state).duplicate()
+		card_frame.frame_texture = null
+		card_frame.background_texture = null
+		card_frame.ornament = null
+		card_frame.shadow_size = 0
+		card_frame.details = 1
+		card_frame.border_width_top = 1.4
+		card_frame.border_color.a = 0.72
+		visual.add_theme_stylebox_override(state, card_frame)
 	if owner.has_method("set_card_scale") and is_instance_valid(owner.badge):
 		visual.add_child(owner.badge.duplicate())
 	info_scroll.scroll_vertical = 0
 	shade.show()
 	_layout()
-	var seconds: float = Motion.duration(0.18) if owner.has_method("set_card_scale") else settings.inspection_tween_duration
+	var seconds: float = Motion.duration(0.18) if owner.has_method("set_card_scale") else Motion.duration(settings.inspection_tween_duration)
 	if seconds <= 0.0:
 		info.modulate.a = 1.0
 		shade.color.a = settings.background_dim_opacity
@@ -265,21 +297,31 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 
 
 func _layout() -> void:
-	var available: Vector2 = shade.size - Vector2(32, 32)
+	var metrics = Metrics.from_control(shade)
+	var safe: Rect2 = metrics.bounds.grow(-16.0)
+	var available := safe.size
 	var gap: float = settings.panel_card_spacing
-	var width: float = minf(settings.information_panel_width, available.x - gap - 99)
-	width = maxf(180, width)
-	var enlarged: float = minf(
-		settings.enlarged_card_scale, minf(available.y / 294.0, (available.x - width - gap) / 198.0)
-	)
+	var body_size: int = metrics.font_pixels(settings.information_panel_text_size)
+	var caption_size: int = metrics.font_pixels(16)
+	heading.add_theme_font_size_override("font_size", metrics.font_pixels(24, 17.0))
+	metadata.add_theme_font_size_override("font_size", body_size)
+	close_button.add_theme_font_size_override("font_size", caption_size)
+	close_button.custom_minimum_size = Vector2(maxf(120.0, ceilf(60.0 / metrics.scale)), metrics.action_height())
+	for label in details.find_children("*", "Label", true, false):
+		label.add_theme_font_size_override("font_size", caption_size if label.has_meta("inspection_caption") else body_size)
+	# Give the effect dossier more room on compact/ultrawide devices. The
+	# unchanged card is a companion, not a second giant full-size panel.
+	var preferred_width: float = maxf(settings.information_panel_width, maxf(440.0, body_size * 18.0))
+	var width := maxf(180.0, minf(preferred_width + available.x * 0.045, available.x - gap - CARD_SIZE.x * 0.50))
+	var enlarged: float = minf(minf(settings.enlarged_card_scale, COMPANION_SCALE), minf(available.y / CARD_SIZE.y, (available.x - width - gap) / CARD_SIZE.x))
 	enlarged = maxf(0.1, enlarged)
-	var height: float = minf(available.y, maxf(420, 294 * enlarged))
-	var combined: Vector2 = Vector2(198 * enlarged + gap + width, height)
-	var origin: Vector2 = (shade.size - combined) / 2
+	var height: float = minf(available.y, maxf(CARD_SIZE.y * enlarged + 24.0, body_size * 13.0 + 100.0))
+	var combined: Vector2 = Vector2(CARD_SIZE.x * enlarged + gap + width, height)
+	var origin: Vector2 = safe.get_center() - combined * 0.5
 	combined_rect = Rect2(origin, combined)
-	visual.position = origin + Vector2(0, (height - 294 * enlarged) / 2)
+	visual.position = origin + Vector2(0, (height - CARD_SIZE.y * enlarged) / 2.0)
 	visual.scale = Vector2.ONE * enlarged
-	info.position = origin + Vector2(198 * enlarged + gap, 0)
+	info.position = origin + Vector2(CARD_SIZE.x * enlarged + gap, 0)
 	panel_size = Vector2(width, height)
 	info.size = panel_size
 
@@ -305,7 +347,7 @@ func dismiss(immediate: bool = false) -> void:
 	closing = true
 	if tween:
 		tween.kill()
-	var seconds: float = Motion.duration(0.18) if is_instance_valid(source) and source.has_method("set_card_scale") else settings.inspection_tween_duration
+	var seconds: float = Motion.duration(0.18) if is_instance_valid(source) and source.has_method("set_card_scale") else Motion.duration(settings.inspection_tween_duration)
 	if immediate or seconds <= 0.0 or not is_instance_valid(source_visual) or not source_visual.is_visible_in_tree():
 		_finish()
 		return

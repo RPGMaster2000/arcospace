@@ -44,6 +44,11 @@ func run() -> void:
 	var dialog: Control = menu.overwrite_confirmation as Control
 	check(dialog != null, "Replacement prompt is an in-scene Holo modal, not a gray system window")
 	if dialog != null:
+		for frame in 4: await process_frame
+		var first_bounds := Rect2(Vector2.ZERO, dialog.size)
+		check(first_bounds.encloses(dialog.panel.get_global_rect()), "Replacement modal fits on first opening without a resize")
+		for control in [dialog.title_label, dialog.copy, dialog.cancel_button, dialog.confirm_button]:
+			check(first_bounds.encloses(control.get_global_rect()), "First-open replacement content is visible")
 		for dimensions in [Vector2i(686, 384), Vector2i(804, 360), Vector2i(2048, 917)]:
 			root.size = dimensions
 			await process_frame
