@@ -1,6 +1,7 @@
 extends SceneTree
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Chart = preload("res://scripts/presentation/star_system/chart_labels.gd")
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 var checks := 0
 var failures := 0
 var sites_shown_total := 0
@@ -242,10 +243,27 @@ func run() -> void:
 		check((sky*raised).is_equal_approx(base_bearing), "Sky sampling still compensates for the raised pitch")
 		map._fit_stellar_depth()
 		check(camera.far>=map._chart_geometry_far_depth(),"Camera depth includes chart geometry")
-		var sorted: Array = map.visual_data.planets.filter(func(p): return p.index != 0)
-		sorted.sort_custom(func(a,b): return int(a.index)<int(b.index) if is_equal_approx(float(a.distance),float(b.distance)) else float(a.distance)<float(b.distance))
-		for i in sorted.size():
-			check(sorted[i].name == str(map.visual_data.name).to_upper()+" "+Chart.roman_number(i+1),"Names count contiguous Roman numerals by actual orbit, not encounter ID")
+		var planet_names := {}
+		check(map.visual_data.name == Names.system_name(host.state.seed_used,host.state.system_number)
+			and host.state.system_name == map.visual_data.name
+			and host.screen.overview_hud.system_name == map.visual_data.name,"Sun alone names the new system and its HUD")
+		var name_order := Names.planet_names(host.state.seed_used,host.state.system_number)
+		var primary := Chart._celestial_face(0.55,0)
+		var placement := preload("res://scripts/presentation/star_system/chart_placement.gd").new(map.visual_data.name)
+		for body in map.visual_data.planets:
+			if body.index == 0:
+				check(body.name == "HOMEWORLD","Homeworld retains its special identity")
+				continue
+			check(name_order.has(body.name) and body.name != map.visual_data.name and not planet_names.has(body.name),
+				"Planet names are distinct seeded astronomical names, never the sun's name or a Roman suffix")
+			planet_names[body.name] = true
+			var width := (primary.get_string_size(body.name.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,Chart.FONT_SIZE).x
+				+ Chart.NAME_OUTLINE * 2) * Chart.label_world_pixel_size(body.index)
+			check(width <= placement.regular_size.x - 0.60, "Compact new name fits the existing reserved chart footprint")
+			var post: Dictionary = host.state.planetary_post(body.encounter)
+			if not post.is_empty():
+				check(post.name == body.name and map.planet_display_name(body.encounter,"") == body.name,
+					"The chart, occupation ledger, and assault display use the same planet name")
 		set_zoom(map,fitted*0.78)
 		settle_map(map)
 		check(chart.detail==Chart.Detail.FAR and not chart.visible and map.sector_summary.visible,"Extreme far view replaces chart text with three live statistics")

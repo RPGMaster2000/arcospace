@@ -337,7 +337,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	chart_labels = null
 	sector_summary = null
 	if defense_view.has("invasion") and warzone_view == null:
-		ChartLabels.number_planets(visual_data)
+		ChartLabels.name_planets(visual_data, cosmetic_seed, system_number, defense_view.invasion)
 		chart_labels = ChartLabels.new()
 		chart_labels.name = "StarfrontChartLabels"
 		chart_labels.hide()
