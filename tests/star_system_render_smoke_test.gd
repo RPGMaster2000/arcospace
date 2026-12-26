@@ -14,8 +14,10 @@ func check(ok: bool, message: String):
 		failures += 1
 		push_error(message)
 func settle():
-	await create_timer(0.3).timeout
+	# Require both elapsed animation time and eight frame boundaries.
+	var motion := create_timer(0.3)
 	for i in range(8): await process_frame
+	if motion.time_left > 0.0: await motion.timeout
 func tap(control: Control, touch: bool):
 	for pressed in [true,false]:
 		var event: InputEvent
@@ -125,6 +127,12 @@ func run():
 	check(not host.star_map.focus_orbit_enabled,"Pursuit camera remains fixed")
 	check(host.scroll.get_v_scroll_bar().max_value <= host.scroll.get_v_scroll_bar().page+1,"Interception actions remain visible")
 	await frame("chasedown")
-	host.free()
+	# The last capture resumes inside frame_post_draw. Retire the expedition
+	# outside that callback and let the renderer process the empty scene.
+	host.queue_free()
+	await host.tree_exited
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	await process_frame
 	print("Star-system rendered input: %d checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)

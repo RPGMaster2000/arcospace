@@ -106,6 +106,15 @@ class RunnerTests(unittest.TestCase):
                          ["expedition_milestones_test", "a_test"])
         self.assertEqual([r["status"] for r in summary["runs"]], ["passed", "failed"])
 
+    def test_parallel_summary_keeps_import_timing(self):
+        self.project()
+        with patch.object(runner, "run_process", side_effect=lambda *a, **kw: dict(
+                status="passed", seconds=3, shutdown_warning_lines=[])):
+            self.assertEqual(self.invoke("--workers", "2"), 0)
+        runs = json.loads((self.root / "results/summary.json").read_text())["runs"]
+        self.assertEqual([run["name"] for run in runs], ["import", "expedition_milestones_test", "a_test"])
+        self.assertIn("import: 3.000s", (self.root / "results/timing.md").read_text())
+
     def test_rejects_unknown_duplicate_and_invalid_shards(self):
         self.project()
         for arguments in [("--script", "missing"), ("--script", "a_test", "--script", "a_test"),

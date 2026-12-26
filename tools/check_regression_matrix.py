@@ -8,7 +8,7 @@ from run_rendered_regressions import SUITES
 
 
 def validate(summaries, suite, expected, count=2):
-    if len(summaries) != count:
+    if count < 1 or len(summaries) != count:
         raise ValueError(f'{suite}: expected {count} summaries, got {len(summaries)}')
     indices = set()
     observed = []
@@ -35,11 +35,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--suite', choices=['headless', *SUITES], required=True)
     parser.add_argument('--results', type=Path, required=True)
+    parser.add_argument('--shard-count', type=int, default=2)
     args = parser.parse_args()
     project = Path(__file__).resolve().parents[1]
     expected = [p.stem for p in discover(project)] if args.suite == 'headless' else list(SUITES[args.suite])
     summaries = [json.loads(p.read_text()) for p in sorted(args.results.rglob('summary.json'))]
-    validate(summaries, args.suite, expected)
+    validate(summaries, args.suite, expected, args.shard_count)
     print(f'Validated {len(expected)} tests exactly once across {len(summaries)} shards.\n')
     for summary in summaries:
         print(markdown(summary))

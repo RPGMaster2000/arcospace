@@ -40,6 +40,10 @@ def _kill_tree(process):
     process.wait()
 
 
+def userdata_for(log_path):
+    return (log_path.parent / "userdata" / log_path.stem).resolve()
+
+
 def run_process(command, log_path, timeout, completion_pattern=None):
     started = time.monotonic()
     timed_out = False
@@ -56,7 +60,7 @@ def run_process(command, log_path, timeout, completion_pattern=None):
             # battle-camera tests opt in explicitly, without rewriting user preferences.
             environment.setdefault("ARCOSPACE_BATTLE_CINEMATICS", "0")
             environment.setdefault("ARCOSPACE_BATTLE_HUD_BOOT", "0")
-            userdata = (log_path.parent / "userdata" / log_path.stem).resolve()
+            userdata = userdata_for(log_path)
             environment["XDG_DATA_HOME"] = str(userdata)
             if os.name == "nt":
                 # Godot uses APPDATA on Windows, not XDG_DATA_HOME.
@@ -225,6 +229,7 @@ def main(argv=None):
     else:
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             futures = {pool.submit(run_test, script): script.stem for script in scripts}
+            setup_runs = summary["runs"].copy()
             ordered = {}
             for future in as_completed(futures):
                 result = future.result()
@@ -232,8 +237,7 @@ def main(argv=None):
                 summary["running"] = [name for name in (script.stem for script in scripts)
                                       if name not in ordered]
                 # Persist finished runs even if cancelled later, in discovery order.
-                summary["runs"] = [ordered[script.stem] for script in scripts
-                                   if script.stem in ordered]
+                summary["runs"] = setup_runs + [ordered[name] for name in names if name in ordered]
                 save()
                 print(f"{result['status'].upper()} {result['name']} ({result['seconds']}s, "
                       f"shutdown warnings: {len(result['shutdown_warning_lines'])})", flush=True)
