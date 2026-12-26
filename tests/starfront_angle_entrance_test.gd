@@ -20,8 +20,8 @@ func check(ok: bool, message: String) -> void:
 		push_error(message)
 
 
-func until(condition: Callable) -> bool:
-	var deadline := Time.get_ticks_msec() + 20000
+func until(condition: Callable, budget_msec := 20000) -> bool:
+	var deadline := Time.get_ticks_msec() + budget_msec
 	while not condition.call() and Time.get_ticks_msec() < deadline: await process_frame
 	return condition.call()
 
@@ -230,7 +230,23 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 		map.travel(0)
 	else:
 		map.travel_to_position(start + Vector3.RIGHT * 4.0)
-	var ready := await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel))
+	# First cold Vulkan assessment builds the production board and waits for
+	# real rendered frames. On CI llvmpipe this same front-only assertion has
+	# failed on unrelated pre-balance commits. Diagnose the authoritative
+	# contact independently, so renderer overhead cannot excuse bad navigation.
+	var started := Time.get_ticks_msec()
+	var cold_software := label == "front" and DisplayServer.get_name() != "headless" \
+		and RenderingServer.get_current_rendering_method() == "mobile" \
+		and RenderingServer.get_video_adapter_name().to_lower().contains("llvmpipe")
+	var committed := true
+	if cold_software:
+		committed = await until(func(): return state.defense.contact >= 0)
+		check(committed and state.defense.contact == 0, "front: authoritative contact commits within normal 20s bound")
+		print("Angle front contact [%d ms]: contact=%d phase=%d" % [Time.get_ticks_msec() - started, state.defense.contact, host.phase])
+	var ready := false
+	if committed:
+		ready = await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), 45000 if cold_software else 20000)
+	print("Angle %s assessment [%d ms]: ready=%s contact=%d phase=%d board=%s panel=%s" % [label, Time.get_ticks_msec() - started, ready, state.defense.contact, host.phase, is_instance_valid(host.engagement.board), is_instance_valid(host.engagement.panel)])
 	check(ready and state.defense.contact == 0, label + ": actual contact reaches assessment")
 	if not ready:
 		host.queue_free()

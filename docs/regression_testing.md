@@ -89,7 +89,15 @@ actual travel, combat, FTL, defeat and PoI from engine shutdown. All gameplay
 assertions, 20s internal readiness checks, completion marker, exit-code and
 aggregate coverage requirements are unchanged. The longer process budget is
 not a claim that a real gameplay failure has been fixed; inspect any failing
-stage. Exported-startup validation remains a separate job.
+stage. The angle-entrance fixture has a similarly recurring first frontal
+assessment failure on llvmpipe (pre-balance run 51927874179, candidate run
+51996865363). Only that first cold Mobile software-rendered case separates the
+unchanged 20s actual strategic contact deadline from a bounded 45s presentation
+readiness window. The original assessment and contact-ID assertions, all
+other wait limits, and whole-process bounds remain required. Logs report
+contact ID, phase, board and panel readiness independently; failure before
+contact remains a failure, not a graphics timeout. Exported-startup validation
+remains a separate job.
 
 ## Performance runner and CI shards
 
