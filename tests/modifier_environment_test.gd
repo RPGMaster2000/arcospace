@@ -299,6 +299,21 @@ func viridian_checks() -> void:
 		await settle()
 		return
 	geometry_checks(board, "viridian")
+	# Foreground rocks should retain authored detail even at hero scale while
+	# far silhouettes keep the cheap shared chart mesh. Verify the true loaded
+	# vertices remain in the original bounded clearance envelope.
+	var near_mesh: Mesh = sea._bands[0].multimesh.mesh
+	var middle_mesh: Mesh = sea._bands[1].multimesh.mesh
+	var far_mesh: Mesh = sea._bands[2].multimesh.mesh
+	check(near_mesh != middle_mesh and near_mesh != far_mesh and middle_mesh != far_mesh,
+		"Viridian uses separate authored foreground/mid-distance shapes")
+	for detail_mesh in [near_mesh, middle_mesh, sea._heroes[1].mesh]:
+		var data_arrays: Array = detail_mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = data_arrays[Mesh.ARRAY_VERTEX]
+		check(verts.size() >= 200 and verts.size() <= 600, "Authored rocks retain a bounded detail budget")
+		check(Array(verts).all(func(v: Vector3): return v.length() <= 1.001), "Detailed rock remains inside the clearance envelope")
+	check(sea._heroes[0].material_override.normal_enabled and sea._heroes[0].material_override.emission_texture != null,
+		"Foreground rocks have textured relief and bounded shadow detail")
 	var before: Dictionary = board._both_states()
 	var rng: Array = [board.hand.rng.state, board.enemy_hand.rng.state, board.enemy_ai.rng.state, board.modifier.rng.state]
 	var old_motion := Preferences.ui_motion()
