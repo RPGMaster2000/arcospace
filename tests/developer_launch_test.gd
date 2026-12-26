@@ -192,7 +192,8 @@ func verify_menu() -> void:
 	tiers.hide()
 	dialog.difficulty.select(1)
 	await click(dialog.launch_button, true)
-	await create_timer(0.25, true).timeout
+	var launch_deadline := Time.get_ticks_msec() + 20000
+	while (current_scene == menu or current_scene.has_node("SceneLoadingCover") or paused) and Time.get_ticks_msec() < launch_deadline: await process_frame
 	if current_scene == menu:
 		check(false, "Simulated touch activates Launch Test")
 		return
@@ -235,6 +236,8 @@ func verify_menu() -> void:
 			await process_frame
 			check(settings.shade.visible, "Battle settings open after the intro")
 			await click(settings.main_menu_button)
+	var exit_deadline := Time.get_ticks_msec() + 20000
+	while (current_scene == test or current_scene.has_node("SceneLoadingCover")) and Time.get_ticks_msec() < exit_deadline: await process_frame
 	check(current_scene != test and current_scene.saved_run.state.seed_used == 1723,
 		"Exit restores the original Continue Expedition")
 	check(FileAccess.get_file_as_bytes(store.path) == saved, "The normal save remains byte-for-byte identical")

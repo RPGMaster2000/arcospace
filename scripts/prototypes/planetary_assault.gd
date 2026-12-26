@@ -102,14 +102,19 @@ var phase_text := ""
 var cue_lane := -1
 var cue_color := Color.WHITE
 const Bookends = preload("res://scripts/prototypes/planetary_bookends.gd")
+const LoadingCover = preload("res://scripts/presentation/opening/loading_cover.gd")
 var bookends: Bookends
 var offer_assault_tutorial := false
 var assault_tutorial: Node
 const AssaultTutorial = preload("res://scripts/tutorial/assault_tutorial.gd")
 
 static func launch(host: Node, profile: Resource, pool: Array = [], map_index := 0) -> void:
+	if host.has_node("SceneLoadingCover"): return
 	var tree := host.get_tree()
 	var old := tree.current_scene
+	var cover := LoadingCover.mount(host, "PLANETARY ASSAULT", "Preparing terrain and ground forces")
+	await cover.painted()
+	if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion(): return
 	var scene = load("res://scenes/prototypes/planetary_assault.tscn").instantiate()
 	scene.environment_index = clampi(map_index, 0, Environments.LAST_VALLEY_TRIAL)
 	if scene.environment_index >= Environments.VALLEY_TRIAL:
@@ -121,6 +126,8 @@ static func launch(host: Node, profile: Resource, pool: Array = [], map_index :=
 	scene.player_pool.assign(pool)
 	tree.root.add_child(scene)
 	tree.current_scene = scene
+	cover.reparent(scene, false)
+	cover.release()
 	if is_instance_valid(old): old.queue_free()
 
 func _ready() -> void:
@@ -1340,5 +1347,16 @@ func _exit() -> void:
 		revision += 1
 		assault_finished.emit(model.outcome == "VICTORY")
 		return
+	if has_node("SceneLoadingCover"): return
 	revision += 1
-	get_tree().change_scene_to_file("res://scenes/battle_setup.tscn")
+	busy = true
+	var cover := LoadingCover.mount(self, "RETURNING TO DRYDOCK", "Preparing the launch bay")
+	await cover.painted()
+	if not is_inside_tree() or is_queued_for_deletion(): return
+	var tree := get_tree()
+	var menu = load("res://scenes/battle_setup.tscn").instantiate()
+	tree.root.add_child(menu)
+	tree.current_scene = menu
+	cover.reparent(menu, false)
+	cover.release()
+	queue_free()

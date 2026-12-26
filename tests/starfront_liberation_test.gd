@@ -488,6 +488,29 @@ func run() -> void:
 
 	host.show_poi(index)
 	host._start_planetary(index)
+	if DisplayServer.get_name() != "headless":
+		var loading: CanvasLayer = host.loading_cover
+		check(is_instance_valid(loading) and loading.visible and host.transitioning
+			and not is_instance_valid(host.ground_assault),
+			"Planetary approach raises its loading cover before procedural terrain is constructed")
+		host._start_planetary(index)
+		check(host.loading_cover == loading and state.active_battle < 0,
+			"Repeated assault entry during preparation cannot write a second checkpoint")
+		var deadline := Time.get_ticks_msec() + 20000
+		# The cover must become fully opaque before construction (not merely exist).
+		while is_instance_valid(loading) and not loading.covered and Time.get_ticks_msec() < deadline:
+			await process_frame
+		check(is_instance_valid(loading) and loading.covered and loading.plate.modulate.a >= 0.99
+			and not is_instance_valid(host.ground_assault),
+			"The painted loading plate hides the slow procedural build")
+		if is_instance_valid(loading):
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+			var frame := root.get_texture().get_image()
+			if frame != null and not frame.is_empty(): frame.save_png("res://.godot/testlogs/planetary-assault-loading.png")
+		while is_instance_valid(loading) and Time.get_ticks_msec() < deadline:
+			await process_frame
+		check(not is_instance_valid(loading), "Loading input barrier releases after ground scene is ready")
 	await process_frame
 	check(is_instance_valid(host.ground_assault), "Planet encounter opens the actual Planetary Assault scene")
 	if is_instance_valid(host.ground_assault):
@@ -520,6 +543,13 @@ func run() -> void:
 				frame.save_png("res://.godot/testlogs/planetary-assault-ultrawide.png")
 
 		var before_clock: Dictionary = invasion.snapshot()
+		# Save & Quit now keeps the scene alive while the loading plate paints.
+		# A late assault result emitted in that interval must not commit rewards.
+		host.phase = host.Phase.EXITED
+		host._finish_planetary(true, index)
+		check(is_instance_valid(host.ground_assault) and invasion.snapshot() == before_clock
+			and state.active_battle == index, "A late ground result during departure cannot capture a planet")
+		host.phase = host.Phase.BATTLE
 		await create_timer(0.1).timeout
 		check(invasion.snapshot() == before_clock, "Turn-based thinking and paused scene do not advance strategy")
 		assault.model.outcome = "VICTORY"

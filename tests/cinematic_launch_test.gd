@@ -109,7 +109,8 @@ func run() -> void:
 		check(map.camera.zoom_target / map.camera.chart_fitted_overview_zoom(map.settings) >= map.ChartLabels.ZOOM_LABELS_FULL
 			and not map.sector_summary.visible, "Actual post-cinematic chart is regional without side-summary ghosting")
 	check(expedition._save_and_quit(), "Return to menu")
-	await process_frame
+	while current_scene == expedition: await process_frame
+	while current_scene.has_node("SceneLoadingCover"): await process_frame
 	menu = current_scene
 	menu.showcase.skip_cinematics = true
 	menu.showcase.advance()
@@ -120,7 +121,7 @@ func run() -> void:
 	menu.map_reveal_duration = 0.02
 	menu._continue_expedition()
 	check(menu.showcase.phase == menu.showcase.Phase.LOADING, "Continue skips departure")
-	await create_timer(0.2, true).timeout
+	while current_scene == menu: await process_frame
 	check(current_scene.state.player_ship == 2, "Continue retains saved ship despite highlighted Orion")
 	current_scene.queue_free()
 	await process_frame

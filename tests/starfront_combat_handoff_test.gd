@@ -28,6 +28,17 @@ func until(condition: Callable, message: String) -> bool:
 
 
 func run() -> void:
+	var loading_script = preload("res://scripts/presentation/opening/loading_cover.gd")
+	var gate: CanvasLayer = loading_script.mount(root, "PLANETARY ASSAULT", "Preparing terrain and ground forces")
+	check(gate.visible and gate.process_mode == Node.PROCESS_MODE_ALWAYS
+		and gate.plate.color.a == 1.0 and gate.plate.mouse_filter == Control.MOUSE_FILTER_STOP,
+		"Loading plate is opaque, blocks pointer input, and survives a paused scene handoff")
+	gate.advance("Preparing troops")
+	check(gate.caption.text == "Preparing troops" and gate.heading.text == "PLANETARY ASSAULT",
+		"Loading shows real phases without invented percentages")
+	gate.dismiss()
+	await process_frame
+	check(not is_instance_valid(gate), "Cancelled loading cover cannot remain over the next scene")
 	var skip := Preferences.skip_cinematics()
 	var motion := Preferences.ui_motion()
 	root.size = Vector2i(800, 450)
@@ -91,6 +102,10 @@ func arrive(host: Node, index: int, voluntary: bool) -> bool:
 	map.apply_navigation_position(start)
 	if voluntary: map.travel(index)
 	else: map.travel_to_position(start + Vector3(4, 0, 1))
+	if DisplayServer.get_name() != "headless":
+		if await until(func(): return is_instance_valid(host.loading_cover), "Contact paints a loading cover before boarding"):
+			check(host.loading_cover.visible and not is_instance_valid(host.engagement.board) and host.transitioning,
+				"Loading covers the expensive assessment-board construction")
 	if not await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), "The contact cinematic settles"):
 		return false
 	var summary: Control = host.engagement.panel
