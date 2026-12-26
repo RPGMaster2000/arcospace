@@ -26,6 +26,33 @@ var _view: SubViewport
 var _timing := false
 var _section := ""
 
+# Main-thread work counters, sampled with the same half-second windows as
+# viewport timing. Named scopes can nest (e.g. save inside navigation), so
+# their totals are descriptive rather than additive. Disabled by default.
+static var _work_enabled := false
+static var _work: Dictionary = {}
+
+
+static func begin_work() -> int:
+	return Time.get_ticks_usec() if _work_enabled else -1
+
+
+static func end_work(name: String, started: int) -> void:
+	if started < 0 or not _work_enabled: return
+	var elapsed := maxi(0, Time.get_ticks_usec() - started)
+	var record: Dictionary = _work.get(name, {"calls": 0, "total_usec": 0, "max_usec": 0})
+	record.calls += 1
+	record.total_usec += elapsed
+	record.max_usec = maxi(record.max_usec, elapsed)
+	_work[name] = record
+
+
+static func take_work() -> Dictionary:
+	var result := _work
+	_work = {}
+	return result
+
+
 
 class Graph extends Control:
 	var peaks := PackedFloat64Array()
@@ -90,6 +117,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_PAUSED, NOTIFICATION_UNPAUSED, NOTIFICATION_APPLICATION_PAUSED,
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		_previous = 0
+		if _recording: take_work()
 
 
 func _process(_delta: float) -> void:
@@ -98,6 +126,7 @@ func _process(_delta: float) -> void:
 		return
 	if get_tree().paused:
 		_previous = 0
+		take_work()
 		return
 	var scene := get_tree().current_scene
 	var section := str(_context.call()) if _context.is_valid() else "transition"
@@ -105,6 +134,7 @@ func _process(_delta: float) -> void:
 		section = scene.profile_section()
 	if section.is_empty():
 		_previous = 0
+		take_work()
 		return
 	var now := Time.get_ticks_usec()
 	if _previous > 0 and now > _previous:
@@ -124,6 +154,9 @@ func _release_view() -> void:
 
 
 func _exit_tree() -> void:
+	if _recording:
+		_work_enabled = false
+		take_work()
 	_release_view()
 
 
@@ -148,8 +181,11 @@ func _sample(scene: Node, now: int, section: String) -> void:
 		"nodes": get_tree().get_node_count(), "orphans": Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT),
 		"resources": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
-		"render_cpu_ms": null, "render_gpu_ms": null, "updating": current
+		"render_cpu_ms": null, "render_gpu_ms": null, "updating": current,
+		"script_work": take_work()
 	}
+	for key in ["map_zoom_ratio", "map_pinching", "map_traveling"]:
+		if target.has(key): record[key] = target[key]
 	if current:
 		record.viewport = str(view.size)
 		record.scale_3d = view.scaling_3d_scale
@@ -190,6 +226,8 @@ func lock() -> void:
 
 
 func _reset() -> void:
+	_work_enabled = false
+	take_work()
 	_release_view()
 	_samples.clear()
 	_next_sample = 0
@@ -207,6 +245,8 @@ func _reset() -> void:
 func _toggle_capture() -> void:
 	if not DevBuild.developer_tools(): return
 	if _recording:
+		_work_enabled = false
+		take_work()
 		_release_view()
 		_recording = false
 		_previous = 0
@@ -214,6 +254,7 @@ func _toggle_capture() -> void:
 	else:
 		_reset()
 		_recording = true
+		_work_enabled = true
 		_start = Time.get_ticks_usec()
 		set_process(true)
 	_refresh_panel()

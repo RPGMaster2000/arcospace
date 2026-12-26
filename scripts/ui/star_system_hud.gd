@@ -1,5 +1,6 @@
 extends Control
 
+const FrameTiming = preload("res://scripts/ui/frame_capture.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
@@ -825,6 +826,12 @@ func _flush_layout() -> void:
 
 
 func layout() -> void:
+	var started := FrameTiming.begin_work()
+	_perform_layout()
+	FrameTiming.end_work("strategic_hud_layout", started)
+
+
+func _perform_layout() -> void:
 	if not active: return
 	var inset := Vector4(12,12,12,12)
 	if OS.has_feature("android"):
@@ -1062,41 +1069,52 @@ func set_metagame(profile: String, pressure: int, access: String) -> void:
 
 # Presentation only: use the same pressure denominator as the strategic simulation.
 func set_defense_status(state: Resource) -> void:
+	# A travel sample arrives every frame. Build the final visible captions once
+	# instead of briefly clearing/replacing them and invalidating the entire dock.
+	var mode_changed := not defense_mode or warzone_mode
+	var next_invasion: bool = state.defense.invasion != null
+	mode_changed = mode_changed or invasion_layout != next_invasion
 	defense_mode = true
 	warzone_mode = false
-	invasion_layout = state.defense.invasion != null
+	invasion_layout = next_invasion
 	var ratio := clampf(state.defense.pressure / maxf(1.0,state.defense.tuning.pressure_maximum),0,1)
-	pressure_value.text = "PRESSURE    %d / %d" % [int(state.defense.pressure),int(state.defense.tuning.pressure_maximum)]
-	metagame.text = ""
+	var pressure_caption := "PRESSURE    %d / %d" % [int(state.defense.pressure),int(state.defense.tuning.pressure_maximum)]
 	var available: bool = state.can_jump()
 	var newly_available := available and not _ftl_available
+	var access_changed := available != _ftl_available
 	_ftl_available = available
+	var mission: String
 	if state.defense.complete:
-		metagame.text = "System liberated"
+		mission = "System liberated"
 	elif state.defense.mothership_destroyed():
-		metagame.text = "Clear remaining threats"
+		mission = "Clear remaining threats"
 	elif state.defense.mothership_advancing:
-		metagame.text = "Intercept the mothership"
+		mission = "Intercept the mothership"
 	elif state.defense.revealed:
-		metagame.text = "Neutralize the mothership"
+		mission = "Neutralize the mothership"
 	else:
-		metagame.text = "Protect the Homeworld"
+		mission = "Protect the Homeworld"
 	pressure_bar.value = ratio*100
 	var pressure_tint := Holo.DEFAULT.friendly if ratio < 0.5 else (Holo.DEFAULT.warning if ratio < 0.8 else Holo.DEFAULT.hostile)
 	pressure_fill.set_tint(pressure_tint)
-	pressure_value.add_theme_color_override("font_color", pressure_tint)
-	metagame.add_theme_color_override("font_color", Holo.DEFAULT.text)
 	if invasion_layout:
 		var invasion = state.defense.invasion
-		pressure_value.text = "Orbital Superiority · +%d%% damage" % roundi(invasion.rules.superiority_damage * 100.0) if invasion.all_liberated() else "Liberate occupied planets"
-		pressure_value.add_theme_color_override("font_color", Holo.DEFAULT.friendly)
-	if not tactical: metagame.text = pressure_value.text + "\n" + metagame.text
-	pressure_bar.tooltip_text = "Pressure %.1f / %.1f" % [state.defense.pressure,state.defense.tuning.pressure_maximum]
-	travel_boost.text = "Travel +50%" if state.poi_effects.fuel > 0 else ""
-	_sync_strategic_controls()
+		pressure_caption = "Orbital Superiority · +%d%% damage" % roundi(invasion.rules.superiority_damage * 100.0) if invasion.all_liberated() else "Liberate occupied planets"
+	if not tactical: mission = pressure_caption + "\n" + mission
+	var boost := "Travel +50%" if state.poi_effects.fuel > 0 else ""
+	var layout_changed := mode_changed or access_changed or pressure_value.text != pressure_caption or metagame.text != mission or travel_boost.text != boost
+	if pressure_value.text != pressure_caption: pressure_value.text = pressure_caption
+	if metagame.text != mission: metagame.text = mission
+	if travel_boost.text != boost: travel_boost.text = boost
+	var label_tint: Color = Holo.DEFAULT.friendly if invasion_layout else pressure_tint
+	if pressure_value.get_theme_color("font_color") != label_tint: pressure_value.add_theme_color_override("font_color", label_tint)
+	if metagame.get_theme_color("font_color") != Holo.DEFAULT.text: metagame.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	var tooltip := "Pressure %.1f / %.1f" % [state.defense.pressure,state.defense.tuning.pressure_maximum]
+	if pressure_bar.tooltip_text != tooltip: pressure_bar.tooltip_text = tooltip
+	_sync_strategic_controls(layout_changed)
 	if newly_available and _defense_overview_layout and is_instance_valid(_jump_button) and _jump_button.is_visible_in_tree():
 		Motion.reveal(_jump_button, 0.24)
-	queue_layout()
+	if layout_changed: queue_layout()
 
 
 func set_warzone_status(state: Resource) -> void:
@@ -1225,28 +1243,24 @@ func _set_legacy_warzone_text(state: Resource, operation: RefCounted) -> void:
 
 
 
-func _sync_strategic_controls() -> void:
+func _sync_strategic_controls(refresh_counters := true) -> void:
 	_set_defense_overview_layout(tactical and defense_mode and (mode == Mode.OVERVIEW or (focused and persistent_focus)))
 	objective_panel.visible = _defense_overview_layout
 	panels[3].visible = mode == Mode.OVERVIEW and (not defense_mode or _ftl_available)
 	if is_instance_valid(_jump_button) and active and _jump_button.get_parent() == panels[3]:
 		_jump_button.visible = panels[3].visible
-	for node in [pressure_bar,pressure_gap]:
-		if is_instance_valid(node): node.visible = defense_mode and mode == Mode.OVERVIEW
-	pressure_bar.visible = defense_mode and mode == Mode.OVERVIEW and not invasion_layout
+	pressure_bar.visible = not invasion_layout and (_defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW))
 	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout and not invasion_layout
 	pressure_value.visible = _defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW and tactical)
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
-	panels[1].visible = show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible)
+	panels[1].visible = not _defense_overview_layout and (show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible))
 	details_button.visible = show_actions or _defense_overview_layout
 	panels[2].visible = not _defense_overview_layout
 	panels[4].visible = mode == Mode.OVERVIEW or _defense_overview_layout
 	if _defense_overview_layout:
-		panels[1].hide()
 		command_dock.show()
 		utilities.show()
-		_present_command_counters()
-		pressure_bar.visible = not invasion_layout
+		if refresh_counters: _present_command_counters()
 	travel_boost.visible = not travel_boost.text.is_empty() and defense_mode and (mode == Mode.OVERVIEW or _defense_overview_layout)
 	wait_button.visible = show_actions and warzone_mode
 	lattice_button.visible = show_actions and warzone_mode and lattice_mode

@@ -106,7 +106,14 @@ TIMEOUTS = {"starfront_chart_labels_test": 240, "starfront_angle_entrance_test":
             "world_presentation_test": 300,
             "world_stations_test": 180, "world_environment_test": 180, "world_preview_test": 180, "world_preview_hangar_test": 180,
             # Cold software Vulkan must compile the new terrain/architecture shaders.
-            "planetary_valley_render_test": 240}
+            "planetary_valley_render_test": 240,
+            # Both the pre-zoom main and its candidate hit 120s after spending
+            # 54–62s on initial setup and three screenshot sizes (Mobile CI
+            # 51949071036/51976913554). The rest exercises real travel, two or
+            # three battles, FTL, defeat and PoI. Bound the total process as for
+            # combat handoff, retaining all internal 20s waits, assertions,
+            # completion marker and successful exit requirements.
+            "starfront_presentation_test": 240}
 
 
 def command(godot, project, renderer, name):

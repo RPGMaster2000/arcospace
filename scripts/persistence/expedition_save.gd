@@ -664,11 +664,17 @@ static func _json(text: String) -> Variant:
 	return parser.data if parser.parse(text) == OK else null
 
 
-func _read(candidate: String) -> Dictionary:
+func _read(candidate: String, validated_bytes: Variant = null) -> Dictionary:
 	if not FileAccess.file_exists(candidate): return {}
 	var file = FileAccess.open(candidate, FileAccess.READ)
 	if file == null or file.get_length() > 2000000: return {}
-	var envelope: Variant = _json(file.get_as_text())
+	var contents := file.get_as_text()
+	# Only reuse validations within one write transaction, and only for
+	# identical freshly read file contents. A changed/corrupt copy still
+	# undergoes the complete checksum, schema and semantic validation.
+	if validated_bytes != null and validated_bytes.has(contents):
+		return validated_bytes[contents]
+	var envelope: Variant = _json(contents)
 	if not envelope is Dictionary or not _integer(envelope.get("schema"), 1, VERSION): return {}
 	if not envelope.get("payload") is String or not envelope.get("sha256") is String: return {}
 	if envelope.payload.sha256_text() != envelope.sha256: return {}
@@ -686,6 +692,7 @@ func _read(candidate: String) -> Dictionary:
 			elif entry.kind != "battle" or entry.completed: return {}
 			if not payload.battle.get("seed") is String or not payload.battle.seed.is_valid_int(): return {}
 			if not _valid_environment_marker(payload.battle, payload.expedition): return {}
+	if validated_bytes != null: validated_bytes[contents] = payload
 	return payload
 
 
@@ -785,8 +792,9 @@ func save_data(data: Dictionary, battle: Dictionary = {}) -> bool:
 
 func _write(payload: Dictionary) -> bool:
 	error = ""
+	var validated_bytes := {}
 	for candidate in [path, path + ".tmp", path + ".previous"]:
-		var prior: Dictionary = _read(candidate)
+		var prior: Dictionary = _read(candidate, validated_bytes)
 		if not prior.is_empty(): revision = maxi(revision, int(prior.revision))
 	payload.revision = revision + 1
 	var body: String = JSON.stringify(payload)
@@ -799,11 +807,11 @@ func _write(payload: Dictionary) -> bool:
 	file.flush()
 	var status: Error = file.get_error()
 	file.close()
-	if status != OK or _read(path + ".tmp").is_empty():
+	if status != OK or _read(path + ".tmp", validated_bytes).is_empty():
 		error = "The expedition checkpoint could not be written completely. Your current session is still active."
 		return false
-	if not _read(path).is_empty():
-		if DirAccess.copy_absolute(path, path + ".previous") != OK or _read(path + ".previous").is_empty():
+	if not _read(path, validated_bytes).is_empty():
+		if DirAccess.copy_absolute(path, path + ".previous") != OK or _read(path + ".previous", validated_bytes).is_empty():
 			error = "Unable to protect the previous checkpoint. Your current session is still active."
 			return false
 	if DirAccess.rename_absolute(path + ".tmp", path) != OK:
