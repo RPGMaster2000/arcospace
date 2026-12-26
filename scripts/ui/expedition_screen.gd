@@ -60,6 +60,7 @@ var _derelict_departure: Control
 var _encounter_backing: StyleBox
 var _derelict_seen: Dictionary = {}
 var port_visit: Control
+var poi_miniature: Control
 var _port_departure: Control
 var _last_port_key := ""
 
@@ -350,12 +351,18 @@ func present_derelict_arrival(map: Control, visit_key: String, marker_origin: Ve
 
 
 # Only the two live cinematic visits use this treatment; map inspection does not.
-func style_encounter_panel(caption: String) -> void:
-	_encounter_backing = focus_backing.get_theme_stylebox("panel")
-	var plate := Holo.instrument_frame(Color("7cb6c9"), 0.88, 12.0)
+func style_poi_frame(accent: Color) -> void:
+	if _encounter_backing == null:
+		_encounter_backing = focus_backing.get_theme_stylebox("panel")
+	var plate := Holo.instrument_frame(accent, 0.88, 12.0)
 	plate.bg_color = Color("101b26f0")
 	plate.details = 0
 	focus_backing.add_theme_stylebox_override("panel", plate)
+	_request_layout()
+
+
+func style_encounter_panel(caption: String) -> void:
+	style_poi_frame(Color("7cb6c9"))
 	header.encounter_caption = caption
 	header.image.hide()
 	header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
@@ -492,7 +499,16 @@ func add_tile(
 
 
 # Query-only State input: the controller has already established field-repair eligibility.
+func _clear_poi_miniature() -> void:
+	if is_instance_valid(poi_miniature):
+		poi_miniature.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		poi_miniature.get_parent().remove_child(poi_miniature)
+		poi_miniature.queue_free()
+		poi_miniature = null
+
+
 func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable) -> void:
+	_clear_poi_miniature()
 	_reset_encounter_panel()
 	if is_instance_valid(contact_summary):
 		sidebar.remove_child(contact_summary)
@@ -644,6 +660,7 @@ func allows_activation() -> bool:
 
 
 func hide_for_battle() -> void:
+	_clear_poi_miniature()
 	_reset_encounter_panel()
 	end_port_visit(false)
 	_end_derelict()
@@ -853,7 +870,7 @@ func _input(event: InputEvent) -> void:
 # Keep the interface screen-readable, but attach its leader to the actual
 # destination on every map frame. No camera-driven motion of the panel itself.
 func _process(_delta: float) -> void:
-	if is_instance_valid(port_visit) or is_instance_valid(derelict_arrival) or not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
+	if is_instance_valid(poi_miniature) or is_instance_valid(port_visit) or is_instance_valid(derelict_arrival) or not contextual_focus or not is_instance_valid(map_layer) or not map_layer.objects.has(focus_anchor_index):
 		focus_link.hide()
 		return
 	var model: Node3D = map_layer.objects[focus_anchor_index]
@@ -1088,6 +1105,11 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	header.configure(poi)
 	if state.is_defense() and state.defense.invasion != null: header.title.text = state.poi_display_name(index)
 	var wreck_visit := is_instance_valid(derelict_arrival)
+	if state.is_defense() and map_3d and not wreck_visit:
+		style_poi_frame(Presentation.COLORS[Presentation.classification(state.encounter_at(index))])
+		poi_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
+		model_space.add_child(poi_miniature)
+		poi_miniature.present(poi.resource_path.get_file().get_basename(), hash("%d:%d" % [state.system_number, index]))
 	if state.is_defense(): header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
 	else: header.title.remove_theme_font_override("font")
 	if wreck_visit: style_encounter_panel("DERELICT SIGNAL")

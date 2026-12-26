@@ -195,8 +195,21 @@ func run() -> void:
 		var host = host_for(state)
 		for frame in range(8): await process_frame
 		host.map_destination = index
+		var rng_before: int = state.rng.state
 		host.show_poi(index)
 		for frame in range(16): await process_frame
+		check(is_instance_valid(host.screen.poi_miniature), "Starfront PoI mounts a destination miniature")
+		check(state.rng.state == rng_before, "Miniature creation does not consume gameplay RNG")
+		if id == "research_station":
+			var former = host.screen.poi_miniature
+			var render_view: SubViewport = former.viewport
+			host.screen.hide_for_battle()
+			check(render_view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+				"Battle entry disables the miniature render immediately")
+			check(former.get_parent() == null, "Battle entry detaches the miniature")
+			host.show_poi(index)
+			for frame in range(16): await process_frame
+			check(is_instance_valid(host.screen.poi_miniature), "PoI can reopen after miniature teardown")
 		check(host.approach_buttons.size() == (5 if id in ["mining_operation", "research_station"] else 4), "Special PoI shows all choices in existing interface")
 		for button in host.approach_buttons:
 			if not button.disabled:
@@ -219,8 +232,10 @@ func run() -> void:
 		await capture(id)
 		if id == "mining_operation":
 			check(state.resolve_approach(index,2), "Mining choice installs free platform")
+			var miniature_id: int = host.screen.poi_miniature.get_instance_id()
 			host.show_system()
 			for frame in range(8): await process_frame
+			check(not is_instance_id_valid(miniature_id), "Returning to the map frees the miniature and viewport")
 			var key: String = State.Defense.Installations.FREE_PREFIX + str(index)
 			var construction = host.star_map.defense_effects.construction
 			check(construction.rings.has(key), "Existing renderer displays the free PoI turret and ring")

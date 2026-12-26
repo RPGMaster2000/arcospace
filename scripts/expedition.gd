@@ -1715,6 +1715,8 @@ func show_outpost(arrived_by_map := false) -> void:
 	if not (state.is_defense() and screen.compact_focus): return_button.text = "Leave Station"
 	else: return_button.tooltip_text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
+	if state.is_defense() and not is_instance_valid(screen.port_visit):
+		screen.style_poi_frame(Color("6be2c0"))
 	if is_instance_valid(screen.port_visit):
 		screen.style_encounter_panel("DOCKED AT STATION")
 	if _uses_3d_map() and not state.uses_skill_grid() and not is_instance_valid(screen.port_visit):
