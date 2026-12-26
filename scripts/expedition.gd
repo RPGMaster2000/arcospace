@@ -149,6 +149,7 @@ var service_confirmation_revision: int:
 var return_to_outpost: bool = false
 var play_system_intro := false
 var opening_arrival_duration := 0.0
+var opening_launch := false
 var selected_ship: int = 0
 var state: Resource
 var battle: Node:
@@ -338,6 +339,8 @@ func _ready() -> void:
 			_introduce_system(false, opening_arrival_duration)
 		elif play_system_intro:
 			_introduce_system()
+		elif opening_launch:
+			star_map.apply_opening_zoom()
 
 # Construct exploration controls at runtime; many of these nodes do not exist in expedition.tscn.
 func _build_ui() -> void:
@@ -501,6 +504,37 @@ func _show_loading(title: String, stage: String) -> CanvasLayer:
 
 func _release_loading() -> void:
 	if is_instance_valid(loading_cover): loading_cover.release()
+
+
+func prime_map_frame(first_frame := false) -> void:
+	if is_instance_valid(star_map) and star_map.visible:
+		star_map.prime_projection(first_frame)
+
+
+# Let deferred layout and the generated viewport settle under the already
+# opaque cover. Freeze only presentation tweens, not the authoritative state;
+# a skipped arrival gets the same prepared scene with no imposed timer.
+func prepare_map_reveal() -> void:
+	if not is_instance_valid(star_map) or not star_map.visible: return
+	var prepared_map: Node = star_map
+	var tweens: Array[Tween] = []
+	if star_map.introducing:
+		for tween in [star_map.camera.motion, star_map.opening_motion, screen.overview_hud.motion]:
+			if tween != null and tween.is_valid() and tween.is_running():
+				tweens.append(tween)
+				tween.pause()
+	var rendered := DisplayServer.get_name() != "headless"
+	if rendered:
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
+	prime_map_frame(true)
+	if rendered:
+		for frame in 2:
+			await get_tree().process_frame
+			if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
+			prime_map_frame()
+	for tween in tweens:
+		if tween.is_valid(): tween.play()
 
 
 func _cancel_presentation() -> void:
@@ -1214,8 +1248,7 @@ func _jump() -> void:
 	if not _presentation_current(revision, departing_state): return
 	if state.generate_system():
 		show_system(true)
-		_release_loading()
-		await _introduce_system(true)
+		await _introduce_system(true, 0.0, true)
 		return
 	else:
 		star_map.overview()
@@ -1223,13 +1256,17 @@ func _jump() -> void:
 	await _reveal_presentation(revision, departing_state, Phase.OVERVIEW)
 
 
-func _introduce_system(reveal_white: bool = false, opening_seconds := 0.0) -> void:
+func _introduce_system(reveal_white: bool = false, opening_seconds := 0.0, covered := false) -> void:
 	var revision: int = _begin_presentation(Phase.INTRO)
 	var owner: Resource = state
 	var hud: Control = screen.overview_hud
 	var geography := State.SystemVariation.system_title(state.system_variation) if state.system_variation.get("version") == 2 else ""
 	hud.prepare_introduction(state.system_name if state.is_warzone() else star_map.visual_data.name, state.system_number, geography)
 	star_map.begin_introduction(opening_seconds)
+	if covered:
+		await prepare_map_reveal()
+		if not _presentation_current(revision, owner): return
+		_release_loading()
 	if reveal_white: transition.fade(0.0,star_system_settings.white_fade_duration)
 	var finished: bool
 	if opening_seconds > 0.0:

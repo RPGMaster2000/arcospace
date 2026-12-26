@@ -1992,18 +1992,33 @@ func _style_orbit(orbit: MeshInstance3D, ink: Color, selected: bool, amount: flo
 	orbit.material_override.set_shader_parameter("line_width", settings.orbit_line_width * (1.25 if selected else 1.0))
 
 
+# Shared by the animated and skipped launch. Ordinary Continue and camera
+# navigation retain their existing framing; this is only the first entry.
+func apply_opening_zoom() -> void:
+	if system_number != 1 or not is_instance_valid(chart_labels): return
+	var regional_zoom: float = camera.chart_fitted_overview_zoom(settings) * (ChartLabels.ZOOM_LABELS_FULL + 0.03)
+	camera.zoom_by(maxf(1.035, regional_zoom / maxf(0.001, camera.zoom_target)))
+	camera.zoom_scale = camera.zoom_target
+	camera.overview(settings, true)
+
+
+# The title keeps gameplay paused while it prepares its destination. Seed
+# first-frame label visibility, projection and lens position explicitly;
+# this runs with zero delta, without moving entities or opening interactions.
+func prime_projection(first_frame := false) -> void:
+	if not is_instance_valid(ship) or not is_visible_in_tree(): return
+	if first_frame:
+		for marker in markers.values():
+			if marker.has_meta("chart_alpha"): marker.remove_meta("chart_alpha")
+	_update_map_frame(0.0)
+
+
 func begin_introduction(opening_seconds := 0.0) -> void:
 	cancel_presentation()
 	introducing = true
 	_hide_overview_labels()
 	interactive = false
-	# The first chart reveal should land just inside the regional band, not
-	# on the faint crossfade between local names and outer-sector readouts.
-	# Keep the fitted overview reference and zoom limits untouched.
-	if system_number == 1 and is_instance_valid(chart_labels):
-		var regional_zoom: float = camera.chart_fitted_overview_zoom(settings) * (ChartLabels.ZOOM_LABELS_FULL + 0.03)
-		camera.zoom_by(maxf(1.035, regional_zoom / maxf(0.001, camera.zoom_target)))
-		camera.zoom_scale = camera.zoom_target
+	apply_opening_zoom()
 	if opening_seconds <= 0.0:
 		camera.introduce(settings)
 		return
