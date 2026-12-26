@@ -508,7 +508,15 @@ func run() -> void:
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 			var frame := root.get_texture().get_image()
 			if frame != null and not frame.is_empty(): frame.save_png("res://.godot/testlogs/planetary-assault-loading.png")
-		while is_instance_valid(loading) and Time.get_ticks_msec() < deadline:
+		# Readback and procedural mesh construction can consume the whole paint
+		# budget on a software renderer. Verify construction and reveal separately;
+		# neither a stuck construction nor a stuck opaque cover may pass.
+		var construction_deadline := Time.get_ticks_msec() + 20000
+		while not is_instance_valid(host.ground_assault) and Time.get_ticks_msec() < construction_deadline:
+			await process_frame
+		check(is_instance_valid(host.ground_assault), "Ground scene is constructed under the loading cover")
+		var reveal_deadline := Time.get_ticks_msec() + 8000
+		while is_instance_valid(loading) and Time.get_ticks_msec() < reveal_deadline:
 			await process_frame
 		check(not is_instance_valid(loading), "Loading input barrier releases after ground scene is ready")
 	await process_frame
