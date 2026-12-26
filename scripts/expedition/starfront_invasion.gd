@@ -15,9 +15,10 @@ static func suitable(poi: Resource) -> bool:
 	return poi.resource_path.get_file().get_basename() in ["mining_operation", "research_station", "quarantined_colony"]
 
 func configure(state: Resource) -> void:
-	rules = state.rules.starfront_rules
+	rules = state.rules.starfront_rules.for_sector(state.system_number)
 	rng.seed = hash("%d:%d:planetary-invasion" % [state.seed_used, state.system_number])
 	var fleet: RefCounted = state.defense
+	var staged_opening: bool = state.system_number == 1 and rules.opening_initial_fighters > 0
 	var candidates := Layout.planetary_indices(state.encounters).filter(func(i): return suitable(state.encounters[i].poi))
 	var count := mini(2 if rng.randf() < rules.two_planets_chance else 1, candidates.size())
 	for ordinal in range(count):
@@ -26,7 +27,7 @@ func configure(state: Resource) -> void:
 		var name := preload("res://scripts/presentation/star_system/astronomical_names.gd").system_name(state.seed_used, state.system_number) + " " + str(index)
 		var post := {"name": name, "liberated": false, "locked": false, "attempts": 0, "cooldown": 0.0, "environment": rng.randi_range(0, 5),
 			"deck": deck, "seed": str(rng.randi()), "reward": "", "missile": _opening_delay(rules.first_missile, ordinal, count),
-			"fighter": _opening_delay(rules.first_fighter, ordinal, count), "fighters": []}
+			"fighter": _first_fighter_delay(ordinal, count, staged_opening), "fighters": []}
 		for slot in range(rules.fighters_per_planet):
 			var id: int = state.encounters.size()
 			var faction: Resource = Factions.find(state.rules, state.faction_id)
@@ -40,6 +41,14 @@ func configure(state: Resource) -> void:
 	fleet.revealed = true
 	fleet.reveal_pending = false
 	fleet.reinforcement_remaining = 0.0
+
+func _first_fighter_delay(ordinal: int, count: int, staged_opening: bool) -> float:
+	# One early launch remains possible even for a fast flagship rush. The
+	# second planet has its own later window instead of joining the first wave.
+	if staged_opening:
+		return _delay(rules.first_fighter if ordinal == 0 else rules.opening_second_fighter)
+	return _opening_delay(rules.first_fighter, ordinal, count)
+
 
 func _opening_delay(bounds: Vector2, ordinal: int, count: int) -> float:
 	var step := (bounds.y - bounds.x) / maxi(1, count)

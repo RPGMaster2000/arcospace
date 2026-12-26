@@ -1104,7 +1104,7 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		turret.radius = float(turret.radius)
 		turret.damage = int(turret.damage)
 		turret.interval = int(turret.interval)
-	if invasion != null and not invasion.restore(data.invasion, invasion_rules, self, encounters): return false
+	if invasion != null and not invasion.restore(data.invasion, invasion_rules.for_sector(system), self, encounters): return false
 	encounter_ledger = encounters
 	if v2 and (not missiles.restore(data.get("missiles"), self) or (contact >= 0 and missiles.pending >= 0)): return false
 	return _restore_decoy(data.get("decoy", {}))

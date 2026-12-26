@@ -1,4 +1,6 @@
 extends SceneTree
+const Build = preload("res://scripts/build_profile.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var failures := 0
 func _initialize() -> void: call_deferred("run")
 func check(value: bool, message: String) -> void:
@@ -18,6 +20,9 @@ func tap(at: Vector2) -> void:
 func run() -> void:
 	root.content_scale_size = Vector2i(960,540)
 	root.size = Vector2i(960,540)
+	Build.lock()
+	var saved_rotation := Preferences.starfront_free_rotation()
+	Preferences.set_starfront_free_rotation(false)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -26,6 +31,20 @@ func run() -> void:
 	root.add_child(host)
 	await create_timer(1.2).timeout
 	var map = host.star_map
+	var camera = map.camera
+	var saved_zoom := float(camera.zoom_target)
+	map.begin_introduction(0.1)
+	map.finish_introduction()
+	for frame in range(5): await process_frame
+	check(camera.zoom_target >= saved_zoom and camera.zoom_target / camera.chart_fitted_overview_zoom(map.settings) >= map.ChartLabels.ZOOM_LABELS_FULL,
+		"First intro finishes fully inside the regional band")
+	check(not map.sector_summary.visible, "No faint side summary after introduction")
+	camera.zoom_by(0.001)
+	check(camera.zoom_target < saved_zoom, "Manual far zoom remains available")
+	camera.zoom_target = saved_zoom
+	camera.zoom_scale = saved_zoom
+	camera.overview(map.settings, true)
+	for frame in range(5): await process_frame
 	var targets: Array[int] = []
 	for i in range(host.state.encounters.size()):
 		if map.markers.has(i) and map.markers[i].visible and not map.markers[i].disabled: targets.append(i)
@@ -64,7 +83,17 @@ func run() -> void:
 	map._update_overview_pair()
 	map.touches[1] = Vector2(276,125)
 	map._update_overview_pair()
-	check(absf(lens.overview_yaw) > 10.0 and is_equal_approx(lens.zoom_target,before_zoom) and is_zero_approx(lens.overview_tilt), "Starfront twist rotates without zooming")
+	check(is_zero_approx(lens.overview_yaw) and is_equal_approx(lens.zoom_target,before_zoom) and is_zero_approx(lens.overview_tilt), "Locked Starfront twist does not rotate")
+	Build.unlock(Build.DEVELOPER_PIN)
+	Preferences.set_starfront_free_rotation(true)
+	await process_frame
+	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
+	map._begin_overview_pair()
+	map.touches[0] = Vector2(104,75)
+	map._update_overview_pair()
+	map.touches[1] = Vector2(276,125)
+	map._update_overview_pair()
+	check(absf(lens.overview_yaw) > 10.0 and is_equal_approx(lens.zoom_target,before_zoom) and is_zero_approx(lens.overview_tilt), "Developer override retains twist without zooming")
 	lens.set_overview_angles(0,0)
 	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
 	map._begin_overview_pair()
@@ -73,8 +102,19 @@ func run() -> void:
 		map._update_overview_pair()
 		map.touches[1] = Vector2(280,100+step*6)
 		map._update_overview_pair()
-	check(lens.overview_tilt > 5.0 and is_zero_approx(lens.overview_yaw) and is_equal_approx(lens.zoom_target,before_zoom), "Starfront parallel drag changes pitch only")
-	lens.set_overview_angles(0,0)
+	check(lens.overview_tilt > 5.0 and is_zero_approx(lens.overview_yaw) and is_equal_approx(lens.zoom_target,before_zoom), "Developer override retains parallel drag tilt")
+	Build.lock()
+	await process_frame
+	await process_frame
+	check(is_zero_approx(lens.overview_yaw) and is_zero_approx(lens.overview_tilt), "Relocking resets the chart bearing")
+	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
+	map._begin_overview_pair()
+	for step in range(1,7):
+		map.touches[0] = Vector2(100,100+step*6)
+		map._update_overview_pair()
+		map.touches[1] = Vector2(280,100+step*6)
+		map._update_overview_pair()
+	check(is_zero_approx(lens.overview_yaw) and is_zero_approx(lens.overview_tilt) and is_equal_approx(lens.zoom_target,before_zoom), "Locked Starfront parallel drag no longer tilts")
 	map.touches = {0: Vector2(100,100),1: Vector2(280,100)}
 	map._begin_overview_pair()
 	map.touches[0] = Vector2(76,100)
@@ -86,6 +126,7 @@ func run() -> void:
 	check(map.touches.is_empty() and map.overview_pair_ids.is_empty(), "Gesture cleanup releases all contacts")
 	lens.set_overview_angles(1000,1000)
 	check(is_equal_approx(lens.overview_yaw,lens.MAX_OVERVIEW_YAW) and lens.position.y > 0.0, "Starfront overview angles are bounded")
+	Preferences.set_starfront_free_rotation(saved_rotation)
 	host.queue_free()
 	await process_frame
 	print("Starfront touch gestures: %d failures" % failures)

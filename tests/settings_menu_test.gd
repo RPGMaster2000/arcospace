@@ -200,6 +200,8 @@ func check_public_settings(settings: CanvasLayer) -> void:
 		var rect: Rect2 = settings.panel.get_global_rect()
 		check(root.get_visible_rect().grow(0.5).encloses(rect), "Public settings fit %s" % dimensions)
 		check(not settings._advanced_controls.is_visible_in_tree(), "No developer section in locked settings")
+		var rotation := settings._advanced_controls.get_node_or_null("StarfrontFreeRotation") as CheckButton
+		check(rotation != null and not rotation.is_visible_in_tree(), "Free strategic rotation is hidden from playtesters")
 		var metric = Metrics.from_control(settings.shade)
 		for control in [settings.music_toggle, settings.music_volume, settings.sfx_volume,
 			settings.cinematics_toggle, settings.battle_vfx_toggle, settings.ui_motion,

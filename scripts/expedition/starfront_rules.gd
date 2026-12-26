@@ -15,6 +15,14 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var superiority_damage := 0.30
 ## Only new modern public opening sectors; applied to the committed enemy development record.
 @export var opening_mothership_limits: Dictionary = {}
+## System 1 can use a gentler opening without weakening later sectors or
+## changing the roster/countdown committed in an existing save. Zero opts out.
+@export_range(0, 5) var opening_initial_fighters := 0
+@export var opening_first_fighter := Vector2(4, 6)
+@export var opening_second_fighter := Vector2(8, 12)
+@export var opening_first_missile := Vector2(12, 16)
+@export var opening_fighter_interval := Vector2(46, 60)
+@export var opening_missile_interval := Vector2(22, 28)
 @export_group("Homeworld damage")
 @export_range(0.0, 1.0, 0.01) var missile_damage := 0.05
 @export_range(0.0, 1.0, 0.01) var fighter_damage := 0.08
@@ -34,3 +42,14 @@ extends Resource
 @export var battle_seconds := 3.0
 @export var assault_seconds := 5.0
 @export var interception_seconds := 1.0
+
+
+func for_sector(system_number: int) -> Resource:
+	if system_number != 1 or opening_initial_fighters == 0: return self
+	var opening := duplicate()
+	opening.initial_fighters = opening_initial_fighters
+	opening.first_fighter = opening_first_fighter
+	opening.first_missile = opening_first_missile
+	opening.fighter_interval = opening_fighter_interval
+	opening.missile_interval = opening_missile_interval
+	return opening

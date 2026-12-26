@@ -283,6 +283,17 @@ func _ready() -> void:
 		if Preferences.set_celestial_cutouts(enabled) != OK:
 			celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts()))
 	_advanced_controls.add_child(celestial_cutouts_toggle)
+	var free_rotation := CheckButton.new()
+	free_rotation.name = "StarfrontFreeRotation"
+	free_rotation.text = "Free Starfront camera rotation"
+	free_rotation.tooltip_text = "Allow two-finger twist and tilt of the Starfront overview. Off by default. Zoom and pan always work."
+	free_rotation.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	Presentation.action(free_rotation)
+	free_rotation.set_pressed_no_signal(Preferences.starfront_free_rotation())
+	free_rotation.toggled.connect(func(enabled: bool):
+		if Preferences.set_starfront_free_rotation(enabled) != OK:
+			free_rotation.set_pressed_no_signal(Preferences.starfront_free_rotation()))
+	_advanced_controls.add_child(free_rotation)
 	if is_main_menu:
 		var crescent_toggle := CheckButton.new()
 		crescent_toggle.name = "CrescentPreview"

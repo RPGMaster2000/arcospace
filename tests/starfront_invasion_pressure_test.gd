@@ -41,18 +41,45 @@ func win_mother(state: State, emp: bool) -> Result:
 	return result
 
 func run() -> void:
+	var later: Resource = Rules.starfront_rules.for_sector(2)
+	check(later.initial_fighters == 4 and later.first_fighter == Vector2(4, 8)
+		and later.first_missile == Vector2(8, 12) and later.fighter_interval == Vector2(35, 45)
+		and later.missile_interval == Vector2(15, 20), "Later sectors retain their original deployment schedule")
+	var previous_rules: Resource = Rules.duplicate(true)
+	previous_rules.starfront_rules = Rules.starfront_rules.duplicate(true)
+	previous_rules.starfront_rules.opening_initial_fighters = 0
+	var previous := State.new()
+	previous.start(0, previous_rules, 42, {}, State.SkillProgress.GRID)
+	var old_wire := JSON.stringify(Save.encode(previous))
+	var restored := Save.new().decode(JSON.parse_string(old_wire), Rules) as State
+	check(restored != null and restored.defense.active_attackers() == 4
+		and JSON.stringify(Save.encode(restored)) == old_wire,
+		"Existing saves retain their committed roster and exact launch countdowns")
 	for seed_value in [1, 2, 5, 7, 9, 12, 16, 19, 23, 26, 31, 35, 38, 42, 67, 85]:
 		var state := fresh(seed_value)
 		var fleet = state.defense
 		var ids: Array = []
 		for post in fleet.invasion.planets.values(): ids.append(post.fighters[0])
-		var events := advance(state, 8.0)
-		check(ids.size() == 2 and ids.all(func(id): return events.spawned.has(id)),
-			"Seed %d: both occupied planets deploy their first fighter within eight strategic seconds" % seed_value)
+		check(fleet.active_attackers() == 3 and fleet.available(fleet.unit_for(fleet.mothership_index())),
+			"Seed %d: three initial roaming fighters and visible mothership" % seed_value)
+		var early := advance(state, 3.99)
+		check(early.spawned.is_empty() and fleet.missiles.active.is_empty(),
+			"Seed %d: brief orientation window before planetary production" % seed_value)
+		var first := advance(state, 2.01)
+		check(ids.size() == 2 and first.spawned.has(ids[0]) and not first.spawned.has(ids[1]),
+			"Seed %d: one early fighter by six strategic seconds, second remains a reserve" % seed_value)
+		var second := advance(state, 6.0)
+		check(second.spawned.has(ids[1]), "Seed %d: later planet deploys by twelve strategic seconds" % seed_value)
+		check(fleet.missiles.active.is_empty(), "Seed %d: missiles follow the first reinforcement wave" % seed_value)
+		advance(state, 4.0)
+		check(fleet.missiles.next_id == fleet.missiles.FIRST_ID + 2, "Seed %d: both occupied planets launch by sixteen strategic seconds" % seed_value)
+		for post in fleet.invasion.planets.values():
+			check(post.fighter >= 33.99 and post.fighter <= 60.0 and post.missile >= 17.99 and post.missile <= 28.0,
+				"Seed %d: subsequent launch clocks have the gentler first-sector cadence" % seed_value)
 	for emp in [false, true]:
 		var state := fresh(42)
 		var fleet = state.defense
-		advance(state, 8.0)
+		advance(state, 12.0)
 		var mother: Dictionary = fleet.unit_for(fleet.mothership_index())
 		fleet.missiles.launch_from(mother.position, fleet)
 		var missile: int = fleet.missiles.next_id - 1
@@ -85,7 +112,7 @@ func run() -> void:
 				"Cleanup resolves only after surviving threats strike or are cleared")
 			check(not fleet.invasion.all_liberated(), "Full planetary liberation remains optional")
 			var balance := state.salvage
-			advance(state, 10.0)
+			advance(state, 12.0)
 			check(state.salvage == balance, "System completion reward is not paid twice")
 			check(Save.new().decode(Save.encode(state), Rules) != null, "Completed cleanup saves")
 	# A final missile can impact during the boss battle's committed return.

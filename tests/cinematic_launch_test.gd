@@ -103,6 +103,11 @@ func run() -> void:
 	check(not paused and expedition.phase == expedition.Phase.OVERVIEW and not expedition.star_map.introducing
 		and expedition.star_map.interactive and expedition._map_input_allowed(),
 		"Live map camera and chart restore interaction after arrival")
+	if is_instance_valid(expedition.star_map.chart_labels):
+		for frame in range(3): await process_frame
+		var map = expedition.star_map
+		check(map.camera.zoom_target / map.camera.chart_fitted_overview_zoom(map.settings) >= map.ChartLabels.ZOOM_LABELS_FULL
+			and not map.sector_summary.visible, "Actual post-cinematic chart is regional without side-summary ghosting")
 	check(expedition._save_and_quit(), "Return to menu")
 	await process_frame
 	menu = current_scene

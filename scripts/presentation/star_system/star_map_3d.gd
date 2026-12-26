@@ -14,6 +14,7 @@ signal free_arrived
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
+const DevBuild = preload("res://scripts/build_profile.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Camera = preload("res://scripts/presentation/star_system/map_camera.gd")
 const TouchCamera = preload("res://scripts/presentation/cameras/touch_camera_gesture.gd")
@@ -159,6 +160,8 @@ var pinch_distance: float = 0.0
 var overview_gesture: int = TouchCamera.Mode.NONE
 var overview_pair_ids: Array[int] = []
 var overview_pair_start: Array[Vector2] = []
+var _overview_rotation_was_allowed := false
+var _overview_rotation_reset_pending := false
 var overview_start_yaw := 0.0
 var overview_start_tilt := 0.0
 var overview_start_zoom := 1.0
@@ -351,7 +354,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	_stellar_field = null
 	_stellar_shafts = null
 	_stellar_occluders.clear()
-	camera.set_layout_expansion(layout_expansion, later_geometry, 5.0 if is_instance_valid(chart_labels) else 0.0)
+	camera.set_layout_expansion(layout_expansion, later_geometry, 8.0 if is_instance_valid(chart_labels) else 0.0)
 	camera.overview(settings, true)
 	background.configure(camera, settings, VisualSystem.random_for(cosmetic_seed,system_number,"background"),
 		VisualSystem.random_for(cosmetic_seed,system_number,"stardust"), visual_data.atmosphere_strength,
@@ -671,6 +674,15 @@ func _fit_stellar_depth() -> void:
 
 func _process(delta: float) -> void:
 	_name_delta = delta
+	# Relocking Developer Access or disabling the override returns a previously
+	# rotated chart to its fixed authored bearing, even after a cinematic.
+	if is_instance_valid(chart_labels):
+		var rotation_allowed := _overview_rotation_allowed()
+		if _overview_rotation_was_allowed and not rotation_allowed: _overview_rotation_reset_pending = true
+		_overview_rotation_was_allowed = rotation_allowed
+		if _overview_rotation_reset_pending and camera.viewing == &"overview" and not (camera.motion and camera.motion.is_running()):
+			camera.set_overview_angles(0.0, 0.0)
+			_overview_rotation_reset_pending = false
 	if focused or introducing or report_suspended:
 		_name_dwell.clear()
 	if gesture == Gesture.PRESS and hold_index != -1 and not hold_fired and Time.get_ticks_msec() - hold_started >= hold_threshold_msec:
@@ -1732,6 +1744,10 @@ func _touch_distance() -> float:
 	return points[0].distance_to(points[1]) if points.size() == 2 else 0.0
 
 
+func _overview_rotation_allowed() -> bool:
+	return not is_instance_valid(chart_labels) or (DevBuild.developer_tools() and MotionPreferences.starfront_free_rotation())
+
+
 func _begin_overview_pair() -> void:
 	overview_gesture = TouchCamera.Mode.NONE
 	overview_pair_ids.clear()
@@ -1756,6 +1772,14 @@ func _update_overview_pair() -> void:
 	var twist := rad_to_deg(base.angle_to(current))
 	var a := first - overview_pair_start[0]
 	var b := second - overview_pair_start[1]
+	if not _overview_rotation_allowed():
+		# In the fixed chart, only distance changes can become a pinch. A twist
+		# or parallel vertical drag can no longer tilt the camera accidentally.
+		if overview_gesture == TouchCamera.Mode.NONE and absf(log(maxf(0.001, ratio))) >= TouchCamera.PINCH_THRESHOLD:
+			overview_gesture = TouchCamera.Mode.PINCH
+		if overview_gesture == TouchCamera.Mode.PINCH:
+			camera.zoom_by(overview_start_zoom * ratio / maxf(0.001, camera.zoom_target))
+		return
 	if overview_gesture == TouchCamera.Mode.NONE:
 		overview_gesture = TouchCamera.classify(a,b,ratio,twist)
 	match overview_gesture:
@@ -1939,6 +1963,13 @@ func begin_introduction(opening_seconds := 0.0) -> void:
 	introducing = true
 	_hide_overview_labels()
 	interactive = false
+	# The first chart reveal should land just inside the regional band, not
+	# on the faint crossfade between local names and outer-sector readouts.
+	# Keep the fitted overview reference and zoom limits untouched.
+	if system_number == 1 and is_instance_valid(chart_labels):
+		var regional_zoom: float = camera.chart_fitted_overview_zoom(settings) * (ChartLabels.ZOOM_LABELS_FULL + 0.03)
+		camera.zoom_by(maxf(1.035, regional_zoom / maxf(0.001, camera.zoom_target)))
+		camera.zoom_scale = camera.zoom_target
 	if opening_seconds <= 0.0:
 		camera.introduce(settings)
 		return
