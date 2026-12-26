@@ -30,7 +30,7 @@ var save_store = Save.new()
 var saved_run: Dictionary = {}
 var initial_settings: Dictionary = {}
 var selected_ship: int = 0
-var overwrite_confirmation: ConfirmationDialog
+var overwrite_confirmation: Control
 var save_notice: AcceptDialog
 const Telemetry = preload("res://scripts/ui/ship_telemetry.gd")
 const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
@@ -97,9 +97,7 @@ func _ready() -> void:
 	saved_run = save_store.load_run()
 	TutorialProfile.events.changed.connect(_selection_availability)
 	_selection_availability()
-	overwrite_confirmation = ConfirmationDialog.new()
-	overwrite_confirmation.dialog_text = "Replace your saved expedition? You will lose its progress."
-	overwrite_confirmation.ok_button_text = "Replace Expedition"
+	overwrite_confirmation = preload("res://scripts/ui/replace_expedition_dialog.gd").new()
 	add_child(overwrite_confirmation)
 	overwrite_confirmation.confirmed.connect(_start)
 	save_notice = AcceptDialog.new()
@@ -307,7 +305,7 @@ func _set_actions_enabled(enabled: bool) -> void:
 func _request_new() -> void:
 	if showcase.phase != showcase.Phase.SHIP_SELECTION or not _ship_available(): return
 	if not saved_run.is_empty() or FileAccess.file_exists(save_store.path):
-		overwrite_confirmation.popup_centered(Vector2i(520, 180))
+		overwrite_confirmation.present()
 	else:
 		_start()
 

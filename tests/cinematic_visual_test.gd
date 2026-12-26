@@ -75,6 +75,21 @@ func run() -> void:
 	root.size = Vector2i(1280,720)
 	menu._select(0)
 	menu.showcase.select_ship(0, true)
+	# Capture the real replacement modal at phone proportions before entering
+	# the opening cinematic. No destructive action is triggered for this shot.
+	root.size = Vector2i(1608,720)
+	var existing = preload("res://scripts/expedition_state.gd").new()
+	existing.start(0, preload("res://encounters/expedition_rules.tres"), 98765)
+	check(store.save_run(existing), "Fixture save exists for replacement confirmation")
+	menu.saved_run = store.load_run()
+	menu._request_new()
+	await settle()
+	check(menu.overwrite_confirmation.visible, "Replacement confirmation appears over the drydock")
+	await capture("03-replace-expedition-ultrawide")
+	menu.overwrite_confirmation.cancel_button.pressed.emit()
+	check(not menu.overwrite_confirmation.visible, "Replacement preview cancels safely")
+	root.size = Vector2i(1280,720)
+	await settle()
 	menu.showcase.launch_duration = 1.5
 	menu.opening_arrival_duration = 1.05
 	menu._start()

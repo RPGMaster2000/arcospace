@@ -99,6 +99,27 @@ func run() -> void:
 			and mount.basis.x.is_equal_approx(frame.basis.z),
 			"Each ship occupies the matching radial berth and faces open space")
 	check(hangar.bays.size() == 6 and hangar.drones.size() == 6, "Six production berths each have service traffic")
+	for index in range(6):
+		var shadow := hangar.bays[index].get_node_or_null("DockedHullShadow") as MeshInstance3D
+		check(shadow != null, "Every ship has an actual deck-projected shadow")
+		if shadow != null:
+			var material := shadow.material_override as StandardMaterial3D
+			var mask: Image = shadow.get_meta("shadow_mask")
+			var peak := 0.0
+			for y in range(mask.get_height()):
+				for x in range(mask.get_width()):
+					peak = maxf(peak, mask.get_pixel(x, y).a)
+			check(peak > 0.8 and shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"Shadow silhouette contains a real authored hull mask without a shadow-map pass")
+			check(shadow.get_aabb().end.y < 0.0, "The shadow mesh rests on the actual berth deck, not on the hull")
+			var shaded_area := 0
+			for y in range(mask.get_height()):
+				for x in range(mask.get_width()):
+					if mask.get_pixel(x, y).a > 0.6: shaded_area += 1
+			check(shaded_area > 40 and shaded_area < mask.get_width() * mask.get_height() / 2,
+				"Shadow fills part of the berth, not a featureless dark plane")
+			check(material.albedo_texture != null, "Silhouette has a real GPU texture")
+
 	menu.showcase.skip_cinematics = true
 	menu.showcase.advance()
 	menu.showcase.advance()
@@ -129,6 +150,18 @@ func run() -> void:
 	check(menu.showcase.camera.transform.is_equal_approx(menu.showcase._selection_pose()), "Latest selection lands at the exact framing")
 	check_orbit(menu.showcase)
 	check_hangar_clearance(menu.showcase)
+	menu.showcase.select_ship(2, true)
+	var shadow := hangar.bays[2].get_node("DockedHullShadow") as MeshInstance3D
+	var material := shadow.material_override as StandardMaterial3D
+	var parked_alpha := material.albedo_color.a
+	var start: Vector3 = menu.showcase.selected_model.global_position
+	menu.showcase._lift_departure(0.5, start)
+	check(material.albedo_color.a < parked_alpha and shadow.visible, "Departing hull shadow fades as it lifts")
+	menu.showcase._lift_departure(1.0, start)
+	check(not shadow.visible, "Once the ship leaves there is no static shadow left on the deck")
+	menu.showcase.selected_model.global_position = start
+	menu.showcase.select_ship(0, true)
+
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://fleet-stage-b.png")
