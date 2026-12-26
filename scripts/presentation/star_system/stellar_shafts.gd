@@ -42,7 +42,7 @@ func _update_geometry() -> void:
 	if not is_instance_valid(source): return
 	var dirty: bool = last_star != source.global_position
 	last_star = source.global_position
-	field.global_position = last_star
+	if dirty: field.global_position = last_star
 	for record in records:
 		if not is_instance_valid(record.body):
 			dirty = true

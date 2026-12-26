@@ -54,6 +54,7 @@ var body: HBoxContainer
 var sidebar: VBoxContainer
 var model_space: Control
 var map_layer: Control
+var command_overlay: Control
 var derelict_arrival: Control
 var _derelict_departure: Control
 var _encounter_backing: StyleBox
@@ -270,7 +271,8 @@ func mount_map(map: Control) -> void:
 
 func _sync_report_render() -> void:
 	if is_instance_valid(map_layer) and map_layer.has_method("set_report_suspended"):
-		map_layer.set_report_suspended(system_details_overlay.shade.visible)
+		map_layer.set_report_suspended(system_details_overlay.shade.visible
+			or (is_instance_valid(command_overlay) and command_overlay.visible))
 
 
 func map_layout(enabled: bool, focused: bool, inspecting := false, destination_index := -1) -> void:

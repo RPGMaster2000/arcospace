@@ -43,7 +43,11 @@ var status_labels: Dictionary = {}
 var _zoom_opacity := 0.0
 var _close_opacity := 0.0
 var footprints: Array[Rect2] = []
-var _body_gaps: Dictionary = {}
+# Per-chart lifetime. A new system creates a fresh chart, so identity,
+# typography and orbital clearance never outlive their seeded bodies.
+var _captions: Dictionary = {}
+var _integrity := -1
+var _integrity_text := ""
 
 
 static func _celestial_face(embolden: float, tracking: int) -> FontVariation:
@@ -124,32 +128,37 @@ func update(map: Control, _delta: float) -> void:
 	for planet: Dictionary in map.visual_data.planets:
 		var body: Node3D = map.planet_nodes.get(planet.index)
 		if not is_instance_valid(body): continue
-		var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
-		var title: String = "HOMEWORLD" if planet.index == 0 else str(planet.name).to_upper()
-		var tint := FRIENDLY if planet.index == 0 else (GAS_GIANT_INK if planet.type == "gas_giant" else INK)
-		var gap: float = _body_gaps.get(planet.index, -1.0)
-		if gap < 0:
+		var caption: Dictionary = _captions.get(planet.index, {})
+		if caption.is_empty():
+			var post: Dictionary = map.defense_view.get("invasion", {}).get("planets", {}).get(str(planet.encounter), {})
+			var title: String = "HOMEWORLD" if planet.index == 0 else str(planet.name).to_upper()
+			var tint := FRIENDLY if planet.index == 0 else (GAS_GIANT_INK if planet.type == "gas_giant" else INK)
 			var radius: float = body.get_meta("radius", planet.radius * 1.5)
 			# The body envelope is authored once; the occupation halo is
 			# reserved even after liberation. Camera motion cannot move text.
-			gap = radius * (2.20 if not post.is_empty() else 1.12) + 0.21
+			var gap := radius * (2.20 if not post.is_empty() else 1.12) + 0.21
 			for ring in body.find_children("*Ring*", "MeshInstance3D", true, false):
 				if ring.mesh != null:
 					var bounds: AABB = (body.global_transform.affine_inverse() * ring.global_transform) * ring.get_aabb()
 					gap = maxf(gap, maxf(absf(bounds.position.x), absf(bounds.end.x)) + 0.24)
-			_body_gaps[planet.index] = gap
-		var at := Vector3(body.global_position.x + gap, PLANE_Y, body.global_position.z)
-		_fixed_label(labels, planet.index, title, tint, at, _zoom_opacity * 0.85)
-		var subtitle := PoiText.planet_subtitle(str(planet.type))
+			caption = {"gap": gap, "title": title, "ink": tint, "subtitle": PoiText.planet_subtitle(str(planet.type)),
+				"secondary": tint.lerp(CLASS_INK, 0.65).darkened(0.13)}
+			_captions[planet.index] = caption
+		var at := Vector3(body.global_position.x + caption.gap, PLANE_Y, body.global_position.z)
+		_fixed_label(labels, planet.index, caption.title, caption.ink, at, _zoom_opacity * 0.85)
+		var subtitle: String = caption.subtitle
 		var detail_alpha := _close_opacity
-		var subtitle_tint := tint.lerp(CLASS_INK, 0.65).darkened(0.13)
+		var subtitle_tint: Color = caption.secondary
 		if planet.index == 0:
 			var maximum := maxf(1.0, float(map.defense_view.get("maximum_integrity", 100.0)))
 			var integrity := float(map.defense_view.get("integrity", maximum))
 			if is_instance_valid(map.defense_effects):
 				integrity = map.defense_effects.integrity_bar.value
 			var percent := clampi(roundi(100.0 * integrity / maximum), 0, 100)
-			subtitle = "INTEGRITY %d%%" % percent
+			if _integrity != percent:
+				_integrity = percent
+				_integrity_text = "INTEGRITY %d%%" % percent
+			subtitle = _integrity_text
 			subtitle_tint = ENEMY if percent < 35 else FRIENDLY
 			detail_alpha = 1.0
 		_fixed_label(status_labels, planet.index, subtitle, subtitle_tint, at + Vector3(0,0,1.37 * CELESTIAL_LABEL_SCALE), _zoom_opacity * detail_alpha * 0.85, true)
@@ -192,10 +201,13 @@ func _fixed_label(group: Dictionary, key: int, value: String, ink: Color, at: Ve
 	var current_face: Font = planet_subtitle_face if secondary else planet_name_face
 	if label.font != current_face: label.font = current_face
 	if label.text != value: label.text = value
-	label.modulate = Color(ink, alpha)
-	label.outline_modulate = Color(OUTLINE, alpha)
-	label.global_transform = Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), at)
-	label.visible = alpha > 0.001
+	var color := Color(ink, alpha)
+	var outline := Color(OUTLINE, alpha)
+	var pose := Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), at)
+	if label.modulate != color: label.modulate = color
+	if label.outline_modulate != outline: label.outline_modulate = outline
+	if label.global_transform != pose: label.global_transform = pose
+	if label.visible != (alpha > 0.001): label.visible = alpha > 0.001
 
 
 func _sync_homeworld(map: Control) -> void:

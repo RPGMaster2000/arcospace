@@ -220,6 +220,15 @@ func run() -> void:
 		root.add_child(host)
 		await settle()
 		var map = host.star_map
+		if seed_value == 31:
+			host._open_command_center()
+			check(host.command_center.shade.visible and map.report_suspended and map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+				"Command Center parks the covered strategic viewport")
+			host.screen.system_details_overlay.shade.show()
+			host.command_center.dismiss()
+			check(map.report_suspended, "Closing one overlay preserves report suspension")
+			host.screen.system_details_overlay.shade.hide()
+			check(not map.report_suspended and map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Last dismissal restores rendering")
 		var camera = map.camera
 		var chart = map.chart_labels
 		check(is_instance_valid(chart),"Modern chart mounts")

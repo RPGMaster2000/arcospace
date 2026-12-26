@@ -766,8 +766,10 @@ func _process(delta: float) -> void:
 		if modern_chart and not button.combat_contact and index != Evacuation.MARKER:
 			var post: Dictionary = defense_view.get("invasion", {}).get("planets", {}).get(str(index), {})
 			occupied = not post.is_empty() and not post.get("liberated", false)
-			button.set_meta("chart_occupied", occupied)
-			button.set_meta("chart_surface_site", false)
+			if button.get_meta("chart_occupied", false) != occupied:
+				button.set_meta("chart_occupied", occupied)
+				button.queue_redraw()
+			var surface_site := false
 			if not occupied and visual_data.assignments.has(index) and objects[index].has_meta("chart_planet_site"):
 				var body: Node3D = objects[index]
 				var site: Dictionary = body.get_meta("chart_planet_site")
@@ -775,24 +777,26 @@ func _process(delta: float) -> void:
 				# of the slowly spinning decorative planet surface.
 				var at: Vector3 = ChartLabels.Site.map_point(body, site)
 				var site_screen := Spatial.project_world(camera, at, projection)
-				button.set_meta("chart_site_world", at)
-				button.set_meta("chart_surface_site", not site.orbital)
+				if button.get_meta("chart_site_world", Vector3.INF) != at: button.set_meta("chart_site_world", at)
+				surface_site = not site.orbital
 				if site_screen.is_finite():
 					center = site_screen
 					point = at
 				else:
 					button.hide()
+			if not button.has_meta("chart_surface_site") or button.get_meta("chart_surface_site") != surface_site:
+				button.set_meta("chart_surface_site", surface_site)
 			var target_alpha := 1.0 if occupied else chart_opacity * ChartLabels.holo_edge_opacity(center, size)
 			var old_alpha: float = button.get_meta("chart_alpha", target_alpha)
 			var alpha := lerpf(old_alpha, target_alpha, 1.0 - exp(-12.0 * maxf(delta, 0.0)))
 			if absf(alpha-target_alpha) < 0.001: alpha = target_alpha
-			button.set_meta("chart_alpha", alpha)
-			button.modulate.a = alpha
+			if old_alpha != alpha or not button.has_meta("chart_alpha"): button.set_meta("chart_alpha", alpha)
+			if not is_equal_approx(button.modulate.a, alpha): button.modulate.a = alpha
 			button.visible = button.visible and alpha > 0.002
 			if alpha < 0.12: button.mouse_filter = MOUSE_FILTER_IGNORE
 		elif modern_chart:
-			button.set_meta("chart_holo", true)
-			button.modulate.a = 1.0
+			if not button.has_meta("chart_holo"): button.set_meta("chart_holo", true)
+			if button.modulate.a != 1.0: button.modulate.a = 1.0
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		if modern_chart and index != Evacuation.MARKER and visual_data.assignments.has(index) and not occupied and objects[index].has_meta("chart_planet_site"):
 			var site: Dictionary = objects[index].get_meta("chart_planet_site")
@@ -801,18 +805,19 @@ func _process(delta: float) -> void:
 			var pin := point + Vector3(side * (radius * 0.70 + 0.65), 0.4, -radius * 0.70 - 0.5)
 			top = camera.unproject_position(pin)
 		var lift := Vector2.ZERO if button.lattice_tag else Vector2(settings.label_offset.x, -absf(settings.label_offset.y))
-		button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
 		if modern_chart and index != Evacuation.MARKER:
 			# One authored anchor, never relocate when a neighbor or HUD crosses it.
 			# Lower the icon/leader continuously into the strategic overview plane.
 			var ground_center := camera.unproject_position(Vector3(point.x, 0.0, point.z))
 			button.position = ground_center.lerp(top + lift, chart_opacity) - button.icon_center
 			center = ground_center.lerp(center, chart_opacity)
-		if index == Evacuation.MARKER and not defense_view.is_empty():
+		elif index == Evacuation.MARKER and not defense_view.is_empty():
 			# Evacuation starts close to the homeworld, whose integrity/Defenses
 			# card occupies the upper anchor. Use a fixed lower model-relative
 			# anchor for the convoy, never a free screen slot or HUD-relative offset.
 			button.position = center + Vector2(-button.size.x * 0.5, 12.0)
+		else:
+			button.position = top + lift - Vector2(button.size.x * 0.5, button.size.y)
 		if defense_view.is_empty() and not button.tactical and index != Evacuation.MARKER:
 			for rect in hud_regions:
 				if not rect.intersects(button.get_global_rect().grow(14)): continue
@@ -829,8 +834,10 @@ func _process(delta: float) -> void:
 			# Service locations use a localized leader, never a planet-sized
 			# selection halo. OccupationHalo separately conveys enemy control.
 			selection_rings[index].visible = false
-		button.anchor_point = center-button.position
-		button.queue_redraw()
+		var anchor: Vector2 = center - button.position
+		if not modern_chart or button.anchor_point != anchor:
+			button.anchor_point = anchor
+			button.queue_redraw()
 	# Keep high-priority names readable when projections overlap. Warzone
 	# places objective names before the smaller hostile contact markers.
 	var placed_enemies: Array[Control] = []
@@ -860,14 +867,22 @@ func _process(delta: float) -> void:
 		convoy_route_visual.extraction_label.modulate.a = _map_label_opacity(chart_opacity, label_center)
 		if chart_opacity <= 0.001: convoy_route_visual.extraction_label.hide()
 	_refresh_edge_contacts()
-	# Fixed positions, bounded O(n²) border emphasis only; no layout reconstruction.
+	# Read each Control rectangle once. Keep sibling order for equal priorities.
+	var visible_markers: Array[Control] = []
+	var boxes: Array[Rect2] = []
+	for button in markers.values():
+		if button.visible:
+			visible_markers.append(button)
+			boxes.append(button.get_rect())
 	for index in markers:
 		var button = markers[index]
 		var behind := false
-		for other_index in markers:
-			if other_index==index: continue
-			var other = markers[other_index]
-			if other.visible and button.get_rect().intersects(other.get_rect()) and (other.priority()>button.priority() or (other.priority()==button.priority() and other.get_index()>button.get_index())):
+		var bounds: Rect2 = button.get_rect()
+		for i in boxes.size():
+			if not bounds.intersects(boxes[i]): continue
+			var other = visible_markers[i]
+			if other == button: continue
+			if other.priority() > button.priority() or (other.priority() == button.priority() and other.get_index() > button.get_index()):
 				behind = true
 				break
 		var name_was_visible: bool = button.planet_name.is_visible_in_tree()
@@ -940,6 +955,23 @@ func _recenter_player() -> void:
 
 
 func _space_environment_markers(chart_opacity: float, poi_text_alpha := 1.0) -> void:
+	if not defense_view.is_empty() and is_instance_valid(chart_labels):
+		for index in markers:
+			var marker = markers[index]
+			if not marker.visible: continue
+			var label: Label = marker.planet_name
+			var alpha := chart_opacity if marker.combat_contact or index == Evacuation.MARKER else poi_text_alpha
+			if settings.starfront_label_mode == 2 or marker.get_meta("chart_occupied", false): alpha = 0.0
+			var minimum := label.get_combined_minimum_size()
+			var at := Vector2((marker.size.x - minimum.x) * 0.5, -minimum.y - 4.0)
+			var shown := alpha > 0.001 and not label.text.is_empty()
+			if label.size != minimum or label.position != at or not is_equal_approx(label.modulate.a, alpha) or label.visible != shown:
+				label.size = minimum
+				label.position = at
+				label.modulate.a = alpha
+				label.visible = shown
+				marker.queue_redraw()
+		return
 	var placed: Array = hud_regions.duplicate()
 	var defensive := not defense_view.is_empty()
 	if is_instance_valid(chart_labels) and chart_labels.visible:
@@ -951,19 +983,6 @@ func _space_environment_markers(chart_opacity: float, poi_text_alpha := 1.0) -> 
 	if visible.is_empty(): return
 	var bounds := get_global_rect().grow(-4.0)
 	if inspection_active and inspection_area.is_valid(): placed.append(inspection_area.call())
-	if defensive and is_instance_valid(chart_labels):
-		# Modern chart: do not run the adaptive collision/slot allocator.
-		# Input and projection stay attached to the original world anchor.
-		for index in visible:
-			var marker = markers[index]
-			var label: Label = marker.planet_name
-			label.size = label.get_minimum_size()
-			label.position = Vector2((marker.size.x - label.size.x) * 0.5, -label.size.y - 4.0)
-			var alpha := chart_opacity if marker.combat_contact or index == Evacuation.MARKER else poi_text_alpha
-			if settings.starfront_label_mode == 2 or marker.get_meta("chart_occupied", false): alpha = 0.0
-			label.modulate.a = alpha
-			label.visible = alpha > 0.001 and not label.text.is_empty()
-		return
 	if defensive:
 		_space_defense_markers(visible, bounds, placed, chart_opacity)
 		return

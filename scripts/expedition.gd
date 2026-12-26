@@ -338,6 +338,9 @@ func _build_ui() -> void:
 	screen.skill_button.pressed.connect(_open_command_center)
 	command_center = CommandCenter.new()
 	add_child(command_center)
+	# Capture the backdrop before parking the already covered map texture.
+	screen.command_overlay = command_center.shade
+	command_center.shade.visibility_changed.connect(screen._sync_report_render)
 	command_center.grid = skill_grid
 	command_center.closed.connect(func():
 		screen.process_mode = Node.PROCESS_MODE_INHERIT
