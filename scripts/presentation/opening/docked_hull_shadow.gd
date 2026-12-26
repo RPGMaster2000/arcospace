@@ -57,11 +57,24 @@ static func _stamp(mask: PackedByteArray, a: Vector2, b: Vector2, c: Vector2) ->
 	var max_at := a.max(b).max(c).ceil()
 	for y in range(maxi(0, int(min_at.y)), mini(SIZE.y - 1, int(max_at.y)) + 1):
 		for x in range(maxi(0, int(min_at.x)), mini(SIZE.x - 1, int(max_at.x)) + 1):
+			if mask[y * SIZE.x + x] == 255: continue
 			var at := Vector2(x, y) - a
 			var w1 := at.cross(v) / area
 			var w2 := u.cross(at) / area
 			if w1 >= -0.01 and w2 >= -0.01 and w1 + w2 <= 1.01:
 				mask[y * SIZE.x + x] = 255
+
+
+static func _triangle_surfaces(mesh: ArrayMesh) -> bool:
+	for i in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES: return false
+	return true
+
+
+static func _stamp_faces(mask: PackedByteArray, local: Transform3D, faces: PackedVector3Array) -> void:
+	for i in range(0, faces.size() - 2, 3):
+		_stamp(mask, _project(local * faces[i], -0.15),
+			_project(local * faces[i + 1], -0.15), _project(local * faces[i + 2], -0.15))
 
 
 static func _bake(bay: Node3D, model: Node3D) -> Dictionary:
@@ -71,10 +84,25 @@ static func _bake(bay: Node3D, model: Node3D) -> Dictionary:
 	for part: MeshInstance3D in model.hull_meshes():
 		if part.mesh == null or not part.visible: continue
 		var local := inverse * part.global_transform
-		var faces := part.mesh.get_faces()
-		for i in range(0, faces.size() - 2, 3):
-			_stamp(mask, _project(local * faces[i], -0.15),
-				_project(local * faces[i + 1], -0.15), _project(local * faces[i + 2], -0.15))
+		# Imported hulls reuse indexed vertices across many triangles. Project
+		# each vertex once per surface and discard the scratch array immediately.
+		var mesh := part.mesh as ArrayMesh
+		if mesh != null and _triangle_surfaces(mesh):
+			for surface in mesh.get_surface_count():
+				var data := mesh.surface_get_arrays(surface)
+				var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+				if data[Mesh.ARRAY_INDEX] == null or data[Mesh.ARRAY_INDEX].is_empty():
+					_stamp_faces(mask, local, vertices)
+					continue
+				var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+				var projected := PackedVector2Array()
+				projected.resize(vertices.size())
+				for i in vertices.size():
+					projected[i] = _project(local * vertices[i], -0.15)
+				for i in range(0, indices.size() - 2, 3):
+					_stamp(mask, projected[indices[i]], projected[indices[i+1]], projected[indices[i+2]])
+		else:
+			_stamp_faces(mask, local, part.mesh.get_faces())
 	# Two separable weighted passes supply a very small penumbra; sampling
 	# remains linear, not hard binary pixels. A single RGBA mask per hull.
 	var horizontal := PackedByteArray()
@@ -86,12 +114,12 @@ static func _bake(bay: Node3D, model: Node3D) -> Dictionary:
 				+ mask[y * SIZE.x + mini(SIZE.x-1, x+1)]) / 4.0)
 	var bytes := PackedByteArray()
 	bytes.resize(mask.size() * 4)
+	bytes.fill(255)
 	for y in SIZE.y:
 		for x in SIZE.x:
 			var i := y * SIZE.x + x
 			var alpha := roundi((horizontal[maxi(0, y-1) * SIZE.x + x] + horizontal[i]*2.0
 				+ horizontal[mini(SIZE.y-1, y+1) * SIZE.x + x]) / 4.0)
-			for channel in 3: bytes[i*4 + channel] = 255
 			bytes[i*4 + 3] = alpha
 	var image := Image.create_from_data(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8, bytes)
 	return {"image": image, "texture": ImageTexture.create_from_image(image)}

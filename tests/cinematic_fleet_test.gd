@@ -105,6 +105,11 @@ func run() -> void:
 		if shadow != null:
 			var material := shadow.material_override as StandardMaterial3D
 			var mask: Image = shadow.get_meta("shadow_mask")
+			var duplicate_shadow: MeshInstance3D = hangar.HullShadow.mount(hangar.bays[index], menu.showcase.models[index].get_child(0))
+			var second_material := duplicate_shadow.material_override as StandardMaterial3D
+			check(duplicate_shadow.mesh == shadow.mesh and second_material.albedo_texture == material.albedo_texture
+				and second_material != material, "A second mount reuses receiver and mask with independent fade")
+			duplicate_shadow.free()
 			var peak := 0.0
 			for y in range(mask.get_height()):
 				for x in range(mask.get_width()):
