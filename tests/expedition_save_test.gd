@@ -3,6 +3,13 @@ const Save = preload("res://scripts/persistence/expedition_save.gd")
 const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Ships = preload("res://scripts/ships/ship_library.gd")
+class CountingSave extends Save:
+	var decode_calls := 0
+
+	func decode(data: Variant, configuration: Resource = Rules) -> Resource:
+		decode_calls += 1
+		return super.decode(data, configuration)
+
 var failures: int = 0
 func check(ok: bool, message: String) -> void:
 	if not ok:
@@ -88,6 +95,23 @@ func run() -> void:
 	var repaired = store.load_run().state
 	repaired.field_repairs_open = true
 	check(not repaired.field_repair(1, revision) and repaired.hull == 20, "Old repair confirmation cannot replay")
+	# Revalidate the candidate and the newly written checkpoint, but do
+	# not decode the same old checkpoint twice plus its identical backup.
+	var counting := CountingSave.new()
+	counting.path = "user://test_expedition_save_validation_cache.json"
+	counting.clear_run()
+	check(counting.save_run(repaired), "Initial counting checkpoint writes")
+	counting.decode_calls = 0
+	check(counting.save_run(repaired) and counting.decode_calls == 3,
+		"Replacement validates new and old data without repeating identical file decodes (got %d)" % counting.decode_calls)
+	check(not counting.load_run().is_empty(), "Counting checkpoint remains recoverable")
+	var validated := {}
+	check(not counting._read(counting.path, validated).is_empty(), "Transaction cache records only a valid checkpoint")
+	var changed_file := FileAccess.open(counting.path, FileAccess.WRITE)
+	changed_file.store_string("torn replacement")
+	changed_file.close()
+	check(counting._read(counting.path, validated).is_empty(), "A changed file must not inherit the earlier validation")
+	counting.clear_run()
 	var good: String = FileAccess.get_file_as_string(store.path)
 	var envelope: Dictionary = JSON.parse_string(good)
 	envelope.schema = 999

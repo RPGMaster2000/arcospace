@@ -50,7 +50,7 @@ func run() -> void:
 	capture.configure(menu, func(): return "travel")
 	check(not capture._panel.visible and not capture.is_processing(), "Locked build does not expose or run diagnostics")
 	capture._toggle_capture()
-	check(not capture.is_processing(), "Locked capture cannot be started")
+	check(not capture.is_processing() and Capture.begin_work() == -1, "Locked capture cannot be started and scope timestamps are disabled")
 	DevBuild.unlock(DevBuild.DEVELOPER_PIN)
 	menu.developer_settings_changed.emit()
 	check(capture._panel.visible and capture._export.disabled, "Unlock exposes opted-out controls")
@@ -78,6 +78,10 @@ func run() -> void:
 	current_scene = sample
 	probe.configure(menu)
 	probe._toggle_capture()
+	# Synthetic known work verifies the same counter path used by navigation,
+	# save and HUD layout without relying on machine speed.
+	Capture.end_work("navigation", Time.get_ticks_usec() - 1500)
+	Capture.end_work("navigation", Time.get_ticks_usec() - 500)
 	for i in 4: await process_frame
 	var other := MockSettings.new()
 	root.add_child(other)
@@ -87,6 +91,9 @@ func run() -> void:
 		and captured.samples[0].render_gpu_ms == null, "Counters sampled at bounded cadence without invented GPU time")
 	check(probe._recording and probe._panel.get_parent() == other.extra_settings, "Recorder follows settings across owners")
 	var first: Dictionary = captured.samples[0]
+	check(first.script_work.navigation.calls == 2 and first.script_work.navigation.total_usec >= 2000
+		and first.script_work.navigation.max_usec >= 1500, "Script work windows preserve counts, time and worst scope")
+	check(Capture.take_work().is_empty(), "Reading a window retires its work counters")
 	check(first.section == "assessment" and first.seed == 4702 and first.updating and first.viewport == "(640, 360)",
 		"Scene supplies a seeded view without retaining it in the report")
 	sample.view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -99,7 +106,7 @@ func run() -> void:
 	check(probe._samples[-1].section == "transition", "Can record between scenes after target disposal")
 	DevBuild.lock()
 	probe.lock()
-	check(not probe._recording and probe._samples.is_empty() and not probe._panel.visible, "Relock clears shared diagnostics")
+	check(not probe._recording and probe._samples.is_empty() and not probe._panel.visible and Capture.begin_work() == -1, "Relock clears shared diagnostics")
 	other.queue_free()
 	menu.developer_settings_changed.emit()
 	check(not capture._panel.visible and not capture.is_processing() and capture._stamps.is_empty(), "Relocking stops and clears capture")

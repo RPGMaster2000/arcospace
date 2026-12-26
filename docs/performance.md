@@ -100,3 +100,20 @@ Three default headless cycles ended at 21 nodes (20 before, one added recorder) 
 4. Check baked shadows, terrain clipping, all living formations during lane advances, card cameras and overview return. Repeat with Reduced Motion. Try adaptive separately and count scale changes, text stability and stalls. Compare captures for silhouettes, star definition and thin highlights. Follow with web and desktop smoke checks, including resized and high-DPI windows.
 
 The phone, browser export, APK, hardware counters, thermal performance, full regression matrix and hosted CI were not tested here. Sustained 60/30 FPS remain device targets.
+
+## Starfront zoom and travel follow-up
+
+A real Android Mobile/Adreno 660 trace at internal 1608×720, Mobile 60, glow enabled and stellar shafts disabled showed approximately 60 FPS stationary, 52 FPS zooming before travel, 34 FPS during travel, and 43 FPS after travel. During travel p95 was 43.3 ms and the worst frame was 222.5 ms. Median sampled viewport GPU time rose from about 10.1 to 16.4 ms. This is a mixed rendering/main-thread problem; the render CPU measurement does not include GDScript simulation or synchronous saves.
+
+The focused fix retains the same graphics, simulation timing, input targets and save semantics. Baseline regressions reproduced 12 dock layouts on 12 identical status updates, 196/224/280 hidden service visibility changes over 14 updates in three far-view seeds, and five full decode calls replacing an existing valid checkpoint. Afterward the tests pass: repeated dock layout is bounded, no faded-service visibility churn, and only three full decodes. Each file is still freshly read, the exact contents must match to reuse a validation inside the same transaction, and changed/corrupt files are rejected. No checkpoint is deferred or skipped.
+
+A local, instrumented headless run used the reported system seed and a real free-travel order until a contact. Over 450 travel frames, 454 HUD layout calls fell to four; initial save means were 28.2 ms before and 22.3 ms on an intermediate candidate. A final repeated run still averaged 27.8 ms over three saves, so no stable elapsed-time saving is claimed. A costly contact/assessment frame remained (107 ms in the final headless run). An early probe emitted a teardown error when freed during assessment attachment; the checked-in probe waits for overview or assessment to settle and finished without script errors. These measurements do not replicate the repeated Android-only large frame gaps or establish their full root cause.
+
+Run the new probe from an imported checkout, using a fresh temporary user directory (the probe changes local presentation preferences and uses its own distinct checkpoint path):
+
+```bash
+export XDG_DATA_HOME="$(mktemp -d)"
+godot --headless --fixed-fps 60 --path . --script tools/profile_starfront_travel.gd -- 1300285865354961780
+```
+
+The developer performance JSON now includes `map_zoom_ratio`, `map_pinching` and `map_traveling` on map samples, and `script_work` per sampling window, containing calls, total microseconds and maximum duration for navigation, checkpoint saves, strategic presentation, map update, and HUD layout. These scopes nest, so do not sum them as independent work. Missing counters mean no scope was recorded in that window. Profiling is opt-in. Repeat the same phone sequence with recording off for comparison, then capture stationary → pinch both directions → travel while pinching → stationary again. Compare frame p95/p99 and large spikes against the scoped CPU work and viewport GPU samples; no physical-device fix is claimed until this repeat.

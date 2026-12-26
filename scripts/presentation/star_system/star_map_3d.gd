@@ -11,6 +11,7 @@ signal inspection_dismissed
 signal destination_dismissed
 signal free_move_requested(point: Vector3)
 signal free_arrived
+const FrameTiming = preload("res://scripts/ui/frame_capture.gd")
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
 const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -674,6 +675,12 @@ func _fit_stellar_depth() -> void:
 
 
 func _process(delta: float) -> void:
+	var started := FrameTiming.begin_work()
+	_update_map_frame(delta)
+	FrameTiming.end_work("map_update", started)
+
+
+func _update_map_frame(delta: float) -> void:
 	_name_delta = delta
 	# Relocking Developer Access or disabling the override returns a previously
 	# rotated chart to its fixed authored bearing, even after a cinematic.
@@ -756,11 +763,15 @@ func _process(delta: float) -> void:
 		var point: Vector3 = objects[index].position
 		var center := Spatial.project_world(camera, point, projection)
 		var opening_labels := opening_motion != null and opening_ink > 0.03
-		button.visible = not focused and (not introducing or opening_labels) and center.is_finite() and objects[index].visible
+		# Commit final chart visibility only once. Faded services used to
+		# show then hide every frame even at a settled, fully zoomed-out view.
+		var shown: bool = not focused and (not introducing or opening_labels) and center.is_finite() and objects[index].visible
+		if not modern_chart: button.visible = shown
 		var blocked: bool = not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec()<gesture_block_until
 		button.set_state(button.completed,blocked,index==selected_index)
 		button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
 		if not center.is_finite():
+			if modern_chart: button.visible = false
 			selection_rings[index].sync(button, objects[index])
 			continue
 		var occupied := false
@@ -784,7 +795,7 @@ func _process(delta: float) -> void:
 					center = site_screen
 					point = at
 				else:
-					button.hide()
+					shown = false
 			if not button.has_meta("chart_surface_site") or button.get_meta("chart_surface_site") != surface_site:
 				button.set_meta("chart_surface_site", surface_site)
 			var target_alpha := 1.0 if occupied else chart_opacity * ChartLabels.holo_edge_opacity(center, size)
@@ -793,7 +804,7 @@ func _process(delta: float) -> void:
 			if absf(alpha-target_alpha) < 0.001: alpha = target_alpha
 			if old_alpha != alpha or not button.has_meta("chart_alpha"): button.set_meta("chart_alpha", alpha)
 			if not is_equal_approx(button.modulate.a, alpha): button.modulate.a = alpha
-			button.visible = button.visible and alpha > 0.002
+			shown = shown and alpha > 0.002
 			if alpha < 0.12: button.mouse_filter = MOUSE_FILTER_IGNORE
 		elif modern_chart:
 			if not button.has_meta("chart_holo"): button.set_meta("chart_holo", true)
@@ -827,9 +838,12 @@ func _process(delta: float) -> void:
 				elif button.has_meta("protected_service"):
 					button.position.y = rect.position.y - button.size.y - 15.0
 				else:
-					button.visible = false
+					shown = false
+					if not modern_chart: button.visible = false
 		if not button.tactical and inspection_active and inspection_area.is_valid() and inspection_area.call().intersects(button.get_global_rect().grow(14)):
-			button.visible = false
+			shown = false
+			if not modern_chart: button.visible = false
+		if modern_chart and button.visible != shown: button.visible = shown
 		selection_rings[index].sync(button, objects[index])
 		if modern_chart and not button.combat_contact:
 			# Service locations use a localized leader, never a planet-sized
