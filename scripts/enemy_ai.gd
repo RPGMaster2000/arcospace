@@ -107,7 +107,9 @@ func choose(cards: Array, actor: Dictionary, enemy: Dictionary, context: Diction
 			or cards[slot].effects.has("sabotage")
 		)
 	if not tactical_weights.is_empty() or production_pressure or persistent_choices or planning_proficiency > 0.0:
-		var best := _tactical_pick(affordable, cards, actor, enemy, context)
+		# Unprofiled opponents keep the basic policy with safety gates only.
+		var ranked := forecasts if not tactical_weights.is_empty() else {}
+		var best := _tactical_pick(affordable, cards, actor, enemy, context, ranked)
 		var choice: Resource = cards[best]
 		if choice.effects.has("trap"):
 			var estimate := Traps.value(choice.effects.trap, actor, enemy, kind == 3 and context.get("active", false))
@@ -151,25 +153,36 @@ func _play_move(slot: int, context: Dictionary) -> Dictionary:
 
 
 # Uses only public combat state and conservative effect simulation, never the player's hand.
-func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: Dictionary, context: Dictionary = {}) -> int:
+func _tactical_pick(slots: Array[int], cards: Array, actor: Dictionary, enemy: Dictionary,
+		context: Dictionary = {}, forecasts: Dictionary = {}) -> int:
 	var best: int = slots[0]
 	var best_score: float = -INF
 	for slot in slots:
 		var score: float = 0.0
 		# Average deterministic hypothetical targets; never roll live combat RNG for a preview.
 		var targets: Array[int] = [-1]
-		if _has_random_sabotage(cards[slot].effects):
+		# The survival gate has already resolved active modifiers. Only reuse
+		# a certain result. The preview's branches are not probability samples.
+		var forecast: Dictionary = forecasts.get(slot, {})
+		var certain: bool = not forecast.is_empty() and forecast.complete and forecast.outcomes.size() == 1
+		if not certain and _has_random_sabotage(cards[slot].effects):
 			targets = [0, 1, 2]
 		for target_index in targets:
-			var next_actor: Dictionary = actor.duplicate(true)
-			var next_enemy: Dictionary = enemy.duplicate(true)
 			var card: Resource = cards[slot]
-			Effects.play(card, next_actor, next_enemy, null, true, {}, target_index, null, "",
-				context.get("kind", 0) == 3 and context.get("active", false))
+			var next_actor: Dictionary
+			var next_enemy: Dictionary
+			if certain:
+				next_actor = forecast.outcomes[0].actor
+				next_enemy = forecast.outcomes[0].target
+			else:
+				next_actor = actor.duplicate(true)
+				next_enemy = enemy.duplicate(true)
+				Effects.play(card, next_actor, next_enemy, null, true, {}, target_index, null, "",
+					context.get("kind", 0) == 3 and context.get("active", false))
 			var future := 0.0
 			if Persistent.includes(card.effects, "persistent"):
-				var next_effects := _additional_effect_value(actor, next_actor, next_enemy, cards, slot)
-				var inflicted := _additional_effect_value(enemy, next_enemy, next_actor, [], -1)
+				var next_effects := additional_effect_value(actor, next_actor, next_enemy, cards, slot)
+				var inflicted := additional_effect_value(enemy, next_enemy, next_actor, [], -1)
 				if context.get("kind", 0) == 4 and Modifier.is_combat(card.effects):
 					inflicted *= 1.0 - float(context.get("miss_rate", 30)) / 100.0
 				future = next_effects + inflicted
@@ -226,7 +239,7 @@ func _known_attack_value(card: Resource, actor: Dictionary, enemy: Dictionary, c
 	return 0.0 if own.hull <= 0 else enemy.hull - target.hull + (enemy.shields - target.shields) * 0.55
 
 
-func _additional_effect_value(before: Dictionary, after: Dictionary, opponent: Dictionary, cards: Array, used_slot: int) -> float:
+func additional_effect_value(before: Dictionary, after: Dictionary, opponent: Dictionary, cards: Array, used_slot: int) -> float:
 	var added := 0.0
 	for id in after.get(Persistent.ACTIVE, {}):
 		var next := Persistent.get_effect(after, id)
@@ -284,6 +297,30 @@ static func _has_operation(effects: Dictionary, key: String) -> bool:
 		or _has_operation(conditional.get("else", {}), key))
 
 
+static func expected_random_gain(effects: Dictionary) -> float:
+	# Random resource gains are absent from conservative simulation; value their expectation.
+	var random_value: float = (
+		float(effects.get("random_gain", 0)) + float(effects.get("random_gain_other", 0))
+	)
+	if effects.has("random_gain_range_other"):
+		random_value += (
+			(
+				float(effects.random_gain_range_other.min)
+				+ float(effects.random_gain_range_other.max)
+			)
+			/ 2.0
+		)
+	return random_value
+
+
+func _shield_delta(before: int, after: int) -> float:
+	# Keep full value up to half a hull of protection, including when a
+	# single card crosses the threshold. Never discount sacrifices or losses.
+	var gained := after - before
+	var surplus := clampf(after - float(hull_capacity) * 0.5, 0.0, maxi(0, gained))
+	return gained - 0.75 * surplus
+
+
 func _position_score(
 	card: Resource,
 	actor: Dictionary,
@@ -299,7 +336,7 @@ func _position_score(
 		* float(tactical_weights.get("hull", 1.0))
 		* (2.0 if actor.hull < hull_capacity / 2 else 1.0)
 	)
-	score += (next_actor.shields - actor.shields) * float(tactical_weights.get("shields", 0.4))
+	score += _shield_delta(actor.shields, next_actor.shields) * float(tactical_weights.get("shields", 0.4))
 	score += ((enemy.shields - next_enemy.shields) * float(tactical_weights.get("disruption", 0.4)))
 	for index in range(Rules.RESOURCES.size()):
 		var resource: String = Rules.RESOURCES[index]
@@ -319,20 +356,7 @@ func _position_score(
 			* float(tactical_weights.get("disruption", 0.4))
 			* 2.0
 		)
-	# Random resource gains are absent from conservative simulation; value their expectation.
-	var effects: Dictionary = card.effects
-	var random_value: float = (
-		float(effects.get("random_gain", 0)) + float(effects.get("random_gain_other", 0))
-	)
-	if effects.has("random_gain_range_other"):
-		random_value += (
-			(
-				float(effects.random_gain_range_other.min)
-				+ float(effects.random_gain_range_other.max)
-			)
-			/ 2.0
-		)
-	score += random_value * float(tactical_weights.get("resources", 0.3))
+	score += expected_random_gain(card.effects) * float(tactical_weights.get("resources", 0.3))
 	score += float(tactical_weights.get("play_again", 1.0)) if card.play_again else 0.0
 	var newly_offline: int = (
 		Rules.offline_systems(next_enemy).size() - Rules.offline_systems(enemy).size()
