@@ -36,6 +36,9 @@ var terminal_foundations:Array[Dictionary]=[]
 var roadside_plans:Array[Dictionary]=[]
 var road_meshes:Array[MeshInstance3D]=[]
 var samples: Array[PackedVector3Array] = []
+const SEGMENTS_PER_BLOCK := 6
+var _road_bounds: Array[PackedVector4Array] = []
+var _road_points: Array[PackedVector2Array] = []
 var visual_curves: Array[Curve3D] = []
 var terminal_points: Array[Vector3] = []
 var shared_terminal := false
@@ -78,6 +81,7 @@ func build(field_seed:int,theme:=3) -> void:
 	gen.begin_sampling(biomes)
 	_make_routes(rng)
 	_plan_foundations()
+	_index_roads()
 	_plan_roadside_foundations()
 	_make_terrain()
 	gen.free()
@@ -362,32 +366,65 @@ func _foundation_fits(center:Vector3,extent:Vector2,forward:Vector3)->bool:
 	return true
 
 
-func _route_nearest(x:float,z:float,lane:int) -> Vector2:
-	# X-monotone, seeded curves. Binary search makes terrain and prop filtering cheap.
+# Index the final graded polylines once. Even a steep bend is contained by
+# its block's endpoint bounds. Keep the original search window and tie order.
+func _index_roads() -> void:
+	_road_bounds.clear()
+	_road_points.clear()
+	for lane in samples:
+		var points := PackedVector2Array()
+		for p in lane:
+			points.append(Vector2(p.x, p.z))
+		var bounds := PackedVector4Array()
+		for start in range(0, points.size() - 1, SEGMENTS_PER_BLOCK):
+			var low := points[start]
+			var high := low
+			for i in range(start + 1, mini(start + SEGMENTS_PER_BLOCK + 1, points.size())):
+				low = low.min(points[i])
+				high = high.max(points[i])
+			bounds.append(Vector4(low.x, low.y, high.x, high.y))
+		_road_points.append(points)
+		_road_bounds.append(bounds)
+
+
+func _route_nearest(x: float, z: float, lane: int, limit := INF) -> Vector2:
 	var p := samples[lane]
+	var points := _road_points[lane]
+	var bounds := _road_bounds[lane]
 	var lo := 0
-	var hi := p.size()-1
-	while hi-lo > 1:
-		var mid := (hi+lo)/2
+	var hi := p.size() - 1
+	while hi - lo > 1:
+		var mid := (hi + lo) >> 1
 		if p[mid].x < x: lo = mid
 		else: hi = mid
-	var at:=Vector2(x,z)
-	var best:=Vector2(INF,0)
-	# Search nearby segments, not only the segment spanning the queried X.
-	# On a tight bend the closest road face is often several samples away.
-	for j in range(maxi(0,lo-22),mini(p.size()-1,hi+22)):
-		var a:=p[j];var b:=p[j+1]
-		var aa:=Vector2(a.x,a.z);var bb:=Vector2(b.x,b.z)
-		var seg:=bb-aa
-		var t:=clampf((at-aa).dot(seg)/maxf(seg.length_squared(),.0001),0,1)
-		var gap:=at.distance_to(aa.lerp(bb,t))
-		if gap<best.x:best=Vector2(gap,lerpf(a.y,b.y,t)-.12)
+	var at := Vector2(x, z)
+	var best := Vector2(limit, 0)
+	var first := maxi(0, lo - 22)
+	var end := mini(p.size() - 1, hi + 22)
+	# A point in the window gives an upper bound before the first projection.
+	# Pad for float32 lerp rounding and keep ties in the original order.
+	var bound := minf(limit, at.distance_to(points[lo])) + 0.0001
+	@warning_ignore("integer_division")
+	for block in range(first / SEGMENTS_PER_BLOCK, (end - 1) / SEGMENTS_PER_BLOCK + 1):
+		var box := bounds[block]
+		if at.x < box.x - bound or at.x > box.z + bound or at.y < box.y - bound or at.y > box.w + bound:
+			continue
+		var start := block * SEGMENTS_PER_BLOCK
+		for j in range(maxi(start, first), mini(start + SEGMENTS_PER_BLOCK, end)):
+			var a := points[j]
+			var b := points[j + 1]
+			var seg := b - a
+			var t := clampf((at - a).dot(seg) / maxf(seg.length_squared(), .0001), 0, 1)
+			var gap := at.distance_to(a.lerp(b, t))
+			if gap < best.x:
+				best = Vector2(gap, lerpf(p[j].y, p[j + 1].y, t) - .12)
+				bound = gap + 0.0001
 	return best
 
 
 func _road_gap(x:float,z:float) -> float:
 	var gap := INF
-	for lane in 3: gap = minf(gap,_route_nearest(x,z,lane).x)
+	for lane in 3: gap = minf(gap,_route_nearest(x,z,lane,gap).x)
 	return gap
 
 
@@ -401,7 +438,9 @@ func _sculpt(x:float,z:float,h:float) -> Vector2:
 	var road_distance:=INF
 	var closest_grade:=h
 	for lane in 3:
-		var nearest:=_route_nearest(x,z,lane)
+		# All road influence is zero beyond the widest possible shoulder.
+		var nearest := _route_nearest(x, z, lane, TERRACE_OUTER)
+		if nearest.x >= TERRACE_OUTER: continue
 		if nearest.x<road_distance:
 			road_distance=nearest.x
 			closest_grade=nearest.y
@@ -452,6 +491,7 @@ func _make_terrain() -> void:
 	normals.resize(SIDE*SIDE)
 	colors.resize(SIDE*SIDE)
 	height_grid.resize(SIDE*SIDE)
+	indices.resize((SIDE - 1) * (SIDE - 1) * 6)
 	for z in SIDE:
 		for x in SIDE:
 			var i := z*SIDE+x
@@ -464,7 +504,13 @@ func _make_terrain() -> void:
 			vertices[i] = Vector3(wx,land.x,wz)
 			colors[i] = Color(.5+.5*clumps.get_noise_2d(wx,wz),.5+.5*detail.get_noise_2d(wx,wz),land.y,1)
 			if x<SIDE-1 and z<SIDE-1:
-				indices.append_array(PackedInt32Array([i,i+1,i+SIDE,i+1,i+SIDE+1,i+SIDE]))
+				var base := (z * (SIDE - 1) + x) * 6
+				indices[base] = i
+				indices[base + 1] = i + 1
+				indices[base + 2] = i + SIDE
+				indices[base + 3] = i + 1
+				indices[base + 4] = i + SIDE + 1
+				indices[base + 5] = i + SIDE
 	for z in SIDE:
 		for x in SIDE:
 			var dx := vertices[z*SIDE+mini(x+1,SIDE-1)]-vertices[z*SIDE+maxi(x-1,0)]
