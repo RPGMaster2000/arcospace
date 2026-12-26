@@ -109,6 +109,14 @@ static func set_highlight_glow(enabled: bool) -> Error:
 	return error
 
 
+static func starfront_free_rotation() -> bool:
+	return _presentation_switch("starfront_free_rotation", false)
+
+
+static func set_starfront_free_rotation(enabled: bool) -> Error:
+	return _save_presentation_switch("starfront_free_rotation", enabled)
+
+
 static func celestial_cutouts() -> bool:
 	return _presentation_switch("celestial_cutouts", false)
 

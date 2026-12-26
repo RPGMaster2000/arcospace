@@ -213,11 +213,17 @@ static func _generate_defense(state: Resource) -> void:
 		state.orbit_clearance = maxf(state.orbit_clearance, 0.80)
 	var opening_spacing: float = state.rules.opening_invasion_spacing if invasion and state.system_number == 1 and state.layout_expansion > 0.0 else 1.0
 	state.layout_expansion = minf(state.layout_expansion * opening_spacing, state.SystemLayout.MAX_GEOMETRY if later else state.SystemLayout.MAX_EXPANSION)
-	var attackers: int = state.rules.starfront_rules.initial_fighters if invasion else (_starting_attackers(state) if v2 else 2)
-	for i in range(attackers + 1):
-		var mother := i == attackers
+	var attackers: int = state.rules.starfront_rules.for_sector(state.system_number).initial_fighters if invasion else (_starting_attackers(state) if v2 else 2)
+	# Consume the original opening roster's draws even if an attacker is omitted.
+	# This avoids perturbing the subsequent PoI selection and orientation RNG.
+	var draws: int = maxi(attackers, state.rules.starfront_rules.initial_fighters) if invasion else attackers
+	for i in range(draws + 1):
+		var mother := i == draws
 		# Retain the old draw site so unrelated gameplay RNG remains exact.
 		var legacy: Resource = state.rules.progression.mandatory_boss_profile() if mother else ordinary[state._enemy_index(ordinary)]
+		if not mother and i >= attackers:
+			state._roll_battle_modifier()
+			continue
 		var profile: Resource = legacy if mother else Factions.enemy(state, faction, i)
 		if mother and state.system_number >= faction.mothership_minimum_system and faction.mothership is ShipData and faction.mothership.enemy_rank == 2 and not faction.mothership.resource_path.is_empty():
 			profile = faction.mothership

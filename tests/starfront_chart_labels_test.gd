@@ -228,7 +228,7 @@ func run() -> void:
 		var before: Dictionary = host.state.defense.snapshot()
 		var base_bearing: Vector3 = map.settings.overview_position-map.settings.overview_target
 		var raised: Vector3 = camera.design_overview_offset(map.settings)
-		check(is_equal_approx(rad_to_deg(asin(raised.normalized().y)-asin(base_bearing.normalized().y)),5.0), "Modern pitch remains unchanged")
+		check(is_equal_approx(rad_to_deg(asin(raised.normalized().y)-asin(base_bearing.normalized().y)),8.0), "Modern overview pitch is raised three more degrees")
 		var sky: Basis = map.background.sky.material_override.get_shader_parameter("sky_world_to_art")
 		check((sky*raised).is_equal_approx(base_bearing), "Sky sampling still compensates for the raised pitch")
 		map._fit_stellar_depth()

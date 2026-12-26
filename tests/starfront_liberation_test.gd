@@ -245,7 +245,7 @@ func run() -> void:
 		var fleet = state.defense
 		var invasion = fleet.invasion
 		check(invasion != null and invasion.planets.size() == (2 if two else 1), "Configured number of occupied planets")
-		check(fleet.revealed and fleet.available(fleet.unit_for(fleet.mothership_index())) and fleet.active_attackers() == 4, "Four fighters and visible mothership at start")
+		check(fleet.revealed and fleet.available(fleet.unit_for(fleet.mothership_index())) and fleet.active_attackers() == 3, "Three fighters and visible mothership at start")
 		check(fleet.snapshot() == fresh(two).defense.snapshot(), "Seed controls occupation, deck, environment and schedules")
 		var wire := JSON.stringify(Save.encode(state))
 		var loaded: Resource = Save.new().decode(JSON.parse_string(wire), state.rules)
@@ -390,13 +390,13 @@ func run() -> void:
 			state.encounters[unit.encounter].completed = true
 			fleet.neutralize(unit.encounter)
 	var source: Dictionary = invasion.planets.values()[0]
-	for ordinal in range(2):
+	for ordinal in range(3):
 		source.fighter = 0.0
 		advance(state, 0.01)
 		var spawned: int = int(source.fighters[0])
 		state.encounters[spawned].completed = true
 		fleet.neutralize(spawned)
-		if ordinal == 0: check(invasion.defeats == 5 and not fleet.mothership_advancing, "Five ship defeats do not trigger advancement")
+		if ordinal == 1: check(invasion.defeats == 5 and not fleet.mothership_advancing, "Five ship defeats do not trigger advancement")
 	check(invasion.defeats == 6 and fleet.mothership_advancing and invasion.warning_pending, "Six ship defeats trigger advancement")
 	fleet.unit_for(mother).position = fleet.target_for(fleet.unit_for(mother))
 	var integrity: int = fleet.integrity
