@@ -193,6 +193,7 @@ func populate(profiles: Array) -> void:
 		model.set_propulsion(Propulsion.Mode.STANDBY, 0.04, 0.0, true)
 		for light in model.find_children("*", "Light3D", true, false): light.hide()
 		models.append(mount)
+		hangar.add_hull_shadow(index, model)
 
 
 func _selection_pose() -> Transform3D:
@@ -328,6 +329,7 @@ func _engage_engines() -> void:
 func _lift_departure(amount: float, start: Vector3) -> void:
 	var basis: Basis = hangar.berth_frame(selected_index).basis
 	selected_model.global_position = start + basis * Vector3(0, 1.22, 1.3) * amount
+	hangar.depart_shadow(amount)
 
 
 func _follow_departure(amount: float, start: Vector3) -> void:
@@ -351,6 +353,7 @@ func skip_departure() -> void:
 func _finish_departure() -> void:
 	if _departure_committed: return
 	_departure_committed = true
+	hangar.depart_shadow(1.0)
 	if is_instance_valid(selected_model):
 		var model = selected_model.get_child(0)
 		model.propulsion.stop_audio()

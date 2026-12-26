@@ -1,5 +1,6 @@
 extends Node3D
 ## Six radial berths share the same fixtures, but have independent clamps and lamps.
+const HullShadow = preload("res://scripts/presentation/opening/docked_hull_shadow.gd")
 const Assembly = preload("res://scripts/presentation/world/industrial_assembly.gd")
 const Station = preload("res://scripts/presentation/world/station_presentation.gd")
 const PANELS = preload("res://resources/presentation/materials/industrial_panels.tres")
@@ -19,6 +20,7 @@ var clamps: Array[Node3D] = []
 var docking_lights: Array[StandardMaterial3D] = []
 var bays: Array[Node3D] = []
 var drones: Array[Node3D] = []
+var hull_shadows: Array[MeshInstance3D] = []
 var active_bay := 0
 var _seconds := 0.0
 var _panels: BaseMaterial3D
@@ -193,6 +195,16 @@ func _add_drone(bay: Node3D, index: int) -> void:
 	drones.append(drone.mount(bay, "ServiceDrone%02d" % (index + 1), false, true))
 
 
+func add_hull_shadow(index: int, model: Node3D) -> void:
+	hull_shadows.append(HullShadow.mount(bays[index], model))
+	HullShadow.set_alpha(hull_shadows[index], HullShadow.ACTIVE_ALPHA if index == active_bay else HullShadow.INACTIVE_ALPHA)
+
+
+func depart_shadow(amount: float) -> void:
+	if active_bay < hull_shadows.size():
+		HullShadow.set_alpha(hull_shadows[active_bay], HullShadow.ACTIVE_ALPHA * (1.0 - clampf(amount, 0.0, 1.0)))
+
+
 func select(index: int) -> void:
 	active_bay = index
 	var frame := berth_frame(index)
@@ -201,6 +213,8 @@ func select(index: int) -> void:
 	_fill.position = frame * Vector3(-4.6, 3.8, 0)
 	for i in docking_lights.size():
 		docking_lights[i].emission_energy_multiplier = 1.38 if i == index else 0.34
+	for i in hull_shadows.size():
+		HullShadow.set_alpha(hull_shadows[i], HullShadow.ACTIVE_ALPHA if i == index else HullShadow.INACTIVE_ALPHA)
 
 
 func idle(delta: float) -> void:

@@ -41,8 +41,30 @@ func run() -> void:
 	await process_frame
 	menu._request_new()
 	check(menu.overwrite_confirmation.visible, "Existing run always asks")
-	menu.overwrite_confirmation.canceled.emit()
-	menu.overwrite_confirmation.hide()
+	var dialog: Control = menu.overwrite_confirmation as Control
+	check(dialog != null, "Replacement prompt is an in-scene Holo modal, not a gray system window")
+	if dialog != null:
+		for dimensions in [Vector2i(686, 384), Vector2i(804, 360), Vector2i(2048, 917)]:
+			root.size = dimensions
+			await process_frame
+			await process_frame
+			var panel := dialog.get_node("Panel") as PanelContainer
+			check(Rect2(Vector2.ZERO, dialog.size).encloses(panel.get_global_rect()),
+				"Replacement modal fits the shipping landscape viewport")
+			check(dialog.cancel_button.get_global_rect().end.x < dialog.confirm_button.get_global_rect().position.x,
+				"Cancel and replacement actions do not overlap")
+			check(root.gui_get_focus_owner() == dialog.cancel_button,
+				"Cancel is the safe default focus")
+			check(FileAccess.get_file_as_string(store.path) == original,
+				"Showing and resizing the modal never overwrites the active expedition")
+		var escape := InputEventKey.new()
+		escape.keycode = KEY_ESCAPE
+		escape.pressed = true
+		root.push_input(escape)
+		check(not dialog.visible, "Escape cancels without replacing the save")
+	else:
+		menu.overwrite_confirmation.canceled.emit()
+		menu.overwrite_confirmation.hide()
 	menu._navigate(1)
 	check(FileAccess.get_file_as_string(store.path) == original, "Cancel and fleet browsing preserve save")
 	menu.continue_fade_duration = 0.001
