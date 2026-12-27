@@ -147,6 +147,23 @@ func run() -> void:
 		"Private Iron Counterbattery uses piercing motif"
 	)
 	check(not Cards.CARDS.has(enemy), "Enemy-only card remains outside the player library")
+	# The developer deck uses existing artwork without extending the public
+	# registry or leaking its cards into rewards. Verify each real rendered face.
+	var experimental := {
+		preload("res://cards/experimental/last_stand.tres"): "attack",
+		preload("res://cards/experimental/reactive_bastion.tres"): "risk",
+	}
+	check(Motifs.EXPERIMENTAL_ASSIGNMENTS.size() == 1, "Only Last Stand needs a private assignment")
+	for base in experimental:
+		check(not Cards.CARDS.has(base) and not Motifs.ASSIGNMENTS.has(base.identity_key()),
+			"Titania experiment stays outside public registries")
+		for level in range(3):
+			var card: Resource = base.with_upgrade(level)
+			view.card_data = card
+			var motif: Texture2D = Motifs.texture_for(card)
+			var icon: TextureRect = view.get_node("ArtPlaceholder/EffectMotif")
+			check(motif == used[experimental[base]] and icon.texture == motif and icon.visible,
+				"Experimental card and upgrades display their existing motif")
 	var renamed: Resource = Cards.CARDS[0].with_upgrade(0)
 	renamed.card_name = "Translated display name"
 	check(
