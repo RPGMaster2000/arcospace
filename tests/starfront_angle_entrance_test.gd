@@ -138,7 +138,8 @@ func record_rear(board: Node, label: String, state: Resource, wire: Dictionary) 
 		if stage < stages.size() and time >= float(stages[stage][0]) and (stage != 1 or passing):
 			await rear_capture(label, stages[stage][1])
 			stage += 1
-	check(stage == stages.size() and buildup_seen and pass_seen, label + ": live buildup and vertical pass recorded")
+	check(stage == stages.size() and buildup_seen and pass_seen,
+		label + ": live buildup and vertical pass recorded (stage=%d/%d, buildup=%s, pass=%s, last timeline=%.3fs)" % [stage, stages.size(), buildup_seen, pass_seen, previous_time])
 	check(player_framed and safe, label + ": player hull remains framed and clear throughout flight")
 	check(hidden_frames > 0 and enemy_hidden and reveal_seen, label + ": central turn loses enemy and settlement reveals it")
 	check(state.defense.snapshot() == wire.defense and state.active_battle < 0, label + ": no combat mechanics during rear maneuver")
