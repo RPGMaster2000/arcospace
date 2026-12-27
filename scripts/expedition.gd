@@ -529,10 +529,12 @@ func prepare_map_reveal() -> void:
 		if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
 	prime_map_frame(true)
 	if rendered:
-		for frame in 2:
-			await get_tree().process_frame
-			if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
-			prime_map_frame()
+		# One render opportunity after priming is sufficient. The camera and
+		# introduction are still parked, so repeating the same projection on
+		# another covered render frame only adds cold software-renderer work.
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
+		prime_map_frame()
 	for tween in tweens:
 		if tween.is_valid(): tween.play()
 

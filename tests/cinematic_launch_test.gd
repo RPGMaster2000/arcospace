@@ -42,7 +42,26 @@ func test_pullback_path() -> void:
 				check(camera.transform.is_equal_approx(final_pose), "Pullback ends at the exact overview pose")
 	viewport.free()
 
+# A fade shorter than a frame must still publish the covered scene for a
+# complete ownership boundary. Reproduces the slow Mobile frame race without
+# depending on the software renderer's speed.
+func test_reveal_ownership() -> void:
+	# Match the real prepared-map continuation: start within process_frame.
+	await process_frame
+	var destination := Node.new()
+	root.add_child(destination)
+	paused = true
+	preload("res://scripts/presentation/opening/cinematic_transition.gd").release_scene(destination, Color.BLACK, 0.000001, false)
+	await process_frame
+	check(paused, "Even a sub-frame reveal keeps the first ownership boundary locked")
+	for frame in 4:
+		if not paused: break
+		await process_frame
+	check(not paused, "Short reveal releases its pause ownership")
+	destination.free()
+
 func run() -> void:
+	await test_reveal_ownership()
 	test_pullback_path()
 	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
 	var store = Save.new()
