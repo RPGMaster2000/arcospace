@@ -255,6 +255,19 @@ func invasion_receipt() -> void:
 			receipt = host.screen.get("poi_reward_receipt")
 			check(is_instance_valid(receipt) and receipt.reveal_motion == null, "Skip Cinematics also presents a static receipt")
 			check(state.salvage == before, "Rebuilding the receipt never repeats its transaction")
+			# A freshly created static receipt can open Settings before its deferred
+			# focus work runs. It must not steal the modal's keyboard focus.
+			if is_instance_valid(receipt):
+				receipt.settings_action.pressed.emit()
+				var menu = host.settings_button.menu
+				await process_frame
+				check(menu.shade.is_visible_in_tree() and menu.close_button.has_focus(),
+					"Deferred receipt focus cannot steal Settings focus")
+				menu.dismiss()
+				# Recreate again and allow immediate Continue before the next deferred
+				# frame: no focus may be requested on the detached receipt.
+				host.show_outcome()
+				receipt = host.screen.get("poi_reward_receipt")
 			var Save = preload("res://scripts/persistence/expedition_save.gd")
 			var restored = Save.new().decode(Save.encode(state), state.rules)
 			check(restored != null and restored.salvage == before and restored.encounters[index].completed

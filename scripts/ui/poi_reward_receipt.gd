@@ -140,7 +140,7 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 		if not _submitted and is_visible_in_tree(): settings_requested.call())
 	_fit()
 	_queue_fit()
-	if not actions.is_empty(): actions[0].grab_focus.call_deferred()
+	_focus_primary.call_deferred()
 	Holo.audio(Holo.DEFAULT.reward_sound, self)
 	# Only the receipt animates, not the map. One short scan and staged fade
 	# finish automatically; Reduced Motion and Skip Cinematics settle at once.
@@ -155,6 +155,16 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 			var label: Label = detail_labels[i]
 			label.modulate.a = 0.0
 			reveal_motion.tween_property(label, "modulate:a", 1.0, seconds * 0.55).set_delay(seconds * (0.13 + minf(i * 0.10, 0.30)))
+
+
+func _focus_primary() -> void:
+	# Continue can synchronously detach the receipt before the deferred
+	# layout settles. Settings can also take modal focus in that same frame.
+	if not is_inside_tree() or not is_visible_in_tree() or _submitted or get_tree().paused:
+		return
+	if not actions.is_empty() and is_instance_valid(actions[0]) \
+		and actions[0].is_visible_in_tree() and not actions[0].disabled:
+		actions[0].grab_focus()
 
 
 func _fullscreen(control: Control, index: int) -> void:
