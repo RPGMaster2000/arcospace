@@ -28,7 +28,7 @@ func run() -> void:
 		view.position = Vector2(24 + slot * 204, 20)
 		views.append(view)
 	var all: Array = []
-	for base in Cards.CARDS:
+	for base in Cards.CARDS + [preload("res://cards/experimental/reactive_bastion.tres"), preload("res://cards/experimental/last_stand.tres")]:
 		for level in range(mini(base.max_upgrades, base.upgrade_effects.size()) + 1):
 			var card: Resource = base.with_upgrade(level)
 			all.append(card)
