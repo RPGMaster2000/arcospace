@@ -2,6 +2,7 @@ extends RefCounted
 ## Owns cosmetic Tweens by target/channel so repeated inputs replace them.
 const ThemeSkin = preload("res://scripts/ui/holographic/skin.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const ScreenReveal = preload("res://scripts/ui/holographic/screen_reveal.gd")
 
 
 static func duration(seconds: float, decorative: bool = false) -> float:
@@ -50,6 +51,7 @@ static func window_closing(target: Control) -> bool:
 
 
 static func reset_window(target: Control) -> void:
+	ScreenReveal.cancel_for(target)
 	stop(target, &"window")
 	if window_closing(target):
 		var blocker: Control = target.get_meta("holo_window_blocker")
@@ -60,22 +62,27 @@ static func reset_window(target: Control) -> void:
 	target.modulate.a = 1.0
 
 
-static func open_window(target: Control) -> void:
+static func open_window(target: Control, major := false) -> void:
 	var interrupted := window_closing(target)
 	var alpha := target.modulate.a if interrupted else 0.0
 	reset_window(target)
 	target.show()
 	var seconds := duration(WINDOW_OPEN_SECONDS)
+	if major and ScreenReveal.enabled():
+		ScreenReveal.mount(target).play(ScreenReveal.MAJOR_OPEN)
 	if seconds <= 0.0 or not target.is_inside_tree():
 		return
 	target.modulate.a = alpha
 	start(target, &"window").set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(target, "modulate:a", 1.0, seconds)
 
 
-static func close_window(target: Control, finish: Callable) -> void:
+static func close_window(target: Control, finish: Callable, major := false) -> void:
 	if not target.visible or window_closing(target):
 		return
 	var seconds := duration(WINDOW_CLOSE_SECONDS)
+	if major and ScreenReveal.enabled():
+		seconds = ScreenReveal.MAJOR_CLOSE
+		ScreenReveal.mount(target).play(seconds, ScreenReveal.DEFAULT_ACCENT, true)
 	if seconds <= 0.0 or not target.is_inside_tree():
 		finish.call()
 		return

@@ -17,6 +17,7 @@ var _safe: Rect2
 ## Long strategic reports use a bounded, stable scroll region instead of measuring
 ## wrapped rich text and resizing the dialog in response to every body resize.
 var stable_report_layout := false
+var major_transition := false
 const Layout = preload("res://scripts/ui/battle_layout.gd")
 
 
@@ -97,7 +98,7 @@ func show_text(value: String) -> void:
 	body.text = value
 	body.get_parent().scroll_vertical = 0
 	if opening or HoloMotion.window_closing(shade):
-		HoloMotion.open_window(shade)
+		HoloMotion.open_window(shade, major_transition or stable_report_layout)
 		Holo.audio(Holo.DEFAULT.panel_sound, self)
 	if close.is_visible_in_tree(): close.grab_focus()
 	_fit()
@@ -112,7 +113,7 @@ func show_reference(section: String = "") -> void:
 
 
 func _request_dismiss() -> void:
-	HoloMotion.close_window(shade, dismiss)
+	HoloMotion.close_window(shade, dismiss, major_transition or stable_report_layout)
 
 
 func dismiss() -> void:

@@ -588,7 +588,7 @@ func _fit() -> void:
 func present() -> void:
 	if shade.visible:
 		if HoloMotion.window_closing(shade):
-			HoloMotion.open_window(shade)
+			HoloMotion.open_window(shade, true)
 			close_button.grab_focus()
 		return
 	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
@@ -617,7 +617,7 @@ func present() -> void:
 	sfx_volume.set_value_no_signal(_sfx.volume)
 	for slider in _volume_labels:
 		_volume_labels[slider].text = "%d%%" % roundi(slider.value * 100.0)
-	HoloMotion.open_window(shade)
+	HoloMotion.open_window(shade, true)
 	_fit()
 	close_button.grab_focus()
 
@@ -629,7 +629,7 @@ func _request_dismiss() -> void:
 	if _pin.visible:
 		_close_pin()
 		return
-	HoloMotion.close_window(shade, dismiss)
+	HoloMotion.close_window(shade, dismiss, true)
 
 
 func dismiss() -> void:
