@@ -49,9 +49,20 @@ func run() -> void:
 	started_at = Time.get_ticks_msec()
 	var menu_id: int = menu.get_instance_id()
 	await click(menu.start_button)
-	if not await wait_for(func(): return not get_tree_paused() and current_scene.get_instance_id() != menu_id, "New expedition launches"):
+	# The real input must be accepted within the ordinary interaction budget.
+	# Once the loading cover appears, measure cold construction separately:
+	# software Mobile can spend over 25s preparing the first 3D viewport.
+	if not await wait_for(func():
+		var launch_menu = instance_from_id(menu_id)
+		return (is_instance_valid(launch_menu) and launch_menu.has_node("SceneLoadingCover")) or (current_scene != null and current_scene.get_instance_id() != menu_id), "New expedition begins covered loading"):
 		finish()
 		return
+	print("Guided launch accepted at %dms" % (Time.get_ticks_msec() - started_at))
+	if not await wait_for(func(): return not get_tree_paused() and current_scene.get_instance_id() != menu_id, "New expedition launches", 60000 if DisplayServer.get_name() != "headless" else 25000):
+		print("Guided launch still blocked after %dms (scene %s, paused %s)" % [Time.get_ticks_msec() - started_at, current_scene.name if current_scene != null else "none", paused])
+		finish()
+		return
+	print("Guided destination ready at %dms" % (Time.get_ticks_msec() - started_at))
 	host = current_scene
 	if not await opening(): finish(); return
 	if not await battle(): finish(); return
@@ -364,8 +375,8 @@ func hint(id: String) -> bool:
 	return true
 
 
-func wait_for(predicate: Callable, message: String) -> bool:
-	var deadline := Time.get_ticks_msec() + 25000
+func wait_for(predicate: Callable, message: String, timeout_ms := 25000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
 	while not predicate.call() and Time.get_ticks_msec() < deadline: await process_frame
 	var ok: bool = predicate.call()
 	if not ok and is_instance_valid(host):
