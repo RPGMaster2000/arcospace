@@ -37,13 +37,16 @@ func run() -> void:
 func outcome(states: Array, clock: RefCounted) -> String:
 	return Execution.outcome({"player": states[0], "enemy": states[1]}, clock)
 
+func make_ai() -> Node:
+	return AI.new()
+
 func make_modifier() -> Node:
 	return Modifier.new()
 
 func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, audit: Dictionary = {}) -> Dictionary:
 	var modern := not audit.is_empty()
 	var hands: Array = [Hand.new(), Hand.new()]
-	var brains: Array = [AI.new(), AI.new()]
+	var brains: Array = [make_ai(), make_ai()]
 	var states: Array = [state(player), state(enemy)]
 	var overdrive = preload("res://scripts/combat/resource_overdrive.gd").new()
 	overdrive.linked_resource = audit.get("overdrive_link", "")
@@ -129,6 +132,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	if detailed:
 		for card in hands[1].cards: _count_card(enemy_stats, card, "drawn")
 	var trap_counts := [{}, {}]
+	var protected_builds := 0
 	var tactics := {"played": {}, "discarded": {}, "counts": {}, "spent": 0,
 		"longest_chain": 0, "paid_tax": 0, "jammed_discard": 0, "additional_draw_playable": 0}
 	var flows := [{}, {}]
@@ -248,7 +252,11 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			if not advantage.is_empty(): context.attack_advantage = advantage
 			if audit.has("tactical_study"):
 				context = Execution.Tactics.ai_options(hands[side], hands[1-side], states[side], states[1-side], context)
-			var move: Dictionary = brains[side].choose(hands[side].cards, states[side], states[1-side], context)
+			var move: Dictionary
+			if side == 0 and audit.has("pilot"):
+				move = audit.pilot.call(hands[0].cards, states[0], Execution.Traps.public_ship(states[1]), context)
+			else:
+				move = brains[side].choose(hands[side].cards, states[side], states[1-side], context)
 			if move.is_empty():
 				completed_turn = true
 				break
@@ -322,6 +330,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 					var shield_gain: int = maxi(0, states[side].shields - old_shields)
 					active_flow.hull_restored += restored
 					active_flow.shields_gained += shield_gain
+					if side == 1 and old_shields >= 20 and shield_gain > 0 and not resolution.direct_damage:
+						protected_builds += 1
 					active_flow.shields_lost += maxi(0, old_shields - states[side].shields)
 					active_flow.recovery_plays += int(restored > 0 or shield_gain > 0)
 					target_flow.hull_restored += maxi(0, states[1-side].hull - target_hull + int(damage.target))
@@ -408,6 +418,12 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		result = "round_limit"
 	assert(modern or not (player.ship_name == "Titania" and result == "emp_escape"))
 	var record := {"player": player.ship_name, "enemy": enemy.ship_name, "rank": enemy.enemy_rank, "modifier": Modifier.NAMES[kind], "seed": seed_value, "outcome": result, "rounds": rounds, "actions": actions, "emp_disruptions": disruptions, "failure_activations": activations}
+	if audit.has("pilot"):
+		record.protected_builds = protected_builds
+		record.enemy_production = Rules.PRODUCTION.map(func(key): return states[1][key])
+		record.final_hull = [states[0].hull, states[1].hull]
+		record.final_shields = [states[0].shields, states[1].shields]
+		record.production = Rules.PRODUCTION.map(func(key): return states[0][key])
 	if audit.has("tactical_study"): record.tactics = tactics
 	if modern:
 		record.merge({"hull_lost": maxi(0, player.hull_capacity - states[0].hull), "gross_hull_damage": gross_damage,

@@ -4,6 +4,7 @@ const Variation = preload("res://scripts/expedition/system_variation.gd")
 const VariedLayout = preload("res://scripts/expedition/varied_system_layout.gd")
 const Warfare = preload("res://scripts/expedition/defense_warfare.gd")
 const DeveloperLaunch = preload("res://scripts/expedition/developer_launch.gd")
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 
 # Encounter construction only. ExpeditionState validates transitions and owns all generated state.
 const Factions = preload("res://scripts/expedition/faction_catalog.gd")
@@ -176,6 +177,8 @@ static func _generate_defense(state: Resource) -> void:
 	state.system_name = "Starfront %d" % state.system_number
 	var historical_test: bool = not state.developer_test.get("formation", "").is_empty() or state.developer_test.has("convoy_integrity") or state.developer_test.get("convoy_force_pursuit", false)
 	var invasion: bool = state.rules.defense_v2 and state.rules.starfront_rules != null and not historical_test
+	if invasion:
+		state.system_name = Names.system_name(state.seed_used, state.system_number)
 	var variety: Resource = state.rules.system_variety
 	if invasion and state.layout_expansion > 0.0 and variety != null:
 		variety = variety.duplicate()

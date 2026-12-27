@@ -36,6 +36,9 @@ func run() -> void:
 	gate.advance("Preparing troops")
 	check(gate.caption.text == "Preparing troops" and gate.heading.text == "PLANETARY ASSAULT",
 		"Loading shows real phases without invented percentages")
+	check(is_instance_valid(gate.get_node_or_null("InputBarrier/HolographicInstruments"))
+		and gate.get_node("InputBarrier/HolographicInstruments").mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"Loading instruments preserve the opaque input barrier")
 	gate.dismiss()
 	await process_frame
 	check(not is_instance_valid(gate), "Cancelled loading cover cannot remain over the next scene")
@@ -47,6 +50,13 @@ func run() -> void:
 	# A loading cover is UI, not simulation: even a stalled render or slow
 	# simulation must not retain an input barrier after its wall-clock fade.
 	gate = loading_script.mount(root, "PLANETARY ASSAULT", "Preparing terrain")
+	var instruments: Control = gate.get_node_or_null("InputBarrier/HolographicInstruments")
+	var previous_clock: float = instruments.clock if is_instance_valid(instruments) else -1.0
+	if DisplayServer.get_name() != "headless":
+		await create_timer(0.14).timeout
+		check(is_instance_valid(instruments) and instruments.animated and instruments.clock > previous_clock,
+			"Loading instruments animate by elapsed presentation time")
+		await capture("loading-holographic")
 	var old_scale := Engine.time_scale
 	Engine.time_scale = 0.01
 	if DisplayServer.get_name() == "headless":
@@ -63,6 +73,16 @@ func run() -> void:
 	Engine.time_scale = old_scale
 	if is_instance_valid(gate): gate.dismiss()
 	await process_frame
+	for skip_animations in [false, true]:
+		Preferences.set_skip_cinematics(skip_animations)
+		Preferences.set_ui_motion(1 if skip_animations else 0)
+		gate = loading_script.mount(root, "ENTERING STAR SYSTEM", "Preparing chart")
+		var field: Control = gate.get_node_or_null("InputBarrier/HolographicInstruments")
+		check(is_instance_valid(field) and not field.is_processing(), "Reduced Motion and Skip keep holographic instruments static")
+		gate.dismiss()
+		await process_frame
+	Preferences.set_skip_cinematics(false)
+	Preferences.set_ui_motion(1)
 	var host := await fresh()
 	if await arrive(host, 0, true):
 		await capture("assessment")
@@ -122,12 +142,21 @@ func arrive(host: Node, index: int, voluntary: bool) -> bool:
 	if voluntary: map.travel(index)
 	else: map.travel_to_position(start + Vector3(4, 0, 1))
 	if DisplayServer.get_name() != "headless":
-		if await until(func(): return is_instance_valid(host.loading_cover), "Contact paints a loading cover before boarding"):
-			check(host.loading_cover.visible and not is_instance_valid(host.engagement.board) and host.transitioning,
-				"Loading covers the expensive assessment-board construction")
-	if not await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), "The contact cinematic settles"):
+		if await until(func(): return is_instance_valid(host.engagement.cover) or is_instance_valid(host.loading_cover), "Contact paints its original frozen chart before boarding"):
+			var frozen: CanvasLayer = host.engagement.cover
+			check(is_instance_valid(frozen) and frozen.visible and not is_instance_valid(host.loading_cover)
+				and not is_instance_valid(host.engagement.board) and host.transitioning,
+				"The frozen Starfront chart, not conventional loading, covers assessment-board construction")
+			if is_instance_valid(frozen):
+				check(frozen.plate.texture == map.viewport.get_texture() and map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+					"Contact freezes the original Starfront render target with no live map redraw")
+	var observed := {"loading": is_instance_valid(host.loading_cover)}
+	if not await until(func():
+		observed.loading = observed.loading or is_instance_valid(host.loading_cover)
+		return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), "The contact cinematic settles"):
 		return false
 	var summary: Control = host.engagement.panel
+	check(not observed.loading, "No generic loading overlay appears anywhere in enemy contact")
 	check(host.state.defense.contact == index and host.state.defense.contact_voluntary == voluntary,
 		"Actual navigation records the contact and its real origin")
 	check(summary.context.text.contains("HOSTILE CONTACT" if voluntary else "FORCED INTERCEPTION"), "Assessment communicates encounter intent")

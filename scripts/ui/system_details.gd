@@ -73,7 +73,7 @@ static func defense_objective(state: Resource) -> String:
 
 static func text(state: Resource) -> String:
 	var rows := PackedStringArray([
-		"[b]STARFRONT %d · SYSTEM STATUS[/b]" % state.system_number,
+		"[b]%s · SYSTEM STATUS[/b]" % (state.system_name.to_upper() if state.defense.invasion != null else "STARFRONT %d" % state.system_number),
 		defense_objective(state),
 		"Homeworld %d / %d" % [state.defense.integrity, state.defense.tuning.base_integrity]
 	])

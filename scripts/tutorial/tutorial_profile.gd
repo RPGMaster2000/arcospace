@@ -44,6 +44,13 @@ static func unlock_fleet() -> void:
 	if not fleet_unlocked(): _write("profile", "fleet_unlocked", true)
 
 
+## Unlock selection for FTUE testing without marking any tutorial complete.
+static func unlock_fleet_for_testing() -> Error:
+	if not preload("res://scripts/build_profile.gd").developer_tools(): return ERR_UNAUTHORIZED
+	initialize()
+	return _write("profile", "fleet_unlocked", true)
+
+
 static func opening_complete() -> bool:
 	initialize()
 	return bool(_profile.get_value("profile", "opening_complete", false))

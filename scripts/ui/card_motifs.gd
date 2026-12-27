@@ -144,6 +144,10 @@ const ASSIGNMENTS = {
 	"res://cards/132_supply_intercept.tres": "swap",
 	"res://cards/133_targeted_infiltration.tres": "sabotage",
 }
+# Keep developer-only art separate from the authored public motif registry.
+const EXPERIMENTAL_ASSIGNMENTS := {
+	"res://cards/experimental/last_stand.tres": "attack",
+}
 const ICON_KEYS = [
 	"shield",
 	"repair",
@@ -166,7 +170,7 @@ static func texture_for(card: Resource) -> Texture2D:
 	if card == null:
 		return null
 	var base: Resource = card.get_meta("inspection_base", card)
-	var key: String = "risk" if card.effects.has("trap") else ASSIGNMENTS.get(base.identity_key(), "")
+	var key: String = "risk" if card.effects.has("trap") else ASSIGNMENTS.get(base.identity_key(), EXPERIMENTAL_ASSIGNMENTS.get(base.identity_key(), ""))
 	if Cards.TACTICAL_CARDS.has(base):
 		key = ASSIGNMENTS.get(Cards.TACTICAL_STARTER_LEGACY[base.identity_key()].identity_key(), "")
 

@@ -15,6 +15,94 @@ var covered := false
 var motion: Tween
 var _reveal_start_usec := 0
 var _reveal_duration_usec := 0
+var field: TransitField
+
+
+# One inexpensive CanvasItem for decorative instruments, no secondary 3D
+# viewport, particle scene, texture readback or fictional loading percentage.
+# Signal sweeps and rotating registration arcs communicate activity, not how
+# much work has completed. They go static for accessibility/headless runs.
+class TransitField extends Control:
+	const INK := Color(0.35, 0.75, 0.91, 0.22)
+	const DIM := Color(0.28, 0.62, 0.78, 0.085)
+	const SIGNAL := Color(0.48, 0.88, 1.0, 0.56)
+	var animated := false
+	var clock := 0.0
+	var _start := 0
+	var _last_draw := 0
+
+	func _ready() -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		_start = Time.get_ticks_usec()
+		animated = DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics()
+		set_process(animated)
+		resized.connect(queue_redraw)
+
+	func _process(_delta: float) -> void:
+		# Cap cosmetic redraws to 30 Hz; never spin during synchronous setup.
+		var now := Time.get_ticks_usec()
+		if now - _last_draw < 33333: return
+		_last_draw = now
+		clock = float(now - _start) / 1000000.0
+		queue_redraw()
+
+	func _draw() -> void:
+		if size.x < 2.0 or size.y < 2.0: return
+		var unit := minf(size.x, size.y)
+		# Subdued reference grid and double angular registration frame.
+		for x in range(1, 16):
+			var at := size.x * float(x) / 16.0
+			draw_line(Vector2(at, size.y * 0.08), Vector2(at, size.y * 0.92), DIM)
+		for y in range(1, 10):
+			var at := size.y * float(y) / 10.0
+			draw_line(Vector2(size.x * 0.04, at), Vector2(size.x * 0.96, at), DIM)
+		for direction in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var corner: Vector2 = size * (Vector2.ONE - direction) * 0.5 + direction * unit * 0.045
+			var arm := unit * 0.145
+			var corner_line := PackedVector2Array([corner + Vector2(direction.x * arm, 0), corner + Vector2(direction.x * arm * 0.23, 0), corner + direction * arm * 0.23, corner + Vector2(0, direction.y * arm)])
+			draw_polyline(corner_line, INK, 2.0, true)
+			draw_circle(corner + direction * unit * 0.012, 2.0, SIGNAL)
+		# Flanking registration rings retain the same proportions on ultrawide
+		# phones. Their segments are deliberately decorative and never a meter.
+		for side in [-1, 1]:
+			var center := Vector2(size.x * (0.50 + float(side) * 0.31), size.y * 0.50)
+			var radius := unit * 0.22
+			var rotation := float(side) * clock * 0.47
+			draw_arc(center, radius, 0, TAU, 48, DIM, 1.0, true)
+			draw_arc(center, radius * 0.77, 0, TAU, 40, INK, 1.0, true)
+			for segment in 4:
+				var offset := float(segment) * PI * 0.5 + rotation
+				draw_arc(center, radius * 0.90, offset, offset + PI * 0.28, 14, SIGNAL, 2.0, true)
+				var axis := Vector2.from_angle(offset - rotation)
+				draw_line(center + axis * radius * 1.05, center + axis * radius * 1.15, INK, 1.0, true)
+			var sweep := Vector2.from_angle(-rotation - PI * 0.25)
+			draw_line(center + sweep * radius * 0.14, center + sweep * radius * 0.73, INK, 2.0, true)
+			draw_circle(center + sweep * radius * 0.73, 2.5, SIGNAL)
+			draw_line(center - Vector2(6, 0), center + Vector2(6, 0), INK)
+			draw_line(center - Vector2(0, 6), center + Vector2(0, 6), INK)
+		# Twin telemetry traces, mirrored and regularly pulsing, not percentages.
+		for lane in [0.22, 0.78]:
+			var y: float = size.y * float(lane)
+			var span := size.x * 0.72
+			var origin := Vector2((size.x - span) * 0.5, y)
+			var trace := PackedVector2Array()
+			for index in 33:
+				var fraction := float(index) / 32.0
+				var envelope := sin(fraction * PI) * (0.30 + 0.70 * pow(absf(sin(fraction * PI * 3.0)), 4.0))
+				var pulse := sin(fraction * TAU * 7.0 - clock * 2.0) * envelope * unit * 0.018
+				trace.append(origin + Vector2(fraction * span, pulse))
+			draw_line(origin, origin + Vector2(span, 0), DIM)
+			draw_polyline(trace, INK, 1.5, true)
+			var scan := fposmod(clock * 0.30 + lane, 1.0)
+			draw_circle(origin + Vector2(scan * span, 0), 2.5, SIGNAL)
+		# Small drifting signal dashes outside the central readout.
+		for index in 12:
+			var fraction := float(index) / 12.0
+			var x := size.x * (0.12 + fraction * 0.76)
+			var alpha := 0.12 + 0.24 * pow(maxf(0.0, cos(clock * 1.8 - fraction * TAU)), 3.0)
+			var tint := Color(SIGNAL, alpha)
+			draw_line(Vector2(x, size.y * 0.10), Vector2(x + unit * 0.035, size.y * 0.10), tint, 2.0)
+			draw_line(Vector2(x, size.y * 0.90), Vector2(x + unit * 0.035, size.y * 0.90), tint, 2.0)
 
 
 static func mount(host: Node, title: String, stage: String) -> CanvasLayer:
@@ -32,11 +120,15 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	plate = ColorRect.new()
 	plate.name = "InputBarrier"
-	plate.color = Color("091421")
+	plate.color = Color("07121f")
 	plate.mouse_filter = Control.MOUSE_FILTER_STOP
 	plate.gui_input.connect(func(_event): plate.accept_event())
 	add_child(plate)
 	plate.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field = TransitField.new()
+	field.name = "HolographicInstruments"
+	plate.add_child(field)
+	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_child(center)
@@ -45,12 +137,12 @@ func _ready() -> void:
 	center.offset_right = -20
 	var frame := PanelContainer.new()
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.custom_minimum_size.x = 280
+	frame.custom_minimum_size.x = 320
 	var skin = Holo.frame("dialog", Color("73b8d9"))
 	skin.frame_texture = null
 	skin.background_texture = null
 	skin.ornament = null
-	skin.bg_color = Color("102538")
+	skin.bg_color = Color("0b2031")
 	skin.depth_color = Color("0d1a2a")
 	skin.set_content_margin_all(18)
 	frame.add_theme_stylebox_override("panel", skin)
@@ -59,7 +151,7 @@ func _ready() -> void:
 	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stack.add_theme_constant_override("separation", 10)
 	frame.add_child(stack)
-	stack.add_child(_label("ARCOSPACE   /   TRANSIT", 15, Color("7fbcd8")))
+	stack.add_child(_label("ARCOSPACE   /   TRANSIT LINK", 15, Color("7fbcd8")))
 	heading = _label("", 30, Color("edf7ff"))
 	stack.add_child(heading)
 	var rule := ColorRect.new()

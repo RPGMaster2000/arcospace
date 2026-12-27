@@ -5,6 +5,7 @@ const PoiFace = preload("res://assets/fonts/ui/chart_poi_font.tres")
 const StatusFace = preload("res://assets/fonts/ui/chart_status_font.tres")
 const PoiText = preload("res://scripts/presentation/star_system/chart_poi_text.gd")
 const Site = preload("res://scripts/presentation/star_system/chart_planet_site.gd")
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 # Separate celestial identity from operational status, so ownership never
 # overrides the name of a planet. Keep a single palette for all chart text.
 const INK := Color("e1e6ed")
@@ -58,8 +59,30 @@ static func _celestial_face(embolden: float, tracking: int) -> FontVariation:
 	return face
 
 
-# Names belong to the astronomical chart, not encounter IDs. Homeworld has
-# a unique identity and is excluded from the numbered series.
+# Service and occupied worlds use a stable slot among planetary encounters;
+# optional scenery takes subsequent slots. This is the same order used when
+# committing new invasion names, independent of orbit phase or occupation.
+static func name_planets(data: Dictionary, seed_value: int, number: int, invasion: Dictionary) -> void:
+	var posts: Dictionary = invasion.get("planets", {})
+	# Historical saves retain the existing chart and persisted names. No
+	# save schema change or rewriting of committed invasion data is needed.
+	for key in posts:
+		if posts[key].name == "%s %s" % [data.name, key]:
+			number_planets(data)
+			return
+	var names := Names.planet_names(seed_value, number)
+	var worlds: Array = data.planets.filter(func(p): return int(p.index) != 0)
+	worlds.sort_custom(func(a, b):
+		if a.encounter >= 0 and b.encounter >= 0: return int(a.encounter) < int(b.encounter)
+		if a.encounter >= 0 or b.encounter >= 0: return a.encounter >= 0
+		return int(a.index) < int(b.index))
+	for i in worlds.size():
+		var post: Dictionary = posts.get(str(worlds[i].encounter), {})
+		worlds[i].name = str(post.get("name", names[i]))
+
+
+# Legacy numbering remains solely for existing sectors whose invasion
+# ledger already contains the historical system-name + encounter index.
 static func number_planets(data: Dictionary) -> void:
 	var worlds: Array = data.planets.filter(func(p): return int(p.index) != 0)
 	worlds.sort_custom(func(a, b):

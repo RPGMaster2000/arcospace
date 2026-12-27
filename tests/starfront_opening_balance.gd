@@ -99,12 +99,8 @@ func probe(ship_index: int, seed_value: int, policy: String) -> Dictionary:
 				row.emp_outcome = emp.outcome
 				row.emp_rounds = emp.rounds
 				break
-			var result := Result.new()
-			result.encounter_index = index
-			result.system_number = state.system_number
-			result.winner = "player"
-			result.player_hull = maxi(1, state.hull - roundi(0.15 * state.hull_capacity()))
-			result.battles_won = state.battles_won + 1
+			var result := contact_result(state, setup, index, row)
+			if result == null: break
 			if not state.record_battle(result):
 				row.status = "invalid_result"
 				break
@@ -129,9 +125,9 @@ func probe(ship_index: int, seed_value: int, policy: String) -> Dictionary:
 		if fleet.anchors.has(index) and not fleet.missiles.active.has(index) and fleet.unit_for(index).is_empty() and player.distance_to(destination) < 0.1:
 			state.arrive_destination(index)
 			if state.can_assault(index):
-				state.planetary_start_values()
+				var won := assault_result(state, index)
 				state.active_battle = index
-				if state.record_planetary_result(index, true): row.liberations += 1
+				if state.record_planetary_result(index, won) and won: row.liberations += 1
 			else:
 				var choice := useful_approach(state, index)
 				if choice >= 0 and state.resolve_approach(index, choice): row.pois += 1
@@ -140,6 +136,20 @@ func probe(ship_index: int, seed_value: int, policy: String) -> Dictionary:
 		"salvage": state.salvage, "skill_points": state.skills.earned, "skills_purchased": state.skills.purchased.size(),
 		"occupied": fleet.invasion.planets.size(), "mothership_advancing": fleet.mothership_advancing})
 	return row
+
+# Historical strategic-only assumptions. The depth audit overrides both hooks.
+func contact_result(state: Resource, _setup: RefCounted, index: int, _row: Dictionary) -> RefCounted:
+	var result := Result.new()
+	result.encounter_index = index
+	result.system_number = state.system_number
+	result.winner = "player"
+	result.player_hull = maxi(1, state.hull - roundi(0.15 * state.hull_capacity()))
+	result.battles_won = state.battles_won + 1
+	return result
+
+func assault_result(state: Resource, _index: int) -> bool:
+	state.planetary_start_values()
+	return true
 
 func diagnose(state: Resource, setup: RefCounted, seed_value: int, emp: bool) -> Dictionary:
 	return play_match(state.ship(), setup.enemy_profile, setup.modifier, seed_value,

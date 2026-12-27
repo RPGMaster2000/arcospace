@@ -12,6 +12,7 @@ const Turret = preload("res://cards/142_automated_turret.tres")
 const Incendiary = preload("res://cards/138_incendiary_breach.tres")
 const Trap = preload("res://cards/147_threat_response.tres")
 const Orders = preload("res://cards/134_emergency_orders.tres")
+const GlobalOrders = preload("res://cards/144_capacitor_routing.tres")
 const Tactic = preload("res://cards/159_adaptive_planning.tres")
 const Scene = preload("res://scenes/prototypes/planetary_assault.tscn")
 const BattleLayout = preload("res://scripts/ui/battle_layout.gd")
@@ -209,7 +210,7 @@ func _recovery_and_targeting() -> void:
 	model.free()
 
 	model = fresh()
-	model.hands.player.cards[0] = Orders
+	model.hands.player.cards[0] = GlobalOrders
 	var lanes := model.lane_views()
 	var result := model.play("player", 0, -1, false)
 	check(result.global and result.extra and model.lane_views() == lanes, "Global discount needs no selected lane and leaves physical fronts intact")
@@ -332,7 +333,75 @@ func _ground_card_audit() -> void:
 	check(aliased.last_order.contains("Armor Plating") and not aliased.last_order.contains("Shield"), "Resolved order uses ground vocabulary")
 	aliased.free()
 
+func _enemy_orders() -> void:
+	var model := fresh()
+	model.finish_turn()
+	model.ai.tactical_variation = 0.0
+	var hand: Node = model.hands.enemy
+	hand.cards.fill(null)
+	hand.cards[0] = Laser
+	# A threatened North battery would previously distract from a game-ending kill.
+	model.lanes[0].conquered = 2
+	model.local_values("enemy", 0).hull = 1
+	model.local_values("enemy", 0).shields = 0
+	model.lanes[1].status = "lost"
+	model.lanes[1].player.hull = 0
+	model.lanes[2].player.hull = 5
+	model.lanes[2].player.shields = 0
+	var before := model.lane_views()
+	var wallet := model.shared.duplicate(true)
+	var dice := model.rng.state
+	var move := model.enemy_move()
+	check(move.lane == 2 and not move.discard, "A second lost lane wins immediately, even when another battery faces a breach")
+	check(before == model.lane_views() and wallet == model.shared and dice == model.rng.state,
+		"Enemy comparisons leave formations, shared production and live volley RNG untouched")
+	var result := model.play("enemy", move.slot, move.lane, move.discard)
+	check(not result.is_empty() and model.outcome == "DEFEAT", "Chosen finisher resolves through ordinary lane settlement")
+	model.free()
+
+	model = fresh()
+	model.finish_turn()
+	model.ai.tactical_variation = 0.0
+	hand = model.hands.enemy
+	hand.cards.fill(null)
+	hand.cards[0] = preload("res://cards/10_shield_recharge.tres")
+	for i in [0, 2]:
+		var full := model.local_values("enemy", i)
+		full.shields = full.armor_capacity
+	model.local_values("enemy", 0).hull = 1
+	model.local_values("enemy", 1).shields = 0
+	move = model.enemy_move()
+	check(move.lane == 1 and not move.discard, "A capped post cannot absorb Armor meant for an exposed lane")
+	model.local_values("enemy", 1).shields = model.local_values("enemy", 1).armor_capacity
+	move = model.enemy_move()
+	check(move.discard and model.can_use("enemy", move.slot, move.lane, true), "Recycle pure Armor at three full posts")
+	hand.cards[1] = Upgrade
+	move = model.enemy_move()
+	check(move.slot == 1 and not move.discard, "Invest in shared production early instead of discarding every order")
+	hand.cards[1] = preload("res://cards/43_emergency_reserves.tres")
+	dice = model.rng.state
+	move = model.enemy_move()
+	check(not move.discard and move.slot == 1 and dice == model.rng.state, "Value a random supply range without rolling it")
+	model.free()
+
+	var choices := []
+	for hidden in [Trap, preload("res://cards/148_contingency_reserve.tres")]:
+		model = fresh()
+		model.hands.player.cards.fill(Laser if hidden == Trap else Repairs)
+		model.hands.player.cards[0] = hidden
+		check(not model.play("player", 0, 1, false).is_empty(), "Hidden trap arms on Central")
+		model.finish_turn()
+		hand = model.hands.enemy
+		hand.cards.fill(null)
+		hand.cards[0] = Laser
+		hand.cards[1] = Plating
+		choices.append(model.enemy_move())
+		model.free()
+	check(not choices[0].is_empty() and choices[0] == choices[1], "Unseen hands and trap identities do not affect seeded targeting")
+
+
 func run() -> void:
+	_enemy_orders()
 	_ground_card_audit()
 	await _assault_tutorial_checks()
 	_power_allocation_checks()
@@ -356,7 +425,7 @@ func run() -> void:
 	var old_energy: int = model.shared.player.energy
 	check(not model.play("player", 3, 2, false).is_empty(), "Discounted attack on another lane")
 	check(model.shared.player.energy == old_energy - 3 and model.local_values("enemy", 2).hull == 1
-		and model.local_values("enemy", 0).shields == 1, "Global discount and lane-local damage")
+		and model.local_values("enemy", 0).shields == 0, "Orders chips the selected lane and discounts the subsequent attack on another lane")
 	model.hands.player.cards[4] = Trap
 	check(not model.play("player", 4, 0, false).is_empty() and model.trap_lane("player") == 0, "One armed trap bound to its lane")
 	model.hands.player.cards[5] = Trap
@@ -461,7 +530,7 @@ func run() -> void:
 	var arrows: Array[Button] = scene.tactical.lane_arrows
 	check(arrows.size() == 2 and arrows[0].text == "‹" and arrows[1].text == "›",
 		"Lane navigation uses the ship-select chevrons")
-	check(arrows.all(func(arrow): return arrow.mouse_filter == Control.MOUSE_FILTER_STOP and arrow.size.x >= 48.0 and arrow.size.y >= 48.0), "Lane arrows have distinct accessible touch targets")
+	check(arrows.all(func(arrow): return arrow.mouse_filter == Control.MOUSE_FILTER_STOP and arrow.size.x >= 84.0 and arrow.size.y >= 72.0 and not arrow.flat), "Lane arrows have enlarged, framed accessible touch targets")
 	arrows[1].pressed.emit()
 	check(scene.selected == 0 and scene.tactical.engagement_lane == 0 and scene.lane_buttons[0].button_pressed, "Next wraps from south to north and focuses actual lane")
 	arrows[0].pressed.emit()
@@ -835,7 +904,7 @@ func run() -> void:
 	scene._restart()
 	await process_frame
 	scene.model.current_actor = "enemy"
-	scene.model.hands.enemy.cards[0] = Orders
+	scene.model.hands.enemy.cards[0] = GlobalOrders
 	scene.model.shared.enemy.crew = 50
 	scene.tactical.focus_lane(2)
 	var original_angles := Vector2(scene.tactical.yaw, scene.tactical.pitch)
@@ -864,14 +933,14 @@ func run() -> void:
 	CardPreferences.set_skip_cinematics(prior_skip)
 	scene._restart()
 	await process_frame
-	scene.model.hands.player.cards[0] = Orders
+	scene.model.hands.player.cards[0] = GlobalOrders
 	scene.model.shared.player.crew = 50
 	scene.feedback.clear()
 	scene._player_order(0, false)
 	scene.settings_button.menu.present()
 	var paused_rng: int = scene.model.rng.state
 	await create_timer(2.0, true).timeout
-	check(scene.busy and scene.model.hands.player.cards[0] == Orders and scene.model.rng.state == paused_rng,
+	check(scene.busy and scene.model.hands.player.cards[0] == GlobalOrders and scene.model.rng.state == paused_rng,
 		"Opening settings during the reveal pauses commitment")
 	scene.settings_button.menu.dismiss()
 	var global_deadline := Time.get_ticks_msec() + 4000
@@ -989,6 +1058,13 @@ func _assault_tutorial_checks() -> void:
 	scene.bookends.cancel()
 	await process_frame
 	await process_frame
+	for arrow: Button in scene.tactical.lane_arrows:
+		var arrow_rect := arrow.get_global_rect()
+		check(arrow.size.x >= 84.0 and arrow.size.y >= 48.0 and not arrow.flat,
+			"Compact landscape lanes retain big framed touch targets")
+		check(scene.map_container.get_global_rect().encloses(arrow_rect) and not arrow_rect.intersects(scene.lane_stack.get_global_rect())
+			and not arrow_rect.intersects(scene.tray.get_global_rect()) and not arrow_rect.intersects(scene.footer.get_global_rect()),
+			"Compact lane arrows clear the lane strip, card hand and command footer")
 	var guide = scene.assault_tutorial
 	check(is_instance_valid(guide) and guide.focus.active and guide.step == tutorial.Step.OBJECTIVE, "First expedition assault presents the objective")
 	var prior_motion := CardPreferences.ui_motion()

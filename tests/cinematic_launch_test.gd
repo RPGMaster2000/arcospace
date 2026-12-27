@@ -42,7 +42,26 @@ func test_pullback_path() -> void:
 				check(camera.transform.is_equal_approx(final_pose), "Pullback ends at the exact overview pose")
 	viewport.free()
 
+# A fade shorter than a frame must still publish the covered scene for a
+# complete ownership boundary. Reproduces the slow Mobile frame race without
+# depending on the software renderer's speed.
+func test_reveal_ownership() -> void:
+	# Match the real prepared-map continuation: start within process_frame.
+	await process_frame
+	var destination := Node.new()
+	root.add_child(destination)
+	paused = true
+	preload("res://scripts/presentation/opening/cinematic_transition.gd").release_scene(destination, Color.BLACK, 0.000001, false)
+	await process_frame
+	check(paused, "Even a sub-frame reveal keeps the first ownership boundary locked")
+	for frame in 4:
+		if not paused: break
+		await process_frame
+	check(not paused, "Short reveal releases its pause ownership")
+	destination.free()
+
 func run() -> void:
+	await test_reveal_ownership()
 	test_pullback_path()
 	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
 	var store = Save.new()
@@ -148,6 +167,24 @@ func run() -> void:
 	check(current_scene.opening_arrival_duration == 0.0 and current_scene.phase == current_scene.Phase.OVERVIEW,
 		"Skipping completes the same run without replaying the arrival")
 	check(current_scene.save_store.revision == skip_version, "Repeated skip does not commit another save")
+	var skip_map = current_scene.star_map
+	if is_instance_valid(skip_map.chart_labels):
+		# Inspect immediately upon scene ownership, not a few visible frames
+		# later: the first revealed chart must already be in the regional band.
+		var skipped_zoom: float = skip_map.camera.zoom_target
+		var skipped_pose: Transform3D = skip_map.camera.global_transform
+		check(skipped_zoom / skip_map.camera.chart_fitted_overview_zoom(skip_map.settings) >= skip_map.ChartLabels.ZOOM_LABELS_FULL,
+			"Skipping launch lands inside the regional zoom band")
+		check(skip_map.chart_labels.is_visible_in_tree() and not skip_map.sector_summary.visible,
+			"First revealed skipped chart has prepared names and no sector stats")
+		# Replay the real framing code for this same seed and viewport: the two
+		# ways to enter must converge, not merely happen to use similar zoom.
+		skip_map.fit_overview()
+		skip_map.begin_introduction(1.0)
+		skip_map.finish_introduction()
+		check(is_equal_approx(skipped_zoom, skip_map.camera.zoom_target)
+			and skipped_pose.is_equal_approx(skip_map.camera.global_transform),
+			"Skipping matches the animated launch's exact final camera on the same system")
 	current_scene.queue_free()
 	await process_frame
 	check(not paused, "Skipping and closing restore pause ownership")

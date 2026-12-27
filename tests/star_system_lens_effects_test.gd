@@ -1,5 +1,48 @@
 extends SceneTree
 const Lens = preload("res://scripts/presentation/star_system/sun_lens_effects.gd")
+
+# Headless stand-in records property invalidations without allocating a GPU
+# compositor. This isolates submission churn, not renderer speed.
+class CountingEffect extends CompositorEffect:
+	var writes := 0
+	var initialization_failed := false
+	var sun_position := Vector2.ZERO:
+		set(v):
+			sun_position = v
+			writes += 1
+	var sun_dir_sign := 0.0:
+		set(v):
+			sun_dir_sign = v
+			writes += 1
+	var sun_color := Color.BLACK:
+		set(v):
+			sun_color = v
+			writes += 1
+	var Effect_Multiplier := 0.0:
+		set(v):
+			Effect_Multiplier = v
+			writes += 1
+
+func verify_projection_writes(map) -> void:
+	var probe = Lens.new()
+	var count := CountingEffect.new()
+	probe.effect = count
+	probe.calibration = map.settings
+	var sun: Node3D = map.objects[-100]
+	probe.update(true, map.viewport, map.camera, sun, map.visual_data.star_color)
+	check(count.enabled and count.writes > 0, "First valid projection initializes active flare properties")
+	var initial := count.writes
+	for i in 12: probe.update(true, map.viewport, map.camera, sun, map.visual_data.star_color)
+	check(count.writes == initial, "Stable flare projection submits zero redundant uniform changes (%d)" % (count.writes - initial))
+	var prior := count.sun_position
+	var saved: Vector3 = map.camera.position
+	map.camera.position.x += 1.0
+	probe.update(true, map.viewport, map.camera, sun, map.visual_data.star_color)
+	check(count.sun_position != prior and count.writes > initial, "Moving projection updates the flare immediately")
+	map.camera.position = saved
+	probe.update(false, map.viewport, map.camera, sun, map.visual_data.star_color)
+	check(not count.enabled, "Covered map disables flare immediately")
+
 var failures := 0
 func _initialize() -> void:
 	call_deferred("run")
@@ -24,6 +67,7 @@ func run() -> void:
 	map.player_profile = preload("res://ships/player/endeavour.tres")
 	map.configure([], -1, 0.1, 1042)
 	await settle()
+	verify_projection_writes(map)
 	var effect: CompositorEffect = map.sun_lens.effect
 	if not Lens.supported():
 		check(effect == null and map.sun_lens.environment.compositor == null, "Unsupported renderer creates no compositor")

@@ -89,7 +89,19 @@ actual travel, combat, FTL, defeat and PoI from engine shutdown. All gameplay
 assertions, 20s internal readiness checks, completion marker, exit-code and
 aggregate coverage requirements are unchanged. The longer process budget is
 not a claim that a real gameplay failure has been fixed; inspect any failing
-stage. Exported-startup validation remains a separate job.
+stage. The angle-entrance fixture has a similarly recurring first frontal
+assessment failure on llvmpipe (pre-balance run 51927874179, candidate run
+51996865363). Run 52002962552 independently confirmed actual contact in 2.167s
+and assessment readiness in 29.877s, then reached the 240s process cap after
+seven of eight fixtures without assertion failure. On Mobile the original
+script now runs the normal animated front/flanks/rear/fallback and trajectory
+checks; `starfront_angle_controls_mobile` runs reduced-motion and skip cases in
+an independent process. Both retain the 240s process cap; the first cold
+llvmpipe case of each retains the 20s actual contact bound and 45s assessment
+window. All original assertions, other deadlines, completion/exit checks and
+aggregate matrix requirements remain. GL/headless keep the combined fixture
+(with headless-only hull tests). The Mobile cost weights are conservative
+estimates until measured. Exported-startup validation remains a separate job.
 
 ## Performance runner and CI shards
 
@@ -150,3 +162,12 @@ has not been exercised in this Linux environment.
 `docs/.gdignore` excludes documentation screenshots from resource import. Source
 FileAccess reports/JSON baselines remain on disk; export/startup tests verify packed
 runtime resources. Documentation images remain committed and readable in GitHub.
+
+Title handoff checks separate acceptance of the actual New Expedition control
+(ordinary 25s interaction bound) from the cold covered destination build
+(60s on rendered checks, still 25s headless). Mobile run 52025836824 failed its
+first cold guided launch at the former combined 25s deadline. The new stage
+logs distinguish the two boundaries without skipping a launch, relaxing any
+subsequent tutorial wait, or changing the whole-process cap. The cinematic
+launch test additionally exercises a sub-frame fade: scene ownership must be
+observable while still paused even when a render frame exceeds fade duration.

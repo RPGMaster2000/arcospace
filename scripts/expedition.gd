@@ -149,6 +149,7 @@ var service_confirmation_revision: int:
 var return_to_outpost: bool = false
 var play_system_intro := false
 var opening_arrival_duration := 0.0
+var opening_launch := false
 var selected_ship: int = 0
 var state: Resource
 var battle: Node:
@@ -338,6 +339,8 @@ func _ready() -> void:
 			_introduce_system(false, opening_arrival_duration)
 		elif play_system_intro:
 			_introduce_system()
+		elif opening_launch:
+			star_map.apply_opening_zoom()
 
 # Construct exploration controls at runtime; many of these nodes do not exist in expedition.tscn.
 func _build_ui() -> void:
@@ -416,6 +419,7 @@ func _icon(key: String) -> String:
 
 # Rebuild only the current exploration view while keeping ExpeditionState and map destination alive.
 func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: bool = false) -> void:
+	var reward_receipt := kind == "outcome" and _uses_poi_receipt()
 	var keep_port: bool = is_instance_valid(screen.port_visit) and not inspecting and (
 		(kind == "poi" and selected_encounter == state.SERVICE_INDEX) or (kind == "outcome" and return_to_outpost))
 	var departing_port: bool = is_instance_valid(screen.port_visit) and kind == "system"
@@ -440,7 +444,7 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 			star_map.queue_free()
 			screen.map_layer = null
 		star_map = null
-	screen.reset_view(kind, state, use_star_map or state.is_defense() or state.is_warzone(), _icon)
+	screen.reset_view(kind, state, use_star_map or state.is_defense() or state.is_warzone(), _icon, reward_receipt)
 	_refresh_progression_buttons()
 	if _uses_3d_map() and kind == "outcome" and not is_instance_valid(star_map) and state.navigation_origin != -1:
 		_show_star_map(false)
@@ -450,6 +454,16 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 	if not preserve_transition:
 		phase = {"system": Phase.OVERVIEW, "chasedown": Phase.CHASEDOWN,
 			"poi": Phase.DESTINATION, "preview": Phase.DESTINATION}.get(kind, Phase.REWARD)
+	if reward_receipt:
+		# Do not route a resolved visit back through the old split PoI focus.
+		# Keep the presentation parked at the exact pre-receipt pose.
+		screen.map_layout(false, false)
+		if is_instance_valid(star_map):
+			star_map.camera.cancel()
+			star_map.interactive = false
+			star_map.focus_orbit_enabled = false
+			star_map.set_active(false)
+		return
 	if _uses_3d_map():
 		var split: bool = kind in ["poi", "preview", "chasedown"] or (
 			kind == "outcome" and map_destination != -1
@@ -501,6 +515,39 @@ func _show_loading(title: String, stage: String) -> CanvasLayer:
 
 func _release_loading() -> void:
 	if is_instance_valid(loading_cover): loading_cover.release()
+
+
+func prime_map_frame(first_frame := false) -> void:
+	if is_instance_valid(star_map) and star_map.visible:
+		star_map.prime_projection(first_frame)
+
+
+# Let deferred layout and the generated viewport settle under the already
+# opaque cover. Freeze only presentation tweens, not the authoritative state;
+# a skipped arrival gets the same prepared scene with no imposed timer.
+func prepare_map_reveal() -> void:
+	if not is_instance_valid(star_map) or not star_map.visible: return
+	var prepared_map: Node = star_map
+	var tweens: Array[Tween] = []
+	if star_map.introducing:
+		for tween in [star_map.camera.motion, star_map.opening_motion, screen.overview_hud.motion]:
+			if tween != null and tween.is_valid() and tween.is_running():
+				tweens.append(tween)
+				tween.pause()
+	var rendered := DisplayServer.get_name() != "headless"
+	if rendered:
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
+	prime_map_frame(true)
+	if rendered:
+		# One render opportunity after priming is sufficient. The camera and
+		# introduction are still parked, so repeating the same projection on
+		# another covered render frame only adds cold software-renderer work.
+		await get_tree().process_frame
+		if not is_inside_tree() or not is_instance_valid(prepared_map) or star_map != prepared_map: return
+		prime_map_frame()
+	for tween in tweens:
+		if tween.is_valid(): tween.play()
 
 
 func _cancel_presentation() -> void:
@@ -948,6 +995,7 @@ func _map_input_allowed(during_capture: bool = false, during_inspection: bool = 
 		and not skill_grid.shade.visible and not command_center.shade.visible
 		and not settings_button.menu.shade.visible
 		and not screen.system_details_overlay.shade.visible
+		and not screen.poi_reward_mode
 		and not playtest_milestone.shade.visible
 		and (not is_instance_valid(outpost_screen) or not outpost_screen.confirmation.shade.visible)
 	)
@@ -1214,8 +1262,7 @@ func _jump() -> void:
 	if not _presentation_current(revision, departing_state): return
 	if state.generate_system():
 		show_system(true)
-		_release_loading()
-		await _introduce_system(true)
+		await _introduce_system(true, 0.0, true)
 		return
 	else:
 		star_map.overview()
@@ -1223,13 +1270,17 @@ func _jump() -> void:
 	await _reveal_presentation(revision, departing_state, Phase.OVERVIEW)
 
 
-func _introduce_system(reveal_white: bool = false, opening_seconds := 0.0) -> void:
+func _introduce_system(reveal_white: bool = false, opening_seconds := 0.0, covered := false) -> void:
 	var revision: int = _begin_presentation(Phase.INTRO)
 	var owner: Resource = state
 	var hud: Control = screen.overview_hud
 	var geography := State.SystemVariation.system_title(state.system_variation) if state.system_variation.get("version") == 2 else ""
 	hud.prepare_introduction(state.system_name if state.is_warzone() else star_map.visual_data.name, state.system_number, geography)
 	star_map.begin_introduction(opening_seconds)
+	if covered:
+		await prepare_map_reveal()
+		if not _presentation_current(revision, owner): return
+		_release_loading()
 	if reveal_white: transition.fade(0.0,star_system_settings.white_fade_duration)
 	var finished: bool
 	if opening_seconds > 0.0:
@@ -1915,7 +1966,7 @@ func _present_resolved_outcome(suspense: bool, flash: bool) -> void:
 		return
 	if not _presentation_current(revision, resolved_state):
 		return
-	if flash:
+	if flash and not _uses_poi_receipt():
 		await outcome_flash.play(state.last_poi_success == 1)
 	if _presentation_current(revision, resolved_state):
 		phase = Phase.DESTINATION
@@ -1937,6 +1988,17 @@ func _approach(index: int, slot: int, suspense: bool = false) -> void:
 #endregion
 
 #region Rewards and decks
+
+
+func _uses_poi_receipt() -> bool:
+	if not state.is_defense() or state.defense_poi_version != 1 or return_to_outpost or state.last_poi_success < 0:
+		return false
+	# The existing gallery owns card/upgrade/replacement choices. Do not divert
+	# station transactions, battle rewards or an unrelated pending deck choice.
+	if state.pending_choice not in ["", "resource", "production"]: return false
+	var index: int = state.navigation_origin
+	return (index >= 0 and index < state.encounters.size()
+		and state.encounters[index].kind == "poi" and state.encounters[index].completed)
 
 
 func show_outcome() -> void:
@@ -3353,7 +3415,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		show_system()
 	elif is_instance_valid(battle):
 		battle.settings_button.pressed.emit()
-	elif phase in [Phase.OVERVIEW, Phase.TRAVELING]:
+	elif phase in [Phase.OVERVIEW, Phase.TRAVELING] or (phase == Phase.REWARD and screen.poi_reward_mode):
 		settings_button.menu.present()
 
 

@@ -90,6 +90,71 @@ func verify_generation() -> void:
 	check("orion" in progressed.skills.disciplines and progressed.salvage == 44 + progressed.warzone_support_package().salvage,
 		"Selective discipline and additional Salvage apply alongside faction support")
 
+func verify_titania_siege() -> void:
+	var ships := preload("res://scripts/ships/ship_library.gd")
+	var build := preload("res://scripts/build_profile.gd")
+	var contract := preload("res://scripts/cards/card_effect_contract.gd")
+	var card_library := preload("res://scripts/cards/card_library.gd")
+	var stock: Resource = ships.PLAYERS[2]
+	var alternate: Resource = ships.TITANIA_SIEGE
+	build.set_titania_siege(false)
+	check(not build.titania_siege_enabled(), "Experiment defaults off")
+	var options := Launch.configuration("defense", 1, -1, "", "", {"titania_siege": true})
+	var original := State.new()
+	original.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
+	var candidate := State.new()
+	candidate.start(2, Rules, 1501, options, State.SkillProgress.GRID)
+	check(original.ship() == stock and candidate.ship() == alternate, "Only explicitly requested test uses Siege Doctrine")
+	check(original.starting_discipline() == "titania" and candidate.starting_discipline() == "titania", "Both retain the Titania skill discipline")
+	check(alternate.hull_capacity == stock.hull_capacity and alternate.materials < stock.materials and alternate.synthesizer < stock.synthesizer and alternate.quarters < stock.quarters, "Keep Hull but trade reserves and income")
+	check(candidate.player_pool().size() == original.player_pool().size() and candidate.player_pool().has(alternate.signature_card) and not candidate.player_pool().has(stock.signature_card), "New signature, same deck size")
+	for card in candidate.player_pool():
+		check(contract.card(card).is_empty(), "Valid Siege card: " + card.card_name)
+	check(not card_library.CARDS.has(alternate.signature_card), "Experimental signature does not enter global rewards")
+	var setup := candidate.preview_battle_setup(-1, ships.ENEMIES[0])
+	check(setup.player_profile == alternate and setup.player_state.materials == alternate.materials and setup.player_cards.has(alternate.signature_card), "Authoritative space setup uses alternate deck and stats")
+	var ground := preload("res://scripts/prototypes/planetary_lanes.gd").new()
+	root.add_child(ground)
+	ground.configure(alternate, ships.ENEMIES[0], candidate.player_pool(), 1501)
+	check(ground.hands.player.cards[0] == alternate.signature_card and ground.shared.player.synthesizer == alternate.synthesizer, "Ground opening uses alternate signature and production")
+	ground.free()
+	var effects := preload("res://scripts/cards/card_effects.gd")
+	var last_stand := preload("res://cards/experimental/last_stand.tres")
+	for health in [20, 19]:
+		var actor := setup.player_state.snapshot()
+		var target := setup.enemy_state.snapshot()
+		actor.hull = health
+		target.shields = 0
+		var before: int = target.hull
+		check(effects.play(last_stand, actor, target, null, true) and before - target.hull == (12 if health < 20 else 5), "Last Stand activates strictly below half Hull")
+	var defender := setup.player_state.snapshot()
+	var attacker := setup.enemy_state.snapshot()
+	defender.shields = 0
+	attacker.shields = 0
+	attacker.crew = 20
+	var barrage := preload("res://cards/27_missile_barrage.tres")
+	var execution := preload("res://scripts/combat/combat_execution.gd")
+	var armed := execution.resolve(alternate.signature_card, false, defender, attacker, null, null, "", false, 0)
+	check(armed != null and armed.armed and defender.has("armed_trap"), "Reactive Bastion can be armed through the normal card action")
+	var previous_hull: int = defender.hull
+	var previous_attacker: int = attacker.hull
+	check(effects.play(barrage, attacker, defender, null, true) and previous_hull - defender.hull == 9 and previous_attacker - attacker.hull == 6, "Reactive Bastion blocks seven of sixteen Hull damage and returns six")
+	var other := State.new()
+	other.start(0, Rules, 1501, options, State.SkillProgress.GRID)
+	check(other.ship() == ships.PLAYERS[0], "Other ships never change")
+	build.set_titania_siege(true)
+	var normal := State.new()
+	normal.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
+	check(normal.ship() == stock and normal.player_pool() == original.player_pool(), "Global test preference cannot change normal expeditions")
+	build.lock()
+	var locked := State.new()
+	locked.start(2, Rules, 1501, options, State.SkillProgress.GRID)
+	check(locked.ship() == stock and not build.titania_siege_enabled(), "Lock resets preference and rejects experimental launch")
+	check(preload("res://scripts/tutorial/tutorial_profile.gd").unlock_fleet_for_testing() == ERR_UNAUTHORIZED, "Fleet unlock cannot be invoked when developer access is locked")
+	check(candidate.ship() == alternate, "Active test keeps its launch snapshot")
+	build.unlock(build.DEVELOPER_PIN)
+
+
 
 func click(control: Control, touch: bool = false) -> void:
 	for down in [true, false]:
@@ -143,7 +208,30 @@ func verify_menu() -> void:
 		return
 	menu.continue_fade_duration = 0.02
 	menu.map_reveal_duration = 0.02
+	menu._select(2)
 	await click(menu.settings_button)
+	var tutorial := preload("res://scripts/tutorial/tutorial_profile.gd")
+	check(tutorial.reset_for_testing() == OK and not tutorial.fleet_unlocked(), "FTUE reset locks the fleet")
+	menu.settings_button.menu._refresh_developer_controls()
+	var unlock := menu.settings_button.menu.find_child("UnlockTestFleet", true, false) as Button
+	check(unlock != null and not unlock.disabled and unlock.is_visible_in_tree() and menu.begin_button.disabled, "Locked fleet and developer unlock button are visible")
+	if unlock != null:
+		menu.settings_button.menu._settings_scroll.ensure_control_visible(unlock)
+		await process_frame
+		await click(unlock)
+		check(tutorial.fleet_unlocked() and not tutorial.skipped() and not tutorial.opening_complete() and not menu.begin_button.disabled, "Fleet unlock enables ship selection independently of FTUE")
+		var reset_button: Button = menu.settings_button.menu._force_ftue_button
+		menu.settings_button.menu._settings_scroll.ensure_control_visible(reset_button)
+		await process_frame
+		await click(reset_button)
+		check(not tutorial.fleet_unlocked() and not unlock.disabled and menu.begin_button.disabled, "Force FTUE restores the lock and re-enables the unlock button")
+	var toggle := menu.settings_button.menu.find_child("TitaniaSiegePreview", true, false) as CheckButton
+	check(toggle != null and not toggle.button_pressed and toggle.is_visible_in_tree(), "Title Developer Settings offers Siege Doctrine")
+	if toggle != null:
+		menu.settings_button.menu._settings_scroll.ensure_control_visible(toggle)
+		await process_frame
+		await click(toggle)
+		check(toggle.button_pressed, "Activating the developer setting opts into Siege Doctrine")
 	await click(menu.settings_button.menu.main_menu_button)
 	var dialog = menu.developer_menu
 	if not is_instance_valid(dialog):
@@ -201,6 +289,7 @@ func verify_menu() -> void:
 	check(test.state.is_warzone() and test.state.system_number == 1 and test.state.developer_enemy_rank() == 0,
 		"Launch Test enters Warzone directly at the chosen settings")
 	check(not test.persistence_enabled and not paused, "The unsaved test map is interactive")
+	check(test.state.ship().subtitle == "Siege Doctrine", "Actual title launch snapshots the alternate profile")
 	check(test.screen.overview_hud.system_name.begins_with("Test ·"), "The map identifies the session as a test")
 	var fight: int = -1
 	for index in test.state.encounters.size():
@@ -217,6 +306,7 @@ func verify_menu() -> void:
 		test.start_battle(fight, 701)
 		check(is_instance_valid(test.battle), "The existing combat scene starts")
 		if is_instance_valid(test.battle):
+			check(test.battle.hand.cards[0].card_name == "Reactive Bastion", "Actual battle opening contains the experimental signature")
 			var settings = test.battle.settings_button.menu
 			check(settings.main_menu_button.text == "Exit Developer Test", "Battle settings offer test exit")
 			test.state.salvage += 50
@@ -251,6 +341,7 @@ func verify_menu() -> void:
 	current_scene.queue_free()
 	await process_frame
 	store.clear_run()
+	preload("res://scripts/build_profile.gd").set_titania_siege(false)
 
 
 func verify_live_lethal_hit() -> void:
@@ -292,6 +383,7 @@ func verify_live_lethal_hit() -> void:
 
 func run() -> void:
 	verify_generation()
+	verify_titania_siege()
 	await verify_live_lethal_hit()
 	await verify_menu()
 	print("Developer launch: %d checks, %d failures" % [checks, failures])

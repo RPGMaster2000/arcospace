@@ -31,27 +31,36 @@ func attach(target: WorldEnvironment, settings: Resource = null) -> void:
 	environment.compositor.compositor_effects = [effect]
 
 func disable() -> void:
-	if effect != null: effect.enabled = false
+	if effect != null and effect.enabled: effect.enabled = false
 
 func update(active: bool, viewport: SubViewport, camera: Camera3D, sun: Node3D, color: Color) -> void:
 	if effect == null: return
-	disable()
-	if effect.get("initialization_failed"): return
-	if not active or not requested or not is_instance_valid(sun) or not sun.is_visible_in_tree(): return
-	if viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED or camera.is_position_behind(sun.global_position): return
+	if effect.get("initialization_failed") or not active or not requested or not is_instance_valid(sun) or not sun.is_visible_in_tree():
+		disable()
+		return
+	if viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED or camera.is_position_behind(sun.global_position):
+		disable()
+		return
 	var dimensions := Vector2(viewport.size)
-	if dimensions.x <= 0 or dimensions.y <= 0: return
+	if dimensions.x <= 0 or dimensions.y <= 0:
+		disable()
+		return
 	var uv: Vector2 = camera.unproject_position(sun.global_position) / dimensions
 	# Addon depth taps and radial sampler clamp at the border. Fade only within
 	# the final viewport sliver, and never dispatch with an offscreen source.
 	var edge: float = minf(minf(uv.x, 1.0 - uv.x), minf(uv.y, 1.0 - uv.y))
 	var fade: float = edge_weight(edge, calibration.lens_edge_fade_range)
-	if fade <= 0: return
-	effect.set("sun_position", uv)
-	effect.set("sun_dir_sign", 1.0)
-	effect.set("sun_color", color)
-	effect.set("Effect_Multiplier", calibration.lens_flare_multiplier * calibration.lens_composition_gain * fade)
-	effect.enabled = true
+	if fade <= 0:
+		disable()
+		return
+	# The addon's setters dirty its GPU uniform buffer on every assignment.
+	# Only commit actual changes; never disable/enable a still-active effect.
+	var multiplier: float = calibration.lens_flare_multiplier * calibration.lens_composition_gain * fade
+	if effect.get("sun_position") != uv: effect.set("sun_position", uv)
+	if effect.get("sun_dir_sign") != 1.0: effect.set("sun_dir_sign", 1.0)
+	if effect.get("sun_color") != color: effect.set("sun_color", color)
+	if effect.get("Effect_Multiplier") != multiplier: effect.set("Effect_Multiplier", multiplier)
+	if not effect.enabled: effect.enabled = true
 
 
 static func edge_weight(distance: float, attenuation: Vector2) -> float:
