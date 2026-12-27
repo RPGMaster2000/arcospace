@@ -136,6 +136,16 @@ func _initialize() -> void:
 	)
 	var relay: Resource = preload("res://cards/128_shield_relay.tres")
 	check(Face.card_text(relay).ends_with("Play again."), "Shield sacrifice does not hide extra action")
+	# Emergency Orders' new hit must coexist with its timed discount and extra move.
+	var orders: Resource = preload("res://cards/134_emergency_orders.tres")
+	for level in range(3):
+		var order: Resource = orders.with_upgrade(level)
+		check(Face.card_text(order, true) == (
+			"Deal %d damage.\nNext Offense −%d cost\nThrough next turn.\nPlay again."
+			% [1 if level < 2 else 2, 3 + level]),
+			"Compact Orders retains damage, next eligible card, discount expiry and extra move")
+		check(Face.card_text(order).contains("until the end of your next turn"),
+			"Full Orders copy retains explicit own-turn expiry")
 	var random_before: int = Effects.combat_rng.state
 	for base in Library.CARDS:
 		for level in range(base.max_upgrades + 1):
