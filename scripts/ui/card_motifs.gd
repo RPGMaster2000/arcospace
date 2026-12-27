@@ -143,6 +143,7 @@ const ASSIGNMENTS = {
 	"res://cards/131_infiltration_strike.tres": "pierce",
 	"res://cards/132_supply_intercept.tres": "swap",
 	"res://cards/133_targeted_infiltration.tres": "sabotage",
+	"res://cards/experimental/last_stand.tres": "attack",
 }
 const ICON_KEYS = [
 	"shield",

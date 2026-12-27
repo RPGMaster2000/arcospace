@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="CardData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+card_name = "Last Stand"
+family = "energy"
+cost = 8
+allocation_category = "offense"
+description = "Deal 5 damage. +7 damage if your Hull is below half."
+effects = {"damage":5,"conditional":{"target":"self","attribute":"hull","comparison":"below","fraction_of":"hull_capacity","threshold":0.5,"then":{"damage":7}}}
+upgrade_effects = Array[Dictionary]([{"damage":6,"conditional":{"target":"self","attribute":"hull","comparison":"below","fraction_of":"hull_capacity","threshold":0.5,"then":{"damage":9}}},{"damage":7,"conditional":{"target":"self","attribute":"hull","comparison":"below","fraction_of":"hull_capacity","threshold":0.5,"then":{"damage":11}}}])

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CardData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+signature_ship = 2
+mechanical_tags = PackedStringArray("trap")
+card_name = "Reactive Bastion"
+family = "materials"
+cost = 6
+allocation_category = "defense"
+description = "Trap. Before Hull hit: block up to 7 Hull damage. Return 6 damage."
+effects = {"trap":{"kind":"plating","amount":7,"strike":6}}
+upgrade_effects = Array[Dictionary]([{"trap":{"kind":"plating","amount":8,"strike":8}},{"trap":{"kind":"plating","amount":9,"strike":10}}])

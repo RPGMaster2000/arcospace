@@ -48,10 +48,12 @@ var build_label: Label
 var _settings_scroll: ScrollContainer
 var _developer_button: Button
 var _force_ftue_button: Button
+var _unlock_fleet_button: Button
 var _lens_toggle: CheckButton
 var _grade_button: Button
 var _overdrive_toggle: CheckButton
 var _qvantor_toggle: CheckButton
+var _titania_siege_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
 var _header: HBoxContainer
@@ -328,6 +330,14 @@ func _ready() -> void:
 			if Preferences.set_crescent_preview(enabled) != OK:
 				crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested()))
 		_advanced_controls.add_child(crescent_toggle)
+		_titania_siege_toggle = CheckButton.new()
+		_titania_siege_toggle.name = "TitaniaSiegePreview"
+		_titania_siege_toggle.text = "Test Titania: Siege Doctrine"
+		_titania_siege_toggle.tooltip_text = "Alternative Titania deck and reserves in new unsaved Developer Testing sessions only. Turn off to compare the original. Normal expeditions are unchanged."
+		_titania_siege_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+		Presentation.action(_titania_siege_toggle)
+		_titania_siege_toggle.toggled.connect(func(value: bool): BuildProfile.set_titania_siege(value))
+		_advanced_controls.add_child(_titania_siege_toggle)
 	var card_heading := Label.new()
 	card_heading.text = "Card input"
 	card_heading.add_theme_font_size_override("font_size", 20)
@@ -389,6 +399,12 @@ func _ready() -> void:
 	_force_ftue_button.tooltip_text = "Reset tutorial history and lock the fleet to Endeavour. Start a new expedition to test onboarding. Existing expedition saves are not changed by this button."
 	_force_ftue_button.pressed.connect(_force_ftue)
 	_advanced_controls.add_child(_force_ftue_button)
+	if is_main_menu:
+		_unlock_fleet_button = _button("Unlock All Ships")
+		_unlock_fleet_button.name = "UnlockTestFleet"
+		_unlock_fleet_button.tooltip_text = "Unlock all six ships without skipping lessons or marking the opening complete. Force FTUE locks the fleet again."
+		_unlock_fleet_button.pressed.connect(_unlock_test_fleet)
+		_advanced_controls.add_child(_unlock_fleet_button)
 	extra_settings.add_child(_advanced_controls)
 	if is_main_menu:
 		_credits = VBoxContainer.new()
@@ -718,10 +734,15 @@ func _refresh_developer_controls() -> void:
 	_sfx.refresh_qvantor_access()
 	_qvantor_toggle.visible = enabled
 	_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested())
+	if is_instance_valid(_titania_siege_toggle):
+		_titania_siege_toggle.set_pressed_no_signal(BuildProfile.titania_siege_enabled())
 	_overdrive_toggle.visible = enabled
 	_overdrive_toggle.set_pressed_no_signal(BuildProfile.overdrive_enabled())
 	_developer_button.text = "Lock Developer Settings" if enabled else "Developer Access"
 	_force_ftue_button.visible = enabled and is_main_menu and not "--playtest" in OS.get_cmdline_user_args()
+	if is_instance_valid(_unlock_fleet_button):
+		_unlock_fleet_button.visible = enabled
+		_refresh_fleet_button()
 	if _launch_test.is_valid():
 		main_menu_button.visible = enabled
 		main_menu_button.disabled = not enabled
@@ -734,6 +755,21 @@ func _force_ftue() -> void:
 		return
 	skip_tutorials.set_pressed_no_signal(false)
 	_force_ftue_button.text = "FTUE reset — start new expedition"
+	_refresh_fleet_button()
+
+
+func _refresh_fleet_button() -> void:
+	if not is_instance_valid(_unlock_fleet_button): return
+	_unlock_fleet_button.disabled = TutorialProfile.fleet_unlocked()
+	_unlock_fleet_button.text = "All Ships Unlocked" if _unlock_fleet_button.disabled else "Unlock All Ships"
+
+
+func _unlock_test_fleet() -> void:
+	if not BuildProfile.developer_tools() or not is_main_menu: return
+	if TutorialProfile.unlock_fleet_for_testing() != OK:
+		_unlock_fleet_button.text = "Fleet unlock could not save — retry"
+		return
+	_refresh_fleet_button()
 
 
 func _toggle_developer_access() -> void:

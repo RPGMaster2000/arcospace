@@ -768,7 +768,7 @@ func _apply_developer_progression(settings: Dictionary) -> void:
 
 
 func ship() -> Resource:
-	return Ships.PLAYERS[player_ship]
+	return Ships.test_player(player_ship, developer_test.get("titania_siege", false))
 
 
 func uses_skill_grid() -> bool:

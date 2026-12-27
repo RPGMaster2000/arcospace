@@ -387,7 +387,9 @@ func _open_presentation_lab() -> void:
 func _launch_developer_test(configuration: Dictionary) -> void:
 	if not BuildProfile.developer_tools(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
-	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, configuration, SkillProgress.GRID)
+	var options := configuration.duplicate(true)
+	options["titania_siege"] = BuildProfile.titania_siege_enabled() and selected_ship == Ships.TITANIA_INDEX
+	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 0, options, SkillProgress.GRID)
 	if configuration.get("replay_opening", false) and showcase.phase == showcase.Phase.SHIP_SELECTION:
 		_present_hangar_launch(candidate)
 	else:
