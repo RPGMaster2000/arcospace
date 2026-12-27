@@ -263,6 +263,14 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 						else "Next eligible attack bypasses %d%% more Shields until the end of your next turn.") % spec.amount)
 				else:
 					result.append(Persistent.describe_card(spec, compact))
+			"discount":
+				# A single category-qualified discount plus other effects needs two
+				# compact rows; preserve the eligible action, amount and expiry.
+				if compact and spec.has("category") and not spec.has("family") \
+					and int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
+					result.append("Next %s −%d cost\nThrough next turn." % [str(spec.category).capitalize(), int(spec.amount)])
+				else:
+					result.append(Persistent.describe_card(spec, compact))
 			"repair_block":
 				result.append("Next enemy turn:\nBlock 1 Hull repair.")
 			"production_guard":

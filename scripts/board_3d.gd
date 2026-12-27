@@ -125,7 +125,7 @@ func refresh_display() -> void:
 			and cinematic_director.emp_effect._disabled
 		) else _visible_shields("enemy")
 	)
-	if _preview_applied and not winner.is_empty() and not cinematic_director.active:
+	if (_preview_applied or _default_shot_index != 0 or not _default_shot_blend.is_empty()) and not winner.is_empty() and not cinematic_director.active:
 		_restore_classic_camera()
 	_update_camera_button()
 	_update_lighting_button()
@@ -264,6 +264,22 @@ var _classic_fov: float
 var _preview_applied := false
 var _authored_pose: Transform3D
 var _gameplay_pose: Transform3D
+# Four settled card plays per resting composition. This is purely visual:
+# manual presets, attack choreography and the live combat RNG are untouched.
+const DEFAULT_SHOT_INTERVAL := 4
+const DEFAULT_SHOT_SECONDS := 0.65
+# yaw, pitch, camera distance and lens multipliers relative to the authored fit
+const DEFAULT_SHOTS := [
+	Vector4(0.0, 0.0, 1.0, 1.0),
+	Vector4(10.0, -3.0, 0.94, 1.06),
+	Vector4(-13.0, 4.0, 1.06, 0.97),
+	Vector4(17.0, 2.0, 0.92, 1.10),
+	Vector4(-7.0, -5.0, 1.04, 1.04),
+]
+var _default_shot_moves := 0
+var _default_shot_requested := 0
+var _default_shot_index := 0
+var _default_shot_blend: Dictionary = {}
 var _ship_bounds: Dictionary = {}
 var _hud_mounts: Dictionary = {}
 var _callout_slots: Dictionary = {}
@@ -424,6 +440,7 @@ func _ready() -> void:
 
 func _initialize_combat_board() -> void:
 	super._ready()
+	action_finished.connect(_count_default_shot_move)
 	ship_events = ShipEventReadouts.new()
 	ship_events.camera = battle_camera
 	ship_events.flight_area = _flight_frame
@@ -774,6 +791,8 @@ func _fit_backdrop() -> void:
 		cinematic_director.default_fov = fitted_fov
 		cinematic_director.default_backdrop_scale = fitted_scale
 	else:
+		_default_shot_index = 0
+		_default_shot_blend.clear()
 		_gameplay_pose = _classic_pose
 		battle_camera.global_transform = _classic_pose
 		battle_camera.fov = fitted_fov
@@ -1003,6 +1022,8 @@ func set_preview_camera(index: int) -> bool:
 	# Cache the classic ship spacing for the HUD before the angle changes.
 	_defense_flank_offset()
 	camera_preview_index = index
+	_default_shot_moves = 0
+	_default_shot_requested = 0
 	_callout_slots.clear()
 	if index != 0: _apply_preview_camera()
 	_update_camera_button()
@@ -1010,6 +1031,8 @@ func set_preview_camera(index: int) -> bool:
 
 
 func _restore_classic_camera() -> void:
+	_default_shot_index = 0
+	_default_shot_blend.clear()
 	battle_camera.global_transform = _classic_pose
 	battle_camera.fov = _classic_fov
 	backdrop.transform = _classic_backdrop
@@ -1056,10 +1079,92 @@ func _apply_preview_camera() -> void:
 	_preview_applied = true
 
 
+func _count_default_shot_move(_side: String, discarded: bool) -> void:
+	if discarded or camera_preview_index != 0 or not winner.is_empty() or not _motion_allowed: return
+	_default_shot_moves += 1
+	if _default_shot_moves % DEFAULT_SHOT_INTERVAL != 0: return
+	if CardPreferences.skip_cinematics(): return
+	_default_shot_requested = int(_default_shot_moves / float(DEFAULT_SHOT_INTERVAL)) % DEFAULT_SHOTS.size()
+
+
+func _default_shot_envelope(ship: Node3D, aspect: float) -> Rect2:
+	var area: Rect2 = _flight_frame() if interface_design.full_battlefield else $BattleView.get_rect()
+	var frame := Rect2(area.position / $BattleView.size, area.size / $BattleView.size)
+	# Retain the original framing allowance on all hull sizes and aspect ratios.
+	var authored := CameraFraming.screen_bounds(_classic_pose, _classic_fov, aspect, ship.global_transform, _ship_bounds[ship])
+	return frame.merge(authored).grow(0.006)
+
+
+func _default_shot_fits(pose: Transform3D, lens: float, aspect: float) -> bool:
+	var projected: Array[Rect2] = []
+	for ship: Node3D in [cinematic_director.player, cinematic_director.enemy]:
+		var bounds := CameraFraming.screen_bounds(pose, lens, aspect, ship.global_transform, _ship_bounds[ship], battle_camera.near)
+		if not bounds.has_area() or not _default_shot_envelope(ship, aspect).encloses(bounds): return false
+		projected.append(bounds)
+	return projected[0].get_center().x < projected[1].get_center().x
+
+
+func _compose_default_shot(index: int, from: Transform3D, from_lens: float) -> Dictionary:
+	if index == 0: return {"pose": _classic_pose, "fov": _classic_fov}
+	var recipe: Vector4 = DEFAULT_SHOTS[index]
+	var aspect: float = $BattleView.size.x / maxf(1.0, $BattleView.size.y)
+	var focus: Vector3 = cinematic_director.player.global_position.lerp(cinematic_director.enemy.global_position, 0.5)
+	# Choose a bounded framing once, at a completed move boundary. Repeated
+	# frames advance the blend only; they never search the hulls again.
+	for weight: float in [1.0, 0.75, 0.5, 0.25]:
+		var orbit := Basis(Vector3.UP, deg_to_rad(recipe.x * weight)) * Basis(_classic_pose.basis.x, deg_to_rad(recipe.y * weight))
+		var pose := Transform3D(orbit * _classic_pose.basis, focus + orbit * (_classic_pose.origin - focus) * lerpf(1.0, recipe.z, weight))
+		for spread: float in [1.0, 1.06, 1.12]:
+			var lens := clampf(_classic_fov * lerpf(1.0, recipe.w, weight) * spread, 5.0, 90.0)
+			var fits := true
+			# Check intermediate poses as well as the destination, not merely
+			# whether a single screenshot happens to contain both hulls.
+			for fraction: float in [0.25, 0.5, 0.75, 1.0]:
+				if not _default_shot_fits(from.interpolate_with(pose, fraction), lerpf(from_lens, lens, fraction), aspect):
+					fits = false
+					break
+			if fits: return {"pose": pose, "fov": lens}
+	return {"pose": _classic_pose, "fov": _classic_fov}
+
+
+func _update_default_shot(delta: float) -> void:
+	if camera_preview_index != 0 or not is_instance_valid(_camera_button): return
+	if _default_shot_requested == _default_shot_index and _default_shot_blend.is_empty() \
+		and (_motion_allowed or _default_shot_index == 0): return
+	if not _camera_switch_allowed() or get_tree().paused or _camera_button.get_popup().visible: return
+	if is_instance_valid(card_focus) and card_focus.focus.active: return
+	if not _motion_allowed:
+		_default_shot_requested = 0
+		_default_shot_moves = 0
+		_restore_classic_camera()
+		return
+	if _default_shot_blend.is_empty():
+		if CardPreferences.skip_cinematics():
+			_default_shot_requested = 0
+			_default_shot_moves = 0
+			_restore_classic_camera()
+			return
+		_stop_drift()
+		_defense_flank_offset()
+		var target := _compose_default_shot(_default_shot_requested, _gameplay_pose, battle_camera.fov)
+		_default_shot_blend = {"from": _gameplay_pose, "from_lens": battle_camera.fov,
+			"to": target.pose, "to_lens": target.fov, "index": _default_shot_requested, "elapsed": 0.0}
+	var blend := _default_shot_blend
+	blend.elapsed = minf(DEFAULT_SHOT_SECONDS, float(blend.elapsed) + maxf(delta, 0.0))
+	var fraction := smoothstep(0.0, DEFAULT_SHOT_SECONDS, float(blend.elapsed))
+	_gameplay_pose = (blend.from as Transform3D).interpolate_with(blend.to, fraction)
+	var lens := lerpf(blend.from_lens, blend.to_lens, fraction)
+	CameraFraming.apply(battle_camera, backdrop, _gameplay_pose, lens, $BattleView.size)
+	if float(blend.elapsed) >= DEFAULT_SHOT_SECONDS:
+		_default_shot_index = blend.index
+		_default_shot_blend.clear()
+		if _default_shot_index == 0: _restore_classic_camera()
+
+
 func _defense_flank_offset() -> float:
 	# Measure the authored ship regions in the resting camera. Keep the HUD
 	# steady while a cinematic temporarily moves that camera or either ship.
-	if _preview_applied or (is_instance_valid(cinematic_director) and cinematic_director.active):
+	if _preview_applied or _default_shot_index != 0 or not _default_shot_blend.is_empty() or (is_instance_valid(cinematic_director) and cinematic_director.active):
 		return _defense_offset if _defense_offset > 0.0 else super._defense_flank_offset()
 	var viewport_size := battle_camera.get_viewport().get_visible_rect().size
 	if viewport_size.x <= 0.0: return super._defense_flank_offset()
@@ -1107,7 +1212,8 @@ func _process(delta: float) -> void:
 			_apply_density()
 	_update_environment_fill(delta)
 	if engagement_preview: return
-	_update_cinematic_drift(delta)
+	_update_default_shot(delta)
+	if _default_shot_blend.is_empty() or cinematic_director.command_camera.active: _update_cinematic_drift(delta)
 	_update_spatial_defense(delta)
 	if is_instance_valid(cinematic_director) and cinematic_director.active and cinematic_director.kind == "introduction":
 		cinematic_director.mask_ui()
@@ -1647,7 +1753,7 @@ func _prepare_beam_presentation(side: String, card: Resource, exchange: Dictiona
 	_beam_choreographed = true
 	var actor: Node3D = cinematic_director.player if side == "player" else cinematic_director.enemy
 	var victim: Node3D = cinematic_director.enemy if side == "player" else cinematic_director.player
-	await cinematic_director.beam_charge(actor, victim, camera_preview_index != 0 or _drift_weight > 0.001)
+	await cinematic_director.beam_charge(actor, victim, camera_preview_index != 0 or _default_shot_index != 0 or not _default_shot_blend.is_empty() or _drift_weight > 0.001)
 	return cinematic_settings.duration(cinematic_settings.beam_turn_seconds) if cinematic_director.active and not cinematic_director.skipped else 0.0
 
 func _beam_reached_target() -> void:

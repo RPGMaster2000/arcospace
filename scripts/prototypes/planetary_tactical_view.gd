@@ -132,12 +132,20 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		var arrow := Button.new()
 		arrow.name = "PreviousLane" if direction < 0 else "NextLane"
 		arrow.text = "‹" if direction < 0 else "›"
-		arrow.flat = true
+		arrow.flat = false
 		arrow.tooltip_text = "Previous active lane" if direction < 0 else "Next active lane"
 		arrow.accessibility_name = arrow.tooltip_text
-		Presentation.action(arrow, false, Holo.STRATEGIC)
-		arrow.add_theme_font_size_override("font_size", 54)
-		arrow.custom_minimum_size = Vector2(52, 60)
+		Presentation.action(arrow, true, Holo.STRATEGIC)
+		# A framed key with a bright glyph stays visible against both sand
+		# and dark terrain, unlike the former unframed thin chevron.
+		Holo.action(arrow, Color("55bdff"), true, Holo.STRATEGIC)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			var box: Holo.Frame = arrow.get_theme_stylebox(state)
+			box.border_width_top = 2.0
+			box.bg_color.a = 0.90
+		arrow.add_theme_font_size_override("font_size", 62)
+		arrow.clip_text = true
+		arrow.custom_minimum_size = Vector2.ZERO
 		add_child(arrow)
 		arrow.pressed.connect(_cycle_lane.bind(direction, select_lane))
 		lane_arrows.append(arrow)
@@ -158,10 +166,14 @@ func _layout_lane_arrows() -> void:
 	var area := safe_area if safe_area.has_area() else Rect2(Vector2.ZERO, size)
 	for i in lane_arrows.size():
 		var arrow := lane_arrows[i]
-		var font_size := 42 if area.size.y < 115.0 else 54
+		# Enlarge the actual hit region, not only the glyph. The safe area
+		# excludes the top lane plates and bottom hand/command rails.
+		var height := minf(88.0, maxf(48.0, area.size.y - 8.0))
+		var width := clampf(area.size.x * 0.12, 84.0, 108.0)
+		var font_size := clampi(int(height * 0.74), 34, 64)
 		if arrow.get_theme_font_size("font_size") != font_size:
 			arrow.add_theme_font_size_override("font_size", font_size)
-		arrow.size = Vector2(52, 60)
+		arrow.size = Vector2(width, height)
 		arrow.position = Vector2(
 			area.position.x + 12.0 if i == 0 else area.end.x - arrow.size.x - 12.0,
 			area.get_center().y - arrow.size.y * .5)
