@@ -34,6 +34,7 @@ var revision: int = -1
 # Read-only access to authoritative price/availability queries; never mutate this model.
 var _state: Resource
 var _allows_activation: Callable
+var action_scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -160,7 +161,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		elif compact: button.set_compact(true)
 		button.pressed.connect(
 			func():
-				if is_inside_tree() and not button.disabled and _allows_activation.call():
+				if is_inside_tree() and not button.disabled and _can_activate():
 					select_service(slot)
 		)
 		if cinematic:
@@ -180,6 +181,31 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		_add_turret_offer()
 	if state.uses_skill_grid():
 		_add_progression_services()
+	if contextual:
+		_set_action_scroll()
+
+
+func _set_action_scroll() -> void:
+	# Keep the balance and section tabs stationary while services scroll.
+	var first_index := options.get_index()
+	action_scroll = preload("res://scripts/ui/encounter_scroll.gd").new()
+	action_scroll.name = "ServiceScroll"
+	action_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	action_scroll.custom_minimum_size.y = 96
+	add_child(action_scroll)
+	move_child(action_scroll, first_index)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 4)
+	action_scroll.add_child(list)
+	var groups: Array = _sections if not _sections.is_empty() else [options]
+	for group in groups:
+		group.reparent(list, false)
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
+func _can_activate() -> bool:
+	return _allows_activation.call() and (not is_instance_valid(action_scroll) or action_scroll.allows_activation())
 
 
 func _add_turret_offer() -> void:
@@ -196,7 +222,7 @@ func _add_turret_offer() -> void:
 	elif compact: tile.set_compact(true)
 	if cinematic: tile.set_encounter_readout(price, body, "", reason)
 	tile.pressed.connect(func():
-		if not tile.disabled and is_inside_tree() and _allows_activation.call(): select_turret())
+		if not tile.disabled and is_inside_tree() and _can_activate(): select_turret())
 	options.add_child(tile)
 	turret_offer = tile
 
@@ -256,7 +282,7 @@ func _build_tabs() -> void:
 		Holo.tactical_action(button, false, Holo.DEFAULT.friendly, true)
 		button.set_meta("inspection_action", true)
 		button.pressed.connect(func():
-			if _allows_activation.call(): select_section(i)
+			if _can_activate(): select_section(i)
 			else: _section_buttons[active_section].set_pressed_no_signal(true))
 		tabs.add_child(button)
 		_section_buttons.append(button)
@@ -304,7 +330,7 @@ func _progression_tile(id: String, caption: String, details: String, parent: Con
 	if contextual: tile.set_contextual()
 	elif compact: tile.set_compact(true)
 	tile.pressed.connect(func():
-		if _state != null and _allows_activation.call():
+		if _state != null and _can_activate():
 			progression_service_requested.emit(id, revision))
 	if cinematic:
 		var price := "%d Salvage" % cost if cost >= 0 else ""

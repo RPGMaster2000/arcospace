@@ -1728,6 +1728,9 @@ func show_outpost(arrived_by_map := false) -> void:
 	outpost_screen.active_section = previous_section
 	view.add_child(outpost_screen)
 	outpost_screen.configure(state, screen.allows_activation)
+	if state.is_defense() and _uses_3d_map() and not inspecting:
+		screen.dossier_confirm.show()
+		outpost_screen.confirmation.set_dossier_anchor(screen.sidebar)
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))
 	outpost_screen.purchase_requested.connect(_purchase_outpost_service.bind(outpost_screen))
 	outpost_screen.turret_purchase_requested.connect(_purchase_station_turret.bind(outpost_screen))

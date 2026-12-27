@@ -42,6 +42,7 @@ var compact_focus := false
 var focus_transition := false
 var focus_motion: Tween
 var focus_backing: Panel
+var dossier_frame_reveal: Control
 var contact_summary: VBoxContainer
 var contact_intel: VBoxContainer
 var focus_link: Node2D
@@ -62,6 +63,7 @@ var _derelict_seen: Dictionary = {}
 var port_visit: Control
 var poi_miniature: Control
 var poi_intro: VBoxContainer
+var dossier_confirm: Button
 var _dossier_map_marker: CanvasItem
 var _dossier_marker_alpha := 1.0
 var _dossier_direction: CanvasItem
@@ -198,6 +200,14 @@ func _build_ui() -> void:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.add_theme_constant_override("separation", 10)
 	scroll.add_child(view)
+	dossier_confirm = Button.new()
+	dossier_confirm.text = "CONFIRM ACTION"
+	dossier_confirm.disabled = true
+	dossier_confirm.tooltip_text = "Select an available action first"
+	dossier_confirm.custom_minimum_size.y = 48
+	Holo.tactical_action(dossier_confirm, true, Color("5be4ee"))
+	sidebar.add_child(dossier_confirm)
+	dossier_confirm.hide()
 	more_hint = preload("res://scripts/ui/scroll_edge_fade.gd").new()
 	more_hint.scroll = scroll
 	more_hint.hide()
@@ -242,6 +252,8 @@ func _build_ui() -> void:
 	backing.border_width_top = 1.0
 	focus_backing.add_theme_stylebox_override("panel",backing)
 	add_child(focus_backing)
+	dossier_frame_reveal = preload("res://scripts/ui/dossier_frame_reveal.gd").new()
+	focus_backing.add_child(dossier_frame_reveal)
 	move_child(focus_backing,1)
 	focus_backing.hide()
 	focus_link = FocusLine.new()
@@ -377,6 +389,9 @@ func style_poi_frame(accent: Color) -> void:
 	plate.border_width_top = 1.5
 	plate.details = 0
 	focus_backing.add_theme_stylebox_override("panel", plate)
+	var seconds := HoloMotion.duration(0.20, true)
+	if preload("res://scripts/ui/menu_preferences.gd").skip_cinematics(): seconds = 0.0
+	dossier_frame_reveal.reveal(seconds)
 	_request_layout()
 
 
@@ -402,6 +417,7 @@ func style_encounter_panel(caption: String) -> void:
 
 func _reset_encounter_panel() -> void:
 	if _encounter_backing == null: return
+	dossier_frame_reveal.reveal(0.0)
 	focus_backing.add_theme_stylebox_override("panel", _encounter_backing)
 	_encounter_backing = null
 	header.encounter_caption = ""
@@ -520,6 +536,8 @@ func add_tile(
 
 # Query-only State input: the controller has already established field-repair eligibility.
 func _clear_poi_miniature() -> void:
+	dossier_confirm.hide()
+	confirmation.set_dossier_anchor(null)
 	if is_instance_valid(_dossier_map_marker):
 		_dossier_map_marker.modulate.a = _dossier_marker_alpha
 	_dossier_map_marker = null
@@ -1162,6 +1180,9 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		focus_layout_size = Vector2(-1, -1)
 		_request_layout()
 	if state.is_defense() and map_3d:
+		if not inspecting:
+			dossier_confirm.show()
+			confirmation.set_dossier_anchor(sidebar)
 		poi_intro = VBoxContainer.new()
 		poi_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		poi_intro.add_theme_constant_override("separation", 4)

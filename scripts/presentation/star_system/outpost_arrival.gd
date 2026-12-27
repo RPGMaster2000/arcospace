@@ -169,6 +169,8 @@ func _build_port() -> void:
 	_camera.look_at(Vector3(-0.15, 0.03, 0), Vector3.UP)
 	_camera.current = true
 	picture = _image(self, port_view.get_texture())
+	# The frozen map stays behind the dossier frame; the miniature sits above it.
+	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	Foreground.configure_picture(picture)
 
