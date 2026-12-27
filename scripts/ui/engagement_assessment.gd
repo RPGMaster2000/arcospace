@@ -97,6 +97,8 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	_fit_readouts()
 	var doctrine: Dictionary = state.Doctrines.DEFINITIONS.get(state.encounters[index].get("enemy_development", {}).get("doctrine", ""), {})
 	var behavior := _label(doctrine.get("name", setup.enemy_profile.role) + "  |  " + doctrine.get("description", setup.enemy_profile.summary), 14)
+	if state.command_collapse(index):
+		behavior.text = "COMMAND COLLAPSE · Reduced Shields, income and Salvage"
 	behavior.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	behavior.tooltip_text = behavior.text
 	readouts[1].column.add_child(behavior)

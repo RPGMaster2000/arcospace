@@ -82,7 +82,7 @@ static func restore(board: Node, data: Dictionary) -> void:
 		hand.cards.assign(saved.cards.map(func(id): return cards.get(id)))
 		var trap: Dictionary = data.ships[side].get("armed_trap", {})
 		if not trap.is_empty():
-			for base in Cards.TRAP_CARDS:
+			for base in Cards.TRAP_CARDS + [Cards.REACTIVE_BASTION]:
 				if base.identity_key() == trap.card:
 					hand.cards[int(trap.slot)] = base.with_upgrade(int(trap.level))
 					break
@@ -133,7 +133,7 @@ static func _normalized_ship(saved: Dictionary) -> Dictionary:
 		else:
 			# Historical settled battles retain the occupied slot and paid cost.
 			# Upgrade the validated armed record to the current card at that level.
-			for base in Cards.TRAP_CARDS:
+			for base in Cards.TRAP_CARDS + [Cards.REACTIVE_BASTION]:
 				if base.identity_key() == trap.card:
 					trap.merge(base.with_upgrade(trap.level).effects.trap, true)
 					break
@@ -228,12 +228,13 @@ static func _valid_trap(value: Variant, hand: Dictionary, round_number: int) -> 
 	if not _number(value.get("slot"), 0, 5) or not _number(value.get("round"), 1, round_number): return false
 	if not _number(value.get("level"), 0, 2) or not _number(value.get("amount"), 1, 60): return false
 	if int(value.slot) in hand.pending or value.get("card") != hand.cards[int(value.slot)]: return false
-	for base in Cards.TRAP_CARDS:
+	for base in Cards.TRAP_CARDS + [Cards.REACTIVE_BASTION]:
 		if base.identity_key() != value.card: continue
 		var card: Resource = base.with_upgrade(int(value.level))
 		var spec: Dictionary = card.effects.trap
 		if value.get("kind") != spec.kind or value.get("name") != card.card_name: return false
 		if not value.has("strike"):
+			if base in Cards.SHIP_EXCLUSIVE_CARDS: return false
 			return value.amount == preload("res://scripts/combat/traps.gd").PREVIOUS_AMOUNTS[spec.kind] + 2 * int(value.level)
 		return value.amount == spec.amount and _number(value.strike, 1, 60) and value.strike == spec.strike
 	return false

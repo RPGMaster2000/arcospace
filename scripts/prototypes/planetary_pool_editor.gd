@@ -6,7 +6,6 @@ const Environments = preload("res://scripts/prototypes/planetary_environments.gd
 const ValleyLaunch = preload("res://scripts/prototypes/planetary_valley_launch_options.gd")
 
 const Ships = preload("res://scripts/ships/ship_library.gd")
-const BuildProfile = preload("res://scripts/build_profile.gd")
 const Library = preload("res://scripts/cards/card_library.gd")
 const GroundCards = preload("res://scripts/prototypes/planetary_cards.gd")
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
@@ -37,8 +36,8 @@ func _ready() -> void:
 	ship = OptionButton.new()
 	column.add_child(ship)
 	for index in Ships.PLAYERS.size():
-		var profile := Ships.test_player(index, BuildProfile.titania_siege_enabled())
-		ship.add_item(profile.ship_name + (" · Siege Doctrine" if profile == Ships.TITANIA_SIEGE else ""))
+		var profile: Resource = Ships.PLAYERS[index]
+		ship.add_item(profile.ship_name + (" · Siege Doctrine" if index == Ships.TITANIA_INDEX else ""))
 	ship.select(initial_ship)
 	ship.item_selected.connect(func(_index): _stock())
 	var battlefield_row := HBoxContainer.new()
@@ -120,7 +119,7 @@ func _refresh_valley_options() -> void:
 func _launch() -> void:
 	if battlefield.selected >= Environments.VALLEY_TRIAL:
 		ValleyLaunch.set_selection(int(valley_seed.value), valley_light.selected - 1, valley_shadows.selected)
-	launch_requested.emit(Ships.test_player(ship.selected, BuildProfile.titania_siege_enabled()), pool.duplicate(), battlefield.selected)
+	launch_requested.emit(Ships.PLAYERS[ship.selected], pool.duplicate(), battlefield.selected)
 
 
 func _action(parent: Control, caption: String, action: Callable) -> void:
@@ -132,7 +131,7 @@ func _action(parent: Control, caption: String, action: Callable) -> void:
 
 
 func _stock() -> void:
-	pool.assign(GroundCards.battle_pool([], Ships.test_player(ship.selected, BuildProfile.titania_siege_enabled()).starting_cards))
+	pool.assign(GroundCards.battle_pool([], Ships.PLAYERS[ship.selected].starting_cards))
 	_refresh()
 
 

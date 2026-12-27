@@ -95,22 +95,23 @@ func verify_titania_siege() -> void:
 	var build := preload("res://scripts/build_profile.gd")
 	var contract := preload("res://scripts/cards/card_effect_contract.gd")
 	var card_library := preload("res://scripts/cards/card_library.gd")
-	var stock: Resource = ships.PLAYERS[2]
-	var alternate: Resource = ships.TITANIA_SIEGE
-	build.set_titania_siege(false)
-	check(not build.titania_siege_enabled(), "Experiment defaults off")
-	var options := Launch.configuration("defense", 1, -1, "", "", {"titania_siege": true})
+	var stock: Resource = ships.TITANIA_LEGACY
+	var alternate: Resource = ships.PLAYERS[2]
+	var options := Launch.configuration("defense", 1, -1)
 	var original := State.new()
 	original.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
+	original.legacy_titania = true
 	var candidate := State.new()
 	candidate.start(2, Rules, 1501, options, State.SkillProgress.GRID)
-	check(original.ship() == stock and candidate.ship() == alternate, "Only explicitly requested test uses Siege Doctrine")
+	check(original.ship() == stock and candidate.ship() == alternate, "Legacy retains stock; new developer session uses Siege Doctrine")
 	check(original.starting_discipline() == "titania" and candidate.starting_discipline() == "titania", "Both retain the Titania skill discipline")
-	check(alternate.hull_capacity == stock.hull_capacity and alternate.materials < stock.materials and alternate.synthesizer < stock.synthesizer and alternate.quarters < stock.quarters, "Keep Hull but trade reserves and income")
+	check(alternate.hull_capacity == 40 and alternate.shields == 6 and alternate.materials == 13 and alternate.energy == 14 and alternate.crew == 13 and alternate.synthesizer == 3 and alternate.reactor == 2 and alternate.quarters == 2, "Revised Siege Doctrine keeps Hull and restores Materials production")
 	check(candidate.player_pool().size() == original.player_pool().size() and candidate.player_pool().has(alternate.signature_card) and not candidate.player_pool().has(stock.signature_card), "New signature, same deck size")
 	for card in candidate.player_pool():
 		check(contract.card(card).is_empty(), "Valid Siege card: " + card.card_name)
-	check(not card_library.CARDS.has(alternate.signature_card), "Experimental signature does not enter global rewards")
+		check(card in card_library.CARDS, "Every new card is save-registered")
+	for card in card_library.SHIP_EXCLUSIVE_CARDS:
+		check(not card_library.REWARD_CARDS.has(card), "Exclusive Siege cards do not enter global rewards")
 	var setup := candidate.preview_battle_setup(-1, ships.ENEMIES[0])
 	check(setup.player_profile == alternate and setup.player_state.materials == alternate.materials and setup.player_cards.has(alternate.signature_card), "Authoritative space setup uses alternate deck and stats")
 	var ground := preload("res://scripts/prototypes/planetary_lanes.gd").new()
@@ -136,20 +137,47 @@ func verify_titania_siege() -> void:
 	var execution := preload("res://scripts/combat/combat_execution.gd")
 	var armed := execution.resolve(alternate.signature_card, false, defender, attacker, null, null, "", false, 0)
 	check(armed != null and armed.armed and defender.has("armed_trap"), "Reactive Bastion can be armed through the normal card action")
+	var checkpoint := preload("res://scripts/combat/progression_checkpoint.gd")
+	if defender.has("armed_trap"):
+		var hand := {"cards": [alternate.signature_card.identity_key(), "", "", "", "", ""], "pending": []}
+		check(checkpoint._valid_trap(defender.armed_trap, hand, 1), "Public Siege armed trap is accepted in a settled battle checkpoint")
+		var invalid: Dictionary = defender.armed_trap.duplicate()
+		invalid.strike += 1
+		check(not checkpoint._valid_trap(invalid, hand, 1), "A tampered Siege reaction is rejected")
 	var previous_hull: int = defender.hull
 	var previous_attacker: int = attacker.hull
 	check(effects.play(barrage, attacker, defender, null, true) and previous_hull - defender.hull == 9 and previous_attacker - attacker.hull == 6, "Reactive Bastion blocks seven of sixteen Hull damage and returns six")
 	var other := State.new()
 	other.start(0, Rules, 1501, options, State.SkillProgress.GRID)
 	check(other.ship() == ships.PLAYERS[0], "Other ships never change")
-	build.set_titania_siege(true)
 	var normal := State.new()
 	normal.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
-	check(normal.ship() == stock and normal.player_pool() == original.player_pool(), "Global test preference cannot change normal expeditions")
+	check(normal.ship() == alternate and normal.player_pool() == candidate.player_pool(), "New normal runs use the same revised Siege Doctrine")
+	for id in normal.arsenal.inventory:
+		check(not normal.owns_card(id), "Black Market stock excludes owned Siege starter identities")
+	for base in [preload("res://cards/05_structural_reinforcement.tres"), preload("res://cards/16_missile_team.tres"), preload("res://cards/45_emergency_bulkheads.tres"), preload("res://cards/62_emergency_medical_team.tres")]:
+		check(base.identity_key() in State.Arsenal.eligible([]) and base.identity_key() not in State.Arsenal.eligible(normal.owned_cards()), "Shared merchant identity remains available only when unowned")
+	normal.grant_skill_points(2)
+	check(normal.purchase_skill("titania/hull_capacity") and normal.purchase_skill("titania/reactive_foundry"), "A normal earned card enables a legal deck swap")
+	normal.skills.upgrades = 3
+	var signature_id: String = alternate.signature_card.identity_key()
+	var stand_id: String = last_stand.identity_key()
+	check(normal.spend_card_upgrade(signature_id) and normal.spend_card_upgrade(stand_id) and normal.set_card_equipped(stand_id, false), "New exclusive upgrades and equipped states use public progression")
+	var promoted_save := Save.encode(normal)
+	check(promoted_save.get("titania_siege_revision", false) and promoted_save.ship_id == "res://ships/player/titania.tres", "New Titania saves retain canonical ship ID with version marker")
+	var restored := Save.new().decode(promoted_save, Rules)
+	check(restored != null and restored.ship() == alternate and restored.upgraded_cards[signature_id].upgrade_level == 1 and restored.upgraded_cards[stand_id].upgrade_level == 1 and restored._deck.unequipped.has(stand_id), "Current Siege cards and upgrades resume")
+	original.skills.upgrades = 1
+	var old_id: String = stock.signature_card.identity_key()
+	check(original.spend_card_upgrade(old_id), "Original signature upgrade in pre-revision deck")
+	var old_save := Save.encode(original)
+	check(not old_save.has("titania_siege_revision") and old_save.ship_id == promoted_save.ship_id, "Historical Titania payload keeps its old shape")
+	var old_restored := Save.new().decode(old_save, Rules)
+	check(old_restored != null and old_restored.ship() == stock and old_restored.upgraded_cards[old_id].upgrade_level == 1 and not Save.encode(old_restored).has("titania_siege_revision"), "Pre-revision saves preserve original deck and signature upgrade")
 	build.lock()
 	var locked := State.new()
 	locked.start(2, Rules, 1501, options, State.SkillProgress.GRID)
-	check(locked.ship() == stock and not build.titania_siege_enabled(), "Lock resets preference and rejects experimental launch")
+	check(locked.ship() == alternate and locked.developer_test.is_empty(), "Lock rejects overrides but public Siege Doctrine remains")
 	check(preload("res://scripts/tutorial/tutorial_profile.gd").unlock_fleet_for_testing() == ERR_UNAUTHORIZED, "Fleet unlock cannot be invoked when developer access is locked")
 	check(candidate.ship() == alternate, "Active test keeps its launch snapshot")
 	build.unlock(build.DEVELOPER_PIN)
@@ -225,13 +253,7 @@ func verify_menu() -> void:
 		await process_frame
 		await click(reset_button)
 		check(not tutorial.fleet_unlocked() and not unlock.disabled and menu.begin_button.disabled, "Force FTUE restores the lock and re-enables the unlock button")
-	var toggle := menu.settings_button.menu.find_child("TitaniaSiegePreview", true, false) as CheckButton
-	check(toggle != null and not toggle.button_pressed and toggle.is_visible_in_tree(), "Title Developer Settings offers Siege Doctrine")
-	if toggle != null:
-		menu.settings_button.menu._settings_scroll.ensure_control_visible(toggle)
-		await process_frame
-		await click(toggle)
-		check(toggle.button_pressed, "Activating the developer setting opts into Siege Doctrine")
+	check(menu.settings_button.menu.find_child("TitaniaSiegePreview", true, false) == null, "Obsolete Siege experiment toggle is gone")
 	await click(menu.settings_button.menu.main_menu_button)
 	var dialog = menu.developer_menu
 	if not is_instance_valid(dialog):
@@ -289,7 +311,7 @@ func verify_menu() -> void:
 	check(test.state.is_warzone() and test.state.system_number == 1 and test.state.developer_enemy_rank() == 0,
 		"Launch Test enters Warzone directly at the chosen settings")
 	check(not test.persistence_enabled and not paused, "The unsaved test map is interactive")
-	check(test.state.ship().subtitle == "Siege Doctrine", "Actual title launch snapshots the alternate profile")
+	check(test.state.ship().subtitle == "Siege Doctrine", "Actual title launch uses the revised public profile")
 	check(test.screen.overview_hud.system_name.begins_with("Test ·"), "The map identifies the session as a test")
 	var fight: int = -1
 	for index in test.state.encounters.size():
@@ -341,7 +363,6 @@ func verify_menu() -> void:
 	current_scene.queue_free()
 	await process_frame
 	store.clear_run()
-	preload("res://scripts/build_profile.gd").set_titania_siege(false)
 
 
 func verify_live_lethal_hit() -> void:

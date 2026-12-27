@@ -269,7 +269,13 @@ const TACTICAL_STARTER_LEGACY = {
 }
 
 const REWARD_CARDS = BASE_CARDS + PROTOTYPES + SYNERGY_CARDS + STARTER_CARDS
-const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS + TACTICAL_CARDS
+# Registered for ownership, upgrade and battle checkpoints; starter-only, not rewards.
+const REACTIVE_BASTION = preload("res://cards/experimental/reactive_bastion.tres")
+const SHIP_EXCLUSIVE_CARDS = [
+	REACTIVE_BASTION,
+	preload("res://cards/experimental/last_stand.tres"),
+]
+const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS + TACTICAL_CARDS + SHIP_EXCLUSIVE_CARDS
 
 
 ## Add a reaction matching the strongest public family preference. Work on

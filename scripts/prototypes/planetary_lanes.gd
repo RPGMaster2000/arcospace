@@ -39,7 +39,7 @@ var last_volley: Array[Dictionary] = []
 var turn_impact: Array[Dictionary] = []
 var reinforcements: Array[Dictionary] = []
 
-func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = [], seed_value: int = 0, player_values: Dictionary = {}, weights: Dictionary = {}) -> void:
+func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = [], seed_value: int = 0, player_values: Dictionary = {}, weights: Dictionary = {}, opening_relief := false, command_collapse := false) -> void:
 	if seed_value == 0: rng.randomize()
 	else: rng.seed = seed_value
 	for side in ["player", "enemy"]:
@@ -63,7 +63,7 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 		hands[side] = hand
 	for i in range(3):
 		lanes.append({"conquered": 0, "status": "", "player": _formation(),
-			"checkpoints": Checkpoints.deploy(i), "traps": {}})
+			"checkpoints": Checkpoints.deploy(i, opening_relief, command_collapse), "traps": {}})
 	if not player_values.is_empty():
 		for lane in lanes:
 			lane.player.shields = maxi(0, 8 + int(player_values.get("shields", player_profile.shields)) - int(player_profile.shields))

@@ -120,7 +120,7 @@ func consume_distance(distance: float) -> void:
 	assert(is_finite(distance) and distance >= 0.0)
 	fuel = maxf(0.0, fuel - distance)
 
-func summary() -> String:
+func summary(opening_relief := false) -> String:
 	var parts: Array[String] = []
 	for category in CATEGORIES:
 		if production.has(category):
@@ -132,5 +132,5 @@ func summary() -> String:
 	if fuel > 0: parts.append("Travel speed +50%% · %.1f distance" % fuel)
 	if extraction_remaining > 0:
 		parts.append("Extraction online · %d Salvage left · next in %.1f strategic seconds"
-			% [EXTRACTION_CAP - extraction_paid, extraction_remaining])
+			% [roundi(EXTRACTION_CAP * 1.15) - roundi(extraction_paid * 1.15) if opening_relief else EXTRACTION_CAP - extraction_paid, extraction_remaining])
 	return "\n".join(parts)

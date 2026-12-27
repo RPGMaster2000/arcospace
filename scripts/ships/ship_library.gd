@@ -18,9 +18,6 @@ const ENEMIES = [
 	preload("res://ships/enemy/hollow_choir.tres")
 ]
 
-# Explicit opt-in for unsaved developer sessions only. Keep the public roster stable.
+# Retained only to resume expeditions created before Siege Doctrine was promoted.
 const TITANIA_INDEX := 2
-const TITANIA_SIEGE = preload("res://ships/experimental/titania.tres")
-
-static func test_player(index: int, siege: bool) -> Resource:
-	return TITANIA_SIEGE if index == TITANIA_INDEX and siege else PLAYERS[index]
+const TITANIA_LEGACY = preload("res://ships/legacy/titania.tres")

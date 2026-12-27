@@ -282,8 +282,8 @@ func exploration(state: Resource) -> void:
 			% [boost, state.ship().ftl_turns, offline]
 		)
 	)
-	if state.is_defense() and not state.poi_effects.summary().is_empty():
-		detail += "\n\n[b]Active expedition effects[/b]\n" + state.poi_effects.summary()
+	if state.is_defense() and not state.poi_effects.summary(state.opening_relief_active()).is_empty():
+		detail += "\n\n[b]Active expedition effects[/b]\n" + state.poi_effects.summary(state.opening_relief_active())
 	if state.is_defense() and tactical_glyphs:
 		if offline > 0:
 			put("jump", "OFF", detail, "-%dt" % offline, true, "+%d" % boost if boost else "")

@@ -144,7 +144,7 @@ const ASSIGNMENTS = {
 	"res://cards/132_supply_intercept.tres": "swap",
 	"res://cards/133_targeted_infiltration.tres": "sabotage",
 }
-# Keep developer-only art separate from the authored public motif registry.
+# Keep exclusive card art separate from the original CSV mapping.
 const EXPERIMENTAL_ASSIGNMENTS := {
 	"res://cards/experimental/last_stand.tres": "attack",
 }

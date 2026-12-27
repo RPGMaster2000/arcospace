@@ -70,7 +70,7 @@ func _ready() -> void:
 	column.add_child(heading)
 	var summary := Label.new()
 	summary.text = "Unsaved session · Selected ship: %s" % ship_name
-	if ship_index == 2 and preload("res://scripts/build_profile.gd").titania_siege_enabled():
+	if ship_index == 2:
 		summary.text += " · Siege Doctrine"
 	column.add_child(summary)
 	setup_rows = VBoxContainer.new()

@@ -5,7 +5,6 @@ const DEVELOPER_PIN := "0427"
 
 static var _unlocked := false
 static var _overdrive := false
-static var _titania_siege := false
 
 
 static func developer_tools() -> bool:
@@ -27,7 +26,6 @@ static func lock() -> void:
 	_unlocked = false
 	_explicitly_locked = true
 	_overdrive = false
-	_titania_siege = false
 
 
 static func overdrive_enabled() -> bool:
@@ -36,14 +34,6 @@ static func overdrive_enabled() -> bool:
 
 static func set_overdrive(enabled: bool) -> void:
 	_overdrive = enabled and developer_tools()
-
-
-static func titania_siege_enabled() -> bool:
-	return developer_tools() and _titania_siege
-
-
-static func set_titania_siege(enabled: bool) -> void:
-	_titania_siege = enabled and developer_tools()
 
 
 static func version() -> String:

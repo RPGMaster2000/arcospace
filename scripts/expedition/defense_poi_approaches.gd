@@ -4,6 +4,26 @@ extends RefCounted
 const Approach = preload("res://scripts/expedition/encounter_approach.gd")
 const Outcome = preload("res://scripts/expedition/encounter_outcome.gd")
 const Effects = preload("res://scripts/expedition/defense_poi_effects.gd")
+const Invasion = preload("res://scripts/expedition/starfront_invasion.gd")
+
+static func apply_opening_salvage(approach: Resource) -> void:
+	var reward: Dictionary = approach.get_meta("strategic_reward")
+	var text: String = approach.get_meta("strategic_description")
+	if reward.has("salvage"):
+		var original: int = reward.salvage
+		reward.salvage = Invasion.boosted_salvage(original)
+		text = text.replace("+%d Salvage" % original, "+%d Salvage" % reward.salvage)
+	if reward.has("salvage_range"):
+		var bounds: Array = reward.salvage_range
+		reward.opening_raw_range = bounds.duplicate()
+		reward.salvage_range = [Invasion.boosted_salvage(bounds[0]), Invasion.boosted_salvage(bounds[1])]
+		text = text.replace("+%d–%d Salvage" % [bounds[0], bounds[1]], "+%d–%d Salvage" % reward.salvage_range)
+	if reward.has("extraction"):
+		text = "Extraction online · +3–4 Salvage every %d strategic seconds · Maximum %d" % [Effects.EXTRACTION_INTERVAL, Invasion.boosted_salvage(Effects.EXTRACTION_CAP)]
+	approach.set_meta("strategic_reward", reward)
+	approach.set_meta("strategic_description", text)
+	approach.success.blurb = text
+
 
 static func description(id: String, invasion := false) -> String:
 	if invasion and id == "research_station": return "Military archives offer research data and experimental reactor technology."

@@ -105,12 +105,23 @@ static func validate() -> PackedStringArray:
 	var graph := nodes()
 	var library := cards()
 	var starter := {}
-	for ship in Ships.PLAYERS:
+	for ship in Ships.PLAYERS + [Ships.TITANIA_LEGACY]:
 		for card in ship.starting_cards: starter[card.identity_key()] = true
+	# Siege Doctrine deliberately starts with these four former merchant-only
+	# cards. Keep merchant stock for other ships; Arsenal.eligible excludes
+	# the player's owned identities on each run.
+	var siege_merchant_overlap := [
+		"res://cards/05_structural_reinforcement.tres",
+		"res://cards/16_missile_team.tres",
+		"res://cards/45_emergency_bulkheads.tres",
+		"res://cards/62_emergency_medical_team.tres",
+	]
 	var classified := starter.duplicate()
+	var merchant_ids := {}
 	for id in Catalog.MERCHANT:
-		if not library.has(id) or classified.has(id) or library[id].tier not in [1, 2] or library[id].upgrade_level != 0:
+		if not library.has(id) or merchant_ids.has(id) or (starter.has(id) and id not in siege_merchant_overlap) or library[id].tier not in [1, 2] or library[id].upgrade_level != 0:
 			errors.append("Invalid merchant identity: " + id)
+		merchant_ids[id] = true
 		classified[id] = true
 	for id in graph:
 		var node: Dictionary = graph[id]

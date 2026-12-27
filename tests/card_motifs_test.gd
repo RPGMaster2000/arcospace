@@ -33,7 +33,7 @@ func run() -> void:
 		if row.size() == 4:
 			rows[int(row[0])] = row
 	check(
-		Cards.CARDS.size() == 172 and rows.size() == 80 and Motifs.ASSIGNMENTS.size() == 139,
+		Cards.CARDS.size() == 174 and rows.size() == 80 and Motifs.ASSIGNMENTS.size() == 139,
 		"Original 80 assignments, 27 synergy motifs, 31 starter motifs and one private enemy entry"
 	)
 	var view = Scene.instantiate()
@@ -48,7 +48,7 @@ func run() -> void:
 				for level in range(3):
 					check(inherited != null and Motifs.texture_for(base.with_upgrade(level)) == inherited,
 						"Tactical card retains its assigned motif through upgrades")
-			elif base in Cards.SYNERGY_CARDS + Cards.STARTER_CARDS + Cards.PERSISTENT_STARTER_CARDS + Cards.TRAP_CARDS:
+			elif base in Cards.SYNERGY_CARDS + Cards.STARTER_CARDS + Cards.PERSISTENT_STARTER_CARDS + Cards.TRAP_CARDS + Cards.SHIP_EXCLUSIVE_CARDS:
 				for level in range(3):
 					check(Motifs.texture_for(base.with_upgrade(level)) != null, "Synergy artwork survives upgrades")
 			else:
@@ -147,16 +147,16 @@ func run() -> void:
 		"Private Iron Counterbattery uses piercing motif"
 	)
 	check(not Cards.CARDS.has(enemy), "Enemy-only card remains outside the player library")
-	# The developer deck uses existing artwork without extending the public
-	# registry or leaking its cards into rewards. Verify each real rendered face.
+	# Siege Doctrine uses existing artwork without extending the original motif CSV
+	# or leaking its cards into rewards. Verify each real rendered face.
 	var experimental := {
 		preload("res://cards/experimental/last_stand.tres"): "attack",
 		preload("res://cards/experimental/reactive_bastion.tres"): "risk",
 	}
 	check(Motifs.EXPERIMENTAL_ASSIGNMENTS.size() == 1, "Only Last Stand needs a private assignment")
 	for base in experimental:
-		check(not Cards.CARDS.has(base) and not Motifs.ASSIGNMENTS.has(base.identity_key()),
-			"Titania experiment stays outside public registries")
+		check(Cards.CARDS.has(base) and not Cards.REWARD_CARDS.has(base) and not Motifs.ASSIGNMENTS.has(base.identity_key()),
+			"Titania exclusives are registered but never in shared rewards")
 		for level in range(3):
 			var card: Resource = base.with_upgrade(level)
 			view.card_data = card

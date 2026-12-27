@@ -44,6 +44,8 @@ var mobile_engagement_view := OS.has_feature("mobile")
 var overview_button: Button
 var isometric_button: Button
 var enemy_profile: Resource = Ships.ENEMIES[0]
+var opening_relief := false
+var command_collapse := false
 var assault_seed := 0
 var terrain_seed_override := 0
 var player_values := {}
@@ -756,7 +758,7 @@ func _restart() -> void:
 	if is_instance_valid(model): model.free()
 	model = Model.new()
 	add_child(model)
-	model.configure(player_profile, enemy_profile, player_pool, assault_seed, player_values, identity_weights)
+	model.configure(player_profile, enemy_profile, player_pool, assault_seed, player_values, identity_weights, opening_relief, command_collapse)
 	if not expedition_mode:
 		var cosmetic := RandomNumberGenerator.new()
 		cosmetic.randomize()
