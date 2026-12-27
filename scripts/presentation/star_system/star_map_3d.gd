@@ -337,7 +337,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	chart_labels = null
 	sector_summary = null
 	if defense_view.has("invasion") and warzone_view == null:
-		ChartLabels.number_planets(visual_data)
+		ChartLabels.name_planets(visual_data, cosmetic_seed, system_number, defense_view.invasion)
 		chart_labels = ChartLabels.new()
 		chart_labels.name = "StarfrontChartLabels"
 		chart_labels.hide()
@@ -720,8 +720,10 @@ func _update_map_frame(delta: float) -> void:
 			camera.position = focus_target+offset+shift
 			camera.look_at(focus_target+shift,Vector3.UP)
 			orbit_velocity *= exp(-7.0*delta)
+	var lens_started := FrameTiming.begin_work()
 	_fit_stellar_depth()
 	sun_lens.update(is_visible_in_tree(), viewport, camera, objects.get(-100), visual_data.get("star_color", Color.WHITE))
+	FrameTiming.end_work("map_lens_depth", lens_started)
 	if not is_instance_valid(ship):
 		return
 	if camera.viewing == &"destination" and MotionPreferences.ui_motion() > 0 and objects.has(selected_index):
@@ -757,6 +759,7 @@ func _update_map_frame(delta: float) -> void:
 		var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(settings)
 		chart_opacity = ChartLabels.zoom_name_opacity(ratio)
 		poi_text_alpha = ChartLabels.poi_name_opacity(ratio)
+	var markers_started := FrameTiming.begin_work()
 	var projection := camera.get_viewport().get_visible_rect()
 	for index in markers:
 		var button = markers[index]
@@ -772,7 +775,7 @@ func _update_map_frame(delta: float) -> void:
 		button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
 		if not center.is_finite():
 			if modern_chart: button.visible = false
-			selection_rings[index].sync(button, objects[index])
+			selection_rings[index].sync(button, objects[index], not modern_chart or button.combat_contact)
 			continue
 		var occupied := false
 		if modern_chart and not button.combat_contact and index != Evacuation.MARKER:
@@ -844,11 +847,7 @@ func _update_map_frame(delta: float) -> void:
 			shown = false
 			if not modern_chart: button.visible = false
 		if modern_chart and button.visible != shown: button.visible = shown
-		selection_rings[index].sync(button, objects[index])
-		if modern_chart and not button.combat_contact:
-			# Service locations use a localized leader, never a planet-sized
-			# selection halo. OccupationHalo separately conveys enemy control.
-			selection_rings[index].visible = false
+		selection_rings[index].sync(button, objects[index], not modern_chart or button.combat_contact)
 		var anchor: Vector2 = center - button.position
 		if not modern_chart or button.anchor_point != anchor:
 			button.anchor_point = anchor
@@ -871,6 +870,8 @@ func _update_map_frame(delta: float) -> void:
 		placed_enemies.append(button)
 	if is_instance_valid(feedback) and is_instance_valid(feedback.direction_caption):
 		feedback.direction_caption.modulate.a = _map_label_opacity(chart_opacity, feedback.direction_arrow.position)
+	FrameTiming.end_work("map_marker_projection", markers_started)
+	var labels_started := FrameTiming.begin_work()
 	if is_instance_valid(chart_labels): chart_labels.update(self, delta)
 	if warzone_view != null and warzone_view.is_lattice():
 		_space_lattice_names(placed_enemies)
@@ -881,7 +882,11 @@ func _update_map_frame(delta: float) -> void:
 		var label_center: Vector2 = convoy_route_visual.extraction_label.get_global_rect().get_center() - global_position
 		convoy_route_visual.extraction_label.modulate.a = _map_label_opacity(chart_opacity, label_center)
 		if chart_opacity <= 0.001: convoy_route_visual.extraction_label.hide()
+	FrameTiming.end_work("map_labels", labels_started)
+	var edge_started := FrameTiming.begin_work()
 	_refresh_edge_contacts()
+	FrameTiming.end_work("map_edge_contacts", edge_started)
+	var placement_started := FrameTiming.begin_work()
 	# Read each Control rectangle once. Keep sibling order for equal priorities.
 	var visible_markers: Array[Control] = []
 	var boxes: Array[Rect2] = []
@@ -908,6 +913,8 @@ func _update_map_frame(delta: float) -> void:
 		# not bring back a suppressed map name or a screen-facing planet name.
 		if is_instance_valid(chart_labels) and (settings.starfront_label_mode == 2 or button.get_meta("chart_occupied", false) or (button.combat_contact and chart_opacity <= 0.001)):
 			button.planet_name.hide()
+	FrameTiming.end_work("map_marker_overlap", placement_started)
+	var summary_started := FrameTiming.begin_work()
 	if is_instance_valid(sector_summary):
 		var had_integrity: bool = sector_summary.shows_integrity()
 		sector_summary.update(self, delta)
@@ -915,6 +922,8 @@ func _update_map_frame(delta: float) -> void:
 		if sector_summary.required_far_depth(camera) > camera.far: _fit_stellar_depth()
 		if had_integrity != sector_summary.shows_integrity() and is_instance_valid(defense_effects):
 			defense_effects._place_homeworld()
+
+	FrameTiming.end_work("map_sector_summary", summary_started)
 
 
 func _refresh_edge_contacts() -> void:
@@ -1992,18 +2001,33 @@ func _style_orbit(orbit: MeshInstance3D, ink: Color, selected: bool, amount: flo
 	orbit.material_override.set_shader_parameter("line_width", settings.orbit_line_width * (1.25 if selected else 1.0))
 
 
+# Shared by the animated and skipped launch. Ordinary Continue and camera
+# navigation retain their existing framing; this is only the first entry.
+func apply_opening_zoom() -> void:
+	if system_number != 1 or not is_instance_valid(chart_labels): return
+	var regional_zoom: float = camera.chart_fitted_overview_zoom(settings) * (ChartLabels.ZOOM_LABELS_FULL + 0.03)
+	camera.zoom_by(maxf(1.035, regional_zoom / maxf(0.001, camera.zoom_target)))
+	camera.zoom_scale = camera.zoom_target
+	camera.overview(settings, true)
+
+
+# The title keeps gameplay paused while it prepares its destination. Seed
+# first-frame label visibility, projection and lens position explicitly;
+# this runs with zero delta, without moving entities or opening interactions.
+func prime_projection(first_frame := false) -> void:
+	if not is_instance_valid(ship) or not is_visible_in_tree(): return
+	if first_frame:
+		for marker in markers.values():
+			if marker.has_meta("chart_alpha"): marker.remove_meta("chart_alpha")
+	_update_map_frame(0.0)
+
+
 func begin_introduction(opening_seconds := 0.0) -> void:
 	cancel_presentation()
 	introducing = true
 	_hide_overview_labels()
 	interactive = false
-	# The first chart reveal should land just inside the regional band, not
-	# on the faint crossfade between local names and outer-sector readouts.
-	# Keep the fitted overview reference and zoom limits untouched.
-	if system_number == 1 and is_instance_valid(chart_labels):
-		var regional_zoom: float = camera.chart_fitted_overview_zoom(settings) * (ChartLabels.ZOOM_LABELS_FULL + 0.03)
-		camera.zoom_by(maxf(1.035, regional_zoom / maxf(0.001, camera.zoom_target)))
-		camera.zoom_scale = camera.zoom_target
+	apply_opening_zoom()
 	if opening_seconds <= 0.0:
 		camera.introduce(settings)
 		return

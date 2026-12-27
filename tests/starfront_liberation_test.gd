@@ -8,6 +8,8 @@ const Laser = preload("res://cards/12_laser_burst.tres")
 const Visual = preload("res://scripts/presentation/star_system/visual_system.gd")
 const DefenseVisual = preload("res://scripts/presentation/star_system/defense_presentation.gd")
 const Settings = preload("res://resources/presentation/star_system_settings.tres")
+const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
+const Chart = preload("res://scripts/presentation/star_system/chart_labels.gd")
 const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
 var checks := 0
 var failures := 0
@@ -130,6 +132,18 @@ func opening_generation_variety() -> void:
 		var state := State.new()
 		state.start(seed_value % 6, Rules, seed_value, {}, State.SkillProgress.GRID)
 		var data := planet_layout(state)
+		var chart_data := data.duplicate(true)
+		Chart.name_planets(chart_data,state.seed_used,state.system_number,state.defense.snapshot().invasion)
+		var names := {}
+		check(state.system_name == data.name and data.name == Names.system_name(state.seed_used,state.system_number),
+			"Modern system identity is exactly its sun")
+		for body in chart_data.planets:
+			if body.index == 0: continue
+			check(Names.PLANET_NAMES.has(body.name) and body.name != data.name and not names.has(body.name),
+				"Every planet has a unique compact name distinct from the sun")
+			names[body.name] = true
+			var post := state.planetary_post(body.encounter)
+			if not post.is_empty(): check(post.name == body.name,"Persisted invasion name exactly matches chart")
 		var chart := preload("res://scripts/presentation/star_system/chart_placement.gd").new(data.name)
 		var conflict: float = chart.layout_conflict(data.planets,state.defense.snapshot().invasion,state.defense.stellar_clearance())
 		if conflict < 0.001: clear_labels += 1
@@ -234,7 +248,32 @@ func liberated_service() -> void:
 		"Liberated and redeemed service preserves both ledgers after save/load")
 
 
+func historical_planet_names() -> void:
+	var state := fresh()
+	var original := Save.encode(state)
+	var old_data: Dictionary = JSON.parse_string(JSON.stringify(original))
+	old_data.system_name = "Starfront 1"
+	var sun := Names.system_name(state.seed_used,state.system_number)
+	for key in old_data.defense.invasion.planets:
+		old_data.defense.invasion.planets[key].name = "%s %s" % [sun,key]
+	var old := Save.new().decode(old_data,state.rules) as State
+	check(old != null,"Historical named sector still loads")
+	if old == null: return
+	check(old.system_name == "Starfront 1","Historical save preserves its committed system name")
+	for key in old.defense.invasion.planets:
+		check(old.planetary_post(int(key)).name == "%s %s" % [sun,key],"Historical save preserves its committed invasion name")
+	var wire := JSON.stringify(Save.encode(old))
+	var chart_data := planet_layout(old)
+	Chart.name_planets(chart_data,old.seed_used,old.system_number,old.defense.snapshot().invasion)
+	var worlds: Array = chart_data.planets.filter(func(body): return body.index != 0)
+	worlds.sort_custom(func(a,b): return int(a.index) < int(b.index) if is_equal_approx(float(a.distance),float(b.distance)) else float(a.distance) < float(b.distance))
+	for i in worlds.size():
+		check(worlds[i].name == "%s %s" % [sun.to_upper(),Chart.roman_number(i+1)],"Historical chart keeps its original Roman naming")
+	check(JSON.stringify(Save.encode(old)) == wire,"Reading legacy chart names never changes saved name, IDs or strategic data")
+
+
 func run() -> void:
+	historical_planet_names()
 	opening_generation_variety()
 	liberated_service()
 	opening_flagship_balance()
