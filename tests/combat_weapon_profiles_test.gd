@@ -35,6 +35,8 @@ func run() -> void:
 		for level in [1, 2]:
 			check(Catalog.for_card(card.with_upgrade(level)) == style, "Upgrades retain the style: " + identity)
 		check(style.compact_count <= style.count, "Compact budgets stay within Full")
+	check(Catalog.for_card(preload("res://cards/experimental/reactive_bastion.tres")) == Catalog.styles[&"counter_salvo"], "Reactive Bastion uses the existing counter-salvo style")
+	check(Catalog.for_card(preload("res://cards/experimental/last_stand.tres")) == Catalog.styles[&"execution_beam"], "Last Stand uses a deliberate heavy-damage style")
 	var polaron := preload("res://cards/29_polaron_burst.tres")
 	var actor := State.new()
 	var defender := State.new()
