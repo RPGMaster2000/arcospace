@@ -25,6 +25,19 @@ func run() -> void:
 		root.add_child(miniature)
 		miniature.present(kind, 1234)
 		check(is_instance_valid(miniature.model), kind + " has a destination model")
+		if kind == "mining_operation" and miniature._quality != null:
+			var quality = miniature._quality
+			var prior: int = quality.preset
+			quality.preset = quality.Preset.MOBILE
+			quality.changed.emit()
+			check(miniature.viewport.size == Vector2i(640, 360), "Mobile quality uses a bounded miniature viewport")
+			quality.preset = quality.Preset.HIGH
+			quality.changed.emit()
+			check(miniature.viewport.size == Vector2i(768, 432), "High quality retains the authored viewport")
+			quality.preset = prior
+			quality.changed.emit()
+		if kind == "gas_giant": check(miniature.model.get_meta("dossier_site", "") == "harvester", "Gas destination shows the local harvester")
+		if kind == "quarantined_colony": check(miniature.model.get_meta("dossier_site", "") == "colony", "Quarantine destination shows the colony site")
 		check(miniature.viewport.render_target_update_mode == SubViewport.UPDATE_ONCE, kind + " renders once with reduced motion")
 		check(not miniature.is_processing(), kind + " does not animate with reduced motion")
 		miniature.hide()

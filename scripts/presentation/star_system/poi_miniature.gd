@@ -8,6 +8,7 @@ var viewport: SubViewport
 var model: Node3D
 var animated := false
 var _kind := ""
+var _quality: RefCounted
 
 
 func present(kind: String, seed_value: int) -> void:
@@ -19,6 +20,11 @@ func present(kind: String, seed_value: int) -> void:
 	viewport = SubViewport.new()
 	Foreground.configure(viewport)
 	add_child(viewport)
+	var display := get_node_or_null("/root/DisplayProfile")
+	if display != null:
+		_quality = display.quality
+		_quality.changed.connect(_sync_quality)
+		_sync_quality()
 	var world := Node3D.new()
 	viewport.add_child(world)
 	var environment := WorldEnvironment.new()
@@ -30,9 +36,13 @@ func present(kind: String, seed_value: int) -> void:
 	world.add_child(environment)
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value
-	# Planetary destinations represent a local installation, not the planet.
-	var visual_kind := "research_station" if kind in ["quarantined_colony", "gas_giant"] else kind
-	model = Models.build({"model_kind": visual_kind}, random, null, true, true)
+	# Planetary destinations show the service site rather than an entire planet.
+	if kind == "quarantined_colony":
+		model = _colony_site()
+	elif kind == "gas_giant":
+		model = _gas_harvester()
+	else:
+		model = Models.build({"model_kind": kind}, random, null, true, true)
 	world.add_child(model)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-42, -35, 0)
@@ -58,6 +68,69 @@ func present(kind: String, seed_value: int) -> void:
 	if animated:
 		preload("res://scripts/ui/holographic/motion.gd").reveal(self, 0.18)
 	queue_redraw()
+
+
+func _sync_quality() -> void:
+	if not is_instance_valid(viewport) or _quality == null: return
+	viewport.size = Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE
+	_sync_render()
+
+
+func _colony_site() -> Node3D:
+	var site := Node3D.new()
+	site.set_meta("dossier_site", "colony")
+	var pad := CylinderMesh.new()
+	pad.top_radius = 1.65
+	pad.bottom_radius = 1.76
+	pad.height = 0.18
+	pad.radial_segments = 24
+	Models.part(site, pad, Color("535f62"), Vector3(0, -0.3, 0))
+	var module := BoxMesh.new()
+	module.size = Vector3(0.7, 0.42, 0.9)
+	for at in [Vector3(-0.75, 0, 0), Vector3(0, 0, -0.35), Vector3(0.75, 0, 0)]:
+		Models.part(site, module, Color("799193"), at)
+	var roof := BoxMesh.new()
+	roof.size = Vector3(0.58, 0.04, 0.62)
+	for at in [Vector3(-0.75, 0.23, 0), Vector3(0, 0.23, -0.35), Vector3(0.75, 0.23, 0)]:
+		Models.part(site, roof, Color("334c5c"), at)
+	var window := BoxMesh.new()
+	window.size = Vector3(0.12, 0.08, 0.018)
+	for center in [Vector3(-0.75, 0.03, 0.46), Vector3(0, 0.03, 0.11), Vector3(0.75, 0.03, 0.46)]:
+		for offset in [-0.20, 0.0, 0.20]:
+			var light := Models.part(site, window, Color("b9e8ef"), center + Vector3(offset, 0, 0))
+			light.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mast := CylinderMesh.new()
+	mast.top_radius = 0.035
+	mast.bottom_radius = 0.05
+	mast.height = 0.62
+	mast.radial_segments = 8
+	Models.part(site, mast, Color("a4b7bf"), Vector3(0, 0.55, -0.35))
+	Models.beacon(site, Vector3(0, 0.88, -0.35), Color("80ddec"), 0.055)
+	Models.ring(site, 1.38, Color("839ca0"), Vector3(0, -0.19, 0))
+	for at in [Vector3(-1.25, -0.14, 0.75), Vector3(1.25, -0.14, 0.75)]:
+		Models.beacon(site, at, Color("ffb76f"), 0.07)
+	var cargo := preload("res://third_party/kenney_station_details/container-wide.glb")
+	for at in [Vector3(-0.88, -0.05, 0.75), Vector3(0.78, -0.05, 0.75)]:
+		var container := cargo.instantiate() as Node3D
+		container.position = at
+		container.scale = Vector3.ONE * 0.25
+		site.add_child(container)
+	return site
+
+
+func _gas_harvester() -> Node3D:
+	var site := Node3D.new()
+	site.set_meta("dossier_site", "harvester")
+	Models._decorate_station(site, Models.Station.Profile.Form.EXTRACTION, true)
+	var intake := CylinderMesh.new()
+	intake.top_radius = 0.20
+	intake.bottom_radius = 0.32
+	intake.height = 1.8
+	intake.radial_segments = 12
+	Models.part(site, intake, Color("536b79"), Vector3(0, -0.9, 0))
+	Models.ring(site, 0.55, Color("8ec8d4"), Vector3(0, -1.72, 0))
+	Models.beacon(site, Vector3(0, -1.86, 0), Color("87def1"), 0.11)
+	return site
 
 
 func _motion_changed(profile: int) -> void:
@@ -94,6 +167,8 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _quality != null and _quality.changed.is_connected(_sync_quality):
+		_quality.changed.disconnect(_sync_quality)
 	if Preferences.events.ui_motion_changed.is_connected(_motion_changed):
 		Preferences.events.ui_motion_changed.disconnect(_motion_changed)
 	if is_instance_valid(viewport): viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
