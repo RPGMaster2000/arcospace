@@ -921,4 +921,6 @@ cards = Dictionary[String, StringName]({
 "98_reactor_cascade": &"overcharge",
 "99_ion_interdictor": &"branch_lightning",
 "iron_counterbattery": &"railgun",
+"reactive_bastion": &"counter_salvo",
+"last_stand": &"execution_beam",
 })

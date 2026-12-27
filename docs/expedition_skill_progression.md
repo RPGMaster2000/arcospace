@@ -40,7 +40,7 @@ New acquisitions join the collection at any equipped deck size. They equip autom
 | Research | 20 Salvage | One SP, once per system |
 | Upgrade entitlement | 6 + 4 per previous purchase in this system | Repeatable |
 | Random Arsenal | 12 Salvage | Select one of three distinct unowned cards, once per system |
-| Visible Card Merchant | 5 + printed resource cost + 3 for Tier II | Seven distinct unowned cards at generation, or the remaining eligible stock |
+| Black Market | 5 + printed resource cost + 3 for Tier II | Seven distinct unowned cards at generation, or the remaining eligible stock |
 
 The shops use separately seeded draws. Inventory and the committed Random Arsenal selection are saved. A visible offer becomes unavailable if its identity is now owned. A committed Random Arsenal selection can be reopened and must be completed before the next system. Temporary Shield preparation uses the entry checkpoint and combines with other valid starting bonuses. The regular repair and supplies services retain their existing strategic time cost. Research, Shield preparation and Arsenal transactions commit immediately. Warzone facilities keep their separate operation and preparation rules.
 

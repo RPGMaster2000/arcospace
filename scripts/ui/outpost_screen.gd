@@ -262,7 +262,7 @@ func _add_progression_services() -> void:
 	var available := 0
 	for id in _state.arsenal.inventory:
 		available += int(not _state.owns_card(id))
-	_progression_tile("merchant", "Visible Card Merchant", "%d of %d offers available" % [available, _state.arsenal.inventory.size()], shops)
+	_progression_tile("merchant", "Black Market", "%d of %d offers available" % [available, _state.arsenal.inventory.size()], shops)
 	if contextual:
 		_sections.assign([options, research, shops])
 		_build_tabs()

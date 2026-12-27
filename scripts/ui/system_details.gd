@@ -38,7 +38,10 @@ static func _arrival(state: Resource, unit: Dictionary) -> String:
 static func contact_details(state: Resource, unit: Dictionary) -> String:
 	if unit.is_empty() or not state.defense.available(unit): return ""
 	var deployment: Dictionary = state.defense.deployment(unit)
-	if deployment.is_empty(): return _arrival(state, unit)
+	if deployment.is_empty():
+		var arrival := _arrival(state, unit)
+		if state.command_collapse(int(unit.encounter)): return "Command Collapse · " + arrival + "\nReduced reserves, Shields and production; slower travel and reduced Salvage."
+		return arrival
 	var role: Array = Warfare.ROLES[deployment.role]
 	return "%s · %s\n%s" % [role[0], _arrival(state, unit), role[4]]
 
@@ -65,7 +68,8 @@ static func evacuation_details(state: Resource) -> PackedStringArray:
 
 static func defense_objective(state: Resource) -> String:
 	if state.can_jump(): return "System secured. Use FTL to continue."
-	if state.defense.mothership_destroyed(): return "Clear the remaining threats to unlock FTL."
+	if state.defense.mothership_destroyed():
+		return "Command Collapse · Clear remaining threats to unlock FTL." if state.opening_relief_active() else "Clear the remaining threats to unlock FTL."
 	if state.defense.invasion != null: return "Protect the Homeworld, liberate occupied planets and destroy the mothership."
 	if state.defense.revealed: return "Neutralize the mothership and protect the Homeworld."
 	return "Protect the Homeworld. Intercept attackers and watch for the mothership."
@@ -164,7 +168,7 @@ static func _append_expedition_effects(rows: PackedStringArray, state: Resource)
 	if not next_battle.is_empty():
 		temporary.append("Next battle: " + next_battle)
 	if state.is_defense():
-		var effects: String = state.poi_effects.summary()
+		var effects: String = state.poi_effects.summary(state.opening_relief_active())
 		for category in state.PRODUCTION:
 			effects = effects.replace(category + " production", state.LABELS[category] + " production")
 		if not effects.is_empty(): temporary.append(effects)

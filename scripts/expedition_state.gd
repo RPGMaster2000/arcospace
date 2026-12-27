@@ -96,7 +96,7 @@ func record_planetary_result(index: int, won: bool) -> bool:
 	if won:
 		post.liberated = true
 		var ordinary: int = Ships.ENEMIES[int(post.deck)].destruction_salvage_reward + maxi(0, defense.tuning.victory_salvage_bonus.x)
-		var reward: int = ordinary * config.liberation_salvage_multiplier
+		var reward: int = opening_salvage(ordinary * config.liberation_salvage_multiplier, command_collapse(index))
 		salvage += reward
 		var points := grant_skill_points(config.liberation_skill_points)
 		post.reward = _planetary_bonus(config, ordinary)
@@ -131,7 +131,7 @@ func _planetary_bonus(config: Resource, ordinary: int) -> String:
 	if roll >= bonus.x + bonus.y + bonus.z and bonus.w > 0.0:
 		_deck.start_card_reward(ship(), rules, defense.invasion.rng, 1)
 		if pending_choice == "card": return "Free card selection"
-	var extra: int = ordinary * config.additional_salvage_multiplier
+	var extra: int = opening_salvage(ordinary * config.additional_salvage_multiplier, defense.invasion.collapsed(defense))
 	salvage += extra
 	return "+%d bonus Salvage" % extra
 
@@ -172,7 +172,11 @@ func _advance_strategy(seconds: float, from: Vector3, to: Vector3, carry: bool, 
 	if events.convoy_reward > 0 and not events.evacuation.any(func(item): return item.type == "extracted"):
 		events.evacuation.append({"type":"extracted"})
 	_secure_defense()
+	var extraction_before: int = poi_effects.extraction_paid
 	var extraction_salvage: int = poi_effects.advance_extraction(events.elapsed)
+	if opening_relief_active():
+		# Cumulative rounding is independent of how the frame clock is sliced.
+		extraction_salvage = opening_salvage(poi_effects.extraction_paid) - opening_salvage(extraction_before)
 	salvage += extraction_salvage
 	events.extraction_salvage = extraction_salvage
 	var rift_changed: bool = previous_rifts != TemporalRift.active_all(environmental_instances).map(func(item): return item.id)
@@ -304,6 +308,7 @@ const LABELS = {
 }
 var rules: Resource
 var player_ship: int = 0
+var legacy_titania := false
 var hull: int = 0
 var salvage: int = 0
 var battles_won: int = 0
@@ -672,6 +677,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	game_mode = developer_test.get("mode", rules.game_mode)
 	warzone_campaign_enabled = rules.warzone_campaign_enabled
 	player_ship = clampi(ship_index, 0, Ships.PLAYERS.size() - 1)
+	legacy_titania = false
 	skills = SkillProgress.new()
 	boons = MajorBoons.new()
 	arsenal = Arsenal.new()
@@ -768,7 +774,7 @@ func _apply_developer_progression(settings: Dictionary) -> void:
 
 
 func ship() -> Resource:
-	return Ships.test_player(player_ship, developer_test.get("titania_siege", false))
+	return Ships.TITANIA_LEGACY if player_ship == Ships.TITANIA_INDEX and legacy_titania else Ships.PLAYERS[player_ship]
 
 
 func uses_skill_grid() -> bool:
@@ -1237,6 +1243,29 @@ func developer_enemy_rank() -> int:
 	return -1
 
 
+func opening_relief_active() -> bool:
+	return is_defense() and defense != null and defense.invasion != null and defense.invasion.opening_relief
+
+func command_collapse(index: int) -> bool:
+	return opening_relief_active() and defense.invasion.collapsed(defense) and not defense.unit_for(index).get("mothership", false)
+
+func opening_salvage(amount: int, disarray := false) -> int:
+	return defense.invasion.reward(amount, disarray) if opening_relief_active() else amount
+
+# Apply only to detached encounter profiles; never alter saved development stats,
+# authored faction resources or a second call on the same prepared profile.
+func opening_enemy_profile(profile: Resource, disarray := false) -> Resource:
+	if not opening_relief_active() or profile == null or profile.has_meta("opening_relief_adjusted"): return profile
+	var adjusted := profile.duplicate(false)
+	for key in ["hull_capacity", "materials", "energy", "crew"]:
+		adjusted.set(key, Defense.Invasion.reduced_start(int(profile.get(key))))
+	if disarray:
+		adjusted.shields = roundi(profile.shields * Defense.Invasion.COLLAPSE_SHIELDS)
+		for key in PRODUCTION:
+			adjusted.set(key, Defense.Invasion.collapse_production(int(profile.get(key))))
+	adjusted.set_meta("opening_relief_adjusted", true)
+	return adjusted
+
 func enemy_profile(encounter: Dictionary) -> Resource:
 	var base: Resource = encounter.get("enemy_data", Ships.ENEMIES[int(encounter.get("enemy", 0))])
 	var stage: int = encounter.get("system_number", system_number)
@@ -1245,7 +1274,7 @@ func enemy_profile(encounter: Dictionary) -> Resource:
 		if is_defense() and encounter.has("defense_deployment"):
 			base = Defense.Warfare.battle_profile(base, encounter.defense_deployment)
 		base = EnemyDevelopment.battle_profile(base, development)
-		return Pressure.scaled_enemy(base, pressure) if not is_defense() and not is_warzone() else base
+		return Pressure.scaled_enemy(base, pressure) if not is_defense() and not is_warzone() else opening_enemy_profile(base, command_collapse(encounters.find(encounter)))
 	if is_defense() and encounter.has("defense_deployment"):
 		base = Defense.Warfare.battle_profile(base, encounter.defense_deployment)
 	else:
@@ -1255,7 +1284,8 @@ func enemy_profile(encounter: Dictionary) -> Resource:
 		base = rules.progression.scaled_enemy(base, stage, is_defense())
 		if not is_defense() and not is_warzone():
 			base = Pressure.scaled_enemy(base, pressure)
-	return rules.progression.developed_enemy(base, stage) if uses_skill_grid() else base
+	var developed: Resource = rules.progression.developed_enemy(base, stage) if uses_skill_grid() else base
+	return opening_enemy_profile(developed, command_collapse(encounters.find(encounter)))
 
 
 func develops_enemies() -> bool:
@@ -1325,7 +1355,8 @@ func ftl_status() -> String:
 		return "SECURE A CONNECTED COMMAND POST" if warzone.is_lattice() else "CAPTURE AND HOLD TWO OBJECTIVES"
 	if is_defense():
 		if defense.complete: return "FTL READY · SYSTEM LIBERATED"
-		if defense.mothership_destroyed(): return "MOTHERSHIP DESTROYED · CLEAR REMAINING FORCES"
+		if defense.mothership_destroyed():
+			return "COMMAND COLLAPSE · CLEAR REMAINING FORCES" if opening_relief_active() else "MOTHERSHIP DESTROYED · CLEAR REMAINING FORCES"
 		if defense.invasion != null:
 			if defense.invasion.attacks.has(str(defense.mothership_index())): return "MOTHERSHIP ATTACKING HOMEWORLD"
 			if defense.mothership_advancing: return "MOTHERSHIP ADVANCING · ETA %.1fs" % defense.snapshot().mothership_eta
@@ -1665,6 +1696,8 @@ func poi_approaches(index: int) -> Array:
 	for row in (DefensePois.invasion_definitions(id) if defense.invasion != null else DefensePois.definitions(id)):
 		if defense.invasion != null and (row.reward.has("pause") or row.reward.has("reduction") or row.reward.has("pressure_relief") or row.reward.has("mothership")): continue
 		row.approach.set_meta("source_encounter",index)
+		if opening_relief_active():
+			DefensePois.apply_opening_salvage(row.approach)
 		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):
 			row.approach.set_meta("strategic_description", "+%d Skill Point on success" % rules.ordinary_discovery_sp)
 		result.append(row.approach)
@@ -2375,6 +2408,8 @@ func preview_battle_setup(index: int, enemy_data: Resource = null, environment: 
 			setup.enemy_ship = int(encounter.get("enemy", 0))
 			if enemy_data == null:
 				setup.enemy_profile = enemy_profile(encounter)
+		if enemy_data != null and encounter.kind == "battle":
+			setup.enemy_profile = opening_enemy_profile(enemy_data, command_collapse(index))
 		if is_defense() and defense.unit_for(index).get("mothership", false):
 			setup.emp_requirement_bonus = rules.defense_tuning.mothership_emp_bonus
 		setup.chasedown_charge_cap = encounter.get("chasedown", false) and encounter.get("response", -1) == 1
@@ -2448,8 +2483,9 @@ func _defense_salvage(result: BattleResult, unit: Dictionary) -> Dictionary:
 	var tuning: Resource = defense.tuning
 	var rank: int = 2 if unit.mothership else clampi(enemy_profile(encounters[active_battle]).enemy_rank, 0, 2)
 	if result.escaped_by_ftl:
-		return {"recovery": maxi(0, tuning.emp_recovery_salvage[rank])}
-	return {"standard": victory_salvage(result), "victory": maxi(0, tuning.victory_salvage_bonus[rank])}
+		return {"recovery": opening_salvage(maxi(0, tuning.emp_recovery_salvage[rank]), command_collapse(active_battle))}
+	return {"standard": opening_salvage(victory_salvage(result), command_collapse(active_battle)),
+		"victory": opening_salvage(maxi(0, tuning.victory_salvage_bonus[rank]), command_collapse(active_battle))}
 
 
 func _elite_defeated(result: BattleResult) -> bool:
@@ -2482,11 +2518,11 @@ func _secure_defense(result: BattleResult = null) -> void:
 		return
 	defense.secured_reward_claimed = true
 	poi_effects.leave_system()
-	salvage += defense.tuning.secured_salvage
+	salvage += opening_salvage(defense.tuning.secured_salvage)
 	_remember_homeworld()
 	_award_system_completion()
 	if result != null:
-		result.salvage_rewards.secured = defense.tuning.secured_salvage
+		result.salvage_rewards.secured = opening_salvage(defense.tuning.secured_salvage)
 
 
 func _remember_homeworld() -> void:
@@ -2588,8 +2624,9 @@ func record_battle(result: BattleResult) -> bool:
 				for id in skills.purchased:
 					var node: Dictionary = SkillGraph.nodes()[id]
 					if node.effect == "victory_salvage":
-						salvage += int(node.amount)
-						result.salvage_rewards["engineering"] = int(result.salvage_rewards.get("engineering", 0)) + int(node.amount)
+						var payout := opening_salvage(int(node.amount), command_collapse(active_battle))
+						salvage += payout
+						result.salvage_rewards["engineering"] = int(result.salvage_rewards.get("engineering", 0)) + payout
 					elif node.effect == "victory_repair":
 						hull = mini(hull_capacity(), hull + int(node.amount))
 		elif count > 0:
@@ -2610,8 +2647,8 @@ func record_battle(result: BattleResult) -> bool:
 		result.strategic_summary = warzone.intervention_summary(warzone_contact.id, ally_id, ally_strength, report_start, true, result.escaped_by_ftl)
 	var extra := salvage - before_activity
 	if is_defense() and not secured_was_claimed and defense.secured_reward_claimed:
-		result.salvage_rewards.secured = defense.tuning.secured_salvage
-		extra -= defense.tuning.secured_salvage
+		result.salvage_rewards.secured = opening_salvage(defense.tuning.secured_salvage)
+		extra -= opening_salvage(defense.tuning.secured_salvage)
 	if is_defense() and defense.convoy != null and not convoy_was_claimed and defense.convoy.reward_claimed:
 		result.salvage_rewards.evacuation = defense.convoy.reward
 		extra -= defense.convoy.reward

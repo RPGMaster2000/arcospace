@@ -128,8 +128,123 @@ func run() -> void:
 	var final := win_mother(last, false)
 	check(last_fleet.integrity == 95 and last_fleet.complete and last_fleet.secured_reward_claimed,
 		"Final in-flight missile still impacts during the committed boss return")
-	check(final.salvage_rewards.get("secured", 0) == last_fleet.tuning.secured_salvage
-		and not final.salvage_rewards.has("extraction") and last.salvage == opening_balance + last_fleet.tuning.secured_salvage,
+	var secured_reward := roundi(last_fleet.tuning.secured_salvage * 1.15)
+	check(final.salvage_rewards.get("secured", 0) == secured_reward
+		and not final.salvage_rewards.has("extraction") and last.salvage == opening_balance + secured_reward,
 		"Final threat resolution awards system completion in the result exactly once")
+	opening_balance_checks()
+	opening_poi_receipts()
 	print("Starfront invasion pressure: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
+
+func opening_balance_checks() -> void:
+	var state := fresh(42)
+	var fleet = state.defense
+	var enemy: Dictionary = fleet.units[0]
+	var index: int = enemy.encounter
+	var entry: Dictionary = state.encounters[index]
+	var original_record: Dictionary = entry.enemy_development.duplicate(true)
+	var rules = fleet.invasion
+	check(state.opening_relief_active(), "New normal opening uses balance revision")
+	# Compare the same committed profile without changing deterministic development.
+	rules.opening_relief = false
+	var original: Resource = state.enemy_profile(entry)
+	var original_speed: float = fleet._speed(enemy)
+	rules.opening_relief = true
+	var adjusted: Resource = state.enemy_profile(entry)
+	for key in ["hull_capacity", "materials", "energy", "crew"]:
+		check(adjusted.get(key) == maxi(1, int(original.get(key)) - maxi(1, roundi(original.get(key) * .05))) if int(original.get(key)) > 0 else adjusted.get(key) == 0,
+			"Opening reduction is rounded once: " + key)
+	for key in ["shields", "synthesizer", "reactor", "quarters", "starting_cards", "tactical_weights"]:
+		check(adjusted.get(key) == original.get(key), "Opening leaves " + key + " intact")
+	check(entry.enemy_development == original_record, "No mutation of developed encounter stats")
+	var preview := state.preview_battle_setup(index)
+	check(preview.enemy_state.hull_capacity == adjusted.hull_capacity and preview.enemy_state.materials == adjusted.materials,
+		"Preview uses the actual adjusted encounter profile")
+	check(state.preview_battle_setup(index, adjusted).enemy_state.hull_capacity == adjusted.hull_capacity,
+		"Passing an already adjusted profile does not apply the reduction twice")
+	check(state.opening_salvage(10) == 12 and state.opening_salvage(20) == 23 and state.opening_salvage(20, true) == 17,
+		"Opening salvage uplift and collapse discount round once")
+	check(state.opening_salvage(0) == 0 and state.opening_salvage(-5) == -5, "No reward from zero or costs")
+	var ground := preload("res://scripts/prototypes/planetary_checkpoints.gd")
+	check(ground.deploy(0, true)[0].hull == 8 and ground.deploy(0)[0].hull == 9, "Opening applies to ground checkpoints alone")
+	var derelict: Resource = State.DefensePois.invasion_definitions("derelict_starship")[0].approach
+	State.DefensePois.apply_opening_salvage(derelict)
+	check(derelict.get_meta("strategic_reward").salvage == 12 and derelict.get_meta("strategic_description") == "+12 Salvage",
+		"Fixed PoI quote and committed reward agree")
+	var range_offer: Resource = State.DefensePois.invasion_definitions("pirate_debris_field")[0].approach
+	State.DefensePois.apply_opening_salvage(range_offer)
+	check(range_offer.get_meta("strategic_reward").salvage_range == [9, 14] and range_offer.get_meta("strategic_description") == "+9–14 Salvage",
+		"Range PoI quote is derived from the same raw range")
+	check(state.opening_salvage(12) == 14 and state.opening_salvage(3) + (state.opening_salvage(12) - state.opening_salvage(3)) == 14,
+		"Cumulative extraction rounding preserves total")
+	var old_wire := Save.encode(state)
+	old_wire.defense.invasion.erase("opening_relief")
+	var legacy := Save.new().decode(old_wire, Rules) as State
+	check(legacy != null and not legacy.opening_relief_active() and legacy.opening_salvage(10) == 10,
+		"Old saves retain the existing balance and ledger")
+	win_mother(state, false)
+	check(state.command_collapse(index) and not fleet.complete, "Boss defeat activates disarray without deleting units")
+	var collapsed: Resource = state.enemy_profile(entry)
+	check(is_equal_approx(fleet._speed(enemy), original_speed * .8), "Survivor movement slowed 20 percent")
+	check(collapsed.shields == roundi(adjusted.shields * .75), "Survivor starting Shields reduced")
+	for key in State.PRODUCTION:
+		check(collapsed.get(key) == (maxi(1, roundi(adjusted.get(key) * .75)) if adjusted.get(key) > 0 else 0), "Survivor production: " + key)
+	var restored := Save.new().decode(Save.encode(state), Rules) as State
+	check(restored != null and restored.command_collapse(index) and restored.enemy_profile(restored.encounters[index]).shields == collapsed.shields,
+		"Command Collapse survives disk-shaped round trip")
+	if fleet.available(enemy):
+		fleet.contact = index
+		var setup := state.prepare_battle(index)
+		check(setup != null and setup.enemy_state.shields == collapsed.shields, "Collapsed combat entry matches preview")
+		var result := Result.new()
+		result.encounter_index = index
+		result.system_number = state.system_number
+		result.result_id = 10001
+		result.winner = "player"
+		result.player_hull = state.hull
+		result.battles_won = state.battles_won + 1
+		var normal := state.victory_salvage(result)
+		check(state.record_battle(result) and result.salvage_rewards.get("standard") == roundi(normal * 1.15 * .75),
+			"Committed post-collapse combat pays the reduced actual reward")
+		check(not state.record_battle(result), "Replaying collapsed result awards nothing")
+
+func opening_poi_receipts() -> void:
+	var seen := {"fixed": false, "range": false}
+	for seed_value in [1, 2, 5, 7, 42]:
+		for kind in seen:
+			if seen[kind]: continue
+			var state := fresh(seed_value)
+			for index in state.encounters.size():
+				if state.encounters[index].kind != "poi" or state.planet_occupied(index): continue
+				var approaches := state.poi_approaches(index)
+				var slot := approaches.find_custom(func(approach):
+					var reward: Dictionary = approach.get_meta("strategic_reward")
+					return reward.has("salvage" if kind == "fixed" else "opening_raw_range") and state.locked_reason(approach).is_empty())
+				if slot < 0: continue
+				var approach: Resource = approaches[slot]
+				var reward: Dictionary = approach.get_meta("strategic_reward")
+				var expected: int = reward.get("salvage", 0)
+				if kind == "range":
+					var rng := state._defense_poi_reward_rng(index)
+					expected += state.opening_salvage(rng.randi_range(reward.opening_raw_range[0], reward.opening_raw_range[1]))
+				var before := state.salvage
+				var duration: float = approach.get_meta("strategic_seconds")
+				state.navigation.checkpoint_position(fleet_position(state, index))
+				state.navigation_origin = index
+				var spent := [0.0]
+				var present := func(activity, finish):
+					spent[0] = activity.duration
+					activity.advance_to(activity.duration)
+					finish.call()
+				check(state.resolve_approach(index, slot, -1, present), "Opening PoI commits through actual operation")
+				check(state.salvage == before + expected - approach.salvage_cost and state.last_outcome.contains("+%d Salvage" % expected),
+					"Actual opening PoI receipt pays the quoted reward once: " + kind)
+				check(is_equal_approx(spent[0], duration) and not state.resolve_approach(index, slot),
+					"Opening payout preserves strategic duration and cannot be claimed twice")
+				seen[kind] = true
+				break
+	check(seen.fixed and seen.range, "Both fixed and range rewards exercised on fresh generated maps")
+
+func fleet_position(state: State, index: int) -> Array:
+	return State.Defense.wire(state.defense.anchors[index])

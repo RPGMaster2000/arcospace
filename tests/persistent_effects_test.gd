@@ -10,6 +10,7 @@ const Clock = preload("res://scripts/combat/systems_failure.gd")
 const Cards = preload("res://scripts/cards/card_library.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const State = preload("res://scripts/expedition_state.gd")
+const Ships = preload("res://scripts/ships/ship_library.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 
 var checks := 0
@@ -252,11 +253,18 @@ func test_copies_weather_ai_and_saves() -> void:
 		payload.erase("trap_starting_decks")
 		payload.erase("tactical_starting_decks")
 		payload.erase("persistent_starting_decks")
+		# The pre-persistent-era checkpoint also predates the new Titania.
+		# Compare against the actual legacy authored pool, not the new Siege list.
+		if index == Ships.TITANIA_INDEX: payload.erase("titania_siege_revision")
 		var historical = Save.new().decode(payload, Rules)
-		var old := fresh.map(func(entry): return Cards.TACTICAL_STARTER_LEGACY.get(entry.identity_key(), entry))
+		var source: Array = Ships.TITANIA_LEGACY.starting_cards if index == Ships.TITANIA_INDEX else fresh
+		var old := source.map(func(entry): return Cards.TACTICAL_STARTER_LEGACY.get(entry.identity_key(), entry))
 		var prior := old.map(func(entry): return Cards.TRAP_STARTER_LEGACY.get(entry.identity_key(), entry))
 		var expected := prior.map(func(entry): return Cards.PERSISTENT_STARTER_LEGACY.get(entry.identity_key(), entry))
-		check(historical != null and historical.player_pool() == expected, "Phase 1 pool order is preserved for old saves")
+		check(historical != null and historical.player_pool() == expected, "Phase 1 pool order is preserved for old saves: " + state.ship().ship_name)
+		if index == Ships.TITANIA_INDEX:
+			check(historical != null and historical.ship() == Ships.TITANIA_LEGACY and not Save.encode(historical).has("titania_siege_revision"),
+				"Historical Titania stays on its old profile and revision marker stays absent")
 		check(not state.available_reward_cards().any(func(entry): return entry in Cards.PERSISTENT_STARTER_CARDS), "New starter cards stay outside reward RNG")
 	var upgraded: Resource = prep.with_upgrade(0)
 	check(upgraded.identity_key() == prep.identity_key() and Data.describe_effects(prep.effects).contains("after income"), "Descriptions expose the timing and preserve identity")

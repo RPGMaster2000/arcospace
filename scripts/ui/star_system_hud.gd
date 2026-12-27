@@ -1087,7 +1087,7 @@ func set_defense_status(state: Resource) -> void:
 	if state.defense.complete:
 		mission = "System liberated"
 	elif state.defense.mothership_destroyed():
-		mission = "Clear remaining threats"
+		mission = "Command Collapse · Clear threats" if state.opening_relief_active() else "Clear remaining threats"
 	elif state.defense.mothership_advancing:
 		mission = "Intercept the mothership"
 	elif state.defense.revealed:

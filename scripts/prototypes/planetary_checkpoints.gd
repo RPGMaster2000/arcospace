@@ -9,10 +9,14 @@ const CONFIG := [
 ]
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 
-static func deploy(lane: int) -> Array[Dictionary]:
+const Invasion = preload("res://scripts/expedition/starfront_invasion.gd")
+
+static func deploy(lane: int, opening_relief := false, command_collapse := false) -> Array[Dictionary]:
 	var posts: Array[Dictionary] = []
 	for spec in CONFIG[lane]:
-		posts.append({"designation": spec[0], "hull": spec[1], "hull_capacity": spec[1],
-			"shields": spec[2], "armor_capacity": spec[3], "firepower": spec[4],
+		var health: int = Invasion.reduced_start(spec[1]) if opening_relief else spec[1]
+		var armor: int = roundi(spec[2] * Invasion.COLLAPSE_SHIELDS) if command_collapse else spec[2]
+		posts.append({"designation": spec[0], "hull": health, "hull_capacity": health,
+			"shields": armor, "armor_capacity": spec[3], "firepower": spec[4],
 			Persistent.HISTORY: Persistent.history()})
 	return posts

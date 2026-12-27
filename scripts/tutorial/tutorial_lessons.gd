@@ -80,7 +80,7 @@ const CONTEXT := {
 	"discipline":["New discipline","Unlock another skill branch to expand your options."],
 	"universal":["Universal Engineering","These skills are available to every ship. Select a connected node to inspect it."],
 	"station":["Trading station","Use Services, Research and Arsenal to repair, develop or acquire cards. Check costs before confirming."],
-	"merchant":["Card Merchant","Compare the visible cards and their Salvage prices."],
+	"merchant":["Black Market","Compare the visible cards and their Salvage prices."],
 	"arsenal":["Random Arsenal","Pay to reveal an offer, then choose one card. You can return to decide later."],
 	"preparation":["Next battle only","Shield Preparation adds starting Shields to your next battle. Skills last for the expedition."],
 	"pressure":["Pressure rising","As pressure rises, new threats arrive. Intercept incoming hostiles to buy time."],

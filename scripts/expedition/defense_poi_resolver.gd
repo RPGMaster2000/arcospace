@@ -92,7 +92,9 @@ static func _apply_salvage(
 	state: Resource, reward: Dictionary, generator: RandomNumberGenerator
 ) -> void:
 	if reward.has("salvage_range"):
-		var amount := generator.randi_range(reward.salvage_range[0], reward.salvage_range[1])
+		var bounds: Array = reward.get("opening_raw_range", reward.salvage_range)
+		var amount := generator.randi_range(bounds[0], bounds[1])
+		if reward.has("opening_raw_range"): amount = state.opening_salvage(amount)
 		state.salvage += amount
 		state.last_outcome = "+%d Salvage recovered." % amount
 	state.salvage += int(reward.get("salvage", 0))

@@ -898,6 +898,7 @@ func snapshot() -> Dictionary:
 		data.missiles = missiles.snapshot(home)
 	if invasion != null:
 		data.invasion = invasion.snapshot()
+		if invasion.collapsed(self): data.command_collapse = true
 		if planet_layout_version > 0: data.planet_layout_version = planet_layout_version
 		data.erase("pressure")
 		data.erase("maximum_pressure")
@@ -1104,7 +1105,9 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		turret.radius = float(turret.radius)
 		turret.damage = int(turret.damage)
 		turret.interval = int(turret.interval)
-	if invasion != null and not invasion.restore(data.invasion, invasion_rules.for_sector(system), self, encounters): return false
+	if invasion != null:
+		if not invasion.restore(data.invasion, invasion_rules.for_sector(system), self, encounters): return false
+		if invasion.opening_relief and system != 1: return false
 	encounter_ledger = encounters
 	if v2 and (not missiles.restore(data.get("missiles"), self) or (contact >= 0 and missiles.pending >= 0)): return false
 	return _restore_decoy(data.get("decoy", {}))
