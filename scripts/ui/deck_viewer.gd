@@ -317,7 +317,7 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 	composition.display(values, capacity)
 	gallery.ownership.clear()
 	gallery.set_cards(values)
-	HoloMotion.open_window(shade)
+	HoloMotion.open_window(shade, true)
 	_reveal_cards.call_deferred()
 	return_button.grab_focus()
 
@@ -352,7 +352,7 @@ func show_expedition(state: Resource, over_offer := false) -> void:
 	_fit_surface()
 	_fit_archive()
 	management.show()
-	HoloMotion.open_window(shade)
+	HoloMotion.open_window(shade, true)
 	_show_collection()
 	if not embedded: return_button.grab_focus()
 
@@ -912,7 +912,7 @@ func _request_dismiss() -> void:
 	if embedded:
 		closed.emit()
 		return
-	HoloMotion.close_window(shade, dismiss)
+	HoloMotion.close_window(shade, dismiss, true)
 
 
 func dismiss() -> void:

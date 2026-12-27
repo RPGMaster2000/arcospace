@@ -10,6 +10,7 @@ var starfront_ending := false
 
 func _ready() -> void:
 	super._ready()
+	major_transition = true
 	layer = 190
 	close.hide()
 	var actions := HBoxContainer.new()

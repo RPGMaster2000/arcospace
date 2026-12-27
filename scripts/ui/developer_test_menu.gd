@@ -181,7 +181,7 @@ func _ready() -> void:
 	get_tree().paused = true
 	get_tree().quit_on_go_back = false
 	_open = true
-	Motion.open_window(shade)
+	Motion.open_window(shade, true)
 	mode.grab_focus()
 
 
@@ -300,7 +300,7 @@ func _launch_selected() -> void:
 
 func _request_close() -> void:
 	if _open:
-		Motion.close_window(shade, close)
+		Motion.close_window(shade, close, true)
 
 
 func close() -> void:
