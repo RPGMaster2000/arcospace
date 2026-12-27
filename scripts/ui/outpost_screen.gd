@@ -193,6 +193,8 @@ func _set_action_scroll() -> void:
 	action_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	action_scroll.custom_minimum_size.y = 96
 	add_child(action_scroll)
+	# Reserve the scrollbar gutter so wrapping cannot alternate the nested scroll width.
+	action_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	move_child(action_scroll, first_index)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

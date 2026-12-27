@@ -101,6 +101,8 @@ func verify_visit(state: Resource) -> void:
 	await capture("arrival")
 	for frame in 4: await process_frame
 	var repair = _host.outpost_screen.buttons[0]
+	check(_host.outpost_screen.action_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_RESERVE,
+		"Docked service scroll reserves its gutter to keep wrap width stable across revisits and motion settings")
 	check(_host.return_button.text == "Leave" and _host.return_button.size.y >= 48
 		and _host.header.encounter_caption == "DOCKED AT STATION" and not _host.header.image.visible,
 		"The live trade visit uses a labeled, banner-free encounter header")
