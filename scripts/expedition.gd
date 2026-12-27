@@ -419,6 +419,7 @@ func _icon(key: String) -> String:
 
 # Rebuild only the current exploration view while keeping ExpeditionState and map destination alive.
 func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: bool = false) -> void:
+	var reward_receipt := kind == "outcome" and _uses_poi_receipt()
 	var keep_port: bool = is_instance_valid(screen.port_visit) and not inspecting and (
 		(kind == "poi" and selected_encounter == state.SERVICE_INDEX) or (kind == "outcome" and return_to_outpost))
 	var departing_port: bool = is_instance_valid(screen.port_visit) and kind == "system"
@@ -443,7 +444,7 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 			star_map.queue_free()
 			screen.map_layer = null
 		star_map = null
-	screen.reset_view(kind, state, use_star_map or state.is_defense() or state.is_warzone(), _icon)
+	screen.reset_view(kind, state, use_star_map or state.is_defense() or state.is_warzone(), _icon, reward_receipt)
 	_refresh_progression_buttons()
 	if _uses_3d_map() and kind == "outcome" and not is_instance_valid(star_map) and state.navigation_origin != -1:
 		_show_star_map(false)
@@ -453,6 +454,16 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 	if not preserve_transition:
 		phase = {"system": Phase.OVERVIEW, "chasedown": Phase.CHASEDOWN,
 			"poi": Phase.DESTINATION, "preview": Phase.DESTINATION}.get(kind, Phase.REWARD)
+	if reward_receipt:
+		# Do not route a resolved visit back through the old split PoI focus.
+		# Keep the presentation parked at the exact pre-receipt pose.
+		screen.map_layout(false, false)
+		if is_instance_valid(star_map):
+			star_map.camera.cancel()
+			star_map.interactive = false
+			star_map.focus_orbit_enabled = false
+			star_map.set_active(false)
+		return
 	if _uses_3d_map():
 		var split: bool = kind in ["poi", "preview", "chasedown"] or (
 			kind == "outcome" and map_destination != -1
@@ -984,6 +995,7 @@ func _map_input_allowed(during_capture: bool = false, during_inspection: bool = 
 		and not skill_grid.shade.visible and not command_center.shade.visible
 		and not settings_button.menu.shade.visible
 		and not screen.system_details_overlay.shade.visible
+		and not screen.poi_reward_mode
 		and not playtest_milestone.shade.visible
 		and (not is_instance_valid(outpost_screen) or not outpost_screen.confirmation.shade.visible)
 	)
@@ -1949,7 +1961,7 @@ func _present_resolved_outcome(suspense: bool, flash: bool) -> void:
 		return
 	if not _presentation_current(revision, resolved_state):
 		return
-	if flash:
+	if flash and not _uses_poi_receipt():
 		await outcome_flash.play(state.last_poi_success == 1)
 	if _presentation_current(revision, resolved_state):
 		phase = Phase.DESTINATION
@@ -1971,6 +1983,17 @@ func _approach(index: int, slot: int, suspense: bool = false) -> void:
 #endregion
 
 #region Rewards and decks
+
+
+func _uses_poi_receipt() -> bool:
+	if not state.is_defense() or state.defense_poi_version != 1 or return_to_outpost or state.last_poi_success < 0:
+		return false
+	# The existing gallery owns card/upgrade/replacement choices. Do not divert
+	# station transactions, battle rewards or an unrelated pending deck choice.
+	if state.pending_choice not in ["", "resource", "production"]: return false
+	var index: int = state.navigation_origin
+	return (index >= 0 and index < state.encounters.size()
+		and state.encounters[index].kind == "poi" and state.encounters[index].completed)
 
 
 func show_outcome() -> void:
@@ -3387,7 +3410,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		show_system()
 	elif is_instance_valid(battle):
 		battle.settings_button.pressed.emit()
-	elif phase in [Phase.OVERVIEW, Phase.TRAVELING]:
+	elif phase in [Phase.OVERVIEW, Phase.TRAVELING] or (phase == Phase.REWARD and screen.poi_reward_mode):
 		settings_button.menu.present()
 
 
