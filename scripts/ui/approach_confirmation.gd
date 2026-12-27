@@ -13,6 +13,7 @@ var heading: Label
 var cancel_button: Button
 var initiate: Button
 var previous_focus: Control
+var dossier_anchor: Control
 
 
 func _ready() -> void:
@@ -53,8 +54,25 @@ func _ready() -> void:
 func _fit() -> void:
 	if not is_instance_valid(panel):
 		return
+	if is_instance_valid(dossier_anchor) and dossier_anchor.is_visible_in_tree():
+		var bounds := dossier_anchor.get_global_rect()
+		var required := panel.get_combined_minimum_size()
+		if required.x <= bounds.size.x and required.y <= bounds.size.y:
+			panel.size = Vector2(bounds.size.x, 0)
+			panel.position = Vector2(bounds.position.x, bounds.end.y - panel.size.y)
+			return
 	panel.size = Vector2(minf(920, shade.size.x - 48), 0)
 	panel.position = Vector2((shade.size.x - panel.size.x) / 2, shade.size.y - panel.size.y - 24)
+
+
+func set_dossier_anchor(anchor: Control) -> void:
+	if is_instance_valid(dossier_anchor) and dossier_anchor.item_rect_changed.is_connected(_fit):
+		dossier_anchor.item_rect_changed.disconnect(_fit)
+	dossier_anchor = anchor
+	if is_instance_valid(dossier_anchor):
+		dossier_anchor.item_rect_changed.connect(_fit)
+	shade.color = Color(0, 0, 0, 0.25) if is_instance_valid(anchor) else Color(0, 0, 0, 0.72)
+	if shade.visible: _fit()
 
 
 func present(value: String) -> void:

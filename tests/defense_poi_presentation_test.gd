@@ -234,6 +234,9 @@ func invasion_receipt() -> void:
 		while host.screen.focus_transition and Time.get_ticks_msec() < deadline: await process_frame
 		await create_timer(host.star_system_settings.camera_duration + 0.08).timeout
 		var pose: Transform3D = host.star_map.camera.transform
+		var miniature_id: int = host.screen.poi_miniature.get_instance_id() if is_instance_valid(host.screen.poi_miniature) else 0
+		if state.encounters[index].poi.resource_path != "res://encounters/derelict_starship.tres":
+			check(miniature_id != 0, "Invasion operation begins with Terra's ordinary dossier miniature")
 		host.approach_buttons[0].pressed.emit()
 		check(host.confirmation.shade.visible, "Normal invasion PoI can confirm an operation")
 		host.confirm_button.pressed.emit()
@@ -242,6 +245,13 @@ func invasion_receipt() -> void:
 		var receipt: Control = host.screen.get("poi_reward_receipt")
 		check(is_instance_valid(receipt) and state.encounters[index].completed and state.pending_choice.is_empty(),
 			"Normal Starfront operation commits and presents the receipt")
+		for frame in range(2): await process_frame
+		check(not is_instance_valid(host.screen.poi_miniature) and not host.screen.dossier_confirm.visible
+			and not is_instance_valid(host.screen.poi_intro),
+			"Switching from the dossier to the frozen reward receipt clears its miniature and controls")
+		if miniature_id != 0:
+			check(not is_instance_id_valid(miniature_id), "Reward transition releases the ordinary miniature viewport")
+
 		if is_instance_valid(receipt):
 			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0 and receipt.scan == 1.0,
 				"Reduced Motion shows a settled, immediately usable receipt")
@@ -319,8 +329,35 @@ func run() -> void:
 		var host = host_for(state)
 		for frame in range(8): await process_frame
 		host.map_destination = index
+		var rng_before: int = state.rng.state
+		var marker: CanvasItem = host.star_map.feedback.player_marker
+		var marker_alpha: float = marker.modulate.a
+		var direction: CanvasItem = host.star_map.feedback.direction_arrow
+		var direction_alpha: float = direction.modulate.a
 		host.show_poi(index)
 		for frame in range(16): await process_frame
+		check(is_instance_valid(host.screen.poi_miniature), "Starfront PoI mounts a destination miniature")
+		check(state.rng.state == rng_before, "Miniature creation does not consume gameplay RNG")
+		check(is_zero_approx(marker.modulate.a), "Map ship marker does not overlap the miniature")
+		check(is_zero_approx(direction.modulate.a), "Map direction arrow does not overlap the miniature")
+		check(is_instance_valid(host.screen.poi_intro) and host.screen.poi_intro.get_parent() == host.screen.sidebar,
+			"Description belongs above the independently scrolling actions")
+		check(host.screen.poi_intro.get_global_rect().end.y <= host.screen.scroll.get_global_rect().position.y + 1,
+			"Description and action scroll do not overlap")
+		var panel_rect: Rect2 = host.screen.focus_backing.get_global_rect()
+		check(panel_rect.encloses(host.screen.model_space.get_global_rect())
+			and panel_rect.encloses(host.screen.sidebar.get_global_rect()),
+			"One dossier frame encloses the miniature and actions")
+		if id == "research_station":
+			var former = host.screen.poi_miniature
+			var render_view: SubViewport = former.viewport
+			host.screen.hide_for_battle()
+			check(render_view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+				"Battle entry disables the miniature render immediately")
+			check(former.get_parent() == null, "Battle entry detaches the miniature")
+			host.show_poi(index)
+			for frame in range(16): await process_frame
+			check(is_instance_valid(host.screen.poi_miniature), "PoI can reopen after miniature teardown")
 		check(host.approach_buttons.size() == (5 if id in ["mining_operation", "research_station"] else 4), "Special PoI shows all choices in existing interface")
 		for button in host.approach_buttons:
 			if not button.disabled:
@@ -343,8 +380,12 @@ func run() -> void:
 		await capture(id)
 		if id == "mining_operation":
 			check(state.resolve_approach(index,2), "Mining choice installs free platform")
+			var miniature_id: int = host.screen.poi_miniature.get_instance_id()
 			host.show_system()
 			for frame in range(8): await process_frame
+			check(not is_instance_id_valid(miniature_id), "Returning to the map frees the miniature and viewport")
+			check(is_equal_approx(marker.modulate.a, marker_alpha), "Returning restores the map ship marker")
+			check(is_equal_approx(direction.modulate.a, direction_alpha), "Returning restores the map direction arrow")
 			var key: String = State.Defense.Installations.FREE_PREFIX + str(index)
 			var construction = host.star_map.defense_effects.construction
 			check(construction.rings.has(key), "Existing renderer displays the free PoI turret and ring")

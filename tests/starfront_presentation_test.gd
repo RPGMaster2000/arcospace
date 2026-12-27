@@ -319,11 +319,27 @@ func run() -> void:
 			and leave.text == "×",
 			"Actual PoI arrival has a visible inline destination exit")
 		check(poi_map.point_is_reserved(leave.get_global_rect().get_center()), "Map reserves the Leave button")
+		# The cinematic dossier now occupies both the model space and action
+		# sidebar; fixed coordinates from the old half-width card hit its frame.
+		var dossier_rect: Rect2 = exploring.screen.focus_backing.get_global_rect()
+		var miniature_center: Vector2 = exploring.screen.model_space.get_global_rect().get_center()
+		check(dossier_rect.has_point(miniature_center) and not poi_map._outside_destination(miniature_center),
+			"Cinematic dossier protects its miniature from outside dismissal")
+		poi_touch.position = miniature_center
+		poi_touch.pressed = true
+		root.push_input(poi_touch, true)
+		await process_frame
+		poi_touch.pressed = false
+		root.push_input(poi_touch, true)
+		await process_frame
+		check(exploring.phase == exploring.Phase.DESTINATION and exploring.state.defense.snapshot() == paused_units,
+			"Touching the miniature keeps the same paused destination")
 		var outside := Vector2(-1, -1)
-		for y_pos in range(100, 400, 30):
-			for x_pos in range(80, 450, 30):
+		var bounds: Rect2 = poi_map.get_global_rect().grow(-12.0)
+		for y_pos in range(ceili(bounds.position.y), floori(bounds.end.y), 12):
+			for x_pos in range(ceili(bounds.position.x), floori(bounds.end.x), 12):
 				var point := Vector2(x_pos, y_pos)
-				if poi_map._outside_destination(point):
+				if not dossier_rect.has_point(point) and poi_map._outside_destination(point):
 					outside = point
 					break
 			if outside.x >= 0: break

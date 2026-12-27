@@ -1,6 +1,7 @@
 extends Control
 ## Owns the visual bookends and a bounded wreck render. The expedition owns input.
 const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const REVEAL_SECONDS := 0.78
 const REPEAT_SECONDS := 0.18
 const RETURN_SECONDS := 0.17
@@ -24,6 +25,11 @@ var _beacon := Vector3(0.40, 0.10, 0.26)
 var _camera: Camera3D
 var _key: DirectionalLight3D
 var _wreck_area := Rect2()
+var _idle_time := 0.0
+var _debris: Array[Node3D] = []
+var _debris_origins: Array[Vector3] = []
+var _render_elapsed := 0.0
+var _render_interval := 0.1
 var _progress := 1.0:
 	set(value):
 		_progress = value
@@ -32,6 +38,9 @@ var _progress := 1.0:
 
 func present(frozen_map: Texture2D, animated: bool, repeat_visit: bool, marker: Vector2) -> void:
 	animate = animated
+	var display := get_node_or_null("/root/DisplayProfile")
+	if display != null and display.quality.mobile():
+		_render_interval = 0.25 if display.quality.frame_limit() <= 30 else 1.0 / 6.0
 	_first_approach = animate and not repeat_visit
 	_anchor = marker
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -53,6 +62,8 @@ func present(frozen_map: Texture2D, animated: bool, repeat_visit: bool, marker: 
 	add_child(reticle)
 	reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	reticle.draw.connect(_draw_signal)
+	Preferences.events.ui_motion_changed.connect(_motion_changed)
+	set_process(animate)
 	if not animate:
 		original_picture.hide()
 		return
@@ -75,8 +86,25 @@ func present(frozen_map: Texture2D, animated: bool, repeat_visit: bool, marker: 
 
 func _settle() -> void:
 	original_picture.hide()
-	# The settled tableau needs no live 3D pass.
+	# Idle debris requests individual frames at a bounded cadence.
 	wreck_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _motion_changed(profile: int) -> void:
+	animate = profile > 0 and not Preferences.skip_cinematics()
+	if not animate:
+		if approach and approach.is_valid(): approach.kill()
+		_progress = 1.0
+		if is_instance_valid(original_picture): original_picture.hide()
+		if is_instance_valid(backdrop): backdrop.modulate.a = 1.0
+		if is_instance_valid(wreck_picture): wreck_picture.modulate.a = 1.0
+		if is_instance_valid(wreck_view): wreck_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	set_process(animate and not leaving)
+
+
+func _exit_tree() -> void:
+	if Preferences.events.ui_motion_changed.is_connected(_motion_changed):
+		Preferences.events.ui_motion_changed.disconnect(_motion_changed)
 
 
 func fit_wreck(area: Rect2) -> void:
@@ -88,6 +116,7 @@ func fit_wreck(area: Rect2) -> void:
 
 
 func dismiss(restore_map: bool) -> void:
+	set_process(false)
 	if not restore_map or not animate:
 		hide()
 		queue_free()
@@ -103,10 +132,20 @@ func dismiss(restore_map: bool) -> void:
 
 
 func _draw_signal() -> void:
-	if not _first_approach or _progress >= 1.0 or _wreck_area.size.x <= 0.0: return
+	if _wreck_area.size.x <= 0.0: return
 	var fit := minf(_wreck_area.size.x / wreck_view.size.x, _wreck_area.size.y / wreck_view.size.y)
 	var origin := _wreck_area.get_center() - Vector2(wreck_view.size) * fit * 0.5
 	var target := origin + _camera.unproject_position(_beacon) * fit
+	if animate and not leaving:
+		# Glint and scan use only the 2D overlay between bounded 3D updates.
+		var sweep := fmod(_idle_time * 0.18, TAU)
+		reticle.draw_arc(target, 17.0, sweep, sweep + 0.55, 10, Color(AMBER, 0.16), 1.0, true)
+		var phase := fmod(_idle_time, 4.8)
+		if phase < 0.16:
+			var strength := sin(phase / 0.16 * PI)
+			reticle.draw_line(target - Vector2(4, 0), target + Vector2(4, 0), Color(AMBER, strength * 0.7), 1.0, true)
+			reticle.draw_line(target - Vector2(0, 4), target + Vector2(0, 4), Color(AMBER, strength * 0.7), 1.0, true)
+	if not _first_approach or _progress >= 1.0: return
 	var start := _anchor * size
 	var blend := smoothstep(0.02, 0.77, _progress)
 	var point := start.lerp(target, blend)
@@ -115,6 +154,22 @@ func _draw_signal() -> void:
 	for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
 		reticle.draw_arc(point, span, angle + 0.16, angle + 0.93, 8, Color(AMBER, alpha), 1.4, true)
 	reticle.draw_circle(point, 2.6, Color(AMBER, alpha), true, -1.0, true)
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree(): return
+	_idle_time += delta
+	if is_instance_valid(reticle): reticle.queue_redraw()
+	if leaving or _progress < 1.0 or not is_instance_valid(wreck_view): return
+	_render_elapsed += delta
+	if _render_elapsed < _render_interval: return
+	var elapsed := _render_elapsed
+	_render_elapsed = 0.0
+	for i in _debris.size():
+		var fragment := _debris[i]
+		fragment.position = _debris_origins[i] + Vector3(0, sin(_idle_time * 0.23 + i) * 0.035, 0)
+		fragment.rotate_y(elapsed * (0.025 + i * 0.006))
+	wreck_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _image(parent: Node, texture: Texture2D) -> TextureRect:
@@ -167,6 +222,8 @@ func _build_wreck() -> void:
 	for offset in [Vector3(1.13, 0.30, 0.37), Vector3(1.56, -0.26, 0.09), Vector3(0.89, -0.36, 0.69)]:
 		var debris := _part(world, chunk, metal, offset)
 		debris.rotation = offset * 2.6
+		_debris.append(debris)
+		_debris_origins.append(offset)
 	var lamp := StandardMaterial3D.new()
 	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lamp.albedo_color = AMBER
@@ -192,6 +249,8 @@ func _build_wreck() -> void:
 	_camera.rotation.z += 0.12
 	_camera.current = true
 	wreck_picture = _image(self, wreck_view.get_texture())
+	# Keep the tableau above the dossier frame without lifting the frozen map.
+	wreck_picture.z_index = 2
 	wreck_picture.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	Foreground.configure_picture(wreck_picture)
 	wreck_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if animate else SubViewport.UPDATE_ONCE

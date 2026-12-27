@@ -1766,6 +1766,8 @@ func show_outpost(arrived_by_map := false) -> void:
 	if not (state.is_defense() and screen.compact_focus): return_button.text = "Leave Station"
 	else: return_button.tooltip_text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
+	if state.is_defense() and not is_instance_valid(screen.port_visit):
+		screen.style_poi_frame(Color("6be2c0"))
 	if is_instance_valid(screen.port_visit):
 		screen.style_encounter_panel("DOCKED AT STATION")
 	if _uses_3d_map() and not state.uses_skill_grid() and not is_instance_valid(screen.port_visit):
@@ -1777,6 +1779,9 @@ func show_outpost(arrived_by_map := false) -> void:
 	outpost_screen.active_section = previous_section
 	view.add_child(outpost_screen)
 	outpost_screen.configure(state, screen.allows_activation)
+	if state.is_defense() and _uses_3d_map() and not inspecting:
+		screen.dossier_confirm.show()
+		outpost_screen.confirmation.set_dossier_anchor(screen.sidebar)
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))
 	outpost_screen.purchase_requested.connect(_purchase_outpost_service.bind(outpost_screen))
 	outpost_screen.turret_purchase_requested.connect(_purchase_station_turret.bind(outpost_screen))
