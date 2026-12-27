@@ -162,3 +162,12 @@ has not been exercised in this Linux environment.
 `docs/.gdignore` excludes documentation screenshots from resource import. Source
 FileAccess reports/JSON baselines remain on disk; export/startup tests verify packed
 runtime resources. Documentation images remain committed and readable in GitHub.
+
+Title handoff checks separate acceptance of the actual New Expedition control
+(ordinary 25s interaction bound) from the cold covered destination build
+(60s on rendered checks, still 25s headless). Mobile run 52025836824 failed its
+first cold guided launch at the former combined 25s deadline. The new stage
+logs distinguish the two boundaries without skipping a launch, relaxing any
+subsequent tutorial wait, or changing the whole-process cap. The cinematic
+launch test additionally exercises a sub-frame fade: scene ownership must be
+observable while still paused even when a render frame exceeds fade duration.
