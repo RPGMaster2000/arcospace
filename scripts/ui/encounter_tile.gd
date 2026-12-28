@@ -13,6 +13,7 @@ var selected: bool = false
 var compact := false
 var contextual := false
 var requirement_only := false
+var encounter_duration: Label
 var encounter_price: Label
 var encounter_terms: Label
 var _encounter_heading: HBoxContainer
@@ -121,6 +122,67 @@ func set_encounter_readout(price: String, outcome: String, terms := "", lock := 
 	column.add_theme_constant_override("separation", 4)
 	minimum_height = 56
 	_queue_measure()
+
+
+# Dossiers separate the actual strategic duration from the outcome text.
+# Keep full values/terms available to accessibility and existing tooltips.
+func set_dossier_readout(price: String, outcome: String, terms: String, lock: String, duration: String, compact_price := true) -> void:
+	set_encounter_readout(price, outcome, terms, lock)
+	encounter_duration = _label("(" + duration.trim_suffix(" strategic seconds") + "s)" if not duration.is_empty() else "", 16)
+	encounter_duration.name = "StrategicDuration"
+	encounter_duration.autowrap_mode = TextServer.AUTOWRAP_OFF
+	encounter_duration.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	encounter_duration.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	encounter_duration.add_theme_color_override("font_color", Color("a6c1d5"))
+	encounter_duration.tooltip_text = duration
+	encounter_duration.accessibility_name = duration
+	_encounter_heading.add_child(encounter_duration)
+	encounter_duration.visible = not duration.is_empty()
+	if encounter_price.visible and compact_price:
+		# Use the same vector salvage icon and ink as the Starfront dock.
+		var price_group := HBoxContainer.new()
+		price_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		price_group.add_theme_constant_override("separation", 3)
+		_encounter_heading.add_child(price_group)
+		_encounter_heading.move_child(price_group, encounter_duration.get_index())
+		var icon := _dossier_glyph("salvage")
+		price_group.add_child(icon)
+		encounter_price.reparent(price_group, false)
+		encounter_price.text = price.trim_suffix(" Salvage")
+		encounter_price.accessibility_name = price
+	var glyph_keys: Array[String] = []
+	var lower := outcome.to_lower()
+	for pair in [["salvage","salvage"], ["hull","hull"], ["shields","shields"],
+			["energy","energy"], ["materials","materials"], ["crew","crew"],
+			["emp","emp"], ["skill point","boons"], ["upgrade","card_upgrade"]]:
+		if lower.contains(pair[0]): glyph_keys.append(pair[1])
+	if not glyph_keys.is_empty() and not outcome.is_empty():
+		var column: VBoxContainer = details.get_parent()
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 5)
+		column.add_child(row)
+		column.move_child(row, details.get_index())
+		var glyphs := VBoxContainer.new()
+		glyphs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		glyphs.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		glyphs.add_theme_constant_override("separation", 2)
+		row.add_child(glyphs)
+		for key in glyph_keys: glyphs.add_child(_dossier_glyph(key))
+		details.reparent(row, false)
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tooltip_text = "\n".join(PackedStringArray([heading.text, price, outcome, terms, lock, duration])).strip_edges()
+	accessibility_name = tooltip_text
+	_queue_measure()
+
+
+func _dossier_glyph(key: String) -> Control:
+	var glyph = preload("res://scripts/ui/holographic/system_glyph.gd").new()
+	glyph.kind = key
+	glyph.ink = Holo.DEFAULT.emp_color if key == "emp" else (Holo.DEFAULT.reward if key in ["boons", "card_upgrade"] else Holo.family(key))
+	glyph.custom_minimum_size = Vector2(18, 18)
+	glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return glyph
 
 
 func _ready() -> void:

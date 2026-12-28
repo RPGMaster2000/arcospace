@@ -502,7 +502,15 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 					star_map.feedback.acknowledge(dock.position, float(dock.get_meta("radius", 0.65)), Color("ffc586"))
 			else:
 				star_map.interactive = inspecting
-				if split and not inspecting and not skip_map_focus and not keep_port:
+				var optical_dossier: bool = kind == "poi" and state.is_defense() and not state.has_missile(selected_encounter)
+				if optical_dossier:
+					# The dossier uses its own hero view. Keep the chart at its current
+					# scale and pose (including a manual zoom), never orbit a map object.
+					star_map.camera.cancel()
+					star_map.camera.zoom_target = star_map.camera.zoom_scale
+					star_map.focus_orbit_enabled = false
+					star_map.orbit_velocity = Vector2.ZERO
+				if split and not inspecting and not skip_map_focus and not keep_port and not optical_dossier:
 					star_map.focus(map_destination)
 					if kind == "outcome":
 						var context: Dictionary = state.encounter_at(map_destination)
@@ -1799,8 +1807,8 @@ func show_outpost(arrived_by_map := false) -> void:
 	if not (state.is_defense() and screen.compact_focus): return_button.text = "Leave Station"
 	else: return_button.tooltip_text = "Leave Station"
 	header.configure(state.service.poi,"Trading Outpost")
-	if state.is_defense() and not is_instance_valid(screen.port_visit):
-		screen.style_poi_frame(Color("6be2c0"))
+	if state.is_defense() and _uses_3d_map() and not is_instance_valid(screen.port_visit):
+		screen.present_dossier_model("trading_outpost", hash("%d:%d" % [state.system_number, state.SERVICE_INDEX]), Color("6be2c0"))
 	if is_instance_valid(screen.port_visit):
 		screen.style_encounter_panel("DOCKED AT STATION")
 	if _uses_3d_map() and not state.uses_skill_grid() and not is_instance_valid(screen.port_visit):
@@ -1808,12 +1816,11 @@ func show_outpost(arrived_by_map := false) -> void:
 	jump_button.hide()
 	outpost_screen = OutpostScreen.new()
 	outpost_screen.compact = _uses_3d_map()
-	outpost_screen.cinematic = is_instance_valid(screen.port_visit)
+	outpost_screen.cinematic = is_instance_valid(screen.port_visit) or (state.is_defense() and is_instance_valid(screen.poi_miniature))
 	outpost_screen.active_section = previous_section
 	view.add_child(outpost_screen)
 	outpost_screen.configure(state, screen.allows_activation)
 	if state.is_defense() and _uses_3d_map() and not inspecting:
-		screen.dossier_confirm.show()
 		outpost_screen.confirmation.set_dossier_anchor(screen.sidebar)
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))
 	outpost_screen.purchase_requested.connect(_purchase_outpost_service.bind(outpost_screen))
@@ -2369,8 +2376,11 @@ func _show_planetary(index: int) -> void:
 	_clear("poi")
 	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	header.title.text = title.text
+	screen.present_dossier_model("occupied_planet", int(post.seed), Color("ff817c"))
 	screen.style_encounter_panel("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED")
-	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)
+	return_button.text = "Cancel"
+	return_button.tooltip_text = "Return to system overview"
+	return_button.accessibility_name = "Cancel liberation and return to chart"
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
@@ -2384,6 +2394,10 @@ func _show_planetary(index: int) -> void:
 	elif post.cooldown > 0.0:
 		view.add_child(_label("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
+		var enemy: Resource = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
+		var enemy_label := _label("GARRISON  ·  " + enemy.ship_name, 18)
+		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
+		view.add_child(enemy_label)
 		var goal := "Capture two lanes to liberate this planet."
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
 		view.add_child(_label(goal, 16))
@@ -2391,7 +2405,7 @@ func _show_planetary(index: int) -> void:
 		var loss: int = state.assault_hull_loss()
 		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
-			var enter: Button = _button("Planetary Assault", _start_planetary.bind(index))
+			var enter: Button = _button("Engage Liberation", _start_planetary.bind(index))
 			enter.tooltip_text = "Capture two lanes to liberate this planet."
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
+const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
 const Miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var checks := 0
@@ -20,11 +22,23 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	var saved := Preferences.ui_motion()
 	Preferences.set_ui_motion(0)
-	for kind in ["mining_operation", "research_station", "quarantined_colony", "gas_giant", "fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache", "pirate_debris_field", "radiation_nebula", "spatial_anomaly", "unstable_wormhole", "distress_signal"]:
+	for kind in ["mining_operation", "research_station", "quarantined_colony", "gas_giant", "fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache", "pirate_debris_field", "radiation_nebula", "spatial_anomaly", "unstable_wormhole", "distress_signal", "occupied_planet"]:
 		var miniature := Miniature.new()
 		root.add_child(miniature)
 		miniature.present(kind, 1234)
 		check(is_instance_valid(miniature.model), kind + " has a destination model")
+		check(miniature.model.get_meta("poi_art_kind", "") == kind and miniature.model.get_meta("poi_art_detail", false), kind + " owns its detailed local site")
+		check(miniature.model.find_children("*", "CollisionObject3D", true, false).is_empty(), kind + " is presentation-only")
+		if kind in SiteArt.MAP_KINDS:
+			var map_site := SiteArt.build(kind, 1234, false)
+			check(map_site.get_meta("poi_art_kind") == kind and not map_site.get_meta("poi_art_detail"), kind + " retains a compact independent map site")
+			check(not map_site.has_node("OrbitTraffic") and not map_site.has_node("SignalBeacon"), kind + " adds no animated map fitting")
+			map_site.free()
+		if kind in ["radiation_nebula","spatial_anomaly","unstable_wormhole"]:
+			var material: ShaderMaterial = miniature.model.get_meta("phenomenon_material")
+			check(material.get_shader_parameter("detail") == 1.0 and material.get_shader_parameter("phase") == 0.0, kind + " initializes detailed still phenomenon")
+		if kind == "occupied_planet":
+			check(miniature.model.get_meta("dossier_site","") == "occupation", "Liberation shows unique fortified site")
 		if kind == "mining_operation" and miniature._quality != null:
 			var quality = miniature._quality
 			var prior: int = quality.preset
@@ -49,6 +63,13 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		check(not is_instance_id_valid(viewport_id), kind + " releases its viewport on close")
+	var map_service := SiteArt.build("fuel_depot", 1234, false)
+	root.add_child(map_service)
+	var shared := SiteArt._metal(Color("8198ab"))
+	var rim_before := shared.rim_enabled
+	Lighting.calibrate(map_service, preload("res://resources/presentation/star_system_settings.tres"), Vector3.ZERO)
+	check(shared.rim_enabled == rim_before,"Map lighting does not mutate hero palettes")
+	map_service.free()
 	Preferences.set_ui_motion(saved)
 	print("PoI miniature: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))

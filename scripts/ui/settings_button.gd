@@ -4,6 +4,8 @@ extends Button
 signal main_menu_requested
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 var is_main_menu: bool = false
+## Contact assessment opens the shared expedition menu, not a second copy.
+var owns_menu := true
 var style: Presentation.Holo.Settings = Presentation.Holo.DEFAULT
 var menu: CanvasLayer
 
@@ -14,6 +16,8 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(48, 48)
 	tooltip_text = "Settings"
 	Presentation.action(self, false, style)
+	if not owns_menu:
+		return
 	menu = preload("res://scripts/ui/settings_menu.gd").new()
 	menu.is_main_menu = is_main_menu
 	add_child(menu)

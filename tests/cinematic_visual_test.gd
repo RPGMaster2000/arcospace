@@ -15,6 +15,43 @@ func capture(label: String) -> void:
 	print("Cinematic capture: " + label)
 func settle() -> void:
 	for frame in range(4): await process_frame
+# Compare actual projected hull geometry to the prior fixed wide lens.
+func projected_envelope(model: Node3D, camera: Camera3D) -> Rect2:
+	var envelope := Rect2()
+	var first := true
+	for part: MeshInstance3D in model.get_node("Body").find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null: continue
+		for corner in range(8):
+			var screen := camera.unproject_position(part.to_global(part.mesh.get_aabb().get_endpoint(corner)))
+			envelope = Rect2(screen, Vector2.ZERO) if first else envelope.expand(screen)
+			first = false
+	return envelope
+
+
+func compare_prior_lens(showcase: Node3D, model: Node3D, index: int) -> void:
+	var camera: Camera3D = showcase.camera
+	var pose := camera.transform
+	var lens := camera.fov
+	var revised := projected_envelope(model, camera)
+	var berth: Transform3D = showcase.hangar.transform * showcase.hangar.berth_frame(index)
+	camera.transform = Transform3D(Basis.IDENTITY, berth * Vector3(7.8 * 0.94, 5.45, 11.9 * 0.94)).looking_at(
+		berth * Vector3(0, -0.27, 0), Vector3.UP)
+	camera.fov = 43.0
+	var prior := projected_envelope(model, camera)
+	camera.transform = pose
+	camera.fov = lens
+	check(revised.get_area() >= prior.get_area() * 1.15,
+		"Long-lens hull occupies at least 15% more screen area: " + str(index))
+	print("Ship framing ", index, ": projected area ratio ", snappedf(revised.get_area() / maxf(prior.get_area(), 1), 0.01))
+
+
+func check_tracking(showcase: Node3D, initial: Transform3D, lens: float, start: Vector3) -> void:
+	check(showcase.camera.basis.is_equal_approx(initial.basis) and is_equal_approx(showcase.camera.fov, lens),
+		"Launch preserves the selected shot's viewing angle and lens")
+	check((showcase.camera.position - showcase.selected_model.global_position).is_equal_approx(initial.origin - start),
+		"Launch trucks alongside with constant hull-relative camera offset")
+
+
 func run() -> void:
 	if DisplayServer.get_name() != "headless": DirAccess.make_dir_recursive_absolute(screenshots)
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -64,7 +101,13 @@ func run() -> void:
 				check(bounds.encloses(button.get_global_rect()), "Controls fit " + str(dimensions))
 			check(not menu.previous_ship.get_global_rect().intersects(menu.deck_button.get_global_rect()), "Navigation avoids footer")
 			check(menu.get_node("Selection/Information").get_global_rect().end.y < menu.start_button.get_global_rect().position.y, "Information and actions separated")
+			var information: Control = menu.get_node("Selection/Information")
+			var column: Control = information.get_node("Margin/Scroll/Column")
+			for label: Label in column.find_children("*", "Label", true, false):
+				check(information.get_global_rect().grow(1.0).encloses(label.get_global_rect()),
+					"All identity and telemetry text fits without hidden scrolling: " + label.text + " bounds " + str(label.get_global_rect()) + " panel " + str(information.get_global_rect()))
 			var selected: Node3D = menu.showcase.models[index].get_child(0)
+			compare_prior_lens(menu.showcase, selected, index)
 			for part in selected.get_node("Body").find_children("*", "MeshInstance3D", true, false):
 				for corner in range(8):
 					var point: Vector3 = part.to_global(part.mesh.get_aabb().get_endpoint(corner))
@@ -106,12 +149,18 @@ func run() -> void:
 	# times. PNG readback on software GL may take longer than the entire
 	# accelerated shot; never await departure_finished after such readbacks.
 	var launch: Tween = menu.showcase.phase_tween
+	var launch_pose: Transform3D = menu.showcase.camera.transform
+	var launch_fov: float = menu.showcase.camera.fov
+	var launch_origin: Vector3 = menu.showcase.selected_model.global_position
 	launch.pause()
 	launch.custom_step(0.33)
+	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin)
 	await capture("04-clamps-releasing")
 	launch.custom_step(0.38)
+	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin)
 	await capture("05-accelerating")
 	launch.custom_step(0.15)
+	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin)
 	await capture("06-open-drydock-departure")
 	check(menu.showcase.hangar.visible, "Final moving shot stays in the drydock")
 	launch.custom_step(menu.showcase.launch_duration * 0.10)

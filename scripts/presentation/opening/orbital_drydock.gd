@@ -41,9 +41,11 @@ func berth_frame(index: int) -> Transform3D:
 func build(count: int) -> void:
 	if not bays.is_empty(): return
 	_panels = PANELS.duplicate()
-	_panels.albedo_color = Color("7c8897")
+	_panels.albedo_color = Color("8795a4")
 	_exposed = EXPOSED.duplicate()
 	_exposed.albedo_color = Color("a6adbb")
+	# Use smoother structural steel against the small, detailed service panels.
+	# Keeping the deck darker makes the selected hull the visual subject.
 	if compact:
 		_panels.normal_enabled = false
 		_exposed.normal_enabled = false
@@ -54,20 +56,20 @@ func build(count: int) -> void:
 	_key = SpotLight3D.new()
 	_key.name = "ServiceKey"
 	_key.light_color = Color("ffd8b1")
-	_key.light_energy = 4.7
+	_key.light_energy = 5.25
 	_key.spot_range = 30.0
 	_key.spot_angle = 50.0
 	add_child(_key)
 	_fill = OmniLight3D.new()
 	_fill.name = "OrbitalBounce"
 	_fill.light_color = Color("9cbffc")
-	_fill.light_energy = 2.25
+	_fill.light_energy = 2.65
 	_fill.omni_range = 31.0
 	add_child(_fill)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-39, -33, 0)
 	sun.light_color = Color("d0dcff")
-	sun.light_energy = 1.05
+	sun.light_energy = 1.15
 	add_child(sun)
 	select(0)
 	_update_traffic()
@@ -96,9 +98,9 @@ func _build_sky() -> void:
 
 func _build_hub() -> void:
 	for level in [
-		[20.0, 20.0, 5.8, -2.0, _panels],
-		[17.0, 20.0, 2.0, 1.9, _exposed],
-		[15.5, 17.0, 1.2, 3.4, _dark],
+		[20.0, 20.0, 4.2, -2.1, _dark],
+		[18.0, 20.0, 0.62, 0.32, _exposed],
+		[15.5, 17.0, 2.25, 1.45, _dark],
 		[9.0, 11.0, 3.6, 5.1, _panels],
 		[4.2, 5.6, 2.8, 8.0, _exposed],
 	]:
@@ -109,6 +111,19 @@ func _build_hub() -> void:
 		cylinder.bottom_radius = level[1]
 		cylinder.height = level[2]
 		_mesh("HexagonalHub", cylinder, level[4], Vector3(0, level[3], 0)).rotate_y(PI / 6.0)
+	# Recessed service windows and corner braces break the blank hex wall.
+	# Each side uses one grouped mesh per material, shared by all berths.
+	var windows := Assembly.new()
+	for i in BERTHS:
+		var frame := berth_frame(i).basis
+		var face_z := 17.42
+		var yaw := Vector3(0, TAU * float(i) / BERTHS, 0)
+		windows.box(frame * Vector3(0, 0.88, 16.0), Vector3(11.9, 0.80, 2.7), _dark, yaw)
+		for x in [-4.7, -3.2, -1.7, 1.7, 3.2, 4.7]:
+			var center := frame * Vector3(x, 0.88, face_z)
+			windows.box(center, Vector3(0.94, 0.44, 0.10), _panels, yaw)
+			windows.box(center + frame.z * 0.07, Vector3(0.70, 0.21, 0.04), _warm, yaw)
+	windows.mount(self, "ServiceConcourse")
 	var spine := Assembly.new()
 	spine.between(Vector3(0, 8.5, 0), Vector3(0, 14.0, 0), 0.42, 0.42, _exposed)
 	spine.box(Vector3(0, 14.0, 0), Vector3(0.7, 0.18, 0.7), _warm)
@@ -133,9 +148,11 @@ func _build_berth(index: int) -> void:
 		var x := float(side) * RAIL_X
 		structure.box(Vector3(x, -0.18, 0.25), Vector3(1.05, 0.66, 20), _panels)
 		structure.box(Vector3(x, 0.24, 0.5), Vector3(0.16, 0.12, 17), indicator)
-		structure.box(Vector3(x, 1.6, -6.4), Vector3(1.35, 3.8, 1.45), _panels)
-		structure.box(Vector3(x, 1.12, 8.45), Vector3(0.85, 2.2, 1.05), _exposed)
-		structure.box(Vector3(x, 2.3, 8.45), Vector3(0.66, 0.14, 0.82), _warm)
+		# Open service gantries frame the ship instead of towering over it.
+		structure.box(Vector3(x, 0.94, -6.4), Vector3(1.05, 2.4, 1.05), _exposed)
+		structure.box(Vector3(x, 2.17, -6.4), Vector3(0.86, 0.10, 0.85), _warm)
+		structure.box(Vector3(x, 0.58, 8.45), Vector3(0.68, 1.10, 0.95), _exposed)
+		structure.box(Vector3(x, 1.18, 8.45), Vector3(0.54, 0.11, 0.77), _warm)
 		structure.between(Vector3(x, -1.87, -7.5), Vector3(x, -0.4, 7.1), 0.34, 0.32, _gold)
 		for z in [-6.0, -2.6, 1.0, 4.6]:
 			structure.box(Vector3(x, -0.73, z), Vector3(1.6, 0.48, 0.8), _exposed)
@@ -176,7 +193,7 @@ func _build_berth(index: int) -> void:
 	sign.font = preload("res://assets/fonts/ui/display_font.tres")
 	sign.text = "BERTH %02d" % (index + 1)
 	sign.font_size = 82
-	sign.pixel_size = 0.011
+	sign.pixel_size = 0.009
 	sign.outline_size = 0
 	sign.modulate = Color("afd0eb")
 	sign.position = Vector3(-3.2, 0.75, -7.2)

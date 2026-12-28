@@ -101,7 +101,7 @@ func derelict_arrival() -> void:
 	var salvage_tile = host.approach_buttons[0]
 	check(is_instance_valid(salvage_tile.encounter_price) and not salvage_tile.encounter_price.visible
 		and salvage_tile.details.text.contains("+10 Salvage")
-		and salvage_tile.encounter_terms.text == "2 strategic seconds",
+		and salvage_tile.encounter_duration.text == "(2s)" and salvage_tile.encounter_duration.tooltip_text == "2 strategic seconds",
 		"The free salvage option separates its reward from the time and shows no price")
 	var decoy = host.approach_buttons[3]
 	check(decoy.disabled and is_instance_valid(decoy.encounter_terms)
@@ -259,7 +259,7 @@ func invasion_receipt() -> void:
 		check(is_instance_valid(receipt) and state.encounters[index].completed and state.pending_choice.is_empty(),
 			"Normal Starfront operation commits and presents the receipt")
 		for frame in range(2): await process_frame
-		check(not is_instance_valid(host.screen.poi_miniature) and not host.screen.dossier_confirm.visible
+		check(not is_instance_valid(host.screen.poi_miniature) and not is_instance_valid(host.screen.dossier_backdrop)
 			and not is_instance_valid(host.screen.poi_intro),
 			"Switching from the dossier to the frozen reward receipt clears its miniature and controls")
 		if miniature_id != 0:
@@ -318,6 +318,35 @@ func travel_to_derelict(host: Node, index: int) -> void:
 		"The live map travel leg arrives at the PoI")
 
 
+# Real production dossier captures of the nebula and depot, not isolated
+# asset previews. Keep the existing deterministic visit and authoritative costs.
+func capture_additional_dossiers() -> void:
+	for id in ["radiation_nebula", "fuel_depot"]:
+		var state := fresh()
+		var index := -1
+		for slot in state.encounters.size():
+			if state.encounters[slot].kind == "poi":
+				index = slot
+				break
+		if index < 0: continue
+		var poi: Resource = load("res://encounters/" + id + ".tres")
+		state.encounters[index].poi = poi
+		state.encounters[index].title = poi.title
+		state.navigation_origin = index
+		var host := host_for(state)
+		for frame in range(12): await process_frame
+		host.map_destination = index
+		host.show_poi(index)
+		for frame in range(10): await process_frame
+		check(is_instance_valid(host.screen.poi_miniature) and is_instance_valid(host.screen.dossier_backdrop),
+			"The additional location uses a full cinematic model and parked backdrop: " + id)
+		check(not host.header.get_node("Overlay/Caption").visible, "Ordinary dossier has no redundant Point of Interest caption")
+		if DisplayServer.get_name() != "headless": await create_timer(1.2).timeout
+		await capture(id)
+		host.free()
+		await process_frame
+
+
 func run() -> void:
 	root.size = Vector2i(960,432) if "--phone" in OS.get_cmdline_user_args() else Vector2i(1280,720)
 	if "--baseline" in OS.get_cmdline_user_args(): capture_directory += "-baseline"
@@ -347,8 +376,12 @@ func run() -> void:
 		var marker_alpha: float = marker.modulate.a
 		var direction: CanvasItem = host.star_map.feedback.direction_arrow
 		var direction_alpha: float = direction.modulate.a
+		var camera_pose: Transform3D = host.star_map.camera.transform
+		var zoom: float = host.star_map.camera.zoom_scale
 		host.show_poi(index)
 		for frame in range(16): await process_frame
+		check(host.star_map.camera.transform.is_equal_approx(camera_pose) and is_equal_approx(host.star_map.camera.zoom_scale, zoom),
+			"PoI arrival preserves exact chart camera position and zoom")
 		check(is_instance_valid(host.screen.poi_miniature), "Starfront PoI mounts a destination miniature")
 		check(state.rng.state == rng_before, "Miniature creation does not consume gameplay RNG")
 		check(is_zero_approx(marker.modulate.a), "Map ship marker does not overlap the miniature")
@@ -358,6 +391,8 @@ func run() -> void:
 		check(host.screen.poi_intro.get_global_rect().end.y <= host.screen.scroll.get_global_rect().position.y + 1,
 			"Description and action scroll do not overlap")
 		var panel_rect: Rect2 = host.screen.focus_backing.get_global_rect()
+		if is_instance_valid(host.screen.dossier_veil) and host.screen.dossier_veil.visible:
+			check(host.screen.dossier_veil.get_global_rect().is_equal_approx(panel_rect), "Sweep stays inside the actual dossier frame")
 		check(panel_rect.encloses(host.screen.model_space.get_global_rect())
 			and panel_rect.encloses(host.screen.sidebar.get_global_rect()),
 			"One dossier frame encloses the miniature and actions")
@@ -374,7 +409,11 @@ func run() -> void:
 		check(host.approach_buttons.size() == (5 if id in ["mining_operation", "research_station"] else 4), "Special PoI shows all choices in existing interface")
 		for button in host.approach_buttons:
 			if not button.disabled:
-				check(button.details.text.contains("strategic seconds"), "Accessible action displays its time cost")
+				check(is_instance_valid(button.encounter_duration) and button.encounter_duration.visible
+					and button.encounter_duration.tooltip_text.contains("strategic seconds")
+					and button.encounter_duration.text.ends_with("s)"), "Accessible action displays its time cost at the right")
+				check(button.encounter_duration.get_global_rect().position.x >= button.heading.get_global_rect().end.x - 1,
+					"Duration does not overlap the action title")
 			check(not button.details.text.contains("% —") and not button.details.text.contains("failure"), "No random failure presentation")
 		check(host.return_button.is_visible_in_tree(), "Back remains accessible")
 		var focus_deadline := Time.get_ticks_msec() + 8000
@@ -390,6 +429,7 @@ func run() -> void:
 			await process_frame
 		check(host.confirmation.shade.visible, "Touch selects a guaranteed approach using existing confirmation")
 		host.confirmation.dismiss()
+		if DisplayServer.get_name() != "headless": await create_timer(1.2).timeout
 		await capture(id)
 		if id == "mining_operation":
 			check(state.resolve_approach(index,2), "Mining choice installs free platform")
@@ -411,6 +451,7 @@ func run() -> void:
 		root.size = Vector2i(960,432) if "--phone" in OS.get_cmdline_user_args() else Vector2i(1280,720)
 		host.free()
 		await process_frame
+	await capture_additional_dossiers()
 	await derelict_arrival()
 	await invasion_receipt()
 	# A real production journey crosses the fuel boundary in one travel command.

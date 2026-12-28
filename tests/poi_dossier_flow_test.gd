@@ -23,10 +23,10 @@ func run() -> void:
 		host.map_destination = index
 		host.show_poi(index)
 		for frame in range(20): await process_frame
-		check(host.screen.dossier_confirm.is_visible_in_tree() and host.screen.dossier_confirm.disabled,
-			"A fixed confirmation control is visible before a choice")
-		check(root.get_visible_rect().encloses(host.screen.dossier_confirm.get_global_rect()),
-			"The fixed control fits the screen")
+		check(not host.confirmation.shade.visible,
+			"No redundant disabled confirmation occupies the dossier before a choice")
+		check(is_instance_valid(host.screen.dossier_backdrop) and host.star_map.report_suspended,
+			"The frozen blurred chart is displayed without rerendering Starfront")
 		var before: int = state.salvage
 		host.approach_buttons[0].pressed.emit()
 		for frame in range(8): await process_frame
@@ -45,6 +45,8 @@ func run() -> void:
 			"Cancel leaves the ledger unchanged")
 		host.show_system()
 		for frame in range(8): await process_frame
+		check(not is_instance_valid(host.screen.dossier_backdrop) and not host.star_map.report_suspended,
+			"Leaving releases the blurred still and restores live rendering")
 	state.salvage = 100
 	state.hull = maxi(1, state.hull_capacity() - 5)
 	state.navigation_origin = state.SERVICE_INDEX

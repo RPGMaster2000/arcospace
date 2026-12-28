@@ -70,7 +70,7 @@ func run() -> void:
 	if not post.is_empty():
 		check(host.title.text == map.planet_display_name(poi,post.name), "Long touch identifies the occupied planet in its preview")
 		check(not host.view.find_children("*", "Button", true, false).any(
-			func(button): return button.text == "Planetary Assault"), "Read-only planet preview does not offer an assault")
+			func(button): return button.text == "Engage Liberation"), "Read-only planet preview does not offer an assault")
 	check(map.ship.position == pos and map.camera.position == camera and host.state.defense.units[0].position == enemy, "Inspection keeps ship, camera and strategic time fixed")
 	check(host.approach_buttons.all(func(button): return button.disabled), "PoI actions are read-only")
 	check(host.return_button.is_visible_in_tree() and not host.return_button.disabled,
@@ -83,17 +83,24 @@ func run() -> void:
 	touch(at, false)
 	await create_timer(0.7).timeout
 	check(host.state.travel_destination == -1 and not host.state.encounters[poi].completed, "Long-touch release neither travels nor resolves")
-	var outside := Vector2(480, 475)
-	for y in range(100, 500, 40):
-		for x in range(100, 700, 40):
+	# The full optical dossier occupies both model and sidebar. Find a real
+	# exposed map margin rather than using coordinates inside its frame.
+	var outside := Vector2(-1, -1)
+	var bounds: Rect2 = map.get_global_rect().grow(-8.0)
+	var panel: Rect2 = host.screen.focus_backing.get_global_rect()
+	for y in range(ceili(bounds.position.y), floori(bounds.end.y), 8):
+		for x in range(ceili(bounds.position.x), floori(bounds.end.x), 8):
 			var candidate := Vector2(x, y)
-			if not map.point_is_reserved(candidate) and map.nearest_marker(candidate) == -1 and not map._point_on_object(candidate):
+			if not panel.has_point(candidate) and not map.point_is_reserved(candidate) and map.nearest_marker(candidate) == -1 and not map._point_on_object(candidate):
 				outside = candidate
 				break
-	touch(outside, true)
-	await process_frame
-	touch(outside, false)
-	await create_timer(1.0).timeout
+		if outside.x >= 0: break
+	check(outside.x >= 0, "Inspection has a genuine exposed map margin")
+	if outside.x >= 0:
+		touch(outside, true)
+		await process_frame
+		touch(outside, false)
+		await create_timer(1.0).timeout
 	check(not host.inspecting and host.phase == host.Phase.OVERVIEW, "Tapping outside dismisses inspection")
 	# The Trading Outpost must also have a discoverable exit while inspected.
 	var service: int = host.state.SERVICE_INDEX

@@ -64,7 +64,8 @@ var _derelict_seen: Dictionary = {}
 var port_visit: Control
 var poi_miniature: Control
 var poi_intro: VBoxContainer
-var dossier_confirm: Button
+var dossier_backdrop: TextureRect
+var _dossier_blur: SubViewport
 var _dossier_map_marker: CanvasItem
 var _dossier_marker_alpha := 1.0
 var _dossier_direction: CanvasItem
@@ -131,6 +132,7 @@ func _build_ui() -> void:
 	add_child(backdrop)
 	ui = MarginContainer.new()
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.visibility_changed.connect(_sync_dossier_backdrop)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left", "right", "top", "bottom"]:
 		ui.add_theme_constant_override("margin_" + edge, 24)
@@ -203,14 +205,6 @@ func _build_ui() -> void:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.add_theme_constant_override("separation", 10)
 	scroll.add_child(view)
-	dossier_confirm = Button.new()
-	dossier_confirm.text = "CONFIRM ACTION"
-	dossier_confirm.disabled = true
-	dossier_confirm.tooltip_text = "Select an available action first"
-	dossier_confirm.custom_minimum_size.y = 48
-	Holo.tactical_action(dossier_confirm, true, Color("5be4ee"))
-	sidebar.add_child(dossier_confirm)
-	dossier_confirm.hide()
 	more_hint = preload("res://scripts/ui/scroll_edge_fade.gd").new()
 	more_hint.scroll = scroll
 	more_hint.hide()
@@ -294,7 +288,8 @@ func mount_map(map: Control) -> void:
 func _sync_report_render() -> void:
 	if is_instance_valid(map_layer) and map_layer.has_method("set_report_suspended"):
 		map_layer.set_report_suspended(system_details_overlay.shade.visible
-			or (is_instance_valid(command_overlay) and command_overlay.visible))
+			or (is_instance_valid(command_overlay) and command_overlay.visible)
+			or (is_instance_valid(dossier_backdrop) and dossier_backdrop.visible))
 
 
 func map_layout(enabled: bool, focused: bool, inspecting := false, destination_index := -1) -> void:
@@ -394,12 +389,12 @@ func style_poi_frame(accent: Color) -> void:
 	if _encounter_backing == null:
 		_encounter_backing = focus_backing.get_theme_stylebox("panel")
 	var plate := Holo.instrument_frame(accent, 0.88, 12.0)
-	plate.bg_color = Color("101b26f0")
+	plate.bg_color = Color("101b26b8") if _has_poi_tableau() else Color("101b26f0")
 	plate.border_color = Color("44dce8")
 	plate.border_width_top = 1.5
 	plate.details = 0
 	focus_backing.add_theme_stylebox_override("panel", plate)
-	var seconds := HoloMotion.duration(0.20, true)
+	var seconds := HoloMotion.duration(0.30 if _has_poi_tableau() else 0.20, true)
 	if preload("res://scripts/ui/menu_preferences.gd").skip_cinematics(): seconds = 0.0
 	dossier_frame_reveal.reveal(seconds)
 	_reveal_dossier(accent)
@@ -408,12 +403,15 @@ func style_poi_frame(accent: Color) -> void:
 
 func _reveal_dossier(accent: Color) -> void:
 	if not HoloMotion.ScreenReveal.enabled(): return
+	# Wait for the responsive frame's geometry instead of sweeping an old or
+	# full-screen rectangle during the first layout pass.
+	_apply_geometry()
 	if not is_instance_valid(dossier_veil):
 		dossier_veil = HoloMotion.ScreenReveal.mount(self)
 	dossier_veil.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	dossier_veil.position = focus_backing.position
 	dossier_veil.size = focus_backing.size
-	dossier_veil.play(HoloMotion.ScreenReveal.DOSSIER_OPEN, accent)
+	dossier_veil.play(HoloMotion.ScreenReveal.DOSSIER_OPEN * 1.5, accent)
 
 
 func style_encounter_panel(caption: String) -> void:
@@ -558,8 +556,53 @@ func add_tile(
 	return button
 
 
+# Only one inexpensive blur pass is rendered; the map's GPU texture is
+# retained without a CPU readback. The real map remains available for motion
+# during a committed strategic-time sequence, and for outside-tap handling.
+func _mount_dossier_backdrop() -> void:
+	if not is_instance_valid(map_layer) or is_instance_valid(dossier_backdrop): return
+	_dossier_blur = SubViewport.new()
+	_dossier_blur.size = Vector2i(384, 216)
+	_dossier_blur.world_2d = World2D.new()
+	add_child(_dossier_blur)
+	var source := TextureRect.new()
+	source.texture = map_layer.viewport.get_texture()
+	source.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	source.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	source.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/derelict_map_blur.gdshader")
+	source.material = material
+	_dossier_blur.add_child(source)
+	dossier_backdrop = TextureRect.new()
+	dossier_backdrop.texture = _dossier_blur.get_texture()
+	dossier_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dossier_backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	dossier_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dossier_backdrop)
+	move_child(dossier_backdrop, map_layer.get_index() + 1)
+	dossier_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sync_dossier_backdrop()
+
+
+func _sync_dossier_backdrop() -> void:
+	if not is_instance_valid(dossier_backdrop) or not is_instance_valid(ui): return
+	dossier_backdrop.visible = ui.visible
+	_dossier_blur.render_target_update_mode = SubViewport.UPDATE_ONCE if ui.visible else SubViewport.UPDATE_DISABLED
+	_sync_report_render()
+
+
 func _clear_poi_miniature() -> void:
-	dossier_confirm.hide()
+	if is_instance_valid(dossier_backdrop):
+		remove_child(dossier_backdrop)
+		dossier_backdrop.queue_free()
+		dossier_backdrop = null
+	if is_instance_valid(_dossier_blur):
+		_dossier_blur.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		remove_child(_dossier_blur)
+		_dossier_blur.queue_free()
+		_dossier_blur = null
+	_sync_report_render()
 	confirmation.set_dossier_anchor(null)
 	if is_instance_valid(_dossier_map_marker):
 		_dossier_map_marker.modulate.a = _dossier_marker_alpha
@@ -598,7 +641,6 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	if combat_entry != null:
 		sidebar.remove_child(combat_entry)
 		combat_entry.queue_free()
-	var returning_from_poi := compact_focus and self.kind == "poi" and kind == "system"
 	returning_from_focus = compact_focus and kind == "system"
 	_set_compact_focus(false)
 	if not (map_enabled and kind in ["system","poi","preview","chasedown","outcome"]): overview_hud.set_mode(EdgeHUD.Mode.HIDDEN)
@@ -608,10 +650,6 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	system_details_overlay.dismiss()
 	confirmation.dismiss()
 	self.kind = kind
-	if returning_from_poi and HoloMotion.ScreenReveal.enabled():
-		if not is_instance_valid(dossier_veil): dossier_veil = HoloMotion.ScreenReveal.mount(self)
-		dossier_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dossier_veil.play(HoloMotion.ScreenReveal.RETURN_OPEN, HoloMotion.ScreenReveal.DEFAULT_ACCENT, false, Color("07131fbb"))
 	mission_header = null
 	view_revision += 1
 	resource_bar.field_repairs_enabled = state.field_repairs_open
@@ -896,8 +934,8 @@ func _restore_destination_close() -> void:
 
 func _fit_contextual_width() -> void:
 	if not contextual_focus: return
-	var preferred := 500.0 if kind == "preview" else 400.0
-	sidebar.size_flags_stretch_ratio = clampf(preferred / maxf(1.0, size.x), 0.28, 0.46)
+	var preferred := 500.0 if kind == "preview" else (500.0 if _has_poi_tableau() else 400.0)
+	sidebar.size_flags_stretch_ratio = clampf(preferred / maxf(1.0, size.x), 0.34 if _has_poi_tableau() else 0.28, 0.50 if _has_poi_tableau() else 0.46)
 	model_space.size_flags_stretch_ratio = 1.0 - sidebar.size_flags_stretch_ratio
 
 
@@ -920,7 +958,7 @@ func _fit_focus() -> void:
 	_focus_safe_insets = safe
 	_focus_dock_bounds = dock_bounds
 	var edge: int = roundi(maxf(16,(size.x-1440)*0.5+16))
-	if _has_poi_tableau(): edge = roundi(maxf(edge, (size.x - minf(size.x * 0.88, 1320.0)) * 0.5))
+	if _has_poi_tableau(): edge = roundi(maxf(22, (size.x - minf(size.x * 0.90, 1440.0)) * 0.5))
 	ui.add_theme_constant_override("margin_left",edge+roundi(safe.x))
 	ui.add_theme_constant_override("margin_right",edge+roundi(safe.z))
 	ui.add_theme_constant_override("margin_top",maxi(76+roundi(safe.y), ceili(dock_bounds.x)))
@@ -1185,6 +1223,26 @@ func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resour
 		if state.poi_effects.mothership == "damage": view.add_child(_label("Research: player card attacks deal +50% damage",15))
 
 
+func present_dossier_model(model_kind: String, seed_value: int, accent: Color) -> void:
+	poi_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
+	model_space.add_child(poi_miniature)
+	poi_miniature.present(model_kind, seed_value)
+	_mount_dossier_backdrop()
+	# Restore these exact marker alpha values on leaving the dossier.
+	if is_instance_valid(map_layer) and is_instance_valid(map_layer.feedback) and is_instance_valid(map_layer.feedback.player_marker):
+		_dossier_map_marker = map_layer.feedback.player_marker
+		_dossier_marker_alpha = _dossier_map_marker.modulate.a
+		_dossier_map_marker.modulate.a = 0.0
+		if is_instance_valid(map_layer.feedback.direction_arrow):
+			_dossier_direction = map_layer.feedback.direction_arrow
+			_dossier_direction_alpha = _dossier_direction.modulate.a
+			_dossier_direction.modulate.a = 0.0
+	focus_layout_size = Vector2(-1, -1)
+	style_poi_frame(accent)
+	focus_link.hide()
+	_request_layout()
+
+
 func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		icon: Callable, select_approach: Callable) -> void:
 	var poi: Resource = state.encounter_at(index).poi
@@ -1193,30 +1251,11 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	header.configure(poi)
 	if state.is_defense() and state.defense.invasion != null: header.title.text = state.poi_display_name(index)
 	var wreck_visit := is_instance_valid(derelict_arrival)
-	if state.is_defense() and map_3d and not inspecting and not wreck_visit:
-		header.encounter_caption = "POINT OF INTEREST"
-		header._fit()
 	if state.is_defense() and map_3d and not wreck_visit:
-		style_poi_frame(Presentation.COLORS[Presentation.classification(state.encounter_at(index))])
-		poi_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
-		model_space.add_child(poi_miniature)
-		poi_miniature.present(poi.resource_path.get_file().get_basename(), hash("%d:%d" % [state.system_number, index]))
-		# The map's projected ship marker otherwise draws over the miniature.
-		if is_instance_valid(map_layer) and is_instance_valid(map_layer.feedback) and is_instance_valid(map_layer.feedback.player_marker):
-			_dossier_map_marker = map_layer.feedback.player_marker
-			_dossier_marker_alpha = _dossier_map_marker.modulate.a
-			_dossier_map_marker.modulate.a = 0.0
-			if is_instance_valid(map_layer.feedback.direction_arrow):
-				_dossier_direction = map_layer.feedback.direction_arrow
-				_dossier_direction_alpha = _dossier_direction.modulate.a
-				_dossier_direction.modulate.a = 0.0
-		model_space.visibility_changed.connect(poi_miniature._sync_render)
-		poi_miniature._sync_render.call_deferred()
-		focus_layout_size = Vector2(-1, -1)
-		_request_layout()
+		present_dossier_model(poi.resource_path.get_file().get_basename(), hash("%d:%d" % [state.system_number, index]),
+			Presentation.COLORS[Presentation.classification(state.encounter_at(index))])
 	if state.is_defense() and map_3d:
 		if not inspecting:
-			dossier_confirm.show()
 			confirmation.set_dossier_anchor(sidebar)
 		poi_intro = VBoxContainer.new()
 		poi_intro.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1233,13 +1272,8 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 	var risk: String = state.pressure_risk_description(index)
 	if not risk.is_empty(): _add_poi_note(risk, 16, wreck_visit)
 	if map_3d: _add_poi_note(state.poi_description(index), 18, wreck_visit)
-	if is_instance_valid(poi_intro):
-		var caption := _label("SELECT AN ACTION", 15)
-		caption.add_theme_font_override("font", TacticalType.face(TacticalType.Command))
-		caption.add_theme_color_override("font_color", Color("80e9f1"))
-		poi_intro.add_child(caption)
-		if not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics():
-			HoloMotion.reveal(poi_intro, 0.18)
+	if is_instance_valid(poi_intro) and not preload("res://scripts/ui/menu_preferences.gd").skip_cinematics():
+		HoloMotion.reveal(poi_intro, 0.27)
 	var options = add_grid(1 if map_3d else 2)
 	var approaches: Array = state.poi_approaches(index)
 	for slot in range(approaches.size()):
@@ -1249,7 +1283,7 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		var details := "" if wreck_visit else Text.approach_text(state, approach, map_3d, index)
 		var accent: Color = Presentation.COLORS[Presentation.classification(state.encounter_at(index))]
 		if wreck_visit: accent = Color("7cb6c9")
-		var heading: String = approach.title if wreck_visit else icon.call(key) + "  " + approach.title
+		var heading: String = approach.title if state.is_defense() and map_3d else icon.call(key) + "  " + approach.title
 		var button = add_tile(
 			options,
 			heading,
@@ -1260,12 +1294,18 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		)
 		if state.is_defense():
 			button.heading.add_theme_font_override("font", TacticalType.face(TacticalType.Command))
-		if wreck_visit:
+		if state.is_defense() and map_3d and (wreck_visit or not requirement.is_locked() or approach.has_meta("strategic_reward")):
 			var parts := Text.approach_parts(state, approach, map_3d, index, true)
 			var lock: String = Text.encounter_requirement(requirement, state.LABELS)
 			var price := "%d Salvage" % approach.salvage_cost if approach.salvage_cost > 0 else ""
-			button.set_encounter_readout(price, "\n".join(parts.outcome) if lock.is_empty() else "",
-				" · ".join(parts.terms) if lock.is_empty() else "", lock)
+			var duration := ""
+			for term in parts.terms.duplicate():
+				if term.ends_with(" strategic seconds"):
+					duration = term
+					parts.terms.remove_at(parts.terms.find(term))
+			var show_outcome := lock.is_empty() or (not wreck_visit and approach.has_meta("strategic_reward"))
+			button.set_dossier_readout(price, "\n".join(parts.outcome) if show_outcome else "",
+				" · ".join(parts.terms) if show_outcome else "", lock, duration if show_outcome else "")
 		elif map_3d and requirement.is_locked() and not approach.has_meta("strategic_reward"):
 			button.heading.text = approach.title
 			button.collapse_requirement(Text.requirement_text(requirement, state.LABELS))
@@ -1280,7 +1320,7 @@ func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 			Presentation.COLORS.special,
 			select_approach.bind(-2)
 		)
-		if wreck_visit: survey.set_encounter_readout("", survey.details.text, Text.activity_time(state))
+		if state.is_defense() and map_3d: survey.set_dossier_readout("", survey.details.text, "", "", Text.activity_time(state))
 		approach_buttons.append(survey)
 
 	if inspecting:

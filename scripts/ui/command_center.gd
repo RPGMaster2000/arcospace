@@ -9,6 +9,9 @@ const Density = preload("res://scripts/ui/command_center_density.gd")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Sound = preload("res://scripts/audio/sfx.gd")
 const TABS := ["Ship Status", "Engineering", "Tactical Archive"]
+const REVEAL_TIME_SCALE := 2.0
+const TAB_SWEEP_SECONDS := 0.16
+const TAB_SWEEP_STAGGER := 0.016
 enum Tab { STATUS, ENGINEERING, ARCHIVE }
 var shade := ColorRect.new()
 var activation_parts: Array[Control] = []
@@ -91,6 +94,7 @@ func _ready() -> void:
 	shade.resized.connect(_fit)
 	get_window().size_changed.connect(_fit)
 	get_viewport().gui_focus_changed.connect(_remember_focus)
+	Motion.Preferences.events.ui_motion_changed.connect(_motion_changed)
 	_fit()
 
 
@@ -173,13 +177,13 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 	if new_expedition: grid._overview()
 	else: grid._refresh()
 	grid_dirty = false
-	Motion.open_window(shade, true)
-	select_tab(active if target < 0 else target)
+	Motion.open_window(shade, true, REVEAL_TIME_SCALE)
+	select_tab(active if target < 0 else target, false)
 	_activate_components()
 	Sound.play(&"ui_confirm", self)
 
 
-func select_tab(index: int) -> void:
+func select_tab(index: int, animate := true) -> void:
 	if not shade.visible or Motion.window_closing(shade): return
 	_reset_activation()
 	if index != Tab.ARCHIVE: archive.close_workspace()
@@ -197,12 +201,15 @@ func select_tab(index: int) -> void:
 		Tab.ARCHIVE:
 			if not archive_initialized or archive.expedition != state or not archive.gallery.archive_layout:
 				archive.show_expedition(state)
+				# The embedded archive uses the Command Center's reveal, not a
+				# second fullscreen scan during the first tab switch.
+				Motion.reset_window(archive.shade)
 				archive_initialized = true
 			elif archive_dirty:
 				archive._show_collection(archive.current_card.identity_key() if archive.current_card else "", archive.gallery.scroll_anchor())
 			archive_dirty = false
 	refresh_header()
-	Motion.reveal(pages[index], 0.20)
+	if animate: _activate_tab()
 	var restored: Control = focus_memory[index].get_ref() if focus_memory.has(index) else null
 	if is_instance_valid(restored) and restored.is_visible_in_tree() and not (restored is BaseButton and restored.disabled): restored.grab_focus()
 	elif index == Tab.ENGINEERING: grid.canvas.grab_focus()
@@ -247,32 +254,79 @@ func _header_text(compact: bool) -> void:
 
 func _reset_activation() -> void:
 	if activation_tween != null and activation_tween.is_valid(): activation_tween.kill()
+	activation_tween = null
 	for part in activation_parts:
 		if is_instance_valid(part): part.modulate.a = 1.0
 	activation_parts.clear()
+
+
+func _motion_changed(profile: int) -> void:
+	if profile == 0: _reset_activation()
+
+
+func _visible_content_parts() -> Array[Control]:
+	# Group whole instruments instead of tweening every card/label separately.
+	# Every visible area participates without a new viewport or persistent work.
+	var candidates: Array
+	match active:
+		Tab.STATUS:
+			candidates = [status.ship_name, status.classification, status.at_a_glance,
+				status.bay, status.internal_tabs, status.reserve_table, status.scroll, status.link]
+		Tab.ENGINEERING:
+			candidates = [grid.canvas, grid.sidebar]
+		_:
+			candidates = [archive.toolbar, archive.gallery, archive.composition,
+				archive.results_label.get_parent(), archive.dossier]
+	var result: Array[Control] = []
+	for candidate in candidates:
+		if is_instance_valid(candidate) and candidate is Control and candidate.is_visible_in_tree():
+			result.append(candidate)
+	return result
 
 
 func _activate_components() -> void:
 	_reset_activation()
 	if not Motion.ScreenReveal.enabled(): return
 	activation_parts.assign([return_button, tabs[0], tabs[1], tabs[2], salvage, location])
-	var page: Control = [status, grid.shade, archive.shade][active]
-	# Animate visible top-level content groups, not every nested label.
-	for child in page.get_children():
-		if child is Control and child.visible and activation_parts.size() < 12:
-			activation_parts.append(child)
+	activation_parts.append_array(_visible_content_parts())
 	activation_tween = create_tween().set_parallel(true).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	for i in activation_parts.size():
 		var part := activation_parts[i]
 		part.modulate.a = 0.0
-		var delay := 0.09 + float(i) * 0.025
-		activation_tween.tween_property(part, "modulate:a", 1.0, 0.22).set_delay(delay).set_trans(Tween.TRANS_SINE)
+		var delay := (0.09 + float(i) * 0.025) * REVEAL_TIME_SCALE
+		activation_tween.tween_property(part, "modulate:a", 1.0, 0.22 * REVEAL_TIME_SCALE).set_delay(delay).set_trans(Tween.TRANS_SINE)
+
+
+func _activate_tab() -> void:
+	_reset_activation()
+	if Motion.duration(TAB_SWEEP_SECONDS) <= 0.0: return
+	activation_parts.assign(_visible_content_parts())
+	if activation_parts.is_empty(): return
+	activation_tween = create_tween().set_parallel(true).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	for i in activation_parts.size():
+		var part := activation_parts[i]
+		part.modulate.a = 0.58
+		# A brief registration flicker: one soft dip, then a stable, readable
+		# fade. Keep all geometry and focus intact through rapid tab changes.
+		var delay := float(i) * TAB_SWEEP_STAGGER
+		activation_tween.tween_method(_tab_alpha.bind(part), 0.0, 1.0,
+			TAB_SWEEP_SECONDS).set_delay(delay)
+
+
+func _tab_alpha(progress: float, part: Control) -> void:
+	if not is_instance_valid(part): return
+	if progress < 0.28:
+		part.modulate.a = lerpf(0.58, 0.95, progress / 0.28)
+	elif progress < 0.5:
+		part.modulate.a = lerpf(0.95, 0.76, (progress - 0.28) / 0.22)
+	else:
+		part.modulate.a = lerpf(0.76, 1.0, (progress - 0.5) / 0.5)
 
 
 func request_close() -> void:
 	if not shade.visible or Motion.window_closing(shade): return
 	_reset_activation()
-	Motion.close_window(shade, dismiss, true)
+	Motion.close_window(shade, dismiss, true, REVEAL_TIME_SCALE)
 
 func dismiss() -> void:
 	if not shade.visible: return

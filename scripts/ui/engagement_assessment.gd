@@ -14,6 +14,7 @@ const Modifiers = preload("res://scripts/combat_modifier.gd")
 const Briefing = preload("res://scripts/ui/tactical_briefing.gd")
 const Details = preload("res://scripts/ui/system_details.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const SettingsButton = preload("res://scripts/ui/settings_button.gd")
 const CYAN := Color("87dff5")
 const RED := Color("f6a0a9")
 const AMBER := Color("ffd098")
@@ -30,10 +31,10 @@ var readouts: Array[Dictionary] = []
 var panels: Array[Control] = []
 var lower: VBoxContainer
 var title_band: VBoxContainer
-var contact_location: Label
 var ship_columns: HBoxContainer
 var modifier_button: Button
 var modifier_details: PanelContainer
+var urgency: Label
 var _modifier_motion: Tween
 var motion: Tween
 var countermeasure_caption: Label
@@ -61,20 +62,13 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	context = _label("HOSTILE CONTACT" if voluntary else "FORCED INTERCEPTION", 32, CYAN if voluntary else RED, Type.Identity)
 	context.name = "ContactContext"
 	context.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	context.accessibility_description = "Strategic time paused · " + local_context
 	title_band.add_child(context)
-	# Share the subtitle row so the modifier does not take a second strip
-	# out of the clear space reserved for the assessment hulls.
+	# The hazard alone occupies the subtitle, leaving room for the scene.
 	var subtitle := HBoxContainer.new()
 	subtitle.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subtitle.add_theme_constant_override("separation", 12)
 	title_band.add_child(subtitle)
-	contact_location = _label("STRATEGIC TIME PAUSED  |  " + local_context, 17, Color("cce6ef"))
-	contact_location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	contact_location.tooltip_text = contact_location.text
-	contact_location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	contact_location.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle.add_child(contact_location)
 	_build_modifier(setup, subtitle)
 
 	lower = VBoxContainer.new()
@@ -91,23 +85,27 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	ship_columns.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ship_columns.add_theme_constant_override("separation", 10)
 	lower.add_child(ship_columns)
-	_ship_panel(ship_columns, setup.player_profile, "ALLIED VESSEL", CYAN)
-	_ship_panel(ship_columns, setup.enemy_profile, faction + "  |  LV %d" % state.difficulty_level(), RED)
-	resized.connect(_fit_readouts)
-	_fit_readouts()
+	_ship_panel(ship_columns, setup.player_profile, "", CYAN, true)
+	_ship_panel(ship_columns, setup.enemy_profile, faction + "  |  LV %d" % state.difficulty_level(), RED, false)
+	# Retain a real doctrine or collapse cue, but not the generic ship description.
 	var doctrine: Dictionary = state.Doctrines.DEFINITIONS.get(state.encounters[index].get("enemy_development", {}).get("doctrine", ""), {})
-	var behavior := _label(doctrine.get("name", setup.enemy_profile.role) + "  |  " + doctrine.get("description", setup.enemy_profile.summary), 14)
+	var behavior := _label(doctrine.get("name", ""), 15, AMBER, Type.Heading)
+	behavior.name = "EnemyDoctrine"
+	behavior.tooltip_text = doctrine.get("description", "")
+	behavior.accessibility_description = behavior.tooltip_text
 	if state.command_collapse(index):
-		behavior.text = "COMMAND COLLAPSE · Reduced Shields, income and Salvage"
-	behavior.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	behavior.tooltip_text = behavior.text
+		behavior.text = "COMMAND COLLAPSE"
+		behavior.tooltip_text = "Reduced Shields, income and Salvage"
+		behavior.accessibility_description = behavior.tooltip_text
+	behavior.visible = not behavior.text.is_empty()
 	readouts[1].column.add_child(behavior)
-	var threat: String = Details.contact_details(state, state.defense.unit_for(index)).get_slice("\n", 0)
-	var urgency := _label("Homeworld integrity %d%%  |  %s" % [roundi(100.0 * state.defense.integrity / state.defense.tuning.base_integrity), threat], 15)
+	var threat: String = Details.contact_arrival(state, state.defense.unit_for(index))
+	urgency = _label(threat.replace("Homeworld in ", "Reaches Homeworld in "), 21, AMBER, Type.Heading)
 	urgency.name = "HomeworldReadout"
 	urgency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	urgency.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	urgency.tooltip_text = urgency.text
+	urgency.visible = not urgency.text.is_empty()
 	lower.add_child(urgency)
 
 	var responses: Array[Dictionary] = state.contact_countermeasures(index)
@@ -134,20 +132,36 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 			button.pressed.connect(_choose.bind(ordinal))
 			options.append(button)
 
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	lower.add_child(footer)
+	var balance := Control.new()
+	balance.custom_minimum_size.x = 48
+	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(balance)
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	actions.add_theme_constant_override("separation", 14)
-	lower.add_child(actions)
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_theme_constant_override("separation", 12)
+	footer.add_child(actions)
 	if voluntary:
 		cancel = _action("Cancel", actions, CYAN, false)
 		cancel.name = "CancelEngagement"
+		cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cancel.pressed.connect(func(): if not locked: withdrawn.emit())
-	settings = _action("Settings", actions, CYAN, false)
-	settings.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	settings.pressed.connect(func(): if not locked: settings_requested.emit())
 	enter = _action("Engage Combat", actions, RED, true)
 	enter.name = "CombatEntry"
+	enter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	enter.pressed.connect(func(): if not locked: authorized.emit())
+	# Reuse the exact chart cog and skin, but open the host's existing menu.
+	settings = SettingsButton.new()
+	settings.style = Holo.STRATEGIC
+	settings.owns_menu = false
+	settings.accessibility_name = "Settings"
+	footer.add_child(settings)
+	settings.pressed.connect(func(): if not locked: settings_requested.emit())
+	resized.connect(_fit_readouts)
+	_fit_readouts()
 	skip = _action("Skip cinematic", title_band, CYAN, false)
 	skip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	skip.pressed.connect(func(): skip_requested.emit())
@@ -158,10 +172,13 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 
 
 func _fit_readouts() -> void:
-	var font := contact_location.get_theme_font("font")
-	var width := font.get_string_size(contact_location.text, HORIZONTAL_ALIGNMENT_LEFT, -1, contact_location.get_theme_font_size("font_size")).x
-	contact_location.custom_minimum_size.x = minf(ceilf(width) + 2.0, size.x * 0.65)
-	ship_columns.custom_minimum_size.x = minf(800.0, size.x * 0.79)
+	# Leave a narrow gutter on small screens; exploit ultrawide rather than
+	# fixing both readouts to an 800px strip regardless of available space.
+	ship_columns.custom_minimum_size.x = minf(1360.0, size.x * 0.88)
+	var action_width := clampf(size.x * 0.24, 136.0, 320.0)
+	enter.custom_minimum_size.x = action_width
+	if is_instance_valid(cancel):
+		cancel.custom_minimum_size.x = action_width
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
 
 
@@ -250,52 +267,82 @@ func _section(parent: HBoxContainer, tint: Color) -> VBoxContainer:
 	return column
 
 
-func _ship_panel(parent: HBoxContainer, profile: Resource, identification: String, tint: Color) -> void:
+func _ship_panel(parent: HBoxContainer, profile: Resource, identification: String, tint: Color, player: bool) -> void:
 	var column := _section(parent, tint)
-	column.add_child(_label(identification.to_upper(), 14, tint, Type.Heading))
-	var heading := _label(profile.ship_name, 22, tint, Type.Identity)
+	column.add_theme_constant_override("separation", 5)
+	var header := HBoxContainer.new()
+	column.add_child(header)
+	var heading := _label(profile.ship_name, 26, tint, Type.Identity)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	heading.tooltip_text = profile.ship_name
-	column.add_child(heading)
-	var archetype: String = profile.subtitle.get_slice(" \u00b7 ", 1) if profile.subtitle.contains(" \u00b7 ") and tint == RED else profile.subtitle
-	var role := _label(archetype, 15)
-	role.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	role.tooltip_text = archetype
-	column.add_child(role)
+	header.add_child(heading)
+	if not identification.is_empty():
+		var faction := _label(identification.to_upper(), 14, tint, Type.Heading)
+		faction.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		faction.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		faction.tooltip_text = identification
+		faction.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		faction.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		header.add_child(faction)
+
 	var hull_row := HBoxContainer.new()
 	hull_row.add_theme_constant_override("separation", 8)
 	column.add_child(hull_row)
-	var hull := _label("", 16, tint, Type.Heading)
-	hull_row.add_child(hull)
+	var hull := _stat_value(hull_row, "hull", Holo.family("hull"), 22)
 	var gauge := ProgressBar.new()
-	gauge.custom_minimum_size.y = 7
+	gauge.custom_minimum_size.y = 10
 	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gauge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gauge.show_percentage = false
 	hull_row.add_child(gauge)
 	Gauge.attach(gauge, tint, Color("22384b"), Preferences.ui_motion() > 0)
-	var defense := _label("", 15)
-	defense.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	column.add_child(defense)
+
+	var defense_row := HBoxContainer.new()
+	defense_row.add_theme_constant_override("separation", 8)
+	column.add_child(defense_row)
+	var shield := _stat_value(defense_row, "shields", Holo.family("shields"), 22)
+	var emp: Label
+	if player:
+		emp = _stat_value(defense_row, "emp", Holo.DEFAULT.emp_bright, 22)
+	var resist: Label
+	if player:
+		resist = _label("", 15, Holo.DEFAULT.emp_bright)
+		resist.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		defense_row.add_child(resist)
+		resist.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
 	var resources := HBoxContainer.new()
 	resources.add_theme_constant_override("separation", 7)
 	column.add_child(resources)
 	var values: Array[Label] = []
 	for key in ["materials", "energy", "crew"]:
-		var glyph := Glyph.new()
-		glyph.kind = key
-		glyph.ink = Holo.family(key)
-		glyph.custom_minimum_size = Vector2(18, 18)
-		resources.add_child(glyph)
-		var value := _label("", 16, Holo.family(key))
-		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		resources.add_child(value)
-		values.append(value)
+		var tile := HBoxContainer.new()
+		tile.add_theme_constant_override("separation", 4)
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		resources.add_child(tile)
+		values.append(_stat_value(tile, key, Holo.family(key), 19))
 	var bonus := _label("", 14, tint)
 	bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bonus.max_lines_visible = 2
 	column.add_child(bonus)
-	readouts.append({"column": column, "hull": hull, "gauge": gauge, "defense": defense, "values": values, "bonus": bonus})
+	readouts.append({"column": column, "hull": hull, "gauge": gauge, "shields": shield, "emp": emp,
+		"resist": resist, "values": values, "bonus": bonus})
+
+
+func _stat_value(parent: HBoxContainer, key: String, tint: Color, font_size: int) -> Label:
+	var glyph := Glyph.new()
+	glyph.name = key.capitalize() + "Glyph"
+	glyph.kind = key
+	glyph.ink = tint
+	glyph.custom_minimum_size = Vector2.ONE * (24 if font_size >= 22 else 21)
+	glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(glyph)
+	var value := _label("", font_size, tint, Type.Heading)
+	value.name = key.capitalize() + "Value"
+	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	parent.add_child(value)
+	return value
 
 
 func _action(text: String, parent: Container, tint: Color, primary: bool) -> Button:
@@ -303,7 +350,7 @@ func _action(text: String, parent: Container, tint: Color, primary: bool) -> But
 	button.text = text
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Holo.tactical_action(button, primary, tint)
-	button.custom_minimum_size.y = 46
+	button.custom_minimum_size.y = 48
 	button.add_theme_font_size_override("font_size", 17)
 	parent.add_child(button)
 	return button
@@ -315,18 +362,25 @@ func project(setup: RefCounted) -> void:
 		var data: RefCounted = setup.player_state if i == 0 else setup.enemy_state
 		var profile: Resource = setup.player_profile if i == 0 else setup.enemy_profile
 		var display := readouts[i]
-		display.hull.text = "HULL  %d / %d" % [data.hull, data.hull_capacity]
+		display.hull.text = "%d/%d" % [data.hull, data.hull_capacity]
+		display.hull.accessibility_name = "Hull " + display.hull.text
 		display.gauge.max_value = data.hull_capacity
 		display.gauge.value = data.hull
-		var charge: int = setup.emp_charge if i == 0 else 0
-		var target: int = profile.ftl_turns + (setup.emp_requirement_bonus if i == 0 else 0)
-		if i == 0 and setup.chasedown_charge_cap: charge = mini(charge, maxi(0, target - 2))
-		display.defense.text = "SHIELDS %d  |  EMP %d/%d  |  Resist %d%%" % [data.shields, clampi(charge, 0, target), target, roundi(profile.ftl_resistance * 100.0)] if i == 0 else "SHIELDS %d  |  EMP threshold %d" % [data.shields, setup.player_profile.ftl_turns + setup.emp_requirement_bonus]
-		display.defense.tooltip_text = display.defense.text
+		display.shields.text = str(data.shields)
+		display.shields.accessibility_name = "Shields " + display.shields.text
+		if i == 0:
+			var charge: int = setup.emp_charge
+			var target: int = profile.ftl_turns + setup.emp_requirement_bonus
+			if setup.chasedown_charge_cap: charge = mini(charge, maxi(0, target - 2))
+			display.emp.text = "EMP %d/%d" % [clampi(charge, 0, target), target]
+			display.emp.accessibility_name = "EMP charge %d of %d" % [clampi(charge, 0, target), target]
+			display.resist.text = "Resist %d%%" % roundi(profile.ftl_resistance * 100.0)
+			display.resist.tooltip_text = "EMP resistance"
 		for j in range(3):
 			var key: String = ["materials", "energy", "crew"][j]
 			var production: String = ["synthesizer", "reactor", "quarters"][j]
-			display.values[j].text = "%d +%d" % [data.get(key), data.get(production)]
+			display.values[j].text = "%d  +%d/t" % [data.get(key), data.get(production)]
+			display.values[j].accessibility_name = key.capitalize() + " " + display.values[j].text
 		var bonus_parts: PackedStringArray = []
 		if i == 0:
 			for source in setup.start_adjustments:
