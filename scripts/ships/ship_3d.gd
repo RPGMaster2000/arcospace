@@ -704,7 +704,7 @@ func animate_destruction(sequence: Tween, audible := true, legacy := false, stag
 	var compact := OS.has_feature("android") or preload("res://scripts/ui/menu_preferences.gd").ui_motion() == 0
 	var breakup_parts := _hull_meshes.duplicate()
 	for detail in _mechanical_details:
-		if detail.is_visible_in_tree() and detail.mesh != null: breakup_parts.append(detail)
+		if detail.include_in_breakup and detail.is_visible_in_tree() and detail.mesh != null: breakup_parts.append(detail)
 	for node in breakup_parts:
 		var fragment := MeshInstance3D.new()
 		fragment.mesh = node.mesh

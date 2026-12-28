@@ -5,6 +5,8 @@ const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
 
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const ImportedVFX = preload("res://scripts/effects/imported_combat_vfx.gd")
+const TimedFX = preload("res://scripts/effects/timed_battle_fx.gd")
+signal timed_feedback_started(kind: String, side: String, hit: bool)
 const Weapon = preload("res://scripts/effects/weapon_presentation.gd")
 const WeaponImpact = preload("res://scripts/effects/weapon_impact.gd")
 const Delivery = preload("res://scripts/effects/weapon_choreography.gd")
@@ -330,6 +332,42 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 	else:
 		cue.animate(kind, weapon_options.get("color", feedback_profile.colors.get(kind, preset[0])), extent,
 			lifetime, reduced, flight, feedback_profile.artwork.get(kind))
+
+
+## Resolved round events are visual-only and share the existing job/cleanup owner.
+func play_timed_event(kind: String, side: String, details: Dictionary = {}) -> void:
+	if not enabled or cancelling or not _show_feedback(): return
+	var target := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
+	var source := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
+	if target == null or source == null: return
+	# Existing feedback already covers the final damage; one bounded cue per
+	# actual event, no ambient particles or extra renderer pass.
+	var count := 0
+	for node in imported_nodes:
+		if is_instance_valid(node) and node is TimedFX: count += 1
+	if count >= 6: return
+	var effect := TimedFX.new()
+	effect.name = "TimedBattleFX_" + kind
+	target.get_parent().add_child(effect)
+	var options := details.duplicate()
+	options.side = side
+	var reduced := _minimal_motion() or Preferences.skip_cinematics()
+	effect.setup(kind, target, source, options, get_parent()._compact_combat_effects(), reduced)
+	temporary_nodes.append(effect)
+	imported_nodes.append(effect)
+	timed_feedback_started.emit(kind, side, effect.hit)
+	var reference: WeakRef = weakref(effect)
+	var timeline := _job()
+	timeline.tween_method(func(p: float):
+		var current = reference.get_ref()
+		if is_instance_valid(current) and not current.is_queued_for_deletion():
+			current.advance(p),
+		0.0, 1.0, 0.18 if reduced else effect.seconds)
+	timeline.tween_callback(func():
+		var current = reference.get_ref()
+		if is_instance_valid(current) and not current.is_queued_for_deletion():
+			current.hide()
+			_remove(current))
 
 
 func play_direct_damage(side: String, plasma := false, shield_override := -1, context: Dictionary = {}) -> void:
