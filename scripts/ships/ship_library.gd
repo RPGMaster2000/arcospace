@@ -21,3 +21,5 @@ const ENEMIES = [
 # Retained only to resume expeditions created before Siege Doctrine was promoted.
 const TITANIA_INDEX := 2
 const TITANIA_LEGACY = preload("res://ships/legacy/titania.tres")
+# Unsaved, opt-in space combat experiment only.
+const TITANIA_HULL = preload("res://ships/experimental/titania.tres")

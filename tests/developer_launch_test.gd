@@ -184,6 +184,99 @@ func verify_titania_siege() -> void:
 
 
 
+func verify_titania_hull() -> void:
+	var ships := preload("res://scripts/ships/ship_library.gd")
+	var build := preload("res://scripts/build_profile.gd")
+	var cards := preload("res://scripts/cards/card_library.gd")
+	var effects := preload("res://scripts/cards/card_effects.gd")
+	var contract := preload("res://scripts/cards/card_effect_contract.gd")
+	var ground_cards := preload("res://scripts/prototypes/planetary_cards.gd")
+	var execution := preload("res://scripts/combat/combat_execution.gd")
+	var modifier := preload("res://scripts/combat_modifier.gd")
+	var normal := State.new()
+	var candidate := State.new()
+	var other := State.new()
+	build.set_titania_hull(false)
+	check(not build.titania_hull_enabled(), "Hull Doctrine defaults off")
+	var options := Launch.configuration("defense", 1, -1, "", "", {"titania_hull": true})
+	build.set_titania_hull(true)
+	normal.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
+	candidate.start(2, Rules, 1501, options, State.SkillProgress.GRID)
+	other.start(0, Rules, 1501, options, State.SkillProgress.GRID)
+	check(normal.ship() == ships.PLAYERS[2] and candidate.ship() == ships.TITANIA_HULL, "Opt-in affects only a new Titania Developer Test")
+	check(other.ship() == ships.PLAYERS[0] and not other.developer_test.has("titania_hull"), "No effect on other ships")
+	check(normal.starting_discipline() == candidate.starting_discipline(), "Variant retains Titania skill discipline")
+	check(candidate.ship().hull_capacity == 40 and candidate.ship().shields == 6 and candidate.player_pool().size() == normal.player_pool().size(), "Keep base durability and 29-card pool")
+	check(candidate.player_pool().has(preload("res://cards/experimental/last_stand.tres")) and not candidate.player_pool().has(normal.ship().signature_card), "Last Stand retained; signature changes")
+	var setup := candidate.preview_battle_setup(-1, ships.ENEMIES[0])
+	check(setup.player_profile == ships.TITANIA_HULL and setup.player_cards.has(ships.TITANIA_HULL.signature_card), "Actual battle setup uses Hull Doctrine")
+	var attack: Resource = cards.TITANIA_HULL_TEST_CARDS[0]
+	var supply: Resource = cards.TITANIA_HULL_TEST_CARDS[1]
+	var repair: Resource = cards.TITANIA_HULL_TEST_CARDS[2]
+	for base in cards.TITANIA_HULL_TEST_CARDS:
+		check(candidate.player_pool().has(base) and not normal.player_pool().has(base) and not cards.CARDS.has(base) and not cards.REWARD_CARDS.has(base), "Private starter only: " + base.card_name)
+		check(contract.card(base).is_empty(), "Valid definition: " + base.card_name)
+		for level in range(3):
+			var card: Resource = base.with_upgrade(level)
+			check(contract.card(card).is_empty(), "Valid upgraded definition: " + card.card_name)
+			var actor := setup.player_state.snapshot()
+			var target := setup.enemy_state.snapshot()
+			actor.hull = 18
+			actor.shields = 6
+			target.hull = 40
+			target.shields = 0
+			var initial := actor.duplicate(true)
+			check(effects.play(card, actor, target, null, true), "Affordable card resolves: " + card.card_name)
+			if base == attack:
+				check(actor.hull == 14 and actor.shields == 6 and actor.energy == initial.energy - 6 and target.hull == 40 - [10, 13, 16][level], "Reactor Overload consumes Hull directly and deals exact damage")
+			elif base == supply:
+				check(actor.hull == 15 and actor.shields == 6 and actor.crew == initial.crew - 2 and actor.materials == initial.materials + [5, 7, 9][level], "Reclamation trades Hull and Crew for Materials")
+			else:
+				check(actor.hull == 18 + [9, 11, 13][level] and actor.materials == initial.materials - 6, "Below-half reconstruction restores stronger amount only once")
+				actor = setup.player_state.snapshot()
+				actor.hull = 20
+				check(effects.play(card, actor, target, null, true) and actor.hull == 20 + [6, 8, 10][level], "Exactly half uses normal repair")
+	for base in [attack, supply]:
+		var actor := setup.player_state.snapshot()
+		var target := setup.enemy_state.snapshot()
+		actor.hull = base.effects.hull_sacrifice
+		var initial := actor.duplicate(true)
+		var enemy_initial := target.duplicate(true)
+		check(not effects.can_pay(base, actor) and not effects.play(base, actor, target, null, true) and actor == initial and target == enemy_initial, "Unaffordable Hull cost makes no changes")
+		check(execution.resolve(base, true, actor, target) != null and actor.hull == initial.hull, "Discard remains available without Hull cost")
+	var actor := setup.player_state.snapshot()
+	var target := setup.enemy_state.snapshot()
+	actor.hull = 5
+	target.shields = 0
+	var old_target := target.duplicate(true)
+	check(modifier.resolve_effects(attack, actor, target, {"kind": 4, "active": true}, null, {}, null, true) and actor.hull == 1 and actor.energy == 8 and target == old_target, "Nebula miss retains the paid Hull cost and misses damage")
+	actor = setup.player_state.snapshot()
+	target = setup.enemy_state.snapshot()
+	actor.hull = 5
+	target.hull = 40
+	target.shields = 0
+	check(modifier.resolve_effects(attack, actor, target, {"kind": 2, "active": true, "ion_factor": 2.0}, null, {}) and actor.hull == 1 and target.hull == 20, "Storm amplitude changes attack, not Hull cost")
+	check(ground_cards.filtered(candidate.player_pool()) == normal.player_pool(), "Ground uses ordinary Titania loadout, not orbital Hull sacrifice")
+	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).identity_key() == normal.ship().signature_card.identity_key(), "Ground signature substitutes original identity")
+	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).upgrade_level == 2, "Ground substitution respects earned upgrades")
+	candidate.skills.upgrades = 1
+	check(candidate.spend_card_upgrade(attack.identity_key()), "Private experimental cards can be upgraded during the test")
+	var store := Save.new()
+	store.path = "user://hull-test-isolation.json"
+	store.clear_run()
+	check(store.save_run(normal), "Ordinary Titania can still save")
+	var saved := FileAccess.get_file_as_bytes(store.path)
+	check(not store.save_run(candidate) and FileAccess.get_file_as_bytes(store.path) == saved, "Experimental save attempt preserves ordinary save")
+	check(store.load_run().state.ship() == ships.PLAYERS[2], "Resume restores canonical Siege Doctrine")
+	store.clear_run()
+	build.lock()
+	var locked := State.new()
+	locked.start(2, Rules, 1501, options, State.SkillProgress.GRID)
+	check(not build.titania_hull_enabled() and locked.ship() == ships.PLAYERS[2], "Lock blocks new experimental launches")
+	check(candidate.ship() == ships.TITANIA_HULL, "Existing unsaved session keeps selected deck")
+	build.unlock(build.DEVELOPER_PIN)
+
+
 func click(control: Control, touch: bool = false) -> void:
 	for down in [true, false]:
 		if touch:
@@ -254,6 +347,13 @@ func verify_menu() -> void:
 		await click(reset_button)
 		check(not tutorial.fleet_unlocked() and not unlock.disabled and menu.begin_button.disabled, "Force FTUE restores the lock and re-enables the unlock button")
 	check(menu.settings_button.menu.find_child("TitaniaSiegePreview", true, false) == null, "Obsolete Siege experiment toggle is gone")
+	var hull_toggle := menu.settings_button.menu.find_child("TitaniaHullPreview", true, false) as CheckButton
+	check(hull_toggle != null and hull_toggle.is_visible_in_tree() and not hull_toggle.button_pressed, "Title developer settings shows Hull Doctrine, default off")
+	if hull_toggle != null:
+		menu.settings_button.menu._settings_scroll.ensure_control_visible(hull_toggle)
+		await process_frame
+		await click(hull_toggle)
+		check(preload("res://scripts/build_profile.gd").titania_hull_enabled(), "Real Settings input enables Hull Doctrine")
 	await click(menu.settings_button.menu.main_menu_button)
 	var dialog = menu.developer_menu
 	if not is_instance_valid(dialog):
@@ -311,7 +411,7 @@ func verify_menu() -> void:
 	check(test.state.is_warzone() and test.state.system_number == 1 and test.state.developer_enemy_rank() == 0,
 		"Launch Test enters Warzone directly at the chosen settings")
 	check(not test.persistence_enabled and not paused, "The unsaved test map is interactive")
-	check(test.state.ship().subtitle == "Siege Doctrine", "Actual title launch uses the revised public profile")
+	check(test.state.ship().subtitle == "Hull Doctrine", "Actual title launch uses the selected Hull test profile")
 	check(test.screen.overview_hud.system_name.begins_with("Test ·"), "The map identifies the session as a test")
 	var fight: int = -1
 	for index in test.state.encounters.size():
@@ -328,7 +428,7 @@ func verify_menu() -> void:
 		test.start_battle(fight, 701)
 		check(is_instance_valid(test.battle), "The existing combat scene starts")
 		if is_instance_valid(test.battle):
-			check(test.battle.hand.cards[0].card_name == "Reactive Bastion", "Actual battle opening contains the experimental signature")
+			check(test.battle.hand.cards[0].card_name == "Reactor Overload", "Actual battle opening contains Hull Doctrine signature")
 			var settings = test.battle.settings_button.menu
 			check(settings.main_menu_button.text == "Exit Developer Test", "Battle settings offer test exit")
 			test.state.salvage += 50
@@ -363,6 +463,7 @@ func verify_menu() -> void:
 	current_scene.queue_free()
 	await process_frame
 	store.clear_run()
+	preload("res://scripts/build_profile.gd").set_titania_hull(false)
 
 
 func verify_live_lethal_hit() -> void:
@@ -405,6 +506,7 @@ func verify_live_lethal_hit() -> void:
 func run() -> void:
 	verify_generation()
 	verify_titania_siege()
+	verify_titania_hull()
 	await verify_live_lethal_hit()
 	await verify_menu()
 	print("Developer launch: %d checks, %d failures" % [checks, failures])

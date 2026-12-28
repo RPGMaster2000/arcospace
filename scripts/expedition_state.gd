@@ -700,6 +700,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	warzone_campaign_enabled = rules.warzone_campaign_enabled
 	player_ship = clampi(ship_index, 0, Ships.PLAYERS.size() - 1)
 	legacy_titania = false
+	if player_ship != Ships.TITANIA_INDEX: developer_test.erase("titania_hull")
 	skills = SkillProgress.new()
 	boons = MajorBoons.new()
 	arsenal = Arsenal.new()
@@ -796,6 +797,8 @@ func _apply_developer_progression(settings: Dictionary) -> void:
 
 
 func ship() -> Resource:
+	if player_ship == Ships.TITANIA_INDEX and developer_test.get("titania_hull", false):
+		return Ships.TITANIA_HULL
 	return Ships.TITANIA_LEGACY if player_ship == Ships.TITANIA_INDEX and legacy_titania else Ships.PLAYERS[player_ship]
 
 

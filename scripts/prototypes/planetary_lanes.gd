@@ -56,7 +56,7 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 		var hand := Hand.new()
 		add_child(hand)
 		hand.card_pool.assign(GroundCards.battle_pool(pool if side == "player" else [], profile.starting_cards))
-		hand.signature_card = profile.signature_card if GroundCards.eligible(profile.signature_card) else null
+		hand.signature_card = GroundCards.assault_equivalent(profile.signature_card) if GroundCards.eligible(profile.signature_card) else null
 		if side == "player": hand.identity_weights = weights.duplicate()
 		hand.rng.seed = rng.randi()
 		hand.occupied_trap_slot = trap_slot.bind(side)

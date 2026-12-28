@@ -276,6 +276,19 @@ const SHIP_EXCLUSIVE_CARDS = [
 	preload("res://cards/experimental/last_stand.tres"),
 ]
 const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS + TACTICAL_CARDS + SHIP_EXCLUSIVE_CARDS
+# Unsaved experiment definitions: deliberately outside CARDS, enemy and reward catalogues.
+const TITANIA_HULL_TEST_CARDS = [
+	preload("res://cards/experimental/reactor_overload.tres"),
+	preload("res://cards/experimental/hull_reclamation.tres"),
+	preload("res://cards/experimental/bulkhead_reconstruction.tres"),
+]
+# Orbiting Hull is not commandable formation Health. Substitute the corresponding
+# normal Titania cards for ground support at the existing pool boundary.
+const TITANIA_HULL_GROUND_EQUIVALENTS = {
+	"res://cards/experimental/reactor_overload.tres": REACTIVE_BASTION,
+	"res://cards/experimental/hull_reclamation.tres": preload("res://cards/135_contingency_screen.tres"),
+	"res://cards/experimental/bulkhead_reconstruction.tres": preload("res://cards/164_defensive_mobilization.tres"),
+}
 
 
 ## Add a reaction matching the strongest public family preference. Work on

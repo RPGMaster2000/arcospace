@@ -147,7 +147,7 @@ func _initialize() -> void:
 		check(Face.card_text(order).contains("until the end of your next turn"),
 			"Full Orders copy retains explicit own-turn expiry")
 	var random_before: int = Effects.combat_rng.state
-	for base in Library.CARDS:
+	for base in Library.CARDS + Library.TITANIA_HULL_TEST_CARDS:
 		for level in range(base.max_upgrades + 1):
 			var definition: Resource = base.with_upgrade(level)
 			var before := JSON.stringify(
