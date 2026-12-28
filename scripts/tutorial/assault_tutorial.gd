@@ -55,7 +55,7 @@ func _process(_delta: float) -> void:
 	match step:
 		Step.OBJECTIVE:
 			anchors["lanes"] = host.lane_stack
-			_show("Planetary Assault", "Capture two lanes to win. Clear three checkpoints per lane; losing two lanes means defeat. Blue is yours, red is hostile.", anchors, [], _advance.bind(Step.LANE))
+			_show("Planetary Assault", "Clear three checkpoints per lane. Secure two lanes to win or lose two to fail. Your forces are blue.", anchors, [], _advance.bind(Step.LANE))
 		Step.LANE:
 			for i in host.lane_buttons.size():
 				if host.model.active_lane(i):
@@ -75,7 +75,7 @@ func _process(_delta: float) -> void:
 			_show("Play an order", copy, anchors, anchors.keys())
 		Step.PASS:
 			anchors["pass"] = host.pass_button
-			_show("Pass turn", "Most cards and discards end your action. Pass instead if needed; formations exchange fire as turns resolve.", anchors, ["pass"], _finish)
+			_show("Pass turn", "Pass skips your action. After the enemy turn, both sides fire at once in open lanes. Choose Got it to keep your action.", anchors, ["pass"], _finish)
 
 func _show(title: String, copy: String, anchors: Dictionary, allowed: Array, next: Callable = Callable()) -> void:
 	for id in anchors:

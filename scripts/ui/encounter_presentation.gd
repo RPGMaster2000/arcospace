@@ -47,20 +47,22 @@ const ICONS = {
 	"jump": ["⚡", "EMP"],
 	"hazard": ["⚠️", "HAZARD"]
 }
+const EMP_ACTION := "Fire at full charge to disable the enemy and end the battle."
+const FTL_ACTION := "Use FTL Jump to leave a secured system."
 const MEANINGS = {
-	"hull": "Hull — permanent damage persists; excess Hull is temporary Ablative Plating.",
+	"hull": "Hull — Damage carries over. Excess Hull is temporary Ablative Plating.",
 	"shields": "Shields — temporary protection, reset between battles.",
 	"salvage": "Salvage — persistent expedition currency for repairs and services.",
 	"materials": "Materials — combat resource produced by Synthesizer.",
 	"energy": "Energy — combat resource produced by Reactor.",
 	"crew": "Crew — combat resource produced by Quarters.",
-	"synthesizer": "Synthesizer — Materials gained each player turn.",
-	"reactor": "Reactor — Energy gained each player turn.",
-	"quarters": "Quarters — Crew gained each player turn.",
-	"travel": "FTL Access — complete an objective to unlock the next system.",
-	"jump": "EMP Pulse — combat escape charge, separate from interstellar travel.",
+	"synthesizer": "Synthesizer — Materials gained each normal turn.",
+	"reactor": "Reactor — Energy gained each normal turn.",
+	"quarters": "Quarters — Crew gained each normal turn.",
+	"travel": FTL_ACTION,
+	"jump": "EMP Pulse — " + EMP_ACTION,
 	"hazard": "Hazard / modifier — tap to inspect conditions and effects.",
-	"card": "Cards - acquired cards join your expedition pool; enemies keep the base library."
+	"card": "Cards — Equip owned cards in Tactical Archive to draw them in battle."
 }
 
 
