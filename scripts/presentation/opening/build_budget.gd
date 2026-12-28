@@ -6,6 +6,8 @@ var _tree: SceneTree
 var _owner: WeakRef
 var _deadline: int
 var _ticket: int
+const MAX_REQUESTS := 2
+var _waiting: Array[String] = []
 var _pending: Array[String] = []
 var _assets: Array[Resource] = []
 var _task := -1
@@ -34,11 +36,20 @@ func step() -> bool:
 func prefetch(paths: Array) -> void:
 	if OS.has_feature("web"): return
 	for path: String in paths:
-		if path in _pending or ResourceLoader.has_cached(path): continue
-		if ResourceLoader.load_threaded_request(path) == OK:
-			_pending.append(path)
+		if path in _pending or path in _waiting: continue
+		_waiting.append(path)
+	_pump()
 	if _pending and not _tree.process_frame.is_connected(_drain.bind(self)):
 		_tree.process_frame.connect(_drain.bind(self))
+
+func _pump() -> void:
+	if not current():
+		_waiting.clear()
+		return
+	while _waiting and _pending.size() < MAX_REQUESTS:
+		var path: String = _waiting.pop_front()
+		if ResourceLoader.load_threaded_request(path) == OK:
+			_pending.append(path)
 
 func _drain(_keep_alive: RefCounted) -> void:
 	for i in range(_pending.size() - 1, -1, -1):
@@ -49,6 +60,7 @@ func _drain(_keep_alive: RefCounted) -> void:
 		if status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE: continue
 		var asset := ResourceLoader.load_threaded_get(path)
 		if asset != null and current(): _assets.append(asset)
+	_pump()
 	if _pending.is_empty(): _tree.process_frame.disconnect(_drain.bind(self))
 
 func assets_ready() -> bool:

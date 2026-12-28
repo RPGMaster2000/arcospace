@@ -118,12 +118,26 @@ static func _stamp_batch(field: Node3D, node: MultiMeshInstance3D, organic: bool
 # Rasterize actual projected faces of roadside installations instead of
 # enclosing boxes, which otherwise turn open gates/fences into large blobs.
 # One-time CPU work; same single sampled R8 mask.
-static func _stamp_mesh(node:MeshInstance3D, local:Transform3D, blockers:PackedFloat32Array, ground:PackedFloat32Array) -> void:
+static func _collect_faces(node: MeshInstance3D, local: Transform3D, faces: Array) -> void:
 	for surface in node.mesh.get_surface_count():
 		var arrays:=node.mesh.surface_get_arrays(surface)
 		if arrays.is_empty():continue
 		var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 		var ids:PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+		faces.append([verts, ids, local])
+
+
+static func _stamp_mesh(node: MeshInstance3D, local: Transform3D, blockers: PackedFloat32Array, ground: PackedFloat32Array) -> void:
+	var faces := []
+	_collect_faces(node, local, faces)
+	_stamp_faces(faces, blockers, ground)
+
+
+static func _stamp_faces(faces: Array, blockers: PackedFloat32Array, ground: PackedFloat32Array) -> void:
+	for face in faces:
+		var verts: PackedVector3Array = face[0]
+		var ids: PackedInt32Array = face[1]
+		var local: Transform3D = face[2]
 		var world:=PackedVector3Array()
 		world.resize(verts.size())
 		for k in verts.size():world[k]=local*verts[k]
@@ -146,7 +160,7 @@ static func _stamp_mesh(node:MeshInstance3D, local:Transform3D, blockers:PackedF
 					var top:=a.y+(b.y-a.y)*w1+(c.y-a.y)*w2
 					blockers[cell]=maxf(blockers[cell],minf(top,ground[cell]+1.30))
 
-static func _stamp_static_scene(field: Node3D, scenery: Node3D, blockers: PackedFloat32Array, ground: PackedFloat32Array) -> int:
+static func _collect_static_scene(field: Node3D, scenery: Node3D, faces: Array) -> int:
 	var count:=0
 	if scenery==null: return count
 	for child in scenery.get_children():
@@ -164,7 +178,7 @@ static func _stamp_static_scene(field: Node3D, scenery: Node3D, blockers: Packed
 			# destroyable checkpoint structures: a modest contact/cast shadow
 			# remains plausible when their permanent pad and wreck are visible.
 			if box.size.y<.14:continue
-			_stamp_mesh(node,local,blockers,ground)
+			_collect_faces(node, local, faces)
 			count+=1
 	return count
 
@@ -180,6 +194,8 @@ static func _resample(field: Object, output: Dictionary) -> void:
 
 
 static func _visibility(ground: PackedFloat32Array, blockers: PackedFloat32Array, toward: Vector3, output: Dictionary) -> void:
+	_stamp_faces(output.faces, blockers, ground)
+	output.faces.clear()
 	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE, 4.0)
 	var bytes := PackedByteArray()
 	bytes.resize(mask.size())
@@ -236,7 +252,8 @@ static func _casters(field: Node3D, sun: DirectionalLight3D, scenery: Node3D, ou
 			count += 1
 		for node in bases.find_children("*", "MultiMeshInstance3D", true, false):
 			count += _stamp_batch(field, node, false, blockers, ground)
-	var checkpoint_casters:=_stamp_static_scene(field,scenery,blockers,ground)
+	output.faces = []
+	var checkpoint_casters := _collect_static_scene(field, scenery, output.faces)
 	count+=checkpoint_casters
 	var toward := (field.global_basis.inverse() * sun.global_basis.z).normalized()
 	field.set_meta("baked_sun_direction",toward)

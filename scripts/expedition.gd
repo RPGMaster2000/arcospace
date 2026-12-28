@@ -2417,6 +2417,7 @@ func _start_planetary(index: int, already_covered := false) -> void:
 		_show_save_error()
 		return
 	homeworld_sequence.pending.clear()
+	capture_hud.dismiss()
 	state.active_battle = index
 	state.field_repairs_open = false
 	phase = Phase.BATTLE
@@ -2439,7 +2440,7 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	# Keep the checkpoint available to suspend/quit, but publish the playable
 	# assault only after its model, terrain, settings and HUD are initialized.
 	_preparing_ground = scene
-	scene.staged = DisplayServer.get_name() != "headless" and (not already_covered or staged)
+	scene.staged = staged if already_covered else DisplayServer.get_name() != "headless"
 	var revision := _presentation_revision
 	if scene.staged: phase = Phase.BATTLE_ENTRY
 	add_child(scene)
@@ -2820,9 +2821,12 @@ func _go_to_menu() -> void:
 	var cover := _show_loading("RETURNING TO DRYDOCK", "Preparing the launch bay")
 	# Save already committed; no old-scene process may advance during the wait.
 	process_mode = Node.PROCESS_MODE_DISABLED
+	const TITLE := "res://scenes/battle_setup.tscn"
+	var budget := BuildBudget.new(self)
+	if DisplayServer.get_name() != "headless": budget.prefetch([TITLE])
 	await cover.painted()
-	if not is_inside_tree() or is_queued_for_deletion(): return
-	var setup = load("res://scenes/battle_setup.tscn").instantiate()
+	if not await budget.assets_ready(): return
+	var setup = load(TITLE).instantiate()
 	setup.initial_settings = {"player_ship": selected_ship}
 	setup.save_store = save_store
 	get_parent().add_child(setup)

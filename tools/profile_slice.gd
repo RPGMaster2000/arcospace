@@ -148,7 +148,9 @@ func hangar() -> void:
 	menu._select(1)
 	await measure("selection", view)
 	# Consume the normal launch request even though we end at selection.
-	if menu.expedition_prefetch:
+	if menu.expedition_prefetch is RefCounted:
+		await menu.expedition_prefetch.assets_ready()
+	elif menu.expedition_prefetch:
 		menu.expedition_scene = ResourceLoader.load_threaded_get(menu.EXPEDITION_SCENE)
 	menu.free()
 
@@ -167,18 +169,30 @@ func map() -> void:
 	chart.camera.zoom_target = zoom
 	await measure("zoom", chart.viewport, chart)
 	chart.camera.overview(chart.settings, true)
+	var started := Time.get_ticks_usec()
 	host._open_command_center()
+	preparation = (Time.get_ticks_usec() - started) / 1000.0
 	if not host.command_center.shade.visible: fail("Command Center did not open")
 	await measure("command", chart.viewport)
+	started = Time.get_ticks_usec()
 	host.command_center.request_close()
 	await until(func(): return not host.command_center.shade.visible, "Command Center close")
+	preparation = (Time.get_ticks_usec() - started) / 1000.0
+	await measure("command_exit", chart.viewport)
 	var visited := false
 	for index in host.state.encounters.size():
 		var entry: Dictionary = host.state.encounter_at(index)
 		if entry.get("poi") != null and not host.state.planet_occupied(index):
+			started = Time.get_ticks_usec()
 			host.show_poi(index)
+			preparation = (Time.get_ticks_usec() - started) / 1000.0
 			visited = true
 			await measure("poi", chart.viewport)
+			started = Time.get_ticks_usec()
+			host._leave_poi()
+			if host.view_kind != "system": fail("PoI did not return to chart")
+			preparation = (Time.get_ticks_usec() - started) / 1000.0
+			await measure("poi_exit", chart.viewport)
 			break
 	if not visited: fail("No accessible PoI")
 	host.free()
