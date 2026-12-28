@@ -275,6 +275,47 @@ func verify_starfront_ending() -> void:
 		await settle()
 		check(restored.playtest_milestone.shade.visible and restored.playtest_milestone.starfront_ending,
 			"Continue restores the ending without replaying the warp")
-		restored.free()
+		current_scene = restored
+		await verify_ending_return(restored, balance)
 	Build.unlock(Build.DEVELOPER_PIN)
 	codec.clear_run()
+
+
+func wait_for_switch(previous: int) -> bool:
+	var deadline := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < deadline:
+		if not paused and is_instance_valid(current_scene) and current_scene.get_instance_id() != previous:
+			return true
+		await process_frame
+	check(false, "Scene switch timed out at the public ending")
+	return false
+
+
+func verify_ending_return(ending, balance: int) -> void:
+	var panel = ending.playtest_milestone
+	check(panel.body.text.contains("Continue Expedition") and panel.body.text.contains("New Expedition"),
+		"Ending explains how to revisit results or play again")
+	var previous: int = ending.get_instance_id()
+	panel.save_quit_button.pressed.emit()
+	panel.save_quit_button.pressed.emit()
+	if not await wait_for_switch(previous): return
+	var menu = current_scene
+	menu.showcase.skip_cinematics = true
+	menu.continue_fade_duration = 0.001
+	menu.map_reveal_duration = 0.001
+	menu.showcase._stop_tween()
+	menu.showcase._finish_intro()
+	menu.showcase.advance()
+	await settle()
+	check(menu.start_button.text == "CONTINUE EXPEDITION" and menu.begin_button.visible,
+		"Return to Title preserves the save and offers a new expedition")
+	previous = menu.get_instance_id()
+	menu.start_button.pressed.emit()
+	menu.start_button.pressed.emit()
+	if not await wait_for_switch(previous): return
+	var resumed = current_scene
+	check(resumed.playtest_milestone.shade.visible and resumed.playtest_milestone.starfront_ending
+		and resumed.state.starfront_playtest_complete and resumed.state.system_number == 1
+		and resumed.state.salvage == balance and not resumed._map_input_allowed(),
+		"Continue from drydock reopens the same summary without another reward")
+	resumed.free()
