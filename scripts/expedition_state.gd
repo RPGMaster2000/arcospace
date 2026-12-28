@@ -51,6 +51,8 @@ const TURRET_INVENTORY_CAPACITY := 2
 const DECOY_MAP_SETTINGS = preload("res://resources/presentation/star_system_settings.tres")
 var decoys := 0
 var turret_inventory := 0
+const Pulses = Defense.Pulses
+var pulse_inventory: Dictionary = {}
 
 func is_defense() -> bool:
 	return game_mode == "defense"
@@ -220,7 +222,7 @@ func _advance_strategy(seconds: float, from: Vector3, to: Vector3, carry: bool, 
 	events.homeworld_damage = maxi(0,integrity_before-defense.integrity)
 	if notify: defense_advanced.emit(events)
 	if not carry and (events.contact >= 0 or events.arrivals > 0 or events.escalated or events.revealed
-			or events.missile_event or events.decoy_changed or defense.failed() or target_lost
+			or events.missile_event or events.decoy_changed or events.get("pulse_changed", false) or defense.failed() or target_lost
 			or not events.spawned.is_empty() or not events.evacuation.is_empty() or rift_changed or extraction_salvage > 0):
 		progress_committed.emit()
 	return events
@@ -281,6 +283,7 @@ func _advance_activity_slice(seconds: float, position: Vector3, aggregate: Dicti
 			aggregate[key].append_array(events[key])
 		for key in ["missile_event", "revealed", "escalated", "decoy_changed", "target_lost"]:
 			aggregate[key] = aggregate[key] or events[key]
+		if events.get("pulse_changed", false): aggregate.pulse_changed = true
 		for key in ["position", "integrity_after"]:
 			aggregate[key] = events[key]
 		for key in ["contact", "missile_contact"]:
@@ -577,6 +580,57 @@ func purchase_turret(revision: int) -> bool:
 	progress_committed.emit()
 	return true
 
+func pulse_count(kind: String) -> int:
+	return int(pulse_inventory.get(kind, 0))
+
+func pulse_purchase_locked_reason(kind: String) -> String:
+	if kind not in Pulses.KINDS or not is_defense() or defense == null or defense.invasion == null or not can_visit(SERVICE_INDEX) or not can_navigate() or navigation.leg_active or navigation_origin != SERVICE_INDEX or defense.complete:
+		return "Dock at Trading Outpost"
+	if pulse_count(kind) >= Pulses.CAPACITY: return "Inventory full"
+	if salvage < Pulses.PRICE[kind]: return "Requires %d more Salvage" % (Pulses.PRICE[kind] - salvage)
+	return ""
+
+func grant_pulse(kind: String) -> bool:
+	if kind not in Pulses.KINDS or not is_defense() or defense == null or defense.invasion == null or pulse_count(kind) >= Pulses.CAPACITY: return false
+	pulse_inventory[kind] = pulse_count(kind) + 1
+	return true
+
+func purchase_pulse(kind: String, revision: int) -> bool:
+	if revision != service_revision or not pulse_purchase_locked_reason(kind).is_empty(): return false
+	if not grant_pulse(kind): return false
+	salvage -= Pulses.PRICE[kind]
+	service_revision += 1
+	progress_committed.emit()
+	return true
+
+func pulse_available(kind: String) -> bool:
+	return kind in Pulses.KINDS and pulse_count(kind) > 0 and is_defense() and defense != null and defense.invasion != null and not defense.complete and can_navigate() and not navigation.leg_active and navigation.position.size() == 3
+
+func pulse_locked_reason(kind: String, index: int = -1) -> String:
+	if not pulse_available(kind): return "Pulse unavailable"
+	if kind == Pulses.DISRUPTION:
+		if defense.pulses.slow > 0.0: return "Disruption already active"
+		for unit in defense.units:
+			if defense.available(unit) and defense._base_speed(unit) > 0.0: return ""
+		return "No moving hostile ships"
+	var unit: Dictionary = defense.unit_for(index)
+	if unit.is_empty() or not defense.available(unit) or defense._base_speed(unit) <= 0.0: return "Select a moving hostile ship"
+	if defense.pulses.ion.has(str(index)): return "Target already immobilized"
+	if Defense.point(navigation.position).distance_to(unit.position) > Pulses.ION_RANGE: return "Target outside Ion Pulse range"
+	return ""
+
+func fire_pulse(kind: String, index: int = -1) -> bool:
+	if not pulse_locked_reason(kind, index).is_empty(): return false
+	if kind == Pulses.DISRUPTION:
+		defense.pulses.slow = Pulses.SLOW_SECONDS
+	else:
+		defense.pulses.ion[str(index)] = Pulses.ION_SECONDS
+	var remaining := pulse_count(kind) - 1
+	if remaining <= 0: pulse_inventory.erase(kind)
+	else: pulse_inventory[kind] = remaining
+	progress_committed.emit()
+	return true
+
 func can_place_turret() -> bool:
 	return is_defense() and defense != null and turret_inventory > 0 and not defense.complete \
 		and can_navigate() and not navigation.leg_active \
@@ -693,6 +747,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	defense_poi_version = 0
 	decoys = 0
 	turret_inventory = 0
+	pulse_inventory.clear()
 	rules = configuration
 	developer_test = DeveloperLaunch.configuration(test_launch.get("mode", ""),
 		test_launch.get("stage", 0), test_launch.get("rank", -1), test_launch.get("formation", ""), test_launch.get("faction", ""), test_launch) if BuildProfile.developer_tools() else {}
@@ -1006,6 +1061,7 @@ func _generate_system(initial_test_launch: bool) -> bool:
 	orbit_clearance = rules.planet_orbit_clearance if rules.defense_v2 and layout_expansion > 0.0 else 0.0
 	poi_effects.leave_system()
 	if is_warzone():
+		pulse_inventory.clear()
 		var support := warzone_support_package()
 		WarzoneOperation.generate(self, support)
 		_grant_campaign_support(support)

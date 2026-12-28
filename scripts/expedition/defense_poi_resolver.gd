@@ -17,6 +17,8 @@ static func _tier_one_count(state: Resource) -> int:
 static func reward_requirement(state: Resource, approach: Resource) -> RefCounted:
 	var reward: Dictionary = approach.get_meta("strategic_reward")
 	var reason := ""
+	if reward.has("pulse") and state.pulse_count(reward.pulse) >= state.Pulses.CAPACITY:
+		reason = "Pulse inventory full"
 	if reward.has("decoy") and state.decoys >= state.DECOY_CAPACITY:
 		reason = "Tactical Decoy inventory full"
 	if (
@@ -133,5 +135,7 @@ static func _apply_inventory(
 		state._install_poi_turret(index)
 	if reward.has("decoy"):
 		state.decoys += 1
+	if reward.has("pulse"):
+		state.grant_pulse(reward.pulse)
 	if reward.has("extraction"):
 		state.poi_effects.start_extraction(index)

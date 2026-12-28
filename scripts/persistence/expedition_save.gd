@@ -153,6 +153,7 @@ static func encode(state: Resource) -> Dictionary:
 	if state.is_defense(): data.defense_poi_effects = state.poi_effects.snapshot()
 	if state.is_defense() and state.decoys > 0: data.decoys = state.decoys
 	if state.turret_inventory > 0: data.turret_inventory = state.turret_inventory
+	if state.is_defense() and not state.pulse_inventory.is_empty(): data.pulse_inventory = state.pulse_inventory.duplicate()
 	if state.is_defense(): data.temporal_rift_schedule = state.rifts.snapshot()
 	if not state.system_variation.is_empty(): data.system_variation = state.system_variation.duplicate(true)
 	if not state.previous_defense_environment.is_empty() and not state.is_defense():
@@ -339,6 +340,11 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if data.has("turret_inventory"):
 		if not _integer(data.turret_inventory, 0, State.TURRET_INVENTORY_CAPACITY): return null
 		state.turret_inventory = int(data.turret_inventory)
+	if data.has("pulse_inventory"):
+		if mode != "defense" or not data.pulse_inventory is Dictionary: return null
+		for kind in data.pulse_inventory:
+			if kind not in State.Pulses.KINDS or not _integer(data.pulse_inventory[kind], 1, State.Pulses.CAPACITY): return null
+			state.pulse_inventory[kind] = int(data.pulse_inventory[kind])
 	if data.has("defense_poi_version"):
 		if mode != "defense" or not _integer(data.defense_poi_version,1,1): return null
 		state.defense_poi_version = int(data.defense_poi_version)
@@ -363,6 +369,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 			if faction == null or elite not in Factions.defense_elites(faction, int(data.system_number)): return null
 		if not state.defense.restore(data.defense, configuration.defense_tuning, entries, state.layout_expansion, int(data.system_number), elite, configuration.starfront_rules):
 			return null
+		if not state.pulse_inventory.is_empty() and state.defense.invasion == null: return null
 		if state.defense.contact_response >= configuration.chasedown_responses.size(): return null
 		if state.turret_inventory > 0 and State.Defense.Installations.purchased_count(state.defense.turrets) + state.turret_inventory > 2: return null
 		if later and not _valid_defense_geometry(state): return null
