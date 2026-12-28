@@ -2600,8 +2600,11 @@ func _return_from_victory() -> void:
 	source.show()
 	source.get_node("MatchResult").hide()
 	source.cinematic_director.player.show()
+	var director = source.cinematic_director
 	var covered: bool = await source.play_victory_departure(source.victory_transition)
-	if not _presentation_current(revision, owner):
+	# Director teardown wakes this waiter before the parent has left the tree.
+	# Its HUD may already be detached. Only a live cancellation can return to it.
+	if not is_instance_valid(director) or director.exiting or not _presentation_current(revision, owner):
 		return
 	if not covered:
 		_discard_return_board()
