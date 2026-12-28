@@ -1498,9 +1498,11 @@ func approach_text(approach: Resource) -> String:
 
 
 func show_poi(index: int) -> void:
-	if transitioning or phase in [Phase.EXITED, Phase.BATTLE, Phase.RESOLVING]:
+	if transitioning or phase in [Phase.EXITED, Phase.BATTLE]:
 		return
+	# Ordinary site replacement cancels an older suspense reveal via _clear.
 	if state.planet_occupied(index):
+		if presenting_outcome: return
 		_show_planetary(index)
 		return
 	if index == state.SERVICE_INDEX:
