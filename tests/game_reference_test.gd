@@ -21,6 +21,7 @@ func run() -> void:
 		"Starfront reference distinguishes optional liberation from the victory condition and existing threats")
 	var style = preload("res://scripts/ui/encounter_presentation.gd")
 	check(style.meaning("jump").contains("disable") and style.meaning("travel").contains("FTL Jump")
+		and chapters.emp[1].contains("60% before resistance") and chapters.emp[1].contains("keep your charge")
 		and chapters.emp[1].contains("EMP Disruption") and chapters.emp[1].contains("FTL Jump"), "Separate the Pulse, missile interception and departure")
 	check(chapters.assault[1].contains("three checkpoints") and chapters.assault[1].contains("simultaneously"), "Assault explains lane and volley timing")
 	check(chapters.hand[1].contains("Scramble") and chapters.cards[1].contains("printed") and chapters.battle[1].contains("Direct Play"), "Explain tactical commands, discard basis and default controls")

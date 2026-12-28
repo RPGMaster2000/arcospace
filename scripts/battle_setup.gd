@@ -210,7 +210,7 @@ func _select(index: int) -> void:
 	column.get_node("Identity/Name").text = data.ship_name.to_upper()
 	column.get_node("Identity/Role").text = data.subtitle + " · " + data.role
 	ship_stats.defense[0].text = "Hull %d   ·   Shields %d" % [data.hull_capacity, data.shields]
-	ship_stats.emp[0].text = "EMP %dt   ·   %d%% resist" % [data.ftl_turns, roundi(data.ftl_resistance * 100)]
+	ship_stats.emp[0].text = "EMP %d turns · Resist %d%%" % [data.ftl_turns, roundi(data.ftl_resistance * 100)]
 	for family in Telemetry.RESOURCES:
 		var producer: String = Telemetry.RESOURCES[family]
 		ship_stats[family][1].text = str(data.get(family))

@@ -79,7 +79,7 @@ func run() -> void:
 		var profile: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[menu.selected_ship]
 		check(menu.ship_stats.defense[0].text == "Hull %d   ·   Shields %d" % [profile.hull_capacity, profile.shields],
 			"Defense shows the selected ship’s actual Hull and Shields")
-		check(menu.ship_stats.emp[0].text == "EMP %dt   ·   %d%% resist" % [profile.ftl_turns, roundi(profile.ftl_resistance * 100)],
+		check(menu.ship_stats.emp[0].text == "EMP %d turns · Resist %d%%" % [profile.ftl_turns, roundi(profile.ftl_resistance * 100)],
 			"EMP shows its actual charge time and resistance")
 		for family in menu.Telemetry.RESOURCES:
 			var producer: String = menu.Telemetry.RESOURCES[family]
