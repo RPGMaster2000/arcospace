@@ -303,7 +303,11 @@ func _percentiles() -> Dictionary:
 
 
 func _report() -> String:
-	return JSON.stringify({"build": DevBuild.identification(), "renderer": RenderingServer.get_current_rendering_method(),
+	return JSON.stringify({"build": DevBuild.identification(),
+		"engine": Engine.get_version_info().string,
+		"android_pacing_requested": ProjectSettings.get_setting_with_override("display/window/frame_pacing/android/enable_frame_pacing"),
+		"swappy_mode_requested": ProjectSettings.get_setting_with_override("display/window/frame_pacing/android/swappy_mode"),
+		"refresh_hz": DisplayServer.screen_get_refresh_rate() if DisplayServer.get_name() != "headless" else null, "renderer": RenderingServer.get_current_rendering_method(),
 		"adapter": RenderingServer.get_video_adapter_name(), "frame_ms": _percentiles(), "samples": _samples,
 		"frames_csv": _csv()})
 

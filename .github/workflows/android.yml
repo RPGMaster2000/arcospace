@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      pacing_pair:
+        description: Also build isolated Android pacing probes (Godot 4.7.2 only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -120,6 +125,33 @@ jobs:
           grep -Eiq 'android:screenOrientation.*0x0*(0|6|8|b)[[:space:]]*$' build/android/manifest.txt
           sha256sum "$APK" > build/android/SHA256SUMS.txt
           echo "APK exported and signature verified from commit $GITHUB_SHA. Physical-device gameplay has not been tested by CI." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export matched Vulkan pacing probes
+        if: github.event_name == 'workflow_dispatch' && inputs.pacing_pair
+        run: |
+          set -euo pipefail
+          # Never replace the campaign install. Both probes share a sandbox,
+          # debug certificate and version code, including on temporary-key runs.
+          test "$GODOT_VERSION" = 4.7.2
+          grep -Fx 'renderer/rendering_method="mobile"' project.godot
+          grep -Fx 'window/frame_pacing/android/enable_frame_pacing=true' project.godot
+          sed -i 's/^package\/unique_name=.*/package\/unique_name="com.example.arcospace.pacing"/;s/^package\/name=.*/package\/name="Arcospace Pacing"/' export_presets.cfg
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          for mode in 0 2; do
+            sed -i "s|^window/frame_pacing/android/swappy_mode=.*|window/frame_pacing/android/swappy_mode=$mode|" project.godot
+            grep -Fx "window/frame_pacing/android/swappy_mode=$mode" project.godot
+            apk="build/android/pacing-$mode.apk"
+            godot --headless --path . --export-debug Android "$apk"
+            "$tools/apksigner" verify --print-certs "$apk" > "build/android/pacing-$mode.txt"
+            "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "build/android/pacing-$mode-manifest.txt"
+            grep -Eq 'A: package="com[.]example[.]arcospace[.]pacing"' "build/android/pacing-$mode-manifest.txt"
+            sha256sum "$apk" >> build/android/SHA256SUMS.txt
+          done
+          for mode in 0 2; do
+            grep '^Signer #1 certificate SHA-256 digest:' "build/android/pacing-$mode.txt" > "build/android/pacing-$mode.signer"
+          done
+          cmp build/android/pacing-{0,2}.signer
+          echo "Pacing probes share a separate test installation. Use both APKs from this run only." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload downloadable APK
         uses: actions/upload-artifact@v4

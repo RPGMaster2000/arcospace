@@ -34,8 +34,8 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=0
-; Use the explicitly selected pipeline_forced_on option for development exports.
-; Godot 4.7.2 Vulkan swaps modes 0 and 2 (upstream #123283); verify actual pacing on device.
+; 4.7.2 Vulkan mode 0 enables both automatic policies (#123283).
+; Keep the shipped control until paired device runs establish a better default.
 window/frame_pacing/android/enable_frame_pacing=true
 window/frame_pacing/android/swappy_mode=0
 
