@@ -1721,8 +1721,20 @@ func poi_approaches(index: int) -> Array:
 		row.approach.set_meta("source_encounter",index)
 		if opening_relief_active():
 			DefensePois.apply_opening_salvage(row.approach)
-		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):
-			row.approach.set_meta("strategic_description", "+%d Skill Point on success" % rules.ordinary_discovery_sp)
+		var reward: Dictionary = row.approach.get_meta("strategic_reward")
+		var quote: String = row.approach.get_meta("strategic_description")
+		if uses_skill_grid() and reward.has("cards"):
+			var benefit := "Card Upgrade" if skills.exhausted(SkillGraph.nodes()) else "Skill Point"
+			var points: int = rules.ordinary_discovery_sp
+			quote = "+%d %s%s" % [points, benefit, "" if points == 1 else "s"]
+		elif reward.get("hull", 0) > 0 and hull < hull_capacity():
+			quote = "Repair %d Hull" % mini(reward.hull, hull_capacity() - hull)
+		elif reward.has("production") and poi_effects.production.has(reward.production.category):
+			var boost: Dictionary = reward.production
+			var total := poi_effects.preview_production(boost.category, boost.amount, boost.battles)
+			quote = "After refresh · " + PoiEffects.production_text(boost.category, total)
+		row.approach.set_meta("strategic_description", quote)
+		row.approach.success.blurb = quote
 		result.append(row.approach)
 	return result
 

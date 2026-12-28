@@ -71,7 +71,42 @@ func check_rebalance() -> void:
 		and state.production("reactor") == permanent, "Reactor synchronization grants temporary +3 production")
 
 
+func check_current_quotes() -> void:
+	var state := State.new()
+	state.start(0, Rules, 1042, {}, State.SkillProgress.GRID)
+	var index := -1
+	for slot in state.encounters.size():
+		if state.encounters[slot].kind == "poi" and not state.planet_occupied(slot):
+			index = slot
+			break
+	check(index >= 0, "Opening seed has a visitable site")
+	if index < 0: return
+	state.navigation_origin = index
+	state.navigation.checkpoint_position(State.Defense.wire(state.defense.anchors[index]))
+	state.encounters[index].poi = preload("res://encounters/research_station.tres")
+	var discovery: Resource = state.poi_approaches(index)[0]
+	check(discovery.get_meta("strategic_description") == "+1 Skill Point" and discovery.success.blurb == "+1 Skill Point",
+		"Guaranteed discovery states the real grid benefit on both surfaces")
+	state.encounters[index].poi = preload("res://encounters/gas_giant.tres")
+	state.poi_effects.grant_production("reactor", 3, 1)
+	check(state.poi_effects.summary().contains("+3 Energy production · 1 battle") and not state.poi_effects.summary().contains("1 battles"),
+		"Production reports resource and singular remaining duration")
+	var boost: Resource = state.poi_approaches(index)[1]
+	check(boost.get_meta("strategic_description").contains("+3 Energy production · 2 battles") and state.poi_effects.production.reactor.battles == 1,
+		"Overlapping production previews the stronger amount and longer duration without applying it")
+	state.encounters[index].poi = preload("res://encounters/derelict_starship.tres")
+	var repair: Resource = state.poi_approaches(index)[2]
+	check(state.locked_reason(repair) == "Hull already full", "Full Hull repair remains gated")
+	state.hull -= 1
+	repair = state.poi_approaches(index)[2]
+	check(Text.approach_text(state, repair, true, index).contains("Repair 1 Hull") and repair.success.blurb == "Repair 1 Hull",
+		"A near-full Hull quotes the missing point, not the maximum")
+	check(state.resolve_approach(index, 2) and state.hull == state.hull_capacity() and state.last_outcome == "Repair 1 Hull"
+		and not state.resolve_approach(index, 2), "The receipt matches the one-time capped repair")
+
+
 func run_resolution_checks() -> void:
+	check_current_quotes()
 	check_rebalance()
 	var state := fresh("mining_operation")
 	var index: int = state.navigation_origin
