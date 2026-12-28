@@ -2,6 +2,7 @@
 extends Resource
 class_name CardData
 
+const PRODUCTION = {"synthesizer": "Materials", "reactor": "Energy", "quarters": "Crew"}
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 
 # RESPONSIBILITY: Store Inspector-editable card data.
@@ -47,7 +48,7 @@ const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 	set(value):
 		effects = value
 		emit_changed()
-## TUNE: Set true to grant another action, without extra income or FTL charge.
+## TUNE: Set true to grant another action, without extra income or EMP charge.
 @export var play_again: bool = false:
 	set(value):
 		play_again = value
@@ -92,10 +93,10 @@ static func describe_effects(values: Dictionary) -> String:
 			"retaliation": parts.append("+1 damage per Hull lost to enemy fire last turn (max %d)" % int(value))
 			"shield_sacrifice": parts.append("Spend %d Shields" % int(value))
 			"hull_sacrifice": parts.append("Spend %d Hull (must survive)" % int(value))
-			"energy_on_shield_break": parts.append("If hit clears Shields: +%d Energy" % int(value))
-			"materials_from_shields": parts.append("Gain Materials per Shield damage (max %d)" % int(value))
+			"energy_on_shield_break": parts.append("If this hit breaks enemy Shields, gain %d Energy" % int(value))
+			"materials_from_shields": parts.append("Gain 1 Material per damage absorbed by enemy Shields (max %d)" % int(value))
 			"conditional":
-				var text := "%sIf %s: %s" % ["Then, " if not parts.is_empty() else "",
+				var text := "%s %s: %s" % ["Then if" if not parts.is_empty() else "If",
 					condition_phrase(value), describe_effects(value.get("then", {}))]
 				if not value.get("else", {}).is_empty():
 					text += "; Otherwise, " + describe_effects(value["else"])
@@ -141,23 +142,22 @@ static func describe_effects(values: Dictionary) -> String:
 							% [value[resource], resource.capitalize()]
 						)
 					)
+			"synthesizer", "reactor", "quarters":
+				parts.append("%s production %+d" % [PRODUCTION[key], int(value)])
 			"production_other":
-				var production: String = value.type
-				var resource: String = {
-					"synthesizer": "Materials", "reactor": "Energy", "quarters": "Crew"
-				}[production]
+				var resource: String = PRODUCTION[value.type]
 				parts.append(
 					(
-						"+%d %s, +%d %s"
-						% [value.production, production.capitalize(), value.resource, resource]
+						"%s production %+d, +%d %s"
+						% [resource, value.production, value.resource, resource]
 					)
 				)
 			"random_gain":
-				parts.append("+%d random resource" % value)
+				parts.append("Gain %d of one random resource" % value)
 			"random_gain_other":
-				parts.append("+%d random other resource" % value)
+				parts.append("Gain %d of a random resource other than the one spent" % value)
 			"random_gain_range_other":
-				parts.append("+%d–%d random other resource" % [value.min, value.max])
+				parts.append("Gain %d–%d of a random resource other than the one spent" % [value.min, value.max])
 			"shield_collapse":
 				parts.append(
 					(
@@ -187,7 +187,8 @@ static func condition_phrase(rule: Dictionary) -> String:
 	var comparison: String = {
 		"below": "below", "at_most": "at most", "equal": "equal to", "at_least": "at least", "above": "above"
 	}[rule.get("comparison", "at_most")]
-	return "%s is %s %s" % [subject, comparison, threshold]
+	var verb := "are" if rule.get("attribute") in ["shields", "materials", "quarters"] else "is"
+	return "%s %s %s %s" % [subject, verb, comparison, threshold]
 
 
 func payable_cost() -> int:

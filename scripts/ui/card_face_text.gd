@@ -6,7 +6,7 @@ extends RefCounted
 const Data = preload("res://scripts/cards/card_data.gd")
 const Persistent = preload("res://scripts/combat/persistent_effects.gd")
 const RESOURCES = ["materials", "energy", "crew"]
-const PRODUCTION = {"synthesizer": "Materials", "reactor": "Energy", "quarters": "Crew"}
+const PRODUCTION = Data.PRODUCTION
 
 
 static func number(value: Variant) -> String:
@@ -155,7 +155,12 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 	for key in ["energy_on_shield_break", "materials_from_shields", "hull_sacrifice"]:
 		if effects.has(key):
 			handled.append(key)
-			result.append(Data.describe_effects({key: effects[key]}) + ".")
+			if compact and key == "materials_from_shields":
+				result.append("+1 Material per point\nblocked (max %d)." % effects[key])
+			elif compact and key == "energy_on_shield_break":
+				result.append("Break Shields on hit:\n+%d Energy." % effects[key])
+			else:
+				result.append(Data.describe_effects({key: effects[key]}) + ".")
 	for key in ["drain", "steal"]:
 		if not effects.has(key):
 			continue
@@ -253,13 +258,13 @@ static func rows(effects: Dictionary, family: String, compact: bool = false) -> 
 		match spec.kind:
 			"attack_bonus":
 				if effects.has("hand_tactic") and int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
-					result.append(("Next attack +%d damage.\nThrough next own turn." if compact
+					result.append(("Next attack +%d damage.\nThrough your next turn." if compact
 						else "Next attack deals %d more damage until the end of your next turn.") % spec.amount)
 				else:
 					result.append(Persistent.describe_card(spec, compact))
 			"penetration":
 				if int(spec.get("uses", 1)) == 1 and int(spec.get("turns", 1)) == 1:
-					result.append(("Next eligible attack:\n+%d%% Shield pierce.\nThrough next own turn." if compact
+					result.append(("Next eligible attack:\n+%d%% Shield pierce.\nThrough your next turn." if compact
 						else "Next eligible attack bypasses %d%% more Shields until the end of your next turn.") % spec.amount)
 				else:
 					result.append(Persistent.describe_card(spec, compact))

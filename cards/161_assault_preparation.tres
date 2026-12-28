@@ -9,6 +9,6 @@ family = "materials"
 cost = 5
 allocation_category = "offense"
 mechanical_tags = PackedStringArray("tactics")
-description = "Seek an Offense replacement; Next damaging card: +3 damage"
+description = "Your next damaging card deals 3 more damage through your next turn. Seek an Offense card."
 effects = {"hand_tactic":{"kind":"seek","filter":"offense"},"persistent":{"kind":"attack_bonus","amount":3,"turns":1}}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"offense"},"persistent":{"kind":"attack_bonus","amount":5,"turns":1}},{"hand_tactic":{"kind":"seek","filter":"offense"},"persistent":{"kind":"attack_bonus","amount":7,"turns":1}}])

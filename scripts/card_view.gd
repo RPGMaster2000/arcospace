@@ -559,6 +559,8 @@ func refresh_card() -> void:
 		+ "\n"
 		+ preload("res://scripts/cards/card_data.gd").describe_effects(card_data.effects)
 	)
+	if card_data.play_again:
+		tooltip_text += "\nExtra action used." if card_data.get_meta("tactical_extra_spent", false) else "\nPlay again."
 	if card_data.get_meta("planetary_copy", false):
 		tooltip_text = (display_title if not display_title.is_empty() else card_data.card_name) + "\n" + Summary.card_text(card_data)
 		if card_data.effects.has("trap"): tooltip_text += "\nReacts to card actions, not automatic volleys."

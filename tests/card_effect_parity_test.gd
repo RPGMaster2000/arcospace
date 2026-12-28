@@ -22,6 +22,12 @@ func baseline_report(report: Dictionary) -> Dictionary:
 func _initialize() -> void:
 	var hashes: Array = []
 	var historical_copy: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FROZEN_COPY))
+	# The original hashes mix presentation and combat. Only these additional
+	# strings changed since 12a26ed. Keep both historical files and hashes intact.
+	var old_labels: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/starfront_card_copy.json"))
+	assert(old_labels.size() == 27)
+	for key in old_labels: assert(not historical_copy.has(key))
+	historical_copy.merge(old_labels)
 	for live_base in Cards.CARDS.slice(0, 74):
 		var base: Resource = preload("res://tests/fixtures/skill_card_history.gd").card(live_base)
 		# Preserve historical engine parity for the deliberately rebalanced card.

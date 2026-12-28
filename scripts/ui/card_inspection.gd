@@ -164,6 +164,8 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 			current_card.allocation_category.capitalize()
 		]
 	)
+	var ground: bool = current_card.get_meta("planetary_copy", false)
+	var spent: bool = current_card.get_meta("tactical_extra_spent", false)
 	var notes := PackedStringArray()
 	if not current_card.mechanical_tags.is_empty():
 		var tags: Array = Array(current_card.mechanical_tags).map(func(tag): return tag.capitalize())
@@ -174,8 +176,8 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 			notes.append("Supply means an ordinary Systems card that grants resources or production. Hand commands have their own rules.")
 	var tactic: Dictionary = current_card.effects.get("hand_tactic", {})
 	match tactic.get("kind", ""):
-		"seek": notes.append("Your played slot refills from the requested group. If unavailable, draw normally.")
-		"replace": notes.append("Choose another slot. Protected traps stay put. No discard refund.")
+		"seek": notes.append("Your slot refills from the requested group if possible. Normal draw and rarity rules still apply.")
+		"replace": notes.append("The first eligible card is replaced without a refund." if ground else "Choose another slot. Protected traps stay put. No discard refund.")
 		"scan": notes.append("See the card in the enemy drawer until it leaves the slot or the enemy completes two turns.")
 		"jam": notes.append("The scanned card takes priority. Otherwise target a random eligible slot. The card can still be discarded.")
 		"scramble": notes.append("The scanned card takes priority. Otherwise target a random eligible slot. No discard refund.")
@@ -207,7 +209,7 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 		)
 		var text: String = _effect_text(effects)
 		if base.play_again:
-			text += "; play again"
+			text += ". Extra action used this turn." if spent and active else ". Play again."
 		rows.add_child(
 			_label(
 				text if not text.is_empty() else "No upgrade defined.",
@@ -227,15 +229,13 @@ func present(owner: Control, original: Control, configuration: Resource) -> void
 				settings.information_panel_text_size
 			)
 		)
-	if current_card.effects.get("hand_tactic", {}).get("kind") == "seek":
-		notes.append("Seek filters the replacement for this card. Normal eligibility and rarity rules still apply. If the filter cannot be used, draw normally.")
 	if not notes.is_empty():
 		var note_heading := _label("FIELD NOTES", 16, true)
 		note_heading.set_meta("inspection_caption", true)
 		note_heading.add_theme_color_override("font_color", Holo.DEFAULT.muted.lerp(Holo.DEFAULT.text, 0.35))
 		details.add_child(note_heading)
 		for note in notes:
-			details.add_child(_label(note, settings.information_panel_text_size))
+			details.add_child(_label(Ground.words(note) if ground else note, settings.information_panel_text_size))
 	visual = load("res://scenes/card.tscn").instantiate()
 	visual.adopt_face(original)
 	visual.display_title = original.display_title

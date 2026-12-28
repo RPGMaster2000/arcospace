@@ -498,6 +498,17 @@ func run() -> void:
 	scene.busy = false
 	scene._refresh(false)
 	scene._select_allocation("balanced")
+	var tactic := preload("res://cards/159_adaptive_planning.tres")
+	scene.model.hands.player.cards[0] = tactic
+	scene.model.hands.player.tactical_extra_used = true
+	scene._refresh(false)
+	check(scene.cards[0].tooltip_text.contains("Extra action used.") and scene.cards[0].tooltip_text.contains("first eligible") and not tactic.has_meta("tactical_extra_spent"),
+		"Ground hand shows spent tactical Play Again without mutating the shared definition")
+	scene.model.hands.player.tactical_extra_used = false
+	scene._refresh(false)
+	check(scene.cards[0].tooltip_text.contains("Play again."), "New tactical turn restores the extra action preview")
+	scene.model.hands.player.cards[0] = initial_allocation_hand[0]
+	scene._refresh(false)
 	var before_help := var_to_str(scene.model.lanes)
 	scene.help_button.pressed.emit()
 	check(scene.help_overlay.shade.visible and scene.help_overlay.body.text.contains("along two lanes"),

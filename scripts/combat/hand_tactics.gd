@@ -12,10 +12,10 @@ static func describe(spec: Dictionary) -> String:
 	match kind:
 		"seek":
 			var article := "an" if filter in ["Offense", "Energy"] else "a"
-			return "Replace this card with %s %s draw" % [article, filter]
-		"replace": return "Replace a chosen hand card" if filter.is_empty() else "Replace a chosen card with %s" % filter
-		"scan": return "Reveal one enemy card"
-		"jam": return "Disable one enemy card for its next turn"
+			return "Refill with %s %s card if available" % [article, filter]
+		"replace": return "Replace a chosen hand card" if filter.is_empty() else "Replace a chosen card with a %s card" % filter
+		"scan": return "Reveal an enemy card for up to 2 enemy turns"
+		"jam": return "Jam one enemy card for the enemy’s next turn"
 		"scramble": return "Force one enemy card to be replaced"
 	return ""
 

@@ -9,6 +9,6 @@ tier = 2
 family = "crew"
 cost = 18
 allocation_category = "defense"
-description = "Gain 8 Materials, repair 8 Hull. Draw a Defense card to replace this card."
+description = "Gain 8 Materials and repair 8 Hull. Refill with a Defense card if available."
 effects = {"materials":8,"hull":8,"hand_tactic":{"kind":"seek","filter":"defense"}}
 upgrade_effects = Array[Dictionary]([{"materials":10,"hull":11,"hand_tactic":{"kind":"seek","filter":"defense"}},{"materials":12,"hull":14,"hand_tactic":{"kind":"seek","filter":"defense"}}])

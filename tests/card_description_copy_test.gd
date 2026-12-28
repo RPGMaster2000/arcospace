@@ -20,6 +20,10 @@ func run() -> void:
 			var upgraded: Resource = card.with_upgrade(1)
 			check(not upgraded.description.strip_edges().is_empty(),
 				"%s upgrade text generated from upgraded effects" % card.card_name)
+	var data = preload("res://scripts/cards/card_data.gd")
+	check(data.describe_effects({"materials_from_shields":4}).contains("1 Material") and data.describe_effects({"materials_from_shields":4}).contains("4"), "Shield salvage states the rate and cap")
+	check(data.condition_phrase({"attribute":"shields","threshold":3}).contains("Shields are"), "Plural condition agrees with Shields")
+	check(data.describe_effects({"reactor":1}).contains("Energy production"), "A Reactor increase describes income")
 	for index in range(74, 80):
 		var signature: Resource = Library.CARDS[index]
 		check(signature.description.contains("+") or signature.description.contains("damage"),
