@@ -262,7 +262,7 @@ func _ready() -> void:
 		zoom_controls.add_child(button)
 
 
-func configure(entries: Array, last_destination: int, duration: float, visual_seed: int = 0) -> void:
+func configure(entries: Array, last_destination: int, duration: float, visual_seed: int = 0, budget = null) -> void:
 	if is_instance_valid(ship) and configured_seed == visual_seed:
 		for entry in entries:
 			if markers.has(entry.index):
@@ -294,9 +294,11 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		_scene_lighting.directional_rim_intensity = minf(0.3, settings.directional_rim_intensity * StarfrontArt.limb_gain)
 	_map_environment.background_color = Color("010102") if classic_space else settings.space_color
 	_map_environment.ambient_light_energy = _scene_lighting.ambient_light_energy
+	if budget and not await budget.step(): return
 	var cosmetic_seed: int = run_seed if run_seed != 0 else visual_seed
 	var expanded_defense := not defense_view.is_empty() and layout_expansion > 0.0
-	var solar_clearance := preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environment_instances())
+	var environments := environment_instances()
+	var solar_clearance := preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environments)
 	var later_geometry: bool = system_variation.get("version") == 2
 	if warzone_view != null and warzone_view.is_lattice():
 		visual_data = VisualSystem.generate_sector(cosmetic_seed, system_number, entries, warzone_view)
@@ -311,7 +313,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			planet_sizes[entry.index] = Layout.planetary_radius(entry.model_kind) * float(system_variation.get("planet_scales", {}).get(str(entry.index), 1.0))
 			planet_types[entry.index] = Layout.PLANETARY[entry.model_kind]
 		preload("res://scripts/presentation/star_system/defense_presentation.gd").layout(
-			visual_data, defense_view, planet_sizes.keys(), layout_expansion, orbit_clearance, planet_sizes, solar_clearance, system_variation, environment_instances(), planet_types)
+			visual_data, defense_view, planet_sizes.keys(), layout_expansion, orbit_clearance, planet_sizes, solar_clearance, system_variation, environments, planet_types)
 	# New exploration runs use State's committed static battle anchors. Old saves
 	# without anchors keep the historical cosmetic layout and neutral environment.
 	if defense_view.is_empty():
@@ -319,6 +321,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			var at: Array = entry.get("world_position", [])
 			if at.size() == 3 and (warzone_view != null or entry.get("profile") != null):
 				visual_data.anchors[entry.index] = Vector3(at[0], at[1], at[2])
+	if budget and not await budget.step(): return
 	for layer in [visual_root,destination_root,background]:
 		if is_instance_valid(layer):
 			world.remove_child(layer)
@@ -363,6 +366,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		system_variation, classic_space, visual_data.name, is_instance_valid(chart_labels))
 	_map_environment.ambient_light_color = settings.ambient_light_tint.lerp(background.ambient_palette, 0.45) if classic_space else settings.ambient_light_tint
 	for p in visual_data.planets:
+		if budget and not await budget.step(): return
 		if not visual_data.get("starless", false):
 			var orbit: MeshInstance3D = Planets.orbit(p,settings)
 			visual_root.add_child(orbit)
@@ -421,7 +425,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://shaders/menu_sun.gdshader")
 		material.set_shader_parameter("sun_color", visual_data.star_color)
-		var solar: Dictionary = SolarVisual.primary(environment_instances())
+		var solar: Dictionary = SolarVisual.primary(environments)
 		if not solar.is_empty():
 			disc.position = Vector3(solar.position[0], solar.position[1], solar.position[2])
 			core_scale = float(solar.configuration.star_radius) / SolarVisual.Solar.CORE_RADIUS_PER_SCALE
@@ -455,11 +459,13 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			companion_material.set_shader_parameter("corona_strength", 0.4)
 			companion_material.set_shader_parameter("flare_intensity", 0.04)
 			companion_node.material_override = companion_material
-	for item in environment_instances():
+	for item in environments:
+		if budget and not await budget.step(): return
 		if item.type == "SPACE_STORM" and StormVisual.Storms.valid(item):
 			# Keep each storm identifiable when several roots share a base name.
 			visual_root.add_child(StormVisual.build(item), true)
 	for entry in entries:
+		if budget and not await budget.step(): return
 		var index: int = entry.index
 		if not objects.has(index):
 			var replacement: PackedScene = settings.destination_scenes.get(entry.get("model_kind", ""))
@@ -530,11 +536,14 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	for index in markers:
 		var body: Node3D = objects[index]
 		exclusions.append({"position": body.position, "radius": float(body.get_meta("radius", 0.65))})
-	visual_root.add_child(preload("res://scripts/presentation/star_system/asteroid_fields.gd").build(environment_instances(), OS.has_feature("android"), exclusions))
+	if budget and not await budget.step(): return
+	visual_root.add_child(preload("res://scripts/presentation/star_system/asteroid_fields.gd").build(environments, OS.has_feature("android"), exclusions))
+	if budget and not await budget.step(): return
 	atmospheric_nodes.clear()
 	atmospheric_recipe = AtmosphericAccents.recipe(cosmetic_seed, system_number, visual_data,
-		system_variation, settings.atmospheric_accents, layout_expansion, environment_instances(), exclusions)
-	background.add_atmospheric_accent(atmospheric_recipe.sky, camera, not defense_view.is_empty())
+		system_variation, settings.atmospheric_accents, layout_expansion, environments, exclusions)
+	await background.add_atmospheric_accent(atmospheric_recipe.sky, camera, not defense_view.is_empty(), budget)
+	if budget and not await budget.step(): return
 	atmospheric_nodes = AtmosphericAccents.build_world(atmospheric_recipe, visual_root,
 		planet_nodes, settings.atmospheric_accents, _scene_lighting)
 	if classic_space: _refresh_orbit_ink()
@@ -555,6 +564,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	fill_light.light_color = background.ambient_palette if classic_space else Color("b8d8ff")
 	world.add_child(ship)
 	for model_root in [visual_root,destination_root,ship]:
+		if budget and not await budget.step(): return
 		Lighting.calibrate(model_root,_scene_lighting,Vector3(-30, 30, 20) if starless else disc.position)
 	if is_instance_valid(chart_labels):
 		for entry in entries:
@@ -761,6 +771,7 @@ func _update_map_frame(delta: float) -> void:
 		poi_text_alpha = ChartLabels.poi_name_opacity(ratio)
 	var markers_started := FrameTiming.begin_work()
 	var projection := camera.get_viewport().get_visible_rect()
+	var blocked := not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec() < gesture_block_until
 	for index in markers:
 		var button = markers[index]
 		var point: Vector3 = objects[index].position
@@ -770,10 +781,10 @@ func _update_map_frame(delta: float) -> void:
 		# show then hide every frame even at a settled, fully zoomed-out view.
 		var shown: bool = not focused and (not introducing or opening_labels) and center.is_finite() and objects[index].visible
 		if not modern_chart: button.visible = shown
-		var blocked: bool = not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec()<gesture_block_until
 		button.set_state(button.completed,blocked,index==selected_index)
-		button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
+		var ignore := blocked
 		if not center.is_finite():
+			button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
 			if modern_chart: button.visible = false
 			selection_rings[index].sync(button, objects[index], not modern_chart or button.combat_contact)
 			continue
@@ -808,10 +819,12 @@ func _update_map_frame(delta: float) -> void:
 			if old_alpha != alpha or not button.has_meta("chart_alpha"): button.set_meta("chart_alpha", alpha)
 			if not is_equal_approx(button.modulate.a, alpha): button.modulate.a = alpha
 			shown = shown and alpha > 0.002
-			if alpha < 0.12: button.mouse_filter = MOUSE_FILTER_IGNORE
+			if alpha < 0.12: ignore = true
 		elif modern_chart:
 			if not button.has_meta("chart_holo"): button.set_meta("chart_holo", true)
 			if button.modulate.a != 1.0: button.modulate.a = 1.0
+		var filter_mode := MOUSE_FILTER_IGNORE if ignore else MOUSE_FILTER_STOP
+		if button.mouse_filter != filter_mode: button.mouse_filter = filter_mode
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		if modern_chart and index != Evacuation.MARKER and visual_data.assignments.has(index) and not occupied and objects[index].has_meta("chart_planet_site"):
 			var site: Dictionary = objects[index].get_meta("chart_planet_site")
@@ -855,7 +868,7 @@ func _update_map_frame(delta: float) -> void:
 	# Keep high-priority names readable when projections overlap. Warzone
 	# places objective names before the smaller hostile contact markers.
 	var placed_enemies: Array[Control] = []
-	var label_order: Array = markers.keys()
+	var label_order: Array = markers.keys() if defense_view.is_empty() else []
 	if warzone_view != null:
 		label_order.reverse()
 	for index in label_order:
@@ -2376,6 +2389,7 @@ func _defense_hostile(index: int) -> bool:
 		if int(unit.encounter) == index: return true
 	return false
 func sync_defense(snapshot: Dictionary) -> void:
+	var started := FrameTiming.begin_work()
 	defense_view = snapshot
 	_sync_occupied_planets(snapshot)
 	_sync_temporal_rifts(snapshot.get("temporal_rifts", []))
@@ -2403,31 +2417,36 @@ func sync_defense(snapshot: Dictionary) -> void:
 		var active: bool = unit.status == "active" and (not unit.mothership or snapshot.revealed) and not snapshot.complete
 		objects[index].visible = active
 		markers[index].disabled = not active
-		markers[index].tooltip_text = "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
+		var tooltip := "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
 		var hunter: bool = unit.get("target_kind") == "convoy"
 		if hunter != markers[index].has_meta("evacuation_pursuit"):
 			if hunter: markers[index].set_meta("evacuation_pursuit", true)
 			else: markers[index].remove_meta("evacuation_pursuit")
 			markers[index].set_objective("➤" if hunter else "")
 		match unit.get("target_kind"):
-			"convoy": markers[index].tooltip_text = "Pursuing evacuation convoy · ETA %.1fs" % unit.convoy_eta
-			"decoy": markers[index].tooltip_text = "Diverted toward tactical decoy"
-			"holding": markers[index].tooltip_text = "Punitive elite · Holding near Homeworld"
+			"convoy": tooltip = "Pursuing evacuation convoy · ETA %.1fs" % unit.convoy_eta
+			"decoy": tooltip = "Diverted toward tactical decoy"
+			"holding": tooltip = "Punitive elite · Holding near Homeworld"
 		var disarray: bool = snapshot.get("command_collapse", false) and not unit.mothership
 		if disarray != markers[index].has_meta("command_collapse"):
 			if disarray: markers[index].set_meta("command_collapse", true)
 			else: markers[index].remove_meta("command_collapse")
 			markers[index].set_objective("!" if disarray else ("➤" if hunter else ""))
-		if disarray: markers[index].tooltip_text += "\nCommand Collapse · weakened fleet"
+		if disarray: tooltip += "\nCommand Collapse · weakened fleet"
 		if modifier_source.is_valid():
 			var modifier: int = modifier_source.call(index)
-			if modifier != 0: markers[index].tooltip_text += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
+			if modifier != 0: tooltip += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
 		if snapshot.get("invasion", {}).get("attacks", {}).has(str(index)):
-			markers[index].tooltip_text += "\nAttacking Homeworld · Next strike %.1fs" % snapshot.invasion.attacks[str(index)]
+			tooltip += "\nAttacking Homeworld · Next strike %.1fs" % snapshot.invasion.attacks[str(index)]
 		elif unit.mothership and snapshot.get("mothership_advancing", false):
-			markers[index].tooltip_text += "\nAdvancing · ETA %.1fs" % snapshot.mothership_eta
+			tooltip += "\nAdvancing · ETA %.1fs" % snapshot.mothership_eta
+		if markers[index].tooltip_text != tooltip: markers[index].tooltip_text = tooltip
 		visual_data.anchors[index] = target
-	if is_instance_valid(defense_effects): defense_effects.refresh(snapshot)
+	FrameTiming.end_work("map_defense_contacts", started)
+	if is_instance_valid(defense_effects):
+		started = FrameTiming.begin_work()
+		defense_effects.refresh(snapshot)
+		FrameTiming.end_work("map_defense_trails", started)
 
 
 func _sync_occupied_planets(snapshot: Dictionary) -> void:
@@ -2450,7 +2469,9 @@ func _sync_occupied_planets(snapshot: Dictionary) -> void:
 			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			planet.add_child(halo)
 		var tint := Color("44b7ff") if post.liberated else Color("ff6978")
-		halo.material_override.set_shader_parameter("ring_color", tint)
+		if not halo.has_meta("liberated") or halo.get_meta("liberated") != post.liberated:
+			halo.set_meta("liberated", post.liberated)
+			halo.material_override.set_shader_parameter("ring_color", tint)
 		if markers.has(index):
 			var name := planet_display_name(index, str(post.name))
 			markers[index].tooltip_text = (name + " · Liberated\n" + str(markers[index].get_meta("chart_poi_title", ""))) if post.liberated else name + " · Enemy occupied"

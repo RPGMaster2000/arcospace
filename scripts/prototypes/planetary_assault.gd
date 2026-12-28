@@ -127,7 +127,17 @@ static func launch(host: Node, profile: Resource, pool: Array = [], map_index :=
 		scene.valley_shadow_override = options.shadows
 	scene.player_profile = profile
 	scene.player_pool.assign(pool)
+	scene.staged = DisplayServer.get_name() != "headless"
 	tree.root.add_child(scene)
+	if scene.staged:
+		# Leave the barrier with the source until construction succeeds.
+		host.tree_exiting.connect(scene.queue_free, CONNECT_ONE_SHOT)
+		await scene.prepare_covered()
+		if not is_instance_valid(scene) or not scene.is_inside_tree(): return
+		if not is_instance_valid(host) or not host.is_inside_tree():
+			scene.queue_free()
+			return
+		host.tree_exiting.disconnect(scene.queue_free)
 	tree.current_scene = scene
 	cover.reparent(scene, false)
 	cover.release()
@@ -141,13 +151,32 @@ func profile_target() -> Dictionary:
 	return {"viewport": camera.get_viewport() if is_instance_valid(camera) else null, "seed": assault_seed}
 
 
+const Budget = preload("res://scripts/presentation/opening/build_budget.gd")
+var staged := false
+
 func _ready() -> void:
+	if staged:
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	_construct(null)
+
+
+func prepare_covered() -> void:
+	var budget := Budget.new(self)
+	await _construct(budget)
+	if budget.current():
+		process_mode = Node.PROCESS_MODE_INHERIT
+		staged = false
+
+
+func _construct(budget: Budget) -> void:
 	var background := ColorRect.new()
 	background.color = Color("0d1822")
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_build_map(self)
+	await _build_map(self, budget)
+	if budget and not budget.current(): return
 	map_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bottom_veil = _add_gradient(self, 0.0, 240.0, true)
 	var margin := MarginContainer.new()
@@ -507,7 +536,7 @@ func _fit_hand_console() -> void:
 	var hand := Rect2(cards.front().position, Vector2(cards.back().position.x - cards.front().position.x + cards.back().size.x * cards.back().scale.x, cards.front().size.y * cards.front().scale.y))
 	hand_console.fit_hand_only(hand.grow(5.0), hand, BattleDesign.hand_lean if CardPreferences.ui_motion() > 0 and not discard_mode else 0.0)
 
-func _build_map(parent: Control) -> void:
+func _build_map(parent: Control, budget: Budget) -> void:
 	map_container = SubViewportContainer.new()
 	map_container.stretch = true
 	map_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -517,6 +546,7 @@ func _build_map(parent: Control) -> void:
 	viewport.own_world_3d = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	map_container.add_child(viewport)
+	if budget: viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var mobile_budget: bool = get_node("/root/DisplayProfile").quality.mobile(OS.has_feature("mobile"))
 	if _valley_trial():
 		# High on phones must never implicitly re-enable realtime shadows.
@@ -564,13 +594,15 @@ func _build_map(parent: Control) -> void:
 	terrain.palette = palette
 	# The pre-launch visual seed never changes the combat model's seed.
 	var visual_seed := terrain_seed_override if terrain_seed_override > 0 else (assault_seed if assault_seed != 0 else 42)
-	terrain.build(_canyon_trial(), _valley_trial(), visual_seed, _terrain_theme())
+	await terrain.build(_canyon_trial(), _valley_trial(), visual_seed, _terrain_theme(), budget)
+	if budget and not await budget.step(): return
 	if _valley_trial():
 		daylight_controller=ValleyAtmosphere.new()
 		world.add_child(daylight_controller)
 		if valley_quality != null:
 			terrain.valley.apply_quality(valley_quality)
-		daylight_controller.setup(env,sun,terrain.valley,landscape,visual_seed,_terrain_theme(),daylight_override,valley_quality,valley_shadow_mode)
+		await daylight_controller.setup(env,sun,terrain.valley,landscape,visual_seed,_terrain_theme(),daylight_override,valley_quality,valley_shadow_mode,budget)
+		if budget and not await budget.step(): return
 		var surface := terrain.valley.get_node("SculptedLiteTerrain") as MeshInstance3D
 		(surface.material_override as ShaderMaterial).set_shader_parameter("engagement_readability",mobile_engagement_view)
 	for i in range(3):
@@ -579,7 +611,9 @@ func _build_map(parent: Control) -> void:
 			var garrison := _formation_mesh(HOSTILE, true, j, i)
 			terrain.place_formation(garrison, i, terrain.checkpoint_distance(i, j))
 			defenders.append(garrison)
+			if budget and not await budget.step(): return
 		groups.append({"player": _formation_mesh(ALLY, false), "enemy": defenders[0], "defenders": defenders})
+	if budget: viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	map_container.resized.connect(_fit_camera)
 	map_container.gui_input.connect(_map_input)
 

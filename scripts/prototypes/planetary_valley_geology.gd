@@ -49,12 +49,13 @@ static func _material(field: Node3D) -> ShaderMaterial:
 	mat.set_shader_parameter("original_color",0.86 if field.theme_id==1 else 0.10)
 	return mat
 
-static func build(field: Node3D) -> void:
+static func build(field: Node3D, budget = null) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = field.seed_value ^ 0x47454f4c
 	var candidates: Array[Dictionary] = []
 	# Sample the true sculpted field, including cut banks, not the pre-road terrain.
 	for x in range(-58,59,4):
+		if budget and not await budget.step(): return
 		for z in range(-54,55,4):
 			var at := Vector2(x+rng.randf_range(-1.6,1.6),z+rng.randf_range(-1.6,1.6))
 			var grad := _gradient(field,at)
@@ -73,6 +74,7 @@ static func build(field: Node3D) -> void:
 	var near_groups := 0
 	var outer_groups := 0
 	for candidate in candidates:
+		if budget and not await budget.step(): return
 		if centers.size() >= MAX_GROUPS: break
 		var at: Vector2 = candidate.at
 		var near: bool = candidate.gap<15.0

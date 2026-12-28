@@ -70,7 +70,11 @@ func run() -> void:
 	check(not capture._export.disabled and capture._graph.peaks[119] == 44.25, "Graph bins retain peaks instead of smoothing stutters")
 	var report: Dictionary = JSON.parse_string(capture._report())
 	check(report.frame_ms.p50 == 8.33 and report.frame_ms.p95 == 44.25 and report.frame_ms.p99 == 44.25, "Nearest-rank stats respect rolling window")
+	check(report.frame_ms.worst == 44.25 and report.android_pacing_requested and report.swappy_mode_requested in [0.0, 2.0],
+		"Capture distinguishes the requested Android pacing mode and worst interval")
 	check(report.frames_csv == capture._csv(), "JSON preserves individual intervals")
+	check(report.slow_intervals.size() == 1 and report.slow_intervals[0].ms == 44.25
+		and report.slow_intervals[0].has("end_frame"), "Slow intervals have frame IDs for matching scope peaks")
 	var probe = root.get_node("DisplayProfile").capture
 	check(not probe.is_processing(), "Process-wide recording is opt-in")
 	var sample := SampleScene.new()
@@ -92,7 +96,8 @@ func run() -> void:
 	check(probe._recording and probe._panel.get_parent() == other.extra_settings, "Recorder follows settings across owners")
 	var first: Dictionary = captured.samples[0]
 	check(first.script_work.navigation.calls == 2 and first.script_work.navigation.total_usec >= 2000
-		and first.script_work.navigation.max_usec >= 1500, "Script work windows preserve counts, time and worst scope")
+		and first.script_work.navigation.max_usec >= 1500 and first.script_work.navigation.has("peak_frame"),
+		"Script work windows preserve counts, time and worst scope")
 	check(Capture.take_work().is_empty(), "Reading a window retires its work counters")
 	check(first.section == "assessment" and first.seed == 4702 and first.updating and first.viewport == "(640, 360)",
 		"Scene supplies a seeded view without retaining it in the report")
@@ -104,6 +109,16 @@ func run() -> void:
 	sample.free()
 	for i in 2: await process_frame
 	check(probe._samples[-1].section == "transition", "Can record between scenes after target disposal")
+	paused = true
+	var before: int = probe._stamps.size()
+	for i in 3: await process_frame
+	check(probe._stamps.size() == before, "Ordinary Settings pauses still exclude time")
+	var cover := preload("res://scripts/presentation/opening/loading_cover.gd").mount(root, "TEST", "Building chart")
+	for i in 3: await process_frame
+	check(probe._stamps.size() > before and probe._sections[-1] == "loading"
+		and not probe._samples[-1].updating, "Paused covered launch reports intervals without stale viewport costs")
+	cover.dismiss()
+	paused = false
 	DevBuild.lock()
 	probe.lock()
 	check(not probe._recording and probe._samples.is_empty() and not probe._panel.visible and Capture.begin_work() == -1, "Relock clears shared diagnostics")

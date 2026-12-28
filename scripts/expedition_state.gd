@@ -671,8 +671,8 @@ func warzone_battle_preparations(index: int) -> Dictionary:
 # Preview is a pure query; only Persistence captures the authoritative entry snapshot.
 func preview_modifier(index: int) -> int:
 	if index < 0 or index >= encounters.size(): return 0
-	return EnvironmentData.modifier_id(EnvironmentData.evaluate(self, battle_location(index),
-		environmental_instances, index, int(encounters[index].get("modifier", 0)), system_variation.has("weather")))
+	return EnvironmentData.preview_id(battle_location(index), environmental_instances,
+		int(encounters[index].get("modifier", 0)), system_variation.has("weather"))
 
 
 func encounter_at(index: int) -> Dictionary:

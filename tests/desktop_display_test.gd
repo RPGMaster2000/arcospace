@@ -95,9 +95,14 @@ func run() -> void:
 	check(Vector2i(menu.size) == visible, "Desktop menu uses balanced canvas")
 	check(is_equal_approx(menu_view.scaling_3d_scale, Policy.render_scale(root, 1.0, 1.0)), "Hangar 3D sampling compensates desktop UI scale")
 	await capture("hangar")
+	# Consume the title's outstanding load before a direct scene mount.
+	# Starting a second synchronous load here bypasses the real handoff.
+	if menu.expedition_prefetch:
+		check(await menu.expedition_prefetch.assets_ready(), "Title prefetch finishes while its owner is current")
+	var destination: PackedScene = load(menu.EXPEDITION_SCENE)
 	menu.free()
 
-	var host = load("res://scenes/expedition.tscn").instantiate()
+	var host = destination.instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
 	root.add_child(host)
@@ -156,7 +161,12 @@ func run() -> void:
 	check(battle_view.size == viewport_size and previous_rect == hand.get_global_rect() and camera.global_transform == desktop_pose,
 		"Quality changes preserve card input and camera geometry")
 	quality.select(saved)
+	# Exercise the restored render target before destroying the viewport.
+	if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
+	check(Engine.max_fps == quality.frame_limit() and battle_view.size == viewport_size,
+		"Restored profile applies its frame cap without resizing the battle surface")
 	board.free()
+	await process_frame
 	print("Desktop display: %d failures" % failures)
 	quit(1 if failures else 0)
 

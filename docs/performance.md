@@ -1,5 +1,9 @@
 # Arcospace runtime performance
 
+See [Android loading and Starfront performance after #375](performance/android-loading.md) for the latest paired measurements, rendered checks, Android pacing experiment and OnePlus checklist.
+
+## Earlier baseline
+
 This is a local comparison against the environment branch at `131351d6bac67ed0a9a66851ef700a3bcc8b3d49` (#363), based on `46d4b07040c7386f9ac59d9eee6a99504ce153d8`. The #363 merge on main at `0200a227beaeab6b14f9c4e7638e2927b2bbffec` has the same Git tree as the measured baseline. The performance commits were replayed on that merge. The changes leave its sky layers, lighting, orbital profiles and deterministic environment selection intact.
 
 ## Reproduce

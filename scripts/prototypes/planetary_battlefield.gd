@@ -48,13 +48,14 @@ static func make_curve(index: int, canyon_trial := false) -> Curve3D:
 	return curve
 
 
-func build(canyon_trial := false, valley_trial := false, field_seed := 42, theme := 3) -> void:
+func build(canyon_trial := false, valley_trial := false, field_seed := 42, theme := 3, budget = null) -> void:
 	copper_routes = canyon_trial
 	if valley_trial:
 		valley = Valley.new()
 		valley.name = "TemperateValley"
 		add_child(valley)
-		valley.build(field_seed,theme)
+		await valley.build(field_seed,theme,budget)
+		if budget and not await budget.step(): return
 		curves.assign(valley.curves)
 		road_materials.assign(valley.road_mats)
 	if canyon_trial:
@@ -74,6 +75,7 @@ func build(canyon_trial := false, valley_trial := false, field_seed := 42, theme
 			_strip(curve, width, 0.045, material)
 		else:
 			pick_faces.append(_route_faces(curve, width + 1.8, 0.20))
+			if budget and not await budget.step(): return
 			_decorate_valley_route(i, curve)
 		if canyon_trial:
 			pick_faces.append(_route_faces(curve, width + 1.8, 0.045))
@@ -90,6 +92,7 @@ func build(canyon_trial := false, valley_trial := false, field_seed := 42, theme
 		var sites: Array[Dictionary] = []
 		for j in CHECKPOINT_SITES.size():
 			sites.append(_build_checkpoint(i, j))
+			if budget and not await budget.step(): return
 		checkpoints.append(sites)
 		_gate(i, curve.sample_baked(0), ALLY)
 		var label := Label3D.new()

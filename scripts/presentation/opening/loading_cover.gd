@@ -116,6 +116,7 @@ static func mount(host: Node, title: String, stage: String) -> CanvasLayer:
 
 
 func _ready() -> void:
+	add_to_group(&"scene_loading_covers")
 	set_process(false)
 	layer = 310
 	process_mode = Node.PROCESS_MODE_ALWAYS

@@ -135,6 +135,11 @@ func run() -> void:
 	host.battle.enemy_timer.stop()
 	var settings = host.battle.settings_button.menu
 	await check_save_quit_modal(settings, store)
+	# The modal pauses opening VFX. Mutating Hull before the first player
+	# turn settles would put the simulated interruption into the checkpoint.
+	while not host.battle._ui_turn_ready: await process_frame
+	check(host.battle.settled_combat.get("ships", {}).get("player", {}).get("hull") == 23,
+		"The settled opening turn captures the original Hull before interruption")
 	var expected: Dictionary = opening(host.battle)
 	var checkpoint: Dictionary = store.load_run()
 	check(checkpoint.battle.index == battle_index and checkpoint.state.pending_bonuses.energy == 5, "Entry checkpoint retains exact unconsumed bonuses")

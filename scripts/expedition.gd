@@ -23,6 +23,7 @@ var tutorial: Tutorial
 var persistence = Persistence.new()
 var battle_session = BattleSession.new()
 var ground_assault: Control
+var _preparing_ground: Control
 var ground_marker := {}
 # Compatibility properties forward to the component's single owner.
 var save_store:
@@ -243,6 +244,9 @@ func profile_target() -> Dictionary:
 	return target
 
 
+const BuildBudget = preload("res://scripts/presentation/opening/build_budget.gd")
+var staged := false
+
 func _ready() -> void:
 	if resume_data.has("state"):
 		developer_test = resume_data.state.developer_test
@@ -320,6 +324,17 @@ func _ready() -> void:
 		_previous_back_quit = get_tree().quit_on_go_back
 		get_tree().quit_on_go_back = false
 		_configure_settings_exit(settings_button.menu)
+	if not staged: _enter_expedition(null)
+
+
+# Only the title handoff opts in. Direct scene users still initialize inline.
+func prepare_covered() -> void:
+	var budget := BuildBudget.new(self)
+	await _enter_expedition(budget)
+	if budget.current(): staged = false
+
+
+func _enter_expedition(budget: BuildBudget) -> void:
 	if resume_data.is_empty():
 		start_expedition()
 	else:
@@ -329,8 +344,11 @@ func _ready() -> void:
 		_bind_progress()
 		var marker: Dictionary = resume_data.get("battle", {})
 		if marker.is_empty():
-			show_system()
+			await show_system(false, budget)
+			if budget and not budget.current(): return
 			_offer_playtest_milestone.call_deferred()
+		elif budget and not state.planetary_post(int(marker.index)).is_empty():
+			await _start_planetary(int(marker.index), true)
 		else:
 			start_battle(int(marker.index), int(marker.seed), marker.get("environment", {}), marker.get("combat", {}), true)
 
@@ -551,6 +569,9 @@ func prepare_map_reveal() -> void:
 
 
 func _cancel_presentation() -> void:
+	if is_instance_valid(_preparing_ground):
+		_preparing_ground.queue_free()
+		_preparing_ground = null
 	if is_instance_valid(loading_cover): loading_cover.dismiss()
 	loading_cover = null
 	if is_instance_valid(warzone_victory_banner): warzone_victory_banner.finish()
@@ -696,7 +717,7 @@ func _save_progress() -> bool:
 func _perform_save_progress() -> bool:
 	if strategic_overview.activity != null: _finish_strategic_action()
 	_checkpoint_navigation_position()
-	if is_instance_valid(ground_assault):
+	if is_instance_valid(ground_assault) or is_instance_valid(_preparing_ground):
 		return not persistence.enabled or persistence.store.save_data(persistence.battle_checkpoint, ground_marker)
 	return persistence.save_progress(state, battle)
 
@@ -894,7 +915,7 @@ func _set_system_name(value: String) -> void:
 	screen.set_system_name(headline if developer_test.is_empty() else "Test · " + headline)
 
 
-func show_system(preserve_transition: bool = false) -> void:
+func show_system(preserve_transition: bool = false, budget: BuildBudget = null) -> void:
 	if engagement.active() and not preserve_transition: return
 	if phase == Phase.EXITED or presenting_outcome or (transitioning and not preserve_transition):
 		return
@@ -942,7 +963,8 @@ func show_system(preserve_transition: bool = false) -> void:
 		_show_missile(state.defense.missiles.pending)
 		return
 	if use_star_map or state.is_defense() or state.is_warzone():
-		_show_star_map()
+		await _show_star_map(true, budget)
+		if budget and not budget.current(): return
 		_present_starfront_return()
 		# A docked purchase must be deployable as soon as the live map reopens.
 		_update_decoy_controls()
@@ -1004,7 +1026,7 @@ func _uses_3d_map() -> bool:
 	return (state != null and (state.is_defense() or state.is_warzone())) or (use_star_map and use_3d_star_map)
 
 
-func _show_star_map(resume_travel: bool = true) -> void:
+func _show_star_map(resume_travel: bool = true, budget: BuildBudget = null) -> void:
 	var new_system: bool = map_system != state.system_number
 	if map_system != state.system_number:
 		map_system = state.system_number
@@ -1068,10 +1090,18 @@ func _show_star_map(resume_travel: bool = true) -> void:
 		star_map.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		view.add_child(star_map)
 		new_map = true
-	star_map.configure(
-		entries, map_destination, star_map_travel_duration,
-		hash("%d:%d:sky" % [state.seed_used, state.system_number])
-	)
+	var sky_seed := hash("%d:%d:sky" % [state.seed_used, state.system_number])
+	if budget and _uses_3d_map():
+		var chart = star_map
+		var previous_mode: int = chart.process_mode
+		chart.process_mode = Node.PROCESS_MODE_DISABLED
+		chart.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		await chart.configure(entries, map_destination, star_map_travel_duration, sky_seed, budget)
+		if not budget.current() or not is_instance_valid(chart) or chart != star_map: return
+		chart.process_mode = previous_mode
+		chart.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	else:
+		star_map.configure(entries, map_destination, star_map_travel_duration, sky_seed)
 	if _uses_3d_map():
 		_set_system_name(star_map.visual_data.name)
 		screen.set_faction(_faction_profile())
@@ -1260,7 +1290,9 @@ func _jump() -> void:
 	await cover.painted()
 	if not _presentation_current(revision, departing_state): return
 	if state.generate_system():
-		show_system(true)
+		var budget := BuildBudget.new(self) if DisplayServer.get_name() != "headless" else null
+		await show_system(true, budget)
+		if not _presentation_current(revision, departing_state): return
 		await _introduce_system(true, 0.0, true)
 		return
 	else:
@@ -2385,6 +2417,7 @@ func _start_planetary(index: int, already_covered := false) -> void:
 		_show_save_error()
 		return
 	homeworld_sequence.pending.clear()
+	capture_hud.dismiss()
 	state.active_battle = index
 	state.field_repairs_open = false
 	phase = Phase.BATTLE
@@ -2404,8 +2437,21 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	scene.player_values = state.planetary_start_values()
 	scene.identity_weights = state.acquired_draw_weights()
 	scene.assault_finished.connect(_finish_planetary.bind(index))
-	ground_assault = scene
+	# Keep the checkpoint available to suspend/quit, but publish the playable
+	# assault only after its model, terrain, settings and HUD are initialized.
+	_preparing_ground = scene
+	scene.staged = staged if already_covered else DisplayServer.get_name() != "headless"
+	var revision := _presentation_revision
+	if scene.staged: phase = Phase.BATTLE_ENTRY
 	add_child(scene)
+	if scene.staged:
+		await scene.prepare_covered()
+		if not _presentation_current(revision, owner) or not is_instance_valid(scene) or scene != _preparing_ground:
+			if is_instance_valid(scene): scene.queue_free()
+			return
+		phase = Phase.BATTLE
+	_preparing_ground = null
+	ground_assault = scene
 	scene.settings_button.main_menu_requested.disconnect(scene._exit)
 	scene.settings_button.main_menu_requested.connect(_save_and_quit)
 	_configure_settings_exit(scene.settings_button.menu, true)
@@ -2775,9 +2821,12 @@ func _go_to_menu() -> void:
 	var cover := _show_loading("RETURNING TO DRYDOCK", "Preparing the launch bay")
 	# Save already committed; no old-scene process may advance during the wait.
 	process_mode = Node.PROCESS_MODE_DISABLED
+	const TITLE := "res://scenes/battle_setup.tscn"
+	var budget := BuildBudget.new(self)
+	if DisplayServer.get_name() != "headless": budget.prefetch([TITLE])
 	await cover.painted()
-	if not is_inside_tree() or is_queued_for_deletion(): return
-	var setup = load("res://scenes/battle_setup.tscn").instantiate()
+	if not await budget.assets_ready(): return
+	var setup = load(TITLE).instantiate()
 	setup.initial_settings = {"player_ship": selected_ship}
 	setup.save_store = save_store
 	get_parent().add_child(setup)
@@ -2841,6 +2890,7 @@ func _confirm_field_repair(amount: int, revision: int) -> void:
 var _navigation_clock: int = 0
 
 func _process(_delta: float) -> void:
+	if staged: return
 	if is_instance_valid(settings_button): settings_button.disabled = homeworld_sequence.active
 	if is_instance_valid(deck_button): deck_button.disabled = homeworld_sequence.active
 	_update_decoy_controls()

@@ -228,7 +228,7 @@ func set_active(enabled: bool) -> void:
 
 # Localized spherical panorama sampling in the existing far-depth layer pipeline.
 # No full-sky replacement, new viewport, camera callback or gameplay object.
-func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense_grade: bool = false) -> void:
+func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense_grade: bool = false, budget = null) -> void:
 	var fallback := specification.is_empty()
 	if fallback:
 		# In quiet Starfront skies, add one off-axis image from the existing pack.
@@ -245,6 +245,9 @@ func add_atmospheric_accent(specification: Dictionary, camera: Camera3D, defense
 			"pitch": art_rng.randf_range(0.065, 0.13), "roll": art_rng.randf_range(-0.45, 0.45),
 			"extent": _art.panorama_extent, "opacity": _art.panorama_opacity, "brightness": 1.0
 		}
+	if budget:
+		budget.prefetch([Accents.PANORAMAS[specification.asset]])
+		if not await budget.assets_ready(): return
 	var direction: Vector3 = (
 		camera.basis
 		* Vector3(

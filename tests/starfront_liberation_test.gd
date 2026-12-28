@@ -572,6 +572,7 @@ func run() -> void:
 	check(is_instance_valid(host.ground_assault), "Planet encounter opens the actual Planetary Assault scene")
 	if is_instance_valid(host.ground_assault):
 		var assault = host.ground_assault
+		check(not host.capture_hud.notice_label.visible, "Map reinforcement notices retire before assault reveal")
 		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
 		var enemy_profile: Resource = State.Ships.ENEMIES[int(invasion.planet(index).deck)]
 		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile.starting_cards == enemy_profile.starting_cards

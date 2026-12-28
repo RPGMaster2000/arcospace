@@ -58,5 +58,8 @@ static func texture_for(data:Dictionary, key:String)->Texture2D:
 	return load(ROOT+str(data[key])+"_diff.jpg") as Texture2D
 
 static func normal_for(data:Dictionary,key:String)->Texture2D:
-	var path:=ROOT+str(data[key])+"_normal.jpg"
-	return load(path) as Texture2D if ResourceLoader.exists(path) else load(ROOT+"rocky_trail_normal.jpg") as Texture2D
+	return load(normal_path(data,key)) as Texture2D
+
+static func normal_path(data: Dictionary, key: String) -> String:
+	var path := ROOT + str(data[key]) + "_normal.jpg"
+	return path if ResourceLoader.exists(path) else ROOT + "rocky_trail_normal.jpg"

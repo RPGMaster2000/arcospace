@@ -385,7 +385,9 @@ func _process(delta: float) -> void:
 				integrity_text.add_theme_color_override("font_color", Color("ddfaff"))
 		for index in ages:
 			ages[index] += delta
-			ribbons[index].material_override.albedo_color.a = clampf((30.0 - ages[index]) / 8.0, 0, 1)
+			var fade := clampf((30.0 - ages[index]) / 8.0, 0, 1)
+			var material: StandardMaterial3D = ribbons[index].material_override
+			if material.albedo_color.a != fade: material.albedo_color.a = fade
 	if eligible:
 		cinematic_tracking = false
 		_sample(-999, map.ship.position, true)
@@ -465,8 +467,8 @@ func _sample(index: int, at: Vector3, active: bool) -> void:
 	var moved: bool = active and previous.distance_to(at) >= SPACING
 	plumes[index].visible = moved
 	if not moved: return
+	if ages[index] > 22.0: ribbons[index].material_override.albedo_color.a = 1.0
 	ages[index] = 0.0
-	ribbons[index].material_override.albedo_color.a = 1.0
 	var direction: Vector3 = (at - previous).normalized()
 	plumes[index].position = at - direction * 0.7
 	plumes[index].quaternion = Quaternion(Vector3.UP, direction)
