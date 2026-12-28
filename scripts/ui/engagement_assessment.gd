@@ -99,11 +99,11 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	var behavior := _label(doctrine.get("name", setup.enemy_profile.role) + "  |  " + doctrine.get("description", setup.enemy_profile.summary), 14)
 	if state.command_collapse(index):
 		behavior.text = "COMMAND COLLAPSE · Reduced Shields, income and Salvage"
-	behavior.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	behavior.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	behavior.tooltip_text = behavior.text
 	readouts[1].column.add_child(behavior)
 	var threat: String = Details.contact_details(state, state.defense.unit_for(index)).get_slice("\n", 0)
-	var urgency := _label("Homeworld %d%%  |  %s" % [roundi(100.0 * state.defense.integrity / state.defense.tuning.base_integrity), threat], 15)
+	var urgency := _label("Homeworld integrity %d%%  |  %s" % [roundi(100.0 * state.defense.integrity / state.defense.tuning.base_integrity), threat], 15)
 	urgency.name = "HomeworldReadout"
 	urgency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	urgency.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -158,7 +158,9 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 
 
 func _fit_readouts() -> void:
-	contact_location.custom_minimum_size.x = minf(340.0, size.x * 0.53)
+	var font := contact_location.get_theme_font("font")
+	var width := font.get_string_size(contact_location.text, HORIZONTAL_ALIGNMENT_LEFT, -1, contact_location.get_theme_font_size("font_size")).x
+	contact_location.custom_minimum_size.x = minf(ceilf(width) + 2.0, size.x * 0.65)
 	ship_columns.custom_minimum_size.x = minf(800.0, size.x * 0.79)
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
 

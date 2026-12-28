@@ -84,6 +84,15 @@ func contact(intentional: bool) -> void:
 	check(panel.enter.is_visible_in_tree() and root.get_visible_rect().encloses(panel.enter.get_global_rect()), "Authorization visible at landscape size")
 	var screen_rect := root.get_visible_rect()
 	var readouts: Rect2 = panel.ship_columns.get_global_rect()
+	var location: Label = panel.contact_location
+	var doctrine: Label = panel.readouts[1].column.get_child(-1)
+	var location_width := location.get_theme_font("font").get_string_size(location.text, HORIZONTAL_ALIGNMENT_LEFT, -1, location.get_theme_font_size("font_size")).x
+	var doctrine_width := doctrine.get_theme_font("font").get_string_size(doctrine.text, HORIZONTAL_ALIGNMENT_LEFT, -1, doctrine.get_theme_font_size("font_size")).x
+	check(location_width <= location.size.x + 1 and screen_rect.encloses(location.get_global_rect()),
+		"Contact subtitle fits the current system and arena without ellipsis")
+	check((doctrine_width <= doctrine.size.x + 1 or doctrine.get_line_count() > 1)
+		and doctrine.get_line_count() == doctrine.get_visible_line_count(),
+		"Enemy tactics are readable without a mouse tooltip")
 	var a_panel: Rect2 = panel.panels[0].get_global_rect()
 	var b_panel: Rect2 = panel.panels[1].get_global_rect()
 	check(panel.panels.size() == 2 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
