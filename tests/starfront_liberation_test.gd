@@ -57,8 +57,9 @@ func opening_flagship_balance() -> void:
 				"Regular and reserve enemy development is unchanged")
 	check(tuned.defense.invasion.planets.size() == 2 and tuned.can_visit(index), "Two occupied worlds and an immediately available mothership")
 	var setup = tuned.preview_battle_setup(index)
-	check(setup.enemy_state.hull_capacity == 44 and setup.enemy_state.hull == 44 and setup.enemy_state.shields == 14,
-		"Actual detached combat setup receives the recorded limits")
+	check(setup.enemy_state.hull_capacity == 42 and setup.enemy_state.hull == 42 and setup.enemy_state.shields == 14
+		and setup.enemy_state.materials == 11 and setup.enemy_state.energy == 11 and setup.enemy_state.crew == 11,
+		"Actual detached combat setup receives the recorded limits followed by the opening reduction")
 	check(not setup.environment.has("mothership_advantage"), "No liberation is required to engage the tuned mothership")
 	for sector in [tuned, original]:
 		var wire := JSON.stringify(Save.encode(sector))
@@ -572,7 +573,11 @@ func run() -> void:
 	if is_instance_valid(host.ground_assault):
 		var assault = host.ground_assault
 		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
-		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile == State.Ships.ENEMIES[int(invasion.planet(index).deck)], "Scene uses persisted environment and enemy deck")
+		var enemy_profile: Resource = State.Ships.ENEMIES[int(invasion.planet(index).deck)]
+		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
+			and assault.enemy_profile.ship_name == enemy_profile.ship_name and assault.model.shared.enemy.materials <= enemy_profile.materials
+			and assault.model.lanes[0].checkpoints[0].hull == 8,
+			"Scene uses persisted environment and enemy deck with reduced opening checkpoint Health and reserves")
 		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == int(invasion.planet(index).environment), "Actual planet encounter uses its persisted procedural biome; stock maps remain developer options")
 		check(assault.daylight_button == null, "Normal assault does not show developer daylight control")
 		for frame in range(3): await process_frame

@@ -53,7 +53,6 @@ var _lens_toggle: CheckButton
 var _grade_button: Button
 var _overdrive_toggle: CheckButton
 var _qvantor_toggle: CheckButton
-var _titania_siege_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
 var _header: HBoxContainer
@@ -330,14 +329,6 @@ func _ready() -> void:
 			if Preferences.set_crescent_preview(enabled) != OK:
 				crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested()))
 		_advanced_controls.add_child(crescent_toggle)
-		_titania_siege_toggle = CheckButton.new()
-		_titania_siege_toggle.name = "TitaniaSiegePreview"
-		_titania_siege_toggle.text = "Test Titania: Siege Doctrine"
-		_titania_siege_toggle.tooltip_text = "Alternative Titania deck and reserves in new unsaved Developer Testing sessions only. Turn off to compare the original. Normal expeditions are unchanged."
-		_titania_siege_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
-		Presentation.action(_titania_siege_toggle)
-		_titania_siege_toggle.toggled.connect(func(value: bool): BuildProfile.set_titania_siege(value))
-		_advanced_controls.add_child(_titania_siege_toggle)
 	var card_heading := Label.new()
 	card_heading.text = "Card input"
 	card_heading.add_theme_font_size_override("font_size", 20)
@@ -597,7 +588,7 @@ func _fit() -> void:
 func present() -> void:
 	if shade.visible:
 		if HoloMotion.window_closing(shade):
-			HoloMotion.open_window(shade)
+			HoloMotion.open_window(shade, true)
 			close_button.grab_focus()
 		return
 	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
@@ -626,7 +617,7 @@ func present() -> void:
 	sfx_volume.set_value_no_signal(_sfx.volume)
 	for slider in _volume_labels:
 		_volume_labels[slider].text = "%d%%" % roundi(slider.value * 100.0)
-	HoloMotion.open_window(shade)
+	HoloMotion.open_window(shade, true)
 	_fit()
 	close_button.grab_focus()
 
@@ -638,7 +629,7 @@ func _request_dismiss() -> void:
 	if _pin.visible:
 		_close_pin()
 		return
-	HoloMotion.close_window(shade, dismiss)
+	HoloMotion.close_window(shade, dismiss, true)
 
 
 func dismiss() -> void:
@@ -734,8 +725,6 @@ func _refresh_developer_controls() -> void:
 	_sfx.refresh_qvantor_access()
 	_qvantor_toggle.visible = enabled
 	_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested())
-	if is_instance_valid(_titania_siege_toggle):
-		_titania_siege_toggle.set_pressed_no_signal(BuildProfile.titania_siege_enabled())
 	_overdrive_toggle.visible = enabled
 	_overdrive_toggle.set_pressed_no_signal(BuildProfile.overdrive_enabled())
 	_developer_button.text = "Lock Developer Settings" if enabled else "Developer Access"

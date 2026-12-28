@@ -110,7 +110,7 @@ static func encode(state: Resource) -> Dictionary:
 		"system_profile": state.system_profile, "ftl_access": state.ftl_access,
 		"environmental_instances": state.environmental_instances.duplicate(true),
 		"encounter_positions": state.encounter_positions.duplicate(true),
-		"navigation": navigation_data, "ship_id": state.ship().resource_path,
+		"navigation": navigation_data, "ship_id": Ships.PLAYERS[state.player_ship].resource_path,
 		"seed": str(state.seed_used), "system_name": state.system_name,
 		"pending_choice": state.pending_choice, "last_outcome": state.last_outcome,
 		"production_upgrades": state.production_upgrades.duplicate(),
@@ -121,6 +121,7 @@ static func encode(state: Resource) -> Dictionary:
 		"offers": deck.offers,
 		"pending_card": deck.pending_card,
 		"encounters": [], "service": _entry(state.service) if not state.service.is_empty() else {}, "rng": {}}
+	if state.player_ship == Ships.TITANIA_INDEX and not state.legacy_titania: data.titania_siege_revision = true
 	for key in COUNTERS: data[key] = state.get(key)
 	if not state.guided.is_empty(): data.guided = state.guided.duplicate()
 	if state.uses_skill_grid():
@@ -244,6 +245,8 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	var pois: Dictionary = _catalog(configuration.pois + [configuration.trading_outpost] + OBJECTIVE_POIS + State.WarzoneOperation.OBJECTIVE_MODELS + State.WarzoneOperation.Discoveries.POIS)
 	var cards: Dictionary = _catalog(Cards.CARDS)
 	if not players.has(data.get("ship_id")): return null
+	if not data.get("titania_siege_revision", false) is bool: return null
+	if data.get("titania_siege_revision", false) and players[data.ship_id] != Ships.PLAYERS[Ships.TITANIA_INDEX]: return null
 	if not data.get("revised_starting_decks", false) is bool: return null
 	if not data.get("specialized_starting_decks", false) is bool: return null
 	if not data.get("trap_starting_decks", false) is bool: return null
@@ -303,6 +306,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if not _integer(progression_version, State.SkillProgress.LEGACY, State.SkillProgress.GRID):
 		return null
 	state.player_ship = Ships.PLAYERS.find(players[data.ship_id])
+	state.legacy_titania = state.player_ship == Ships.TITANIA_INDEX and not data.get("titania_siege_revision", false)
 	if int(progression_version) == State.SkillProgress.GRID:
 		state.skills.begin(state.starting_discipline(), State.SkillProgress.GRID)
 		if not state.skills.restore(data.get("skill_progression"), state.starting_discipline(),

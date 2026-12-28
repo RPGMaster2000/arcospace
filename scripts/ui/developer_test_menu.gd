@@ -70,7 +70,7 @@ func _ready() -> void:
 	column.add_child(heading)
 	var summary := Label.new()
 	summary.text = "Unsaved session · Selected ship: %s" % ship_name
-	if ship_index == 2 and preload("res://scripts/build_profile.gd").titania_siege_enabled():
+	if ship_index == 2:
 		summary.text += " · Siege Doctrine"
 	column.add_child(summary)
 	setup_rows = VBoxContainer.new()
@@ -181,7 +181,7 @@ func _ready() -> void:
 	get_tree().paused = true
 	get_tree().quit_on_go_back = false
 	_open = true
-	Motion.open_window(shade)
+	Motion.open_window(shade, true)
 	mode.grab_focus()
 
 
@@ -300,7 +300,7 @@ func _launch_selected() -> void:
 
 func _request_close() -> void:
 	if _open:
-		Motion.close_window(shade, close)
+		Motion.close_window(shade, close, true)
 
 
 func close() -> void:

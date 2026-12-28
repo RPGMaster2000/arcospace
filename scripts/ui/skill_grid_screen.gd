@@ -196,7 +196,7 @@ func present(expedition: Resource) -> void:
 	state = expedition
 	canvas.state = state
 	_overview()
-	Motion.open_window(shade)
+	Motion.open_window(shade, true)
 	canvas.grab_focus()
 
 
@@ -639,7 +639,7 @@ func dismiss() -> void:
 
 
 func _close() -> void:
-	Motion.close_window(shade, dismiss)
+	Motion.close_window(shade, dismiss, true)
 
 
 func _input(event: InputEvent) -> void:

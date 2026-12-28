@@ -1,0 +1,9 @@
+# Opening relief and Command Collapse
+
+New normal skill-grid Starfront System 1 expeditions use these initial playtest values:
+- Enemy starting Hull and each starting reserve are 5% lower, rounded to the nearest whole reduction with a minimum reduction of one on a positive value (minimum remaining one). Enemy cards, intelligence, development, and pre-collapse production are unmodified. Ground checkpoints have corresponding reduced starting Health.
+- Positive Salvage payouts increase by 15%, rounded once per reward line. Mining extraction uses cumulative rounding (12 becomes 14 over four ticks) regardless of strategy tick partition. PoI fixed/range descriptions and receipt amounts use the adjusted payout; range RNG still samples the original authored bounds before scaling. Repair prices, prices at the Black Market, skill-point grants and other rewards are unchanged.
+- Mothership neutralization stops new planetary launches as before. Surviving fighters continue to threaten the Homeworld at 80% speed. Subsequent engagements have 75% starting Shields/Armor and 75% production (rounded, positive production never reduced below one). Salvage from defeated surviving forces is 75% of the boosted amount, rounded once; secured-System and noncombat PoI rewards are not discounted. In-flight missiles retain their actual threat. FTL criteria unchanged. No new currency merely for the mothership itself.
+- Visible Black Market replaces Visible Card Merchant, with no economic behavior change to its offers.
+- The opening revision is stored on the invasion; historical saves without it and developer/legacy/later-system scenarios are unchanged. Start a fresh normal expedition to test.
+- These are provisional user-selected playtest numbers, not results from Iteration 2's automated matrix. That study's repair price increase and other experimental economic changes are intentionally **not** included.

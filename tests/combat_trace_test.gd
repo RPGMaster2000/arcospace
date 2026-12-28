@@ -108,8 +108,11 @@ func run() -> void:
 	var index: int = 0
 	for current_ship in Ships.PLAYERS:
 		# Frozen pre-signature baseline: compare the original 28-card configurations.
-		var player: Resource = current_ship.duplicate(false)
-		player.starting_cards = current_ship.starting_cards.filter(func(card: Resource): return card.signature_ship < 0)
+		# Siege Doctrine is a new public profile, not the 6b9297b profile.
+		# Keep every historical digest intact, including Titania.
+		var historical_ship: Resource = Ships.TITANIA_LEGACY if current_ship == Ships.PLAYERS[Ships.TITANIA_INDEX] else current_ship
+		var player: Resource = historical_ship.duplicate(false)
+		player.starting_cards = historical_ship.starting_cards.filter(func(card: Resource): return card.signature_ship < 0)
 		# Reconstruct the frozen pre-specialization identities before earlier legacy swaps.
 		var library = preload("res://scripts/cards/card_library.gd")
 		for slot in player.starting_cards.size():

@@ -5,6 +5,15 @@ const Layout = preload("res://scripts/expedition/system_layout.gd")
 const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 const Factions = preload("res://scripts/expedition/faction_catalog.gd")
 const EnvironmentNames := ["Frozen world", "Desert world", "Volcanic world", "Temperate world", "Barren moon", "Alien world"]
+# Revision is saved per invasion; historical sectors and developer fixtures retain
+# their exact economy and combat rules, even when resumed on a newer build.
+const OPENING_REDUCTION := 0.05
+const SALVAGE_MULTIPLIER := 1.15
+const COLLAPSE_SPEED := 0.8
+const COLLAPSE_PRODUCTION := 0.75
+const COLLAPSE_SHIELDS := 0.75
+const COLLAPSE_LOOT := 0.75
+var opening_relief := false
 var rules: Resource
 var planets := {}
 var attacks := {}
@@ -17,6 +26,7 @@ static func suitable(poi: Resource) -> bool:
 
 func configure(state: Resource) -> void:
 	rules = state.rules.starfront_rules.for_sector(state.system_number)
+	opening_relief = state.system_number == 1 and state.developer_test.is_empty() and state.uses_skill_grid() and rules.opening_initial_fighters > 0
 	rng.seed = hash("%d:%d:planetary-invasion" % [state.seed_used, state.system_number])
 	var fleet: RefCounted = state.defense
 	var staged_opening: bool = state.system_number == 1 and rules.opening_initial_fighters > 0
@@ -75,10 +85,27 @@ func consider_advancement(fleet: RefCounted) -> void:
 		fleet.mothership_advancing = true
 		warning_pending = true
 
+func collapsed(fleet: RefCounted) -> bool:
+	return opening_relief and fleet.mothership_destroyed()
+
+static func reduced_start(value: int) -> int:
+	# Round to the nearest unit; positive reserves and Hull never drop to zero.
+	return maxi(1, value - maxi(1, roundi(value * OPENING_REDUCTION))) if value > 0 else value
+
+static func collapse_production(value: int) -> int:
+	return maxi(1, roundi(value * COLLAPSE_PRODUCTION)) if value > 0 else value
+
+static func boosted_salvage(value: int) -> int:
+	return roundi(value * SALVAGE_MULTIPLIER) if value > 0 else value
+
+func reward(value: int, disarray := false) -> int:
+	if not opening_relief or value <= 0: return value
+	return roundi(value * SALVAGE_MULTIPLIER * (COLLAPSE_LOOT if disarray else 1.0))
+
 func speed(fleet: RefCounted, unit: Dictionary) -> float:
 	if attacks.has(str(unit.encounter)): return 0.0
 	if unit.mothership: return fleet.tuning.player_speed * rules.mothership_speed if fleet.mothership_advancing else 0.0
-	return fleet.tuning.player_speed * rules.fighter_speed
+	return fleet.tuning.player_speed * rules.fighter_speed * (COLLAPSE_SPEED if collapsed(fleet) else 1.0)
 
 func home_target(fleet: RefCounted, unit: Dictionary) -> Vector3:
 	var direction: Vector3 = (unit.route_origin - fleet.home).normalized()
@@ -147,14 +174,18 @@ func resolve(action: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
 			return
 
 func snapshot() -> Dictionary:
-	return {"planets": planets.duplicate(true), "attacks": attacks.duplicate(), "defeats": defeats,
+	var result := {"planets": planets.duplicate(true), "attacks": attacks.duplicate(), "defeats": defeats,
 		"warning_pending": warning_pending, "rng": str(rng.state)}
+	if opening_relief: result.opening_relief = true
+	return result
 
 func restore(data: Variant, config: Resource, fleet: RefCounted, entries: Array) -> bool:
 	if not data is Dictionary or not data.get("planets") is Dictionary or data.planets.size() not in [1, 2]: return false
 	if not data.get("attacks") is Dictionary or not data.get("rng") is String or not data.rng.is_valid_int(): return false
 	if not data.get("warning_pending") is bool or not fleet.number(data.get("defeats"), 0, 1000000): return false
 	rules = config
+	if not data.get("opening_relief", false) is bool: return false
+	opening_relief = data.get("opening_relief", false)
 	var seen := {}
 	for key in data.planets:
 		if not str(key).is_valid_int(): return false

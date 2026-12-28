@@ -43,6 +43,7 @@ var focus_transition := false
 var focus_motion: Tween
 var focus_backing: Panel
 var dossier_frame_reveal: Control
+var dossier_veil: ColorRect
 var contact_summary: VBoxContainer
 var contact_intel: VBoxContainer
 var focus_link: Node2D
@@ -357,6 +358,9 @@ func _apply_geometry() -> void:
 			frame_rect = frame_rect.grow_individual(16, 0, 4, 6)
 		focus_backing.position = frame_rect.position - pad
 		focus_backing.size = frame_rect.size + pad * 2
+		if is_instance_valid(dossier_veil) and dossier_veil.visible:
+			dossier_veil.position = focus_backing.position
+			dossier_veil.size = focus_backing.size
 	if is_instance_valid(derelict_arrival):
 		derelict_arrival.fit_wreck(Rect2(model_space.global_position - global_position, model_space.size))
 	if is_instance_valid(port_visit):
@@ -398,7 +402,18 @@ func style_poi_frame(accent: Color) -> void:
 	var seconds := HoloMotion.duration(0.20, true)
 	if preload("res://scripts/ui/menu_preferences.gd").skip_cinematics(): seconds = 0.0
 	dossier_frame_reveal.reveal(seconds)
+	_reveal_dossier(accent)
 	_request_layout()
+
+
+func _reveal_dossier(accent: Color) -> void:
+	if not HoloMotion.ScreenReveal.enabled(): return
+	if not is_instance_valid(dossier_veil):
+		dossier_veil = HoloMotion.ScreenReveal.mount(self)
+	dossier_veil.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	dossier_veil.position = focus_backing.position
+	dossier_veil.size = focus_backing.size
+	dossier_veil.play(HoloMotion.ScreenReveal.DOSSIER_OPEN, accent)
 
 
 func style_encounter_panel(caption: String) -> void:
@@ -422,6 +437,7 @@ func style_encounter_panel(caption: String) -> void:
 
 
 func _reset_encounter_panel() -> void:
+	if is_instance_valid(dossier_veil): dossier_veil.cancel()
 	if _encounter_backing == null: return
 	dossier_frame_reveal.reveal(0.0)
 	focus_backing.add_theme_stylebox_override("panel", _encounter_backing)
@@ -582,6 +598,7 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	if combat_entry != null:
 		sidebar.remove_child(combat_entry)
 		combat_entry.queue_free()
+	var returning_from_poi := compact_focus and self.kind == "poi" and kind == "system"
 	returning_from_focus = compact_focus and kind == "system"
 	_set_compact_focus(false)
 	if not (map_enabled and kind in ["system","poi","preview","chasedown","outcome"]): overview_hud.set_mode(EdgeHUD.Mode.HIDDEN)
@@ -591,6 +608,10 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	system_details_overlay.dismiss()
 	confirmation.dismiss()
 	self.kind = kind
+	if returning_from_poi and HoloMotion.ScreenReveal.enabled():
+		if not is_instance_valid(dossier_veil): dossier_veil = HoloMotion.ScreenReveal.mount(self)
+		dossier_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dossier_veil.play(HoloMotion.ScreenReveal.RETURN_OPEN, HoloMotion.ScreenReveal.DEFAULT_ACCENT, false, Color("07131fbb"))
 	mission_header = null
 	view_revision += 1
 	resource_bar.field_repairs_enabled = state.field_repairs_open
@@ -917,6 +938,7 @@ func _fade_focus(target: Control) -> void:
 	focus_motion = create_tween()
 	focus_motion.tween_property(target,"modulate:a",1.0,duration)
 	if target == sidebar:
+		if kind == "poi": _reveal_dossier(HoloMotion.ScreenReveal.DEFAULT_ACCENT)
 		focus_backing.modulate.a = 0
 		focus_motion.parallel().tween_property(focus_backing,"modulate:a",1.0,duration)
 	focus_motion.tween_callback(func(): focus_transition = false)

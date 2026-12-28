@@ -7,7 +7,7 @@ const Rules = preload("res://encounters/expedition_rules.tres")
 const FIELDS = ["hull_capacity","shields","materials","energy","crew","synthesizer","reactor","quarters","ftl_turns","ftl_resistance"]
 const EXPECTED = [
 	[35,12,10,10,10,2,2,2,14,0.0], [28,17,14,10,8,1,3,2,11,0.35],
-	[40,6,16,17,16,3,2,3,17,-0.1], [35,12,8,12,10,3,1,2,14,0.0],
+	[40,6,13,14,13,3,2,2,17,-0.1], [35,12,8,12,10,3,1,2,14,0.0],
 	[35,12,10,8,12,2,3,1,14,0.0], [35,12,8,12,10,1,2,3,14,0.0]]
 # The Phase 2A substitutions change three ships' printed resource mix.
 const COUNTS = [[10,10,9],[5,17,7],[14,6,9],[14,7,8],[8,15,6],[7,10,12]]

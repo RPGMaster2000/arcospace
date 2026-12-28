@@ -146,6 +146,7 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	# finish automatically; Reduced Motion and Skip Cinematics settle at once.
 	var seconds := 0.0 if Preferences.skip_cinematics() else Motion.duration(0.52, true)
 	if seconds > 0.0:
+		Motion.ScreenReveal.mount(self).play(seconds, accent, false, Color("07131fdd"))
 		panel.modulate.a = 0.32
 		scan = 0.0
 		reveal_motion = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

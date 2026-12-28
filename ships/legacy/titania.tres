@@ -1,30 +1,30 @@
 [gd_resource type="Resource" script_class="ShipData" format=3]
 
-[ext_resource type="Script" path="res://scripts/ships/ship_data.gd" id="1_8bt07"]
-[ext_resource type="Resource" path="res://cards/05_structural_reinforcement.tres" id="Card1"]
-[ext_resource type="Resource" path="res://cards/135_contingency_screen.tres" id="Card2"]
+[ext_resource type="Script" uid="uid://b36leqx5vbv1c" path="res://scripts/ships/ship_data.gd" id="1_8bt07"]
+[ext_resource type="Resource" path="res://cards/01_shield_plating.tres" id="Card1"]
+[ext_resource type="Resource" path="res://cards/151_reactive_plating.tres" id="Card2"]
 [ext_resource type="Resource" path="res://cards/03_hull_patch.tres" id="Card3"]
 [ext_resource type="Resource" path="res://cards/04_synthesizer_upgrade.tres" id="Card4"]
-[ext_resource type="Resource" path="res://cards/45_emergency_bulkheads.tres" id="Card5"]
+[ext_resource type="Resource" path="res://cards/163_damage_control_orders.tres" id="Card5"]
 [ext_resource type="Resource" path="res://cards/06_shield_disruptor.tres" id="Card6"]
-[ext_resource type="Resource" path="res://cards/62_emergency_medical_team.tres" id="Card7"]
-[ext_resource type="Resource" path="res://cards/21_phase_lance.tres" id="Card8"]
+[ext_resource type="Resource" path="res://cards/07_hull_overhaul.tres" id="Card7"]
+[ext_resource type="Resource" path="res://cards/08_energy_cell.tres" id="Card8"]
 [ext_resource type="Resource" path="res://cards/10_shield_recharge.tres" id="Card10"]
 [ext_resource type="Resource" path="res://cards/11_reactor_upgrade.tres" id="Card11"]
 [ext_resource type="Resource" path="res://cards/140_revenge_shot.tres" id="Card12"]
-[ext_resource type="Resource" path="res://cards/experimental/last_stand.tres" id="Card14"]
+[ext_resource type="Resource" path="res://cards/14_energy_surge.tres" id="Card14"]
 [ext_resource type="Resource" path="res://cards/122_damage_control_drill.tres" id="Card15"]
-[ext_resource type="Resource" path="res://cards/154_reclamation_matrix.tres" id="Card16"]
+[ext_resource type="Resource" path="res://cards/152_emergency_reserve.tres" id="Card16"]
 [ext_resource type="Resource" path="res://cards/17_shield_breachers.tres" id="Card17"]
 [ext_resource type="Resource" path="res://cards/18_quarters_upgrade.tres" id="Card18"]
 [ext_resource type="Resource" path="res://cards/20_torpedo_salvo.tres" id="Card20"]
-[ext_resource type="Resource" path="res://cards/16_missile_team.tres" id="Card23"]
+[ext_resource type="Resource" path="res://cards/23_cargo_raid.tres" id="Card23"]
 [ext_resource type="Resource" path="res://cards/164_defensive_mobilization.tres" id="Card24"]
 [ext_resource type="Resource" path="res://cards/27_missile_barrage.tres" id="Card27"]
 [ext_resource type="Resource" path="res://cards/28_breach_charge.tres" id="Card28"]
 [ext_resource type="Resource" path="res://cards/123_armor_conversion.tres" id="Card36"]
-[ext_resource type="Resource" path="res://cards/136_target_lock.tres" id="Card40"]
-[ext_resource type="Resource" path="res://cards/47_siege_charges.tres" id="Card42"]
+[ext_resource type="Resource" path="res://cards/40_supply_diversion.tres" id="Card40"]
+[ext_resource type="Resource" path="res://cards/124_fortress_salvo.tres" id="Card42"]
 [ext_resource type="Resource" path="res://cards/139_armored_systems.tres" id="Card44"]
 
 [ext_resource type="PackedScene" path="res://scenes/ships/titania.tscn" id="VisualModel"]
@@ -33,22 +33,22 @@
 [ext_resource type="Resource" path="res://cards/71_reactor_interference.tres" id="SabotageEnergy"]
 [ext_resource type="Resource" path="res://cards/73_personnel_disruption.tres" id="SabotageCrew"]
 
-[ext_resource type="Resource" path="res://cards/experimental/reactive_bastion.tres" id="ShipSignature"]
+[ext_resource type="Resource" path="res://cards/77_reactive_armor.tres" id="ShipSignature"]
 
 [resource]
 script = ExtResource("1_8bt07")
 signature_card = ExtResource("ShipSignature")
 ship_name = "Titania"
-subtitle = "Siege Doctrine"
+subtitle = "Mobile Stronghold"
 role = "Attrition"
-summary = "Experimental endurance deck. Absorb attacks and time expensive counterstrikes. Lower starting reserves and production."
+summary = "Repairs Hull and wears down opponents. Starts with fewer Shields than the other ships."
 hull_capacity = 40
 shields = 6
-materials = 13
-energy = 14
-crew = 13
-synthesizer = 2
-quarters = 2
+materials = 16
+energy = 17
+crew = 16
+synthesizer = 3
+quarters = 3
 ftl_turns = 17
 ftl_resistance = -0.1
 hull_color = Color(0.90, 0.88, 0.80, 1)

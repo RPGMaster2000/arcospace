@@ -122,9 +122,11 @@ func _initialize() -> void:
 		payload.erase("tactical_starting_decks")
 		payload.erase("specialized_starting_decks")
 		payload.erase("persistent_starting_decks")
+		payload.erase("titania_siege_revision") # Pre-Siege payloads retain the actual old ship.
 		var historical: Resource = Save.new().decode(payload, rules)
 		var expected: Array = []
-		for original in Ships.PLAYERS[ship_index].starting_cards:
+		var old_profile: Resource = Ships.TITANIA_LEGACY if ship_index == Ships.TITANIA_INDEX else Ships.PLAYERS[ship_index]
+		for original in old_profile.starting_cards:
 			original = library.TACTICAL_STARTER_LEGACY.get(original.identity_key(), original)
 			original = library.TRAP_STARTER_LEGACY.get(original.identity_key(), original)
 			var prior: Resource = library.PERSISTENT_STARTER_LEGACY.get(original.identity_key(), original)

@@ -1828,9 +1828,9 @@ func _show_arsenal(mode: String) -> void:
 	var prepaid: int = maxi(0, state.rules.random_arsenal_price) if mode == "random" else -1
 	card_management.present("purchase", cards, 0, null, state.deck_limit(), "", prices, state.salvage, prepaid)
 	if mode == "merchant":
-		card_management.heading.text = "Visible Card Merchant"
+		card_management.heading.text = "Black Market"
 	if mode == "merchant" and cards.is_empty():
-		card_management.context.text = "No eligible merchant cards remain."
+		card_management.context.text = "No eligible Black Market cards remain."
 
 
 func _purchase_finished() -> void:
@@ -2394,7 +2394,9 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	scene.offer_assault_tutorial = developer_test.is_empty()
 	scene.player_profile = state.ship()
 	scene.player_pool.assign(state.player_pool())
-	scene.enemy_profile = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
+	scene.enemy_profile = state.opening_enemy_profile(State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile()), state.command_collapse(index))
+	scene.opening_relief = state.opening_relief_active()
+	scene.command_collapse = state.command_collapse(index)
 	scene.planet_name = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	scene.environment_index = int(post.environment)
 	scene.assault_seed = int(post.seed)

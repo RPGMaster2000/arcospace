@@ -56,6 +56,17 @@ func derelict_arrival() -> void:
 	host.inspecting = false
 	host.show_system()
 	await travel_to_derelict(host, index)
+	# Freeze just the presentation veil at a representative point for an
+	# actual renderer artifact; neither the map nor the transaction is advanced.
+	var veil: ColorRect = host.screen.dossier_veil
+	check(is_instance_valid(veil) and veil.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"The live dossier mounts the common non-intercepting transition")
+	if is_instance_valid(veil):
+		veil.play(0.76, Color("7cb6c9"))
+		veil.animation.pause()
+		veil.progress = 0.48
+		await capture("derelict-transition-mid")
+		veil.cancel()
 	await capture("derelict-opening")
 	var arrival: Control = host.screen.derelict_arrival
 	check(is_instance_valid(arrival) and host.phase == host.Phase.DESTINATION, "Ordinary derelict arrival opens the vignette")
@@ -127,6 +138,8 @@ func derelict_arrival() -> void:
 		check(is_instance_valid(arrival) and not arrival.animate and host.screen.allows_activation()
 			and arrival.wreck_view.render_target_update_mode != SubViewport.UPDATE_ALWAYS,
 			"Either accessibility setting presents a static, immediately interactive wreck")
+		check(not is_instance_valid(host.screen.dossier_veil) or not host.screen.dossier_veil.visible,
+			"Reduced Motion or Skip leaves no scan overlay")
 		host.return_button.pressed.emit()
 		check(host.view_kind == "system" and host.star_map.interactive, "Static visit returns to an interactive map")
 

@@ -2388,6 +2388,12 @@ func sync_defense(snapshot: Dictionary) -> void:
 			"convoy": markers[index].tooltip_text = "Pursuing evacuation convoy · ETA %.1fs" % unit.convoy_eta
 			"decoy": markers[index].tooltip_text = "Diverted toward tactical decoy"
 			"holding": markers[index].tooltip_text = "Punitive elite · Holding near Homeworld"
+		var disarray: bool = snapshot.get("command_collapse", false) and not unit.mothership
+		if disarray != markers[index].has_meta("command_collapse"):
+			if disarray: markers[index].set_meta("command_collapse", true)
+			else: markers[index].remove_meta("command_collapse")
+			markers[index].set_objective("!" if disarray else ("➤" if hunter else ""))
+		if disarray: markers[index].tooltip_text += "\nCommand Collapse · weakened fleet"
 		if modifier_source.is_valid():
 			var modifier: int = modifier_source.call(index)
 			if modifier != 0: markers[index].tooltip_text += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
