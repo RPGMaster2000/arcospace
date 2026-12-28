@@ -56,6 +56,16 @@ func run() -> void:
 	var replacement := Catalogue.load_entry({"map_scene": "res://scenes/ship_3d.tscn", "map_offset": Vector3(1,2,3), "map_scale": Vector3.ONE * 2.0}, false)
 	check(replacement != null and replacement.get_child(0).position == Vector3(1,2,3) and replacement.get_child(0).scale == Vector3.ONE * 2.0, "Optional scene receives its wrapper transform")
 	if replacement != null: replacement.free()
+	var sample := MeshInstance3D.new()
+	sample.mesh = BoxMesh.new()
+	var original := StandardMaterial3D.new()
+	original.albedo_color = Color.WHITE
+	sample.material_override = original
+	Catalogue.apply_accent(sample, Color(0.5, 0.7, 0.9))
+	check(sample.material_override != original and original.albedo_color == Color.WHITE
+		and sample.material_override.albedo_color.is_equal_approx(Color(0.5, 0.7, 0.9)),
+		"Optional accent duplicates material without mutating its source")
+	sample.free()
 	var wrapper := Node3D.new()
 	wrapper.name = "PoIReplacement"
 	var animated := AnimatedFixture.new()

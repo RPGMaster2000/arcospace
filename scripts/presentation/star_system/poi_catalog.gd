@@ -59,7 +59,31 @@ static func load_entry(entry: Dictionary, detail: bool) -> Node3D:
 	child.position = entry.get(key + "_offset", Vector3.ZERO)
 	child.rotation_degrees = entry.get(key + "_rotation", Vector3.ZERO)
 	child.scale = entry.get(key + "_scale", Vector3.ONE)
+	if entry.get(key + "_accent") is Color: apply_accent(child, entry[key + "_accent"])
 	return wrapper
+
+# Duplicate only the affected standard materials. The source scene and other
+# instances keep their authored materials and shared shaders.
+static func apply_accent(model: Node3D, tint: Color) -> void:
+	var nodes: Array = [model]
+	nodes.append_array(model.find_children("*", "MeshInstance3D", true, false))
+	var copies := {}
+	for node in nodes:
+		if not node is MeshInstance3D or node.mesh == null: continue
+		if node.material_override is StandardMaterial3D:
+			var original: StandardMaterial3D = node.material_override
+			if not copies.has(original):
+				copies[original] = original.duplicate()
+				copies[original].albedo_color *= tint
+			node.material_override = copies[original]
+		else:
+			for surface in node.mesh.get_surface_count():
+				var original = node.get_active_material(surface)
+				if not original is StandardMaterial3D: continue
+				if not copies.has(original):
+					copies[original] = original.duplicate()
+					copies[original].albedo_color *= tint
+				node.set_surface_override_material(surface, copies[original])
 
 static func pose(model: Node3D, seconds: float) -> void:
 	if model.name != "PoIReplacement" or model.get_child_count() == 0: return
