@@ -5,6 +5,11 @@ const Assembly = preload("res://scripts/presentation/world/industrial_assembly.g
 const CARGO = preload("res://third_party/kenney_station_details/container-wide.glb")
 const PIPE = preload("res://third_party/kenney_station_details/pipe-bend.glb")
 const PANEL = preload("res://third_party/kenney_station_details/structure-panel.glb")
+const TALL_CARGO = preload("res://third_party/kenney_station_details/container-tall.glb")
+const PIPE_STRAIGHT = preload("res://third_party/kenney_station_details/pipe.glb")
+const PIPE_END = preload("res://third_party/kenney_station_details/pipe-end.glb")
+const WALL = preload("res://third_party/kenney_station_details/wall-detail.glb")
+const WINDOW = preload("res://third_party/kenney_station_details/wall-window.glb")
 const STATION = preload("res://third_party/viktor_stations/trading_outpost.tscn")
 const ROCKS := [
 	preload("res://third_party/quaternius_valley/glTF/Rock_Medium_1.gltf"),
@@ -61,6 +66,7 @@ static func _plating() -> StandardMaterial3D:
 		material.normal_enabled = true
 		material.normal_texture = preload("res://third_party/ambientcg/metalplates017a/panel_normal.webp")
 		material.normal_scale = 0.35
+		material.uv1_scale = Vector3(3, 3, 3)
 		material.metallic = 0.25
 		material.roughness = 0.75
 		material.set_meta("shared_structure_material", true)
@@ -191,6 +197,9 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 				# Maintenance spine, pipe manifold and a small docking collar give
 				# the tank bank an industrial scale without extra lights.
 				a.box(Vector3(0,0.44,0), Vector3(1.90,0.09,0.13), dark)
+				for i in 3:
+					a.kit(PIPE_STRAIGHT,_shape(Vector3((i-1)*0.66,0.33,0.36),Vector3.ONE*0.38,Vector3(PI/2,0,0)),trim)
+					a.kit(PIPE_END,_shape(Vector3((i-1)*0.66,-0.48,-0.42),Vector3.ONE*0.35),dark)
 				for i in 5:
 					a.box(Vector3((i - 2) * 0.34,0.50,0), Vector3(0.06,0.10,0.18), trim)
 				a.box(Vector3(0,-0.25,0.76), Vector3(0.18,0.18,1.05), hull)
@@ -253,6 +262,9 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 					a.box(Vector3(side*0.88,0.20,0.64),Vector3(0.33,0.42,0.33),trim)
 				if detail:
 					a.kit(CARGO,_shape(Vector3(side*0.72,0.02,0.47),Vector3.ONE*0.55),hull)
+					a.kit(WINDOW,_shape(Vector3(side*0.62,0.0,0.115),Vector3(0.48,0.42,0.20)),dark)
+					a.kit(WALL,_shape(Vector3(side*0.62,0.46,-0.24),Vector3(0.50,0.30,0.50)),trim)
+					a.kit(TALL_CARGO,_shape(Vector3(side*0.97,-0.06,0.50),Vector3.ONE*0.28),dark)
 			a.box(Vector3(0,0.22,-0.57),Vector3(0.10,0.62,0.10),hull)
 			_instance(a,_sphere(segments),lamp,Vector3(0,0.60,-0.57),Vector3.ONE*0.13)
 			if occupation:
