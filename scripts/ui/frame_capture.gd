@@ -12,6 +12,7 @@ var _start := 0
 var _stamps := PackedInt64Array()
 var _durations := PackedFloat64Array()
 var _sections := PackedStringArray()
+var _frame_ids := PackedInt64Array()
 var _head := 0
 var _context: Callable
 var _panel: VBoxContainer
@@ -73,6 +74,8 @@ class Graph extends Control:
 
 
 func _ready() -> void:
+	# Only an active loading cover may record through a simulation pause.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)
 
 
@@ -126,13 +129,17 @@ func _process(_delta: float) -> void:
 	if not DevBuild.developer_tools():
 		_reset()
 		return
-	if get_tree().paused:
+	var cover := get_tree().get_first_node_in_group(&"scene_loading_covers") as CanvasLayer
+	var loading := is_instance_valid(cover) and cover.visible
+	if get_tree().paused and not loading:
 		_previous = 0
 		take_work()
 		return
 	var scene := get_tree().current_scene
 	var section := str(_context.call()) if _context.is_valid() else "transition"
-	if is_instance_valid(scene) and scene.has_method("profile_section"):
+	if loading:
+		section = "loading"
+	elif is_instance_valid(scene) and scene.has_method("profile_section"):
 		section = scene.profile_section()
 	if section.is_empty():
 		_previous = 0
@@ -145,7 +152,7 @@ func _process(_delta: float) -> void:
 	if now >= _next_sample or section != _section:
 		_next_sample = now + 500_000
 		_section = section
-		_sample(scene, now, section)
+		_sample(null if loading else scene, now, section)
 
 
 func _release_view() -> void:
@@ -211,12 +218,14 @@ func _sample(scene: Node, now: int, section: String) -> void:
 
 func _append(now: int, duration_ms: float, section: String) -> void:
 	_stamps.append(now)
+	_frame_ids.append(Engine.get_process_frames())
 	_durations.append(duration_ms)
 	_sections.append(section)
 	while _stamps[_head] <= now - WINDOW_USEC or _stamps.size() - _head > MAX_SAMPLES:
 		_head += 1
 	if _head >= 1024:
 		_stamps = _stamps.slice(_head)
+		_frame_ids = _frame_ids.slice(_head)
 		_durations = _durations.slice(_head)
 		_sections = _sections.slice(_head)
 		_head = 0
@@ -239,6 +248,7 @@ func _reset() -> void:
 	_start = 0
 	_head = 0
 	_stamps.clear()
+	_frame_ids.clear()
 	_durations.clear()
 	_sections.clear()
 	set_process(false)
@@ -303,11 +313,20 @@ func _percentiles() -> Dictionary:
 
 
 func _report() -> String:
+	# The interval ends at the recorder's process callback. Work later in
+	# that engine frame can therefore be reflected in the next interval.
+	var slow := []
+	for i in range(_head, _stamps.size()):
+		if _durations[i] > 1000.0 / 30.0:
+			slow.append({"end_frame": _frame_ids[i], "seconds": (_stamps[i] - _start) / 1e6,
+				"ms": _durations[i], "section": _sections[i]})
 	return JSON.stringify({"build": DevBuild.identification(),
+		"slow_intervals": slow,
 		"engine": Engine.get_version_info().string,
 		"android_pacing_requested": ProjectSettings.get_setting_with_override("display/window/frame_pacing/android/enable_frame_pacing"),
 		"swappy_mode_requested": ProjectSettings.get_setting_with_override("display/window/frame_pacing/android/swappy_mode"),
-		"refresh_hz": DisplayServer.screen_get_refresh_rate() if DisplayServer.get_name() != "headless" else null, "renderer": RenderingServer.get_current_rendering_method(),
+		"refresh_hz": DisplayServer.screen_get_refresh_rate() if DisplayServer.get_name() != "headless" else null,
+		"renderer": RenderingServer.get_current_rendering_method(),
 		"adapter": RenderingServer.get_video_adapter_name(), "frame_ms": _percentiles(), "samples": _samples,
 		"frames_csv": _csv()})
 

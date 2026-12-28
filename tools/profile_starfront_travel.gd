@@ -6,12 +6,12 @@ const Layout = preload("res://scripts/expedition/system_layout.gd")
 
 func _initialize() -> void: run.call_deferred()
 
-func report(label: String, frames: Array[float], view: SubViewport, cpu: Array, gpu: Array, draws: Array) -> void:
+func report(label: String, frames: Array[float], view: SubViewport, cpu: Array, gpu: Array, draws: Array, dispatch_ms: float) -> void:
 	frames.sort()
 	cpu.sort()
 	gpu.sort()
 	draws.sort()
-	print(JSON.stringify({"phase": label, "frames": frames.size(),
+	print(JSON.stringify({"phase": label, "frames": frames.size(), "dispatch_ms": dispatch_ms,
 		"p50_ms": frames[ceili(frames.size() * 0.5) - 1],
 		"p95_ms": frames[ceili(frames.size() * 0.95) - 1],
 		"p99_ms": frames[ceili(frames.size() * 0.99) - 1],
@@ -58,11 +58,14 @@ func run() -> void:
 		var draws := []
 		var moving: bool = phase.begins_with("travel")
 		var samples: Array[float] = []
+		var dispatch_ms := 0.0
 		if moving:
 			var bounds := Layout.bounds(host.state.layout_expansion)
 			var start: Vector3 = chart.ship.position
 			var edge := bounds.end - Vector2.ONE * 3.0 if start.x < bounds.get_center().x else bounds.position + Vector2.ONE * 3.0
+			var dispatch := Time.get_ticks_usec()
 			chart.travel_to_position(Vector3(edge.x, 0, edge.y))
+			dispatch_ms = (Time.get_ticks_usec() - dispatch) / 1000.0
 		var limit := 240 if phase == "stationary" else (480 if phase == "zoom" else 1800)
 		var started := Time.get_ticks_usec()
 		for i in limit:
@@ -84,7 +87,7 @@ func run() -> void:
 			Timing._work_enabled = false
 			quit(1)
 			return
-		report(phase, samples, chart.viewport, cpu, gpu, draws)
+		report(phase, samples, chart.viewport, cpu, gpu, draws, dispatch_ms)
 	if rendered: RenderingServer.viewport_set_measure_render_time(rid, false)
 	Timing._work_enabled = false
 	# Let a real interception finish attaching its assessment before retiring.
