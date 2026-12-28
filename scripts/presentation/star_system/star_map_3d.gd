@@ -771,6 +771,7 @@ func _update_map_frame(delta: float) -> void:
 		poi_text_alpha = ChartLabels.poi_name_opacity(ratio)
 	var markers_started := FrameTiming.begin_work()
 	var projection := camera.get_viewport().get_visible_rect()
+	var blocked := not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec() < gesture_block_until
 	for index in markers:
 		var button = markers[index]
 		var point: Vector3 = objects[index].position
@@ -780,10 +781,10 @@ func _update_map_frame(delta: float) -> void:
 		# show then hide every frame even at a settled, fully zoomed-out view.
 		var shown: bool = not focused and (not introducing or opening_labels) and center.is_finite() and objects[index].visible
 		if not modern_chart: button.visible = shown
-		var blocked: bool = not interactive or interception_pending or pinching or dragging or Time.get_ticks_msec()<gesture_block_until
 		button.set_state(button.completed,blocked,index==selected_index)
-		button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
+		var ignore := blocked
 		if not center.is_finite():
+			button.mouse_filter = MOUSE_FILTER_IGNORE if blocked else MOUSE_FILTER_STOP
 			if modern_chart: button.visible = false
 			selection_rings[index].sync(button, objects[index], not modern_chart or button.combat_contact)
 			continue
@@ -818,10 +819,12 @@ func _update_map_frame(delta: float) -> void:
 			if old_alpha != alpha or not button.has_meta("chart_alpha"): button.set_meta("chart_alpha", alpha)
 			if not is_equal_approx(button.modulate.a, alpha): button.modulate.a = alpha
 			shown = shown and alpha > 0.002
-			if alpha < 0.12: button.mouse_filter = MOUSE_FILTER_IGNORE
+			if alpha < 0.12: ignore = true
 		elif modern_chart:
 			if not button.has_meta("chart_holo"): button.set_meta("chart_holo", true)
 			if button.modulate.a != 1.0: button.modulate.a = 1.0
+		var filter_mode := MOUSE_FILTER_IGNORE if ignore else MOUSE_FILTER_STOP
+		if button.mouse_filter != filter_mode: button.mouse_filter = filter_mode
 		var top: Vector2 = camera.unproject_position(point+Vector3.UP*float(objects[index].get_meta("radius",0.65)))
 		if modern_chart and index != Evacuation.MARKER and visual_data.assignments.has(index) and not occupied and objects[index].has_meta("chart_planet_site"):
 			var site: Dictionary = objects[index].get_meta("chart_planet_site")
@@ -865,7 +868,7 @@ func _update_map_frame(delta: float) -> void:
 	# Keep high-priority names readable when projections overlap. Warzone
 	# places objective names before the smaller hostile contact markers.
 	var placed_enemies: Array[Control] = []
-	var label_order: Array = markers.keys()
+	var label_order: Array = markers.keys() if defense_view.is_empty() else []
 	if warzone_view != null:
 		label_order.reverse()
 	for index in label_order:
@@ -2386,6 +2389,7 @@ func _defense_hostile(index: int) -> bool:
 		if int(unit.encounter) == index: return true
 	return false
 func sync_defense(snapshot: Dictionary) -> void:
+	var started := FrameTiming.begin_work()
 	defense_view = snapshot
 	_sync_occupied_planets(snapshot)
 	_sync_temporal_rifts(snapshot.get("temporal_rifts", []))
@@ -2413,31 +2417,36 @@ func sync_defense(snapshot: Dictionary) -> void:
 		var active: bool = unit.status == "active" and (not unit.mothership or snapshot.revealed) and not snapshot.complete
 		objects[index].visible = active
 		markers[index].disabled = not active
-		markers[index].tooltip_text = "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
+		var tooltip := "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
 		var hunter: bool = unit.get("target_kind") == "convoy"
 		if hunter != markers[index].has_meta("evacuation_pursuit"):
 			if hunter: markers[index].set_meta("evacuation_pursuit", true)
 			else: markers[index].remove_meta("evacuation_pursuit")
 			markers[index].set_objective("➤" if hunter else "")
 		match unit.get("target_kind"):
-			"convoy": markers[index].tooltip_text = "Pursuing evacuation convoy · ETA %.1fs" % unit.convoy_eta
-			"decoy": markers[index].tooltip_text = "Diverted toward tactical decoy"
-			"holding": markers[index].tooltip_text = "Punitive elite · Holding near Homeworld"
+			"convoy": tooltip = "Pursuing evacuation convoy · ETA %.1fs" % unit.convoy_eta
+			"decoy": tooltip = "Diverted toward tactical decoy"
+			"holding": tooltip = "Punitive elite · Holding near Homeworld"
 		var disarray: bool = snapshot.get("command_collapse", false) and not unit.mothership
 		if disarray != markers[index].has_meta("command_collapse"):
 			if disarray: markers[index].set_meta("command_collapse", true)
 			else: markers[index].remove_meta("command_collapse")
 			markers[index].set_objective("!" if disarray else ("➤" if hunter else ""))
-		if disarray: markers[index].tooltip_text += "\nCommand Collapse · weakened fleet"
+		if disarray: tooltip += "\nCommand Collapse · weakened fleet"
 		if modifier_source.is_valid():
 			var modifier: int = modifier_source.call(index)
-			if modifier != 0: markers[index].tooltip_text += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
+			if modifier != 0: tooltip += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
 		if snapshot.get("invasion", {}).get("attacks", {}).has(str(index)):
-			markers[index].tooltip_text += "\nAttacking Homeworld · Next strike %.1fs" % snapshot.invasion.attacks[str(index)]
+			tooltip += "\nAttacking Homeworld · Next strike %.1fs" % snapshot.invasion.attacks[str(index)]
 		elif unit.mothership and snapshot.get("mothership_advancing", false):
-			markers[index].tooltip_text += "\nAdvancing · ETA %.1fs" % snapshot.mothership_eta
+			tooltip += "\nAdvancing · ETA %.1fs" % snapshot.mothership_eta
+		if markers[index].tooltip_text != tooltip: markers[index].tooltip_text = tooltip
 		visual_data.anchors[index] = target
-	if is_instance_valid(defense_effects): defense_effects.refresh(snapshot)
+	FrameTiming.end_work("map_defense_contacts", started)
+	if is_instance_valid(defense_effects):
+		started = FrameTiming.begin_work()
+		defense_effects.refresh(snapshot)
+		FrameTiming.end_work("map_defense_trails", started)
 
 
 func _sync_occupied_planets(snapshot: Dictionary) -> void:
@@ -2460,7 +2469,9 @@ func _sync_occupied_planets(snapshot: Dictionary) -> void:
 			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			planet.add_child(halo)
 		var tint := Color("44b7ff") if post.liberated else Color("ff6978")
-		halo.material_override.set_shader_parameter("ring_color", tint)
+		if not halo.has_meta("liberated") or halo.get_meta("liberated") != post.liberated:
+			halo.set_meta("liberated", post.liberated)
+			halo.material_override.set_shader_parameter("ring_color", tint)
 		if markers.has(index):
 			var name := planet_display_name(index, str(post.name))
 			markers[index].tooltip_text = (name + " · Liberated\n" + str(markers[index].get_meta("chart_poi_title", ""))) if post.liberated else name + " · Enemy occupied"

@@ -8,6 +8,7 @@ var points := PackedVector3Array()
 var distance := 0.0
 var revealed := 0.0
 var consumed := 0.0
+var _reduced := false
 var material := ShaderMaterial.new()
 var destination_orb := MeshInstance3D.new()
 
@@ -35,9 +36,9 @@ func project(path: PackedVector3Array) -> void:
 	points = path
 	distance = Routes.length(path)
 	consumed = 0.0
-	var reduced := Preferences.ui_motion() == 0
+	_reduced = Preferences.ui_motion() == 0
 	revealed = distance
-	material.set_shader_parameter("motion", 0.0 if reduced else 1.0)
+	material.set_shader_parameter("motion", 0.0 if _reduced else 1.0)
 	material.set_shader_parameter("reveal", revealed)
 	material.set_shader_parameter("consumed", consumed)
 	if distance <= 0.0001:
@@ -82,12 +83,13 @@ func advance(_delta: float, ship_at: Vector3) -> void:
 			best = error
 			nearest = traversed + points[i - 1].distance_to(at)
 		traversed += points[i - 1].distance_to(points[i])
-	consumed = maxf(consumed, nearest)
+	if nearest > consumed:
+		consumed = nearest
+		material.set_shader_parameter("consumed", consumed)
 	var reduced := Preferences.ui_motion() == 0
-	revealed = distance
-	material.set_shader_parameter("motion", 0.0 if reduced else 1.0)
-	material.set_shader_parameter("reveal", revealed)
-	material.set_shader_parameter("consumed", consumed)
+	if _reduced != reduced:
+		_reduced = reduced
+		material.set_shader_parameter("motion", 0.0 if reduced else 1.0)
 
 func clear() -> void:
 	hide()

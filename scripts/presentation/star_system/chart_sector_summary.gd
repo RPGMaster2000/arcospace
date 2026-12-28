@@ -12,6 +12,9 @@ var headers: Array[Label3D] = []
 var values: Array[Label3D] = []
 var footprints: Array[Rect2] = []
 var rim := Rect2()
+# Immutable orbit samples belong to this generated system. Camera projection
+# and planet bounds remain live even when panning at a fixed zoom.
+var _orbit_points := PackedVector3Array()
 var opacity := 0.0
 var _tick := 0.0
 var _pose := Transform3D.IDENTITY
@@ -119,15 +122,17 @@ func update(map: Control, delta: float) -> void:
 func _rim_bounds(map: Control, camera: Camera3D, chart: Node3D) -> Rect2:
 	var result := Rect2()
 	var first := true
-	var orbits: Array = map.visual_data.planets.duplicate()
-	orbits.append_array(map.visual_data.poi_orbits.values())
-	for orbit in orbits:
-		for i in range(24):
-			var world := VisualSystem.orbit_point(orbit, TAU * float(i) / 24.0)
-			if camera.is_position_behind(world): continue
-			var screen := camera.unproject_position(world)
-			result = Rect2(screen, Vector2.ZERO) if first else result.expand(screen)
-			first = false
+	if _orbit_points.is_empty():
+		var orbits: Array = map.visual_data.planets.duplicate()
+		orbits.append_array(map.visual_data.poi_orbits.values())
+		for orbit in orbits:
+			for i in range(24):
+				_orbit_points.append(VisualSystem.orbit_point(orbit, TAU * float(i) / 24.0))
+	for world in _orbit_points:
+		if camera.is_position_behind(world): continue
+		var screen := camera.unproject_position(world)
+		result = Rect2(screen, Vector2.ZERO) if first else result.expand(screen)
+		first = false
 	for planet in map.planet_nodes.values():
 		if camera.is_position_behind(planet.global_position): continue
 		var body: Rect2 = chart._sphere_box(camera, planet.global_position, float(planet.get_meta("radius", 1.0)) * 1.15)

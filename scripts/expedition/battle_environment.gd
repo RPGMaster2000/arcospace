@@ -63,23 +63,7 @@ static func evaluate(state: Resource, location: Array, instances: Array,
 		"system_number": state.system_number, "encounter_index": encounter_index,
 		"legacy_modifier": legacy_modifier}
 	if legacy_modifier == 0:
-		var selected: Dictionary = {}
-		var temporal: Dictionary = {}
-		var selected_priority := 0
-		for item in instances:
-			if not item is Dictionary or not item.get("id") is String: continue
-			var priority: int = _priority(item, location)
-			if priority == 0: continue
-			if overlap and item.type == TEMPORAL_RIFT:
-				if _wins_tie(item, temporal, true): temporal = item
-				continue
-			if priority > selected_priority or (priority == selected_priority and _wins_tie(item, selected, overlap)):
-				selected = item
-				selected_priority = priority
-		if selected.is_empty(): selected = temporal
-		elif not temporal.is_empty():
-			# One timed battle modifier plus the existing passive rift draw rule.
-			result.temporal_anomaly = {"id":temporal.id, "position":temporal.position, "region":temporal.region}
+		var selected := _select(location, instances, overlap, result)
 		if not selected.is_empty():
 			result.type = selected.type
 			result.instance_id = selected.id
@@ -94,6 +78,35 @@ static func evaluate(state: Resource, location: Array, instances: Array,
 			if selected.generation.get("front", false): result.configuration.front = true
 			result.visual = selected.visual.duplicate(true)
 	return snapshot(result)
+
+
+# Live marker tooltips need an ID, never a serializable battle receipt.
+# Use the same geometry, validation, precedence and tie resolution as entry.
+static func preview_id(location: Array, instances: Array, legacy: int, overlap: bool) -> int:
+	if legacy != 0: return legacy
+	if location.is_empty(): return 0
+	return modifier_id(_select(location, instances, overlap))
+
+
+static func _select(location: Array, instances: Array, overlap: bool, result: Dictionary = {}) -> Dictionary:
+	var selected: Dictionary = {}
+	var temporal: Dictionary = {}
+	var selected_priority := 0
+	for item in instances:
+		if not item is Dictionary or not item.get("id") is String: continue
+		var priority: int = _priority(item, location)
+		if priority == 0: continue
+		if overlap and item.type == TEMPORAL_RIFT:
+			if _wins_tie(item, temporal, true): temporal = item
+			continue
+		if priority > selected_priority or (priority == selected_priority and _wins_tie(item, selected, overlap)):
+			selected = item
+			selected_priority = priority
+	if selected.is_empty(): selected = temporal
+	elif not temporal.is_empty():
+		# One timed battle modifier plus the existing passive rift draw rule.
+		result.temporal_anomaly = {"id":temporal.id, "position":temporal.position, "region":temporal.region}
+	return selected
 
 
 static func _wins_tie(candidate: Dictionary, current: Dictionary, compare_intensity: bool) -> bool:
