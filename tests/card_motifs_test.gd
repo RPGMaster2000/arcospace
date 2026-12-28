@@ -153,9 +153,14 @@ func run() -> void:
 		preload("res://cards/experimental/last_stand.tres"): "attack",
 		preload("res://cards/experimental/reactive_bastion.tres"): "risk",
 	}
-	check(Motifs.EXPERIMENTAL_ASSIGNMENTS.size() == 1, "Only Last Stand needs a private assignment")
+	experimental.merge({
+		preload("res://cards/experimental/reactor_overload.tres"): "attack",
+		preload("res://cards/experimental/hull_reclamation.tres"): "materials",
+		preload("res://cards/experimental/bulkhead_reconstruction.tres"): "repair",
+	})
+	check(Motifs.EXPERIMENTAL_ASSIGNMENTS.size() == 4, "Private artwork assignments cover both Titania variants")
 	for base in experimental:
-		check(Cards.CARDS.has(base) and not Cards.REWARD_CARDS.has(base) and not Motifs.ASSIGNMENTS.has(base.identity_key()),
+		check((Cards.CARDS.has(base) or Cards.TITANIA_HULL_TEST_CARDS.has(base)) and not Cards.REWARD_CARDS.has(base) and not Motifs.ASSIGNMENTS.has(base.identity_key()),
 			"Titania exclusives are registered but never in shared rewards")
 		for level in range(3):
 			var card: Resource = base.with_upgrade(level)

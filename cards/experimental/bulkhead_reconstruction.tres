@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+signature_ship = 2
+card_name = "Bulkhead Reconstruction"
+family = "materials"
+cost = 6
+allocation_category = "defense"
+description = "Below half Hull, restore 9 Hull. Otherwise restore 6 Hull."
+effects = {"conditional":{"target":"self","attribute":"hull","comparison":"below","fraction_of":"hull_capacity","threshold":0.5,"then":{"hull":9},"else":{"hull":6}}}
+upgrade_effects = Array[Dictionary]([{"conditional":{"target":"self","attribute":"hull","comparison":"below","fraction_of":"hull_capacity","threshold":0.5,"then":{"hull":11},"else":{"hull":8}}},{"conditional":{"target":"self","attribute":"hull","comparison":"below","fraction_of":"hull_capacity","threshold":0.5,"then":{"hull":13},"else":{"hull":10}}}])

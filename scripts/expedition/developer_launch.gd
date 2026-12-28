@@ -21,6 +21,7 @@ static func configuration(mode: String, stage: int, rank: int, formation: String
 		return {}
 	var result := {"mode": mode, "stage": stage, "rank": rank}
 	if geography.get("replay_opening") == true: result.replay_opening = true
+	if geography.get("titania_hull") == true: result.titania_hull = true
 	if mode == "defense":
 		if preload("res://scripts/expedition/defense_warfare.gd").available_formation(formation, stage):
 			result.formation = formation

@@ -226,7 +226,10 @@ static func resolve_effects(card: Resource, actor: Dictionary, target: Dictionar
 	var modified: Resource = card.duplicate(true)
 	modified.set_meta("card_identity", card.identity_key())
 	if missed:
-		modified.effects = ({"self_damage":card.effects.self_damage} if card.effects.has("self_damage") else {})
+		var retained: Dictionary = {}
+		for key in ["self_damage", "hull_sacrifice"]:
+			if card.effects.has(key): retained[key] = card.effects[key]
+		modified.effects = retained
 	elif storm_applies(card,context):
 		modified.effects = _scaled(card.effects,context.get("storm_factor",context.get("ion_factor",1.0)))
 	var saved_actor_shields: int = actor.shields

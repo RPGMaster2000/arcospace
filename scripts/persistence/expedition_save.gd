@@ -799,6 +799,9 @@ func load_run() -> Dictionary:
 
 
 func save_run(state: Resource, battle: Dictionary = {}) -> bool:
+	if state.developer_test.get("titania_hull", false):
+		error = "Hull Doctrine is an unsaved Developer Test."
+		return false
 	if state.run_ended or state.hull <= 0: return clear_run()
 	return save_data(encode(state), battle)
 

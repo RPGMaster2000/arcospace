@@ -52,6 +52,7 @@ var _unlock_fleet_button: Button
 var _lens_toggle: CheckButton
 var _grade_button: Button
 var _overdrive_toggle: CheckButton
+var _titania_hull_toggle: CheckButton
 var _qvantor_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
@@ -355,6 +356,15 @@ func _ready() -> void:
 		BuildProfile.set_overdrive(value)
 		developer_settings_changed.emit())
 	_advanced_controls.add_child(_overdrive_toggle)
+	if is_main_menu:
+		_titania_hull_toggle = CheckButton.new()
+		_titania_hull_toggle.name = "TitaniaHullPreview"
+		_titania_hull_toggle.text = "Test Titania: Hull Doctrine"
+		_titania_hull_toggle.tooltip_text = "Select Titania and launch an unsaved Developer Test. Spend Hull for attacks and supplies; ordinary expeditions and existing saves are unchanged."
+		_titania_hull_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+		Presentation.action(_titania_hull_toggle)
+		_titania_hull_toggle.toggled.connect(func(value: bool): BuildProfile.set_titania_hull(value))
+		_advanced_controls.add_child(_titania_hull_toggle)
 	_qvantor_toggle = CheckButton.new()
 	_qvantor_toggle.name = "QvantorAudioPreview"
 	_qvantor_toggle.text = "Experimental sound effects"
@@ -721,6 +731,8 @@ func _refresh_developer_controls() -> void:
 	_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested())
 	_overdrive_toggle.visible = enabled
 	_overdrive_toggle.set_pressed_no_signal(BuildProfile.overdrive_enabled())
+	if is_instance_valid(_titania_hull_toggle):
+		_titania_hull_toggle.set_pressed_no_signal(BuildProfile.titania_hull_enabled())
 	_developer_button.text = "Lock Developer Settings" if enabled else "Developer Access"
 	_force_ftue_button.visible = enabled and is_main_menu and not "--playtest" in OS.get_cmdline_user_args()
 	if is_instance_valid(_unlock_fleet_button):

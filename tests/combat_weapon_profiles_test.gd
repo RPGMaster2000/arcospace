@@ -27,6 +27,8 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	check(Catalog.styles.size() == 35, "The expanded catalog includes all authored profiles")
 	var cards := Cards.card_catalog()
+	for card in preload("res://scripts/cards/card_library.gd").TITANIA_HULL_TEST_CARDS:
+		cards[card.identity_key()] = card
 	check(cards.size() == Catalog.cards.size(), "Every canonical card has one explicit profile assignment")
 	for identity: String in cards:
 		var card: Resource = cards[identity]

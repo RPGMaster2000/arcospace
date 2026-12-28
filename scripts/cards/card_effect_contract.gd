@@ -40,7 +40,7 @@ const COVERAGE = {
 	"persistent": "turn-and-action/special/forecast/fixed/simulation/special",
 	"retaliation": "previous-turn/special/forecast/fixed/simulation/special",
 	"shield_sacrifice": "atomic-cost/special/signed/fixed/simulation/special",
-	"hull_sacrifice": "atomic-cost/special/signed/fixed/simulation/special",
+	"hull_sacrifice": "atomic-cost/special/signed/fixed+miss-retained/simulation/special",
 	"energy_on_shield_break": "on-shield-hit/special/conditional/storm/simulation/special",
 	"materials_from_shields": "on-shield-hit/special/conditional/storm/simulation/special",
 

@@ -7,10 +7,22 @@ static func eligible(card: Resource) -> bool:
 	# has no useful ground analogue, including the two upgraded variants.
 	return card != null and not bool(card.effects.get("swap_shields", false))
 
+static func assault_equivalent(card: Resource) -> Resource:
+	if card == null: return null
+	var original: Resource = Library.TITANIA_HULL_GROUND_EQUIVALENTS.get(card.identity_key())
+	if original == null: return card
+	return original.with_upgrade(card.upgrade_level) if card.upgrade_level > 0 else original
+
+
 static func filtered(pool: Array) -> Array[Resource]:
 	var result: Array[Resource] = []
 	for card in pool:
-		if eligible(card): result.append(card)
+		if not eligible(card): continue
+		var equivalent := assault_equivalent(card)
+		# If the original was also acquired during the test, keep its actual version.
+		if equivalent != card and pool.any(func(other): return other != null and other.identity_key() == equivalent.identity_key()):
+			continue
+		result.append(equivalent)
 	return result
 
 static func battle_pool(pool: Array, stock: Array) -> Array[Resource]:

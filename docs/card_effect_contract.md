@@ -13,7 +13,7 @@ expedition ownership or save format change in this pass.
 | Valid effect shapes and authoring diagnostics | Implicit assumptions spread across consumers | CardEffectContract, development-only RefCounted static helper |
 | Resource and production identifiers | ShipCombatState | Unchanged; shared attribute list also lives here |
 | Payment, ordered mutations, RNG, condition evaluation, damage report | CardEffects / CombatExecution | Unchanged |
-| Modifier timing, scaling and misses | CombatModifier | Unchanged |
+| Modifier timing, scaling and misses | CombatModifier | Unchanged timing; retain explicit Hull costs on misses |
 | Descriptions / upgrade comparison | CardData / CardEffectText / CardInspection | Unchanged |
 | Possible HUD categories | CardTargets; TacticalPreview displays them | Unchanged, read-only |
 | Forecast policy, scoring, priorities, ties | EnemyAI / SystemsFailureTactics | Unchanged |
@@ -43,6 +43,7 @@ No arbitrary amount cap or nonnegative-amount restriction is introduced.
 | break_shields | Number: remove enemy Shields before damage, minimum zero |
 | shield_collapse_below | Number: clear enemy Shields only if strictly below threshold |
 | shield_collapse | Dictionary: clear enemy Shields; at/above threshold, chance of Shield-first self_damage |
+| hull_sacrifice | Number: direct Hull cost; top-level payment requires Hull strictly greater than cost; paid even on a miss |
 | self_damage | Number: own direct Hull loss, negative input treated as zero |
 | self_damage_regular | Number: own Shield-first damage, negative input treated as zero; collapse backlash adds to it |
 | drain | Dictionary of reserve → number: subtract enemy resources, minimum zero, before theft |
@@ -140,6 +141,7 @@ AI simulation here means CardEffects on detached copies, not modifier-aware fore
 | break_shields | Before damage | D | Enemy Shields | Ion; Nebula combat | Simulate | G |
 | shield_collapse_below | Strict check | D | Conditional clear | Unscaled; Nebula combat | Simulate | G |
 | shield_collapse | Clear/risk | D | Enemy Shield; uncertain backlash | Ion backlash; Nebula combat | Worst-case backlash | D |
+| hull_sacrifice | Hull, nonlethal cost check | D | Own Hull | Fixed; retained top-level on miss | Simulate payment | D |
 | self_damage | Hull | D | Own Hull | Ion; retained top-level on miss | Simulate safety | G lower-is-better |
 | self_damage_regular | Shield-first | D | Own absorption | Ion; not retained on miss | Simulate safety | G lower-is-better |
 | drain | Before theft | D | Enemy reserves | Ion; Nebula combat | Simulate + reserve score | D |
@@ -160,7 +162,7 @@ Ion recursively scales numeric effect fields, flooring each, except `pierce`,
 Solar Flare temporarily zeros both Shields, strips top-level restoration/swap, then
 restores reserved values; do not generalize it to a new recursive engine.
 Nebula classification uses its existing offensive-key list plus recursive conditions;
-misses still pay, retaining only explicit top-level direct self_damage. A modifier play
+misses still pay, retaining explicit top-level direct self_damage and hull_sacrifice. A modifier play
 retains its existing RNG draw even when a particular effect needs no random outcome.
 Asteroids are independent third-party attacks; Temporal Rift changes draws, not effects.
 

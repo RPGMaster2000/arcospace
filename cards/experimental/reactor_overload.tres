@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+signature_ship = 2
+card_name = "Reactor Overload"
+family = "energy"
+cost = 6
+allocation_category = "offense"
+description = "Spend 4 Hull (must survive). Deal 10 damage."
+effects = {"hull_sacrifice":4,"damage":10}
+upgrade_effects = Array[Dictionary]([{"hull_sacrifice":4,"damage":13},{"hull_sacrifice":4,"damage":16}])
