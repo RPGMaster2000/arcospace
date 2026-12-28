@@ -23,6 +23,7 @@ var tutorial: Tutorial
 var persistence = Persistence.new()
 var battle_session = BattleSession.new()
 var ground_assault: Control
+var _preparing_ground: Control
 var ground_marker := {}
 # Compatibility properties forward to the component's single owner.
 var save_store:
@@ -568,6 +569,9 @@ func prepare_map_reveal() -> void:
 
 
 func _cancel_presentation() -> void:
+	if is_instance_valid(_preparing_ground):
+		_preparing_ground.queue_free()
+		_preparing_ground = null
 	if is_instance_valid(loading_cover): loading_cover.dismiss()
 	loading_cover = null
 	if is_instance_valid(warzone_victory_banner): warzone_victory_banner.finish()
@@ -713,7 +717,7 @@ func _save_progress() -> bool:
 func _perform_save_progress() -> bool:
 	if strategic_overview.activity != null: _finish_strategic_action()
 	_checkpoint_navigation_position()
-	if is_instance_valid(ground_assault):
+	if is_instance_valid(ground_assault) or is_instance_valid(_preparing_ground):
 		return not persistence.enabled or persistence.store.save_data(persistence.battle_checkpoint, ground_marker)
 	return persistence.save_progress(state, battle)
 
@@ -2432,15 +2436,21 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	scene.player_values = state.planetary_start_values()
 	scene.identity_weights = state.acquired_draw_weights()
 	scene.assault_finished.connect(_finish_planetary.bind(index))
-	ground_assault = scene
+	# Keep the checkpoint available to suspend/quit, but publish the playable
+	# assault only after its model, terrain, settings and HUD are initialized.
+	_preparing_ground = scene
 	scene.staged = DisplayServer.get_name() != "headless" and (not already_covered or staged)
 	var revision := _presentation_revision
 	if scene.staged: phase = Phase.BATTLE_ENTRY
 	add_child(scene)
 	if scene.staged:
 		await scene.prepare_covered()
-		if not _presentation_current(revision, owner) or not is_instance_valid(scene) or scene != ground_assault: return
+		if not _presentation_current(revision, owner) or not is_instance_valid(scene) or scene != _preparing_ground:
+			if is_instance_valid(scene): scene.queue_free()
+			return
 		phase = Phase.BATTLE
+	_preparing_ground = null
+	ground_assault = scene
 	scene.settings_button.main_menu_requested.disconnect(scene._exit)
 	scene.settings_button.main_menu_requested.connect(_save_and_quit)
 	_configure_settings_exit(scene.settings_button.menu, true)
