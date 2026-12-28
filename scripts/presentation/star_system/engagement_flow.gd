@@ -148,6 +148,9 @@ func open(host: Node, contact: int) -> void:
 	board.add_child(panel)
 	var faction: Resource = host._faction_profile()
 	panel.configure(owner, contact, setup, faction.display_name if faction != null else "Hostile", local.name)
+	board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
+	board.get_node("BattleView").hide()
+	panel.present_dossier(map.viewport.get_texture(), setup.enemy_profile, not skip)
 	panel.hide()
 	scan = Scan.new()
 	scan.camera = board.battle_camera
@@ -173,13 +176,8 @@ func open(host: Node, contact: int) -> void:
 		if not await _wait(host, 0.78, revision, owner): return
 	_clear_cover()
 	panel.show()
-	scan.present(not skip)
-	if not skip:
-		panel.skip.show()
-		camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		camera_motion.tween_method(board.frame_engagement, -1.0, 0.65, 1.18)
-		if not await _wait(host, 1.18, revision, owner): return
-	board.frame_engagement(0.65 if not skip else 0.0)
+	# The dossier miniature owns the visible hero during assessment.
+	board.frame_engagement(0.0)
 	panel.skip.hide()
 	Sfx.play(&"ui_select", panel, 0.54)
 	await panel.reveal(not skip)
@@ -205,6 +203,10 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	scan.dismiss(not skip)
 	await panel.retract(not skip, "COMBAT AUTHORIZED" if choices.is_empty() else choices[response].title.to_upper())
 	if not _current(host, revision, owner): return
+	panel.close_dossier()
+	board.initialize_engagement_entrance()
+	board.get_node("BattleView").show()
+	board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	panel.skip.show()
 	if not skip:
 		board.get_node("/root/Music").play_battle(1.7)
@@ -248,9 +250,10 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		owner.defense.contact_response = previous
 		board.opening_music_prepared = false
 		board.get_node("/root/Music").crossfade_to("starsystem", 0.5)
-		board.frame_engagement(0.65 if not skip else 0.0)
+		board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
+		board.get_node("BattleView").hide()
+		panel.restore_dossier()
 		panel.show()
-		scan.present(false)
 		panel.context.text = "CONTACT ASSESSMENT"
 		await panel.reveal(false)
 		host.phase = host.Phase.DESTINATION
@@ -277,11 +280,8 @@ func withdraw(host: Node) -> void:
 		await panel.reveal(false)
 		host.phase = host.Phase.DESTINATION
 		return
-	if not skip:
-		camera_motion = board.create_tween().set_trans(Tween.TRANS_SINE)
-		camera_motion.tween_method(board.frame_engagement, board.engagement_orbit, -1.0, 0.65)
-		if not await _wait(host, 0.65, revision, owner): return
-	_cover(host, board.get_node("BattleView/Viewport").get_texture())
+	panel.close_dossier()
+	_cover(host, host.star_map.viewport.get_texture())
 	board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
 	board.process_mode = Node.PROCESS_MODE_DISABLED
 	board.hide()

@@ -44,7 +44,7 @@ func run() -> void:
 	quit(int(failures > 0))
 
 func contact(intentional: bool) -> void:
-	root.size = Vector2i(686, 384) if intentional else Vector2i(800, 450)
+	root.size = (Vector2i(1280, 720) if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else Vector2i(686, 384)) if intentional else Vector2i(800, 450)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -74,6 +74,12 @@ func contact(intentional: bool) -> void:
 		return
 	var panel = host.engagement.panel
 	var board: Node = host.engagement.board
+	check(not board.get_node("BattleView").visible
+		and board.get_node("BattleView/Viewport").render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"Prepared battlefield remains parked behind the dossier")
+	check(is_instance_valid(panel.dossier_miniature) and panel.dossier_miniature.model != null
+		and panel.dossier_frame.is_visible_in_tree() and panel.dossier_backdrop.is_visible_in_tree(),
+		"Frozen map and independent hostile miniature are visible")
 	var before: Dictionary = Save.encode(state)
 	var snapshot: Dictionary = state.defense.snapshot()
 	check(state.defense.contact_voluntary == intentional and panel.context.text.contains("HOSTILE CONTACT" if intentional else "FORCED INTERCEPTION"), "Contact preserves actual travel intent")
@@ -145,7 +151,7 @@ func contact(intentional: bool) -> void:
 	check(host.settings_button.menu.shade.visible, "Assessment retains normal settings access")
 	host.settings_button.menu.dismiss()
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
-	await capture("voluntary" if intentional else "forced")
+	await capture(("voluntary-desktop" if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else "voluntary") if intentional else "forced")
 	if intentional:
 		# OnePlus-style ultrawide after the same live contact: verify reflow,
 		# no interaction-state changes, and leave an actual CI renderer capture.

@@ -526,6 +526,12 @@ func present_engagement_shields(setup: RefCounted) -> void:
 		if pair[1].shields > 0: pair[0].animate_shield(create_tween(), 0.44, true)
 
 
+# Single entry point for presentation-only staging. Future profiles can choose
+# independent starting poses while the authoritative rest transforms stay intact.
+func initialize_engagement_entrance(orbit := 0.0) -> void:
+	frame_engagement(orbit)
+
+
 func frame_engagement(orbit: float) -> void:
 	engagement_orbit = orbit
 	engagement_progress = 0.0

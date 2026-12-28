@@ -101,7 +101,7 @@ func authorize(host: Node, state: Resource, player_led: bool, animated: bool, re
 		check(player.basis.x.normalized().dot(enemy.basis.x.normalized()) > 0.97 and (enemy.position - player.position).dot(axis) > 0.0, "Assessment presents the enemy ahead and player following the same course")
 		check(framed(board, player) and framed(board, enemy), "Both pursuit vessels fit the assessment camera")
 		check(state.can_withdraw_contact(state.defense.contact), "Voluntary player pursuit retains Cancel")
-		check(await until(func(): return is_instance_valid(scan) and scan.is_visible_in_tree() and scan.frame.has_area()), "Pursuit assessment retains the live optical scan after layout")
+		check(panel.dossier_miniature.is_visible_in_tree() and not board.get_node("BattleView").visible, "Pursuit assessment presents an independent hostile miniature")
 		if record: await capture("assessment")
 	var before := Save.encode(state)
 	host.engagement.authorize(host, 1932)

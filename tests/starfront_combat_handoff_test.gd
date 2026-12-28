@@ -160,14 +160,10 @@ func arrive(host: Node, index: int, voluntary: bool) -> bool:
 	check(host.state.defense.contact == index and host.state.defense.contact_voluntary == voluntary,
 		"Actual navigation records the contact and its real origin")
 	check(summary.context.text.contains("HOSTILE CONTACT" if voluntary else "FORCED INTERCEPTION"), "Assessment communicates encounter intent")
-	var scan: Control = summary.get_node_or_null("EngagementScan")
-	check(is_instance_valid(scan) and scan.is_visible_in_tree()
-		and scan.mouse_filter == Control.MOUSE_FILTER_IGNORE and not scan.fading,
-		"Contact shows a non-interactive optical scan")
-	if is_instance_valid(scan):
-		var animated := DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics()
-		check(scan.sweep_enabled == animated, "Reduced Motion and Skip keep the assessment scan static")
-		check(scan.frame.size.x >= 22.0 and scan.frame.size.y >= 17.0, "Scan brackets fit around the projected hostile at the landscape test size")
+	check(summary.dossier_frame.is_visible_in_tree() and summary.dossier_miniature.is_visible_in_tree()
+		and not host.engagement.board.get_node("BattleView").visible
+		and host.engagement.board.get_node("BattleView/Viewport").render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"Contact shows its miniature while the prepared battle viewport is parked")
 	return true
 
 
@@ -180,7 +176,7 @@ func enter(host: Node, first: bool) -> bool:
 	tap(action)
 	if DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics():
 		check(host.phase == host.Phase.BATTLE_ENTRY, "Touch starts the authorization cinematic")
-		check(is_instance_valid(scan) and scan.fading, "Engage fades the scan during the existing maneuver")
+		check(host.engagement.panel.locked, "Engage locks the dossier during the transition")
 		await create_timer(1.0).timeout
 		await capture("maneuver-first" if first else "maneuver-repeat")
 	host._enter_battle(host.state.defense.contact)

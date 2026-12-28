@@ -35,6 +35,12 @@ var ship_columns: HBoxContainer
 var modifier_button: Button
 var modifier_details: PanelContainer
 var urgency: Label
+var dossier_miniature: Control
+var dossier_backdrop: TextureRect
+var dossier_blur: SubViewport
+var dossier_frame: Panel
+var dossier_trace: Control
+var dossier_veil: ColorRect
 var _modifier_motion: Tween
 var motion: Tween
 var countermeasure_caption: Label
@@ -169,6 +175,67 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	project(setup)
 	set_locked(true)
 	lower.hide()
+
+
+# The parked chart texture is captured once. The hero uses the same bounded
+# viewport and ship factory as the other Starfront dossiers.
+func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> void:
+	dossier_blur = SubViewport.new()
+	dossier_blur.size = Vector2i(384, 216)
+	dossier_blur.disable_3d = true
+	dossier_blur.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(dossier_blur)
+	var source := TextureRect.new()
+	source.texture = frame
+	source.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var blur := ShaderMaterial.new()
+	blur.shader = preload("res://shaders/derelict_map_blur.gdshader")
+	source.material = blur
+	dossier_blur.add_child(source)
+	source.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dossier_backdrop = TextureRect.new()
+	dossier_backdrop.texture = dossier_blur.get_texture()
+	dossier_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dossier_backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	dossier_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dossier_backdrop)
+	move_child(dossier_backdrop, 0)
+	dossier_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dossier_frame = Panel.new()
+	dossier_frame.name = "HostileDossierFrame"
+	dossier_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dossier_frame.add_theme_stylebox_override("panel", Holo.instrument_frame(RED, 0.88, 12.0))
+	add_child(dossier_frame)
+	move_child(dossier_frame, 1)
+	dossier_frame.anchor_left = 0.07
+	dossier_frame.anchor_right = 0.93
+	dossier_frame.anchor_top = 0.15
+	dossier_frame.anchor_bottom = 0.55
+	dossier_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
+	dossier_miniature.name = "HostileMiniature"
+	dossier_frame.add_child(dossier_miniature)
+	dossier_miniature.present("hostile_ship", 0, profile)
+	dossier_trace = preload("res://scripts/ui/dossier_frame_reveal.gd").new()
+	dossier_frame.add_child(dossier_trace)
+	dossier_trace.reveal(0.45 if animated else 0.0)
+	dossier_veil = preload("res://scripts/ui/holographic/screen_reveal.gd").mount(dossier_frame)
+
+
+func restore_dossier() -> void:
+	if is_instance_valid(dossier_backdrop): dossier_backdrop.show()
+	if is_instance_valid(dossier_frame): dossier_frame.show()
+	if is_instance_valid(dossier_miniature):
+		dossier_miniature.show()
+		dossier_miniature._sync_render()
+
+
+func close_dossier() -> void:
+	if is_instance_valid(dossier_backdrop): dossier_backdrop.hide()
+	if is_instance_valid(dossier_miniature):
+		dossier_miniature.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		dossier_miniature.hide()
+	if is_instance_valid(dossier_frame): dossier_frame.hide()
+	if is_instance_valid(dossier_blur): dossier_blur.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _fit_readouts() -> void:
@@ -413,6 +480,7 @@ func set_locked(value: bool) -> void:
 
 
 func reveal(animated: bool) -> void:
+	if is_instance_valid(dossier_veil): dossier_veil.play(0.76 if animated else 0.0, RED)
 	lower.show()
 	if animated:
 		motion = create_tween().set_parallel(true)
@@ -428,6 +496,9 @@ func reveal(animated: bool) -> void:
 
 func retract(animated: bool, message: String) -> void:
 	set_locked(true)
+	if is_instance_valid(dossier_frame) and animated:
+		dossier_trace.reveal(0.35)
+		dossier_veil.play(0.35, RED, true)
 	context.text = message
 	if animated:
 		motion = create_tween()

@@ -288,10 +288,8 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	for frame in 8: await process_frame
 	check(Save.encode(state) == wire and player.transform == initial_player and enemy.transform == initial_enemy and profile == board.engagement_profile, label + ": assessment and selection retain contact, pose, and gameplay")
 	if enemy_profile != null: stress_geometry(board, label)
-	if expected == "rear" and DisplayServer.get_name() != "headless":
-		check(assessment_hulls_clear(board, panel), label + ": assessment hulls remain above intelligence and below the title")
-	if is_instance_valid(scan):
-		check(scan.is_visible_in_tree() and scan.mouse_filter == Control.MOUSE_FILTER_IGNORE and scan.frame.has_area(), label + ": optical scan tracks the authored assessment pose")
+	check(panel.dossier_frame.is_visible_in_tree() and panel.dossier_miniature.is_visible_in_tree()
+		and not board.get_node("BattleView").visible, label + ": dossier hides the staged battlefield")
 	if record:
 		await capture(label + "-assessment")
 		if expected == "rear": await rear_capture(label, "01-assessment")
