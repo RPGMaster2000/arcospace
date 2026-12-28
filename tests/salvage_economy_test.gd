@@ -95,7 +95,7 @@ func combat_checks() -> void:
 			check(not state.defense.complete and not state.defense.secured_reward_claimed and (rank != 2 or state.defense.mothership_destroyed()), "Mothership defeat alone does not liberate the system")
 			check(state.poi_effects.production.reactor.battles == 2, "Temporary production charge consumed once")
 			var rewards: String = board.victory_description()
-			check(not rewards.contains("System secured") and (rank != 2 or rewards.contains("Destroy the remaining forces")), "Completion reward waits for remaining forces")
+			check(not rewards.contains("System secured") and (rank != 2 or rewards.contains("Clear remaining threats")), "Completion reward waits for remaining forces")
 			if method == "emp":
 				check(state.pending_choice.is_empty() and rewards.contains("Allied EMP recovery") and not rewards.contains("Defense victory bonus"), "EMP grants recovery without combat upgrades or destruction bonus")
 			else:

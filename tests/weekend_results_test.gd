@@ -16,7 +16,7 @@ func capture(label: String) -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/weekend")
 	root.get_texture().get_image().save_png("res://.godot/testlogs/weekend/"+label+"-"+RenderingServer.get_current_rendering_method()+".png")
 func run() -> void:
-	for outcome in ["hull","systems_failure","emp","mothership","mothership_emp"]:
+	for outcome in ["hull","systems_failure","emp","mothership","mothership_emp","mothership_systems_failure","last_fighter","return_loss"]:
 		root.size = Vector2i(960,540) if outcome == "emp" else Vector2i(1280,720)
 		var rules: Resource = Rules.duplicate(true)
 		rules.game_mode = "defense"
@@ -26,6 +26,14 @@ func run() -> void:
 		var boss: bool = outcome.begins_with("mothership")
 		if boss: state.defense.revealed = true
 		var index: int = state.defense.mothership_index() if boss else 0
+		if outcome == "last_fighter":
+			for unit in state.defense.units:
+				if unit.encounter != index and state.defense.available(unit):
+					state.defense.neutralize(unit.encounter)
+					state.encounters[unit.encounter].completed = true
+		if outcome == "return_loss":
+			state.defense.integrity = 1
+			state.defense.missiles.launch_from(state.defense.home - Vector3.RIGHT, state.defense)
 		state.defense.contact = index
 		var balance: int = state.salvage
 		var board = preload("res://scenes/board_3d.tscn").instantiate()
@@ -37,7 +45,7 @@ func run() -> void:
 		if outcome.ends_with("emp"):
 			board.ftl.charge = board.ftl.charge_target
 			board._warp_out()
-		elif outcome == "systems_failure":
+		elif outcome.ends_with("systems_failure"):
 			board.enemy_reactor = 0
 			board.enemy_quarters = 0
 			board._sync_systems_failure()
@@ -54,7 +62,13 @@ func run() -> void:
 			await process_frame
 			continue
 		result.skip()
-		var heading := "MOTHERSHIP DESTROYED" if boss else ("VESSEL DISABLED" if outcome == "emp" else "VICTORY")
+		var heading := ("MOTHERSHIP DISABLED" if outcome.ends_with("emp") or outcome.ends_with("systems_failure") else "MOTHERSHIP DESTROYED") if boss else ("VESSEL DISABLED" if outcome == "emp" else "VICTORY")
+		if outcome == "last_fighter":
+			heading = "SYSTEM SECURED"
+			check(state.defense.complete and not result.subtitle.text.contains("Mothership"), "Final fighter keeps its own identity when securing Starfront")
+		if outcome == "return_loss":
+			check(state.run_ended and result.subtitle.text.contains("Homeworld"), "Battle win distinguishes Homeworld defeat during committed time")
+		if boss: check(result.subtitle.text.contains("remaining"), "Mothership win explains remaining threats")
 		check(result.banner.text == heading,"Correct heading for "+outcome)
 		if boss: check(not state.system_objective_complete() and state.defense.mothership_destroyed(), "Mothership victory leaves system cleanup pending")
 		check(result.summary.earned == state.salvage-balance and result.summary.balance == state.salvage,"Summary uses committed earned reward and balance")

@@ -1325,7 +1325,7 @@ func ftl_status() -> String:
 		return "SECURE A CONNECTED COMMAND POST" if warzone.is_lattice() else "CAPTURE AND HOLD TWO OBJECTIVES"
 	if is_defense():
 		if defense.complete: return "FTL READY · SYSTEM LIBERATED"
-		if defense.mothership_destroyed(): return "MOTHERSHIP DESTROYED · CLEAR REMAINING FORCES"
+		if defense.mothership_destroyed(): return "MOTHERSHIP NEUTRALIZED · CLEAR REMAINING THREATS"
 		if defense.invasion != null:
 			if defense.invasion.attacks.has(str(defense.mothership_index())): return "MOTHERSHIP ATTACKING HOMEWORLD"
 			if defense.mothership_advancing: return "MOTHERSHIP ADVANCING · ETA %.1fs" % defense.snapshot().mothership_eta

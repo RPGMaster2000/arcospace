@@ -2516,7 +2516,7 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 	state.active_battle = -1
 	if source.starfront_handoff and source.expedition_result_committed and not state.run_ended:
 		var name: String = source.enemy_ship_data.ship_name
-		var message := "EMP ESCAPE · %s CONTACT CLEARED" % name.to_upper() if source.escaped_by_ftl else "%s NEUTRALIZED" % name.to_upper()
+		var message := "EMP PULSE · %s DISABLED" % name.to_upper() if source.escaped_by_ftl else "%s NEUTRALIZED" % name.to_upper()
 		_starfront_return = {"owner": state, "system": state.system_number, "index": index, "message": message}
 	if (source.starfront_handoff or source.victory_ready) and source.lethal_music_pending and not source.result_music_started:
 		# Continue can beat the delayed cue even when Starfront releases the board immediately.
@@ -3084,7 +3084,7 @@ func _reveal_mothership() -> void:
 	state.consume_defense_reveal()
 	var revision: int = _begin_presentation(Phase.INTRO)
 	var owner: Resource = state
-	screen.overview_hud.metagame.text = "WARNING · Mothership detected\nNeutralize it to unlock FTL"
+	screen.overview_hud.metagame.text = "WARNING · Mothership detected\nNeutralize it and clear remaining threats"
 	if is_instance_valid(star_map):
 		var model: Node3D = star_map.objects[state.defense.mothership_index()]
 		var original: Vector3 = model.scale
