@@ -415,7 +415,7 @@ func measure(label: String, view: SubViewport, steady: Node = null) -> void:
 		"renderer": RenderingServer.get_current_rendering_method() if rendered else "headless",
 		"adapter": RenderingServer.get_video_adapter_name(), "viewport": str(view.size), "scale": view.scaling_3d_scale, "updating": updating,
 		"prepare_ms": preparation, "warm_ms": warm, "fps": frames * 1000.0 / wall.reduce(func(a,b): return a+b),
-		"p50": percentile(wall,.5), "p95": percentile(wall,.95), "p99": percentile(wall,.99),
+		"p50": percentile(wall,.5), "p95": percentile(wall,.95), "p99": percentile(wall,.99), "max_ms": wall.max(),
 		"gpu_ms": percentile(gpu,.5), "cpu_ms": percentile(cpu,.5), "particle_capacity": particles,
 		"draws": 0 if not updating else view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		"shadows": 0 if not updating else view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),

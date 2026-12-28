@@ -43,7 +43,9 @@ static func end_work(name: String, started: int) -> void:
 	var record: Dictionary = _work.get(name, {"calls": 0, "total_usec": 0, "max_usec": 0})
 	record.calls += 1
 	record.total_usec += elapsed
-	record.max_usec = maxi(record.max_usec, elapsed)
+	if elapsed >= record.max_usec:
+		record.max_usec = elapsed
+		record.peak_frame = Engine.get_process_frames()
 	_work[name] = record
 
 
@@ -168,7 +170,7 @@ func _sample(scene: Node, now: int, section: String) -> void:
 	var view: SubViewport = target.get("viewport")
 	var current := is_instance_valid(view) and view.render_target_update_mode != SubViewport.UPDATE_DISABLED
 	var record := {
-		"seconds": (now - _start) / 1e6, "section": section, "seed": target.get("seed"),
+		"frame": Engine.get_process_frames(), "seconds": (now - _start) / 1e6, "section": section, "seed": target.get("seed"),
 		"scene": scene.scene_file_path if is_instance_valid(scene) else "",
 		"output": str(get_window().size), "canvas": str(get_window().get_visible_rect().size),
 		"vfx": Prefs.battle_vfx(), "motion": Prefs.ui_motion(), "stellar_shafts": Prefs.stellar_shafts(),
@@ -297,7 +299,7 @@ func _percentiles() -> Dictionary:
 	var sorted := _durations.slice(_head)
 	sorted.sort()
 	return {"p50": sorted[ceili(sorted.size() * .50) - 1], "p95": sorted[ceili(sorted.size() * .95) - 1],
-		"p99": sorted[ceili(sorted.size() * .99) - 1]}
+		"p99": sorted[ceili(sorted.size() * .99) - 1], "worst": sorted[-1]}
 
 
 func _report() -> String:
