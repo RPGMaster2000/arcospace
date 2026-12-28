@@ -13,6 +13,7 @@ const Drydock = preload("res://scripts/presentation/opening/orbital_drydock.gd")
 # Showcase-only scale; the live map constructs its own ship.
 const HANGAR_SHIP_SCALE := 1.8
 const HANGAR_HULL_FLOOR := 0.62
+const DRYDOCK_YAW_OFFSET := -10.0
 
 enum Phase { INTRO_BACKGROUND, INTRO_LOGO, PRESS_TO_PLAY, CAMERA_TRANSITION, SHIP_SELECTION, LAUNCHING, LOADING }
 @export_group("Title")
@@ -44,7 +45,6 @@ var skip_cinematics := false
 var launch_shortened := false
 var _departure_committed := false
 var _elapsed := 0.0
-var _selection_idle := 0.0
 var _hangar_preview := false
 var _hull_bounds: Array[AABB] = []
 var _showcase_bottom := 0.60
@@ -52,6 +52,7 @@ var _showcase_pose := Transform3D.IDENTITY
 var _showcase_aim := Vector3.ZERO
 var _showcase_fov := 23.0
 var _departure_camera := Transform3D.IDENTITY
+var _departure_framing := Basis.IDENTITY
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 var _launch_audio := false
 @onready var camera: Camera3D = $Camera3D
@@ -74,7 +75,7 @@ func _ready() -> void:
 	# Standalone title/preview scene is valid before the fleet is populated.
 	var initial := hangar.transform * hangar.berth_frame(0)
 	_showcase_aim = initial * Vector3(0, 0.6, 0)
-	_showcase_pose = Transform3D(Basis.IDENTITY, initial * (selection_anchor.position - hangar.position)).looking_at(_showcase_aim, Vector3.UP)
+	_showcase_pose = Transform3D(Basis.IDENTITY, initial * _selection_offset()).looking_at(_showcase_aim, Vector3.UP)
 	get_viewport().size_changed.connect(_refresh_selection_frame)
 	if _hangar_preview:
 		$Title.hide()
@@ -132,10 +133,6 @@ func _process(delta: float) -> void:
 			prompt.modulate.a = 0.82 + cos(_elapsed * 2.15) * 0.14
 	elif phase == Phase.SHIP_SELECTION and selected_model != null:
 		hangar.idle(delta)
-		if camera_tween == null or not camera_tween.is_running():
-			_selection_idle += delta
-			camera.transform = _selection_drift(_selection_idle)
-			camera.fov = _showcase_fov
 		_set_thrust(0.12 + sin(_elapsed * 1.9) * 0.035)
 
 
@@ -228,13 +225,18 @@ func _refresh_selection_frame() -> void:
 	if selected_model == null: return
 	_fit_selection_frame()
 	if phase == Phase.SHIP_SELECTION and (camera_tween == null or not camera_tween.is_running()):
-		camera.transform = _selection_pose()
-		camera.fov = _showcase_fov
+		_settle_selection_camera()
+
+
+func _settle_selection_camera() -> void:
+	if phase != Phase.SHIP_SELECTION: return
+	camera.transform = _selection_pose()
+	camera.fov = _showcase_fov
 
 
 func _fit_selection_frame() -> void:
 	var frame := hangar.transform * hangar.berth_frame(selected_index)
-	var at := frame * (selection_anchor.position - hangar.position)
+	var at := frame * _selection_offset()
 	var envelope := _hull_bounds[selected_index]
 	var center := selected_model.to_global(envelope.get_center())
 	var aligned := Transform3D(Basis.IDENTITY, at).looking_at(center, Vector3.UP)
@@ -246,7 +248,7 @@ func _fit_selection_frame() -> void:
 		var point := inverse * selected_model.to_global(envelope.get_endpoint(i))
 		var depth := maxf(0.1, -point.z)
 		tangent = maxf(tangent, absf(point.x) / (depth * maxf(0.5, aspect) * 0.73))
-		tangent = maxf(tangent, absf(point.y) / (depth * extent * 0.84))
+		tangent = maxf(tangent, absf(point.y) / (depth * extent * 0.90))
 	_showcase_fov = clampf(rad_to_deg(2.0 * atan(tangent * 1.04)), 8.0, 45.0)
 	var midpoint := (0.14 + _showcase_bottom - 0.045) * 0.5
 	var pitch := atan(tan(deg_to_rad(_showcase_fov * 0.5)) * (1.0 - midpoint * 2.0))
@@ -259,14 +261,10 @@ func _selection_pose() -> Transform3D:
 	return _showcase_pose
 
 
-func _selection_drift(seconds: float) -> Transform3D:
-	var base := _selection_pose()
-	# Start at the settled pose and ease into a small horizontal drift. The
-	# selected hull remains the aim point and there is no vertical bob.
-	var side := sin(seconds * 0.56) * 0.28
-	var depth := (1.0 - cos(seconds * 0.39)) * 0.07
-	var at := base.origin + base.basis.x * side + base.basis.z.slide(Vector3.UP) * depth
-	return Transform3D(Basis.IDENTITY, at).looking_at(_showcase_aim, Vector3.UP)
+func _selection_offset() -> Vector3:
+	# Rotate the authored long-lens establishing offset left in every berth's
+	# local frame; preserve its distance and height.
+	return Basis(Vector3.UP, deg_to_rad(DRYDOCK_YAW_OFFSET)) * (selection_anchor.position - hangar.position)
 
 
 func _establish_drydock(amount: float) -> void:
@@ -312,14 +310,12 @@ func select_ship(index: int, immediate: bool = false) -> void:
 	_fit_selection_frame()
 	hangar.select(index)
 	_set_thrust(0.12)
-	_selection_idle = 0.0
 	var retargeting := camera_tween != null and camera_tween.is_running()
 	if camera_tween != null: camera_tween.kill()
 	if phase != Phase.SHIP_SELECTION: return
 	if not hangar.visible: _show_hangar()
 	if immediate or reduced_motion():
-		camera.transform = _selection_pose()
-		camera.fov = _showcase_fov
+		_settle_selection_camera()
 	else:
 		var from := camera.transform
 		var to := _selection_pose()
@@ -328,6 +324,8 @@ func select_ship(index: int, immediate: bool = false) -> void:
 		camera_tween.tween_method(_orbit_selection.bind(from, to), 0.0, 1.0, seconds).set_trans(Tween.TRANS_SINE) \
 			.set_ease(Tween.EASE_OUT if retargeting else Tween.EASE_IN_OUT)
 		camera_tween.parallel().tween_property(camera, "fov", _showcase_fov, seconds).set_trans(Tween.TRANS_SINE)
+		# A viewport resize during the tween may have recomputed the fitting.
+		camera_tween.tween_callback(_settle_selection_camera)
 
 
 func _set_thrust(power: float) -> void:
@@ -352,9 +350,13 @@ func depart() -> void:
 
 	var duration := launch_duration
 	var start := selected_model.global_position
-	# Hold the selected long-lens composition during engine start. The
-	# following shot trucks alongside the moving hull, never swings aft.
+	# Hold the selected long-lens composition during engine start. Pan a
+	# fixed tripod during departure, keeping the initial framing and lens;
+	# never translate the camera along with the accelerating ship.
 	_departure_camera = camera.transform
+	var center := selected_model.to_global(_hull_bounds[selected_index].get_center())
+	var aligned := Transform3D(Basis.IDENTITY, _departure_camera.origin).looking_at(center, Vector3.UP)
+	_departure_framing = aligned.basis.inverse() * _departure_camera.basis
 	phase_tween.tween_method(_set_thrust, 0.12, 0.48, duration * 0.143)
 	phase_tween.tween_callback(_engage_engines)
 	phase_tween.tween_method(hangar.launch_open, 0.0, 1.0, duration * 0.205).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -379,7 +381,7 @@ func _lift_departure(amount: float, start: Vector3) -> void:
 	var basis: Basis = hangar.berth_frame(selected_index).basis
 	selected_model.global_position = start + basis * Vector3(0, 1.22, 1.3) * amount
 	hangar.depart_shadow(amount)
-	_track_departure(start)
+	_track_departure()
 
 
 func _follow_departure(amount: float, start: Vector3) -> void:
@@ -389,15 +391,17 @@ func _follow_departure(amount: float, start: Vector3) -> void:
 	var climb := smoothstep(6.5, 28.0, track) * 2.15
 	var at := start + basis * Vector3(0, 1.22 + climb, track)
 	selected_model.global_position = at
-	_track_departure(start)
+	_track_departure()
 
 
-func _track_departure(start: Vector3) -> void:
+func _track_departure() -> void:
 	if phase != Phase.LAUNCHING: return
-	# Maintain the launch camera's lens, angle and hull-relative distance.
-	# The dock and planet slide naturally behind the accelerating ship.
-	camera.transform = Transform3D(_departure_camera.basis,
-		_departure_camera.origin + selected_model.global_position - start)
+	var center := selected_model.to_global(_hull_bounds[selected_index].get_center())
+	var aligned := Transform3D(Basis.IDENTITY, _departure_camera.origin).looking_at(center, Vector3.UP)
+	# Keep the hull's original normalized screen anchor but let its apparent
+	# size and the perspective on the dock change naturally with distance.
+	aligned.basis *= _departure_framing
+	camera.transform = aligned
 
 
 func skip_departure() -> void:

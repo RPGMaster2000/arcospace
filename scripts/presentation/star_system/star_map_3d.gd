@@ -63,6 +63,8 @@ var active_decoy: Node3D
 var decoy_controls: Control
 const MissileVisual = preload("res://scripts/presentation/star_system/missile_visual.gd")
 var missile_ids: Dictionary = {}
+var _intercepted_missile: Node3D
+var _intercepted_missile_id := -1
 
 func environment_instances() -> Array:
 	return environment_source.call() if environment_source.is_valid() else []
@@ -329,6 +331,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 	for button in markers.values(): button.queue_free()
 	objects.clear()
 	markers.clear()
+	cancel_missile_interception()
 	missile_ids.clear()
 	selection_rings.clear()
 	planet_nodes.clear()
@@ -2585,6 +2588,40 @@ func _sync_missiles(records: Array, home: Vector3) -> void:
 			collection[id].queue_free()
 			collection.erase(id)
 	missile_ids = present
+	if is_instance_valid(_intercepted_missile):
+		_intercepted_missile.visible = not present.has(_intercepted_missile_id)
+
+# Gameplay removes the missile immediately so it cannot strike the Homeworld
+# while interception time elapses. Keep only a noninteractive silhouette at
+# that exact committed position until the strategic activity has settled.
+func hold_missile_interception(id: int, at: Vector3, target: Vector3) -> void:
+	cancel_missile_interception()
+	if not is_instance_valid(visual_root): return
+	_intercepted_missile_id = id
+	_intercepted_missile = MissileVisual.build()
+	_intercepted_missile.name = "InterceptedMissileSilhouette"
+	visual_root.add_child(_intercepted_missile)
+	_intercepted_missile.position = at
+	if at.distance_squared_to(target) > 0.00001: _intercepted_missile.look_at(target, Vector3.UP)
+	Lighting.calibrate(_intercepted_missile, _scene_lighting, _lighting_star())
+	_intercepted_missile.visible = not missile_ids.has(id)
+
+
+func cancel_missile_interception() -> void:
+	if is_instance_valid(_intercepted_missile):
+		_intercepted_missile.hide()
+		_intercepted_missile.queue_free()
+	_intercepted_missile = null
+	_intercepted_missile_id = -1
+
+
+func finish_missile_interception() -> void:
+	if not is_instance_valid(_intercepted_missile): return
+	var at := _intercepted_missile.position
+	cancel_missile_interception()
+	if not is_instance_valid(visual_root) or MotionPreferences.skip_cinematics() or MotionPreferences.ui_motion() == 0: return
+	MissileVisual.destroy(visual_root, at)
+
 
 func flash_missile_shots(shots: Array) -> void:
 	if not is_instance_valid(visual_root): return

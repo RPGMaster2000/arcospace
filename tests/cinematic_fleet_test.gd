@@ -71,10 +71,20 @@ func check_orbit(showcase: Node3D) -> void:
 	check(showcase.camera.transform.is_equal_approx(goal), "Orbit ends exactly at the selected ship framing")
 	check(showcase._selection_seconds(origin, goal, true) < showcase._selection_seconds(origin, goal, false),
 		"Rapid retargets move faster without changing the horizontal track")
-	check(showcase._selection_drift(0.0).is_equal_approx(goal), "Idle drift begins without a snap")
-	var drifted: Transform3D = showcase._selection_drift(1.0)
-	check(is_equal_approx(drifted.origin.y, goal.origin.y) and not drifted.origin.is_equal_approx(goal.origin),
-		"Idle camera drifts sideways without jumping up")
+	# Changing berths still orbits; once a berth is selected the camera
+	# itself is completely still while service traffic and engines animate.
+	var lens: float = showcase.camera.fov
+	for i in range(3):
+		showcase._process(0.5)
+		check(showcase.camera.transform.is_equal_approx(goal) and is_equal_approx(showcase.camera.fov, lens),
+			"Selected drydock camera has no idle transform or lens drift")
+	var offset: Vector3 = showcase.selection_anchor.position - showcase.hangar.position
+	for index in showcase.models.size():
+		showcase.select_ship(index, true)
+		var frame: Transform3D = showcase.hangar.transform * showcase.hangar.berth_frame(index)
+		var real: Vector3 = frame.affine_inverse() * showcase.camera.position
+		var expected: Vector3 = Basis(Vector3.UP, deg_to_rad(-10.0)) * offset
+		check(real.is_equal_approx(expected), "Every settled berth is framed ten degrees left at the same lens distance and height")
 	var dock = showcase.hangar
 	var drone: Node3D = dock.drones[0]
 	var before := drone.position

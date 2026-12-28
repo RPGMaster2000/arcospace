@@ -14,6 +14,10 @@ The third conquest secures its lane. Losing an allied formation loses its lane, 
 
 A secured or lost lane transfers half the surviving victorious force's Health and Armor, rounded down, after lane settlement. Distribute by ascending lane index to other active fronts, giving integer remainders to earlier fronts. Gains are capped by the recipient's Hull capacity and Armor capacity (8 for allied formations); any excess is unused. Cards can still stack allied Armor according to their existing effects. Only the surviving current checkpoint contributes enemy strength. Intermediate conquests, mutual destruction and terminal outcomes produce no redistribution. The model stores committed reinforcements separately from the volley reports.
 
+## Commander support and formation durability
+
+Each allied formation starts with 36 Health, 8 Armor and base firepower 6; the orbiting ship's Hull and Shields never become ground durability. Its equipped deck, reserve/production profile, upgrades and relevant supply modifiers support the assault. Orbital Shield preparation (including purchased Shields and negative PoI Shield modifiers) remains pending until the next space battle instead of being consumed by liberation. Armor played on a formation during ground combat still uses the ordinary ground card resolver.
+
 ## Cards and effects
 
 The existing card resolver reads the active checkpoint as Hull and Shields. Repair, armor stripping, piercing, disruption and reactive cards use their usual resolution. A checkpoint caps stored Health and Armor after the action, while the allied formation retains the prototype’s normal card stacking. A destroyed checkpoint loses its effects and hit history. Allied formation effects and history travel with it. For example, an allied Automated Turret continues ticking against the lane’s next target. Enemy scheduled effects belong to the checkpoint that issued them. Shared production, cost and supply effects persist across the map.

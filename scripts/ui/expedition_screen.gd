@@ -1257,6 +1257,37 @@ func present_dossier_model(model_kind: String, seed_value: int, accent: Color) -
 	_request_layout()
 
 
+# A missile uses the same parked chart, model and responsive dossier as a
+# normal site. Contact eligibility and time/cost calculations remain in State.
+func present_missile(state: Resource, index: int, inspecting: bool, resolve: Callable) -> void:
+	var missile: Dictionary = state.defense.missiles.active[index]
+	header.title.text = "Incoming Missile"
+	header.image.hide()
+	header.encounter_caption = ""
+	header.title.add_theme_font_override("font", TacticalType.face(TacticalType.Identity))
+	header.title.add_theme_color_override("font_color", Color("ff987d"))
+	header._fit()
+	present_dossier_model("incoming_missile", hash("%d:%d" % [state.system_number, index]), Color("ff987d"))
+	var details := "Hull %d · Bound for the Homeworld" % missile.hull
+	var speed: float = state.defense.missiles.speed(state.defense.tuning, state.defense.invasion)
+	if speed > 0.0:
+		details += "\nReaches Homeworld in %.1f strategic seconds" % (float(missile.remaining) / speed)
+	view.add_child(_label(details, 17))
+	return_button.hide()
+	if inspecting: return
+	var options := add_grid(1)
+	var precision_locked: bool = int(state.production_upgrades.get("reactor", 0)) <= 0
+	var emp_locked: bool = state.modifier_value("emp_pulse_charge") <= 0
+	for spec in [
+			["direct", "Direct Interception", "Destroy missile", "", Color("75dce9")],
+			["precision", "Precision Targeting", "Destroy missile", "Requires a Reactor upgrade" if precision_locked else "", Color("d3b1fa")],
+			["emp", "EMP Disruption", "Destroy missile · Spend 1 EMP Pulse charge", "Requires a saved EMP Pulse charge" if emp_locked else "", Color("87e5ad")]]:
+		var lock: String = spec[3]
+		var button = add_tile(options, spec[1], "", spec[4], resolve.bind(index, spec[0]), not lock.is_empty())
+		button.set_dossier_readout("", spec[2], "", lock, "%s strategic seconds" % str(snappedf(state.interception_seconds(spec[0]), 0.001)))
+		approach_buttons.append(button)
+
+
 func present_poi(state: Resource, index: int, map_3d: bool, inspecting: bool,
 		icon: Callable, select_approach: Callable) -> void:
 	var poi: Resource = state.encounter_at(index).poi

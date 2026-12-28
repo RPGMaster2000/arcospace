@@ -1,5 +1,6 @@
 extends Control
 ## A presentation-only copy of the map destination. The map retains its own world.
+const MissileVisual = preload("res://scripts/presentation/star_system/missile_visual.gd")
 const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
@@ -41,7 +42,10 @@ func present(kind: String, seed_value: int) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value
 	# Use an actual higher-detail site, not a scaled copy of the map marker.
-	if kind in SiteArt.HERO_KINDS:
+	if kind == "incoming_missile":
+		model = MissileVisual.build(true)
+		model.rotation_degrees.y = 65.0
+	elif kind in SiteArt.HERO_KINDS:
 		model = SiteArt.build(kind,seed_value,true)
 	else:
 		model = Models.build({"model_kind":kind},random,null,true,false)
@@ -71,7 +75,7 @@ func present(kind: String, seed_value: int) -> void:
 		"fuel_depot": 2.45, "quarantined_colony": 2.30,
 		"occupied_planet": 2.35, "raider_cache": 2.35, "distress_signal": 2.20,
 		"pirate_debris_field": 2.40, "derelict_starship": 2.40,
-		"mining_operation": 2.40
+		"mining_operation": 2.40, "incoming_missile": 1.50
 	}.get(kind, 3.0)
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,7 +116,7 @@ func _sync_render() -> void:
 func _draw() -> void:
 	var marker = preload("res://scripts/presentation/star_system/poi_marker.gd")
 	var category: String = marker.CATEGORY.get(_kind, marker.TACTICAL_CATEGORIES.get(_kind, "utility"))
-	var ink: Color = marker.CATEGORY_INK.get(category, Color("81caff"))
+	var ink: Color = Color("ff987d") if _kind == "incoming_missile" else marker.CATEGORY_INK.get(category, Color("81caff"))
 	ink.a = 0.6
 	var r := Rect2(Vector2(14, 14), size - Vector2(28, 28))
 	if r.size.x < 80 or r.size.y < 80: return

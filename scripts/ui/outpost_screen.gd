@@ -251,7 +251,7 @@ func select_turret() -> void:
 func _add_progression_services() -> void:
 	options.columns = 1 if compact else 3
 	var shields: int = _state.arsenal.shields
-	_progression_tile("shield", "Shield Preparation", "Next battle · Shields +%d → +%d · Max +%d" % [
+	_progression_tile("shield", "Shield Preparation", "Next space battle · Shields +%d → +%d · Max +%d" % [
 		shields, mini(shields + _state.Arsenal.SHIELD_STEP, _state.Arsenal.SHIELD_LIMIT), _state.Arsenal.SHIELD_LIMIT], options)
 	if not contextual: _section("Research & Engineering")
 	var research := _service_grid()

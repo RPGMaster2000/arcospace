@@ -19,6 +19,7 @@ const BackdropBinding = preload("res://scripts/presentation/surfaces/backdrop_bi
 const ShipEventReadouts = preload("res://scripts/ui/ship_event_readouts.gd")
 const EnvironmentCatalog = preload("res://scripts/presentation/environments/environment_catalog.gd")
 const EnvironmentBinding = preload("res://scripts/presentation/environments/environment_binding.gd")
+const BattleStardust = preload("res://scripts/presentation/battle_stardust.gd")
 const StarfrontSkyArt = preload("res://resources/presentation/starfront_art_profile.tres")
 const ContactLook = preload("res://scripts/presentation/environments/contact_look.gd")
 const DEEP_SPACE_LIGHTING = preload("res://resources/presentation/lighting/stellar_foundry.tres")
@@ -358,6 +359,12 @@ func _ready() -> void:
 	_classic_backdrop_scale = backdrop.scale
 	_classic_fov = camera.fov
 	_quality = get_node("/root/DisplayProfile").quality
+	# True finite-depth motes are fixed in the arena through every camera shot.
+	# Reuse the map's dust shader without its strategic wrapping or gameplay RNG.
+	var dust := BattleStardust.new()
+	dust.name = "BattleStardust"
+	field.add_child(dust)
+	dust.configure(camera.transform, EnvironmentCatalog.cosmetic_seed(battle_environment), _quality)
 	_quality.changed.connect(_reset_density)
 	_reset_density()
 	resized.connect(_fit_backdrop)

@@ -39,6 +39,10 @@ func run() -> void:
 		and is_equal_approx(sky.get_shader_parameter("star_density"), Art.star_density)
 		and sky.get_shader_parameter("star_brightness") < 0.6,
 		"Starfront stars use restrained, independently editable size, density and gain")
+	check(is_equal_approx(sky.get_shader_parameter("star_resolution"), Art.star_resolution)
+		and Art.star_resolution >= 700.0 and Art.star_density > 0.076
+		and Art.star_size < 0.8,
+		"The modern chart enables the denser, compact analytic pinpoint field")
 	check(is_equal_approx(normal.sky.material_override.get_shader_parameter("star_size"), 1.0)
 		and normal.atmospheric_accent == null, "Non-Starfront maps retain the original presentation")
 	var tile := sky.get_shader_parameter("nebula_bank_texture") as Texture2D

@@ -9,9 +9,11 @@ lane. The planet is centered below the station. The title still uses its existin
 orbit, and the saved expedition and covered launch handoff are unchanged.
 
 Ship selection wraps from berth six to one in either direction. The camera
-follows the shortest level arc, speeds up on rapid retargets, and settles closer
-to the hull before a gentle horizontal drift. Reduced Motion and Skip Cinematics
-retain the immediate selection and skip paths. The drydock reuses the repository's
+follows the shortest level arc and speeds up on rapid retargets. It settles on
+the fitted long-lens view ten degrees to the left of the authored berth offset,
+with no idle camera drift. During departure the camera stays at that exact
+position and lens, panning/tilting only to keep the departing hull framed.
+Reduced Motion and Skip Cinematics retain the immediate selection and skip paths. The drydock reuses the repository's
 Kenney fittings, Quaternius pipes and plates, and AmbientCG-textured structural
 materials. The world still uses one viewport and no new textures or shadow maps. The
 radial drydock departure now hands off directly to the existing live map reveal
