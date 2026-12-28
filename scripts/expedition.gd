@@ -2039,10 +2039,13 @@ func _select_battle_reward(acquire: bool) -> void:
 
 func _choose_card(index: int) -> void:
 	var visual: Array = card_management.confirmation_snapshot("card")
+	var chosen: Resource = state.card_offers[index] if index >= 0 and index < state.card_offers.size() else null
 	if state.choose_card(index):
 		if state.pending_choice != "replace": card_management.accepted("card", visual)
 		Sound.play(&"upgrade_acquired", self)
 		_purchase_finished()
+		if state.uses_skill_grid() and chosen != null:
+			_offer_acquired_equipment(chosen.identity_key())
 
 
 func _present_card_management() -> void:

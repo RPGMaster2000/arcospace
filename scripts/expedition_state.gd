@@ -88,6 +88,10 @@ func planetary_start_values() -> Dictionary:
 func assault_hull_loss() -> int:
 	return maxi(0, mini(hull - 1, roundi(hull_capacity() * defense.invasion.rules.defeat_hull_fraction)))
 
+# Also persisted in the planet ledger. Only these two bonuses open a choice.
+const LIBERATION_UPGRADE := "Free card upgrade"
+const LIBERATION_CARD := "Free card selection"
+
 func record_planetary_result(index: int, won: bool) -> bool:
 	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
 	var post := planetary_post(index)
@@ -96,6 +100,7 @@ func record_planetary_result(index: int, won: bool) -> bool:
 	active_battle = -1
 	post.attempts += 1
 	var title: String = post.name
+	last_poi_success = -1
 	if won:
 		post.liberated = true
 		var ordinary: int = Ships.ENEMIES[int(post.deck)].destruction_salvage_reward + maxi(0, defense.tuning.victory_salvage_bonus.x)
@@ -103,7 +108,11 @@ func record_planetary_result(index: int, won: bool) -> bool:
 		salvage += reward
 		var points := grant_skill_points(config.liberation_skill_points)
 		post.reward = _planetary_bonus(config, ordinary)
-		last_outcome = "%s\n+%d Salvage · +%d Skill Points\n%s" % [title, reward, points, post.reward]
+		var earned := "+%d Salvage" % reward
+		if points > 0:
+			var benefit := "Card Upgrade" if skills.exhausted(SkillGraph.nodes()) else "Skill Point"
+			earned += " · +%d %s%s" % [points, benefit, "" if points == 1 else "s"]
+		last_outcome = "%s\n%s\n%s" % [title, earned, post.reward]
 		defense.invasion.consider_advancement(defense)
 	else:
 		var damage := assault_hull_loss()
@@ -130,10 +139,13 @@ func _planetary_bonus(config: Resource, ordinary: int) -> String:
 		return "+%d Hull restored" % (hull - before)
 	if roll < bonus.x + bonus.y:
 		start_upgrade_event(1)
-		return "Free card upgrade"
+		return LIBERATION_UPGRADE
 	if roll >= bonus.x + bonus.y + bonus.z and bonus.w > 0.0:
-		_deck.start_card_reward(ship(), rules, defense.invasion.rng, 1)
-		if pending_choice == "card": return "Free card selection"
+		# Do not invalidate an already paid, unclaimed Random Arsenal offer.
+		card_offers = _deck.random_card_offers(ship(), rules, defense.invasion.rng, 1, false, arsenal.random_offers)
+		if not card_offers.is_empty():
+			pending_choice = "card"
+			return LIBERATION_CARD
 	var extra: int = ordinary * config.additional_salvage_multiplier
 	salvage += extra
 	return "+%d bonus Salvage" % extra
@@ -2211,6 +2223,13 @@ func card_batch_active() -> bool:
 	return _deck.batch_active
 
 func choose_card(index: int) -> bool:
+	if uses_skill_grid() and pending_choice == "card" and planetary_post(navigation_origin).get("reward") == LIBERATION_CARD:
+		if index < 0 or index >= card_offers.size(): return false
+		var chosen: Resource = card_offers[index]
+		if chosen.identity_key() in arsenal.random_offers or not _deck.grant(chosen, ship(), rules): return false
+		card_offers = []
+		pending_choice = ""
+		return _commit_deck_choice({"message": "\nAcquired %s." % chosen.card_name, "deck_changed": true})
 	return _commit_deck_choice(_deck.choose_card(index, ship(), rules))
 
 

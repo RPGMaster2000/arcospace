@@ -180,9 +180,11 @@ func available_reward_cards(profile: Resource, minimum_tier: int = 1, include_pr
 
 func random_card_offers(
 	profile: Resource, rules: Resource, rng: RandomNumberGenerator,
-	minimum_tier: int = 1, rare: bool = false
+	minimum_tier: int = 1, rare: bool = false, reserved: Array = []
 ) -> Array[Resource]:
 	var candidates := available_reward_cards(profile, minimum_tier)
+	if not reserved.is_empty():
+		candidates = candidates.filter(func(card): return card.identity_key() not in reserved)
 	var ordinary := candidates.filter(func(card): return card.tier < 3)
 	var rare_cards := candidates.filter(func(card): return card.tier == 3)
 	var reserve_rare := (rare or minimum_tier == 3) and not rare_cards.is_empty()

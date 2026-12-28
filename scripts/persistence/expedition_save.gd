@@ -535,9 +535,6 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if int(progression_version) == State.SkillProgress.GRID:
 		if not data.get("unequipped") is Array or not data.removed.is_empty() or batch.active:
 			return null
-		if (data.pending_choice not in ["", "resource", "production"] or not data.offers.is_empty()
-			or not data.pending_card.is_empty() or data.upgrades_remaining != 0):
-			return null
 		if not state.arsenal.restore(data.get("arsenal"), owned):
 			return null
 		for id in data.unequipped:
@@ -550,6 +547,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 				return null
 		if state.player_pool().size() not in range(state._deck.minimum_equipped(state.ship()), state.deck_limit() + 1):
 			return null
+		if not _valid_grid_choice(state, data): return null
 		if state.hull > state.hull_capacity() + State.Repairs.STATION_PLATING_LIMIT:
 			return null
 	elif data.has("skill_progression") or data.has("unequipped") or data.has("arsenal"):
@@ -573,6 +571,27 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if starfront_complete and (state.system_number != 1 or not state.is_defense() or not state.can_jump()): return null
 	state.starfront_playtest_complete = starfront_complete
 	return state
+
+
+# Validate after restoring ownership, equipment and paid offers. Grid runs
+# never use destructive replacement or the legacy battle reward picker.
+static func _valid_grid_choice(state: Resource, data: Dictionary) -> bool:
+	if not data.pending_card.is_empty(): return false
+	if data.pending_choice in ["", "resource", "production"]:
+		return data.offers.is_empty() and data.upgrades_remaining == 0
+	var post: Dictionary = state.planetary_post(state.navigation_origin)
+	if not post.get("liberated", false) or post.attempts < 1 or not data.upgraded_this_event.is_empty():
+		return false
+	if data.pending_choice == "upgrade":
+		return post.reward == State.LIBERATION_UPGRADE and data.upgrades_remaining == 1 \
+			and data.offers.is_empty() and not state.upgrade_candidates().is_empty()
+	if data.pending_choice != "card" or post.reward != State.LIBERATION_CARD or data.upgrades_remaining != 0:
+		return false
+	var eligible := {}
+	for card in state.available_reward_cards():
+		if card.tier < 3 and card.identity_key() not in state.arsenal.random_offers:
+			eligible[card.identity_key()] = true
+	return data.offers.size() == mini(5, eligible.size()) and data.offers.all(func(id): return eligible.has(id))
 
 
 # Payload migration is deterministic and rewardless: retain every existing encounter,
