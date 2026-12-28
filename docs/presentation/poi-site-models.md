@@ -14,7 +14,7 @@ fittings use the industrial assembly's material/mesh batches.
   and wreck fragments.
 - Quarantined colony: compact isolated habitation; Raider Cache: enclosed
   depot; occupied planet: separate defended landing installation with
-  decorative rover, never a fictional scan or a generated battlefield claim.
+  decorative rover, never a fictional scan or a generated battlefield claim. Liberated planets reveal their underlying service rather than reopening the occupied-world dossier.
 - Distress signal: rescue capsule and transmission mast. The authored
   trading outpost and derelict arrival scenes retain their separate
   established visit lifecycles.
@@ -25,7 +25,7 @@ fittings use the industrial assembly's material/mesh batches.
 
 Only existing repository art is used: the documented [Kenney fittings](../../third_party/kenney_station_details/README.md),
 [Quaternius rocks](../../third_party/quaternius_valley/README.md),
-[Quaternius rover](../../third_party/quaternius_rovers/README.md), game-authored
+[Quaternius rover](../../third_party/quaternius_rovers/README.md), [Viktor station hull](../../third_party/viktor_stations/README.md) (CC BY 4.0), game-authored
 [naval hulls](../../assets/spacecraft/stage11/README.md), the existing
 [Starfront cloud](../../assets/background/starfront_clouds/README.md), and
 QZForge noise already in the repository. No third-party files or licenses
@@ -48,6 +48,22 @@ Software capture does not establish physical Android performance.
 
 ## Optional model replacement
 
-`scripts/presentation/star_system/poi_catalog.gd` centralizes dossier camera size and optional replacements. Each entry can provide `map_scene` and `dossier_scene` as `res://` paths to separate PackedScenes. For each, the corresponding `_offset`, `_rotation` (degrees) and `_scale` values transform its root beneath a disposable wrapper. The scene root must be a Node3D. A missing path or non-PackedScene uses the existing public factory. The procedural art remains the source of all default models. Existing authored Trading Outpost and derelict visit vignettes have separate lifecycles and are not yet replaced by this catalogue.
+`scripts/presentation/star_system/poi_catalog.gd` centralizes dossier camera size and optional replacements. Each entry can provide `map_scene` and `dossier_scene` as `res://` paths to separate PackedScenes. For each, the corresponding `_offset`, `_rotation` (degrees) and `_scale` values transform its root beneath a disposable wrapper. The scene root must be a Node3D. A missing path or non-PackedScene uses the existing public factory. The procedural art remains the source of all default models. Trading Outpost and derelict visit vignettes retain their own lifecycle, lighting, fixed docking guides and surrounding decorations. Their underlying station or wreck can be replaced with the same dossier entry. Normalize replacements to the staging coordinates. For these two perspective vignettes, optional `dossier_camera`, `dossier_target`, `dossier_fov`, `dossier_marker` and (for the wreck) `dossier_roll` entry values align the camera and guide. Existing surrounding fittings use their original coordinates.
 
-For a private build, place licensed scenes and their dependencies outside the public commit, add their paths and normalization values to the appropriate entry, and explicitly include those resources in the export. Verify both renderers, motion settings, tap targets, shadows and cleanup. Restore the empty paths before publishing. Avoid shared material mutation and keep lights and decorative movement inside the scene wrapper. A replacement root may implement `poi_pose(seconds)` for dossier animation. The existing bounded visible-only clock calls this hook and resets it to zero for Reduced Motion. Autonomous processing on the replacement root is disabled, including on the map. These catalogue keys do not alter gameplay or saves. The future Playswap planet/asteroid pack may replace celestial surfaces and rocks, and its starships may inform wrecks or traffic, subject to the purchased license. Neither pack is present or required here.
+For a private build, place licensed scenes and their dependencies in the ignored `private/poi/` directory. Add `private/poi/catalog.cfg` with per-kind overrides, then explicitly include the config, scenes and dependencies in the private export. The catalogue loads that file once at launch and falls back to public entries when it is absent. Do not force-add paid assets. Verify both renderers, motion settings, tap targets, shadows and cleanup. Avoid shared material mutation and keep lights and decorative movement inside the scene wrapper. A replacement root may implement `poi_pose(seconds)` for dossier animation. The existing bounded visible-only clock calls this hook and resets it to zero for Reduced Motion. Autonomous processing on the replacement root is disabled, including on the map. These catalogue keys do not alter gameplay or saves. The future Playswap planet/asteroid pack may replace celestial surfaces and rocks, and its starships may inform wrecks or traffic, subject to the purchased license. Neither pack is present or required here.
+
+Example `private/poi/catalog.cfg` for a locally supplied fuel depot. This example does not add a licensed asset to the repository.
+
+```ini
+[fuel_depot]
+frame=2.45
+map_scene="res://private/poi/fuel_map.tscn"
+map_offset=Vector3(0, -0.2, 0)
+map_rotation=Vector3(0, 90, 0)
+map_scale=Vector3(0.1, 0.1, 0.1)
+dossier_scene="res://private/poi/fuel_detail.tscn"
+dossier_offset=Vector3(0, -0.3, 0)
+dossier_scale=Vector3(0.2, 0.2, 0.2)
+```
+
+The existing [ambientCG metal plating](../../third_party/ambientcg/metalplates017a/README.md) (CC0) textures the minehead and planetary structures. The CC0 Kenney panels and pipe fittings are used as small additions to the relay, research and mine. The research dossier also reuses the CC BY 4.0 Viktor station hull, with its documented attribution and license. No new external assets were added. `tools/capture_poi_catalog.gd` captures map and dossier fixtures at 1280, 1440 and 1680 by 720 pixels on the selected renderer. It rotates through seeds 1, 38 and 1042, and includes separate staged occupied and liberated states. Those fixtures do not replace device performance and interaction checks.

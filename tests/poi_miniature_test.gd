@@ -5,6 +5,10 @@ const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.
 const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
 const Miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+class AnimatedFixture extends Node3D:
+	var pose_time := -1.0
+	func poi_pose(seconds: float) -> void: pose_time = seconds
+
 var checks := 0
 var failures := 0
 
@@ -22,10 +26,44 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	check(Catalogue.frame("fuel_depot") == 2.45 and Catalogue.frame("unknown") == 3.0, "Catalogue keeps authored framing and unknown fallback")
+	var config := ConfigFile.new()
+	config.set_value("fuel_depot", "frame", 4.0)
+	config.set_value("fuel_depot", "map_scene", "res://scenes/ship_3d.tscn")
+	check(config.save("user://poi_catalog_test.cfg") == OK, "Private configuration fixture saves")
+	Catalogue._private_entries = Catalogue.read_config("user://poi_catalog_test.cfg")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://poi_catalog_test.cfg"))
+	check(Catalogue.frame("fuel_depot") == 4.0, "Private configuration overrides public framing")
+	var injected := Catalogue.optional_model("fuel_depot", false)
+	check(injected != null, "Private configuration supplies the optional map model")
+	if injected != null: injected.free()
+	Catalogue._private_entries = {
+		"trading_outpost": {"dossier_scene": "res://third_party/viktor_stations/trading_outpost.tscn", "dossier_marker": Vector3(1,2,3)},
+		"derelict_starship": {"dossier_scene": "res://third_party/viktor_stations/trading_outpost.tscn", "dossier_marker": Vector3(2,1,3)}
+	}
+	var port = preload("res://scripts/presentation/star_system/outpost_arrival.gd").new()
+	root.add_child(port)
+	port.present(null, Vector2.ZERO, false, false)
+	check(is_instance_valid(port._replacement) and port._berth == Vector3(1,2,3), "Outpost vignette mounts the private model and marker")
+	port.free()
+	var wreck = preload("res://scripts/presentation/star_system/derelict_arrival.gd").new()
+	root.add_child(wreck)
+	wreck.present(null, false, false, Vector2.ZERO)
+	check(is_instance_valid(wreck._replacement) and wreck._beacon == Vector3(2,1,3), "Derelict vignette mounts the private model and marker")
+	wreck.free()
+	Catalogue._private_entries = null
 	check(Catalogue.load_entry({"map_scene": "res://missing-optional-model.tscn"}, false) == null, "Missing optional scene preserves public fallback")
 	var replacement := Catalogue.load_entry({"map_scene": "res://scenes/ship_3d.tscn", "map_offset": Vector3(1,2,3), "map_scale": Vector3.ONE * 2.0}, false)
 	check(replacement != null and replacement.get_child(0).position == Vector3(1,2,3) and replacement.get_child(0).scale == Vector3.ONE * 2.0, "Optional scene receives its wrapper transform")
 	if replacement != null: replacement.free()
+	var wrapper := Node3D.new()
+	wrapper.name = "PoIReplacement"
+	var animated := AnimatedFixture.new()
+	wrapper.add_child(animated)
+	Catalogue.pose(wrapper, 3.25)
+	check(is_equal_approx(animated.pose_time, 3.25), "Optional model receives the bounded dossier pose")
+	Catalogue.pose(wrapper, 0.0)
+	check(is_zero_approx(animated.pose_time), "Reduced-motion reset restores the still pose")
+	wrapper.free()
 	var saved := Preferences.ui_motion()
 	Preferences.set_ui_motion(0)
 	for kind in ["mining_operation", "research_station", "quarantined_colony", "gas_giant", "fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache", "pirate_debris_field", "radiation_nebula", "spatial_anomaly", "unstable_wormhole", "distress_signal", "occupied_planet"]:

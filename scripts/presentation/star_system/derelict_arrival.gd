@@ -1,5 +1,6 @@
 extends Control
 ## Owns the visual bookends and a bounded wreck render. The expedition owns input.
+const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
 const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const REVEAL_SECONDS := 0.78
@@ -22,6 +23,7 @@ var animate := false
 var _first_approach := false
 var _anchor := Vector2.ZERO
 var _beacon := Vector3(0.40, 0.10, 0.26)
+var _replacement: Node3D
 var _camera: Camera3D
 var _key: DirectionalLight3D
 var _wreck_area := Rect2()
@@ -93,6 +95,7 @@ func _settle() -> void:
 func _motion_changed(profile: int) -> void:
 	animate = profile > 0 and not Preferences.skip_cinematics()
 	if not animate:
+		if is_instance_valid(_replacement): Catalogue.pose(_replacement, 0.0)
 		if approach and approach.is_valid(): approach.kill()
 		_progress = 1.0
 		if is_instance_valid(original_picture): original_picture.hide()
@@ -165,6 +168,7 @@ func _process(delta: float) -> void:
 	if _render_elapsed < _render_interval: return
 	var elapsed := _render_elapsed
 	_render_elapsed = 0.0
+	if is_instance_valid(_replacement): Catalogue.pose(_replacement, _idle_time)
 	for i in _debris.size():
 		var fragment := _debris[i]
 		fragment.position = _debris_origins[i] + Vector3(0, sin(_idle_time * 0.23 + i) * 0.035, 0)
@@ -207,7 +211,11 @@ func _build_wreck() -> void:
 	var plating := ShaderMaterial.new()
 	plating.shader = preload("res://shaders/derelict_fracture.gdshader")
 	plating.set_shader_parameter("plating", ALLOY.albedo_texture)
-	for mesh in [HULL, ARMOUR, MACHINERY]: _part(world, mesh, plating)
+	_replacement = Catalogue.optional_model("derelict_starship", true)
+	if _replacement != null:
+		world.add_child(_replacement)
+	else:
+		for mesh in [HULL, ARMOUR, MACHINERY]: _part(world, mesh, plating)
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color("475363")
 	metal.metallic = 0.56
@@ -224,6 +232,7 @@ func _build_wreck() -> void:
 		debris.rotation = offset * 2.6
 		_debris.append(debris)
 		_debris_origins.append(offset)
+	if is_instance_valid(_replacement): _beacon = Catalogue.entry("derelict_starship").get("dossier_marker", _beacon)
 	var lamp := StandardMaterial3D.new()
 	lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lamp.albedo_color = AMBER
@@ -242,11 +251,12 @@ func _build_wreck() -> void:
 	beacon.light_energy = 1.0
 	world.add_child(beacon)
 	_camera = Camera3D.new()
-	_camera.fov = 34.0
-	_camera.position = Vector3(1.30, 1.34, 3.19)
+	var framing := Catalogue.entry("derelict_starship") if is_instance_valid(_replacement) else {}
+	_camera.fov = float(framing.get("dossier_fov", 34.0))
+	_camera.position = framing.get("dossier_camera", Vector3(1.30, 1.34, 3.19))
 	world.add_child(_camera)
-	_camera.look_at(Vector3(0.08, 0.01, 0.04), Vector3.UP)
-	_camera.rotation.z += 0.12
+	_camera.look_at(framing.get("dossier_target", Vector3(0.08, 0.01, 0.04)), Vector3.UP)
+	_camera.rotation.z += float(framing.get("dossier_roll", 0.12))
 	_camera.current = true
 	wreck_picture = _image(self, wreck_view.get_texture())
 	# Keep the tableau above the dossier frame without lifting the frozen map.

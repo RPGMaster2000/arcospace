@@ -9,3 +9,6 @@ __pycache__/
 
 # Local visual-test backups and captures
 .local-skybox-test/
+
+# Optional locally licensed PoI models and overrides
+/private/poi/

@@ -37,7 +37,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	var settings := Environment.new()
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("b0c5d8")
-	settings.ambient_light_energy = 1.15
+	settings.ambient_light_energy = 0.68
 	environment.environment = settings
 	world.add_child(environment)
 	var random := RandomNumberGenerator.new()
@@ -57,12 +57,12 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-38,-40,-12)
 	light.light_color = Color("c4e6ff")
-	light.light_energy = 2.55
+	light.light_energy = 1.60
 	world.add_child(light)
 	var rim := DirectionalLight3D.new()
 	rim.rotation_degrees = Vector3(-16,142,8)
 	rim.light_color = Color("ffc79d")
-	rim.light_energy = 1.2
+	rim.light_energy = 0.75
 	world.add_child(rim)
 	var camera := Camera3D.new()
 	camera.position = Vector3(3.2,2.4,5.8)

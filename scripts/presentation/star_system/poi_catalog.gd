@@ -13,11 +13,32 @@ const ENTRIES := {
 	"incoming_missile": {"frame": 1.50}, "trading_outpost": {"frame": 3.0},
 }
 
+# Optional private configuration is deliberately outside the public asset tree.
+# Load once per process; edits take effect on the next launch.
+const PRIVATE_CONFIG := "res://private/poi/catalog.cfg"
+static var _private_entries: Variant = null
+
+static func read_config(path: String) -> Dictionary:
+	var rows := {}
+	var config := ConfigFile.new()
+	if config.load(path) == OK:
+		for section in config.get_sections():
+			var row := {}
+			for key in config.get_section_keys(section): row[key] = config.get_value(section, key)
+			rows[section] = row
+	return rows
+
+static func entry(kind: String) -> Dictionary:
+	if _private_entries == null: _private_entries = read_config(PRIVATE_CONFIG)
+	var result: Dictionary = ENTRIES.get(kind, {}).duplicate()
+	result.merge(_private_entries.get(kind, {}), true)
+	return result
+
 static func frame(kind: String) -> float:
-	return float(ENTRIES.get(kind, {}).get("frame", 3.0))
+	return float(entry(kind).get("frame", 3.0))
 
 static func optional_model(kind: String, detail: bool) -> Node3D:
-	return load_entry(ENTRIES.get(kind, {}), detail)
+	return load_entry(entry(kind), detail)
 
 static func load_entry(entry: Dictionary, detail: bool) -> Node3D:
 	var key := "dossier" if detail else "map"
