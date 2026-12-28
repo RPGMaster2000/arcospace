@@ -20,7 +20,7 @@ static func _arrival(state: Resource, unit: Dictionary) -> String:
 	if state.defense.invasion != null:
 		var invasion = state.defense.invasion
 		if invasion.attacks.has(str(unit.encounter)): return "Attacking Homeworld · Next strike in %.1fs" % invasion.attacks[str(unit.encounter)]
-		if speed <= 0.0: return "Holding position"
+		if state.defense._base_speed(unit) <= 0.0: return "Holding position"
 		var eta: float = state.defense.route_seconds(unit)
 		return "Tactical Decoy in %.1fs" % eta if kind == "decoy" else "Homeworld in %.1fs" % eta
 	if kind == "holding": return "Holding near Homeworld · Mandatory threat"

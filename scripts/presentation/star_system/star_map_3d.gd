@@ -2436,6 +2436,18 @@ func sync_defense(snapshot: Dictionary) -> void:
 			else: markers[index].remove_meta("command_collapse")
 			markers[index].set_objective("!" if disarray else ("➤" if hunter else ""))
 		if disarray: tooltip += "\nCommand Collapse · weakened fleet"
+		var pulse: Dictionary = snapshot.get("pulses", {})
+		var ion_left: float = pulse.get("ion", {}).get(str(index), 0.0)
+		var slow_left: float = pulse.get("slow", 0.0)
+		var pulse_text := ""
+		if ion_left > 0.0:
+			tooltip += "\nIon Pulse · Immobilized %ds" % ceili(ion_left)
+			pulse_text = "I%d" % ceili(ion_left)
+		elif slow_left > 0.0 and active:
+			tooltip += "\nDisruption · Travel slowed 40%% · %ds" % ceili(slow_left)
+			pulse_text = "D%d" % ceili(slow_left)
+		var badge := pulse_text if not pulse_text.is_empty() else ("!" if disarray else ("➤" if hunter else ""))
+		if markers[index].objective_value != badge: markers[index].set_objective(badge)
 		if modifier_source.is_valid():
 			var modifier: int = modifier_source.call(index)
 			if modifier != 0: tooltip += "\n" + preload("res://scripts/combat_modifier.gd").NAMES[modifier]
@@ -2621,6 +2633,31 @@ func finish_missile_interception() -> void:
 	cancel_missile_interception()
 	if not is_instance_valid(visual_root) or MotionPreferences.skip_cinematics() or MotionPreferences.ui_motion() == 0: return
 	MissileVisual.destroy(visual_root, at)
+
+
+func flash_strategic_pulse(origin: Vector3, target: Vector3, ion: bool) -> void:
+	if not is_instance_valid(visual_root) or MotionPreferences.ui_motion() == 0: return
+	var color := Color("7cd8ff") if ion else Color("c4a0ff")
+	feedback.acknowledge(target, 1.5 if ion else 9.0, color)
+	if not ion: return
+	var line := ImmediateMesh.new()
+	line.surface_begin(Mesh.PRIMITIVE_LINES)
+	line.surface_add_vertex(origin + Vector3.UP * 0.3)
+	line.surface_add_vertex(target + Vector3.UP * 0.3)
+	line.surface_end()
+	var trace := MeshInstance3D.new()
+	trace.name = "IonPulseTrace"
+	trace.mesh = line
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = color
+	trace.material_override = material
+	trace.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual_root.add_child(trace)
+	var motion := trace.create_tween()
+	motion.tween_property(material, "albedo_color:a", 0.0, 0.5)
+	motion.tween_callback(trace.queue_free)
 
 
 func flash_missile_shots(shots: Array) -> void:

@@ -1129,10 +1129,10 @@ func _show_star_map(resume_travel: bool = true, budget: BuildBudget = null) -> v
 	if _uses_3d_map():
 		star_map.destination_for = state.navigation_destination
 		star_map.route_for = state.defense.player_path if state.is_defense() and state.defense.invasion != null else Callable()
-	star_map.before_travel = func(index: int): return state.can_visit(index) and tutorial.permits_travel(index)
+	star_map.before_travel = _authorize_map_destination
 	star_map.intercept_travel = _begin_map_travel
 	if _uses_3d_map():
-		star_map.before_free_travel = func(_point: Vector3): return state.can_navigate() and tutorial.permits_travel(-3)
+		star_map.before_free_travel = func(_point: Vector3): return not ion_targeting and state.can_navigate() and tutorial.permits_travel(-3)
 		star_map.intercept_free_travel = _begin_free_travel
 	if new_map:
 		var source_map: Control = star_map
@@ -1825,11 +1825,13 @@ func show_outpost(arrived_by_map := false) -> void:
 	outpost_screen.card_purchase_requested.connect(_present_shop_cards.bind(outpost_screen))
 	outpost_screen.purchase_requested.connect(_purchase_outpost_service.bind(outpost_screen))
 	outpost_screen.turret_purchase_requested.connect(_purchase_station_turret.bind(outpost_screen))
+	outpost_screen.pulse_purchase_requested.connect(_purchase_station_pulse.bind(outpost_screen))
 	if state.uses_skill_grid():
 		outpost_screen.progression_service_requested.connect(_progression_station_service)
 	if inspecting:
 		for button in outpost_screen.buttons: button.disabled = true
 		if is_instance_valid(outpost_screen.turret_offer): outpost_screen.turret_offer.disabled = true
+		for offer in outpost_screen.pulse_offers.values(): offer.disabled = true
 		if outpost_screen.selector != null: outpost_screen.selector.editable = false
 	# Preserve existing control accessors while the component owns their lifecycle.
 	if _uses_3d_map():
@@ -3129,7 +3131,7 @@ func _present_defense_update(events: Dictionary) -> void:
 		map_destination = -1
 		phase = Phase.OVERVIEW
 		_clear("system")
-	elif events.get("decoy_changed", false) or not operations.is_empty():
+	elif events.get("decoy_changed", false) or events.get("pulse_changed", false) or not operations.is_empty():
 		var index: int = state.travel_destination
 		var unit: Dictionary = state.defense.unit_for(index)
 		if not unit.is_empty() and state.defense.available(unit):
@@ -3189,13 +3191,21 @@ func _purchase_station_turret(revision: int, source: OutpostScreen) -> void:
 		Sound.play(&"upgrade_acquired", self)
 		show_outpost()
 
+func _purchase_station_pulse(kind: String, revision: int, source: OutpostScreen) -> void:
+	if inspecting or presenting_outcome or transitioning or phase != Phase.DESTINATION or view_kind != "poi" or selected_encounter != state.SERVICE_INDEX or not is_instance_valid(source) or source != outpost_screen:
+		return
+	if state.purchase_pulse(kind, revision):
+		Sound.play(&"upgrade_acquired", self)
+		show_outpost()
+
+
 func _refresh_defense_hud() -> void:
 	screen.set_defense_status(state)
 
 # Read-only inspection reuses the existing encounter panels and does not focus
 # or move the camera. A hold never commits a visit or encounter.
 func _inspect_marker(index: int) -> void:
-	if not decoy_camera.is_empty(): return
+	if ion_targeting or not decoy_camera.is_empty(): return
 	if not (state.is_defense() or state.is_warzone()) or inspecting or phase not in [Phase.OVERVIEW, Phase.TRAVELING]: return
 	var evacuation: bool = state.is_defense() and index == State.Defense.Convoy.MARKER
 	if evacuation and (state.defense.convoy == null or not state.defense.convoy.traveling()): return
@@ -3293,6 +3303,10 @@ func _resolve_missile(index: int, approach: String) -> void:
 
 var decoy_button: Button
 var turret_button: Button
+var disruption_button: Button
+var ion_button: Button
+var ion_targeting := false
+var ion_range_preview: Node3D
 var deployment_kind := "decoy"
 var decoy_confirmation: CanvasLayer
 var decoy_panel: PanelContainer
@@ -3309,13 +3323,28 @@ func _setup_decoy_controls() -> void:
 	decoy_confirmation.cancelled.connect(decoy_confirmation.dismiss)
 	decoy_button = _deployment_button("DeployTacticalDecoy", "Deploy Tactical Decoy Beacon", Color("ff8c7b"))
 	turret_button = _deployment_button("DeployKineticTurret", "Deploy stored Kinetic Turret", Color("64d7ad"))
+	disruption_button = _deployment_button("FireDisruptionPulse", "Slow hostile movement 40% for 12 strategic seconds", Color("c4a0ff"))
+	ion_button = _deployment_button("FireIonPulse", "Immobilize one hostile ship for 10 strategic seconds", Color("7cd8ff"))
+	disruption_button.pressed.connect(func():
+		if _pulse_map_available(State.Pulses.DISRUPTION):
+			deployment_kind = State.Pulses.DISRUPTION
+			decoy_confirmation.initiate.text = "Activate"
+			decoy_confirmation.present("Disruption Pulse?\nSlow hostile ship travel by 40% for 12 strategic seconds."))
+	ion_button.pressed.connect(func():
+		if ion_targeting: _cancel_ion_targeting()
+		elif _pulse_map_available(State.Pulses.ION):
+			deployment_kind = State.Pulses.ION
+			decoy_confirmation.initiate.text = "Select Target"
+			decoy_confirmation.present("Ion Pulse?\nSelect a moving hostile ship within the displayed range to stop it for 10 strategic seconds."))
 	decoy_button.pressed.connect(func():
 		if _decoy_available():
 			deployment_kind = "decoy"
+			decoy_confirmation.initiate.text = "Deploy"
 			decoy_confirmation.present("Deploy Tactical Decoy?\nRedirect nearby enemy ships toward a location of your choice."))
 	turret_button.pressed.connect(func():
 		if _turret_available():
 			deployment_kind = "turret"
+			decoy_confirmation.initiate.text = "Deploy"
 			decoy_confirmation.present("Deploy Kinetic Turret?\nChoose any clear location inside the navigation bounds."))
 
 func _deployment_button(node_name: String, hint: String, tint: Color) -> Button:
@@ -3338,11 +3367,66 @@ func _turret_available() -> bool:
 		and is_instance_valid(star_map) and star_map.has_method("decoy_point") \
 		and state.navigation.position.size() == 3 and state.can_place_turret() and _map_input_allowed()
 
+func _pulse_map_available(kind: String) -> bool:
+	return state != null and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting and is_instance_valid(star_map) and state.pulse_available(kind) and _map_input_allowed()
+
+func _begin_ion_targeting() -> void:
+	if not _pulse_map_available(State.Pulses.ION): return
+	ion_targeting = true
+	star_map._select_destination(-1)
+	ion_range_preview = star_map.DecoyVisual.new()
+	ion_range_preview.tint = Color("7cd8ff")
+	ion_range_preview.position = State.Defense.point(state.navigation.position)
+	ion_range_preview.configure(State.Pulses.ION_RANGE, true)
+	star_map.visual_root.add_child(ion_range_preview)
+	capture_hud.dismiss("Select hostile ship within the Ion Pulse range", "compact")
+	_update_decoy_controls()
+
+func _cancel_ion_targeting() -> void:
+	ion_targeting = false
+	if is_instance_valid(ion_range_preview):
+		ion_range_preview.hide()
+		ion_range_preview.queue_free()
+	ion_range_preview = null
+
+func _authorize_map_destination(index: int) -> bool:
+	if not ion_targeting: return state.can_visit(index) and tutorial.permits_travel(index)
+	var reason: String = state.pulse_locked_reason(State.Pulses.ION, index)
+	if not reason.is_empty():
+		capture_hud.dismiss(reason, "warning")
+		return false
+	_fire_map_pulse(State.Pulses.ION, index)
+	return false # Targeting never begins a navigation leg.
+
+func _fire_map_pulse(kind: String, index: int = -1) -> void:
+	if not _pulse_map_available(kind): return
+	var reason: String = state.pulse_locked_reason(kind, index)
+	if not reason.is_empty():
+		capture_hud.dismiss(reason, "warning")
+		return
+	var origin := State.Defense.point(state.navigation.position)
+	var target: Vector3 = origin if index < 0 else state.defense.unit_for(index).position
+	if not state.fire_pulse(kind, index): return
+	_cancel_ion_targeting()
+	star_map.sync_defense(state.defense_map_view())
+	star_map.flash_strategic_pulse(origin, target, kind == State.Pulses.ION)
+	Sound.play(&"upgrade_acquired", self)
+	capture_hud.dismiss("Disruption active · 12s" if index < 0 else "Hostile immobilized · 10s", "compact")
+	_refresh_defense_hud()
+	_update_decoy_controls()
+
+
 func _deployment_available() -> bool:
 	return _turret_available() if deployment_kind == "turret" else _decoy_available()
 
 func _begin_decoy_placement() -> void:
 	decoy_confirmation.dismiss()
+	if deployment_kind == State.Pulses.DISRUPTION:
+		_fire_map_pulse(deployment_kind)
+		return
+	if deployment_kind == State.Pulses.ION:
+		_begin_ion_targeting()
+		return
 	if not _deployment_available(): return
 	var camera = star_map.camera
 	decoy_camera = {"transform": camera.transform, "pan": camera.pan_offset,
@@ -3390,14 +3474,19 @@ func _update_decoy_controls() -> void:
 	if not is_instance_valid(decoy_button) or not is_instance_valid(turret_button): return
 	if not decoy_camera.is_empty() and not _deployment_available():
 		_cancel_decoy()
-	var show_decoy := decoy_camera.is_empty() and _decoy_available()
-	var show_turret := decoy_camera.is_empty() and _turret_available()
+	if ion_targeting and not _pulse_map_available(State.Pulses.ION): _cancel_ion_targeting()
+	var show_decoy := not ion_targeting and decoy_camera.is_empty() and _decoy_available()
+	var show_turret := not ion_targeting and decoy_camera.is_empty() and _turret_available()
+	var show_disruption := not ion_targeting and decoy_camera.is_empty() and _pulse_map_available(State.Pulses.DISRUPTION)
+	var show_ion := ion_targeting or (decoy_camera.is_empty() and _pulse_map_available(State.Pulses.ION))
 	var row: HBoxContainer = screen.overview_hud.deployment_actions
-	var layout_changed := decoy_button.visible != show_decoy or turret_button.visible != show_turret or row.visible != (show_decoy or show_turret)
+	var layout_changed := decoy_button.visible != show_decoy or turret_button.visible != show_turret or disruption_button.visible != show_disruption or ion_button.visible != show_ion or row.visible != (show_decoy or show_turret or show_disruption or show_ion)
 	if layout_changed:
 		decoy_button.visible = show_decoy
 		turret_button.visible = show_turret
-		row.visible = show_decoy or show_turret
+		disruption_button.visible = show_disruption
+		ion_button.visible = show_ion
+		row.visible = show_decoy or show_turret or show_disruption or show_ion
 	if show_decoy:
 		var caption := "Decoy · %d" % state.decoys
 		if decoy_button.text != caption:
@@ -3407,6 +3496,17 @@ func _update_decoy_controls() -> void:
 		var caption := "Turret · %d" % state.turret_inventory
 		if turret_button.text != caption:
 			turret_button.text = caption
+			layout_changed = true
+	if show_disruption:
+		var caption := "Disrupt · %d" % state.pulse_count(State.Pulses.DISRUPTION)
+		disruption_button.disabled = not state.pulse_locked_reason(State.Pulses.DISRUPTION).is_empty()
+		if disruption_button.text != caption:
+			disruption_button.text = caption
+			layout_changed = true
+	if show_ion:
+		var caption := "Cancel Ion" if ion_targeting else "Ion · %d" % state.pulse_count(State.Pulses.ION)
+		if ion_button.text != caption:
+			ion_button.text = caption
 			layout_changed = true
 	if layout_changed: screen.overview_hud.queue_layout()
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
@@ -3451,6 +3551,7 @@ func _place_decoy() -> void:
 	_refresh_defense_hud()
 
 func _cancel_decoy(restore_camera: bool = true) -> void:
+	_cancel_ion_targeting()
 	if is_instance_valid(decoy_confirmation) and decoy_confirmation.shade.visible: decoy_confirmation.dismiss()
 	if decoy_camera.is_empty(): return
 	if is_instance_valid(star_map):
@@ -3506,7 +3607,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		warzone_victory_banner.finish()
 	elif inspecting:
 		_dismiss_inspection()
-	elif not decoy_camera.is_empty() or decoy_confirmation.shade.visible:
+	elif ion_targeting or not decoy_camera.is_empty() or decoy_confirmation.shade.visible:
 		_cancel_decoy()
 	elif phase == Phase.DESTINATION and state.pending_choice.is_empty():
 		show_system()

@@ -33,6 +33,8 @@ var pressure: float = 0.0
 var mothership_advancing: bool = false
 var construction_sites: Dictionary = {}
 var turrets: Dictionary = {}
+const Pulses = preload("res://scripts/expedition/strategic_pulses.gd")
+var pulses := Pulses.new()
 const Routes = preload("res://scripts/expedition/poi_navigation.gd")
 const Installations = preload("res://scripts/expedition/defense_installations.gd")
 const POI_RADII = [19.0, 10.0, 16.0, 7.0, 16.0, 10.0, 19.0, 13.0]
@@ -232,6 +234,7 @@ func update_clear() -> void:
 		# Terminal saves must not retain missile launch or turret cooldown clocks.
 		missiles.countdown = 0.0
 		missiles.cooldowns.clear()
+		pulses.clear()
 
 func neutralized_attackers() -> int:
 	var count: int = 0
@@ -255,6 +258,7 @@ func neutralize(index: int, defeated := true) -> bool:
 	var unit: Dictionary = unit_for(index)
 	if unit.is_empty() or not available(unit): return false
 	unit.status = "neutralized"
+	pulses.remove(index)
 	if invasion != null:
 		invasion.attacks.erase(str(index))
 		if not unit.mothership and defeated: invasion.defeats += 1
@@ -459,6 +463,9 @@ func arrival_damage(unit: Dictionary) -> int:
 	return maxi(1, roundi(tuning.base_attack_damage * factor))
 
 func _speed(unit: Dictionary) -> float:
+	return _base_speed(unit) * pulses.factor(int(unit.encounter))
+
+func _base_speed(unit: Dictionary) -> float:
 	if invasion != null: return invasion.speed(self, unit)
 	if unit.get("holding", false): return 0.0
 	if unit.mothership:
@@ -505,11 +512,11 @@ func _unit_path(unit: Dictionary) -> PackedVector3Array:
 	return path
 
 func route_seconds(unit: Dictionary) -> float:
-	var speed := _speed(unit)
+	var speed := _base_speed(unit)
 	if speed <= 0.0: return INF
 	var route := _unit_path(unit).duplicate()
 	route[0] = unit.position
-	return Routes.length(route) / speed
+	return pulses.route_seconds(Routes.length(route), speed, int(unit.encounter))
 
 func _unit_waypoint(unit: Dictionary) -> Vector3:
 	if invasion != null and _speed(unit) <= 0.0: return unit.position
@@ -577,6 +584,9 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		var event_unit: Dictionary = {}
 		var event_kind: String = ""
 		var contact_velocity := Vector3.ZERO
+		if pulses.next_boundary() <= event_time:
+			event_time = pulses.next_boundary()
+			event_kind = "pulse_expiry"
 		if not decoy.is_empty() and decoy.remaining <= event_time:
 			event_time = decoy.remaining
 			event_kind = "decoy_end"
@@ -667,6 +677,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		for unit in units:
 			if available(unit):
 				unit.position = unit.position.move_toward(_unit_waypoint(unit), _speed(unit) * event_time)
+		if pulses.advance(event_time): result.pulse_changed = true
 		if convoy != null:
 			convoy.travel_span(event_time)
 			if punitive_due:
@@ -689,7 +700,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		if poi_effects != null: poi_effects.advance_seconds(event_time)
 		if revealed and not was_revealed: result.revealed = true
 		if event_kind.is_empty(): break
-		if event_kind in ["pressure", "poi_expiry", "waypoint"]: continue
+		if event_kind in ["pressure", "poi_expiry", "pulse_expiry", "waypoint"]: continue
 		if event_kind == "invasion":
 			invasion.resolve(invasion_event, self, result)
 			if failed():
@@ -781,6 +792,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
 			break
 		if invasion != null:
+			pulses.remove(int(event_unit.encounter))
 			invasion.arrive(event_unit, self, result)
 			if failed():
 				result.position = from + player_velocity * elapsed
@@ -903,6 +915,7 @@ func snapshot() -> Dictionary:
 	if v2:
 		data.v2 = true
 		data.missiles = missiles.snapshot(home)
+	if not pulses.snapshot().is_empty(): data.pulses = pulses.snapshot()
 	if invasion != null:
 		data.invasion = invasion.snapshot()
 		if invasion.collapsed(self): data.command_collapse = true
@@ -911,7 +924,7 @@ func snapshot() -> Dictionary:
 		data.erase("maximum_pressure")
 		var mother := unit_for(mothership_index())
 		data.mothership_eta = 0.0
-		if mothership_advancing and _speed(mother) > 0.0:
+		if mothership_advancing and _base_speed(mother) > 0.0:
 			data.mothership_eta = route_seconds(mother)
 	if convoy != null: data.convoy = convoy.snapshot()
 	if not military.is_empty(): data.military = military.duplicate()
@@ -1115,6 +1128,6 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		if invasion.opening_relief and system != 1: return false
 	encounter_ledger = encounters
 	if v2 and (not missiles.restore(data.get("missiles"), self) or (contact >= 0 and missiles.pending >= 0)): return false
-	return _restore_decoy(data.get("decoy", {}))
+	return _restore_decoy(data.get("decoy", {})) and pulses.restore(data.get("pulses", {}), self)
 static func number(value: Variant, low: int, high: int) -> bool:
 	return (value is float or value is int) and is_finite(float(value)) and value == floor(value) and value >= low and value <= high
