@@ -3,6 +3,7 @@ extends SceneTree
 const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
 const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
 const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
+const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 class AnimatedFixture extends Node3D:
@@ -64,6 +65,14 @@ func run() -> void:
 	Catalogue.pose(wrapper, 0.0)
 	check(is_zero_approx(animated.pose_time), "Reduced-motion reset restores the still pose")
 	wrapper.free()
+	var chart_rng := RandomNumberGenerator.new()
+	chart_rng.seed = 1234
+	var chart_model := Models.build({"model_kind": "research_station", "starfront_chart": true}, chart_rng)
+	check(chart_model.get_meta("poi_art_kind", "") == "research_station", "Starfront uses the compact research-site model")
+	chart_model.free()
+	var preview_model := Models.build({"model_kind": "research_station"}, chart_rng)
+	check(preview_model.has_node("StationPresentation"), "World preview retains its docking station anchors")
+	preview_model.free()
 	var saved := Preferences.ui_motion()
 	Preferences.set_ui_motion(0)
 	for kind in ["mining_operation", "research_station", "quarantined_colony", "gas_giant", "fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache", "pirate_debris_field", "radiation_nebula", "spatial_anomaly", "unstable_wormhole", "distress_signal", "occupied_planet"]:
@@ -73,7 +82,7 @@ func run() -> void:
 		check(is_instance_valid(miniature.model), kind + " has a destination model")
 		check(miniature.model.get_meta("poi_art_kind", "") == kind and miniature.model.get_meta("poi_art_detail", false), kind + " owns its detailed local site")
 		check(miniature.model.find_children("*", "CollisionObject3D", true, false).is_empty(), kind + " is presentation-only")
-		if kind in SiteArt.MAP_KINDS:
+		if kind in SiteArt.MAP_KINDS or kind in SiteArt.CHART_KINDS:
 			var map_site := SiteArt.build(kind, 1234, false)
 			check(map_site.get_meta("poi_art_kind") == kind and not map_site.get_meta("poi_art_detail"), kind + " retains a compact independent map site")
 			check(not map_site.has_node("OrbitTraffic") and not map_site.has_node("SignalBeacon"), kind + " adds no animated map fitting")

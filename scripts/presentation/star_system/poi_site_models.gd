@@ -27,6 +27,7 @@ const NAVAL = preload("res://resources/presentation/materials/naval_base.tres")
 # Other map landmarks already have their own distinct station/planet meshes.
 const MAP_KINDS := ["fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache",
 	"pirate_debris_field", "quarantined_colony", "derelict_starship", "radiation_nebula"]
+const CHART_KINDS := ["research_station", "mining_operation", "distress_signal", "spatial_anomaly", "unstable_wormhole"]
 const HERO_KINDS := ["mining_operation", "research_station", "quarantined_colony",
 	"fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache",
 	"pirate_debris_field", "derelict_starship", "radiation_nebula", "distress_signal",

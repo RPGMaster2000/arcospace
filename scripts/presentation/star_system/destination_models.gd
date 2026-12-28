@@ -112,7 +112,7 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 	if revised:
 		var optional := Catalogue.optional_model(kind, false)
 		if optional != null: return optional
-	if revised and kind in SiteArt.MAP_KINDS:
+	if revised and (kind in SiteArt.MAP_KINDS or (entry.get("starfront_chart", false) and kind in SiteArt.CHART_KINDS)):
 		return SiteArt.build(kind, int(rng.state), false)
 	# Only the actual Trading Outpost uses the pilot; fuel-depot aliases stay procedural.
 	# Preserve explicit scene overrides and the original cosmetic RNG draw.

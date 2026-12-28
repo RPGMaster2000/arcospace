@@ -1,7 +1,7 @@
 # Starfront site landmarks and dossier miniatures
 
 The chart and dossier serve different visual roles. Revised map landmarks use
-small, bounded and stationary silhouettes (no collision, action, route or
+small, bounded and stationary silhouettes for ordinary site types (no collision, action, route or
 generation changes), while the local dossier renders distinctive detailed
 site models in its existing private viewport. Atlas geometry and repeated
 fittings use the industrial assembly's material/mesh batches.
@@ -35,9 +35,7 @@ Hero view uses a closer orthographic framing with cool key and warm rim
 lighting. The miniature redraws at most 10 Hz (8 Hz Mobile or 4 Hz in the
 30 FPS profile); hidden/closed views stop rendering, Reduced Motion and
 Skip Cinematics use still views. Traffic, beacon flashes and cloud/portal
-flow use a separate visible-only presentation clock. The map has none of
-these new moving fittings, and world lighting cannot mutate the shared
-hero materials.
+flow use a separate visible-only presentation clock. The compact map versions omit the dossier traffic and flashing fittings. World lighting cannot mutate shared hero materials. Gas giants and planetary sites retain their astronomical chart bodies.
 
 Focused tests: `poi_miniature_test.gd`, `planet_presentation_test.gd`,
 `world_presentation_test.gd`, `defense_poi_presentation_test.gd`. For

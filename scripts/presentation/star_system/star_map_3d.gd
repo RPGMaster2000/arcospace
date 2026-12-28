@@ -472,7 +472,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		var index: int = entry.index
 		if not objects.has(index):
 			var replacement: PackedScene = settings.destination_scenes.get(entry.get("model_kind", ""))
-			var model := Models.build(entry, VisualSystem.random_for(cosmetic_seed,system_number,"model-%d" % index),
+			var model_entry: Dictionary = entry.duplicate()
+			model_entry["starfront_chart"] = not defense_view.is_empty()
+			var model := Models.build(model_entry, VisualSystem.random_for(cosmetic_seed,system_number,"model-%d" % index),
 				replacement, settings.refined_world, settings.compact_structures or OS.has_feature("android"))
 			if replacement == null and settings.imported_planets and entry.get("model_kind") == "gas_giant" and entry.get("profile") == null:
 				Planets.add_atmosphere(model, float(model.get_meta("radius")), "gas_giant", settings)
