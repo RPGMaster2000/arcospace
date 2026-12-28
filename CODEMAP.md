@@ -98,7 +98,7 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 
 ## Starfront combat engagement
 
-- `engagement_assessment.gd` uses compact icon-driven contact telemetry, player-only EMP, hazard-only subtitle, actual hostile strike ETA and bottom-right Settings. Verify `starfront_assessment_test.gd` at 804×360 and ultrawide desktop sizes.
+- `engagement_assessment.gd` presents a frozen blurred chart and independent PoI-budget hostile miniature, with compact contact telemetry, player-only EMP, hazard, ETA and Settings. `engagement_flow.gd` parks the prepared battle viewport until Engage calls `board_3d.gd` `initialize_engagement_entrance`. Verify `starfront_assessment_test.gd` at compact, ultrawide and desktop sizes and the angle, pursuit, handoff and PoI miniature suites. The existing battle board still builds under the frozen contact cover.
 
 - Start with [docs/combat_engagement.md](docs/combat_engagement.md). The committed-contact route in `scripts/expedition.gd` delegates to `scripts/presentation/star_system/engagement_flow.gd` and `scripts/ui/engagement_assessment.gd`.
 - `defense_state.gd` owns persisted contact intent, response and withdrawal overlap. `expedition_state.gd` owns `preview_battle_setup`, `prepare_battle` and the existing modifier ledger. Keep checkpoint-before-consumption in `expedition_persistence.gd`; keep the existing response rules in `expedition_rules.gd`.

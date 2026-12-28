@@ -16,7 +16,7 @@ var _elapsed := 0.0
 var _interval := 0.10
 
 
-func present(kind: String, seed_value: int) -> void:
+func present(kind: String, seed_value: int, ship_profile: Resource = null) -> void:
 	_kind = kind
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,7 +42,10 @@ func present(kind: String, seed_value: int) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value
 	# Use an actual higher-detail site, not a scaled copy of the map marker.
-	if kind == "incoming_missile":
+	if kind == "hostile_ship" and ship_profile != null:
+		model = Models.ship(ship_profile)
+		model.rotation_degrees.y = 25.0
+	elif kind == "incoming_missile":
 		model = MissileVisual.build(true)
 		model.rotation_degrees.y = 65.0
 	elif kind in SiteArt.HERO_KINDS:
@@ -73,10 +76,18 @@ func present(kind: String, seed_value: int) -> void:
 		"ancient_navigation_array": 3.25, "gas_giant": 3.05,
 		"sensor_relay": 2.85, "research_station": 2.35,
 		"fuel_depot": 2.45, "quarantined_colony": 2.30,
-		"occupied_planet": 2.35, "raider_cache": 2.35, "distress_signal": 2.20,
+		"hostile_ship": 4.0, "occupied_planet": 2.35, "raider_cache": 2.35, "distress_signal": 2.20,
 		"pirate_debris_field": 2.40, "derelict_starship": 2.40,
 		"mining_operation": 2.40, "incoming_missile": 1.50
 	}.get(kind, 3.0)
+	if kind == "hostile_ship":
+		# Measure the real body after it has entered the private world.
+		var hull: Node3D = model.get_child(0)
+		var bounds: AABB = hull.transform * hull.measure_hull()
+		var center := bounds.get_center()
+		camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * maxf(5.0, bounds.size.length() * 1.6)
+		camera.look_at(center)
+		camera.size = maxf(1.0, bounds.size.length() * 0.68)
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = viewport.get_texture()
@@ -94,7 +105,7 @@ func present(kind: String, seed_value: int) -> void:
 
 func _sync_quality() -> void:
 	if not is_instance_valid(viewport) or _quality == null: return
-	viewport.size = Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE
+	viewport.size = (Vector2i(640, 224) if _quality.mobile() else Vector2i(768, 270)) if _kind == "hostile_ship" else (Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE)
 	_interval = 0.25 if _quality.mobile() and _quality.frame_limit() <= 30 else (1.0/8.0 if _quality.mobile() else 0.10)
 	_sync_render()
 
