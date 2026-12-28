@@ -461,14 +461,27 @@ func _launch(data: Dictionary, color: Color) -> void:
 	var tree: SceneTree = get_tree()
 	var was_paused: bool = tree.paused
 	var seconds := minf(map_reveal_duration, 0.12) if showcase.reduced_motion() else map_reveal_duration
+	# Retiring the title during a staged launch must not strand a paused tree
+	# or an unowned destination. Disconnect only when the handoff commits.
+	var abort := func():
+		tree.paused = was_paused
+		if is_instance_valid(expedition): expedition.queue_free()
+	tree_exiting.connect(abort, CONNECT_ONE_SHOT)
 	tree.paused = true
+	expedition.staged = DisplayServer.get_name() != "headless"
 	get_parent().add_child(expedition)
+	if expedition.staged:
+		await expedition.prepare_covered()
+		if not is_instance_valid(expedition) or not expedition.is_inside_tree() or expedition.is_queued_for_deletion():
+			tree.paused = was_paused
+			return
 	cover.reparent(expedition, false)
 	cover.advance("Aligning chart and instruments" if data.get("battle", {}).is_empty() else "Preparing battlefield display")
 	await expedition.prepare_map_reveal()
 	if not is_instance_valid(expedition) or not expedition.is_inside_tree() or expedition.is_queued_for_deletion():
 		tree.paused = was_paused
 		return
+	tree_exiting.disconnect(abort)
 	tree.current_scene = expedition
 	Cinematic.release_scene(expedition, color, seconds, was_paused, expedition.prime_map_frame)
 	cover.release()

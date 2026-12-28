@@ -29,7 +29,7 @@ static func _write_triangle(surface:SurfaceTool,poly:Array[Vector4],field:Node3D
 			count+=1
 	return count
 
-static func conform(field:Node3D,node:MeshInstance3D,lift:float=.055)->void:
+static func conform(field:Node3D,node:MeshInstance3D,lift:float=.055, budget = null)->void:
 	var original:=node.mesh
 	if original==null:return
 	var result:=ArrayMesh.new()
@@ -43,6 +43,7 @@ static func conform(field:Node3D,node:MeshInstance3D,lift:float=.055)->void:
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var written:=0
 		for i in range(0,count,3):
+			if budget and i % 96 == 0 and not await budget.step(): return
 			var tri:Array[Vector4]=[]
 			var low:=Vector2(INF,INF);var high:=-low
 			for j in 3:

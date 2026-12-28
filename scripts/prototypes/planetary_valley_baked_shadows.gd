@@ -168,12 +168,53 @@ static func _stamp_static_scene(field: Node3D, scenery: Node3D, blockers: Packed
 			count+=1
 	return count
 
-static func bake(field: Node3D, sun: DirectionalLight3D, scenery: Node3D=null) -> Dictionary:
+# Only numeric buffers cross the worker boundary. Collect actual mesh bounds
+# on the main thread between sampling the terrain and sweeping the horizon.
+static func _resample(field: Object, output: Dictionary) -> void:
 	var ground := PackedFloat32Array()
 	ground.resize(SIDE * SIDE)
 	for z in SIDE:
 		for x in SIDE:
 			ground[z * SIDE + x] = field.height_at(float(x) * SPACING - HALF, float(z) * SPACING - HALF)
+	output.ground = ground
+
+
+static func _visibility(ground: PackedFloat32Array, blockers: PackedFloat32Array, toward: Vector3, output: Dictionary) -> void:
+	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE, 4.0)
+	var bytes := PackedByteArray()
+	bytes.resize(mask.size())
+	var shaded := 0
+	for i in mask.size():
+		bytes[i] = clampi(roundi(mask[i] * 255.0), 0, 255)
+		if bytes[i] > 16:
+			shaded += 1
+	output.mask = mask
+	output.bytes = bytes
+	output.shaded = shaded
+
+
+static func bake(field: Node3D, sun: DirectionalLight3D, scenery: Node3D=null) -> Dictionary:
+	var output := {}
+	_resample(field, output)
+	_casters(field, sun, scenery, output)
+	_visibility(output.ground, output.blockers, output.toward, output)
+	for road in field.road_meshes: _shade_road(field, road, output.mask)
+	return _apply(field, output)
+
+
+static func bake_covered(field: Node3D, sun: DirectionalLight3D, scenery: Node3D, budget) -> Dictionary:
+	var output := {}
+	if not await budget.compute(_resample.bind(field.field, output)): return {}
+	_casters(field, sun, scenery, output)
+	if not await budget.compute(_visibility.bind(output.ground, output.blockers, output.toward, output)): return {}
+	for road in field.road_meshes:
+		_shade_road(field, road, output.mask)
+		if not await budget.step(): return {}
+	return _apply(field, output)
+
+
+static func _casters(field: Node3D, sun: DirectionalLight3D, scenery: Node3D, output: Dictionary) -> void:
+	var ground: PackedFloat32Array = output.ground
 	var blockers := ground.duplicate()
 	var count := 0
 	# All scatter is static; only the instances actually shown by the selected
@@ -199,14 +240,14 @@ static func bake(field: Node3D, sun: DirectionalLight3D, scenery: Node3D=null) -
 	count+=checkpoint_casters
 	var toward := (field.global_basis.inverse() * sun.global_basis.z).normalized()
 	field.set_meta("baked_sun_direction",toward)
-	var mask := soften(sweep(ground, blockers, SIDE, SPACING, toward), SIDE, 4.0)
-	var bytes := PackedByteArray()
-	bytes.resize(mask.size())
-	var shaded := 0
-	for i in mask.size():
-		bytes[i] = clampi(roundi(mask[i] * 255.0), 0, 255)
-		if bytes[i] > 16:
-			shaded += 1
+	output.merge({"blockers": blockers, "toward": toward, "count": count, "checkpoint_casters": checkpoint_casters})
+
+
+static func _apply(field: Node3D, output: Dictionary) -> Dictionary:
+	var count: int = output.count
+	var checkpoint_casters: int = output.checkpoint_casters
+	var bytes: PackedByteArray = output.bytes
+	var shaded: int = output.shaded
 	var image := Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_R8, bytes)
 	var texture := ImageTexture.create_from_image(image)
 	var ground_mesh := field.get_node("SculptedLiteTerrain") as MeshInstance3D
@@ -215,10 +256,6 @@ static func bake(field: Node3D, sun: DirectionalLight3D, scenery: Node3D=null) -
 	material.set_shader_parameter("baked_shadow_origin", Vector2(field.global_position.x, field.global_position.z))
 	material.set_shader_parameter("baked_shadow_darkness", DARKNESS)
 	material.set_shader_parameter("baked_shadow_enabled", true)
-	# Paint the exact same visibility into the already conforming road vertices.
-	# Preserve UV/normal/index data and shared selection tint material.
-	for road in field.road_meshes:
-		_shade_road(field, road, mask)
 	return {"image": image, "texture": texture, "casters": count, "checkpoint_casters": checkpoint_casters, "shaded_pixels": shaded}
 
 

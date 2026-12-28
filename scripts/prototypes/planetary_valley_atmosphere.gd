@@ -92,7 +92,7 @@ static func recipe(seed_id:int,theme:int,base:Dictionary,override:int=-1)->Dicti
 	result.ambient=Color(result.ambient).lerp(Color("a6bdd8"),.12)
 	return result
 
-func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1,render_quality:ValleyQuality=null,selected_shadows:int=LaunchOptions.Shadows.REALTIME)->void:
+func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary,seed_id:int,theme:int,override:int=-1,render_quality:ValleyQuality=null,selected_shadows:int=LaunchOptions.Shadows.REALTIME, budget = null)->void:
 	shadow_mode=selected_shadows
 	quality=render_quality
 	environment=env
@@ -123,7 +123,11 @@ func setup(env:Environment,key:DirectionalLight3D,terrain:Node3D,base:Dictionary
 		_make_weather(rng)
 	set_phase(seeded_phase(seed_id) if override<0 else override)
 	if shadow_mode==LaunchOptions.Shadows.BAKED:
-		baked_result=Baked.bake(field,sun,field.get_parent())
+		if budget:
+			baked_result = await Baked.bake_covered(field, sun, field.get_parent(), budget)
+			if not budget.current(): return
+		else:
+			baked_result = Baked.bake(field, sun, field.get_parent())
 		phase_locked=true
 	Prefs.events.ui_motion_changed.connect(_motion_changed)
 	Prefs.events.battle_vfx_changed.connect(_effects_changed)
