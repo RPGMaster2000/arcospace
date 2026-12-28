@@ -2,6 +2,7 @@ extends SceneTree
 
 const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
 const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
+const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
 const Miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var checks := 0
@@ -20,6 +21,11 @@ func check(ok: bool, message: String) -> void:
 
 
 func run() -> void:
+	check(Catalogue.frame("fuel_depot") == 2.45 and Catalogue.frame("unknown") == 3.0, "Catalogue keeps authored framing and unknown fallback")
+	check(Catalogue.load_entry({"map_scene": "res://missing-optional-model.tscn"}, false) == null, "Missing optional scene preserves public fallback")
+	var replacement := Catalogue.load_entry({"map_scene": "res://scenes/ship_3d.tscn", "map_offset": Vector3(1,2,3), "map_scale": Vector3.ONE * 2.0}, false)
+	check(replacement != null and replacement.get_child(0).position == Vector3(1,2,3) and replacement.get_child(0).scale == Vector3.ONE * 2.0, "Optional scene receives its wrapper transform")
+	if replacement != null: replacement.free()
 	var saved := Preferences.ui_motion()
 	Preferences.set_ui_motion(0)
 	for kind in ["mining_operation", "research_station", "quarantined_colony", "gas_giant", "fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache", "pirate_debris_field", "radiation_nebula", "spatial_anomaly", "unstable_wormhole", "distress_signal", "occupied_planet"]:

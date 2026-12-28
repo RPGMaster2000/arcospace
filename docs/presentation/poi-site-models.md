@@ -44,3 +44,10 @@ Focused tests: `poi_miniature_test.gd`, `planet_presentation_test.gd`,
 actual visual review use `tools/capture_poi_dossier.gd -- --poi=radiation_nebula`
 (or another real encounter ID) in both Mobile and Compatibility renderers.
 Software capture does not establish physical Android performance.
+
+
+## Optional model replacement
+
+`scripts/presentation/star_system/poi_catalog.gd` centralizes dossier camera size and optional replacements. Each entry can provide `map_scene` and `dossier_scene` as `res://` paths to separate PackedScenes. For each, the corresponding `_offset`, `_rotation` (degrees) and `_scale` values transform its root beneath a disposable wrapper. The scene root must be a Node3D. A missing path or non-PackedScene uses the existing public factory. The procedural art remains the source of all default models. Existing authored Trading Outpost and derelict visit vignettes have separate lifecycles and are not yet replaced by this catalogue.
+
+For a private build, place licensed scenes and their dependencies outside the public commit, add their paths and normalization values to the appropriate entry, and explicitly include those resources in the export. Verify both renderers, motion settings, tap targets, shadows and cleanup. Restore the empty paths before publishing. Avoid shared material mutation and keep lights and decorative movement inside the scene wrapper. A replacement root may implement `poi_pose(seconds)` for dossier animation. The existing bounded visible-only clock calls this hook and resets it to zero for Reduced Motion. Autonomous processing on the replacement root is disabled, including on the map. These catalogue keys do not alter gameplay or saves. The future Playswap planet/asteroid pack may replace celestial surfaces and rocks, and its starships may inform wrecks or traffic, subject to the purchased license. Neither pack is present or required here.

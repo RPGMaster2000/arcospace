@@ -167,6 +167,16 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 			for side in [-1,1]:
 				a.box(Vector3(side*1.0,0.41,0.2),Vector3(0.29,0.065,0.48),gold)
 				if detail: a.kit(PIPE,_shape(Vector3(side*0.66,0.34,0.7),Vector3.ONE*0.55),trim)
+			if detail:
+				# Maintenance spine, pipe manifold and a small docking collar give
+				# the tank bank an industrial scale without extra lights.
+				a.box(Vector3(0,0.44,0), Vector3(1.90,0.09,0.13), dark)
+				for i in 5:
+					a.box(Vector3((i - 2) * 0.34,0.50,0), Vector3(0.06,0.10,0.18), trim)
+				a.box(Vector3(0,-0.25,0.76), Vector3(0.18,0.18,1.05), hull)
+				_instance(a, _ring(segments), dark, Vector3(0,-0.25,1.25), Vector3.ONE * 0.42, Vector3(PI/2.0,0,0))
+				for side in [-1,1]:
+					a.kit(CARGO, _shape(Vector3(side * 0.73,-0.38,0.60), Vector3.ONE * 0.32), dark)
 			if gas:
 				root.set_meta("dossier_site","harvester")
 				_instance(a, _cylinder(segments), dark,Vector3(0,-0.92,0),Vector3(0.48,0.92,0.48))
