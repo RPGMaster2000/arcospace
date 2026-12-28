@@ -210,6 +210,14 @@ func _decode_entry(value: Variant, ships: Dictionary, pois: Dictionary) -> Dicti
 
 # Returns null on any invalid reference/shape; never loads a path supplied by a save.
 func decode(data: Variant, configuration: Resource = Rules) -> Resource:
+	var state := _validated_state(data, configuration)
+	# Only a playable state needs derived clearance geometry. Checkpoint
+	# validation discards its state after checking the entire saved ledger.
+	if state != null: state.refresh_defense_bodies()
+	return state
+
+
+func _validated_state(data: Variant, configuration: Resource = Rules) -> Resource:
 	if not data is Dictionary: return null
 	if not _valid_encounter_positions(data): return null
 	var legacy: bool = not data.has("metagame_version")
@@ -523,7 +531,6 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 			state.boons.award(completed)
 	state.service = service
 	state.guided = GuidedProgress.restore(data.get("guided"), state.encounters.size())
-	state.refresh_defense_bodies()
 	var batch: Variant = data.get("card_batch", {"active":false,"queue":[],"protected":[]})
 	if not batch is Dictionary or batch.size() != 3 or not batch.get("active") is bool or not batch.get("queue") is Array or batch.queue.size() > 2: return null
 	if not batch.get("protected") is Array or batch.protected.size() > 1: return null
@@ -711,7 +718,7 @@ func _read(candidate: String, validated_bytes: Variant = null) -> Dictionary:
 	var payload: Variant = _json(envelope.payload)
 	if not payload is Dictionary or not _integer(payload.get("revision"), 1) or not payload.get("ended") is bool: return {}
 	if not payload.ended:
-		if decode(payload.get("expedition")) == null: return {}
+		if _validated_state(payload.get("expedition")) == null: return {}
 		if not payload.get("battle") is Dictionary: return {}
 		if not payload.battle.is_empty():
 			if not _integer(payload.battle.get("index"), 0, payload.expedition.encounters.size() - 1): return {}
@@ -814,7 +821,7 @@ func save_run(state: Resource, battle: Dictionary = {}) -> bool:
 
 
 func save_data(data: Dictionary, battle: Dictionary = {}) -> bool:
-	if decode(data) == null:
+	if _validated_state(data) == null:
 		error = "Could not save this expedition. Your previous save was kept."
 		return false
 	if not _valid_environment_marker(battle, data):
