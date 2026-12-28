@@ -273,7 +273,48 @@ func historical_planet_names() -> void:
 	check(JSON.stringify(Save.encode(old)) == wire,"Reading legacy chart names never changes saved name, IDs or strategic data")
 
 
+func ground_formation_independence() -> void:
+	var model_type = preload("res://scripts/prototypes/planetary_lanes.gd")
+	for ship_index in State.Ships.PLAYERS.size():
+		var state := State.new()
+		state.start(ship_index, Rules, 42, {}, State.SkillProgress.GRID)
+		var ship: Resource = state.ship()
+		state.hull = maxi(1, state.hull_capacity() / 2)
+		state.add_modifiers({"shields": 12, "energy": 7})
+		state.add_modifiers({"shields": -3})
+		state.arsenal.shields = 10
+		var expected := State.BattleSetup.new()
+		state.configure_player_start(expected)
+		var before := expected.player_state.snapshot()
+		var values := state.planetary_start_values()
+		var model = model_type.new()
+		root.add_child(model)
+		model.configure(ship, State.Ships.ENEMIES[0], state.player_pool(), 42, values, state.acquired_draw_weights())
+		for lane in model.lanes:
+			check(lane.player.hull == 36 and lane.player.hull_capacity == 36 and lane.player.shields == 8,
+				"Ship %d: orbital Hull and Shield preparation do not alter ground formation durability" % ship_index)
+		var opening_wallet: Dictionary = before.duplicate(true)
+		preload("res://scripts/match_rules.gd").income(opening_wallet)
+		for key in model_type.GLOBAL_KEYS:
+			check(model.shared.player[key] == opening_wallet[key], "Ground commander retains current ship resource/production: " + key)
+		model.free()
+		check(state.modifier_value("energy") == 0 and state.modifier_value("shields") == 9 and state.arsenal.shields == 10,
+			"Ground entry spends resource preparation once but preserves positive/negative orbital Shield preparation")
+		state = Save.new().decode(Save.encode(state), state.rules)
+		check(state != null and state.modifier_value("shields") == 9 and state.arsenal.shields == 10,
+			"Unspent orbital Shield preparation survives save/Continue")
+		if state == null: continue
+		var mothership: int = state.defense.mothership_index()
+		state.defense.contact = mothership
+		var setup = state.prepare_battle(mothership)
+		check(setup != null and setup.player_state.shields == before.shields,
+			"Next space battle receives the retained orbital Shield preparation")
+		check(state.modifier_value("shields") == 0 and state.arsenal.shields == 0,
+			"Space battle consumes orbital Shield preparation once")
+
+
 func run() -> void:
+	ground_formation_independence()
 	historical_planet_names()
 	opening_generation_variety()
 	liberated_service()

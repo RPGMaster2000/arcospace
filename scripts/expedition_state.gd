@@ -79,10 +79,11 @@ func can_assault(index: int) -> bool:
 func planetary_start_values() -> Dictionary:
 	var setup := BattleSetup.new()
 	configure_player_start(setup)
-	for key in RESOURCES + PRODUCTION + ["shields"]:
+	# Ground troops use their own Health and Armor. Consume only shared
+	# supply preparation; orbital Shield bonuses and penalties remain banked.
+	for key in RESOURCES + PRODUCTION:
 		pending_bonuses.erase(key)
 		pending_penalties.erase(key)
-	arsenal.shields = 0
 	return setup.player_state.snapshot()
 
 func assault_hull_loss() -> int:
@@ -1934,7 +1935,7 @@ func describe_outcome(outcome: Resource, discovery_salvage: int = -1) -> String:
 	if outcome.hull != 0:
 		parts.append("%+d permanent Hull" % outcome.hull)
 	for key in outcome.next_battle:
-		parts.append("%+d %s next battle" % [outcome.next_battle[key], LABELS.get(key, key)])
+		parts.append("%+d %s next %sbattle" % [outcome.next_battle[key], LABELS.get(key, key), "space " if key == "shields" else ""])
 	if outcome.card_reward and uses_skill_grid():
 		parts.append("+%d Skill Points on success" % discovery_skill_points(outcome))
 	elif outcome.card_reward:
@@ -2181,7 +2182,7 @@ func purchase_progression_service(service_id: String, revision: int) -> bool:
 			last_outcome = "+1 Card Upgrade Available"
 		"shield":
 			arsenal.shields += Arsenal.SHIELD_STEP
-			last_outcome = "+%d purchased Shields for your next battle" % arsenal.shields
+			last_outcome = "+%d purchased Shields for your next space battle" % arsenal.shields
 		"random":
 			arsenal.random_bought = true
 			arsenal.random_offers = Arsenal.sample(seed_used, system_number, "random-arsenal", owned_cards(), Arsenal.RANDOM_SIZE)

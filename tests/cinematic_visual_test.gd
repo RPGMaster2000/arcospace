@@ -45,11 +45,15 @@ func compare_prior_lens(showcase: Node3D, model: Node3D, index: int) -> void:
 	print("Ship framing ", index, ": projected area ratio ", snappedf(revised.get_area() / maxf(prior.get_area(), 1), 0.01))
 
 
-func check_tracking(showcase: Node3D, initial: Transform3D, lens: float, start: Vector3) -> void:
-	check(showcase.camera.basis.is_equal_approx(initial.basis) and is_equal_approx(showcase.camera.fov, lens),
-		"Launch preserves the selected shot's viewing angle and lens")
-	check((showcase.camera.position - showcase.selected_model.global_position).is_equal_approx(initial.origin - start),
-		"Launch trucks alongside with constant hull-relative camera offset")
+func check_tracking(showcase: Node3D, initial: Transform3D, lens: float, start: Vector3, initial_screen: Vector2) -> void:
+	check(showcase.camera.position.is_equal_approx(initial.origin) and is_equal_approx(showcase.camera.fov, lens),
+		"Launch keeps exactly the selected camera position and lens")
+	var hull: Vector3 = showcase.selected_model.to_global(showcase._hull_bounds[showcase.selected_index].get_center())
+	var screen: Vector2 = showcase.camera.unproject_position(hull)
+	check(not showcase.camera.is_position_behind(hull) and screen.distance_to(initial_screen) < 1.0,
+		"Rotation-only launch keeps the actual hull center at the original screen anchor")
+	if not showcase.selected_model.global_position.is_equal_approx(start):
+		check(not showcase.camera.basis.is_equal_approx(initial.basis), "Camera pans to follow the departing hull")
 
 
 func run() -> void:
@@ -152,15 +156,17 @@ func run() -> void:
 	var launch_pose: Transform3D = menu.showcase.camera.transform
 	var launch_fov: float = menu.showcase.camera.fov
 	var launch_origin: Vector3 = menu.showcase.selected_model.global_position
+	var launch_hull: Vector3 = menu.showcase.selected_model.to_global(menu.showcase._hull_bounds[menu.showcase.selected_index].get_center())
+	var launch_screen: Vector2 = menu.showcase.camera.unproject_position(launch_hull)
 	launch.pause()
 	launch.custom_step(0.33)
-	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin)
+	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin, launch_screen)
 	await capture("04-clamps-releasing")
 	launch.custom_step(0.38)
-	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin)
+	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin, launch_screen)
 	await capture("05-accelerating")
 	launch.custom_step(0.15)
-	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin)
+	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin, launch_screen)
 	await capture("06-open-drydock-departure")
 	check(menu.showcase.hangar.visible, "Final moving shot stays in the drydock")
 	launch.custom_step(menu.showcase.launch_duration * 0.10)

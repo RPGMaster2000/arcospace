@@ -64,9 +64,7 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 	for i in range(3):
 		lanes.append({"conquered": 0, "status": "", "player": _formation(),
 			"checkpoints": Checkpoints.deploy(i, opening_relief, command_collapse), "traps": {}})
-	if not player_values.is_empty():
-		for lane in lanes:
-			lane.player.shields = maxi(0, 8 + int(player_values.get("shields", player_profile.shields)) - int(player_profile.shields))
+	# Orbital Shields belong to the supporting ship, never its ground formations.
 	hands.player.deal_player_opening()
 	# Enable the existing future-draw allocation after the unchanged opening.
 	hands.player.configure_player_allocation(Allocation.matching_draw_weight)

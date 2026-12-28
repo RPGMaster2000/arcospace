@@ -39,6 +39,32 @@ func gradient_sample(image: Image) -> Vector2:
    samples += 1
  return Vector2(float(equal_neighbors), luminance) / float(samples)
 
+# Sample optical contrast with/without just the analytic stars. Separate
+# bright cores from broad haze and require the light to stay within two
+# internal render pixels, even at phone-like viewport sizes.
+func pinpoint_sample(lit: Image, dark: Image) -> Vector4:
+ var samples := 0
+ var visible := 0
+ var bright := 0
+ var compact := 0
+ var average := 0.0
+ var peak := 0.0
+ for y in range(2, lit.get_height() - 2, 2):
+  for x in range(2, lit.get_width() - 2, 2):
+   var delta := maxf(0.0, lit.get_pixel(x, y).get_luminance() - dark.get_pixel(x, y).get_luminance())
+   samples += 1
+   average += delta
+   peak = maxf(peak, delta)
+   if delta > 0.08: visible += 1
+   if delta < 0.16: continue
+   bright += 1
+   var outer := 0.0
+   for offset in [Vector2i(-2, 0), Vector2i(2, 0), Vector2i(0, -2), Vector2i(0, 2)]:
+    outer = maxf(outer, lit.get_pixel(x + offset.x, y + offset.y).get_luminance()
+     - dark.get_pixel(x + offset.x, y + offset.y).get_luminance())
+   if outer < 0.07: compact += 1
+ return Vector4(float(visible) / samples, average / samples, peak, float(compact) / maxi(1, bright))
+
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
  if DisplayServer.get_name()=="headless":
@@ -137,6 +163,26 @@ func run() -> void:
  bold_sky.set_shader_parameter("atmosphere_grade", Vector4.ONE)
  check(difference(soft_default, await picture()) == 0.0, "Restoring the production cloud is pixel stable")
  var sky_star_brightness: float = bold_sky.get_shader_parameter("star_brightness")
+ var original_size := root.size
+ for phone_size in [Vector2i(804, 360), Vector2i(1608, 720)]:
+  root.size = phone_size
+  var lit := await picture()
+  bold_sky.set_shader_parameter("star_brightness", 0.0)
+  var dark := await picture()
+  bold_sky.set_shader_parameter("star_brightness", sky_star_brightness)
+  var points := pinpoint_sample(lit, dark)
+  print("Starfront stars %s: contrast fraction, mean lift, peak, compact ratio %s" % [phone_size, points])
+  check(points.x > 0.00035 and points.x < 0.045 and points.z > 0.22,
+   "Granular stars retain distinct bright pinpoints rather than a dim veil at %s: %s" % [phone_size, points])
+  check(points.y < 0.012 and points.w > 0.70,
+   "Star light stays sparse and concentrated in compact cores at %s: %s" % [phone_size, points])
+  var target := "res://.godot/testlogs/starfront-color"
+  DirAccess.make_dir_recursive_absolute(target)
+  var renderer := RenderingServer.get_current_rendering_method()
+  check(lit.save_png("%s/%s-pinpoints-%dx%d.png" % [target, renderer, phone_size.x, phone_size.y]) == OK,
+   "Save the current rendered starfield at phone resolution")
+ root.size = original_size
+ await picture()
  bold_sky.set_shader_parameter("star_brightness", 0.0)
  bold_sky.set_shader_parameter("atmosphere_grade", Vector4(1.0, 0.0, 0.0, 1.0))
  var dithered := gradient_sample(await picture())

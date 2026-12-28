@@ -28,7 +28,7 @@ static func apply_opening_salvage(approach: Resource) -> void:
 static func description(id: String, invasion := false) -> String:
 	if invasion:
 		match id:
-			"research_station": return "Recover research data or prepare extra Shields for your next battle."
+			"research_station": return "Recover research data or prepare extra Shields for your next space battle."
 			"spatial_anomaly": return "Harvest exotic fuel for faster travel or store EMP charge for your next battle."
 			"distress_signal": return "Rescue the crew, recover Salvage or recover medical personnel for Hull repairs."
 			"derelict_starship": return "Search the wreck for Salvage, Shields, Hull plating or a Tactical Decoy."
@@ -126,13 +126,13 @@ static func invasion_definitions(id: String) -> Array:
 		"mining_operation":
 			rows[3] = row("Industrial Fabrication", "+12 Materials next battle", 4, {"next_battle":{"materials":12}}, "synthesizer")
 		"research_station":
-			rows[1] = row("Shield Research", "+8 Shields next battle", 3, {"next_battle":{"shields":8}})
+			rows[1] = row("Shield Research", "+8 Shields next space battle", 3, {"next_battle":{"shields":8}})
 		"spatial_anomaly":
 			rows[3] = row("Exotic Resonance", "+3 EMP Pulse charge next battle", 3, {"next_battle":{"emp_pulse_charge":3}})
 		"distress_signal":
 			rows[2] = row("Rescue Medical Personnel", "Repair 6 Hull", 3, {"hull":6})
 		"derelict_starship":
-			rows[1] = row("Recover Shield Generator", "+10 Shields next battle", 4, {"next_battle":{"shields":10}})
+			rows[1] = row("Recover Shield Generator", "+10 Shields next space battle", 4, {"next_battle":{"shields":10}})
 			rows[2] = row("Recover Hull Plating", "Repair 8 Hull", 4, {"hull":8})
 		"radiation_nebula":
 			rows[1] = row("Absorb Radiation", "Sacrifice 4 Hull · +18 Energy next battle", 3, {"hull":-4,"next_battle":{"energy":18}})

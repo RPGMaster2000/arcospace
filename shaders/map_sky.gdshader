@@ -181,34 +181,62 @@ void fragment() {
 				* (1.0 - smoothstep(0.11, 0.24, light));
 		}
 	}
-	vec2 cell = floor(uv * star_resolution);
+	// One analytic world-space grid, not a second texture or moving noise.
+	vec2 star_uv = uv * star_resolution;
+	vec2 cell = floor(star_uv);
 	vec2 random_position = vec2(hash(cell + variation_seed + 17.3), hash(cell.yx + variation_seed + 53.9));
 	vec2 center = mix(vec2(0.5), vec2(0.20) + random_position * 0.60, star_jitter);
-	vec2 spot = fract(uv * star_resolution) - center;
+	vec2 spot = fract(star_uv) - center;
 	float stars = 0.0;
 	vec3 star_color = mix(vec3(0.53, 0.70, 0.94), vec3(1.0, 0.84, 0.64), random_position.x * 0.6);
 	if (fine_stars) {
-		// Rasterize analytic point cores at the actual render pixel footprint
-		// rather than baking blurry dots into the cloud texture.
-		vec2 pixel = max(fwidth(uv * star_resolution), vec2(0.001));
-		float footprint = max(pixel.x, pixel.y);
-		float core = max(0.048 * star_size, min(0.23, footprint * 0.34));
-		if (starfront_atmosphere) {
-			// Compensate for angular projection in pixel space, rather than
-			// letting distant stars stretch into ovals as the camera tilts.
-			spot *= clamp(vec2(footprint) / pixel, vec2(1.0), vec2(2.6));
-			core = clamp(footprint * 0.27, 0.064, 0.24) * star_size;
-		}
-		float softness = clamp(footprint * 0.33, 0.009, 0.19);
+		// Keep the higher density of dim pinpoints and the rare luminous stars
+		// in one layer. A compact, pixel-footprint filter makes each point
+		// visible at phone resolution without a large halo or screen-locked snap.
 		float present = step(1.0 - star_density, hash(cell + variation_seed));
 		float rare = step(0.983, hash(cell + 71.9));
-		float spread = min(0.24, core + rare * 0.045);
-		stars = present * (1.0 - smoothstep(max(0.0, spread - softness), spread + softness, length(spot)));
-		stars *= mix(0.31, 1.0, pow(random_position.y, 2.4));
-		float axes = min(abs(spot.x), abs(spot.y));
-		float rays = (1.0 - smoothstep(0.006, max(0.02, softness * 0.77), axes))
-			* (1.0 - smoothstep(0.09, 0.35, max(abs(spot.x), abs(spot.y))));
-		stars += present * rare * (stars * 0.52 + rays * 0.27);
+		if (starfront_atmosphere) {
+			vec2 change_x = dFdx(star_uv);
+			vec2 change_y = dFdy(star_uv);
+			vec2 pixel = max(vec2(length(vec2(change_x.x, change_y.x)),
+				length(vec2(change_x.y, change_y.y))), vec2(0.001));
+			float footprint = max(pixel.x, pixel.y);
+			// Stable centers stay inside their cells. Work in approximate screen
+			// pixels so tall equirectangular cells cannot make giant oval stars.
+			center = mix(vec2(0.5), vec2(0.29) + random_position * 0.42, star_jitter);
+			vec2 cell_pos = fract(star_uv);
+			vec2 point_px = (cell_pos - center) / pixel;
+			float rank = pow(random_position.y, 1.65);
+			float radius = mix(0.34, 0.57, rank) * (star_size / 0.69);
+			float peak = mix(0.24, 1.0, rank);
+			stars = peak * (1.0 - smoothstep(max(0.0, radius - 0.34), radius + 0.38, length(point_px)));
+			// Rare, warmer/whiter stars get a tiny cross at high contrast;
+			// every other point is sub-two-pixel, not a stylized star shape.
+			vec2 axes = abs(point_px);
+			float rays = (1.0 - smoothstep(0.06, 0.46, min(axes.x, axes.y)))
+				* (1.0 - smoothstep(0.46, 1.3, max(axes.x, axes.y)));
+			stars += rare * (stars * 0.28 + rays * 0.25);
+			star_color = mix(star_color, vec3(0.93, 0.96, 1.0), 0.45 + rank * 0.35);
+			// At very coarse render scales or near the angular seam a cell can
+			// be undersampled. Fade its support rather than aliasing a new dot.
+			// The boundary term also prevents discontinuities at cell borders.
+			float cell_edge = min(min(cell_pos.x, cell_pos.y), min(1.0 - cell_pos.x, 1.0 - cell_pos.y));
+			stars *= present * (1.0 - smoothstep(0.48, 0.90, footprint))
+				* smoothstep(0.0, min(0.12, footprint * 0.20), cell_edge);
+		} else {
+			// Preserve the older analytic calibration for non-atmospheric skies.
+			vec2 pixel = max(fwidth(star_uv), vec2(0.001));
+			float footprint = max(pixel.x, pixel.y);
+			float core = max(0.048 * star_size, min(0.23, footprint * 0.34));
+			float softness = clamp(footprint * 0.33, 0.009, 0.19);
+			float spread = min(0.24, core + rare * 0.045);
+			stars = present * (1.0 - smoothstep(max(0.0, spread - softness), spread + softness, length(spot)));
+			stars *= mix(0.31, 1.0, pow(random_position.y, 2.4));
+			float axes = min(abs(spot.x), abs(spot.y));
+			float rays = (1.0 - smoothstep(0.006, max(0.02, softness * 0.77), axes))
+				* (1.0 - smoothstep(0.09, 0.35, max(abs(spot.x), abs(spot.y))));
+			stars += present * rare * (stars * 0.52 + rays * 0.27);
+		}
 	} else {
 		float radius = mix(0.14, mix(0.085, 0.175, pow(hash(cell + 92.7), 2.0)), star_jitter);
 		float edge = max(length(fwidth(uv * star_resolution)) * 0.5, 0.015);

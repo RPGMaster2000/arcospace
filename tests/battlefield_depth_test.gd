@@ -1,6 +1,8 @@
 extends SceneTree
 const Board = preload("res://scenes/board_3d.tscn")
 const Settings = preload("res://scripts/presentation/battle_cinematic_settings.gd")
+const Stardust = preload("res://scripts/presentation/battle_stardust.gd")
+const Graphics = preload("res://scripts/presentation/graphics_quality.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const ARENAS = [
 	preload("res://scenes/battlefield_3d.tscn"),
@@ -167,6 +169,105 @@ func sky_checks(board: Node) -> void:
 	camera.global_transform = original
 	for node in hidden:
 		node.show()
+
+
+func stardust_mount(board: Node) -> Stardust:
+	var field: Node3D = board.battle_camera.get_parent()
+	var dust := field.get_node_or_null("BattleStardust") as Stardust
+	check(dust != null, "Space battlefield mounts a single world stardust batch")
+	if dust == null: return null
+	check(dust.multimesh.instance_count == Stardust.FULL_COUNT and not dust.is_processing()
+		and dust.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"One bounded static, shadowless instanced draw")
+	check(dust.multimesh.mesh.material.get_shader_parameter("world_anchored") == true,
+		"Combat reuses the map dust material in its fixed world-space mode")
+	return dust
+
+
+func stardust_checks(board: Node, dust: Stardust) -> void:
+	if dust == null: return
+	var camera: Camera3D = board.battle_camera
+	var original := camera.global_transform
+	var world_rest := dust.global_transform
+	var anchors := dust.anchors.duplicate()
+	var combat: Dictionary = board._both_states()
+	var hand_rng: int = board.hand.rng.state
+	var nearest := 0.0
+	var furthest := INF
+	var visible_motes := 0
+	var area := Rect2(Vector2.ZERO, Vector2(camera.get_viewport().size))
+	for i in anchors.size():
+		var anchor: Vector3 = anchors[i]
+		check(anchor.length() >= Stardust.CLEAR_RADIUS - 0.001, "Dust clears the center of the arena")
+		if DisplayServer.get_name() != "headless":
+			check(dust.multimesh.get_instance_transform(i).origin.is_equal_approx(anchor), "Rendered mote keeps authored position")
+		var center := dust.to_global(anchor)
+		if camera.is_position_behind(center): continue
+		var projected := camera.unproject_position(center)
+		if not area.has_point(projected): continue
+		if i >= Stardust.MOBILE_COUNT: continue
+		visible_motes += 1
+		camera.global_position += original.basis.x * 0.5
+		var shift := projected.distance_to(camera.unproject_position(center))
+		camera.global_transform = original
+		nearest = maxf(nearest, shift)
+		furthest = minf(furthest, shift)
+	check(visible_motes >= 3 and nearest > furthest + 0.5,
+		"Mobile subset shows multiple dust depths with distinct translational parallax")
+	check(dust.global_transform == world_rest and dust.anchors == anchors
+		and board._both_states() == combat and board.hand.rng.state == hand_rng,
+		"Camera movement leaves the field, combat state and hand RNG unchanged")
+	var quality: Graphics = root.get_node("DisplayProfile").quality
+	var prior_quality := quality.preset
+	var prior_effects := Preferences.battle_vfx()
+	var prior_motion := Preferences.ui_motion()
+	Preferences.set_battle_vfx(true)
+	Preferences.set_ui_motion(1)
+	quality.preset = Graphics.Preset.MOBILE
+	quality.changed.emit()
+	check(dust.visible and dust.multimesh.visible_instance_count == Stardust.MOBILE_COUNT, "Mobile budget is bounded")
+	quality.preset = Graphics.Preset.POWER
+	quality.changed.emit()
+	check(dust.multimesh.visible_instance_count == Stardust.POWER_COUNT and dust.anchors == anchors,
+		"Power mode keeps a smaller subset without re-seeding")
+	Preferences.set_ui_motion(0)
+	check(not dust.visible, "Reduced motion suppresses decorative motes")
+	Preferences.set_ui_motion(1)
+	Preferences.set_battle_vfx(false)
+	check(not dust.visible, "Effects off suppresses decorative motes")
+	Preferences.set_battle_vfx(true)
+	quality.preset = Graphics.Preset.MOBILE
+	quality.changed.emit()
+	if DisplayServer.get_name() != "headless":
+		# Isolate actual rendered dust against the static infinite sky. No ship,
+		# moving camera or scripted effect can supply the measured changed pixels.
+		var drift: bool = board._drift_enabled
+		board._drift_enabled = false
+		board._stop_drift()
+		var hidden: Array[Node3D] = []
+		for child in camera.get_parent().get_children():
+			if child is Node3D and child != camera and child != board.backdrop and child != dust and child.visible:
+				child.hide()
+				hidden.append(child)
+		dust.hide()
+		var blank := await sky_image(board)
+		dust.show()
+		var rendered := await sky_image(board)
+		var changed := 0
+		for y in rendered.get_height():
+			for x in rendered.get_width():
+				var a := blank.get_pixel(x, y)
+				var b := rendered.get_pixel(x, y)
+				if maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))) > 0.015:
+					changed += 1
+		check(changed >= 6 and float(changed) / (rendered.get_width() * rendered.get_height()) < 0.01,
+			"Mobile renderer draws a visible but sparse dust layer (%d changed pixels)" % changed)
+		for child in hidden: child.show()
+		board._drift_enabled = drift
+	quality.preset = prior_quality
+	quality.changed.emit()
+	Preferences.set_battle_vfx(prior_effects)
+	Preferences.set_ui_motion(prior_motion)
 
 
 func timing_checks(board: Node) -> void:
@@ -343,6 +444,8 @@ func run() -> void:
 			var board := fresh(arena, profile)
 			await process_frame
 			var field: Node3D = board.get_node("BattleView/Viewport/Battlefield")
+			var dust := stardust_mount(board)
+			if arena == ARENAS[0] and profile == PROFILES[0]: await stardust_checks(board, dust)
 			var scenery: Node3D = field.get_node("BackgroundObjects")
 			var debris: MultiMeshInstance3D = scenery.get_node("Debris")
 			check(
@@ -463,6 +566,7 @@ func run() -> void:
 		board.get_node("BattleEffects").enabled = false
 		root.add_child(board)
 		var field: Node3D = board.battle_camera.get_parent()
+		stardust_mount(board)
 		check(
 			board.backdrop.get_meta("infinite_panorama", false)
 			and board.backdrop.mesh is SphereMesh

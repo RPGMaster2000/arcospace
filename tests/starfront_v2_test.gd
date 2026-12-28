@@ -6,6 +6,7 @@ const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Visual = preload("res://scripts/presentation/star_system/visual_system.gd")
 const DefenseVisual = preload("res://scripts/presentation/star_system/defense_presentation.gd")
 const Settings = preload("res://resources/presentation/star_system_settings.tres")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const CAPTURES = "res://.godot/testlogs/starfront-v2"
 
 var checks := 0
@@ -233,6 +234,12 @@ func capture(label: String) -> void:
 	check(root.get_texture().get_image().save_png(path) == OK, "Captured " + label)
 
 func presentation_checks() -> void:
+	var old_overview := Preferences.strategic_time_overview()
+	var old_motion := Preferences.ui_motion()
+	var old_skip := Preferences.skip_cinematics()
+	Preferences.set_strategic_time_overview(true)
+	Preferences.set_ui_motion(1)
+	Preferences.set_skip_cinematics(false)
 	root.size = Vector2i(1280, 720)
 	DirAccess.make_dir_recursive_absolute(CAPTURES)
 	var state := fresh(44, true, 0)
@@ -278,17 +285,65 @@ func presentation_checks() -> void:
 	var id: int = state.defense.missiles.active.keys()[0]
 	check(map.objects.has(id) and map.markers.has(id), "Missile is a selectable world object")
 	await capture("missile-flight")
+	# Remote inspection uses the new dossier without opening mandatory actions,
+	# changing the chart pose, or spending strategic time.
+	var inspection_pose: Transform3D = map.camera.transform
+	var inspection_snapshot: Dictionary = state.defense.missiles.snapshot(state.defense.home)
+	host._inspect_marker(id)
+	check(host.inspecting and is_instance_valid(host.screen.poi_miniature)
+		and host.screen.poi_miniature._kind == "incoming_missile" and host.screen.approach_buttons.is_empty(),
+		"Remote missile inspection mounts the hero dossier without interception actions")
+	check(is_instance_valid(host.screen.dossier_backdrop) and map.report_suspended
+		and map.camera.transform.is_equal_approx(inspection_pose), "Missile dossier parks the chart without focusing it")
+	host._dismiss_inspection()
+	check(state.defense.missiles.snapshot(state.defense.home) == inspection_snapshot
+		and map.camera.transform.is_equal_approx(inspection_pose), "Dismissal preserves missile position, clock and chart pose")
 	var at: Vector3 = state.defense.missiles.position(state.defense.missiles.active[id], state.defense.home)
 	host.phase = host.Phase.TRAVELING
 	state._advance_strategy(0.25, at + Vector3(0, 0, 1), at, false)
 	check(state.defense.missiles.pending == id and host.view_kind == "poi" and not is_instance_valid(host.battle), "Swept contact opens the PoI-style missile screen")
+	check(is_instance_valid(host.screen.poi_miniature) and is_instance_valid(host.screen.dossier_backdrop)
+		and not map.focused and map.report_suspended and not host.return_button.visible,
+		"Mandatory contact uses the same frozen backdrop and does not permit a free exit")
+	var buttons: Array[Button] = host.screen.approach_buttons
+	check(buttons.size() == 3 and not buttons[0].disabled and buttons[1].disabled and buttons[2].disabled,
+		"Direct interception is available; precision and EMP show real locked requirements")
+	for i in range(3):
+		var key: String = ["direct", "precision", "emp"][i]
+		check(buttons[i].encounter_duration.tooltip_text == "%s strategic seconds" % str(snappedf(state.interception_seconds(key), 0.001)),
+			"Interception cost matches the authoritative time for " + key)
 	var checkpoint := Save.encode(state)
 	var restored := Save.new().decode(JSON.parse_string(JSON.stringify(checkpoint)), state.rules)
 	check(restored != null and restored.defense.missiles.pending == id, "Pending missile interaction survives save/load")
 	await create_timer(0.95).timeout
 	await capture("interception")
-	host._resolve_missile(id, "direct")
+	var committed_at: Vector3 = state.defense.missiles.position(state.defense.missiles.active[id], state.defense.home)
+	host._resolve_missile(id, "precision")
+	check(state.has_missile(id) and not is_instance_valid(map._intercepted_missile), "Rejected interception creates no cosmetic copy")
+	var duration: float = state.interception_seconds("direct")
+	buttons[0].pressed.emit()
+	var overview = host.strategic_overview
+	check(overview.active and is_equal_approx(overview.activity.duration, duration), "Actual action opens the strategic-time playback")
 	check(not state.has_missile(id) and not state.resolve_missile(id, "direct") and state.salvage == 40, "Resolution removes the missile exactly once with no salvage")
+	check(is_instance_valid(map._intercepted_missile) and map._intercepted_missile.position.is_equal_approx(committed_at)
+		and not is_instance_valid(map.visual_root.get_node_or_null("MissileInterceptionBurst")),
+		"Interception keeps a presentation-only silhouette at the original position, without playing an early burst")
+	overview.set_process(false)
+	overview.advance(duration * 0.5)
+	check(overview.activity != null and map._intercepted_missile.visible and not map.objects.has(id) and not map.markers.has(id)
+		and not map.report_suspended, "Live time removes authoritative/interactive objects and retains only the frozen silhouette")
+	check(not is_instance_valid(map.visual_root.get_node_or_null("MissileInterceptionBurst")), "No destruction animation until strategic time settles")
+	# Advancing directly is deterministic; this also exercises the existing
+	# immediate settle route used by lifecycle handlers and save/quit.
+	overview.finish_immediately()
+	check(not overview.active and host.view_kind == "system" and not is_instance_valid(map._intercepted_missile),
+		"Settled action returns to the chart and releases the temporary missile")
+	var burst := map.visual_root.get_node_or_null("MissileInterceptionBurst") as Node3D
+	check(is_instance_valid(burst) and burst.position.is_equal_approx(committed_at), "Destruction starts at the authoritative interception point after time")
+	await capture("interception-destruction")
+	if restored != null:
+		check(restored.resolve_missile(id, "direct") and restored.defense.snapshot() == state.defense.snapshot(),
+			"Visible and instant interception settle exactly the same strategic state")
 	map.camera.overview(map.settings, true)
 	await process_frame
 	advance(state, 15.0)
@@ -313,7 +368,73 @@ func presentation_checks() -> void:
 			"Installed turret destroys the missile before homeworld impact")
 		host._refresh_defense_hud()
 		await capture("turret-interception")
+	await create_timer(0.7).timeout
+	check(not is_instance_valid(burst), "Map destruction burst cleans itself up")
 	host.free()
+	Preferences.set_strategic_time_overview(old_overview)
+	Preferences.set_ui_motion(old_motion)
+	Preferences.set_skip_cinematics(old_skip)
+
+func current_invasion_interception_checks() -> void:
+	var build = preload("res://scripts/build_profile.gd")
+	var old_developer: bool = build.developer_tools()
+	# The locked public slice returns directly to FTL; Developer Access
+	# intentionally routes a mandatory major-boon choice at system clear.
+	build.lock()
+	var old_overview := Preferences.strategic_time_overview()
+	var old_motion := Preferences.ui_motion()
+	var old_skip := Preferences.skip_cinematics()
+	# The modern public invasion keeps its own rules. Test both a committed
+	# nonzero EMP interception with playback off and last-threat zero time.
+	for last in [false, true]:
+		Preferences.set_strategic_time_overview(last)
+		Preferences.set_ui_motion(1 if last else 0)
+		Preferences.set_skip_cinematics(false)
+		var state := State.new()
+		state.start(0, Rules, 42, {}, State.SkillProgress.GRID)
+		var fleet = state.defense
+		fleet.missiles.launch_from(fleet.start, fleet)
+		var id: int = fleet.missiles.next_id - 1
+		fleet.missiles.pending = id
+		state.production_upgrades["reactor"] = 1
+		state.pending_bonuses.emp_pulse_charge = 1
+		if last:
+			for unit in fleet.units:
+				if fleet.available(unit):
+					fleet.neutralize(unit.encounter, false)
+					state.encounters[unit.encounter].completed = true
+		var duration: float = state.interception_seconds("emp")
+		check(is_zero_approx(duration) == last, "Modern invasion retains the special zero-time last-missile rule")
+		var at: Vector3 = fleet.missiles.position(fleet.missiles.active[id], fleet.home)
+		var host = preload("res://scenes/expedition.tscn").instantiate()
+		host.persistence_enabled = false
+		host.play_system_intro = false
+		host.resume_data = {"state": state, "battle": {}}
+		root.add_child(host)
+		for frame in range(5): await process_frame
+		host.screen._cancel_focus_motion()
+		var map = host.star_map
+		var buttons: Array[Button] = host.screen.approach_buttons
+		check(buttons.size() == 3 and not buttons[1].disabled and not buttons[2].disabled,
+			"Upgraded Reactor and saved EMP charge expose existing alternatives")
+		check(buttons[2].encounter_duration.tooltip_text == "%s strategic seconds" % str(snappedf(duration, 0.001)),
+			"Modern EMP tile states its exact strategic cost, including zero time")
+		buttons[2].pressed.emit()
+		check(not host.strategic_overview.active and host.view_kind == "system" and not state.has_missile(id)
+			and state.modifier_value("emp_pulse_charge") == 0 and not is_instance_valid(map._intercepted_missile),
+			"Immediate interception settles once and leaves no frozen copy")
+		var burst := map.visual_root.get_node_or_null("MissileInterceptionBurst") as Node3D
+		if last:
+			check(state.can_jump() and is_instance_valid(burst) and burst.position.is_equal_approx(at),
+				"Zero-time final interception secures FTL and immediately bursts in place")
+		else:
+			check(not is_instance_valid(burst), "Reduced Motion skips the destruction animation")
+		host.queue_free()
+		await process_frame
+	Preferences.set_strategic_time_overview(old_overview)
+	Preferences.set_ui_motion(old_motion)
+	Preferences.set_skip_cinematics(old_skip)
+	if old_developer: build.unlock(build.DEVELOPER_PIN)
 
 func run() -> void:
 	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().is_empty():
@@ -323,6 +444,7 @@ func run() -> void:
 	defense_checks()
 	reinforcement_checks()
 	await presentation_checks()
+	await current_invasion_interception_checks()
 	root.get_node("Music").play_track("")
 	await create_timer(0.15).timeout
 	print("Starfront Defense v2: %d checks, %d failures" % [checks, failures])

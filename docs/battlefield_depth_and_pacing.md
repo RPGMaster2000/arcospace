@@ -14,6 +14,21 @@ Deep Space uses eight stationary low-poly rocks; Planetary Orbit uses five. Each
 
 Native geometry costs: one unshaded enclosing sphere replaces the original single backdrop draw; one instanced debris draw per standard arena; orbit adds planet, ring and moon draws. There are no new lights, viewports, postprocessing passes or artwork assets. The sky uses one panorama texture lookup instead of the previous procedural overlay calculations.
 
+### Subtle battle stardust
+
+Every space battle board (standard and modifier arenas) now shares the map's
+soft stardust billboard shader. Unlike the strategic chart's wrapping particles,
+combat's seeded points remain at fixed arena-local positions at different depths
+and use the rendered view matrix for genuine perspective parallax. The center
+of the combat arena stays clear; ordinary depth testing hides particles behind
+opaque ships, and motes fade near the camera so flybys do not create large blobs.
+One shadowless static MultiMesh draws up to 96 tiny motes on desktop, 56 in
+Mobile/Android, and 32 in Mobile 30 mode. Reduced Motion and disabled Battle
+Effects hide the optional layer. No CPU animation, new texture, light, emitter,
+viewport, physics or gameplay RNG is involved. The battle depth test compares
+fixed anchor projections, preferences and sparse actual rendered pixels. Actual
+phone appearance, frame pacing and cost still require handset review.
+
 ## Pacing and synchronization
 
 `BattleCinematicSettings.playback_speed` defaults to **0.5**. `duration(authored_seconds)` converts existing Inspector timings to presentation seconds. Authored paths, offsets, easing, travel distance, FOV endpoints and original duration fields are preserved.

@@ -502,7 +502,7 @@ func _clear(kind: String, preserve_transition: bool = false, skip_map_focus: boo
 					star_map.feedback.acknowledge(dock.position, float(dock.get_meta("radius", 0.65)), Color("ffc586"))
 			else:
 				star_map.interactive = inspecting
-				var optical_dossier: bool = kind == "poi" and state.is_defense() and not state.has_missile(selected_encounter)
+				var optical_dossier: bool = kind == "poi" and state.is_defense()
 				if optical_dossier:
 					# The dossier uses its own hero view. Keep the chart at its current
 					# scale and pose (including a manual zoom), never orbit a map object.
@@ -3260,24 +3260,36 @@ func _show_missile(index: int) -> void:
 	map_destination = index
 	selected_encounter = index
 	_clear("poi")
-	var missile: Dictionary = state.defense.missiles.active[index]
-	header.title.text = "Incoming Missile"
-	screen.style_encounter_panel("MISSILE INTERCEPTION")
-	view.add_child(_label("Hull %d · Bound for the Homeworld" % missile.hull, 16))
-	if inspecting: return
-	return_button.hide()
-	var options = screen.add_grid(1)
-	screen.add_tile(options, "Direct Interception", "Destroy the missile · %.2f strategic seconds" % state.interception_seconds("direct"),
-		Color("75dce9"), _resolve_missile.bind(index, "direct"))
-	screen.add_tile(options, "Precision Targeting", "Requires a Reactor upgrade · %.2f strategic seconds" % state.interception_seconds("precision"),
-		Color("d3b1fa"), _resolve_missile.bind(index, "precision"), int(state.production_upgrades.get("reactor", 0)) <= 0)
-	screen.add_tile(options, "EMP Disruption", "Spend 1 next-battle EMP charge · %.2f strategic seconds" % state.interception_seconds("emp"),
-		Color("87e5ad"), _resolve_missile.bind(index, "emp"), state.modifier_value("emp_pulse_charge") <= 0)
+	screen.present_missile(state, index, inspecting, _resolve_missile)
+
 
 func _resolve_missile(index: int, approach: String) -> void:
-	if await _run_strategic_action(func(present): return state.resolve_missile(index, approach, present)):
-		map_destination = -1
-		show_system()
+	if inspecting or strategic_overview.active or not state.has_missile(index) \
+			or state.defense.missiles.pending != index: return
+	var owner := state
+	var map := star_map
+	var missile: Dictionary = state.defense.missiles.active[index]
+	# Sample the authoritative interception point before the committed action
+	# removes the threat. Its map-only silhouette is not a strategic entity.
+	var at: Vector3 = state.defense.missiles.position(missile, state.defense.home)
+	var path: PackedVector3Array = state.defense.missiles.remaining_path(missile, state.defense.home)
+	var target: Vector3 = path[1] if path.size() > 1 else state.defense.home
+	var committed := await _run_strategic_action(func(present):
+		if not state.resolve_missile(index, approach, present): return false
+		if is_instance_valid(map):
+			map.hold_missile_interception(index, at, target)
+		return true)
+	if not committed or not is_instance_valid(map) or owner != state or map != star_map:
+		if is_instance_valid(map): map.cancel_missile_interception()
+		return
+	map_destination = -1
+	show_system()
+	# The timer (including deferred strategic time) and its continuation have
+	# settled. Do not animate an impact after suspension or terminal loss.
+	if not _application_suspended and not state.run_ended and view_kind == "system":
+		map.finish_missile_interception()
+	else:
+		map.cancel_missile_interception()
 
 var decoy_button: Button
 var turret_button: Button
