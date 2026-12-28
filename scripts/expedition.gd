@@ -703,8 +703,7 @@ func _perform_save_progress() -> bool:
 
 func _show_save_error() -> void:
 	if not is_instance_valid(save_error):
-		save_error = AcceptDialog.new()
-		save_error.process_mode = Node.PROCESS_MODE_ALWAYS
+		save_error = Presentation.storage_notice()
 		add_child(save_error)
 	save_error.dialog_text = save_store.error
 	save_error.popup_centered(Vector2i(520, 180))

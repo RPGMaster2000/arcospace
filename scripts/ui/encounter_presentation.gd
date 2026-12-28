@@ -122,6 +122,32 @@ static func style(accent: Color, selected: bool = false, muted: bool = false, ro
 	return Holo.frame(role, accent, "disabled" if muted else ("selected" if selected else ""))
 
 
+# Retain a Window for exclusive input and focus above a paused Settings
+# layer. The same panel, typography and touch target serve every write notice.
+static func storage_notice() -> AcceptDialog:
+	var dialog := AcceptDialog.new()
+	dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+	dialog.borderless = true
+	dialog.dialog_autowrap = true
+	dialog.add_to_group(&"storage_notice")
+	dialog.theme = Theme.new()
+	dialog.theme.set_constant("buttons_min_width", "AcceptDialog", 180)
+	dialog.theme.set_constant("buttons_min_height", "AcceptDialog", 52)
+	var panel := Holo.frame("dialog", Holo.DEFAULT.warning)
+	panel.set_content_margin_all(18)
+	dialog.theme.set_stylebox("panel", "AcceptDialog", panel)
+	var label := dialog.get_label()
+	label.add_theme_font_override("font", UI_FONT)
+	label.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	label.add_theme_font_size_override("font_size", 22)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var close := dialog.get_ok_button()
+	action(close, true)
+	close.text = "Close"
+	dialog.about_to_popup.connect(func(): close.custom_minimum_size = Vector2(180, 52))
+	return dialog
+
+
 static func action(button: Button, primary: bool = false, skin: Holo.Settings = Holo.DEFAULT) -> void:
 	Holo.action(button, Color.TRANSPARENT, primary, skin)
 	if not Engine.is_editor_hint():

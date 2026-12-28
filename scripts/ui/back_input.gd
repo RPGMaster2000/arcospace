@@ -12,6 +12,12 @@ func _notification(what: int) -> void:
 
 func _dispatch() -> void:
 	_queued = false
+	# A just-opened embedded notice can still lack window focus while
+	# Settings owns the pause. Close only that exclusive notice on Back.
+	for notice in get_tree().get_nodes_in_group(&"storage_notice"):
+		if notice is AcceptDialog and notice.visible:
+			notice.hide()
+			return
 	var window := _focused_window(get_tree().root)
 	var event := InputEventKey.new()
 	event.keycode = KEY_ESCAPE

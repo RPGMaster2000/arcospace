@@ -108,7 +108,7 @@ func _ready() -> void:
 	overwrite_confirmation = preload("res://scripts/ui/replace_expedition_dialog.gd").new()
 	add_child(overwrite_confirmation)
 	overwrite_confirmation.confirmed.connect(_start)
-	save_notice = AcceptDialog.new()
+	save_notice = Presentation.storage_notice()
 	add_child(save_notice)
 	if not save_store.error.is_empty() or not save_store.warning.is_empty():
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else save_store.warning
@@ -330,7 +330,9 @@ func _start() -> void:
 	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 88115 if guided else 0, {}, SkillProgress.GRID)
 	candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
 	if not save_store.save_run(candidate):
-		save_notice.dialog_text = save_store.error
+		save_notice.dialog_text = "Could not save the new expedition. Check your storage and try again."
+		if not saved_run.is_empty() and FileAccess.file_exists(save_store.path):
+			save_notice.dialog_text = "Could not start a new expedition. Your previous save is still on disk."
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
 	_present_hangar_launch(candidate)

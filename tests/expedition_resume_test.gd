@@ -180,6 +180,8 @@ func run() -> void:
 	menu.overwrite_confirmation.confirm_button.pressed.emit()
 	check(current_scene == menu and FileAccess.get_file_as_string(store.path) == before, "Failed new-run replacement retains the original expedition")
 	DirAccess.remove_absolute(store.path + ".tmp")
+	check(menu.save_notice.visible and menu.save_notice.dialog_text.contains("previous") and menu.save_notice.get_ok_button().custom_minimum_size.y >= 48,
+		"Dry dock explains the protected checkpoint and offers a touch-sized dismissal")
 	menu.save_notice.hide()
 	menu._continue_expedition()
 	while current_scene == menu: await process_frame
@@ -207,9 +209,14 @@ func run() -> void:
 	await settle_dialog()
 	check(current_scene == host and host.battle == live and host.save_error.visible and settings.shade.visible and paused,
 		"Failed confirmation keeps the live battle paused and reports the save failure")
+	check(host.save_error.dialog_text == store.error and host.save_error.get_ok_button().custom_minimum_size.y >= 48,
+		"Battle save error retains the storage message on a touch-sized modal")
 	check(not settings.save_quit_confirmation.visible and not settings._quit_after_save, "Failed save closes only the confirmation and clears exit intent")
 	DirAccess.remove_absolute(store.path + ".tmp")
-	host.save_error.hide()
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await settle_dialog()
+	check(not host.save_error.visible and settings.shade.visible and paused,
+		"Back dismisses only the save error (error %s, settings %s, paused %s)" % [host.save_error.visible, settings.shade.visible, paused])
 	settings.dismiss()
 	# Quitting with already-determined lethal damage still restarts the encounter.
 	host.battle.modifier.configure(0)
