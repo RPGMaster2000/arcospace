@@ -44,6 +44,23 @@ func run() -> void:
 		"Starfront uses the tactical identity font")
 	check(not hud.title.visible and not hud.subtitle.visible and hud.metagame.text == "Neutralize the mothership" and not hud.pressure_bar.visible,
 		"The resting UI leaves the central title area clear")
+	# The persistent objective now carries actual Homeworld integrity, not a
+	# static optional-liberation caption or an inverted pressure value.
+	check(hud.homeworld_row.is_visible_in_tree() and hud.homeworld_row.get_parent() == hud.objective_column
+		and not hud.pressure_value.visible and hud.pressure_value.text.is_empty(),
+		"Homeworld integrity replaces the optional objective caption in the upper-right instrument")
+	var initial_integrity: int = host.state.defense.integrity
+	var maximum: int = host.state.defense.tuning.base_integrity
+	for ratio in [0.98, 0.45, 0.18]:
+		var expected := roundi(maximum * ratio)
+		host.state.defense.integrity = expected
+		host.screen.set_defense_status(host.state)
+		check(hud.homeworld_bar.value == expected and hud.homeworld_bar.max_value == maximum
+			and hud.homeworld_value.text == "%d%%" % roundi(float(expected) * 100.0 / maximum)
+			and hud.homeworld_fill.tint == Holo.integrity_color(float(expected) / maximum),
+			"Homeworld HUD shows authoritative health and warning tint at %d" % expected)
+	host.state.defense.integrity = initial_integrity
+	host.screen.set_defense_status(host.state)
 	for row in [["materials", "synthesizer"], ["energy", "reactor"], ["crew", "quarters"]]:
 		var entry: Button = host.screen.resource_bar.entries[row[0]]
 		check(entry.get_node("Values/Glyph").ink == Holo.family(row[0]), "Correct family colour for " + row[0])
@@ -92,6 +109,15 @@ func run() -> void:
 			for other: Control in hud.panels:
 				if panel.get_index() < other.get_index() and other.is_visible_in_tree():
 					check(not panel.get_global_rect().intersects(other.get_global_rect()), "Edge groups stay separate at %s" % dimensions)
+		check(hud.objective_panel.get_global_rect().encloses(hud.homeworld_row.get_global_rect())
+			and hud.homeworld_row.get_global_rect().encloses(hud.homeworld_bar.get_global_rect())
+			and hud.homeworld_row.get_global_rect().encloses(hud.homeworld_value.get_global_rect()),
+			"Homeworld label, health bar and percentage fit at %s" % dimensions)
+		if dimensions == Vector2i(1536, 717) and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/starfront-hud")
+			check(root.get_texture().get_image().save_webp("res://.godot/testlogs/starfront-hud/homeworld-health-%s.webp" %
+				RenderingServer.get_current_rendering_method()) == OK, "Save rendered Homeworld HUD")
 		for key in ["materials", "energy", "crew", "salvage"]:
 			var counter: Button = host.screen.resource_bar.entries[key]
 			for value: Control in counter.get_node("Values").get_children():
@@ -147,7 +173,8 @@ func run() -> void:
 	host.show_system()
 	for frame in range(6): await process_frame
 	check(host.state.can_jump() and not hud._jump_button.disabled and hud._jump_button.is_visible_in_tree()
-		and hud._jump_button.text == "FTL JUMP" and hud.metagame.text == "System secured" and hud.pressure_value.text == "FTL ready",
+		and hud._jump_button.text == "FTL JUMP" and hud.metagame.text == "System secured" and hud.pressure_value.text == "FTL ready"
+		and hud.pressure_value.visible and hud.homeworld_row.visible,
 		"Completing the objective reveals the original FTL action")
 	check(absf(hud.panels[3].get_global_rect().get_center().x - root.get_visible_rect().get_center().x) < 1.0,
 		"Contextual FTL action is centered")

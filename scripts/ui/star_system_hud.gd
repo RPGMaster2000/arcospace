@@ -58,6 +58,10 @@ var wait_touch_index := -1
 var pressure_bar: ProgressBar
 var pressure_fill: Control
 var pressure_gap: Control
+var homeworld_row: HBoxContainer
+var homeworld_bar: ProgressBar
+var homeworld_fill: Control
+var homeworld_value: Label
 var status_actions: VBoxContainer
 var details_button: Button
 var travel_boost: Label
@@ -228,6 +232,40 @@ func _ready() -> void:
 	pressure_value.add_theme_font_size_override("font_size", 15)
 	status.add_child(pressure_value)
 	pressure_value.hide()
+	# Unlike legacy strategic pressure, the modern invasion instrument is
+	# protective health: green for healthy, amber/red as integrity falls.
+	homeworld_row = HBoxContainer.new()
+	homeworld_row.name = "HomeworldIntegrity"
+	homeworld_row.mouse_filter = MOUSE_FILTER_IGNORE
+	homeworld_row.add_theme_constant_override("separation", 7)
+	status.add_child(homeworld_row)
+	var homeworld_label := Label.new()
+	homeworld_label.text = "HOMEWORLD"
+	homeworld_label.mouse_filter = MOUSE_FILTER_IGNORE
+	homeworld_label.add_theme_font_override("font", Type.face(Type.Heading))
+	homeworld_label.add_theme_font_size_override("font_size", 14)
+	homeworld_label.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	homeworld_row.add_child(homeworld_label)
+	homeworld_bar = ProgressBar.new()
+	homeworld_bar.name = "HomeworldHealth"
+	homeworld_bar.mouse_filter = MOUSE_FILTER_IGNORE
+	homeworld_bar.custom_minimum_size = Vector2(90, 8)
+	homeworld_bar.size_flags_horizontal = SIZE_EXPAND_FILL
+	homeworld_bar.size_flags_vertical = SIZE_SHRINK_CENTER
+	homeworld_bar.show_percentage = false
+	homeworld_bar.value = 100
+	homeworld_fill = Meter.attach(homeworld_bar, Holo.integrity_color(1.0))
+	homeworld_row.add_child(homeworld_bar)
+	homeworld_value = Label.new()
+	homeworld_value.name = "HomeworldHealthValue"
+	homeworld_value.mouse_filter = MOUSE_FILTER_IGNORE
+	homeworld_value.text = "100%"
+	homeworld_value.add_theme_font_override("font", Type.face(Type.Heading))
+	homeworld_value.add_theme_font_size_override("font_size", 15)
+	homeworld_value.custom_minimum_size.x = 40
+	homeworld_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	homeworld_row.add_child(homeworld_value)
+	homeworld_row.hide()
 	pressure_bar = ProgressBar.new()
 	pressure_bar.name = "StrategicPressure"
 	pressure_bar.custom_minimum_size = Vector2(210,6)
@@ -564,7 +602,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 	var entries: Dictionary = _resource_bar.entries
 	var row: HBoxContainer = status.get_node("ShieldEmp")
 	if enabled:
-		for node in [metagame, pressure_value, pressure_bar]: node.reparent(objective_column, false)
+		for node in [metagame, homeworld_row, pressure_value, pressure_bar]: node.reparent(objective_column, false)
 		ship_readouts.reparent(command_dock, false)
 		resources.reparent(command_dock, false)
 		entries.salvage.reparent(utilities, false)
@@ -611,8 +649,10 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 	else:
 		metagame.reparent(status, false)
 		status.move_child(metagame, 0)
+		homeworld_row.reparent(status, false)
 		pressure_value.reparent(status, false)
 		pressure_bar.reparent(status, false)
+		status.move_child(homeworld_row, pressure_gap.get_index())
 		status.move_child(pressure_value, pressure_gap.get_index())
 		status.move_child(pressure_bar, pressure_gap.get_index())
 		ship_readouts.reparent(status, false)
@@ -1106,8 +1146,9 @@ func set_defense_status(state: Resource) -> void:
 		elif invasion.all_liberated():
 			pressure_caption = "+%d%% damage against the mothership" % roundi(invasion.rules.superiority_damage * 100.0)
 		else:
-			pressure_caption = "Optional · Liberate occupied planets"
-	if not tactical: mission = pressure_caption + "\n" + mission
+			pressure_caption = ""
+		_present_homeworld_integrity(state.defense.integrity, state.defense.tuning.base_integrity)
+	if not tactical and not pressure_caption.is_empty(): mission = pressure_caption + "\n" + mission
 	var boost := "Travel +50%" if state.poi_effects.fuel > 0 else ""
 	var layout_changed := mode_changed or access_changed or pressure_value.text != pressure_caption or metagame.text != mission or travel_boost.text != boost
 	if pressure_value.text != pressure_caption: pressure_value.text = pressure_caption
@@ -1122,6 +1163,22 @@ func set_defense_status(state: Resource) -> void:
 	if newly_available and _defense_overview_layout and is_instance_valid(_jump_button) and _jump_button.is_visible_in_tree():
 		Motion.reveal(_jump_button, 0.24)
 	if layout_changed: queue_layout()
+
+
+func _present_homeworld_integrity(integrity: int, maximum: int) -> void:
+	var ratio := clampf(float(integrity) / maxf(1.0, float(maximum)), 0.0, 1.0)
+	var tint := Holo.integrity_color(ratio)
+	var caption := "%d%%" % roundi(ratio * 100.0)
+	if homeworld_bar.max_value != maximum: homeworld_bar.max_value = maximum
+	if homeworld_bar.value != integrity: homeworld_bar.value = integrity
+	homeworld_fill.set_tint(tint)
+	if homeworld_value.text != caption: homeworld_value.text = caption
+	if homeworld_value.get_theme_color("font_color") != tint:
+		homeworld_value.add_theme_color_override("font_color", tint)
+	var description := "Homeworld integrity %d / %d (%s)" % [integrity, maximum, caption]
+	if homeworld_row.tooltip_text != description:
+		homeworld_row.tooltip_text = description
+		homeworld_bar.accessibility_name = description
 
 
 func set_warzone_status(state: Resource) -> void:
@@ -1258,7 +1315,10 @@ func _sync_strategic_controls(refresh_counters := true) -> void:
 		_jump_button.visible = panels[3].visible
 	pressure_bar.visible = not invasion_layout and (_defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW))
 	pressure_gap.visible = defense_mode and mode == Mode.OVERVIEW and not _defense_overview_layout and not invasion_layout
-	pressure_value.visible = _defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW and tactical)
+	var show_objective := _defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW)
+	homeworld_row.visible = invasion_layout and show_objective
+	pressure_value.visible = not pressure_value.text.is_empty() and (
+		_defense_overview_layout or (defense_mode and mode == Mode.OVERVIEW and tactical))
 	var show_actions: bool = mode == Mode.OVERVIEW and (defense_mode or warzone_mode)
 	panels[1].visible = not _defense_overview_layout and (show_actions or (mode == Mode.OVERVIEW and _skill_button != null and _skill_button.visible))
 	details_button.visible = show_actions or _defense_overview_layout

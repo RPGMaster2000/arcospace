@@ -529,6 +529,18 @@ func run() -> void:
 	host.show_poi(index)
 	check(host.header.visible and host.header.title.text == host.star_map.planet_display_name(index, invasion.planet(index).name),
 		"Occupied dossier identifies the world in its visible header")
+	for frame in range(6): await process_frame
+	check(is_instance_valid(host.screen.poi_miniature) and is_instance_valid(host.screen.dossier_backdrop),
+		"Occupied world opens the same cinematic dossier as other sites")
+	check(host.return_button.text == "Cancel" and host.view.find_children("*", "Button", true, false).any(
+		func(button): return button.text == "Engage Liberation" and not button.disabled),
+		"Liberation offers only the existing assault and cancel intents")
+	if DisplayServer.get_name() != "headless":
+		await create_timer(1.2).timeout
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
+		var frame := root.get_texture().get_image()
+		if frame != null and not frame.is_empty(): frame.save_png("res://.godot/testlogs/occupied-world-dossier.png")
 	host._start_planetary(index)
 	var entry_revision: int = host.screen.view_revision
 	host.show_poi(index)

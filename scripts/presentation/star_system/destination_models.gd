@@ -2,6 +2,7 @@ extends RefCounted
 # Replace these primitive assemblies later without changing navigation or encounter data.
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const Station = preload("res://scripts/presentation/world/station_presentation.gd")
+const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
 const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const TRADING_OUTPOST_PILOT := "res://third_party/viktor_stations/trading_outpost.tscn"
 static func part(parent: Node3D, mesh: Mesh, color: Color, at := Vector3.ZERO) -> MeshInstance3D:
@@ -105,6 +106,10 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 	# New prototype encounters reuse existing procedural geometry and scene effects.
 	key = {"fuel_depot":"trading_outpost","sensor_relay":"research_station","ancient_navigation_array":"spatial_anomaly","raider_cache":"pirate_debris_field"}.get(key,key)
 	var color = Color.from_hsv(rng.randf(),0.24,0.55)
+	# New visual-only landmarks use their separate cheap map silhouette.
+	# Existing scene overrides and legacy presentation remain available.
+	if revised and kind in SiteArt.MAP_KINDS:
+		return SiteArt.build(kind, int(rng.state), false)
 	# Only the actual Trading Outpost uses the pilot; fuel-depot aliases stay procedural.
 	# Preserve explicit scene overrides and the original cosmetic RNG draw.
 	if kind == "trading_outpost" and ResourceLoader.exists(TRADING_OUTPOST_PILOT):
@@ -139,11 +144,18 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 		beacon(root,Vector3(0,0.2,0),Color("b54b37"),0.09)
 		root.add_child(wreck)
 	if key in ["mining_operation","derelict_starship","pirate_debris_field"]:
+		var ore := SiteArt.Assembly.new()
 		for i in range(7):
 			var mesh = BoxMesh.new()
 			mesh.size = Vector3.ONE*rng.randf_range(0.25,0.7)
-			var node = part(root,mesh,color,Vector3(rng.randf_range(-1.5,1.5),rng.randf_range(-0.4,0.4),rng.randf_range(-1.1,1.1)))
-			node.rotation = Vector3(rng.randf(),rng.randf(),rng.randf())*PI
+			var at = Vector3(rng.randf_range(-1.5,1.5),rng.randf_range(-0.4,0.4),rng.randf_range(-1.1,1.1))
+			var pose = Vector3(rng.randf(),rng.randf(),rng.randf())*PI
+			if revised and key == "mining_operation":
+				SiteArt._rock(ore,i,at,mesh.size,pose)
+			else:
+				var node = part(root,mesh,color,at)
+				node.rotation = pose
+		if revised and key == "mining_operation": ore.mount(root,"OreField")
 		if key != "mining_operation": return root
 	if key == "radiation_nebula":
 		var quad = QuadMesh.new()

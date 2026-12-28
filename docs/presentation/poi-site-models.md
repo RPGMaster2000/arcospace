@@ -1,0 +1,46 @@
+# Starfront site landmarks and dossier miniatures
+
+The chart and dossier serve different visual roles. Revised map landmarks use
+small, bounded and stationary silhouettes (no collision, action, route or
+generation changes), while the local dossier renders distinctive detailed
+site models in its existing private viewport. Atlas geometry and repeated
+fittings use the industrial assembly's material/mesh batches.
+
+- Fuel depot: tank bank; atmospheric harvester: tank bank and underslung
+  intake stack; sensor relay: high dish and solar receivers.
+- Ancient navigation array: relic pylons and energized gate; research
+  station: lab spine and solar wings; mining operation: actual irregular ore
+  geometry and minehead; ruined ship and pirate debris: existing naval hulls
+  and wreck fragments.
+- Quarantined colony: compact isolated habitation; Raider Cache: enclosed
+  depot; occupied planet: separate defended landing installation with
+  decorative rover, never a fictional scan or a generated battlefield claim.
+- Distress signal: rescue capsule and transmission mast. The authored
+  trading outpost and derelict arrival scenes retain their separate
+  established visit lifecycles.
+- Radiation nebula: detailed cloud texture with an irregular luminance
+  edge and violet/amber radiation tint; unstable wormhole and spatial
+  anomaly: contrasting dark-core annular profiles. One local billboard
+  per phenomenon; no added lights, particle emitter, or screen readback.
+
+Only existing repository art is used: the documented [Kenney fittings](../../third_party/kenney_station_details/README.md),
+[Quaternius rocks](../../third_party/quaternius_valley/README.md),
+[Quaternius rover](../../third_party/quaternius_rovers/README.md), game-authored
+[naval hulls](../../assets/spacecraft/stage11/README.md), the existing
+[Starfront cloud](../../assets/background/starfront_clouds/README.md), and
+QZForge noise already in the repository. No third-party files or licenses
+are added.
+
+Hero view uses a closer orthographic framing with cool key and warm rim
+lighting. The miniature redraws at most 10 Hz (8 Hz Mobile or 4 Hz in the
+30 FPS profile); hidden/closed views stop rendering, Reduced Motion and
+Skip Cinematics use still views. Traffic, beacon flashes and cloud/portal
+flow use a separate visible-only presentation clock. The map has none of
+these new moving fittings, and world lighting cannot mutate the shared
+hero materials.
+
+Focused tests: `poi_miniature_test.gd`, `planet_presentation_test.gd`,
+`world_presentation_test.gd`, `defense_poi_presentation_test.gd`. For
+actual visual review use `tools/capture_poi_dossier.gd -- --poi=radiation_nebula`
+(or another real encounter ID) in both Mobile and Compatibility renderers.
+Software capture does not establish physical Android performance.

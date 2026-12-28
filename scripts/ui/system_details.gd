@@ -34,6 +34,12 @@ static func _arrival(state: Resource, unit: Dictionary) -> String:
 	return "Homeworld in %.1fs · %s" % [eta, damage]
 
 
+## Arrival text without generic role descriptions or an integrity percentage.
+static func contact_arrival(state: Resource, unit: Dictionary) -> String:
+	if unit.is_empty() or not state.defense.available(unit): return ""
+	return _arrival(state, unit)
+
+
 static func contact_details(state: Resource, unit: Dictionary) -> String:
 	if unit.is_empty() or not state.defense.available(unit): return ""
 	var deployment: Dictionary = state.defense.deployment(unit)

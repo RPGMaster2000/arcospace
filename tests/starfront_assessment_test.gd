@@ -84,15 +84,39 @@ func contact(intentional: bool) -> void:
 	check(panel.enter.is_visible_in_tree() and root.get_visible_rect().encloses(panel.enter.get_global_rect()), "Authorization visible at landscape size")
 	var screen_rect := root.get_visible_rect()
 	var readouts: Rect2 = panel.ship_columns.get_global_rect()
-	var location: Label = panel.contact_location
-	var doctrine: Label = panel.readouts[1].column.get_child(-1)
-	var location_width := location.get_theme_font("font").get_string_size(location.text, HORIZONTAL_ALIGNMENT_LEFT, -1, location.get_theme_font_size("font_size")).x
-	var doctrine_width := doctrine.get_theme_font("font").get_string_size(doctrine.text, HORIZONTAL_ALIGNMENT_LEFT, -1, doctrine.get_theme_font_size("font_size")).x
-	check(location_width <= location.size.x + 1 and screen_rect.encloses(location.get_global_rect()),
-		"Contact subtitle fits the current system and arena without ellipsis")
-	check((doctrine_width <= doctrine.size.x + 1 or doctrine.get_line_count() > 1)
-		and doctrine.get_line_count() == doctrine.get_visible_line_count(),
-		"Enemy tactics are readable without a mouse tooltip")
+	# The mobile first-impression pass replaces the old system/time subtitle
+	# with the existing hazard button, and exposes only actual player EMP.
+	var title_row: HBoxContainer = panel.title_band.get_child(1)
+	check(title_row.get_child_count() == 1 and title_row.get_child(0) == panel.modifier_button,
+		"Contact subtitle contains only the hazard, without verbose system or pause text")
+	check(panel.readouts[0].emp != null and panel.readouts[1].emp == null
+		and panel.readouts[1].column.find_child("EmpGlyph", true, false) == null,
+		"EMP charge belongs to player only, not enemy")
+	for index in range(2):
+		var readout: Dictionary = panel.readouts[index]
+		var data = panel._setup.player_state if index == 0 else panel._setup.enemy_state
+		check(readout.hull.text == "%d/%d" % [data.hull, data.hull_capacity] and readout.shields.text == str(data.shields),
+			"Hull and Shields remain exact, with dedicated glyphs and values")
+		check(readout.column.find_child("HullGlyph", true, false) != null
+			and readout.column.find_child("ShieldsGlyph", true, false) != null,
+			"Durability uses the chart's readable hull and shield symbols")
+		check(readout.values.size() == 3 and readout.values[0].text.contains("/t"),
+			"Reserves and income remain visible on a single row")
+	check(not panel.urgency.text.contains("integrity") and not panel.urgency.text.contains("%"),
+		"Urgency displays arrival rather than an unrelated Homeworld integrity percentage")
+	var doctrine: Label = panel.readouts[1].column.get_node("EnemyDoctrine")
+	if doctrine.visible:
+		check(doctrine.get_theme_font("font").get_string_size(doctrine.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			doctrine.get_theme_font_size("font_size")).x <= doctrine.size.x + 1,
+			"Actual tactical doctrine remains readable without the generic ship description")
+	check(panel.settings.text.is_empty() and not panel.settings.owns_menu
+		and panel.settings.get_global_rect().end.x <= screen_rect.end.x
+		and panel.settings.get_global_rect().position.x > screen_rect.get_center().x
+		and panel.settings.get_global_rect().position.y >= panel.enter.get_global_rect().position.y - 2,
+		"Shared settings cog sits bottom-right without a second menu")
+	check(panel.enter.size.x <= screen_rect.size.x * 0.35
+		and (not intentional or panel.cancel.size.x <= screen_rect.size.x * 0.35),
+		"Engage and cancellation remain compact while retaining touch height")
 	var a_panel: Rect2 = panel.panels[0].get_global_rect()
 	var b_panel: Rect2 = panel.panels[1].get_global_rect()
 	check(panel.panels.size() == 2 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
@@ -123,6 +147,21 @@ func contact(intentional: bool) -> void:
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
 	await capture("voluntary" if intentional else "forced")
 	if intentional:
+		# OnePlus-style ultrawide after the same live contact: verify reflow,
+		# no interaction-state changes, and leave an actual CI renderer capture.
+		root.size = Vector2i(804, 360)
+		for frame in 4: await process_frame
+		var wide := root.get_visible_rect()
+		var wide_readouts: Rect2 = panel.ship_columns.get_global_rect()
+		check(wide.encloses(wide_readouts) and wide_readouts.size.x >= wide.size.x * 0.78,
+			"Ultrawide readouts use the extra horizontal space without clipping")
+		check(wide.encloses(panel.settings.get_global_rect()) and wide.encloses(panel.enter.get_global_rect())
+			and panel.settings.get_global_rect().position.x > wide.get_center().x,
+			"Settings and engagement remain fully reachable after ultrawide reflow")
+		check(Save.encode(state) == before and not panel.locked, "Live assessment reflow is presentation-only")
+		await capture("voluntary-ultrawide")
+		root.size = Vector2i(686, 384)
+		for frame in 4: await process_frame
 		panel.cancel.pressed.emit()
 		check(await until(func(): return host.phase == host.Phase.OVERVIEW and not host.engagement.active()), "Withdrawal returns to the live map")
 		check(host.star_map == map and map.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Same strategic scene resumes")

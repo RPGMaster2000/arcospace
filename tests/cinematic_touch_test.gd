@@ -67,31 +67,31 @@ func run() -> void:
 		root.size = dimensions
 		for frame in range(4): await process_frame
 		var info: Control = menu.get_node("Selection/Information")
-		check(info.size.x <= menu.size.y * 16.0 / 9.0, "Information capped to 16:9 " + str(dimensions))
+		check(info.size.x <= menu.size.x * 0.90 + 1 and info.size.x <= menu.size.y * 2.12 + 1, "Instrument strip fits the responsive screen width " + str(dimensions))
 		var left: Control = menu.get_node("Selection/Information/Margin/Scroll/Column/Identity")
-		var right: Control = menu.get_node("Selection/Information/Margin/Scroll/Column/Description")
+		var right: Control = menu.get_node("Selection/Information/Margin/Scroll/Column/Identity/Description")
 		var info_scroll: ScrollContainer = menu.get_node("Selection/Information/Margin/Scroll")
 		check(info_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER, "Ship selection does not scroll")
 		check(info_scroll.scroll_vertical == 0, "Ship selection remains positioned at top")
 		var stats: Control = menu.get_node("Selection/Information/Margin/Scroll/Column/Stats")
-		check(left.get_global_rect().end.x <= right.get_global_rect().position.x, "Identity and description do not overlap")
-		check(right.get_global_rect().end.x <= stats.get_global_rect().position.x, "Description and statistics do not overlap")
+		check(left.get_global_rect().encloses(right.get_global_rect()), "Description belongs to its ship identity")
+		check(left.get_global_rect().end.x <= stats.get_global_rect().position.x, "Identity and telemetry do not overlap")
 		var profile: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[menu.selected_ship]
-		check(menu.ship_stats.defense[0].text == "Hull %d   ·   Shields %d" % [profile.hull_capacity, profile.shields],
+		check(menu.ship_stats.hull[1].text == str(profile.hull_capacity) and menu.ship_stats.shields[1].text == str(profile.shields),
 			"Defense shows the selected ship’s actual Hull and Shields")
-		check(menu.ship_stats.emp[0].text == "EMP %d turns · Resist %d%%" % [profile.ftl_turns, roundi(profile.ftl_resistance * 100)],
+		check(menu.ship_stats.emp[1].text == "%d turns" % profile.ftl_turns and menu.ship_stats.emp[2].text == "%d%% resist" % roundi(profile.ftl_resistance * 100),
 			"EMP shows its actual charge time and resistance")
 		for family in menu.Telemetry.RESOURCES:
 			var producer: String = menu.Telemetry.RESOURCES[family]
 			check(menu.ship_stats[family][1].text == str(profile.get(family))
-				and menu.ship_stats[family][2].text == "%s +%d/t" % [producer.capitalize(), profile.get(producer)],
+				and menu.ship_stats[family][2].text == "+%d/t" % profile.get(producer),
 				"Reserve and producer income reflect the selected ship")
 		check(stats.get_global_rect().end.y <= info.get_global_rect().end.y + 1.0, "All ship telemetry fits vertically")
 	menu._select(1)
 	await process_frame
 	check(menu.get_node("Selection/Information/Margin/Scroll").scroll_vertical == 0, "Changing ships preserves top alignment")
 	var ship: Resource = preload("res://scripts/ships/ship_library.gd").PLAYERS[1]
-	check(menu.ship_stats.defense[0].text == "Hull %d   ·   Shields %d" % [ship.hull_capacity, ship.shields],
+	check(menu.ship_stats.hull[1].text == str(ship.hull_capacity) and menu.ship_stats.shields[1].text == str(ship.shields),
 		"Changing ships updates the defense figures")
 	menu.deck_button.pressed.emit()
 	await process_frame

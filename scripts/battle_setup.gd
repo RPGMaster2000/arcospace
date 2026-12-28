@@ -35,6 +35,9 @@ var save_notice: AcceptDialog
 const Telemetry = preload("res://scripts/ui/ship_telemetry.gd")
 const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
 var ship_stats: Dictionary = {}
+var _stat_captions: Array[Label] = []
+var _stat_values: Array[Label] = []
+var _stat_headers: Array[Label] = []
 var deck_viewer: CanvasLayer
 var info_overlay: CanvasLayer
 var settings_button: Button
@@ -114,7 +117,6 @@ func _ready() -> void:
 	if not save_store.error.is_empty() or not save_store.warning.is_empty():
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else save_store.warning
 		save_notice.popup_centered.call_deferred(Vector2i(520, 180))
-	start_button.text = "CONTINUE EXPEDITION" if not saved_run.is_empty() else "BEGIN EXPEDITION"
 	begin_button.visible = not saved_run.is_empty()
 	begin_button.pressed.connect(_request_new)
 	start_button.pressed.connect(_primary_action)
@@ -152,35 +154,60 @@ func _layout() -> void:
 	_fit_density()
 	var compact: bool = Responsive.from_control(self).mode == Responsive.Mode.COMPACT
 	var heading_size := 21 if compact else 27
-	$Selection/Information.anchor_top = 0.55 if compact else 0.59
-	$Selection/Information.offset_bottom = -84 if compact else -90
-	var info_width: float = minf(size.x * 0.92, size.y * 16.0 / 9.0 * 0.92)
-	$Selection/Information.anchor_left = 0.5
-	$Selection/Information.anchor_right = 0.5
-	$Selection/Information.offset_left = -info_width / 2.0
-	$Selection/Information.offset_right = info_width / 2.0
-	$Selection/Actions.anchor_left = 0.04 if size.x < 1000 else 0.12
-	$Selection/Actions.anchor_right = 0.96 if size.x < 1000 else 0.88
+	# One aligned instrument strip: identity/summary, survivability, economy.
+	# A wider phone gets real space for the data rather than a 16:9 panel
+	# floating in empty margins. The remaining height belongs to the ship.
+	var info_width := minf(size.x * 0.90, size.y * 2.12)
+	var info_height := clampf(size.y * (0.26 if compact else 0.235), 125.0, 188.0 if compact else 170.0)
+	var action_height := 48.0 if compact else 56.0
+	var footer := action_height + 24.0
+	var info: Control = $Selection/Information
+	info.anchor_top = 1.0
+	info.anchor_bottom = 1.0
+	info.offset_top = -footer - info_height
+	info.offset_bottom = -footer
+	info.anchor_left = 0.5
+	info.anchor_right = 0.5
+	info.offset_left = -info_width / 2.0
+	info.offset_right = info_width / 2.0
+	var actions: Control = $Selection/Actions
+	actions.anchor_left = 0.5
+	actions.anchor_right = 0.5
+	actions.offset_left = -info_width / 2.0
+	actions.offset_right = info_width / 2.0
+	actions.offset_top = -action_height - 12.0
+	actions.offset_bottom = -12.0
+	var showcase_bottom := 1.0 - (footer + info_height) / maxf(size.y, 1.0)
+	showcase.set_showcase_bottom(showcase_bottom)
+	for arrow in [previous_ship, next_ship]:
+		arrow.anchor_top = 0.12
+		arrow.anchor_bottom = showcase_bottom - 0.025
+	previous_ship.anchor_left = 0.02
+	previous_ship.anchor_right = 0.085
+	next_ship.anchor_left = 0.915
+	next_ship.anchor_right = 0.98
 	$Selection/Heading.add_theme_font_size_override("font_size", heading_size)
 	$Selection/Heading.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	var columns: HBoxContainer = $Selection/Information/Margin/Scroll/Column
-	columns.add_theme_constant_override("separation", 8 if compact else 16)
+	columns.add_theme_constant_override("separation", 12 if compact else 22)
 	var identity: Control = columns.get_node("Identity")
-	var summary: Control = columns.get_node("Description")
 	var stats: Control = columns.get_node("Stats")
-	identity.size_flags_stretch_ratio = 1.07
-	summary.size_flags_stretch_ratio = 1.22
-	stats.size_flags_stretch_ratio = 2.08
-	identity.get_node("Name").add_theme_font_size_override("font_size", (19 if size.x < 800 else 23) if compact else 30)
-	for label in [identity.get_node("Role"), summary]:
-		label.add_theme_font_size_override("font_size", (12 if size.x < 800 else 15) if compact else 18)
+	identity.size_flags_stretch_ratio = 1.43 if compact else 1.10
+	stats.size_flags_stretch_ratio = 2.05
 	var metrics = Responsive.from_control(self)
-	for key in ship_stats:
-		for label: Label in ship_stats[key]:
-			var value: bool = label == ship_stats[key][1] if Telemetry.RESOURCES.has(key) else true
-			var points: int = metrics.font_pixels(23, 14.0) if value else metrics.font_pixels(17, 12.0)
-			label.add_theme_font_size_override("font_size", points)
-	for button in [deck_button, begin_button, start_button]: button.add_theme_font_size_override("font_size", (14 if size.x < 800 else 16) if compact else 21)
+	var name_label: Label = identity.get_node("Name")
+	name_label.add_theme_font_override("font", Holo.DISPLAY_FONT)
+	name_label.add_theme_font_size_override("font_size", metrics.font_pixels(25 if compact else 33, 17.0))
+	identity.get_node("Role").add_theme_font_size_override("font_size", metrics.font_pixels(15 if compact else 18, 12.0))
+	identity.get_node("Description").add_theme_font_size_override("font_size", metrics.font_pixels(14 if compact else 16, 11.0))
+	for label in _stat_headers:
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(13 if compact else 15, 10.0))
+	for label in _stat_captions:
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(15 if compact else 17, 11.0))
+	for label in _stat_values:
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(21 if compact else 25, 14.0))
+	for button in [deck_button, begin_button, start_button]:
+		button.add_theme_font_size_override("font_size", (14 if size.x < 800 else 16) if compact else 21)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	settings_button.offset_left = -62
 	settings_button.offset_right = -14
@@ -210,12 +237,14 @@ func _select(index: int) -> void:
 	var column: HBoxContainer = $Selection/Information/Margin/Scroll/Column
 	column.get_node("Identity/Name").text = data.ship_name.to_upper()
 	column.get_node("Identity/Role").text = data.subtitle + " · " + data.role
-	ship_stats.defense[0].text = "Hull %d   ·   Shields %d" % [data.hull_capacity, data.shields]
-	ship_stats.emp[0].text = "EMP %d turns · Resist %d%%" % [data.ftl_turns, roundi(data.ftl_resistance * 100)]
+	ship_stats.hull[1].text = str(data.hull_capacity)
+	ship_stats.shields[1].text = str(data.shields)
+	ship_stats.emp[1].text = "%d turns" % data.ftl_turns
+	ship_stats.emp[2].text = "%d%% resist" % roundi(data.ftl_resistance * 100)
 	for family in Telemetry.RESOURCES:
 		var producer: String = Telemetry.RESOURCES[family]
 		ship_stats[family][1].text = str(data.get(family))
-		ship_stats[family][2].text = "%s +%d/t" % [producer.capitalize(), data.get(producer)]
+		ship_stats[family][2].text = "+%d/t" % data.get(producer)
 	deck_button.tooltip_text = data.ship_name + " · Starting deck"
 	showcase.select_ship(selected_ship)
 	_selection_availability()
@@ -232,8 +261,14 @@ func _selection_availability() -> void:
 	var name_label: Label = $Selection/Information/Margin/Scroll/Column/Identity/Name
 	name_label.text = ship.ship_name.to_upper() + ("" if allowed else " · LOCKED")
 	var requirement := "Complete System 1 aboard the Endeavour or enable Skip Tutorials."
-	var description: Label = $Selection/Information/Margin/Scroll/Column/Description
-	description.text = ship.summary if allowed else ship.summary + "\n" + requirement
+	var description: Label = $Selection/Information/Margin/Scroll/Column/Identity/Description
+	description.text = ship.summary
+	description.tooltip_text = requirement if not allowed else ""
+	# Preserve the full doctrine description in the fixed-height dossier.
+	# Put the actual unlock condition on the action the player cannot use.
+	begin_button.text = "NEW EXPEDITION" if allowed else "UNLOCK: ENDEAVOUR SYSTEM 1"
+	start_button.text = "CONTINUE EXPEDITION" if not saved_run.is_empty() else (
+		"BEGIN EXPEDITION" if allowed else "UNLOCK: ENDEAVOUR SYSTEM 1")
 	start_button.disabled = saved_run.is_empty() and not allowed
 	begin_button.disabled = not allowed
 	start_button.tooltip_text = requirement if start_button.disabled else ""
@@ -241,17 +276,50 @@ func _selection_availability() -> void:
 
 
 func _build_ship_stats() -> void:
-	var stats: VBoxContainer = $Selection/Information/Margin/Scroll/Column/Stats
-	var systems := HFlowContainer.new()
-	systems.add_theme_constant_override("h_separation", 15)
-	stats.add_child(systems)
-	for entry in [["defense", "shields", Holo.family("hull")], ["emp", "energy", Telemetry.EMP]]:
-		var system := HBoxContainer.new()
-		systems.add_child(system)
-		Telemetry.icon(system, entry[1], entry[2])
-		ship_stats[entry[0]] = [Telemetry.caption(system, "", 22, entry[2], true)]
+	var stats: HBoxContainer = $Selection/Information/Margin/Scroll/Column/Stats
+	var defense := _stat_section(stats, "SURVIVABILITY")
+	var economy := _stat_section(stats, "RESERVES / INCOME")
+	ship_stats.hull = _stat_readout(defense, "Hull", "hull", Holo.family("hull"))
+	ship_stats.shields = _stat_readout(defense, "Shields", "shields", Holo.family("shields"))
+	ship_stats.emp = _stat_readout(defense, "EMP", "energy", Telemetry.EMP, true)
 	for family in Telemetry.RESOURCES:
-		ship_stats[family] = Telemetry.resource_row(stats, family, Telemetry.RESOURCES[family])
+		var tint := Holo.family(family)
+		var producer: String = Telemetry.RESOURCES[family]
+		ship_stats[family] = _stat_readout(economy, family.capitalize(), family, tint, true)
+		ship_stats[family][2].tooltip_text = producer.capitalize() + " income per turn"
+
+
+func _stat_section(parent: HBoxContainer, title: String) -> VBoxContainer:
+	var bar := ColorRect.new()
+	bar.color = Color(Holo.STRATEGIC.edge, 0.48)
+	bar.custom_minimum_size.x = 1.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(bar)
+	var group := VBoxContainer.new()
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	group.add_theme_constant_override("separation", 1)
+	parent.add_child(group)
+	_stat_headers.append(Telemetry.caption(group, title, 15, Holo.STRATEGIC.muted, true))
+	return group
+
+
+func _stat_readout(parent: VBoxContainer, title: String, icon: String, tint: Color, extra := false) -> Array[Label]:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	Telemetry.icon(row, icon, tint, 18)
+	var caption := Telemetry.caption(row, title, 17, Holo.STRATEGIC.text)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var value := Telemetry.caption(row, "", 25, tint, true)
+	_stat_captions.append(caption)
+	_stat_values.append(value)
+	var result: Array[Label] = [caption, value]
+	if extra:
+		var detail := Telemetry.caption(row, "", 16, tint)
+		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_stat_captions.append(detail)
+		result.append(detail)
+	return result
 
 
 func _navigate(direction: int) -> void:

@@ -77,6 +77,7 @@ func run() -> void:
 			"Starfront keeps zoom gestures without separate buttons")
 		check(utilities.size.y <= 66.0 * hud.dock_scale, "Thin console fits one row")
 		check(hud.pressure_bar.custom_minimum_size == Vector2(244,6),"Objective uses a wider but still slim pressure instrument")
+		check(not hud.homeworld_row.visible, "Legacy pressure fixture retains its pressure bar rather than the invasion HUD")
 		var hull: Control = host.resource_bar.entries.hull
 		var shields: Control = host.resource_bar.entries.shields
 		var emp: Control = host.resource_bar.entries.jump

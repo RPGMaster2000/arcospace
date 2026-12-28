@@ -4,6 +4,7 @@ const Host = preload("res://scenes/expedition.tscn")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const State = preload("res://scripts/expedition_state.gd")
 const Prefs = preload("res://scripts/ui/menu_preferences.gd")
+const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Grid = preload("res://scripts/ui/skill_grid_canvas.gd")
 const Graph = preload("res://scripts/expedition/skill_graph.gd")
 const Profile = preload("res://scripts/tutorial/tutorial_profile.gd")
@@ -345,7 +346,61 @@ func run() -> void:
 			archive.inspect_owned(card.identity_key())
 			await shot("686x384-inspection")
 		center.dismiss()
+		await verify_command_motion(center)
 	finish()
+
+
+func verify_command_motion(center: CanvasLayer) -> void:
+	Prefs.set_ui_motion(1)
+	Prefs.set_skip_cinematics(false)
+	var before := Save.encode(host.state)
+	host._open_command_center(0)
+	check(center.shade.visible and center.active == 0, "Motion test opens the actual Command Center")
+	if not center.shade.visible: return
+	var scan = center.shade.get_node_or_null(Motion.ScreenReveal.NODE_NAME)
+	check(is_instance_valid(scan) and scan.visible, "Command Center owns a shared opening scan")
+	if is_instance_valid(scan) and scan.visible:
+		# Advance the real tween to the old completion time without depending
+		# on wall-clock FPS. It must still be opening at half speed.
+		scan.animation.custom_step(Motion.ScreenReveal.MAJOR_OPEN + 0.02)
+		check(scan.visible and scan.progress < 1.0, "Command Center reveal is slower than the ordinary major opening")
+		if is_instance_valid(scan.animation): scan.animation.custom_step(1.0)
+		check(not scan.visible, "The slower opening completes")
+	if is_instance_valid(center.activation_tween): center.activation_tween.custom_step(2.0)
+	center.select_tab(1)
+	var old: Tween = center.activation_tween
+	var departing: Array = center.activation_parts.duplicate()
+	check(old != null and old.is_valid() and departing.has(center.grid.canvas) and departing.has(center.grid.sidebar),
+		"Engineering tab flickers the live grid and sidebar")
+	center.archive_initialized = false
+	center.select_tab(2)
+	check(not old.is_valid() and departing.all(func(part): return part.modulate.a == 1.0),
+		"Rapid tab switching cancels the previous flicker and restores its opacity")
+	var archive_scan = center.archive.shade.get_node_or_null(Motion.ScreenReveal.NODE_NAME)
+	check(archive_scan == null or not archive_scan.visible, "Embedded archive does not mount a second full-duration scan")
+	check(center.activation_parts.has(center.archive.gallery) and center.activation_parts.has(center.archive.toolbar),
+		"Archive flicker covers cards and filter tools")
+	var animated: Array = center.activation_parts.duplicate()
+	Prefs.set_ui_motion(0)
+	check(center.activation_tween == null and animated.all(func(part): return part.modulate.a == 1.0),
+		"Reduced Motion interrupts flicker and restores all visible groups")
+	center.select_tab(0)
+	check(center.activation_parts.is_empty() and center.status.modulate.a == 1.0,
+		"Reduced Motion leaves the next page immediately readable")
+	Prefs.set_ui_motion(1)
+	center.request_close()
+	var closing: Tween = center.shade.get_meta("holo_window", null)
+	check(closing != null and Motion.window_closing(center.shade), "Slow closing retains modal input barrier")
+	if closing != null:
+		closing.custom_step(Motion.ScreenReveal.MAJOR_CLOSE + 0.02)
+		check(center.shade.visible and Motion.window_closing(center.shade), "Close remains active beyond the ordinary major close duration")
+		if closing.is_valid(): closing.custom_step(1.0)
+	check(not center.shade.visible and not Motion.window_closing(center.shade),
+		"Slower close settles to exactly one dismissal")
+	check(Save.encode(host.state) == before, "Motion changes leave strategic and progression state intact")
+	Prefs.set_skip_cinematics(true)
+	Prefs.set_ui_motion(1 if photos else 0)
+	await process_frame
 
 
 func capture_lesson(step: String, filename: String) -> void:
