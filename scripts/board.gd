@@ -610,11 +610,19 @@ func _begin_turn(side: String) -> void:
 			await $ModifierDisplay.warning(modifier.kind)
 			if is_queued_for_deletion():
 				return
+		var modifier_was_active: bool = modifier.active
 		var announcement: String = modifier.begin_round(turn_number)
 		if modifier.kind == 1 and not announcement.is_empty():
 			var player: Dictionary = ship_snapshot("player")
 			var enemy: Dictionary = ship_snapshot("enemy")
 			announcement = modifier.asteroid_strike(player, enemy)
+			for combatant in ["player", "enemy"]:
+				var values: Dictionary = player if combatant == "player" else enemy
+				var previous: Dictionary = before[combatant]
+				battle_effects.play_timed_event("asteroid", combatant, {
+					"hit": values.hull < previous.hull or values.shields < previous.shields,
+					"intercept": values.shields < previous.shields,
+					"magnitude": previous.hull - values.hull + previous.shields - values.shields})
 			var report: Dictionary = {
 				"actor": maxi(0, before.player.hull - player.hull),
 				"target": maxi(0, before.enemy.hull - enemy.hull),
@@ -644,6 +652,13 @@ func _begin_turn(side: String) -> void:
 		if event_due:
 			var player_hit: bool = asteroid_event and asteroid_hit_player
 			$ModifierDisplay.impact(modifier.kind, player_hit)
+			if modifier.kind in [2, 3, 6, 7] and modifier.active:
+				var event_kind: String = {2: "ion", 3: "solar", 6: "metal", 7: "psionic"}[modifier.kind]
+				for combatant in ["player", "enemy"]: battle_effects.play_timed_event(event_kind, combatant)
+		elif modifier.kind == 3 and modifier_was_active and not modifier.active:
+			for combatant in ["player", "enemy"]: battle_effects.play_timed_event("solar_restore", combatant)
+		elif modifier.kind == 5 and turn_number == 1:
+			for combatant in ["player", "enemy"]: battle_effects.play_timed_event("rift", combatant)
 		var round_ended: bool = _check_winner()
 		if not round_ended:
 			turret_event = _fire_turret_support()
@@ -710,9 +725,12 @@ func _fire_turret_support() -> bool:
 		return false
 	last_turret_round = turn_number
 	var enemy: Dictionary = ship_snapshot("enemy")
+	var previous_shields: int = enemy.shields
 	modifier.shielded_hit(enemy, int(support.damage))
 	apply_ship_snapshot("enemy", enemy)
 	var allied: bool = support.get("source") == "allied_fleet"
+	battle_effects.play_timed_event("allied_fleet" if allied else "friendly_turret", "enemy",
+		{"intercept": previous_shields > enemy.shields, "magnitude": support.damage})
 	var title := "ALLIED FLEET SUPPORT" if allied else "FRIENDLY TURRET SUPPORT"
 	$ModifierDisplay.announce("%s · %d DAMAGE" % [title, support.damage], Color("7dc6ff") if allied else Color("64d7ad"))
 	return true
@@ -1016,6 +1034,19 @@ func _present_turn_events(observer: RefCounted) -> void:
 	if not battle_effects.enabled or not CardPreferences.battle_vfx(): return
 	var announced := {}
 	for event in events:
+		if event.get("cause") == "scheduled":
+			match event.kind:
+				"attack":
+					battle_effects.play_timed_event("scheduled_fire", event.side,
+						{"source": event.get("source", ""), "intercept": event.get("intercept", false),
+						"magnitude": absi(event.requested)})
+				"resource":
+					if event.amount > 0: battle_effects.play_timed_event("supply", event.side,
+						{"color": battle_effects.overdrive_ink(event.stat)})
+				"shield_restore":
+					if event.amount > 0: battle_effects.play_timed_event("shield", event.side)
+		elif event.kind == "effect_spent" and event.get("effect_kind") in ["production_boost", "production_jam"]:
+			battle_effects.play_timed_event("production" if event.effect_kind == "production_boost" else "jam", event.side)
 		if event.kind not in ["effect_spent", "effect_expired"] or announced.has(event.side): continue
 		var label := tr(str(event.effect_kind).replace("_", " ").to_upper())
 		var caption := (tr("%s EXPIRED") if event.kind == "effect_expired" else tr("%s USED")) % label
@@ -1113,6 +1144,9 @@ func _commit_card_resolution(
 	$ModifierDisplay.announce(resolution.announcement, modifier.storm_color(modifier.kind) if modifier.kind in [6,7] else Color.WHITE)
 	if not discard and modifier.affects_card(card):
 		$ModifierDisplay.impact(modifier.kind)
+		battle_effects.play_timed_event({2: "ion", 6: "metal", 7: "psionic"}.get(modifier.kind, "ion"), side)
+	if not discard and resolution.announcement.begins_with("MISS"):
+		battle_effects.play_timed_event("nebula_miss", other, {"hit": false})
 	var delay_visuals: bool = card_visible and resolution.direct_damage > 0 and battle_effects.enabled and battle_effects.Preferences.battle_vfx()
 	if delay_visuals: battle_effects.defer_card_presentation()
 	var report: Dictionary = resolution.hull_damage
