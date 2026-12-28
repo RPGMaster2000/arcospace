@@ -341,7 +341,23 @@ func capture_additional_dossiers() -> void:
 		check(is_instance_valid(host.screen.poi_miniature) and is_instance_valid(host.screen.dossier_backdrop),
 			"The additional location uses a full cinematic model and parked backdrop: " + id)
 		check(not host.header.get_node("Overlay/Caption").visible, "Ordinary dossier has no redundant Point of Interest caption")
-		if DisplayServer.get_name() != "headless": await create_timer(1.2).timeout
+		check(is_zero_approx(host.star_map.modulate.a), "All projected chart overlays are suppressed beneath the dossier")
+		if is_instance_valid(host.screen._dossier_blur):
+			var input: TextureRect = host.screen._dossier_blur.get_child(0)
+			check(input.size.is_equal_approx(Vector2(host.screen._dossier_blur.size)),
+				"Blur input fills the offscreen viewport rather than painting an empty texture")
+		if DisplayServer.get_name() != "headless":
+			await create_timer(1.2).timeout
+			await RenderingServer.frame_post_draw
+			var still: Image = host.screen.dossier_backdrop.texture.get_image()
+			var deviation := 0.0
+			if still != null and not still.is_empty():
+				var origin := still.get_pixel(0, 0)
+				for y in range(0, still.get_height(), 8):
+					for x in range(0, still.get_width(), 8):
+						var pixel := still.get_pixel(x, y)
+						deviation = maxf(deviation, absf(pixel.r-origin.r) + absf(pixel.g-origin.g) + absf(pixel.b-origin.b))
+			check(deviation > 0.025, "Blurred chart contains scene information, not a uniform blank fill")
 		await capture(id)
 		host.free()
 		await process_frame

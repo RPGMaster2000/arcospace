@@ -66,6 +66,7 @@ var poi_miniature: Control
 var poi_intro: VBoxContainer
 var dossier_backdrop: TextureRect
 var _dossier_blur: SubViewport
+var _dossier_map_alpha := 1.0
 var _dossier_map_marker: CanvasItem
 var _dossier_marker_alpha := 1.0
 var _dossier_direction: CanvasItem
@@ -491,8 +492,10 @@ func _sync_map_rect() -> void:
 	if poi_reward_mode: return
 	if is_instance_valid(derelict_arrival) or (is_instance_valid(port_visit) and port_visit.visible): return
 	if is_instance_valid(map_layer) and is_instance_valid(body):
-		map_layer.position = Vector2.ZERO if overview_hud.active or compact_focus else body.global_position-global_position
-		map_layer.size = size if overview_hud.active or compact_focus else body.size
+		# Resizing the parked 3D viewport would discard the source of the still.
+		if not is_instance_valid(dossier_backdrop) or not dossier_backdrop.visible:
+			map_layer.position = Vector2.ZERO if overview_hud.active or compact_focus else body.global_position-global_position
+			map_layer.size = size if overview_hud.active or compact_focus else body.size
 		if overview_hud.active:
 			map_layer.hud_regions = overview_hud.regions().duplicate()
 			if compact_focus and return_button.visible: map_layer.hud_regions.append(return_button.get_global_rect())
@@ -561,19 +564,24 @@ func add_tile(
 # during a committed strategic-time sequence, and for outside-tap handling.
 func _mount_dossier_backdrop() -> void:
 	if not is_instance_valid(map_layer) or is_instance_valid(dossier_backdrop): return
+	_dossier_map_alpha = map_layer.modulate.a
 	_dossier_blur = SubViewport.new()
 	_dossier_blur.size = Vector2i(384, 216)
+	_dossier_blur.disable_3d = true
 	_dossier_blur.world_2d = World2D.new()
 	add_child(_dossier_blur)
 	var source := TextureRect.new()
 	source.texture = map_layer.viewport.get_texture()
 	source.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	source.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	source.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	source.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://shaders/derelict_map_blur.gdshader")
 	source.material = material
 	_dossier_blur.add_child(source)
+	# A Control must be attached before setting its full-rect layout. A
+	# zero-sized input rendered the one-shot blur as an empty black image.
+	source.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dossier_backdrop = TextureRect.new()
 	dossier_backdrop.texture = _dossier_blur.get_texture()
 	dossier_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -588,12 +596,18 @@ func _mount_dossier_backdrop() -> void:
 func _sync_dossier_backdrop() -> void:
 	if not is_instance_valid(dossier_backdrop) or not is_instance_valid(ui): return
 	dossier_backdrop.visible = ui.visible
+	# Map markers have high relative z-indices. Inherit opacity from the map
+	# root to suppress every chart overlay without disabling outside-tap input.
+	# Strategic-time presentation restores the chart while the dossier is hidden.
+	if is_instance_valid(map_layer):
+		map_layer.modulate.a = 0.0 if dossier_backdrop.visible else _dossier_map_alpha
 	_dossier_blur.render_target_update_mode = SubViewport.UPDATE_ONCE if ui.visible else SubViewport.UPDATE_DISABLED
 	_sync_report_render()
 
 
 func _clear_poi_miniature() -> void:
 	if is_instance_valid(dossier_backdrop):
+		if is_instance_valid(map_layer): map_layer.modulate.a = _dossier_map_alpha
 		remove_child(dossier_backdrop)
 		dossier_backdrop.queue_free()
 		dossier_backdrop = null
