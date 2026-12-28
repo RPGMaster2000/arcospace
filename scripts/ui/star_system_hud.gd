@@ -690,9 +690,11 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		pressure_bar.custom_minimum_size.x = 210
 		if _defense_backing != null:
 			for index in [0, 2]: panels[index].add_theme_stylebox_override("panel", _defense_backing if tactical else _legacy_panel)
-	_style_resources(true)
+	# HIDDEN immediately unmounts the controls and restores their original
+	# styles. Avoid building a second set of map styles just to discard it.
+	if active: _style_resources(true)
 	_restore_action_styles()
-	_update_action_styles()
+	if active: _update_action_styles()
 	_present_command_counters()
 
 
