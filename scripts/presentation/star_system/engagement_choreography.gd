@@ -4,19 +4,20 @@ extends RefCounted
 ## to each ship's authored orientation; camera keys are yaw, distance, shoulder.
 const FRONT_LIMIT := 45.0
 const REAR_LIMIT := 135.0
-const SECONDS := 2.8
+const SECONDS := 4.8
+const NEUTRAL_SECONDS := 2.8
 const Rear = preload("res://scripts/presentation/star_system/engagement_rear_pursuit.gd")
 const TIMES := [0.0, 0.32, 0.68, 1.0]
 const TRACKS := {
 	"front": {
-		"player": [Vector4(-0.32,-0.36,-12,-6), Vector4(0.65,-0.52,18,-16), Vector4(0.34,-0.31,-105,13), Vector4.ZERO],
-		"enemy": [Vector4(0.32,0.36,12,6), Vector4(-0.65,0.52,18,16), Vector4(-0.34,0.31,-105,-13), Vector4.ZERO],
-		"camera": [Vector3(-5,1.10,-0.04), Vector3(-18,1.04,-0.20), Vector3(12,1.05,0.08), Vector3(0,1,0)],
+		"player": [Vector4(-0.75,-0.22,-12,-3), Vector4(-0.43,-0.20,-10,-8), Vector4(-0.16,-0.10,-4,-5), Vector4.ZERO],
+		"enemy": [Vector4(0.75,0.22,12,3), Vector4(0.43,0.20,10,8), Vector4(0.16,0.10,4,5), Vector4.ZERO],
+		"camera": [Vector3(-10,1.25,-0.04), Vector3(-14,1.17,-0.10), Vector3(-5,1.09,-0.04), Vector3(0,1,0)],
 	},
 	"flank": {
-		"player": [Vector4(-0.12,-0.27,8,-4), Vector4(0.16,-0.37,-35,-16), Vector4(0.12,-0.12,-22,8), Vector4.ZERO],
-		"enemy": [Vector4(-0.55,0.94,-95,5), Vector4(0.32,0.66,-135,-16), Vector4(0.25,0.28,-40,10), Vector4.ZERO],
-		"camera": [Vector3(10,1.08,0.04), Vector3(23,1.04,0.16), Vector3(10,1.05,0.07), Vector3(0,1,0)],
+		"player": [Vector4(-0.48,-0.24,18,-3), Vector4(-0.30,-0.28,14,-10), Vector4(-0.12,-0.14,6,-6), Vector4.ZERO],
+		"enemy": [Vector4(-0.35,1.02,-62,3), Vector4(0.12,0.72,-43,10), Vector4(0.12,0.32,-17,6), Vector4.ZERO],
+		"camera": [Vector3(12,1.28,0.08), Vector3(18,1.18,0.14), Vector3(8,1.09,0.06), Vector3(0,1,0)],
 	},
 	"neutral": {
 		"player": [Vector4(-0.18,-0.13,0,0), Vector4(-0.09,-0.18,8,-5), Vector4(-0.04,-0.06,4,0), Vector4.ZERO],
@@ -33,6 +34,10 @@ static func select(bearing: Variant, pursuit: Variant = null) -> Dictionary:
 	var magnitude := absf(angle)
 	var name := "front" if magnitude <= FRONT_LIMIT else ("rear" if magnitude >= REAR_LIMIT else "flank")
 	return {"name": name, "mirror": -1.0 if angle < 0.0 else 1.0}
+
+
+static func duration(profile: Dictionary) -> float:
+	return NEUTRAL_SECONDS if profile.name == "neutral" else SECONDS
 
 
 static func _sample(keys: Array, progress: float) -> Variant:

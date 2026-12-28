@@ -211,7 +211,7 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	if not skip:
 		board.get_node("/root/Music").play_battle(1.7)
 		board.opening_music_prepared = true
-		var duration := Choreography.SECONDS
+		var duration := Choreography.duration(board.engagement_profile)
 		if board.engagement_profile.name in ["rear", "player_rear"]:
 			var player_led: bool = board.engagement_profile.name == "player_rear"
 			duration = Choreography.Rear.PLAYER_SECONDS if player_led else Choreography.Rear.SECONDS

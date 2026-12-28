@@ -154,6 +154,18 @@ func run_cases(group: String) -> void:
 	print("Angle fixture group: " + group)
 	if group != "controls":
 		rear_trajectory()
+		var front: Dictionary = Tracks.sample(Tracks.select(0.0), 0.0)
+		var front_middle: Dictionary = Tracks.sample(Tracks.select(0.0), 0.5)
+		check(front.player.x < front_middle.player.x and front.enemy.x > front_middle.enemy.x,
+			"Head-on ships begin separated and close toward their combat positions")
+		var port: Dictionary = Tracks.sample(Tracks.select(-90.0), 0.25)
+		var starboard: Dictionary = Tracks.sample(Tracks.select(90.0), 0.25)
+		check(is_equal_approx(port.enemy.y, -starboard.enemy.y) and is_equal_approx(port.enemy.z, -starboard.enemy.z),
+			"Flank crossing and heading mirror around the battle axis")
+		for angle in [0.0, -90.0, 90.0]:
+			var finish: Dictionary = Tracks.sample(Tracks.select(angle), 1.0)
+			check(finish.player.is_equal_approx(Vector4.ZERO) and finish.enemy.is_equal_approx(Vector4.ZERO),
+				"Front and flank tracks finish at the authored ship transforms")
 		for example in [[0.0, "front"], [45.0, "front"], [-45.0, "front"], [45.0001, "flank"],
 			[-134.9999, "flank"], [135.0, "rear"], [-135.0, "rear"], [180.0, "rear"], [null, "neutral"]]:
 			check(Tracks.select(example[0]).name == example[1], "Angle boundary " + str(example[0]))
