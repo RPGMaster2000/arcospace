@@ -1085,7 +1085,7 @@ func set_defense_status(state: Resource) -> void:
 	_ftl_available = available
 	var mission: String
 	if state.defense.complete:
-		mission = "System liberated"
+		mission = "System secured" if invasion_layout else "System liberated"
 	elif state.defense.mothership_destroyed():
 		mission = "Clear remaining threats"
 	elif state.defense.mothership_advancing:
@@ -1099,7 +1099,14 @@ func set_defense_status(state: Resource) -> void:
 	pressure_fill.set_tint(pressure_tint)
 	if invasion_layout:
 		var invasion = state.defense.invasion
-		pressure_caption = "Orbital Superiority · +%d%% damage" % roundi(invasion.rules.superiority_damage * 100.0) if invasion.all_liberated() else "Liberate occupied planets"
+		if state.defense.complete:
+			pressure_caption = "FTL ready" if available else ("Finish Random Arsenal at the outpost" if not state.arsenal.random_offers.is_empty() else "Finish pending decisions")
+		elif state.defense.mothership_destroyed():
+			pressure_caption = "Fighters %d · Missiles %d" % [state.defense.active_attackers(), state.defense.missiles.active.size()]
+		elif invasion.all_liberated():
+			pressure_caption = "+%d%% damage against the mothership" % roundi(invasion.rules.superiority_damage * 100.0)
+		else:
+			pressure_caption = "Optional · Liberate occupied planets"
 	if not tactical: mission = pressure_caption + "\n" + mission
 	var boost := "Travel +50%" if state.poi_effects.fuel > 0 else ""
 	var layout_changed := mode_changed or access_changed or pressure_value.text != pressure_caption or metagame.text != mission or travel_boost.text != boost

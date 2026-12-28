@@ -526,7 +526,12 @@ func run() -> void:
 		"Planetary fighter launch becomes a visible, interactable map contact")
 
 	host.show_poi(index)
+	check(host.header.visible and host.header.title.text == host.star_map.planet_display_name(index, invasion.planet(index).name),
+		"Occupied dossier identifies the world in its visible header")
 	host._start_planetary(index)
+	var entry_revision: int = host.screen.view_revision
+	host.show_poi(index)
+	check((host.transitioning or host.phase == host.Phase.BATTLE) and host.screen.view_revision == entry_revision, "Repeated planet tap cannot replace an assault in transit")
 	if DisplayServer.get_name() != "headless":
 		var loading: CanvasLayer = host.loading_cover
 		check(is_instance_valid(loading) and loading.visible and host.transitioning

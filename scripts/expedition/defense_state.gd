@@ -504,6 +504,13 @@ func _unit_path(unit: Dictionary) -> PackedVector3Array:
 	_unit_routes[id] = path
 	return path
 
+func route_seconds(unit: Dictionary) -> float:
+	var speed := _speed(unit)
+	if speed <= 0.0: return INF
+	var route := _unit_path(unit).duplicate()
+	route[0] = unit.position
+	return Routes.length(route) / speed
+
 func _unit_waypoint(unit: Dictionary) -> Vector3:
 	if invasion != null and _speed(unit) <= 0.0: return unit.position
 	var path := _unit_path(unit)
@@ -904,9 +911,7 @@ func snapshot() -> Dictionary:
 		var mother := unit_for(mothership_index())
 		data.mothership_eta = 0.0
 		if mothership_advancing and _speed(mother) > 0.0:
-			var route := _unit_path(mother).duplicate()
-			route[0] = mother.position
-			data.mothership_eta = Routes.length(route) / _speed(mother)
+			data.mothership_eta = route_seconds(mother)
 	if convoy != null: data.convoy = convoy.snapshot()
 	if not military.is_empty(): data.military = military.duplicate()
 	if not decoy.is_empty(): data.decoy = decoy.duplicate(true)

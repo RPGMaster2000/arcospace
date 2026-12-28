@@ -41,6 +41,16 @@ func win_mother(state: State, emp: bool) -> Result:
 	return result
 
 func run() -> void:
+	var report = preload("res://scripts/ui/system_details.gd")
+	var opening := fresh(42)
+	var starting_text: String = report.text(opening)
+	check(starting_text.contains("optional") and starting_text.contains("Missile in") and starting_text.contains("Possible fighter"),
+		"System Status separates optional liberation from the live planetary clocks")
+	opening.defense.invasion.rules = opening.defense.invasion.rules.duplicate()
+	opening.defense.invasion.rules.interception_seconds = 2.0
+	check(is_equal_approx(opening.interception_seconds("direct"), 2.0)
+		and is_equal_approx(opening.interception_seconds("precision"), 1.0)
+		and is_equal_approx(opening.interception_seconds("emp"), 0.5), "All interception quotes use the sector time scale")
 	var later: Resource = Rules.starfront_rules.for_sector(2)
 	check(later.initial_fighters == 4 and later.first_fighter == Vector2(4, 8)
 		and later.first_missile == Vector2(8, 12) and later.fighter_interval == Vector2(35, 45)
@@ -96,6 +106,9 @@ func run() -> void:
 		var saved := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), Rules) as State
 		check(saved != null and not saved.defense.complete and saved.defense.mothership_destroyed(),
 			"Post-boss cleanup checkpoint can be resumed")
+		var cleanup: String = report.text(state)
+		check(cleanup.contains("Launches stopped") and not cleanup.contains("Possible fighter") and cleanup.contains("Next impact"),
+			"Cleanup shows surviving missiles without stale launch clocks")
 		var next_missile: int = fleet.missiles.next_id
 		for post in fleet.invasion.planets.values():
 			post.fighter = 0.0

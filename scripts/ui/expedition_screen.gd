@@ -352,6 +352,9 @@ func _apply_geometry() -> void:
 		var frame_rect := Rect2(sidebar.global_position - global_position, sidebar.size)
 		if _has_poi_tableau():
 			frame_rect = frame_rect.merge(Rect2(model_space.global_position - global_position, model_space.size))
+		elif kind == "poi" and not header.encounter_caption.is_empty():
+			# Keep body text clear of the slanted edge on standalone dossiers.
+			frame_rect = frame_rect.grow_individual(16, 0, 4, 6)
 		focus_backing.position = frame_rect.position - pad
 		focus_backing.size = frame_rect.size + pad * 2
 	if is_instance_valid(derelict_arrival):
@@ -627,6 +630,8 @@ func reset_view(kind: String, state: Resource, map_enabled: bool, icon: Callable
 	jump_button.text = "FTL JUMP" if state.is_defense() else (("FTL READY" if state.can_jump() else "FTL LOCKED") if state.is_warzone() else state.ftl_status().replace("FTL OBJECTIVE AVAILABLE", "FTL OBJECTIVE\nAVAILABLE"))
 	if not state.arsenal.random_offers.is_empty():
 		jump_button.tooltip_text = "Finish your Random Arsenal selection at the Trading Outpost."
+	elif state.is_defense():
+		jump_button.tooltip_text = SystemDetails.defense_objective(state)
 	elif state.mandatory_boss_pending():
 		jump_button.tooltip_text = "Defeat the mandatory Boss or escape by EMP Pulse before leaving this system."
 	else:
@@ -1018,7 +1023,7 @@ static func map_entries(state: Resource, icon: Callable) -> Array:
 		if encounter.kind == "battle":
 			key = ["battle", "elite", "boss"][state.enemy_profile(encounter).enemy_rank]
 			if state.is_defense():
-				detail = "Mothership · FTL objective" if state.defense.unit_for(index).get("mothership", false) else "Incoming · HOMEWORLD"
+				detail = "Mothership · Stop launches" if state.defense.unit_for(index).get("mothership", false) else "Incoming · HOMEWORLD"
 			elif encounter.get("mandatory_boss", false):
 				detail = "Mandatory Boss · " + detail
 		var post: Dictionary = state.planetary_post(index)
@@ -1347,7 +1352,7 @@ func set_defense_status(state: Resource) -> void:
 	jump_button.text = "FTL JUMP"
 	jump_button.disabled = not state.can_jump()
 	jump_button.visible = kind == "system" and state.hull > 0 and state.can_jump()
-	jump_button.tooltip_text = state.ftl_status()
+	jump_button.tooltip_text = SystemDetails.defense_objective(state)
 	overview_hud.set_defense_status(state)
 	if system_details_overlay.shade.visible:
 		var text := SystemDetails.tactical_text(state) if _showing_tactics else SystemDetails.text(state)

@@ -85,6 +85,9 @@ func planetary_start_values() -> Dictionary:
 	arsenal.shields = 0
 	return setup.player_state.snapshot()
 
+func assault_hull_loss() -> int:
+	return maxi(0, mini(hull - 1, roundi(hull_capacity() * defense.invasion.rules.defeat_hull_fraction)))
+
 func record_planetary_result(index: int, won: bool) -> bool:
 	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
 	var post := planetary_post(index)
@@ -103,7 +106,7 @@ func record_planetary_result(index: int, won: bool) -> bool:
 		last_outcome = "%s\n+%d Salvage · +%d Skill Points\n%s" % [title, reward, points, post.reward]
 		defense.invasion.consider_advancement(defense)
 	else:
-		var damage := mini(hull - 1, roundi(hull_capacity() * config.defeat_hull_fraction))
+		var damage := assault_hull_loss()
 		hull = maxi(1, hull - damage)
 		last_outcome = "%s remains occupied · -%d ship Hull" % [title, damage]
 	poi_effects.completed_battle()
@@ -457,21 +460,27 @@ func deploy_decoy(at: Vector3) -> bool:
 func has_missile(index: int) -> bool:
 	return is_defense() and defense != null and defense.missiles.active.has(index)
 
-func resolve_missile(index: int, approach: String, present: Callable = Callable()) -> bool:
-	if not has_missile(index) or defense.missiles.pending != index or run_ended: return false
+func interception_seconds(approach: String) -> float:
+	if defense.invasion != null and defense.mothership_destroyed() and defense.active_attackers() == 0 and defense.missiles.active.size() == 1:
+		return 0.0 # The last interception secures the system before time advances.
 	var seconds: float
 	match approach:
 		"direct": seconds = defense.tuning.missile_intercept_seconds
-		"precision":
-			if int(production_upgrades.get("reactor", 0)) <= 0: return false
-			seconds = defense.tuning.missile_precision_seconds
-		"emp":
-			if modifier_value("emp_pulse_charge") <= 0: return false
-			pending_bonuses.emp_pulse_charge = int(pending_bonuses.get("emp_pulse_charge", 0)) - 1
-			seconds = defense.tuning.missile_emp_seconds
-		_: return false
+		"precision": seconds = defense.tuning.missile_precision_seconds
+		"emp": seconds = defense.tuning.missile_emp_seconds
+		_: return 0.0
 	if defense.invasion != null:
 		seconds *= defense.invasion.rules.interception_seconds / maxf(0.01, defense.tuning.missile_intercept_seconds)
+	return seconds
+
+func resolve_missile(index: int, approach: String, present: Callable = Callable()) -> bool:
+	if not has_missile(index) or defense.missiles.pending != index or run_ended: return false
+	if approach not in ["direct", "precision", "emp"]: return false
+	if approach == "precision" and int(production_upgrades.get("reactor", 0)) <= 0: return false
+	if approach == "emp":
+		if modifier_value("emp_pulse_charge") <= 0: return false
+		pending_bonuses.emp_pulse_charge = int(pending_bonuses.get("emp_pulse_charge", 0)) - 1
+	var seconds := interception_seconds(approach)
 	defense.missiles.active.erase(index)
 	defense.missiles.pending = -1
 	defense.update_clear()
@@ -1324,7 +1333,9 @@ func ftl_status() -> String:
 		if warzone.complete: return warzone_outcome.grade.to_upper() + " · FTL READY"
 		return "SECURE A CONNECTED COMMAND POST" if warzone.is_lattice() else "CAPTURE AND HOLD TWO OBJECTIVES"
 	if is_defense():
-		if defense.complete: return "FTL READY · SYSTEM LIBERATED"
+		if defense.complete:
+			if not arsenal.random_offers.is_empty(): return "FINISH RANDOM ARSENAL AT THE TRADING OUTPOST"
+			return "FTL READY · SYSTEM SECURED" if can_jump() else "SYSTEM SECURED"
 		if defense.mothership_destroyed(): return "MOTHERSHIP NEUTRALIZED · CLEAR REMAINING THREATS"
 		if defense.invasion != null:
 			if defense.invasion.attacks.has(str(defense.mothership_index())): return "MOTHERSHIP ATTACKING HOMEWORLD"

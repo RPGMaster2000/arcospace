@@ -1499,10 +1499,10 @@ func approach_text(approach: Resource) -> String:
 
 
 func show_poi(index: int) -> void:
+	if transitioning or phase in [Phase.EXITED, Phase.BATTLE, Phase.RESOLVING]:
+		return
 	if state.planet_occupied(index):
 		_show_planetary(index)
-		return
-	if transitioning or phase == Phase.EXITED:
 		return
 	if index == state.SERVICE_INDEX:
 		show_outpost()
@@ -2332,20 +2332,31 @@ func _show_planetary(index: int) -> void:
 	selected_encounter = index
 	_clear("poi")
 	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
+	header.title.text = title.text
+	screen.style_encounter_panel("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED")
 	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)
-	view.add_child(_label("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED", 22))
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
+	var ruleset = state.defense.invasion.rules
+	if not post.liberated:
+		view.add_child(_label(screen.SystemDetails.launch_status(state, post), 16))
 	if post.liberated:
 		view.add_child(_label("Planetary production stopped.", 16))
-	elif post.locked or (post.attempts > 0 and not state.defense.invasion.rules.retries_enabled):
+	elif state.defense.complete:
+		view.add_child(_label("System secured. No further assaults are available.", 16))
+	elif post.locked or (post.attempts > 0 and not ruleset.retries_enabled):
 		view.add_child(_label("Assault unavailable for this expedition.", 16))
 	elif post.cooldown > 0.0:
 		view.add_child(_label("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
-		view.add_child(_label("Conquer two roads to liberate the planet. Stop its missile and fighter production.", 16))
+		var goal := "Capture two lanes to liberate this planet."
+		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
+		view.add_child(_label(goal, 16))
+		view.add_child(_label("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
+		var loss: int = state.assault_hull_loss()
+		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
 			var enter: Button = _button("Planetary Assault", _start_planetary.bind(index))
-			enter.tooltip_text = "Capture two lanes to end new launches from this planet."
+			enter.tooltip_text = "Capture two lanes to liberate this planet."
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
 	return_button.show()
@@ -3177,16 +3188,17 @@ func _show_missile(index: int) -> void:
 	selected_encounter = index
 	_clear("poi")
 	var missile: Dictionary = state.defense.missiles.active[index]
-	view.add_child(_label("Incoming Missile", 26))
-	view.add_child(_label("Hull %d · Bound for the homeworld" % missile.hull, 16))
+	header.title.text = "Incoming Missile"
+	screen.style_encounter_panel("MISSILE INTERCEPTION")
+	view.add_child(_label("Hull %d · Bound for the Homeworld" % missile.hull, 16))
 	if inspecting: return
 	return_button.hide()
 	var options = screen.add_grid(1)
-	screen.add_tile(options, "Direct Interception", "Destroy the missile · %.1f strategic seconds" % state.defense.tuning.missile_intercept_seconds,
+	screen.add_tile(options, "Direct Interception", "Destroy the missile · %.2f strategic seconds" % state.interception_seconds("direct"),
 		Color("75dce9"), _resolve_missile.bind(index, "direct"))
-	screen.add_tile(options, "Precision Targeting", "Upgraded reactor · %.1f strategic seconds" % state.defense.tuning.missile_precision_seconds,
+	screen.add_tile(options, "Precision Targeting", "Requires a Reactor upgrade · %.2f strategic seconds" % state.interception_seconds("precision"),
 		Color("d3b1fa"), _resolve_missile.bind(index, "precision"), int(state.production_upgrades.get("reactor", 0)) <= 0)
-	screen.add_tile(options, "EMP Disruption", "Spend one stored EMP charge · %.2f strategic seconds" % state.defense.tuning.missile_emp_seconds,
+	screen.add_tile(options, "EMP Disruption", "Spend 1 next-battle EMP charge · %.2f strategic seconds" % state.interception_seconds("emp"),
 		Color("87e5ad"), _resolve_missile.bind(index, "emp"), state.modifier_value("emp_pulse_charge") <= 0)
 
 func _resolve_missile(index: int, approach: String) -> void:

@@ -2378,7 +2378,7 @@ func sync_defense(snapshot: Dictionary) -> void:
 		var active: bool = unit.status == "active" and (not unit.mothership or snapshot.revealed) and not snapshot.complete
 		objects[index].visible = active
 		markers[index].disabled = not active
-		markers[index].tooltip_text = "Mothership · Neutralize to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
+		markers[index].tooltip_text = "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
 		var hunter: bool = unit.get("target_kind") == "convoy"
 		if hunter != markers[index].has_meta("evacuation_pursuit"):
 			if hunter: markers[index].set_meta("evacuation_pursuit", true)

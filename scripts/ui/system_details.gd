@@ -21,8 +21,7 @@ static func _arrival(state: Resource, unit: Dictionary) -> String:
 		var invasion = state.defense.invasion
 		if invasion.attacks.has(str(unit.encounter)): return "Attacking Homeworld · Next strike in %.1fs" % invasion.attacks[str(unit.encounter)]
 		if speed <= 0.0: return "Holding position"
-		var target: Vector3 = state.defense.target_for(unit)
-		var eta: float = unit.position.distance_to(target) / speed
+		var eta: float = state.defense.route_seconds(unit)
 		return "Tactical Decoy in %.1fs" % eta if kind == "decoy" else "Homeworld in %.1fs" % eta
 	if kind == "holding": return "Holding near Homeworld · Mandatory threat"
 	if speed <= 0.0: return "Holding position"
@@ -64,11 +63,21 @@ static func evacuation_details(state: Resource) -> PackedStringArray:
 
 
 static func defense_objective(state: Resource) -> String:
-	if state.can_jump(): return "System secured. Use FTL to continue."
+	if state.can_jump(): return "System secured. Select FTL Jump to depart."
+	if state.defense.complete:
+		if not state.arsenal.random_offers.is_empty(): return "System secured. Finish Random Arsenal at the Trading Outpost to unlock FTL."
+		return "System secured. Finish pending decisions to unlock FTL."
 	if state.defense.mothership_destroyed(): return "Clear the remaining threats to unlock FTL."
-	if state.defense.invasion != null: return "Protect the Homeworld, liberate occupied planets and destroy the mothership."
+	if state.defense.invasion != null: return "Protect the Homeworld. Neutralize the mothership to stop all launches.\nPlanetary Assault is optional. Each victory shuts down one launch site."
 	if state.defense.revealed: return "Neutralize the mothership and protect the Homeworld."
 	return "Protect the Homeworld. Intercept attackers and watch for the mothership."
+
+
+static func launch_status(state: Resource, post: Dictionary) -> String:
+	if post.liberated: return "Liberated"
+	if state.defense.mothership_destroyed(): return "Launches stopped"
+	# A fighter check can only deploy if a slot is free at that instant.
+	return "Missile in %.1fs · Possible fighter in %.1fs" % [post.missile, post.fighter]
 
 
 static func text(state: Resource) -> String:
@@ -79,8 +88,11 @@ static func text(state: Resource) -> String:
 	])
 	if state.defense.invasion != null:
 		var invasion = state.defense.invasion
-		for post in invasion.planets.values(): rows.append("%s · %s" % [post.name, "Liberated" if post.liberated else "Occupied"])
-		if invasion.all_liberated(): rows.append("Orbital Superiority: +%d%% mothership damage" % roundi(invasion.rules.superiority_damage * 100.0))
+		rows.append_array(["", "[b]Planetary launch sites[/b]"])
+		for post in invasion.planets.values():
+			rows.append("%s · %s" % [post.name, launch_status(state, post)])
+		if invasion.all_liberated() and not state.defense.mothership_destroyed():
+			rows.append("Orbital Superiority · +%d%% attack card damage against the mothership" % roundi(invasion.rules.superiority_damage * 100.0))
 	else: rows.append("Pressure %.0f%%" % (100 * state.defense.pressure / maxf(1, state.defense.tuning.pressure_maximum)))
 	var enemies := active_enemies(state)
 	var missiles: int = state.defense.missiles.active.size()
@@ -88,7 +100,14 @@ static func text(state: Resource) -> String:
 		rows.append("Travel and timed actions advance the map. Planning pauses it.")
 	if not enemies.is_empty() or missiles > 0:
 		rows.append_array(["", "[b]Incoming threats[/b]"])
-		if missiles > 0: rows.append("Missiles in flight: %d" % missiles)
+		if missiles > 0:
+			var detail := "Missiles in flight: %d" % missiles
+			if state.defense.invasion != null:
+				var flight = state.defense.missiles
+				var distance := INF
+				for missile in flight.active.values(): distance = minf(distance, missile.remaining)
+				detail += " · Next impact in %.1fs" % (distance / flight.speed(state.defense.tuning, state.defense.invasion))
+			rows.append(detail)
 		for enemy in enemies:
 			rows.append("%s · %s" % [enemy.name, _arrival(state, enemy.unit)])
 	var secondary := evacuation_details(state)

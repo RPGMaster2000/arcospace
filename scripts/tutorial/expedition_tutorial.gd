@@ -607,7 +607,7 @@ func _update_map_context() -> void:
 				if _offer("missile", marker): return
 			if state.defense.integrity < state.defense.tuning.base_integrity and _offer("homeworld_damage", overview.metagame,
 					" World integrity is %d/%d." % [state.defense.integrity, state.defense.tuning.base_integrity]): return
-			if state.defense.invasion != null and not state.defense.complete:
+			if state.defense.invasion != null and not state.defense.mothership_destroyed() and not state.defense.complete:
 				if state.defense.invasion.all_liberated():
 					if _offer("orbital_superiority", overview.pressure_value): return
 				elif _offer("occupied_planet", _occupied_planet_hint_target()): return

@@ -147,7 +147,7 @@ func run() -> void:
 	host.show_system()
 	for frame in range(6): await process_frame
 	check(host.state.can_jump() and not hud._jump_button.disabled and hud._jump_button.is_visible_in_tree()
-		and hud._jump_button.text == "FTL JUMP" and hud.metagame.text == "System liberated",
+		and hud._jump_button.text == "FTL JUMP" and hud.metagame.text == "System secured" and hud.pressure_value.text == "FTL ready",
 		"Completing the objective reveals the original FTL action")
 	check(absf(hud.panels[3].get_global_rect().get_center().x - root.get_visible_rect().get_center().x) < 1.0,
 		"Contextual FTL action is centered")
