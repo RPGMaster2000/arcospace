@@ -10,6 +10,10 @@
 [ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/callisto/engine_2.obj" id="engine_2"]
 [ext_resource type="Texture2D" path="res://third_party/quaternius_player_fleet/callisto/hull.png" id="HullTexture"]
 
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/habitation_windows/callisto.obj" id="WindowsMesh"]
+[ext_resource type="Material" path="res://resources/presentation/materials/habitation_windows.tres" id="WindowsMaterial"]
+[ext_resource type="Script" path="res://scripts/presentation/mechanical_detail.gd" id="Fitting"]
+
 [sub_resource type="StandardMaterial3D" id="HullMaterial"]
 resource_local_to_scene = true
 albedo_color = Color(0.85, 0.94, 0.98, 1)
@@ -85,6 +89,13 @@ mesh = ExtResource("hull")
 [node name="Engine" type="MeshInstance3D" parent="Body" unique_id=1297785729]
 material_override = SubResource("EngineMaterial")
 mesh = ExtResource("engine_1")
+
+[node name="HabitationWindows" type="MeshInstance3D" parent="Body"]
+material_override = ExtResource("WindowsMaterial")
+cast_shadow = 0
+mesh = ExtResource("WindowsMesh")
+script = ExtResource("Fitting")
+include_in_breakup = false
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=1266204527]
 transform = Transform3D(2.25, 0, 0, 0, 1.10187251, 0, 0, 0, 1.61582106, -0.114532281, -0.00827542213, 0.00302076453)
