@@ -877,7 +877,7 @@ func _refresh(animate: bool) -> void:
 		var i_lane: int = model.target_lane("player", i, selected)
 		if i_lane < 0: i_lane = selected # Terminal hand display only.
 		var price := Persistent.cost(card, model.snapshot("player", i_lane))
-		var displayed: Resource = Model.GroundCards.display(card)
+		var displayed: Resource = Model.GroundCards.display(card, model.hands.player.tactical_extra_used)
 		if price != card.cost:
 			displayed.set_meta("payable_cost", price)
 			displayed.set_meta("card_identity", card.identity_key())
@@ -1022,7 +1022,7 @@ func _checkpoint_feedback(i: int, before: Dictionary, after: Dictionary) -> Stri
 
 func _present_reinforcements() -> void:
 	for entry in model.reinforcements:
-		var text := "REINFORCEMENTS +%d HP +%d ARM" % [entry.hull, entry.shields]
+		var text := "REINFORCEMENTS +%d Health · +%d Armor" % [entry.hull, entry.shields]
 		feedback.float_text(entry.lane, entry.side, text, ALLY if entry.side == "player" else HOSTILE, 2.0)
 		feedback.restoration(entry.lane, entry.side, entry.hull, entry.shields)
 		if notice != null:
@@ -1089,7 +1089,7 @@ func _present_order(side: String, slot: int, lane: int, discard: bool, replaceme
 		await commit.call()
 	else:
 		var source: Control = cards[slot] if side == "player" else null
-		var face := Model.GroundCards.display(card)
+		var face := Model.GroundCards.display(card, model.hands[side].tactical_extra_used)
 		var price := Persistent.cost(card, model.snapshot(side, actual_lane))
 		if not discard and price != card.cost:
 			face.set_meta("payable_cost", price)

@@ -9,6 +9,6 @@ family = "energy"
 cost = 4
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("tactics")
-description = "Seek a Crew replacement; +3 Energy"
+description = "Gain 3 Energy. Refill with a Crew card if available."
 effects = {"hand_tactic":{"kind":"seek","filter":"crew"},"energy":3}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"crew"},"energy":5},{"hand_tactic":{"kind":"seek","filter":"crew"},"energy":7}])

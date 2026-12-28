@@ -428,7 +428,7 @@ func _resume_receipt(current: String) -> void:
 	if key == "skills" and saved.skills == 0:
 		_set_step("rewards_hull")
 	else:
-		_opening(current, {"map.receipt":host.screen.overview_hud.metagame}, [], " Committed amount · %d." % saved[key])
+		_opening(current, {"map.receipt":host.screen.overview_hud.metagame}, [], " %s %d." % [{"salvage":"Salvage earned", "skills":"Skill Points earned", "hull":"Hull remaining"}[key], saved[key]])
 
 
 func _skill_anchor(id: String) -> Control:
@@ -607,7 +607,7 @@ func _update_map_context() -> void:
 				if _offer("missile", marker): return
 			if state.defense.integrity < state.defense.tuning.base_integrity and _offer("homeworld_damage", overview.metagame,
 					" World integrity is %d/%d." % [state.defense.integrity, state.defense.tuning.base_integrity]): return
-			if state.defense.invasion != null and not state.defense.complete:
+			if state.defense.invasion != null and not state.defense.mothership_destroyed() and not state.defense.complete:
 				if state.defense.invasion.all_liberated():
 					if _offer("orbital_superiority", overview.pressure_value): return
 				elif _offer("occupied_planet", _occupied_planet_hint_target()): return
@@ -673,7 +673,11 @@ func _update_combat_context(board: Control) -> void:
 		if _offer("failure", board.hud.header.turn): return
 	if board.progression_actions.beam == board.ProgressionActions.Beam.CHARGING and _offer("charge", board.beam_notice): return
 	if board.ftl.can_warp():
-		var consequence := " In Starfront Defense, allied recovery can earn Salvage." if host.state.is_defense() else " Escaping forfeits destruction Salvage."
+		var consequence := " Escaping forfeits destruction Salvage."
+		if host.state.is_defense():
+			consequence = " Disable the fighter for recovery Salvage instead of destruction rewards."
+			if host.state.defense.unit_for(host.state.active_battle).get("mothership", false):
+				consequence = " Disable the mothership to stop launches. Clear any threats still on the map."
 		if _offer("emp", board.get_node("FTLPanel"), consequence): return
 	if not board.ship_snapshot("enemy").get("armed_trap", {}).is_empty() and _offer("enemy_trap", board.hud.header.enemy_trap): return
 	if board.get_meta("confirmed_trap_reaction", false) and _offer("trap_reaction", board.hud.header.turn): return

@@ -112,7 +112,7 @@ func win(board: Node) -> void:
 	)
 
 
-func finish_upgrades(host: Node) -> void:
+func finish_upgrades(host: Node, interrupt := false) -> void:
 	var board: Node = host.battle
 	var salvage: int = host.state.salvage
 	board._continue_encounter()
@@ -128,6 +128,17 @@ func finish_upgrades(host: Node) -> void:
 	check(host.state.pending_choice.is_empty() and host.state.salvage == salvage,
 		"Upgrades complete without duplicate rewards")
 	host.show_system()
+	if interrupt:
+		check(host._aftermath_running and board.cinematic_director.active, "Interrupt the live victory orbit")
+		var revision: int = host.screen.view_revision
+		var committed := snapshot(host.state)
+		root.remove_child(host)
+		# Screen exit and host cancellation each invalidate the view once.
+		# An extra reset here means a scene was mounted during teardown.
+		check(host.screen.view_revision == revision + 2 and host.phase == host.Phase.EXITED,
+			"Exiting the director cannot remount a partially detached map")
+		check(snapshot(host.state) == committed, "Teardown preserves the committed reward and RNG")
+		return
 	var deadline := Time.get_ticks_msec() + 40000
 	var warp_hidden := true
 	var aftermath_hidden := true
@@ -235,6 +246,12 @@ func run() -> void:
 		check(snapshot(host.state) == expected, "New presentation order preserves final save record")
 		host.free()
 		await process_frame
+	var interrupted := fresh()
+	Preferences.set_skip_cinematics(false)
+	await win(interrupted.battle)
+	await finish_upgrades(interrupted, true)
+	interrupted.free()
+	await process_frame
 	# Defeat and ordinary EMP escape never enter the player's departure sequence.
 	for outcome in ["defeat", "escape"]:
 		var host := fresh()

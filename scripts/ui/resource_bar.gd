@@ -278,10 +278,16 @@ func exploration(state: Resource) -> void:
 	var detail: String = (
 		heading("jump", "EMP Pulse")
 		+ (
-			"\n\n[b]Next battle[/b]\nCharge  [b]%d / %d[/b]\nOffline  [b]%d turns[/b]\nCombat escape; separate from system travel."
+			"\n\n[b]Next battle[/b]\nStarting charge  [b]%d / %d[/b]\nOffline  [b]%d turns[/b]\n"
 			% [boost, state.ship().ftl_turns, offline]
 		)
 	)
+	if state.is_defense():
+		detail += Presentation.EMP_ACTION
+		if not state.defense.mothership_destroyed():
+			detail += "\nMothership target   [b]%d charge[/b]" % (state.ship().ftl_turns + state.rules.defense_tuning.mothership_emp_bonus)
+	else:
+		detail += "Escape the battle at full charge."
 	if state.is_defense() and not state.poi_effects.summary(state.opening_relief_active()).is_empty():
 		detail += "\n\n[b]Active expedition effects[/b]\n" + state.poi_effects.summary(state.opening_relief_active())
 	if state.is_defense() and tactical_glyphs:

@@ -165,12 +165,7 @@ func _ready() -> void:
 			cinematics_changed.emit(enabled)
 		else:
 			cinematics_toggle.set_pressed_no_signal(not enabled)
-			var notice := AcceptDialog.new()
-			notice.dialog_text = "Could not save the cinematic preference."
-			notice.process_mode = Node.PROCESS_MODE_ALWAYS
-			add_child(notice)
-			notice.confirmed.connect(notice.queue_free)
-			notice.popup_centered(Vector2i(460, 160)))
+			_preference_error("Skip cinematics"))
 	battle_vfx_toggle = CheckButton.new()
 	battle_vfx_toggle.text = "Battle effects"
 	battle_vfx_toggle.tooltip_text = "Disable for lower graphics load; combat rules are unchanged."
@@ -181,12 +176,7 @@ func _ready() -> void:
 	battle_vfx_toggle.toggled.connect(func(value: bool):
 		if Preferences.set_battle_vfx(value) != OK:
 			battle_vfx_toggle.set_pressed_no_signal(Preferences.battle_vfx())
-			var notice := AcceptDialog.new()
-			notice.dialog_text = "Could not save the Battle VFX preference."
-			notice.process_mode = Node.PROCESS_MODE_ALWAYS
-			add_child(notice)
-			notice.confirmed.connect(notice.queue_free)
-			notice.popup_centered(Vector2i(460, 160)))
+			_preference_error("Battle effects"))
 	strategic_time_toggle = CheckButton.new()
 	strategic_time_toggle.text = "Show timed map actions"
 	strategic_time_toggle.custom_minimum_size.y = 52
@@ -204,12 +194,7 @@ func _ready() -> void:
 	strategic_time_toggle.toggled.connect(func(value: bool):
 		if Preferences.set_strategic_time_overview(value) != OK:
 			strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
-			var notice := AcceptDialog.new()
-			notice.dialog_text = "Could not save the Strategic Time Overview preference."
-			notice.process_mode = Node.PROCESS_MODE_ALWAYS
-			add_child(notice)
-			notice.confirmed.connect(notice.queue_free)
-			notice.popup_centered(Vector2i(460, 160)))
+			_preference_error("Show timed map actions"))
 	var motion_heading := Label.new()
 	motion_heading.text = "Interface motion"
 	motion_heading.add_theme_font_size_override("font_size", 20)
@@ -681,6 +666,15 @@ func _exit_tree() -> void:
 
 func _sync_music(enabled: bool) -> void:
 	music_toggle.set_pressed_no_signal(enabled)
+
+
+func _preference_error(setting: String) -> void:
+	var notice := Presentation.storage_notice()
+	notice.dialog_text = "Could not save the change to %s. Try again." % setting
+	add_child(notice)
+	notice.visibility_changed.connect(func():
+		if not notice.visible: notice.queue_free())
+	notice.popup_centered(Vector2i(520, 180))
 
 
 func configure_save_quit(action: Callable, in_battle: bool = false) -> void:

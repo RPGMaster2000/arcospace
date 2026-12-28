@@ -85,6 +85,13 @@ func planetary_start_values() -> Dictionary:
 	arsenal.shields = 0
 	return setup.player_state.snapshot()
 
+func assault_hull_loss() -> int:
+	return maxi(0, mini(hull - 1, roundi(hull_capacity() * defense.invasion.rules.defeat_hull_fraction)))
+
+# Also persisted in the planet ledger. Only these two bonuses open a choice.
+const LIBERATION_UPGRADE := "Free card upgrade"
+const LIBERATION_CARD := "Free card selection"
+
 func record_planetary_result(index: int, won: bool) -> bool:
 	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
 	var post := planetary_post(index)
@@ -93,6 +100,7 @@ func record_planetary_result(index: int, won: bool) -> bool:
 	active_battle = -1
 	post.attempts += 1
 	var title: String = post.name
+	last_poi_success = -1
 	if won:
 		post.liberated = true
 		var ordinary: int = Ships.ENEMIES[int(post.deck)].destruction_salvage_reward + maxi(0, defense.tuning.victory_salvage_bonus.x)
@@ -100,10 +108,14 @@ func record_planetary_result(index: int, won: bool) -> bool:
 		salvage += reward
 		var points := grant_skill_points(config.liberation_skill_points)
 		post.reward = _planetary_bonus(config, ordinary)
-		last_outcome = "%s\n+%d Salvage · +%d Skill Points\n%s" % [title, reward, points, post.reward]
+		var earned := "+%d Salvage" % reward
+		if points > 0:
+			var benefit := "Card Upgrade" if skills.exhausted(SkillGraph.nodes()) else "Skill Point"
+			earned += " · +%d %s%s" % [points, benefit, "" if points == 1 else "s"]
+		last_outcome = "%s\n%s\n%s" % [title, earned, post.reward]
 		defense.invasion.consider_advancement(defense)
 	else:
-		var damage := mini(hull - 1, roundi(hull_capacity() * config.defeat_hull_fraction))
+		var damage := assault_hull_loss()
 		hull = maxi(1, hull - damage)
 		last_outcome = "%s remains occupied · -%d ship Hull" % [title, damage]
 	poi_effects.completed_battle()
@@ -127,10 +139,13 @@ func _planetary_bonus(config: Resource, ordinary: int) -> String:
 		return "+%d Hull restored" % (hull - before)
 	if roll < bonus.x + bonus.y:
 		start_upgrade_event(1)
-		return "Free card upgrade"
+		return LIBERATION_UPGRADE
 	if roll >= bonus.x + bonus.y + bonus.z and bonus.w > 0.0:
-		_deck.start_card_reward(ship(), rules, defense.invasion.rng, 1)
-		if pending_choice == "card": return "Free card selection"
+		# Do not invalidate an already paid, unclaimed Random Arsenal offer.
+		card_offers = _deck.random_card_offers(ship(), rules, defense.invasion.rng, 1, false, arsenal.random_offers)
+		if not card_offers.is_empty():
+			pending_choice = "card"
+			return LIBERATION_CARD
 	var extra: int = opening_salvage(ordinary * config.additional_salvage_multiplier, defense.invasion.collapsed(defense))
 	salvage += extra
 	return "+%d bonus Salvage" % extra
@@ -462,21 +477,27 @@ func deploy_decoy(at: Vector3) -> bool:
 func has_missile(index: int) -> bool:
 	return is_defense() and defense != null and defense.missiles.active.has(index)
 
-func resolve_missile(index: int, approach: String, present: Callable = Callable()) -> bool:
-	if not has_missile(index) or defense.missiles.pending != index or run_ended: return false
+func interception_seconds(approach: String) -> float:
+	if defense.invasion != null and defense.mothership_destroyed() and defense.active_attackers() == 0 and defense.missiles.active.size() == 1:
+		return 0.0 # The last interception secures the system before time advances.
 	var seconds: float
 	match approach:
 		"direct": seconds = defense.tuning.missile_intercept_seconds
-		"precision":
-			if int(production_upgrades.get("reactor", 0)) <= 0: return false
-			seconds = defense.tuning.missile_precision_seconds
-		"emp":
-			if modifier_value("emp_pulse_charge") <= 0: return false
-			pending_bonuses.emp_pulse_charge = int(pending_bonuses.get("emp_pulse_charge", 0)) - 1
-			seconds = defense.tuning.missile_emp_seconds
-		_: return false
+		"precision": seconds = defense.tuning.missile_precision_seconds
+		"emp": seconds = defense.tuning.missile_emp_seconds
+		_: return 0.0
 	if defense.invasion != null:
 		seconds *= defense.invasion.rules.interception_seconds / maxf(0.01, defense.tuning.missile_intercept_seconds)
+	return seconds
+
+func resolve_missile(index: int, approach: String, present: Callable = Callable()) -> bool:
+	if not has_missile(index) or defense.missiles.pending != index or run_ended: return false
+	if approach not in ["direct", "precision", "emp"]: return false
+	if approach == "precision" and int(production_upgrades.get("reactor", 0)) <= 0: return false
+	if approach == "emp":
+		if modifier_value("emp_pulse_charge") <= 0: return false
+		pending_bonuses.emp_pulse_charge = int(pending_bonuses.get("emp_pulse_charge", 0)) - 1
+	var seconds := interception_seconds(approach)
 	defense.missiles.active.erase(index)
 	defense.missiles.pending = -1
 	defense.update_clear()
@@ -1354,9 +1375,11 @@ func ftl_status() -> String:
 		if warzone.complete: return warzone_outcome.grade.to_upper() + " · FTL READY"
 		return "SECURE A CONNECTED COMMAND POST" if warzone.is_lattice() else "CAPTURE AND HOLD TWO OBJECTIVES"
 	if is_defense():
-		if defense.complete: return "FTL READY · SYSTEM LIBERATED"
+		if defense.complete:
+			if not arsenal.random_offers.is_empty(): return "FINISH RANDOM ARSENAL AT THE TRADING OUTPOST"
+			return "FTL READY · SYSTEM SECURED" if can_jump() else "SYSTEM SECURED"
 		if defense.mothership_destroyed():
-			return "COMMAND COLLAPSE · CLEAR REMAINING FORCES" if opening_relief_active() else "MOTHERSHIP DESTROYED · CLEAR REMAINING FORCES"
+			return "COMMAND COLLAPSE · CLEAR REMAINING THREATS" if opening_relief_active() else "MOTHERSHIP NEUTRALIZED · CLEAR REMAINING THREATS"
 		if defense.invasion != null:
 			if defense.invasion.attacks.has(str(defense.mothership_index())): return "MOTHERSHIP ATTACKING HOMEWORLD"
 			if defense.mothership_advancing: return "MOTHERSHIP ADVANCING · ETA %.1fs" % defense.snapshot().mothership_eta
@@ -1698,8 +1721,20 @@ func poi_approaches(index: int) -> Array:
 		row.approach.set_meta("source_encounter",index)
 		if opening_relief_active():
 			DefensePois.apply_opening_salvage(row.approach)
-		if uses_skill_grid() and row.approach.get_meta("strategic_reward").has("cards"):
-			row.approach.set_meta("strategic_description", "+%d Skill Point on success" % rules.ordinary_discovery_sp)
+		var reward: Dictionary = row.approach.get_meta("strategic_reward")
+		var quote: String = row.approach.get_meta("strategic_description")
+		if uses_skill_grid() and reward.has("cards"):
+			var benefit := "Card Upgrade" if skills.exhausted(SkillGraph.nodes()) else "Skill Point"
+			var points: int = rules.ordinary_discovery_sp
+			quote = "+%d %s%s" % [points, benefit, "" if points == 1 else "s"]
+		elif reward.get("hull", 0) > 0 and hull < hull_capacity():
+			quote = "Repair %d Hull" % mini(reward.hull, hull_capacity() - hull)
+		elif reward.has("production") and poi_effects.production.has(reward.production.category):
+			var boost: Dictionary = reward.production
+			var total := poi_effects.preview_production(boost.category, boost.amount, boost.battles)
+			quote = "After refresh · " + PoiEffects.production_text(boost.category, total)
+		row.approach.set_meta("strategic_description", quote)
+		row.approach.success.blurb = quote
 		result.append(row.approach)
 	return result
 
@@ -2233,6 +2268,13 @@ func card_batch_active() -> bool:
 	return _deck.batch_active
 
 func choose_card(index: int) -> bool:
+	if uses_skill_grid() and pending_choice == "card" and planetary_post(navigation_origin).get("reward") == LIBERATION_CARD:
+		if index < 0 or index >= card_offers.size(): return false
+		var chosen: Resource = card_offers[index]
+		if chosen.identity_key() in arsenal.random_offers or not _deck.grant(chosen, ship(), rules): return false
+		card_offers = []
+		pending_choice = ""
+		return _commit_deck_choice({"message": "\nAcquired %s." % chosen.card_name, "deck_changed": true})
 	return _commit_deck_choice(_deck.choose_card(index, ship(), rules))
 
 

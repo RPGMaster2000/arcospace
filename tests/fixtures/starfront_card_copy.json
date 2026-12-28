@@ -1,0 +1,110 @@
+{
+	"res://cards/04_synthesizer_upgrade.tres/0": [
+		"+1 Synthesizer",
+		"+1 Synthesizer"
+	],
+	"res://cards/04_synthesizer_upgrade.tres/1": [
+		"+1 Synthesizer; +4 Materials",
+		"+1 Synthesizer\n[color=91e6ad]+4 Materials[/color]"
+	],
+	"res://cards/04_synthesizer_upgrade.tres/2": [
+		"+1 Synthesizer; +7 Materials; +5 Shields",
+		"+1 Synthesizer\n[color=91e6ad]+7 Materials[/color]\n[color=91e6ad]+5 Shields[/color]"
+	],
+	"res://cards/11_reactor_upgrade.tres/0": [
+		"+1 Reactor",
+		"+1 Reactor"
+	],
+	"res://cards/11_reactor_upgrade.tres/1": [
+		"+1 Reactor; +4 Energy",
+		"+1 Reactor\n[color=91e6ad]+4 Energy[/color]"
+	],
+	"res://cards/11_reactor_upgrade.tres/2": [
+		"+1 Reactor; +7 Energy; +5 Shields",
+		"+1 Reactor\n[color=91e6ad]+7 Energy[/color]\n[color=91e6ad]+5 Shields[/color]"
+	],
+	"res://cards/18_quarters_upgrade.tres/0": [
+		"+1 Quarters",
+		"+1 Quarters"
+	],
+	"res://cards/18_quarters_upgrade.tres/1": [
+		"+1 Quarters; +4 Crew",
+		"+1 Quarters\n[color=91e6ad]+4 Crew[/color]"
+	],
+	"res://cards/18_quarters_upgrade.tres/2": [
+		"+1 Quarters; +7 Crew; +5 Shields",
+		"+1 Quarters\n[color=91e6ad]+7 Crew[/color]\n[color=91e6ad]+5 Shields[/color]"
+	],
+	"res://cards/36_salvage_strike.tres/0": [
+		"4 damage; +2 random resource",
+		"4 damage\n+2 random resource"
+	],
+	"res://cards/36_salvage_strike.tres/1": [
+		"6 damage; +3 random resource",
+		"[color=91e6ad]6 damage[/color]\n[color=91e6ad]+3 random resource[/color]"
+	],
+	"res://cards/36_salvage_strike.tres/2": [
+		"9 damage; +4 random resource",
+		"[color=91e6ad]9 damage[/color]\n[color=91e6ad]+4 random resource[/color]"
+	],
+	"res://cards/39_reactor_salvage.tres/0": [
+		"+1 Reactor, +5 Energy",
+		"+1 Reactor\n+5 Energy"
+	],
+	"res://cards/39_reactor_salvage.tres/1": [
+		"+1 Reactor, +8 Energy",
+		"+1 Reactor\n[color=91e6ad]+8 Energy[/color]"
+	],
+	"res://cards/39_reactor_salvage.tres/2": [
+		"+1 Reactor, +11 Energy; +4 Shields",
+		"+1 Reactor\n[color=91e6ad]+11 Energy[/color]\n[color=91e6ad]+4 Shields[/color]"
+	],
+	"res://cards/40_supply_diversion.tres/0": [
+		"+2 random other resource",
+		"+2 random other resource\nPlay again"
+	],
+	"res://cards/40_supply_diversion.tres/1": [
+		"+3 random other resource",
+		"[color=91e6ad]+3 random other resource[/color]\nPlay again"
+	],
+	"res://cards/40_supply_diversion.tres/2": [
+		"+4 random other resource",
+		"[color=91e6ad]+4 random other resource[/color]\nPlay again"
+	],
+	"res://cards/43_emergency_reserves.tres/0": [
+		"+12–15 random other resource",
+		"+12–15 random other resource"
+	],
+	"res://cards/43_emergency_reserves.tres/1": [
+		"+16–18 random other resource",
+		"+[color=91e6ad]16[/color]–[color=91e6ad]18[/color] random other resource"
+	],
+	"res://cards/43_emergency_reserves.tres/2": [
+		"+19–22 random other resource",
+		"+[color=91e6ad]19[/color]–[color=91e6ad]22[/color] random other resource"
+	],
+	"res://cards/51_reinforced_foundations.tres/0": [
+		"+4 Hull; +6 Shields; +1 Synthesizer",
+		"+4 Hull\n+6 Shields\n+1 Synthesizer"
+	],
+	"res://cards/51_reinforced_foundations.tres/1": [
+		"+5 Hull; +8 Shields; +1 Synthesizer",
+		"[color=91e6ad]+5 Hull[/color]\n[color=91e6ad]+8 Shields[/color]\n+1 Synthesizer"
+	],
+	"res://cards/51_reinforced_foundations.tres/2": [
+		"+6 Hull; +10 Shields; +1 Synthesizer",
+		"[color=91e6ad]+6 Hull[/color]\n[color=91e6ad]+10 Shields[/color]\n+1 Synthesizer"
+	],
+	"res://cards/60_auxiliary_power_link.tres/0": [
+		"+1 Reactor; +4 Materials; +3 Crew; -4 Shields",
+		"+1 Reactor\n+4 Materials\n+3 Crew\n-4 Shields"
+	],
+	"res://cards/60_auxiliary_power_link.tres/1": [
+		"+1 Reactor; +5 Materials; +4 Crew; -4 Shields",
+		"+1 Reactor\n[color=91e6ad]+5 Materials[/color]\n[color=91e6ad]+4 Crew[/color]\n-4 Shields"
+	],
+	"res://cards/60_auxiliary_power_link.tres/2": [
+		"+1 Reactor; +6 Materials; +5 Crew; -4 Shields",
+		"+1 Reactor\n[color=91e6ad]+6 Materials[/color]\n[color=91e6ad]+5 Crew[/color]\n-4 Shields"
+	]
+}

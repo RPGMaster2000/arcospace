@@ -74,9 +74,14 @@ func set_summary(data: Dictionary) -> void:
 	if data.winner != "player":
 		cause = "Both ships lost" if data.winner == "draw" else "Your vessel was lost"
 		symbol = "◇"
-	if data.system_secured or data.get("mothership_destroyed", false):
+	if data.get("mothership_destroyed", false):
 		cause = "Mothership neutralized · allied recovery" if data.escaped_by_ftl else ("Mothership Systems Disabled" if data.result_cause == "systems_failure" else "Mothership Destroyed")
 		if not data.escaped_by_ftl: symbol = "✦"
+	if data.winner == "player" and data.get("homeworld_lost", false):
+		cause = "Battle won, but the Homeworld fell. Expedition lost."
+	elif data.get("mothership_destroyed", false) and not data.system_secured:
+		var method := "EMP Pulse" if data.escaped_by_ftl else ("Systems Failure" if data.result_cause == "systems_failure" else "Hull destroyed")
+		cause = method + " · Clear remaining threats to unlock FTL."
 	var intervention: String = data.get("strategic_summary", "")
 	if not intervention.is_empty():
 		cause += "\n" + intervention.get_slice("\n", 1)

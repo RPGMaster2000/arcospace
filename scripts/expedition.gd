@@ -703,8 +703,7 @@ func _perform_save_progress() -> bool:
 
 func _show_save_error() -> void:
 	if not is_instance_valid(save_error):
-		save_error = AcceptDialog.new()
-		save_error.process_mode = Node.PROCESS_MODE_ALWAYS
+		save_error = Presentation.storage_notice()
 		add_child(save_error)
 	save_error.dialog_text = save_store.error
 	save_error.popup_centered(Vector2i(520, 180))
@@ -1499,10 +1498,12 @@ func approach_text(approach: Resource) -> String:
 
 
 func show_poi(index: int) -> void:
-	if state.planet_occupied(index):
-		_show_planetary(index)
+	if transitioning or phase in [Phase.EXITED, Phase.BATTLE]:
 		return
-	if transitioning or phase == Phase.EXITED:
+	# Ordinary site replacement cancels an older suspense reveal via _clear.
+	if state.planet_occupied(index):
+		if presenting_outcome: return
+		_show_planetary(index)
 		return
 	if index == state.SERVICE_INDEX:
 		show_outpost()
@@ -2039,10 +2040,13 @@ func _select_battle_reward(acquire: bool) -> void:
 
 func _choose_card(index: int) -> void:
 	var visual: Array = card_management.confirmation_snapshot("card")
+	var chosen: Resource = state.card_offers[index] if index >= 0 and index < state.card_offers.size() else null
 	if state.choose_card(index):
 		if state.pending_choice != "replace": card_management.accepted("card", visual)
 		Sound.play(&"upgrade_acquired", self)
 		_purchase_finished()
+		if state.uses_skill_grid() and chosen != null:
+			_offer_acquired_equipment(chosen.identity_key())
 
 
 func _present_card_management() -> void:
@@ -2332,20 +2336,31 @@ func _show_planetary(index: int) -> void:
 	selected_encounter = index
 	_clear("poi")
 	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
+	header.title.text = title.text
+	screen.style_encounter_panel("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED")
 	if not inspecting and is_instance_valid(star_map): star_map.tactical_focus(index)
-	view.add_child(_label("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED", 22))
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
+	var ruleset = state.defense.invasion.rules
+	if not post.liberated:
+		view.add_child(_label(screen.SystemDetails.launch_status(state, post), 16))
 	if post.liberated:
 		view.add_child(_label("Planetary production stopped.", 16))
-	elif post.locked or (post.attempts > 0 and not state.defense.invasion.rules.retries_enabled):
+	elif state.defense.complete:
+		view.add_child(_label("System secured. No further assaults are available.", 16))
+	elif post.locked or (post.attempts > 0 and not ruleset.retries_enabled):
 		view.add_child(_label("Assault unavailable for this expedition.", 16))
 	elif post.cooldown > 0.0:
 		view.add_child(_label("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
-		view.add_child(_label("Conquer two roads to liberate the planet. Stop its missile and fighter production.", 16))
+		var goal := "Capture two lanes to liberate this planet."
+		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
+		view.add_child(_label(goal, 16))
+		view.add_child(_label("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
+		var loss: int = state.assault_hull_loss()
+		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
 			var enter: Button = _button("Planetary Assault", _start_planetary.bind(index))
-			enter.tooltip_text = "Capture two lanes to end new launches from this planet."
+			enter.tooltip_text = "Capture two lanes to liberate this planet."
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
 	return_button.show()
@@ -2518,7 +2533,7 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 	state.active_battle = -1
 	if source.starfront_handoff and source.expedition_result_committed and not state.run_ended:
 		var name: String = source.enemy_ship_data.ship_name
-		var message := "EMP ESCAPE · %s CONTACT CLEARED" % name.to_upper() if source.escaped_by_ftl else "%s NEUTRALIZED" % name.to_upper()
+		var message := "EMP PULSE · %s DISABLED" % name.to_upper() if source.escaped_by_ftl else "%s NEUTRALIZED" % name.to_upper()
 		_starfront_return = {"owner": state, "system": state.system_number, "index": index, "message": message}
 	if (source.starfront_handoff or source.victory_ready) and source.lethal_music_pending and not source.result_music_started:
 		# Continue can beat the delayed cue even when Starfront releases the board immediately.
@@ -2585,8 +2600,11 @@ func _return_from_victory() -> void:
 	source.show()
 	source.get_node("MatchResult").hide()
 	source.cinematic_director.player.show()
+	var director = source.cinematic_director
 	var covered: bool = await source.play_victory_departure(source.victory_transition)
-	if not _presentation_current(revision, owner):
+	# Director teardown wakes this waiter before the parent has left the tree.
+	# Its HUD may already be detached. Only a live cancellation can return to it.
+	if not is_instance_valid(director) or director.exiting or not _presentation_current(revision, owner):
 		return
 	if not covered:
 		_discard_return_board()
@@ -3086,7 +3104,7 @@ func _reveal_mothership() -> void:
 	state.consume_defense_reveal()
 	var revision: int = _begin_presentation(Phase.INTRO)
 	var owner: Resource = state
-	screen.overview_hud.metagame.text = "WARNING · Mothership detected\nNeutralize it to unlock FTL"
+	screen.overview_hud.metagame.text = "WARNING · Mothership detected\nNeutralize it and clear remaining threats"
 	if is_instance_valid(star_map):
 		var model: Node3D = star_map.objects[state.defense.mothership_index()]
 		var original: Vector3 = model.scale
@@ -3179,16 +3197,17 @@ func _show_missile(index: int) -> void:
 	selected_encounter = index
 	_clear("poi")
 	var missile: Dictionary = state.defense.missiles.active[index]
-	view.add_child(_label("Incoming Missile", 26))
-	view.add_child(_label("Hull %d · Bound for the homeworld" % missile.hull, 16))
+	header.title.text = "Incoming Missile"
+	screen.style_encounter_panel("MISSILE INTERCEPTION")
+	view.add_child(_label("Hull %d · Bound for the Homeworld" % missile.hull, 16))
 	if inspecting: return
 	return_button.hide()
 	var options = screen.add_grid(1)
-	screen.add_tile(options, "Direct Interception", "Destroy the missile · %.1f strategic seconds" % state.defense.tuning.missile_intercept_seconds,
+	screen.add_tile(options, "Direct Interception", "Destroy the missile · %.2f strategic seconds" % state.interception_seconds("direct"),
 		Color("75dce9"), _resolve_missile.bind(index, "direct"))
-	screen.add_tile(options, "Precision Targeting", "Upgraded reactor · %.1f strategic seconds" % state.defense.tuning.missile_precision_seconds,
+	screen.add_tile(options, "Precision Targeting", "Requires a Reactor upgrade · %.2f strategic seconds" % state.interception_seconds("precision"),
 		Color("d3b1fa"), _resolve_missile.bind(index, "precision"), int(state.production_upgrades.get("reactor", 0)) <= 0)
-	screen.add_tile(options, "EMP Disruption", "Spend one stored EMP charge · %.2f strategic seconds" % state.defense.tuning.missile_emp_seconds,
+	screen.add_tile(options, "EMP Disruption", "Spend 1 next-battle EMP charge · %.2f strategic seconds" % state.interception_seconds("emp"),
 		Color("87e5ad"), _resolve_missile.bind(index, "emp"), state.modifier_value("emp_pulse_charge") <= 0)
 
 func _resolve_missile(index: int, approach: String) -> void:

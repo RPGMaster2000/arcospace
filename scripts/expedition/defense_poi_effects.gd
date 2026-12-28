@@ -63,9 +63,18 @@ static func integer(value: Variant, minimum: int, maximum: int) -> bool:
 
 func grant_production(category: String, amount: int, battles: int) -> void:
 	assert(category in CATEGORIES and amount >= 1 and amount <= MAX_PRODUCTION_BONUS and battles >= 1 and battles <= 3)
+	production[category] = preview_production(category, amount, battles)
+
+
+func preview_production(category: String, amount: int, battles: int) -> Dictionary:
 	var existing: Dictionary = production.get(category, {"amount":0,"battles":0})
 	# One bounded entry per category. Retain stronger magnitude and longer duration.
-	production[category] = {"amount":maxi(amount, existing.amount),"battles":maxi(battles, existing.battles)}
+	return {"amount":maxi(amount, existing.amount),"battles":maxi(battles, existing.battles)}
+
+
+static func production_text(category: String, boost: Dictionary) -> String:
+	var resource: String = preload("res://scripts/cards/card_data.gd").PRODUCTION[category]
+	return "+%d %s production · %d %s" % [boost.amount, resource, boost.battles, "battle" if boost.battles == 1 else "battles"]
 
 func bonus(category: String) -> int:
 	return int(production.get(category, {}).get("amount", 0))
@@ -124,7 +133,7 @@ func summary(opening_relief := false) -> String:
 	var parts: Array[String] = []
 	for category in CATEGORIES:
 		if production.has(category):
-			parts.append("+%d %s production · %d battles" % [production[category].amount,category,production[category].battles])
+			parts.append(production_text(category, production[category]))
 	if mothership == "penetration": parts.append("Mothership: player card damage bypasses Shields")
 	if mothership == "damage": parts.append("Mothership: +50% player card damage")
 	if pause > 0: parts.append("Pressure paused · %.1f strategic seconds" % pause)

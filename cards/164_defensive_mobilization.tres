@@ -9,6 +9,6 @@ family = "materials"
 cost = 5
 allocation_category = "defense"
 mechanical_tags = PackedStringArray("tactics")
-description = "Seek a Defense replacement; +5 Shields"
+description = "Gain 5 Shields. Refill with a Defense card if available."
 effects = {"hand_tactic":{"kind":"seek","filter":"defense"},"shields":5}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"defense"},"shields":7},{"hand_tactic":{"kind":"seek","filter":"defense"},"shields":9}])

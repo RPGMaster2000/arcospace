@@ -41,7 +41,7 @@ func present_starfront(state: Resource) -> void:
 		"Homeworld integrity: %d / %d\nBattles won: %d\nSalvage remaining: %d\n\n" % [
 			state.defense.integrity, state.defense.tuning.base_integrity, state.battles_won, state.salvage] +
 		"[font_size=26][b]Thanks for testing Arcospace.[/b][/font_size]\n" +
-		"Your expedition continues in a future update.[/center]")
+		"Continue Expedition reopens these results.\nChoose New Expedition to play again.[/center]")
 	continue_button.hide()
 	save_quit_button.text = "Return to Title"
 	save_quit_button.show()

@@ -9,6 +9,6 @@ family = "materials"
 cost = 4
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("disruption")
-description = "Enemy’s next play costs +2 (next turn)"
+description = "The first card the enemy plays next turn costs 2 more."
 effects = {"persistent":{"kind":"tax","amount":2}}
 upgrade_effects = Array[Dictionary]([{"persistent":{"kind":"tax","amount":3}},{"persistent":{"kind":"tax","amount":4}}])

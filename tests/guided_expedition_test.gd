@@ -90,8 +90,9 @@ func open_menu() -> Control:
 	menu.white_fade_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
-	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
-	menu._selection_ready()
+	menu.showcase.advance()
+	await wait_for(func(): return menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Title enters the drydock")
+	check(not menu.showcase.prompt.visible and is_zero_approx(menu.showcase.logo.modulate.a), "Title clears before ship selection")
 	for frame in 6: await process_frame
 	return menu
 
@@ -241,8 +242,9 @@ func resume_battle() -> bool:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
-	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
-	menu._selection_ready()
+	menu.showcase.advance()
+	await wait_for(func(): return menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Title enters the drydock")
+	check(not menu.showcase.prompt.visible and is_zero_approx(menu.showcase.logo.modulate.a), "Title clears before ship selection")
 	var menu_id := menu.get_instance_id()
 	await click(menu.start_button)
 	if not await wait_for(func(): return not get_tree_paused() and current_scene.get_instance_id() != menu_id,

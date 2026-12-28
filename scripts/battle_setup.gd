@@ -108,7 +108,7 @@ func _ready() -> void:
 	overwrite_confirmation = preload("res://scripts/ui/replace_expedition_dialog.gd").new()
 	add_child(overwrite_confirmation)
 	overwrite_confirmation.confirmed.connect(_start)
-	save_notice = AcceptDialog.new()
+	save_notice = Presentation.storage_notice()
 	add_child(save_notice)
 	if not save_store.error.is_empty() or not save_store.warning.is_empty():
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else save_store.warning
@@ -210,7 +210,7 @@ func _select(index: int) -> void:
 	column.get_node("Identity/Name").text = data.ship_name.to_upper()
 	column.get_node("Identity/Role").text = data.subtitle + " · " + data.role
 	ship_stats.defense[0].text = "Hull %d   ·   Shields %d" % [data.hull_capacity, data.shields]
-	ship_stats.emp[0].text = "EMP %dt   ·   %d%% resist" % [data.ftl_turns, roundi(data.ftl_resistance * 100)]
+	ship_stats.emp[0].text = "EMP %d turns · Resist %d%%" % [data.ftl_turns, roundi(data.ftl_resistance * 100)]
 	for family in Telemetry.RESOURCES:
 		var producer: String = Telemetry.RESOURCES[family]
 		ship_stats[family][1].text = str(data.get(family))
@@ -222,7 +222,7 @@ func _select(index: int) -> void:
 
 
 func _ship_available() -> bool:
-	return "--playtest" in OS.get_cmdline_user_args() or TutorialProfile.available(Ships.PLAYERS[selected_ship].resource_path)
+	return TutorialProfile.available(Ships.PLAYERS[selected_ship].resource_path)
 
 
 func _selection_availability() -> void:
@@ -326,12 +326,13 @@ func _request_new() -> void:
 func _start() -> void:
 	if showcase.phase != showcase.Phase.SHIP_SELECTION or not _ship_available(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
-	var guided := not TutorialProfile.skipped() and not TutorialProfile.opening_complete() and "--playtest" not in OS.get_cmdline_user_args()
+	var guided := not TutorialProfile.skipped() and not TutorialProfile.opening_complete()
 	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 88115 if guided else 0, {}, SkillProgress.GRID)
-	if "--playtest" not in OS.get_cmdline_user_args():
-		candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
+	candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
 	if not save_store.save_run(candidate):
-		save_notice.dialog_text = save_store.error
+		save_notice.dialog_text = "Could not save the new expedition. Check your storage and try again."
+		if not saved_run.is_empty() and FileAccess.file_exists(save_store.path):
+			save_notice.dialog_text = "Could not start a new expedition. Your previous save is still on disk."
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
 	_present_hangar_launch(candidate)
@@ -402,7 +403,7 @@ func _continue_expedition() -> void:
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else "No active expedition remains."
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
-	if loaded.state.guided.is_empty() and "--playtest" not in OS.get_cmdline_user_args():
+	if loaded.state.guided.is_empty():
 		loaded.state.guided = TutorialProgress.create(false)
 	_fade_to_game(loaded, continue_fade_duration)
 

@@ -9,6 +9,6 @@ family = "crew"
 cost = 4
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("disruption")
-description = "Jam one enemy card; +3 Shields"
+description = "Gain 3 Shields. Jam one enemy card for the enemy’s next turn. They can still discard it."
 effects = {"hand_tactic":{"kind":"jam"},"shields":3}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"jam"},"shields":5},{"hand_tactic":{"kind":"jam"},"shields":7}])

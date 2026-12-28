@@ -9,6 +9,6 @@ family = "crew"
 cost = 4
 allocation_category = "systems"
 mechanical_tags = PackedStringArray("disruption")
-description = "Replace one enemy card; +3 Energy"
+description = "Gain 3 Energy. Force the enemy to replace one card without a refund."
 effects = {"hand_tactic":{"kind":"scramble"},"energy":3}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"scramble"},"energy":5},{"hand_tactic":{"kind":"scramble"},"energy":7}])

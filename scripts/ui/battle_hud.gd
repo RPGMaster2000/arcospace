@@ -679,15 +679,14 @@ func refresh_results(data: Dictionary) -> void:
 	nodes["MatchResult"].visible = (
 		not data.winner.is_empty() and data.result_recorded and not data.resolving_card and (not data.effects_busy or nodes["MatchResult"].started)
 	)
-	nodes["MatchResult/Panel/Title"].text = (
-		"SYSTEM SECURED" if data.system_secured else ("MOTHERSHIP DESTROYED" if data.get("mothership_destroyed", false) else "VESSEL DISABLED")
-		if data.escaped_by_ftl
-		else (
-			"DRAW"
-			if data.winner == "draw"
-			else (("SYSTEM SECURED" if data.system_secured else ("MOTHERSHIP DESTROYED" if data.get("mothership_destroyed", false) else "VICTORY")) if data.winner == "player" else "DEFEAT")
-		)
-	)
+	var title := "DRAW" if data.winner == "draw" else "DEFEAT"
+	if data.winner == "player":
+		title = "VESSEL DISABLED" if data.escaped_by_ftl else "VICTORY"
+		if data.system_secured:
+			title = "SYSTEM SECURED"
+		elif data.get("mothership_destroyed", false):
+			title = "MOTHERSHIP DISABLED" if data.escaped_by_ftl or data.result_cause == "systems_failure" else "MOTHERSHIP DESTROYED"
+	nodes["MatchResult/Panel/Title"].text = title
 	var visible_now: bool = nodes["MatchResult"].visible
 	var heading: Label = nodes["MatchResult/Panel/Title"]
 	heading.add_theme_color_override(
@@ -721,7 +720,7 @@ func refresh_results(data: Dictionary) -> void:
 			)
 		)
 	)
-	if data.system_secured:
+	if data.get("mothership_destroyed", false):
 		method = "Mothership neutralized" if data.defense_recovery else "Mothership neutralized · " + method
 	elif data.defense_recovery:
 		method = "Enemy disabled"

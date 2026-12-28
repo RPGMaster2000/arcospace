@@ -980,15 +980,40 @@ func _recenter_player() -> void:
 
 func _space_environment_markers(chart_opacity: float, poi_text_alpha := 1.0) -> void:
 	if not defense_view.is_empty() and is_instance_valid(chart_labels):
+		# Keep every world anchor and touch target fixed. Only move contact
+		# captions, giving the mothership first choice in crowded openings.
+		var occupied := hud_regions.duplicate()
+		var projected: Array = []
 		for index in markers:
 			var marker = markers[index]
 			if not marker.visible: continue
+			occupied.append(marker.get_global_rect())
+			if marker.urgent: projected.push_front(index)
+			else: projected.append(index)
+		var viewport_bounds := get_global_rect()
+		for index in projected:
+			var marker = markers[index]
 			var label: Label = marker.planet_name
 			var alpha := chart_opacity if marker.combat_contact or index == Evacuation.MARKER else poi_text_alpha
 			if settings.starfront_label_mode == 2 or marker.get_meta("chart_occupied", false): alpha = 0.0
 			var minimum := label.get_combined_minimum_size()
 			var at := Vector2((marker.size.x - minimum.x) * 0.5, -minimum.y - 4.0)
 			var shown := alpha > 0.001 and not label.text.is_empty()
+			if shown and marker.combat_contact:
+				shown = false
+				for offset: Vector2 in [at, Vector2(at.x, marker.size.y + 4.0)]:
+					var plate := Rect2(marker.global_position + offset, minimum).grow_individual(6, 2, 6, 2)
+					if not viewport_bounds.encloses(plate): continue
+					var blocked := false
+					for other in occupied:
+						if other.intersects(plate):
+							blocked = true
+							break
+					if blocked: continue
+					occupied.append(plate)
+					at = offset
+					shown = true
+					break
 			if label.size != minimum or label.position != at or not is_equal_approx(label.modulate.a, alpha) or label.visible != shown:
 				label.size = minimum
 				label.position = at
@@ -2378,7 +2403,7 @@ func sync_defense(snapshot: Dictionary) -> void:
 		var active: bool = unit.status == "active" and (not unit.mothership or snapshot.revealed) and not snapshot.complete
 		objects[index].visible = active
 		markers[index].disabled = not active
-		markers[index].tooltip_text = "Mothership · Neutralize to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
+		markers[index].tooltip_text = "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
 		var hunter: bool = unit.get("target_kind") == "convoy"
 		if hunter != markers[index].has_meta("evacuation_pursuit"):
 			if hunter: markers[index].set_meta("evacuation_pursuit", true)

@@ -158,6 +158,15 @@ func run() -> void:
 		check(not effect_text.contains("Hull") and not effect_text.contains("Shield"), "Ground upgrade rows retain Health/Armor vocabulary")
 	await capture("ground-ultrawide")
 	overlay().dismiss(true)
+	var tactic := preload("res://cards/159_adaptive_planning.tres")
+	view.card_data = Ground.display(tactic)
+	view.card_data.set_meta("tactical_extra_spent", true)
+	overlay().present(view, view, Settings)
+	await settle()
+	var active_text: String = overlay().level_panels[0].get_child(0).get_child(1).text
+	check(active_text.contains("Extra action used") and not active_text.contains("play again"),
+		"Current level explains the spent action while comparing tactical upgrades")
+	overlay().dismiss(true)
 	# A reserve trap has extra rule copy. Keep the Close action pinned while
 	# all effect levels and the full explanatory text remain scrollable.
 	var reserve_trap = Cards.CARDS.filter(func(candidate): return candidate.effects.get("trap", {}).get("kind", "") == "reserve")[0]

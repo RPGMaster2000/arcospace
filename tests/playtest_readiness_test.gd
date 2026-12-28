@@ -88,6 +88,10 @@ func verify_playtest_profile() -> void:
 	var title = preload("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(title)
 	await process_frame
+	title._select(1)
+	check(title.start_button.disabled and title.begin_button.disabled, "Locked source honors a fresh profile's fleet restriction")
+	title._select(0)
+	check(not title.start_button.disabled, "The training ship remains available")
 	var settings: CanvasLayer = title.settings_button.menu
 	settings.present()
 	check(not settings.main_menu_button.visible, "Playtest title has no developer launch or disabled menu button")

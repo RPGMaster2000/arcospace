@@ -82,6 +82,15 @@ func run() -> void:
 	grid_state.navigation_origin = grid_state.SERVICE_INDEX
 	host = host_for(grid_state)
 	for frame in range(12): await process_frame
+	host._inspect_marker(grid_state.SERVICE_INDEX)
+	for frame in range(6): await process_frame
+	var preview = host.outpost_screen
+	check(host.inspecting and preview._sections[1].get_child(0).disabled and not preview._section_buttons[1].disabled,
+		"Remote inspection allows tab browsing without purchases")
+	check(not preview.find_children("*", "Label", true, false).any(func(label): return label.text.contains("supplies take")),
+		"Remote and docked outposts agree that invasion services are immediate")
+	host._dismiss_inspection()
+	for frame in range(6): await process_frame
 	host.show_outpost()
 	await create_timer(0.35).timeout
 	for frame in range(12): await process_frame

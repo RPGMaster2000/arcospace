@@ -9,6 +9,6 @@ family = "crew"
 cost = 4
 allocation_category = "defense"
 mechanical_tags = PackedStringArray("intelligence")
-description = "Reveal one enemy card; +5 Shields"
+description = "Gain 5 Shields. Reveal an enemy card for up to 2 enemy turns."
 effects = {"hand_tactic":{"kind":"scan"},"shields":5}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"scan"},"shields":7},{"hand_tactic":{"kind":"scan"},"shields":9}])

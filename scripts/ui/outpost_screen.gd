@@ -93,7 +93,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 	_allows_activation = allows_activation
 	revision = state.service_revision
 	# Active invasion charges no strategic time for services; do not imply otherwise.
-	var time := "" if cinematic and state.is_defense() and state.defense.invasion != null else Text.activity_time(state)
+	var time := "" if state.is_defense() and state.defense.invasion != null else Text.activity_time(state)
 	var terms := PackedStringArray()
 	if compact or state.uses_skill_grid(): terms.append("%d Salvage available" % state.salvage)
 	if not time.is_empty():
@@ -134,7 +134,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 				% [
 					state.station_hull_unit_cost(),
 					"plating" if state.station_plating_mode() else "Hull",
-					state.hull,
+					mini(state.hull, state.hull_capacity()),
 					state.hull_capacity(),
 					maxi(0, state.hull - state.hull_capacity()),
 					Repairs.STATION_PLATING_LIMIT
@@ -251,7 +251,8 @@ func select_turret() -> void:
 func _add_progression_services() -> void:
 	options.columns = 1 if compact else 3
 	var shields: int = _state.arsenal.shields
-	_progression_tile("shield", "Shield Preparation", "Next battle · Shields +%d → +%d · Max +15" % [shields, mini(shields + 5, 15)], options)
+	_progression_tile("shield", "Shield Preparation", "Next battle · Shields +%d → +%d · Max +%d" % [
+		shields, mini(shields + _state.Arsenal.SHIELD_STEP, _state.Arsenal.SHIELD_LIMIT), _state.Arsenal.SHIELD_LIMIT], options)
 	if not contextual: _section("Research & Engineering")
 	var research := _service_grid()
 	_progression_tile("research", "Research", "+1 Skill Point now · Once per system", research)

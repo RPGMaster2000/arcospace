@@ -26,8 +26,16 @@ static func apply_opening_salvage(approach: Resource) -> void:
 
 
 static func description(id: String, invasion := false) -> String:
-	if invasion and id == "research_station": return "Military archives offer research data and experimental reactor technology."
-	if invasion and id == "spatial_anomaly": return "A spacetime disturbance offers exotic fuel and reactor synchronization."
+	if invasion:
+		match id:
+			"research_station": return "Recover research data or prepare extra Shields for your next battle."
+			"spatial_anomaly": return "Harvest exotic fuel for faster travel or store EMP charge for your next battle."
+			"distress_signal": return "Rescue the crew, recover Salvage or recover medical personnel for Hull repairs."
+			"derelict_starship": return "Search the wreck for Salvage, Shields, Hull plating or a Tactical Decoy."
+			"fuel_depot": return "Salvage the fuel reserves or charge your capacitors for the next battle."
+			"pirate_debris_field": return "Recover Salvage, Materials or research data from pirate wreckage."
+			"raider_cache": return "Recover Salvage, weapons research or EMP charge."
+			"sensor_relay", "ancient_navigation_array": return "Recover Salvage or decode the tactical archives."
 	return {
 		"mining_operation":"An abandoned industrial complex holds materials, machinery and defensive equipment.",
 		"research_station":"Military archives offer card schematics, experimental weapons and mothership research.",

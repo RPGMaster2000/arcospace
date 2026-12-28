@@ -40,7 +40,90 @@ func win_mother(state: State, emp: bool) -> Result:
 	state.active_battle = -1
 	return result
 
+func check_liberation_checkpoint(seed_value: int, expected: String, full := false) -> void:
+	var state := fresh(seed_value)
+	if full:
+		state.salvage = 500
+		check(state.purchase_progression_service("random", state.service_revision), "Paid offer can be left pending")
+		for id in state.arsenal.inventory:
+			if id not in state.arsenal.random_offers:
+				state._deck.grant(state.SkillGraph.cards()[id], state.ship(), state.rules)
+			if state.player_pool().size() == state.deck_limit(): break
+		check(state.player_pool().size() == state.deck_limit(), "Liberation fixture fills the equipped deck")
+	var index := int(state.defense.invasion.planets.keys()[0])
+	state.update_navigation_position(State.Defense.wire(state.defense.anchors[index]))
+	state.arrive_destination(index)
+	state.active_battle = index
+	check(state.record_planetary_result(index, true) and state.pending_choice == expected, "Seed %d grants %s" % [seed_value, expected])
+	var store := Save.new()
+	store.path = "user://liberation-reward-test.json"
+	store.clear_run()
+	var balance := state.salvage
+	var pending := JSON.parse_string(JSON.stringify(Save.encode(state))) as Dictionary
+	var saved := store.save_run(state)
+	check(saved, "Pending %s saves before reward input" % expected)
+	if not saved: return
+	var restored: State = store.load_run().state
+	check(JSON.parse_string(JSON.stringify(Save.encode(restored))) == pending and restored.salvage == balance and not restored.record_planetary_result(index, true),
+		"Continue preserves exact pending choice without replaying liberation")
+	var invalid := Save.encode(restored)
+	invalid.navigation_origin = -1
+	check(store.decode(invalid) == null, "Reject pending grid reward without its liberated origin")
+	if expected == "card":
+		invalid = Save.encode(restored)
+		invalid.offers[0] = restored.player_pool()[0].identity_key()
+		check(store.decode(invalid) == null, "Owned cards cannot be injected into the reward")
+		for offer in restored.card_offers:
+			check(offer.identity_key() not in restored.arsenal.random_offers, "Keep paid Arsenal choices distinct")
+		var incoming: String = restored.card_offers[0].identity_key()
+		check(restored.choose_card(0) and not restored.choose_card(0) and restored.owns_card(incoming), "Card is granted once")
+		if full:
+			var resumed: State = store.load_run().state
+			var host = load("res://scenes/expedition.tscn").instantiate()
+			host.persistence_enabled = false
+			host.play_system_intro = false
+			host.resume_data = {"state": resumed, "battle": {}}
+			root.add_child(host)
+			for frame in 4: await process_frame
+			var modal = host.card_management
+			check(modal.shade.visible and modal.mode == "card", "Continue reopens liberation selection")
+			modal.select_card(resumed.card_offers[0])
+			modal._confirm()
+			check(modal.mode == "equip" and modal.shade.visible, "Offer an optional swap on a full deck")
+			modal._decline()
+			await create_timer(0.5).timeout
+			check(resumed.owns_card(incoming) and not resumed.card_equipped(incoming) and not modal.shade.visible
+				and host.screen.process_mode != Node.PROCESS_MODE_DISABLED, "Keeping the reward restores input")
+			host.queue_free()
+			await process_frame
+			check(not restored.card_equipped(incoming) and restored.player_pool().size() == restored.deck_limit(), "Full deck archives without deletion")
+			var outgoing: String = restored.equipment_swap_candidates()[0].identity_key()
+			check(restored.set_card_equipped(incoming, true, outgoing) and restored.owns_card(outgoing), "Optional equipment swap preserves ownership")
+	else:
+		invalid = Save.encode(restored)
+		invalid.upgrades_remaining = 2
+		check(store.decode(invalid) == null, "Reject an extra liberation upgrade")
+		var key: String = restored.upgrade_candidates()[0].identity_key()
+		check(restored.choose_upgrade(key) and not restored.choose_upgrade(key), "Upgrade is consumed once")
+	check(restored.pending_choice.is_empty() and store.save_run(restored) and store.load_run().state.salvage == balance,
+		"Resolved liberation remains loadable without a second payout")
+	store.clear_run()
+
+
 func run() -> void:
+	await check_liberation_checkpoint(1, "card")
+	await check_liberation_checkpoint(5, "upgrade")
+	await check_liberation_checkpoint(1, "card", true)
+	var report = preload("res://scripts/ui/system_details.gd")
+	var opening := fresh(42)
+	var starting_text: String = report.text(opening)
+	check(starting_text.contains("optional") and starting_text.contains("Missile in") and starting_text.contains("Possible fighter"),
+		"System Status separates optional liberation from the live planetary clocks")
+	opening.defense.invasion.rules = opening.defense.invasion.rules.duplicate()
+	opening.defense.invasion.rules.interception_seconds = 2.0
+	check(is_equal_approx(opening.interception_seconds("direct"), 2.0)
+		and is_equal_approx(opening.interception_seconds("precision"), 1.0)
+		and is_equal_approx(opening.interception_seconds("emp"), 0.5), "All interception quotes use the sector time scale")
 	var later: Resource = Rules.starfront_rules.for_sector(2)
 	check(later.initial_fighters == 4 and later.first_fighter == Vector2(4, 8)
 		and later.first_missile == Vector2(8, 12) and later.fighter_interval == Vector2(35, 45)
@@ -96,6 +179,9 @@ func run() -> void:
 		var saved := Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), Rules) as State
 		check(saved != null and not saved.defense.complete and saved.defense.mothership_destroyed(),
 			"Post-boss cleanup checkpoint can be resumed")
+		var cleanup: String = report.text(state)
+		check(cleanup.contains("Launches stopped") and not cleanup.contains("Possible fighter") and cleanup.contains("Next impact"),
+			"Cleanup shows surviving missiles without stale launch clocks")
 		var next_missile: int = fleet.missiles.next_id
 		for post in fleet.invasion.planets.values():
 			post.fighter = 0.0

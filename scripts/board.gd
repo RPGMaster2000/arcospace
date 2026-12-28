@@ -1850,6 +1850,7 @@ func _display_snapshot() -> Dictionary:
 		"upgrades_available": mini(expedition.upgrades_remaining,expedition.upgrade_candidates().size()) if expedition != null and expedition.pending_choice == "upgrade" else 0,
 		"defense_recovery": salvage_rewards.has("recovery"),
 		"system_secured": salvage_rewards.has("secured"),
+		"homeworld_lost": expedition != null and expedition.is_defense() and expedition.defense != null and expedition.defense.integrity <= 0,
 		"mothership_destroyed": (expedition != null and expedition.is_defense()
 			and expedition.defense != null and winner == "player"
 			and expedition.defense.unit_for(expedition.active_battle).get("mothership", false)),
@@ -2098,7 +2099,7 @@ func victory_description() -> String:
 		lines.append_array(bonuses)
 	if expedition != null and expedition.is_defense() and expedition.defense != null:
 		if expedition.defense.mothership_destroyed() and not expedition.defense.complete and expedition.defense.unit_for(expedition.active_battle).get("mothership", false):
-			lines.append("Destroy the remaining forces to liberate the system.")
+			lines.append("Clear remaining threats to secure the system.")
 	if not strategic_summary.is_empty():
 		lines.append(strategic_summary)
 	return "\n".join(lines)

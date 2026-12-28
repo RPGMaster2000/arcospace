@@ -178,7 +178,8 @@ static func describe(spec: Dictionary) -> String:
 		"shield_suppression": return "Enemy’s first Shield restoration next turn gains up to %d fewer Shields" % amount
 		"production_boost", "production_jam":
 			var jam: bool = spec.kind == "production_jam"
-			return "%s %s %+d for %d income %s" % ["Enemy" if jam else "Own", str(spec.stat).capitalize(), -amount if jam else amount, uses, "cycles" if uses > 1 else "cycle"]
+			var duration := "next turn" if uses == 1 else "for the next %d turns" % uses
+			return "%s %s output %+d %s" % ["Enemy" if jam else "Your", str(spec.stat).capitalize(), -amount if jam else amount, duration]
 		"scheduled_damage", "scheduled_gain", "scheduled_shields":
 			var tick: String = {"scheduled_damage": "Deal %d damage", "scheduled_gain": "Gain %d " + str(spec.get("stat", "")).capitalize(), "scheduled_shields": "Gain %d Shields"}[spec.kind]
 			return (tick % amount) + (" after income on your next %d turns" % uses if uses > 1 else " after income on your next turn")
@@ -191,7 +192,7 @@ static func describe_card(spec: Dictionary, compact := false) -> String:
 		var turns: int = spec.get("turns", 1)
 		match turns:
 			0: line += " (through this turn)"
-			1: line += " (through next own turn)" if compact else " until the end of your next turn"
+			1: line += " (through your next turn)" if compact else " until the end of your next turn"
 			_: line += " (through your next %d turns)" % turns
 	return line
 

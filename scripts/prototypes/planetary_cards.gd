@@ -21,7 +21,7 @@ static func battle_pool(pool: Array, stock: Array) -> Array[Resource]:
 	return result
 
 static func words(value: String) -> String:
-	return value.replace("Shields", "Armor").replace("Shield", "Armor").replace("Shld.", "Armor").replace("shields", "armor").replace("shield", "armor").replace("Hull", "Health").replace("hull", "health")
+	return value.replace("Replace a chosen", "Replace first eligible").replace("Shields are", "Armor is").replace("Shields", "Armor").replace("Shield", "Armor").replace("Shld.", "Armor").replace("shields", "armor").replace("shield", "armor").replace("Hull", "Health").replace("hull", "health")
 
 # Theme names only; leave strike effects, costs and orbital-support weapons as authored.
 static func title(value: String) -> String:
@@ -38,11 +38,13 @@ static func title(value: String) -> String:
 	}
 	return words(str(aliases.get(base, base))) + suffix
 
-static func display(card: Resource) -> Resource:
+static func display(card: Resource, tactical_extra_used := false) -> Resource:
 	if card == null: return null
 	var result: Resource = card.duplicate()
 	result.set_meta("card_identity", card.identity_key())
 	result.set_meta("planetary_copy", true)
+	if tactical_extra_used and card.play_again and card.effects.has("hand_tactic"):
+		result.set_meta("tactical_extra_spent", true)
 	result.card_name = title(card.card_name)
-	result.description = words(card.description)
+	result.description = words(card.description).replace("another card of your choice", "the first eligible card")
 	return result

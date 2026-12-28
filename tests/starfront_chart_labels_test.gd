@@ -146,6 +146,25 @@ func verify_tusizuo_close_clearance(map, chart) -> void:
 			check(bounds.intersection(body_box).get_area() < bounds.get_area()*0.10, "Tusizuo close name clears neighboring planet")
 
 
+func check_crowded_contacts(map) -> void:
+	var contacts: Array = map.markers.values().filter(func(marker): return marker.visible and marker.combat_contact and not marker.planet_name.text.is_empty())
+	check(contacts.size() >= 2, "Two live combat contacts available")
+	if contacts.size() < 2: return
+	var a = contacts[0]
+	var b = contacts[1]
+	var original := [a.position, b.position]
+	# Recreate the 88115 opening projection without changing any world anchors.
+	a.position = map.size * Vector2(0.42, 0.3)
+	b.position = a.position + Vector2(54, -8)
+	map._space_environment_markers(1.0, 0.0)
+	check(a.planet_name.visible and b.planet_name.visible and not a.planet_name.get_global_rect().grow(4).intersects(b.planet_name.get_global_rect()),
+		"Close horizontal contacts use separate name plates")
+	check(b.position == a.position + Vector2(54, -8), "Spacing names never moves hit targets")
+	a.position = original[0]
+	b.position = original[1]
+	map._process(0.1)
+
+
 func verify_fixed_marker_projections(map) -> void:
 	var camera = map.camera
 	var ratio: float = camera.zoom_scale / camera.chart_fitted_overview_zoom(map.settings)
@@ -235,6 +254,7 @@ func run() -> void:
 		check(is_instance_valid(chart),"Modern chart mounts")
 		if not is_instance_valid(chart): continue
 		var fitted: float = camera.chart_fitted_overview_zoom(map.settings)
+		if seed_value == 31: check_crowded_contacts(map)
 		var before: Dictionary = host.state.defense.snapshot()
 		var base_bearing: Vector3 = map.settings.overview_position-map.settings.overview_target
 		var raised: Vector3 = camera.design_overview_offset(map.settings)

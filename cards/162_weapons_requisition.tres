@@ -9,6 +9,6 @@ family = "energy"
 cost = 4
 allocation_category = "offense"
 mechanical_tags = PackedStringArray("tactics")
-description = "Seek an Offense replacement; 5 damage"
+description = "Deal 5 damage. Refill with an Offense card if available."
 effects = {"hand_tactic":{"kind":"seek","filter":"offense"},"damage":5}
 upgrade_effects = Array[Dictionary]([{"hand_tactic":{"kind":"seek","filter":"offense"},"damage":7},{"hand_tactic":{"kind":"seek","filter":"offense"},"damage":9}])

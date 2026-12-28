@@ -19,6 +19,14 @@ func run() -> void:
 		and chapters.rewards[1].contains("Salvage"), "Topics explain protection and persistent currency")
 	check(chapters.system[1].contains("optional") and chapters.system[1].contains("already on the map remain"),
 		"Starfront reference distinguishes optional liberation from the victory condition and existing threats")
+	var style = preload("res://scripts/ui/encounter_presentation.gd")
+	check(style.meaning("jump").contains("disable") and style.meaning("travel").contains("FTL Jump")
+		and chapters.emp[1].contains("60% before resistance") and chapters.emp[1].contains("keep your charge")
+		and chapters.emp[1].contains("EMP Disruption") and chapters.emp[1].contains("FTL Jump"), "Separate the Pulse, missile interception and departure")
+	check(chapters.assault[1].contains("three checkpoints") and chapters.assault[1].contains("simultaneously"), "Assault explains lane and volley timing")
+	check(chapters.hand[1].contains("Scramble") and chapters.cards[1].contains("printed") and chapters.battle[1].contains("Direct Play"), "Explain tactical commands, discard basis and default controls")
+	var profile = preload("res://scripts/build_profile.gd")
+	check(beginner.contains("[url=warzone]") == profile.developer_tools(), "Keep the locked index focused on the playable expedition")
 	var lessons = preload("res://scripts/tutorial/tutorial_lessons.gd")
 	for id in lessons.CONTEXT:
 		var topic: String = guide.topic_for_lesson(id)
@@ -27,6 +35,7 @@ func run() -> void:
 	check(chapters.rewards[1].contains("Tactical Archive") and chapters.rewards[1].contains("Engineering"), "Reference uses current progression UI")
 	check(chapters.installation[1].contains("stored stock"), "Turret reference describes inventory placement")
 	for key in chapters:
+		if key == "warzone" and not profile.developer_tools(): continue
 		check(beginner.contains("[url=%s]" % key), "Every topic remains reachable from the index")
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:
 		root.size = dimensions
@@ -63,5 +72,8 @@ func run() -> void:
 		reference.dismiss()
 		board.queue_free()
 		await process_frame
+	profile.lock()
+	check(not guide.text(ThemeDB.fallback_font).contains("[url=warzone]") and guide.text(ThemeDB.fallback_font, "warzone").contains("Lattice"),
+		"Locked index omits future systems while legacy contextual help still resolves")
 	print("Game reference: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
