@@ -222,7 +222,7 @@ func _select(index: int) -> void:
 
 
 func _ship_available() -> bool:
-	return "--playtest" in OS.get_cmdline_user_args() or TutorialProfile.available(Ships.PLAYERS[selected_ship].resource_path)
+	return TutorialProfile.available(Ships.PLAYERS[selected_ship].resource_path)
 
 
 func _selection_availability() -> void:
@@ -326,10 +326,9 @@ func _request_new() -> void:
 func _start() -> void:
 	if showcase.phase != showcase.Phase.SHIP_SELECTION or not _ship_available(): return
 	var candidate = preload("res://scripts/expedition_state.gd").new()
-	var guided := not TutorialProfile.skipped() and not TutorialProfile.opening_complete() and "--playtest" not in OS.get_cmdline_user_args()
+	var guided := not TutorialProfile.skipped() and not TutorialProfile.opening_complete()
 	candidate.start(selected_ship, preload("res://encounters/expedition_rules.tres"), 88115 if guided else 0, {}, SkillProgress.GRID)
-	if "--playtest" not in OS.get_cmdline_user_args():
-		candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
+	candidate.guided = TutorialProgress.create(guided and candidate.is_defense())
 	if not save_store.save_run(candidate):
 		save_notice.dialog_text = save_store.error
 		save_notice.popup_centered(Vector2i(520, 180))
@@ -403,7 +402,7 @@ func _continue_expedition() -> void:
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else "No active expedition remains."
 		save_notice.popup_centered(Vector2i(520, 180))
 		return
-	if loaded.state.guided.is_empty() and "--playtest" not in OS.get_cmdline_user_args():
+	if loaded.state.guided.is_empty():
 		loaded.state.guided = TutorialProgress.create(false)
 	_fade_to_game(loaded, continue_fade_duration)
 
