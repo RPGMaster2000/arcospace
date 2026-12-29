@@ -5,10 +5,15 @@ const Rules = preload("res://encounters/expedition_rules.tres")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 class CountingSave extends Save:
 	var decode_calls := 0
+	var playable_restores := 0
 
 	func decode(data: Variant, configuration: Resource = Rules) -> Resource:
-		decode_calls += 1
+		playable_restores += 1
 		return super.decode(data, configuration)
+
+	func _decode_checkpoint(data: Variant, configuration: Resource = Rules) -> Resource:
+		decode_calls += 1
+		return super._decode_checkpoint(data, configuration)
 
 var failures: int = 0
 func check(ok: bool, message: String) -> void:
@@ -104,7 +109,9 @@ func run() -> void:
 	counting.decode_calls = 0
 	check(counting.save_run(repaired) and counting.decode_calls == 3,
 		"Replacement validates new and old data without repeating identical file decodes (got %d)" % counting.decode_calls)
-	check(not counting.load_run().is_empty(), "Counting checkpoint remains recoverable")
+	check(counting.playable_restores == 0, "Validation never prepares a playable map")
+	check(not counting.load_run().is_empty() and counting.playable_restores == 1,
+		"Recovery prepares only the selected playable checkpoint")
 	var validated := {}
 	check(not counting._read(counting.path, validated).is_empty(), "Transaction cache records only a valid checkpoint")
 	var changed_file := FileAccess.open(counting.path, FileAccess.WRITE)
