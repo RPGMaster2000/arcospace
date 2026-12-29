@@ -94,12 +94,16 @@ assessment failure on llvmpipe (pre-balance run 51927874179, candidate run
 51996865363). Run 52002962552 independently confirmed actual contact in 2.167s
 and assessment readiness in 29.877s, then reached the 240s process cap after
 seven of eight fixtures without assertion failure. On Mobile the original
-script now runs the normal animated front/flanks/rear/fallback and trajectory
-checks; `starfront_angle_controls_mobile` runs reduced-motion and skip cases in
-an independent process. Both retain the 240s process cap; the first cold
-llvmpipe case of each retains the 20s actual contact bound and 45s assessment
-window. All original assertions, other deadlines, completion/exit checks and
-aggregate matrix requirements remain. GL/headless keep the combined fixture
+script runs animated front/flanks/fallback and trajectory checks;
+`starfront_angle_rear_mobile` isolates the actual rear maneuver, and
+`starfront_angle_controls_mobile` runs mid-animation skip, reduced-motion and
+immediate skip cases. The additional split follows two 240s timeouts in
+run 52547682994; the second reported only 5.471s of rear timeline within the
+20s wall-clock sample, before the final 5.85s reveal marker. The rear observation
+allows 45s only on Mobile llvmpipe, keeping every stage and visibility assertion.
+All three retain the 240s process cap; each first cold llvmpipe case retains
+the 20s actual contact bound and 45s assessment window. All other deadlines,
+completion/exit checks and aggregate matrix requirements remain. GL/headless keep the combined fixture
 (with headless-only hull tests). The Mobile cost weights are conservative
 estimates until measured. Exported-startup validation remains a separate job.
 

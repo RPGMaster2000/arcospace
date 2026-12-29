@@ -117,7 +117,12 @@ func record_rear(board: Node, label: String, state: Resource, wire: Dictionary) 
 	var pass_seen := false
 	var buildup_seen := false
 	var reveal_seen := false
-	var deadline := Time.get_ticks_msec() + 20000
+	# On CI llvmpipe the actual rear tween advanced only 5.471 seconds
+	# during a 20s wall-clock sample. Allow bounded renderer overhead while
+	# retaining every stage, visibility, clearance and completion assertion.
+	var software_mobile := RenderingServer.get_current_rendering_method() == "mobile" \
+		and RenderingServer.get_video_adapter_name().to_lower().contains("llvmpipe")
+	var deadline := Time.get_ticks_msec() + (45000 if software_mobile else 20000)
 	while board.engagement_progress < 1.0 and Time.get_ticks_msec() < deadline:
 		await process_frame
 		if sequence and Time.get_ticks_msec() - start_msec >= frame * 125:
@@ -152,7 +157,7 @@ func run() -> void:
 
 func run_cases(group: String) -> void:
 	print("Angle fixture group: " + group)
-	if group != "controls":
+	if group in ["all", "animated"]:
 		rear_trajectory()
 		var front: Dictionary = Tracks.sample(Tracks.select(0.0), 0.0)
 		var front_middle: Dictionary = Tracks.sample(Tracks.select(0.0), 0.5)
@@ -180,19 +185,21 @@ func run_cases(group: String) -> void:
 	Preferences.set_cinematic_drift(false)
 	Preferences.set_ui_motion(1)
 	Preferences.set_skip_cinematics(false)
-	if group != "controls":
+	if group in ["all", "animated", "rear"]:
 		var fixtures := [["front", 0.0, "front", true], ["flank-right", 90.0, "flank", false], ["flank-left", -90.0, "flank", false], ["rear", 165.0, "rear", false], ["fallback", null, "neutral", false]]
 		if OS.get_environment("ARCOSPACE_REAR_CAPTURE_ONLY") == "1": fixtures = [["rear", 165.0, "rear", false]]
 		for fixture in fixtures:
+			if group == "animated" and fixture[2] == "rear": continue
+			if group == "rear" and fixture[2] != "rear": continue
 			await contact(fixture[0], fixture[1], fixture[2], fixture[3], true)
-		if DisplayServer.get_name() != "headless":
-			await contact("front-mid-skip", 0.0, "front", false, false)
-			await contact("flank-mid-skip", -90.0, "flank", false, false)
-		if DisplayServer.get_name() != "headless" and OS.get_environment("ARCOSPACE_REAR_CAPTURE") == "1":
-			await contact("rear-large", -165.0, "rear", false, true, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
-			await contact("rear-small", 165.0, "rear", false, true, 1, preload("res://ships/enemy/scrap_skiff.tres"))
-			await contact("rear-mid-skip", -165.0, "rear", false, false)
-	if group != "animated":
+	if group in ["all", "controls"] and DisplayServer.get_name() != "headless":
+		await contact("front-mid-skip", 0.0, "front", false, false)
+		await contact("flank-mid-skip", -90.0, "flank", false, false)
+	if group in ["all", "rear"] and DisplayServer.get_name() != "headless" and OS.get_environment("ARCOSPACE_REAR_CAPTURE") == "1":
+		await contact("rear-large", -165.0, "rear", false, true, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
+		await contact("rear-small", 165.0, "rear", false, true, 1, preload("res://ships/enemy/scrap_skiff.tres"))
+		await contact("rear-mid-skip", -165.0, "rear", false, false)
+	if group in ["all", "controls"]:
 		Preferences.set_ui_motion(0)
 		await contact("reduced", -90.0, "flank", false, false)
 		await contact("rear-reduced", -165.0, "rear", false, false)
@@ -361,6 +368,7 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 		begun = await until(func(): return is_instance_valid(host.battle) and host.battle._ui_turn_ready)
 	check(begun and host.battle == board and player.get_parent() == field and enemy.get_parent() == field, label + ": same battle world")
 	if begun:
+		check(not board._battle_stardust._cinematic, label + ": entering combat or skipping clears the cinematic dust emphasis")
 		check(player.rest_position.is_equal_approx(p.origin) and enemy.rest_position.is_equal_approx(e.origin) and player.basis.is_equal_approx(p.basis) and enemy.basis.is_equal_approx(e.basis) and not player.engagement_pose_owned and not enemy.engagement_pose_owned, label + ": exact authored combat rest poses with normal idle restored")
 		check(board.battle_camera.global_transform.is_equal_approx(board._classic_pose) and is_equal_approx(board.battle_camera.fov, board._classic_fov), label + ": exact authored camera")
 		check(map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED and board.hand.cards.size() == 6, label + ": single viewport and usable hand")
@@ -386,6 +394,7 @@ func stress_geometry(board: Node, label: String) -> void:
 	var clear := true
 	var hostile_visible := true
 	board.initialize_engagement_entrance()
+	check(board._battle_stardust._cinematic == (not Preferences.skip_cinematics()), label + ": entrance activates foreground dust only for cinematic motion")
 	for angle in [0.0, 90.0, -90.0, 165.0, -165.0]:
 		board.engagement_profile = Tracks.select(angle)
 		for step in range(25):
@@ -404,3 +413,4 @@ func stress_geometry(board: Node, label: String) -> void:
 	check(hostile_visible, label + ": opposing hull remains visible through the flank and head-on reveal")
 	board.engagement_profile = profile
 	board.frame_engagement(0.0)
+	check(not board._battle_stardust._cinematic, label + ": parked dossier restores quiet dust")

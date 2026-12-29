@@ -65,3 +65,84 @@ dossier_accent=Color(0.8, 0.9, 1, 1)
 ```
 
 The existing [ambientCG metal plating](../../third_party/ambientcg/metalplates017a/README.md) (CC0) textures the minehead and planetary structures. The CC0 Kenney panels and pipe fittings are used as small additions to the relay, research and mine. The research dossier also reuses the CC BY 4.0 Viktor station hull, with its documented attribution and license. No licensed Playswap or other restricted external assets were added. `tools/capture_poi_catalog.gd` captures map and dossier fixtures at 1280, 1440 and 1680 by 720 pixels on the selected renderer. It rotates through seeds 1, 38 and 1042, and includes separate staged occupied and liberated states. Those fixtures do not replace device performance and interaction checks.
+
+## Playswap replacement pass (owner's licensed build)
+
+The optional installer `tools/install_playswap_poi.py` assembles meshes from the
+purchased **Space Pack - Planets, Asteroids & Stations**. It does not download
+anything or include any licensed meshes, textures, credentials or URLs in Git.
+Run this from your project checkout with the extracted pack (Blender 4.3+):
+
+```sh
+blender --background --python-exit-code 1 --python tools/install_playswap_poi.py -- "/path/to/extracted/space-pack"
+```
+
+The generated overlay lives entirely in ignored `private/poi/playswap/`.
+It has its own catalogue; hand-edited `private/poi/catalog.cfg` overrides
+individual generated keys. Use `--replace` only to regenerate that overlay,
+or move the generated directory outside the project to revert to public art.
+Do not place the vendor archives or original models in a tracked folder.
+The installer needs the original `models/`, `textures/` and `LICENSE.txt`
+layout. Run a Godot editor import after generation. The export presets include
+both optional catalogue files; public CI never installs or needs the pack.
+A local packaged build includes the private visual replacements after import.
+
+The first pass covers twelve existing site dossiers, eleven corresponding chart
+landmarks: Trading Outpost, research station, fuel depot, sensor relay, mining
+operation, ancient navigation array, quarantined colony, Raider Cache, distress
+signal, pirate debris, derelict starship, and the Atmospheric Harvester dossier
+only (the actual gas giant and its atmosphere remain unchanged). The geometries
+are separate from all navigation, occupation, rewards, and encounter IDs.
+Existing phenomena and enemy/player ship hulls are deliberately unchanged.
+Trading Outpost and derelict still use the authored entrance, marker, guide
+lights and traffic/debris timing; complete replacement hulls no longer receive
+intersecting placeholder fittings.
+
+Map meshes are joined and decimated to no more than 3,000 triangles, use 512px
+shared color/emission/AO textures, and no normal or metallic/roughness maps or
+shadow casters. Dossiers retain the textured geometry up to 18,000 triangles
+and the existing bounded update clock. These are geometry budgets, not a claim
+of device FPS. Use `godot --headless --path . --script tools/check_private_playswap_poi.gd`
+to verify that all supplied models load through the real catalogue and
+miniature paths, the gas giant remains astronomical, and the map and dossier
+budgets hold. Use the actual dossier capture tool for visual approval; local
+phone frame pacing, composition and navigation remain manual checks.
+
+## Optional licensed planet surfaces
+
+The first planet pass includes twenty-nine approved exterior texture sets from
+the Playswap Space Pack. Existing sphere/oblate shapes, atmosphere, rings,
+astronomical classifications, encounter ownership, planet sizes and positions
+remain authoritative. Hollow and shattered geometric planets are deferred
+because their special geometry would change the established silhouette. Machine is excluded entirely to avoid resemblance to a familiar franchise design.
+Homeworld picks a seeded habitable surface. Alien biome worlds use the alien
+subset; ordinary worlds select within their real type. A deterministic
+presentation-only assignment prefers unused compatible skins in each system.
+A frozen contact stores the exact selected skin, not a local file path;
+old snapshots without that key and missing private texture files retain the
+existing public surface. No gameplay RNG is consumed.
+
+Install from your purchased, extracted source folder with Python and Pillow:
+```sh
+python tools/install_playswap_planets.py "/path/to/extracted/space-pack"
+```
+The installer creates only `private/planets/playswap/` (ignored by Git). The
+map has 1024px color and 512px cloud/emission textures and the existing sphere
+geometry, no texture normal/ORM sampling. Real space battles in orbit use the
+same authored surface on a 96×48 sphere with full 2048px texture resolution,
+subtle normal relief, texture roughness/ambient occlusion, optional night
+emission and a separate alpha cloud shell. Existing orbital gas-giant rings keep their exact geometry and use the purchased translucent ice/gold bands. A world-space stellar direction,
+soft atmospheric limb and controlled fill retain the trademark high-contrast
+crescent without washing out the surface. Existing battle composition and
+hazard scenes remain in control. These are bounded asset choices, not
+measurements of Android frame time.
+
+After the initial Godot import, run `python tools/install_playswap_planets.py --tune-imports` and reimport to generate VRAM-compressed textures with mipmaps. The prepared private overlay already includes these settings. The existing all-resources export presets package the
+textures when installed. Private and public checks:
+```sh
+godot --headless --path . --script tools/check_private_playswap_planets.gd
+godot --headless --path . --script tests/planet_presentation_test.gd
+```
+The public planet test supplies a synthetic texture to exercise the new shaders
+without paid assets. Review real device screenshots of chart and orbit before
+approving final grading. Raw paid textures remain outside public Git.

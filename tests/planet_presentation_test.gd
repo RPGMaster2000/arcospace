@@ -255,6 +255,61 @@ func run() -> void:
 		map.configure(entries,-1,0.04,seeds[4])
 		check(map.objects[4].scale.is_equal_approx(Vector3.ONE*1.5),"Space phenomenon is 50 percent larger: "+phenomenon)
 	entries[4].model_kind = "derelict_starship"
+	# Public CI exercises the same shader with an in-memory non-licensed texture.
+	# Real licensed assets are intentionally absent in the public repository.
+	var licensed := Planets.Licensed
+	var all_skins := licensed.all_skins()
+	check(all_skins.size() == 29 and not all_skins.has("machine"), "Twenty-nine approved purchased exteriors are represented; Machine excluded")
+	var candidate_worlds := [{"index":0,"type":"terrestrial","name":"HOMEWORLD","material_seed":12},
+		{"index":1,"type":"terrestrial","alien":true,"material_seed":12},
+		{"index":2,"type":"terrestrial","material_seed":12},
+		{"index":3,"type":"gas_giant","material_seed":55},
+		{"index":4,"type":"gas_giant","material_seed":55}]
+	var assignments := licensed.assign(candidate_worlds, all_skins)
+	check(assignments.size() == 5 and licensed.HABITABLE.has(assignments[0]) and licensed.ALIEN.has(assignments[1]), "Homeworld and alien worlds use appropriate surface families")
+	check(assignments.values().size() == 5 and assignments.values().all(func(id): return assignments.values().count(id) == 1), "No repeated compatible surfaces within the same system")
+	check(assignments == licensed.assign(candidate_worlds, all_skins), "Seeded skins are deterministic")
+	check(licensed.assign(candidate_worlds, []).is_empty(), "Missing private overlay retains original public planets")
+	check(not licensed.valid_skin("gas_giant", "terra") and not licensed.valid_skin("rocky", "../anything"), "Reject arbitrary paths and incompatible planets")
+	var first: Node3D = map.planet_nodes.values()[0]
+	var surface: MeshInstance3D = first.get_node("Surface")
+	var material := ShaderMaterial.new()
+	material.shader = licensed.SURFACE
+	var pixels := Image.create_empty(8, 4, false, Image.FORMAT_RGBA8)
+	pixels.fill(Color("7699b4"))
+	var tex := ImageTexture.create_from_image(pixels)
+	material.set_shader_parameter("surface_color", tex)
+	material.set_shader_parameter("surface_normal", tex)
+	material.set_shader_parameter("surface_orm", tex)
+	material.set_shader_parameter("detail", true)
+	material.set_shader_parameter("has_normal", true)
+	material.set_shader_parameter("has_orm", true)
+	Planets.Lighting.shader(material, map.settings)
+	surface.material_override = material
+	var clouds := MeshInstance3D.new()
+	clouds.mesh = Planets.sphere(surface.mesh.radius * 1.012)
+	var cloud_material := ShaderMaterial.new()
+	cloud_material.shader = licensed.CLOUDS
+	cloud_material.set_shader_parameter("cloud_image", tex)
+	Planets.Lighting.shader(cloud_material, map.settings)
+	clouds.material_override = cloud_material
+	surface.add_child(clouds)
+	var rings := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = surface.mesh.radius * 1.15
+	torus.outer_radius = surface.mesh.radius * 1.45
+	rings.mesh = torus
+	rings.scale.y = .035
+	var ring_material := ShaderMaterial.new()
+	ring_material.shader = licensed.RINGS
+	ring_material.set_shader_parameter("ring_image", tex)
+	ring_material.set_shader_parameter("inner_radius", torus.inner_radius)
+	ring_material.set_shader_parameter("outer_radius", torus.outer_radius)
+	rings.material_override = ring_material
+	first.add_child(rings)
+	map.overview()
+	await settle()
+	await capture("licensed-shader-fixture")
 	map.free()
 	# Codec and gameplay random streams remain untouched by visual reconstruction.
 	var host = preload("res://scenes/expedition.tscn").instantiate()
