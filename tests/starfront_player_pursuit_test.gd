@@ -56,16 +56,21 @@ func flight_geometry() -> void:
 	for mirror in [-1.0, 1.0]:
 		for clearance in [0.4, 1.0]:
 			var previous := Rear.sample_player(0.0, mirror, clearance)
+			var initial_gap: float = previous.player.distance_to(previous.enemy)
 			var safe := true
 			var aligned := true
+			var forward := true
 			for i in range(1, 401):
 				var time := Rear.PLAYER_SECONDS * float(i) / 400.0
 				var sample := Rear.sample_player(time, mirror, clearance)
+				if time < Rear.PLAYER_TURN_START: forward = forward and sample.enemy_heading.x >= 0.0
 				safe = safe and sample.player.distance_to(sample.enemy) >= clearance - 0.001
 				for pair in [[sample.player - previous.player, sample.heading], [sample.enemy - previous.enemy, sample.enemy_heading]]:
 					if pair[0].length() > 0.0001: aligned = aligned and pair[0].normalized().dot(pair[1]) > 0.98
 				previous = sample
 			check(safe and aligned, "Player-led flight tangents and clearance hold for both mirrors and hull extremes")
+			var turn := Rear.sample_player(Rear.PLAYER_TURN_START, mirror, clearance)
+			check(forward and turn.player.distance_to(turn.enemy) < initial_gap, "Player closes a separated gap before the hostile's forward turn")
 			check(previous.player.is_zero_approx() and previous.enemy.is_equal_approx(Vector3.RIGHT) and previous.heading == Vector3.RIGHT and previous.enemy_heading == Vector3.LEFT, "Player-led normalized flight ends at the classic combat poses")
 
 func capture(name: String, sequence := false) -> void:
@@ -103,6 +108,19 @@ func authorize(host: Node, state: Resource, player_led: bool, animated: bool, re
 		check(state.can_withdraw_contact(state.defense.contact), "Voluntary player pursuit retains Cancel")
 		check(panel.dossier_miniature.is_visible_in_tree() and not board.get_node("BattleView").visible, "Pursuit assessment presents an independent hostile miniature")
 		if record: await capture("assessment")
+	if record and player_led:
+		panel.hide()
+		board.get_node("BattleView").show()
+		board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		for sample in [0.0, 0.17, 0.34, 0.50, 0.67, 0.84, 1.0]:
+			board.settle_engagement(sample, 0.0)
+			for frame in 2: await process_frame
+			await capture("study-%04dms" % roundi(sample * Rear.PLAYER_SECONDS * 1000.0))
+			print("SHOT player_rear %.3f player=%s enemy=%s camera=%s fov=%s" % [sample, player.transform, enemy.transform, board.battle_camera.global_transform, board.battle_camera.fov])
+		board.frame_engagement(0.0)
+		board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
+		board.get_node("BattleView").hide()
+		panel.show()
 	var before := Save.encode(state)
 	host.engagement.authorize(host, 1932)
 	var began := Time.get_ticks_msec()
@@ -110,6 +128,7 @@ func authorize(host: Node, state: Resource, player_led: bool, animated: bool, re
 	var settled := false
 	var banked := false
 	var flight_framed := true
+	var hostile_framed := true
 	var clear := true
 	var paused := true
 	var deadline := began + 20000
@@ -120,6 +139,7 @@ func authorize(host: Node, state: Resource, player_led: bool, animated: bool, re
 			frame += 1
 		if animated and board.engagement_preview and board.engagement_progress > 0.0:
 			flight_framed = flight_framed and framed(board, player)
+			if player_led: hostile_framed = hostile_framed and framed(board, enemy)
 			clear = clear and player.position.distance_to(enemy.position) > 0.5
 			if absf(enemy.basis.y.normalized().dot(Vector3.UP)) < 0.97: banked = true
 			if board.engagement_progress >= 1.0:
@@ -133,6 +153,7 @@ func authorize(host: Node, state: Resource, player_led: bool, animated: bool, re
 	check(not is_instance_valid(scan) or not scan.is_visible_in_tree(), "Optical scan releases before the active hand")
 	if animated:
 		check(settled and banked and flight_framed and clear and paused, "Live enemy banks away, player stays framed and both settle before the hand without gameplay")
+		if player_led: check(hostile_framed, "The turning hostile stays fully visible during player pursuit")
 	if record: await capture("combat")
 
 func contact(side: bool, resume := false, animated := false, record := false) -> void:
@@ -141,7 +162,7 @@ func contact(side: bool, resume := false, animated := false, record := false) ->
 	host.play_system_intro = false
 	host.rules = host.rules.duplicate(true)
 	host.rules.debug_seed = 1042
-	root.size = Vector2i(1280,720)
+	root.size = Vector2i(1600, 720) if OS.get_environment("ARCOSPACE_SHOT_ULTRAWIDE") == "1" else Vector2i(1280, 720)
 	root.add_child(host)
 	for frame in 8: await process_frame
 	var state: Resource = host.state

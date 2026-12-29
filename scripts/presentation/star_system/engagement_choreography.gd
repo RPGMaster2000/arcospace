@@ -4,19 +4,31 @@ extends RefCounted
 ## to each ship's authored orientation; camera keys are yaw, distance, shoulder.
 const FRONT_LIMIT := 45.0
 const REAR_LIMIT := 135.0
-const SECONDS := 4.8
+const SECONDS := 6.0
 const NEUTRAL_SECONDS := 2.8
 const Rear = preload("res://scripts/presentation/star_system/engagement_rear_pursuit.gd")
 const TIMES := [0.0, 0.32, 0.68, 1.0]
+# Camera offsets are in measured player hull lengths in battle-axis coordinates.
+# Each cut holds a heading relative to the course while the ships move through it.
+const SHOTS := {
+	"front": [
+		{"until": 0.34, "offset": Vector3(1.10, -0.30, 1.10), "look": 0.0, "fov": 44.0},
+		{"until": 1.0, "offset": Vector3(-1.65, 0.25, 1.05), "look": 0.30, "fov": 46.0},
+	],
+	"flank": [
+		{"until": 0.50, "offset": Vector3(-1.40, 0.15, 0.40), "look": 0.18, "fov": 42.0},
+		{"until": 1.0, "offset": Vector3(-1.30, -0.10, 1.40), "look": 0.28, "fov": 46.0},
+	],
+}
 const TRACKS := {
 	"front": {
-		"player": [Vector4(-0.75,-0.22,-12,-3), Vector4(-0.43,-0.20,-10,-8), Vector4(-0.16,-0.10,-4,-5), Vector4.ZERO],
-		"enemy": [Vector4(0.75,0.22,12,3), Vector4(0.43,0.20,10,8), Vector4(0.16,0.10,4,5), Vector4.ZERO],
+		"player": [Vector4(-0.75,-0.16,-8,-2), Vector4(-0.40,-0.13,-6,-3), Vector4(-0.13,-0.07,-3,-2), Vector4.ZERO],
+		"enemy": [Vector4(1.05,0.16,9,2), Vector4(0.57,0.13,7,3), Vector4(0.19,0.07,3,2), Vector4.ZERO],
 		"camera": [Vector3(-10,1.25,-0.04), Vector3(-14,1.17,-0.10), Vector3(-5,1.09,-0.04), Vector3(0,1,0)],
 	},
 	"flank": {
-		"player": [Vector4(-0.48,-0.24,18,-3), Vector4(-0.30,-0.28,14,-10), Vector4(-0.12,-0.14,6,-6), Vector4.ZERO],
-		"enemy": [Vector4(-0.35,1.02,-62,3), Vector4(0.12,0.72,-43,10), Vector4(0.12,0.32,-17,6), Vector4.ZERO],
+		"player": [Vector4(-0.65,-0.22,24,-2), Vector4(-0.38,-0.28,18,-5), Vector4(-0.12,-0.15,7,-4), Vector4.ZERO],
+		"enemy": [Vector4(-0.20,1.35,-68,2), Vector4(0.16,0.94,-49,5), Vector4(0.17,0.38,-19,4), Vector4.ZERO],
 		"camera": [Vector3(12,1.28,0.08), Vector3(18,1.18,0.14), Vector3(8,1.09,0.06), Vector3(0,1,0)],
 	},
 	"neutral": {

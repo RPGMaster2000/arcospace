@@ -252,6 +252,7 @@ func authorize(host: Node, battle_seed := -1) -> void:
 		board.get_node("/root/Music").crossfade_to("starsystem", 0.5)
 		board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
 		board.get_node("BattleView").hide()
+		board.frame_engagement(0.0)
 		panel.restore_dossier()
 		panel.show()
 		panel.context.text = "CONTACT ASSESSMENT"
