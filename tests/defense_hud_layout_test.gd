@@ -227,6 +227,25 @@ func run() -> void:
 	await capture("station-persistent-dock")
 	await activate(host.return_button, true)
 	check(host.view_kind == "system", "Red close uses the original guarded departure")
+	# Closing the dock for combat should restore borrowed controls directly.
+	var currency: Button = host.resource_bar.entries.salvage
+	var dock_box := currency.get_theme_stylebox("normal")
+	var original_box: StyleBox = hud.originals[currency].normal
+	var original_parent: Node = hud.originals[currency].parent.get_ref()
+	var intermediate := []
+	var observe := func():
+		var box := currency.get_theme_stylebox("normal")
+		if box != dock_box and box != original_box: intermediate.append(box)
+	currency.theme_changed.connect(observe)
+	hud.set_mode(hud.Mode.HIDDEN)
+	currency.theme_changed.disconnect(observe)
+	check(intermediate.is_empty(), "Hiding the dock skips transient map styling")
+	check(currency.get_parent() == original_parent and currency.get_theme_stylebox("normal") == original_box,
+		"Combat gets the original resource control and styling")
+	hud.set_mode(hud.Mode.OVERVIEW)
+	await settle()
+	check(currency.get_parent() == hud.utilities and currency.get_theme_stylebox("normal") != original_box,
+		"Returning to the dock reapplies its resource styling")
 	host.free()
 	await process_frame
 	print("Defense HUD layout: %d checks, %d failures" % [checks,failures])
