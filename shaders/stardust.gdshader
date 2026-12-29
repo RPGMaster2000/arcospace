@@ -8,6 +8,8 @@ uniform float near_depth = 5.0;
 // Space battles share the soft dust silhouette but use fixed arena positions.
 // Starfront's existing camera-relative wrapping remains the default.
 uniform bool world_anchored = false;
+// Only the battle director adjusts this bounded presentation gain.
+uniform float world_size_gain = 1.0;
 varying float brightness;
 varying float depth_fade;
 void vertex() {
@@ -18,7 +20,7 @@ void vertex() {
   // Fade near the lens and bound apparent size, including camera flybys.
   depth_fade = smoothstep(2.5,7.0,depth);
   brightness = INSTANCE_CUSTOM.y;
-  VERTEX = center + vec3(VERTEX.xy*(2.0*INSTANCE_CUSTOM.x)*clamp(depth/9.0,0.0,1.0),0.0);
+  VERTEX = center + vec3(VERTEX.xy*(2.0*INSTANCE_CUSTOM.x)*world_size_gain*clamp(depth/9.0,0.0,1.0),0.0);
  } else {
  // Evaluate against the SAME camera matrix as the rendered scene, not last frame's
  // CPU sky transform. Deterministic wrapping keeps points nearby during long pans.
