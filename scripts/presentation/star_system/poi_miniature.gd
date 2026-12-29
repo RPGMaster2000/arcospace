@@ -2,6 +2,7 @@ extends Control
 ## A presentation-only copy of the map destination. The map retains its own world.
 const MissileVisual = preload("res://scripts/presentation/star_system/missile_visual.gd")
 const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
+const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -36,7 +37,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	var settings := Environment.new()
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("b0c5d8")
-	settings.ambient_light_energy = 1.15
+	settings.ambient_light_energy = 0.68
 	environment.environment = settings
 	world.add_child(environment)
 	var random := RandomNumberGenerator.new()
@@ -48,20 +49,20 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	elif kind == "incoming_missile":
 		model = MissileVisual.build(true)
 		model.rotation_degrees.y = 65.0
-	elif kind in SiteArt.HERO_KINDS:
-		model = SiteArt.build(kind,seed_value,true)
 	else:
-		model = Models.build({"model_kind":kind},random,null,true,false)
+		model = Catalogue.optional_model(kind, true)
+		if model == null:
+			model = SiteArt.build(kind,seed_value,true) if kind in SiteArt.HERO_KINDS else Models.build({"model_kind":kind},random,null,true,false)
 	world.add_child(model)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-38,-40,-12)
 	light.light_color = Color("c4e6ff")
-	light.light_energy = 2.55
+	light.light_energy = 1.60
 	world.add_child(light)
 	var rim := DirectionalLight3D.new()
 	rim.rotation_degrees = Vector3(-16,142,8)
 	rim.light_color = Color("ffc79d")
-	rim.light_energy = 1.2
+	rim.light_energy = 0.75
 	world.add_child(rim)
 	var camera := Camera3D.new()
 	camera.position = Vector3(3.2,2.4,5.8)
@@ -71,15 +72,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	# Orthographic presentation keeps the chosen subject reliably large and
 	# removes the old empty long-lens framing. Phenomena use the full height.
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = {
-		"radiation_nebula": 2.85, "spatial_anomaly": 3.10, "unstable_wormhole": 3.10,
-		"ancient_navigation_array": 3.25, "gas_giant": 3.05,
-		"sensor_relay": 2.85, "research_station": 2.35,
-		"fuel_depot": 2.45, "quarantined_colony": 2.30,
-		"hostile_ship": 4.0, "occupied_planet": 2.35, "raider_cache": 2.35, "distress_signal": 2.20,
-		"pirate_debris_field": 2.40, "derelict_starship": 2.40,
-		"mining_operation": 2.40, "incoming_missile": 1.50
-	}.get(kind, 3.0)
+	camera.size = Catalogue.frame(kind)
 	if kind == "hostile_ship":
 		# Measure the real body after it has entered the private world.
 		var hull: Node3D = model.get_child(0)
@@ -114,6 +107,7 @@ func _motion_changed(profile: int) -> void:
 	animated = profile > 0 and not Preferences.skip_cinematics()
 	if not animated and is_instance_valid(model):
 		SiteArt.pose(model,0.0)
+		Catalogue.pose(model,0.0)
 	_sync_render()
 
 
@@ -150,6 +144,7 @@ func _process(delta: float) -> void:
 		model.rotate_y(_elapsed*0.055)
 	_elapsed = 0.0
 	SiteArt.pose(model,_clock)
+	Catalogue.pose(model,_clock)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
