@@ -80,6 +80,9 @@ func contact(intentional: bool) -> void:
 	check(is_instance_valid(panel.dossier_miniature) and panel.dossier_miniature.model != null
 		and panel.dossier_frame.is_visible_in_tree() and panel.dossier_backdrop.is_visible_in_tree(),
 		"Frozen map and independent hostile miniature are visible")
+	check(panel.dossier_frame.get_node_or_null("HolographicScreenReveal") == null
+		and is_equal_approx(panel.dossier_frame.modulate.a, 1.0),
+		"Hostile dossier settles through a uniform fade, without a swipe")
 	var before: Dictionary = Save.encode(state)
 	var snapshot: Dictionary = state.defense.snapshot()
 	check(state.defense.contact_voluntary == intentional and panel.context.text.contains("HOSTILE CONTACT" if intentional else "FORCED INTERCEPTION"), "Contact preserves actual travel intent")

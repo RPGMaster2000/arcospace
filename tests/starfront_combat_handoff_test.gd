@@ -42,6 +42,14 @@ func run() -> void:
 	gate.dismiss()
 	await process_frame
 	check(not is_instance_valid(gate), "Cancelled loading cover cannot remain over the next scene")
+	var handoff := preload("res://scripts/presentation/star_system/combat_handoff.gd").new()
+	root.add_child(handoff)
+	handoff.reveal_assessment(true, 0.78)
+	check(not handoff.material.get_shader_parameter("sweep"), "Frozen contact reveal uses uniform alpha")
+	handoff.motion.custom_step(0.39)
+	check(handoff.material.get_shader_parameter("progress") > 0.0
+		and handoff.material.get_shader_parameter("progress") < 1.0, "Contact fade is gradual")
+	handoff.free()
 	var skip := Preferences.skip_cinematics()
 	var motion := Preferences.ui_motion()
 	root.size = Vector2i(800, 450)
@@ -57,6 +65,17 @@ func run() -> void:
 		check(is_instance_valid(instruments) and instruments.animated and instruments.clock > previous_clock,
 			"Loading instruments animate by elapsed presentation time")
 		await capture("loading-holographic")
+	# Exercise the exact fade on a separate cover, independently of the
+	# renderer's first-frame cost. The next check still drives real release.
+	var probe: CanvasLayer = loading_script.mount(root, "PLANETARY ASSAULT", "Checking fade")
+	probe._start_reveal(0.22)
+	check(probe.plate.material == null, "Loading cover releases without a sweep shader")
+	probe._reveal_start_usec = Time.get_ticks_usec() - 110000
+	probe._process(0.0)
+	check(probe.plate.modulate.a > 0.0 and probe.plate.modulate.a < 1.0,
+		"Loading cover fades its entire opaque plate uniformly")
+	probe.dismiss()
+	await process_frame
 	var old_scale := Engine.time_scale
 	Engine.time_scale = 0.01
 	if DisplayServer.get_name() == "headless":

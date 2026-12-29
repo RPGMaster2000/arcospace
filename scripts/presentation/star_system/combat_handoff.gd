@@ -29,7 +29,8 @@ func hold(frame: Texture2D) -> void:
 
 
 func reveal_assessment(animated: bool, duration: float, direction := 1.0) -> void:
-	material.set_shader_parameter("sweep", animated)
+	# Keep the frozen-frame handoff, but use an even fade instead of a wipe.
+	material.set_shader_parameter("sweep", false)
 	material.set_shader_parameter("direction", direction)
 	motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	motion.tween_method(_set_progress, 0.0, 1.0, duration if animated else ACCESSIBLE_SECONDS)
@@ -44,7 +45,8 @@ func present_return(message: String, animated: bool) -> void:
 	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	material.set_shader_parameter("returning", true)
 	material.set_shader_parameter("direction", -1.0)
-	material.set_shader_parameter("sweep", animated)
+	# Keep the frozen-frame handoff, but use an even fade instead of a wipe.
+	material.set_shader_parameter("sweep", false)
 	var notice := Label.new()
 	notice.name = "ContactOutcome"
 	notice.text = message

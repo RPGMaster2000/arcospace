@@ -260,8 +260,6 @@ func play() -> void:
 		animation.tween_property($Shade, "color:a", 0.9, 0.35).set_delay(lead)
 	animation.tween_property(self,"title_progress",1.0,title_move_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(lead)
 	animation.tween_property(burst,"progress",1.0,0.7)
-	if HoloMotion.ScreenReveal.enabled():
-		animation.tween_callback(_reveal_results).set_delay(lead)
 	animation.tween_callback(Effects.reveal.bind(identity_icon,SETTINGS,line_fade_duration,0.7)).set_delay(0.20 + lead)
 	animation.tween_callback(Effects.reveal.bind(subtitle,SETTINGS,line_fade_duration,0.96)).set_delay(0.30 + lead)
 	for i in values.size():
@@ -359,13 +357,7 @@ func finish() -> void:
 				button.grab_focus()
 				break
 
-func _reveal_results() -> void:
-	if running and _can_present():
-		HoloMotion.ScreenReveal.mount(self).play(HoloMotion.ScreenReveal.MAJOR_OPEN, burst.accent, false, Color("07131fcc"))
-
-
 func skip() -> void:
-	HoloMotion.ScreenReveal.cancel_for(self)
 	if animation and animation.is_valid(): animation.kill()
 	finish()
 
