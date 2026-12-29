@@ -54,6 +54,7 @@ var _grade_button: Button
 var _overdrive_toggle: CheckButton
 var _titania_hull_toggle: CheckButton
 var _qvantor_toggle: CheckButton
+var _space_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
 var _header: HBoxContainer
@@ -375,6 +376,16 @@ func _ready() -> void:
 		if _sfx.set_qvantor_preview(value) != OK:
 			_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested()))
 	_advanced_controls.add_child(_qvantor_toggle)
+	_space_toggle = CheckButton.new()
+	_space_toggle.name = "GDCSpacePreview"
+	_space_toggle.text = "GDC Space Combat SFX"
+	_space_toggle.tooltip_text = "Preview private space battle sounds. Missing recordings use the current audio."
+	_space_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	Presentation.action(_space_toggle)
+	_space_toggle.toggled.connect(func(value: bool):
+		if _sfx.set_space_preview(value) != OK:
+			_space_toggle.set_pressed_no_signal(_sfx.space_requested()))
+	_advanced_controls.add_child(_space_toggle)
 	_grade_button = _button("Cinematic Grade Lab")
 	_grade_button.tooltip_text = "Live scene-only color grading, local presets and before/after captures."
 	_grade_button.pressed.connect(func():
@@ -727,6 +738,8 @@ func _refresh_developer_controls() -> void:
 	_lens_toggle.visible = enabled
 	_lens_toggle.set_pressed_no_signal(SunLensEffects.requested and not _lens_toggle.disabled)
 	_sfx.refresh_qvantor_access()
+	_space_toggle.visible = enabled
+	_space_toggle.set_pressed_no_signal(_sfx.space_requested())
 	_qvantor_toggle.visible = enabled
 	_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested())
 	_overdrive_toggle.visible = enabled

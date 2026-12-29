@@ -111,6 +111,7 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 ## Experimental sound effects
 - [scripts/audio/sfx.gd](scripts/audio/sfx.gd) is the shared Sfx gateway for one-shots and engine loops, including voice budget, priorities, event throttling and isolated RNG. The stock [sound_catalog.tres](resources/audio/sound_catalog.tres) is unchanged; [sound_catalog_qvantor.tres](resources/audio/sound_catalog_qvantor.tres) is an opt-in developer-only alternate bank. [settings_menu.gd](scripts/ui/settings_menu.gd) exposes the switch and refreshes access on unlock/lock. Keep user volume, music, existing scene ownership and combat timing independent of the bank.
 - [Audit and source mapping](docs/qvantor_audio_preview.md), [inventory](docs/qvantor_audio_audit.csv), and [license notice](third_party/qvantor_sfx/README.md). Add only justified, licensed clips; do not assume technical decoding verifies subjective quality. Focused checks: `tests/qvantor_sfx_test.gd`, `tests/sfx_test.gd`, then real-device toggled A/B listening.
+- [GDC Space Combat SFX](docs/space_sfx.md) covers the developer-only board override, private injection, [card matrix](docs/space_sfx_cards.csv) and [cue manifest](docs/space_sfx_cues.csv). Keep all audio and provenance outside Git. Change [space_bank.gd](scripts/audio/space_bank.gd) and regenerate with `tools/space_sfx_matrix.gd`. Run `tests/gdc_space_sfx_test.gd` with and without the bank alongside the existing audio, command and cinematic checks.
 
 
 ## Starfront diegetic chart typography

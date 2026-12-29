@@ -702,6 +702,8 @@ func refresh_results(data: Dictionary) -> void:
 			Sound.play(&"systems_failure_defeat", nodes["MatchResult"])
 		elif data.winner == "player" and not data.escaped_by_ftl:
 			Sound.play(&"result_reveal", nodes["MatchResult"])
+		elif data.winner == "enemy":
+			Sound.space(&"defeat", nodes["MatchResult"])
 		nodes["MatchResult"].play.call_deferred()
 	elif not visible_now and result_visible:
 		Effects.reset(heading)

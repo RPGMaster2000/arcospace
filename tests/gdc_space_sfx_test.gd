@@ -1,0 +1,216 @@
+extends SceneTree
+# Public suite uses the existing stock streams as stand-ins. Optional private
+# check also verifies every actual licensed variant, including secondary layers.
+const Sound = preload("res://scripts/audio/sfx.gd")
+const Bank = Sound.SpaceBank
+const Dev = preload("res://scripts/build_profile.gd")
+const Prefs = preload("res://scripts/ui/menu_preferences.gd")
+const Weapons = preload("res://resources/presentation/combat_weapons.tres")
+var service
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func reset() -> void:
+	service.stop_all()
+	service._last_played.clear()
+
+
+func private_voices() -> Array:
+	return service.players.filter(func(p): return p.playing and p.get_meta(&"private_take", false))
+
+
+func heard(id: StringName) -> bool:
+	return private_voices().any(func(p): return p.get_meta(&"event") == id)
+
+
+func run() -> void:
+	await process_frame
+	service = root.get_node("Sfx")
+	var original := ConfigFile.new()
+	original.load(Prefs.PATH)
+	Dev.lock()
+	service.set_volume(1.0, false)
+	service.set_space_preview(false, false)
+	check(service.set_space_preview(true, false) == ERR_UNAUTHORIZED, "Developer lock gates GDC")
+	var settings = load("res://scripts/ui/settings_menu.gd").new()
+	root.add_child(settings)
+	check(not settings._space_toggle.visible, "Checkbox hidden in ordinary play")
+	Dev.unlock(Dev.DEVELOPER_PIN)
+	settings._refresh_developer_controls()
+	check(settings._space_toggle.visible, "Developer checkbox visible")
+	settings._space_toggle.button_pressed = true
+	var config := ConfigFile.new()
+	config.load(Prefs.PATH)
+	check(config.get_value("sfx", "gdc_space", false) and service.space_requested(), "Real checkbox persists opt-in")
+	settings.queue_free()
+	await process_frame
+	var bank = service._space_bank
+	var required := "--require-private" in OS.get_cmdline_user_args()
+	var fixture := Bank.new()
+	for id in Bank.CUES:
+		var spec: Array = Bank.CUES[id]
+		if spec.size() > 6:
+			check(Bank.CUES.has(spec[6]) and Bank.CUES[spec[6]].size() == 6, "One-level layer " + id)
+		if required:
+			var real = bank.resolve(id)
+			check(real != null and real.streams.size() == spec[0].split(" ").size(), "All variants installed for " + id)
+		for slot in spec[0].split(" "):
+			fixture.cache[slot] = service.catalog.find_event(&"hull_hit").streams[0]
+	check(bank.bytes <= Bank.LIMIT, "Bank within compressed byte cap")
+	print("Space SFX private bytes checked ", bank.bytes)
+	var board := Node.new()
+	var effect := Node.new()
+	root.add_child(board)
+	board.add_child(effect)
+	board.set_meta(&"space_audio_board", true)
+	reset()
+	bank.cache[&"breach"] = null
+	check(Sound.space(&"breach", effect, &"hull_hit") and private_voices().is_empty(), "Missing replacement uses stock")
+	check(not Sound.space(&"breach", effect), "Missing supplement stays silent")
+	service.set_qvantor_preview(true, false)
+	check(Sound.space(&"breach", effect, &"hull_hit") and private_voices().is_empty()
+		and service.event_for(&"hull_hit") != service.catalog.find_event(&"hull_hit"), "Fallback respects alternate bank")
+	service.set_qvantor_preview(false, false)
+	service._space_bank = fixture
+	reset()
+	check(Sound.play(&"ship_departure", root) and private_voices().is_empty(), "Same event outside battle stays stock")
+	check(not Sound.space(&"approach", root), "Non-board supplemental cue stays silent")
+	check(Sound.play(&"weapon_missile", effect) and heard(&"flight"), "Launch has separate flight layer")
+	check(not Sound.play(&"weapon_torpedo", effect), "Launch throttle never leaks stock event")
+	check(private_voices().size() == 2, "Two bounded layers")
+	service.stop_space(board)
+	check(private_voices().is_empty() and service.players.any(func(p): return p.playing), "Cancel preserves unrelated audio")
+	var last := -1
+	seed(178)
+	var expected := randi()
+	seed(178)
+	for i in 12:
+		reset()
+		check(Sound.play(&"hull_hit", effect), "Collision sounds")
+		var index: int = service._last_take[&"hull_hit"]
+		check(index != last, "No immediate repeat")
+		last = index
+	check(randi() == expected, "Audio leaves global RNG untouched")
+	for id in Bank.CUES: Sound.space(id, effect)
+	check(service.players.size() == Sound.POOL_SIZE and private_voices().size() <= 12, "Shared pool bounded")
+	service.set_volume(0.0, false)
+	check(private_voices().is_empty() and not Sound.play(&"hull_hit", effect), "Mute clears tails")
+	service.set_volume(0.5, false)
+	reset()
+	check(Sound.space(&"engine", effect), "Finite engine")
+	effect.free()
+	check(private_voices().is_empty(), "Scope teardown stops engine")
+	board.free()
+
+	check(Bank.timed("asteroid", {"hit":false}) == &"miss" and Bank.timed("asteroid", {"hit":true}) == &"asteroid", "Asteroid provenance")
+	check(Bank.launch("32_antimatter_lance", Weapons.for_identity("32_antimatter_lance"), &"weapon_heavy") == &"antimatter", "Signature")
+	check(Bank.launch("", Weapons.styles[&"missile_swarm"], &"weapon_missile") == &"swarm", "Multi-projectile salvo")
+	check(Bank.hull(&"hull_hit", 12, true, true) == &"hull_spend" and Bank.hull(&"hull_hit", 12, false, true) == &"pierce", "Payment before pierce before intensity")
+	var provenance := {}
+	var accents := Bank.annotate([
+		{"kind":"transfer", "amount":0}, {"kind":"effect_applied", "amount":0, "outcome":"declined"},
+		{"kind":"shield_sacrifice", "amount":-4, "side":"player"},
+		{"kind":"hull_damage", "amount":-4, "side":"enemy", "piercing":2},
+		{"kind":"repair", "requested":6, "amount":0},
+	], provenance)
+	check(accents == [&"blocked"] and provenance == {"shield_payment":"player", "pierced":"enemy"},
+		"Empty transfer and declined status stay silent, real payments and suppression retain provenance")
+	await battle_checks()
+	original.save(Prefs.PATH)
+	Dev.lock()
+	service.refresh_qvantor_access()
+	check(service._space_bank == null and private_voices().is_empty(), "Relock immediately releases bank")
+	print("Space SFX: %d checks, %d failures" % [checks, failures])
+	quit(int(failures > 0))
+
+
+func battle_checks() -> void:
+	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
+	Prefs.set_battle_vfx(true)
+	Prefs.set_skip_cinematics(false)
+	Prefs.set_ui_motion(1)
+	var board = load("res://scenes/board_3d.tscn").instantiate()
+	board.get_node("BattleEffects").enabled = false
+	root.add_child(board)
+	board.enemy_timer.paused = true
+	var fx = board.battle_effects
+	fx.enabled = true
+	var before: Dictionary = board._both_states()
+	before.enemy.shields = 7
+	var after := before.duplicate(true)
+	reset()
+	fx.play_changes(before, after)
+	check(private_voices().is_empty(), "No actual change is silent")
+	after.enemy.shields = 4
+	fx.play_changes(before, after, "", "", 0, true)
+	check(heard(&"shield_hit") and not heard(&"hull_hit"), "Absorption has no Hull strike")
+	reset()
+	after.enemy.shields = 0
+	after.enemy.hull -= 3
+	fx.play_changes(before, after, "", "", 0, true, false, {"pierced":"enemy"})
+	check(heard(&"shield_break") and heard(&"pierce"), "Committed split contact")
+	reset()
+	after.enemy.hull = 0
+	fx.play_changes(before, after, "", "", 0, true)
+	check(heard(&"breach") and not heard(&"ship_destroyed"), "Only breakup owns 3D kill explosion")
+	reset()
+	fx.play_timed_event("nebula_miss", "enemy")
+	check(heard(&"miss") and private_voices().size() == 1, "Miss has no contact")
+	reset()
+	var commands = board.command_director
+	commands.active = true
+	Sound.space(&"engine", board)
+	commands.skip()
+	check(private_voices().is_empty() and not Sound.play(&"card_play", fx), "Fast-forward mutes private command cues")
+	commands.end(board)
+	check(Sound.play(&"card_play", fx), "Command end restores normal playback")
+	reset()
+	board.engagement_profile = {"name":"front"}
+	board.initialize_engagement_entrance()
+	board.settle_engagement(0.1, 0)
+	check(heard(&"engine") and not heard(&"maneuver"), "Movement bed at entrance")
+	board.settle_engagement(0.4, 0)
+	check(heard(&"maneuver"), "Front angle cut cues maneuver")
+	board.settle_engagement(1, 0)
+	check(private_voices().is_empty(), "Engagement handoff stops tails")
+	reset()
+	var director = board.cinematic_director
+	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
+	director.introduction()
+	check(heard(&"approach") and heard(&"engine"), "Opening stage owns approach and engine")
+	director.skip()
+	check(private_voices().is_empty(), "Intro skip cuts both layers")
+	reset()
+	director.introduction()
+	director.cancel()
+	check(private_voices().is_empty(), "Intro cancel clears layers")
+	Prefs.set_ui_motion(0)
+	reset()
+	director.introduction()
+	check(not heard(&"approach"), "Reduced motion omits movement accent")
+	director.cancel()
+	Prefs.set_skip_cinematics(true)
+	reset()
+	director.introduction()
+	check(private_voices().is_empty(), "Skipped intro is silent")
+	Sound.space(&"engine", board)
+	board.queue_free()
+	await process_frame
+	check(private_voices().is_empty(), "Board teardown clears engine")
+	# The board started the autoload's MP3 player. Retire that fixture too
+	# so it does not mask a private voice leak at process exit.
+	for child in root.get_node("Music").get_children():
+		if child is AudioStreamPlayer: child.stop()
+	await create_timer(0.25).timeout

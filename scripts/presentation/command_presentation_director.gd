@@ -152,6 +152,8 @@ func _play_events(board: Node, card: Resource, contact := Callable()) -> void:
 					contact = Callable()
 				beat_time = 0.0
 			"effect_applied", "effect_spent":
+				if event.kind == "effect_applied" and event.outcome != "declined":
+					board.BattleSound.space(&"status", board.battle_effects)
 				_status(board, event)
 				beat_time *= 0.6
 			"skill":
@@ -230,6 +232,7 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 		await board.command_reaction_camera(source, 0.30, self)
 		if not board._command_live(): return
 	var context := {"style": style, "family": style.family, "compact": board._compact_combat_effects(),
+		"sound_card": str(event.get("card","")).get_file().get_basename(),
 		"faction": board._weapon_faction(source),
 		"magnitude": -event.requested, "intercept": event.intercept, "hull_hit": event.can_reach_hull,
 		"weapon_choreography": _physical_exchange,
@@ -244,6 +247,7 @@ func _attack(board: Node, card: Resource, event: Dictionary) -> void:
 
 
 func _intercept(board: Node, event: Dictionary) -> void:
+	if event.get("prevented", 0) > 0: board.BattleSound.space(&"blocked", board.battle_effects)
 	if event.kind in ["armor_prevention", "mitigation"]:
 		var options := {"impact": "shock", "color": Color("c4d2ec"), "extent_gain": 0.72,
 			"compact": board._compact_combat_effects()}
@@ -266,6 +270,8 @@ func _change(board: Node, event: Dictionary) -> void:
 	var side: String = event.side
 	var key: String = event.stat
 	if event.amount == 0:
+		if board.BattleSound.SpaceBank.suppressed(event):
+			board.BattleSound.space(&"blocked", board.battle_effects)
 		if event.kind == "shield_restore" and event.requested > 0:
 			board.battle_effects.command_subsystem(side, "", tr("RESTORE SUPPRESSED"), 0, true)
 		elif event.kind in ["transfer", "drain"] and event.requested < 0:
@@ -321,6 +327,9 @@ func _change(board: Node, event: Dictionary) -> void:
 		board.battle_effects.play_changes(previous, _visual_ships, "", "", 0, contact, false,
 			{"command_beat": true, "actor": ("enemy" if side == "player" else "player"), "direct": contact,
 				"style": _hit_style if contact else (WEAPONS.styles[&"reinforce"] if event.kind == "shield_restore" else null),
+				"self_hit": side if event.kind == "self_damage" else "",
+				"shield_payment": side if event.kind == "shield_sacrifice" else "",
+				"pierced": side if event.kind == "hull_damage" and event.get("piercing",0) > 0 else "",
 				"weapon_choreography": physical,
 				"strip": event.kind == "shield_strip", "plating": event.kind == "plating", "compact": board._compact_combat_effects()})
 
@@ -395,6 +404,10 @@ func play(tween: Tween) -> void:
 func skip() -> void:
 	if not active: return
 	_skipping = true
+	var board := get_parent()
+	board.set_meta(&"space_audio_skip", true)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null: sfx.stop_space(board)
 	if _camera != null and _camera.premium(): _camera.release()
 	get_parent().battle_effects.pause_weapon_playback(false)
 	if _running != null and _running.is_valid():
@@ -413,6 +426,7 @@ func toggle_pause() -> bool:
 
 
 func end(board: Node) -> void:
+	board.remove_meta(&"space_audio_skip")
 	if _camera != null:
 		_camera.release()
 		_camera = null
