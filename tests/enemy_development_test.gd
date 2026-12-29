@@ -65,6 +65,7 @@ func _run() -> void:
 	var sabotage := Dev.develop(base, 6, 0, "axiom_collective", "systems_sabotage", 123, true)
 	check(alternate.cards != sabotage.cards and alternate.passives != sabotage.passives, "Doctrines develop distinct combinations and passives")
 	_save_round_trip()
+	_travel_checkpoint()
 	print("Enemy development: %d failures" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -108,3 +109,24 @@ func _save_round_trip() -> void:
 		var migrated: Resource = Save.new().decode(snapshot, rules)
 		check(migrated != null and not migrated.develops_enemies() and not migrated.encounters[index].has("enemy_development"),
 			"Earlier grid saves keep current encounters")
+
+
+func _travel_checkpoint() -> void:
+	var state := State.new()
+	state.start(0, Rules, 1300285865354961780, {}, State.SkillProgress.GRID)
+	var snapshot := Save.encode(state)
+	var store := Save.new()
+	store.path = "user://test_enemy_validation.json"
+	var candidate := store._decode_checkpoint(snapshot)
+	check(not state.defense.decorative_bodies.is_empty() and candidate != null
+		and candidate.defense.decorative_bodies.is_empty(), "Validation skips derived chart placement")
+	check(store.save_data(snapshot), "The original travel checkpoint writes")
+	var enemies: Array = snapshot.encounters.filter(func(entry): return entry.has("enemy_development"))
+	check(enemies.size() > 1, "Exercise multiple enemy records in one checkpoint")
+	if enemies.size() > 1:
+		enemies.back().enemy_development.cards["unknown_card"] = 0
+		check(not store.save_data(snapshot), "An unknown card in a later record still fails replacement")
+	var recovered := store.load_run()
+	check(not recovered.is_empty() and recovered.state.defense.decorative_bodies == state.defense.decorative_bodies,
+		"Rejected replacement preserves the playable chart and its collision bodies")
+	store.clear_run()
