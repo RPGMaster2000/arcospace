@@ -4,6 +4,13 @@ extends RefCounted
 const Assembly = preload("res://scripts/presentation/world/industrial_assembly.gd")
 const CARGO = preload("res://third_party/kenney_station_details/container-wide.glb")
 const PIPE = preload("res://third_party/kenney_station_details/pipe-bend.glb")
+const PANEL = preload("res://third_party/kenney_station_details/structure-panel.glb")
+const TALL_CARGO = preload("res://third_party/kenney_station_details/container-tall.glb")
+const PIPE_STRAIGHT = preload("res://third_party/kenney_station_details/pipe.glb")
+const PIPE_END = preload("res://third_party/kenney_station_details/pipe-end.glb")
+const WALL = preload("res://third_party/kenney_station_details/wall-detail.glb")
+const WINDOW = preload("res://third_party/kenney_station_details/wall-window.glb")
+const STATION = preload("res://third_party/viktor_stations/trading_outpost.tscn")
 const ROCKS := [
 	preload("res://third_party/quaternius_valley/glTF/Rock_Medium_1.gltf"),
 	preload("res://third_party/quaternius_valley/glTF/Rock_Medium_2.gltf"),
@@ -25,6 +32,7 @@ const NAVAL = preload("res://resources/presentation/materials/naval_base.tres")
 # Other map landmarks already have their own distinct station/planet meshes.
 const MAP_KINDS := ["fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache",
 	"pirate_debris_field", "quarantined_colony", "derelict_starship", "radiation_nebula"]
+const CHART_KINDS := ["research_station", "mining_operation", "distress_signal", "spatial_anomaly", "unstable_wormhole"]
 const HERO_KINDS := ["mining_operation", "research_station", "quarantined_colony",
 	"fuel_depot", "sensor_relay", "ancient_navigation_array", "raider_cache",
 	"pirate_debris_field", "derelict_starship", "radiation_nebula", "distress_signal",
@@ -49,6 +57,21 @@ static func _metal(color: Color, emissive := false) -> StandardMaterial3D:
 			material.emission_energy_multiplier = 0.45
 		_metals[key] = material
 	return _metals[key]
+
+static func _plating() -> StandardMaterial3D:
+	if not _metals.has("industrial_plating"):
+		var material := StandardMaterial3D.new()
+		material.albedo_texture = preload("res://third_party/ambientcg/metalplates017a/panel_colour.webp")
+		material.albedo_color = Color("9da6ac")
+		material.normal_enabled = true
+		material.normal_texture = preload("res://third_party/ambientcg/metalplates017a/panel_normal.webp")
+		material.normal_scale = 0.35
+		material.uv1_scale = Vector3(3, 3, 3)
+		material.metallic = 0.25
+		material.roughness = 0.75
+		material.set_meta("shared_structure_material", true)
+		_metals["industrial_plating"] = material
+	return _metals["industrial_plating"]
 
 static func _cylinder(segments: int) -> CylinderMesh:
 	var key := "cyl%d" % segments
@@ -156,6 +179,9 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 			for side in [-1, 1]:
 				a.box(Vector3(side * 0.65,-0.35,0), Vector3(1.1,0.075,0.10), hull)
 				_solar(a,Vector3(side*1.12,-0.35,0),Vector3(0.9,0.055,0.62),dark,cells,detail)
+				if detail:
+					a.kit(PANEL,_shape(Vector3(side*0.26,-0.18,0.28),Vector3(0.30,0.40,0.30)),trim)
+					a.kit(PIPE,_shape(Vector3(side*0.25,-0.40,-0.22),Vector3.ONE*0.20),dark)
 		"fuel_depot", "gas_giant":
 			var gas := kind == "gas_giant"
 			var bank := 3 if detail else 2
@@ -167,6 +193,19 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 			for side in [-1,1]:
 				a.box(Vector3(side*1.0,0.41,0.2),Vector3(0.29,0.065,0.48),gold)
 				if detail: a.kit(PIPE,_shape(Vector3(side*0.66,0.34,0.7),Vector3.ONE*0.55),trim)
+			if detail:
+				# Maintenance spine, pipe manifold and a small docking collar give
+				# the tank bank an industrial scale without extra lights.
+				a.box(Vector3(0,0.44,0), Vector3(1.90,0.09,0.13), dark)
+				for i in 3:
+					a.kit(PIPE_STRAIGHT,_shape(Vector3((i-1)*0.66,0.33,0.36),Vector3.ONE*0.38,Vector3(PI/2,0,0)),trim)
+					a.kit(PIPE_END,_shape(Vector3((i-1)*0.66,-0.48,-0.42),Vector3.ONE*0.35),dark)
+				for i in 5:
+					a.box(Vector3((i - 2) * 0.34,0.50,0), Vector3(0.06,0.10,0.18), trim)
+				a.box(Vector3(0,-0.25,0.76), Vector3(0.18,0.18,1.05), hull)
+				_instance(a, _ring(segments), dark, Vector3(0,-0.25,1.25), Vector3.ONE * 0.42, Vector3(PI/2.0,0,0))
+				for side in [-1,1]:
+					a.kit(CARGO, _shape(Vector3(side * 0.73,-0.38,0.60), Vector3.ONE * 0.32), dark)
 			if gas:
 				root.set_meta("dossier_site","harvester")
 				_instance(a, _cylinder(segments), dark,Vector3(0,-0.92,0),Vector3(0.48,0.92,0.48))
@@ -174,25 +213,34 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 				for i in 3:
 					_instance(a,_cylinder(segments),hull,Vector3(0,-0.5-i*0.25,0),Vector3(0.58,0.07,0.58))
 		"research_station":
-			a.box(Vector3.ZERO, Vector3(0.82,0.52,1.9), hull)
-			a.box(Vector3(0,0.38,-0.18), Vector3(0.66,0.27,0.83), dark)
-			_instance(a,_sphere(segments),cyan,Vector3(0,0.6,-0.24),Vector3(0.43,0.28,0.56))
+			if detail:
+				# The textured, licensed station hull replaces the featureless
+				# hero block. Its solar wings remain a separate silhouette.
+				a.kit(STATION,_shape(Vector3(0,0.02,0),Vector3.ONE*0.43))
+			else:
+				a.box(Vector3.ZERO, Vector3(0.82,0.52,1.9), hull)
+			if not detail:
+				a.box(Vector3(0,0.38,-0.18), Vector3(0.66,0.27,0.83), dark)
+			_instance(a,_sphere(segments),hull if detail else cyan,Vector3(0,0.32,-0.12),Vector3(0.36,0.22,0.44))
 			for side in [-1,1]:
 				a.box(Vector3(side*0.70,0,0.10),Vector3(0.82,0.14,0.18),trim)
 				_solar(a,Vector3(side*1.14,0.03,0.10),Vector3(0.76,0.085,1.22),dark,cells,detail)
 				if detail:
 					a.kit(CARGO,_shape(Vector3(side*0.47,0.26,0.59),Vector3.ONE*0.65),hull)
+					a.kit(PANEL,_shape(Vector3(side*0.39,-0.18,-0.63),Vector3(0.35,0.25,0.42),Vector3(0,side*0.3,0)),dark)
 				for i in range(4 if detail else 2):
 					a.box(Vector3(side*0.415,0.11,0.2+i*0.12),Vector3(0.024,0.11,0.07),cyan)
 		"mining_operation":
 			# Minehead attached to an actual imported asteroid, with conveyors and cargo.
 			_rock(a,0,Vector3(-0.74,-0.08,-0.15),Vector3(1.62,1.28,1.28),Vector3(0.3,0.6,0.0))
 			a.box(Vector3(0.3,0.05,0.1),Vector3(1.45,0.26,0.6),dark,Vector3(0,0,0.1))
-			a.box(Vector3(0.57,0.42,0.08),Vector3(0.62,0.62,0.63),trim)
+			a.box(Vector3(0.57,0.42,0.08),Vector3(0.62,0.62,0.63),_plating() if detail else trim)
 			a.box(Vector3(0.57,0.75,0.08),Vector3(0.44,0.10,0.53),hull)
 			for side in [-1,1]:
 				a.box(Vector3(0.49,0.38,side*0.32),Vector3(0.39,0.085,0.035),gold)
 			if detail:
+				a.kit(PANEL,_shape(Vector3(-0.15,0.31,0.45),Vector3(0.50,0.25,0.50)),dark)
+				a.kit(PIPE,_shape(Vector3(0.62,0.35,-0.33),Vector3.ONE*0.30),trim)
 				for i in 3:
 					a.kit(CARGO,_shape(Vector3(1.03,-0.04,-0.44+i*0.39),Vector3.ONE*0.66),hull)
 				for i in 4:
@@ -206,7 +254,7 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 			_rock(a,1,Vector3(0,-0.48,0),Vector3(2.05,0.78,1.90),Vector3(0.0,0.50,0.0))
 			a.box(Vector3(0,-0.10,0),Vector3(2.25,0.20,1.76),dark)
 			for side in [-1,1]:
-				a.box(Vector3(side*0.62,0.20,-0.34),Vector3(0.56,0.52,0.88),hull if hostile else trim)
+				a.box(Vector3(side*0.62,0.20,-0.34),Vector3(0.56,0.52,0.88),_plating() if detail else (hull if hostile else trim))
 				a.box(Vector3(side*0.62,0.48,-0.34),Vector3(0.65,0.095,0.95),dark)
 				a.box(Vector3(side*0.62,0.23,0.11),Vector3(0.43,0.12,0.02),lamp)
 				if hostile:
@@ -214,6 +262,9 @@ static func build(kind: String, seed_value: int, detail: bool) -> Node3D:
 					a.box(Vector3(side*0.88,0.20,0.64),Vector3(0.33,0.42,0.33),trim)
 				if detail:
 					a.kit(CARGO,_shape(Vector3(side*0.72,0.02,0.47),Vector3.ONE*0.55),hull)
+					a.kit(WINDOW,_shape(Vector3(side*0.62,0.0,0.115),Vector3(0.48,0.42,0.20)),dark)
+					a.kit(WALL,_shape(Vector3(side*0.62,0.46,-0.24),Vector3(0.50,0.30,0.50)),trim)
+					a.kit(TALL_CARGO,_shape(Vector3(side*0.97,-0.06,0.50),Vector3.ONE*0.28),dark)
 			a.box(Vector3(0,0.22,-0.57),Vector3(0.10,0.62,0.10),hull)
 			_instance(a,_sphere(segments),lamp,Vector3(0,0.60,-0.57),Vector3.ONE*0.13)
 			if occupation:
