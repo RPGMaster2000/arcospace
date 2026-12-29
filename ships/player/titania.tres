@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/ships/ship_data.gd" id="1_8bt07"]
 [ext_resource type="Resource" path="res://cards/05_structural_reinforcement.tres" id="Card1"]
-[ext_resource type="Resource" path="res://cards/135_contingency_screen.tres" id="Card2"]
+[ext_resource type="Resource" path="res://cards/experimental/hull_reclamation_revised.tres" id="Card2"]
 [ext_resource type="Resource" path="res://cards/03_hull_patch.tres" id="Card3"]
 [ext_resource type="Resource" path="res://cards/04_synthesizer_upgrade.tres" id="Card4"]
 [ext_resource type="Resource" path="res://cards/45_emergency_bulkheads.tres" id="Card5"]
@@ -19,7 +19,7 @@
 [ext_resource type="Resource" path="res://cards/18_quarters_upgrade.tres" id="Card18"]
 [ext_resource type="Resource" path="res://cards/20_torpedo_salvo.tres" id="Card20"]
 [ext_resource type="Resource" path="res://cards/16_missile_team.tres" id="Card23"]
-[ext_resource type="Resource" path="res://cards/164_defensive_mobilization.tres" id="Card24"]
+[ext_resource type="Resource" path="res://cards/experimental/bulkhead_reconstruction.tres" id="Card24"]
 [ext_resource type="Resource" path="res://cards/27_missile_barrage.tres" id="Card27"]
 [ext_resource type="Resource" path="res://cards/28_breach_charge.tres" id="Card28"]
 [ext_resource type="Resource" path="res://cards/123_armor_conversion.tres" id="Card36"]
@@ -33,16 +33,16 @@
 [ext_resource type="Resource" path="res://cards/71_reactor_interference.tres" id="SabotageEnergy"]
 [ext_resource type="Resource" path="res://cards/73_personnel_disruption.tres" id="SabotageCrew"]
 
-[ext_resource type="Resource" path="res://cards/experimental/reactive_bastion.tres" id="ShipSignature"]
+[ext_resource type="Resource" path="res://cards/experimental/reactor_overload.tres" id="ShipSignature"]
 
 [resource]
 script = ExtResource("1_8bt07")
 signature_card = ExtResource("ShipSignature")
 ship_name = "Titania"
-subtitle = "Siege Doctrine"
-role = "Attrition"
-summary = "Endurance deck. Absorb attacks and time powerful counterstrikes. Starts with lower reserves and Crew production."
-hull_capacity = 40
+subtitle = "Hull Doctrine"
+role = "Hull Economy"
+summary = "Spend Hull to fuel attacks and supplies. Rebuild under pressure or risk a costly expedition."
+hull_capacity = 34
 shields = 6
 materials = 13
 energy = 14

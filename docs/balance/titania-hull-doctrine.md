@@ -1,15 +1,15 @@
-# Titania Hull Doctrine (developer experiment)
+# Titania Hull Doctrine (human playtest candidate)
 
-In title Settings, unlock Developer Access and enable **Test Titania: Hull Doctrine**. Select Titania and use **Developer Testing → Starfront Defense → Launch Test**. The test is unsaved; Begin Expedition and Continue retain the public Siege Doctrine deck. Locking developer settings clears the toggle; already-started tests keep their chosen loadout until exit.
+Fresh normal expeditions use the 34-Hull revision. Existing saves preserve their authored pre-Siege or Siege Doctrine deck, capacity and upgrade identities. Start a fresh Titania run for the comparison. Title Developer Access retains **Test Titania: Original Hull Doctrine**, the unsaved 40-Hull / 3-Hull Reclamation experiment from #379. It does not change ordinary runs.
 
-The experimental 29-card loadout retains 40 Hull, 6 Shields and the current reserves/income. Three private replacements:
-
-| New card | Replaces | Resource cost | Base → I → II |
+| Card | Replaces | Resource cost | Base → I → II |
 |---|---|---|---|
 | Reactor Overload (signature) | Reactive Bastion | 6 Energy + 4 Hull | 10 → 13 → 16 damage |
-| Hull Reclamation | Contingency Screen | 2 Crew + 3 Hull | 5 → 7 → 9 Materials |
+| Hull Reclamation | Contingency Screen | 2 Crew + 2 Hull | 5 → 7 → 9 Materials |
 | Bulkhead Reconstruction | Defensive Mobilization | 6 Materials | 6 → 8 → 10 Hull; below half, 9 → 11 → 13 instead |
 
-Last Stand remains. Existing Hull restoration, temporary plating, damage, resource payment and upgrade behavior apply. Hull expenditure must leave at least one Hull, bypasses Shields, and is paid even on a nebula miss; storm amplification does not scale the expenditure. Recovering Hull during combat can reduce expedition repair spending, but self-inflicted Hull loss carries into the next fight under existing rules.
+Last Stand remains. Hull expenditure must leave at least one Hull, bypasses Shields, and is paid even on a nebula miss; storm amplification does not scale expenditure. Recovering Hull during combat can reduce expedition repair spending; self-inflicted Hull loss carries into the next fight under existing rules.
 
-The three replacements are outside the ordinary card catalogue, rewards, enemy pools and save codec. The ground pool substitutes their original Siege equivalents (including upgrade levels); the orbital supporting ship's Hull is not a formation's Health. No changes to ordinary ship stats, ground formation stats, repair prices or rewards. The aim is a more interesting trade-off, not a numerically established nerf. Compare with ordinary Titania in same-seed Developer Tests and measure Hull after battles, salvage/repairs, card choices, and player enjoyment.
+The revised three replacements are save-registered starter exclusives, not shared rewards or enemy cards. The original 3-Hull Reclamation stays private to the unsaved comparator. Ground uses the original Siege equivalents at matching upgrade levels. No changes to the other five ships, formation stats, repair prices or rewards.
+
+Iteration 4 compared Siege 40 (78.9% FTL), original Hull 40 (67.4%), original Hull 36 (68.6%), and original Hull 32 (56.9%). The 34-Hull / 2-Hull Reclamation combination is a deliberately unmeasured human-playtest candidate, not an independently proven balance conclusion. Record surviving Hull, repair expenditure, useful sacrifice decisions, card choices and enjoyment. Test with normal opening relief, not Developer Testing's different opening rules.

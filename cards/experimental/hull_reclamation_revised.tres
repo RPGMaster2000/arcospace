@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CardData" format=3]
+
+[ext_resource type="Script" path="res://scripts/cards/card_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+signature_ship = 2
+card_name = "Hull Reclamation"
+family = "crew"
+cost = 2
+allocation_category = "systems"
+description = "Spend 2 Hull (must survive). Gain 5 Materials."
+effects = {"hull_sacrifice":2,"materials":5}
+upgrade_effects = Array[Dictionary]([{"hull_sacrifice":2,"materials":7},{"hull_sacrifice":2,"materials":9}])

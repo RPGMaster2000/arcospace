@@ -255,7 +255,9 @@ func test_copies_weather_ai_and_saves() -> void:
 		payload.erase("persistent_starting_decks")
 		# The pre-persistent-era checkpoint also predates the new Titania.
 		# Compare against the actual legacy authored pool, not the new Siege list.
-		if index == Ships.TITANIA_INDEX: payload.erase("titania_siege_revision")
+		if index == Ships.TITANIA_INDEX:
+			payload.erase("titania_siege_revision")
+			payload.erase("titania_hull_revision")
 		var historical = Save.new().decode(payload, Rules)
 		var source: Array = Ships.TITANIA_LEGACY.starting_cards if index == Ships.TITANIA_INDEX else fresh
 		var old := source.map(func(entry): return Cards.TACTICAL_STARTER_LEGACY.get(entry.identity_key(), entry))

@@ -71,7 +71,7 @@ func _ready() -> void:
 	var summary := Label.new()
 	summary.text = "Unsaved session · Selected ship: %s" % ship_name
 	if ship_index == 2:
-		summary.text += " · Hull Doctrine" if preload("res://scripts/build_profile.gd").titania_hull_enabled() else " · Siege Doctrine"
+		summary.text += " · Original Hull Doctrine (40 Hull)" if preload("res://scripts/build_profile.gd").titania_hull_enabled() else " · Revised Hull Doctrine (34 Hull)"
 	column.add_child(summary)
 	setup_rows = VBoxContainer.new()
 	column.add_child(setup_rows)

@@ -149,6 +149,7 @@ const EXPERIMENTAL_ASSIGNMENTS := {
 	"res://cards/experimental/last_stand.tres": "attack",
 	"res://cards/experimental/reactor_overload.tres": "attack",
 	"res://cards/experimental/hull_reclamation.tres": "materials",
+	"res://cards/experimental/hull_reclamation_revised.tres": "materials",
 	"res://cards/experimental/bulkhead_reconstruction.tres": "repair",
 }
 const ICON_KEYS = [

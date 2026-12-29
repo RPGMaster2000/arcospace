@@ -7,10 +7,10 @@ const Rules = preload("res://encounters/expedition_rules.tres")
 const FIELDS = ["hull_capacity","shields","materials","energy","crew","synthesizer","reactor","quarters","ftl_turns","ftl_resistance"]
 const EXPECTED = [
 	[35,12,10,10,10,2,2,2,14,0.0], [28,17,14,10,8,1,3,2,11,0.35],
-	[40,6,13,14,13,3,2,2,17,-0.1], [35,12,8,12,10,3,1,2,14,0.0],
+	[34,6,13,14,13,3,2,2,17,-0.1], [35,12,8,12,10,3,1,2,14,0.0],
 	[35,12,10,8,12,2,3,1,14,0.0], [35,12,8,12,10,1,2,3,14,0.0]]
 # The Phase 2A substitutions change three ships' printed resource mix.
-const COUNTS = [[10,10,9],[5,17,7],[14,6,9],[14,7,8],[8,15,6],[7,10,12]]
+const COUNTS = [[10,10,9],[5,17,7],[12,7,10],[14,7,8],[8,15,6],[7,10,12]]
 const PREMIUM = ["Deploy boarding teams","Deep-core mining","Advanced fabrication","Reinforce EMP Pulse systems","Deep atmospheric dive","Board pirate flagship","Evacuate scientists","Shielded expedition","Stabilize corridor"]
 var failures: int = 0
 var checks: int = 0
@@ -40,7 +40,9 @@ func run() -> void:
 		for card in profile.starting_cards:
 			check(card in Cards.CARDS and (card.tier == 1 or (Cards.CARDS.find(card) >= 68 and Cards.CARDS.find(card) < 74)) and ResourceLoader.exists(card.resource_path), "Valid original or added sabotage resource")
 			check(not identities.has(card.identity_key()), "Distinct pool identities")
-			if card.signature_ship >= 0: check(card == profile.signature_card and card.signature_ship == index, "Signature belongs only to this ship")
+			if card.signature_ship >= 0:
+				var hull_support: bool = index == Ships.TITANIA_INDEX and card in Cards.SHIP_EXCLUSIVE_CARDS
+				check((card == profile.signature_card or hull_support) and card.signature_ship == index, "Signature and locked doctrine cards belong only to this ship")
 			identities[card.identity_key()] = true
 			counts[card.family] += 1
 			if card.cost <= profile.get(card.family): affordable[card.family] += 1
