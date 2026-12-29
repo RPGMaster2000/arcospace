@@ -87,6 +87,9 @@ var swap_list: OptionButton
 var management: VBoxContainer
 var current_card: Resource
 var feedback: Label
+var upgrade_returning := false
+var upgrade_return_revision := 0
+var upgrade_receipt: Label
 
 
 func _ready() -> void:
@@ -237,6 +240,13 @@ func _ready() -> void:
 		_refresh_management())
 	var summary_row := HBoxContainer.new()
 	browse.add_child(summary_row)
+	upgrade_receipt = Label.new()
+	upgrade_receipt.add_theme_color_override("font_color", Holo.DEFAULT.reward)
+	upgrade_receipt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	upgrade_receipt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade_receipt.size_flags_stretch_ratio = 3.0
+	summary_row.add_child(upgrade_receipt)
+	upgrade_receipt.hide()
 	summary_button = _management_button("Deck composition", summary_row, func(): composition.visible = not composition.visible)
 	results_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	results_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -324,6 +334,7 @@ func show_cards(values: Array, caption: String, capacity: int = 0, over_reward: 
 
 func show_expedition(state: Resource, over_offer := false) -> void:
 	close_workspace()
+	upgrade_receipt.hide()
 	if not embedded: previous_focus = get_viewport().gui_get_focus_owner()
 	expedition = state
 	gallery.archive_layout = embedded
@@ -405,6 +416,7 @@ func _fit_archive() -> void:
 		item.custom_minimum_size.y = metrics.action_height(62)
 	selection.add_theme_font_size_override("font_size", Density.font(metrics, "heading"))
 	feedback.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
+	upgrade_receipt.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
 	keyword.custom_minimum_size.x = 64
 	results_label.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
 	search_results.add_theme_font_size_override("font_size", Density.font(metrics, "label"))
@@ -623,26 +635,48 @@ func _toggle_filters() -> void:
 
 
 func _open_card(origin := Rect2()) -> void:
-	if not embedded or current_card == null: return
+	if not embedded or current_card == null or upgrade_returning: return
+	upgrade_receipt.hide()
 	focus_mode_name = "card"
 	gallery.set_interaction_enabled(false)
 	gallery.scroll.follow_focus = false
 	focus_origin = origin
 	workspace.set_custom_surface(dossier)
-	var visual = CardScene.instantiate()
-	visual.use_collection_face()
-	visual.card_data = current_card
-	visual.inspection_enabled = false
-	visual.focus_mode = Control.FOCUS_NONE
-	visual.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in visual.get_children():
-		if child is Control: child.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	visual.get_node("DiscardButton").hide()
+	var visual := _focus_face(current_card, false)
+	var next_face: Control
+	if current_card.upgrade_level < mini(current_card.max_upgrades, current_card.upgrade_effects.size()):
+		next_face = _focus_face(current_card.with_upgrade(current_card.upgrade_level + 1), true)
+		next_face.accessibility_name = "Next upgrade"
+	visual.accessibility_name = "Current card"
 	workspace.register_target(&"archive.details", detail_scroll)
 	workspace.present({"origin": origin, "policy": Focus.Policy.TACTICAL,
-		"native_directional": [&"archive.details"]}, visual, Vector2(198, 294))
+		"native_directional": [&"archive.details"]}, visual, Vector2(198, 294), next_face)
 	if upgrade_button.is_visible_in_tree() and not upgrade_button.disabled: upgrade_button.grab_focus()
 	else: done_button.grab_focus()
+
+
+func _focus_face(card: Resource, next: bool) -> Control:
+	var face = CardScene.instantiate()
+	face.use_collection_face(32.0)
+	face.card_data = card
+	face.inspection_enabled = false
+	face.focus_mode = Control.FOCUS_NONE
+	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in face.get_children():
+		if child is Control: child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	face.get_node("DiscardButton").hide()
+	var stage := Label.new()
+	stage.name = "UpgradeRole"
+	stage.text = ("NEXT" if next else "CURRENT") + " · " + ["BASE", "+1", "+2"][clampi(card.upgrade_level, 0, 2)]
+	stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage.add_theme_color_override("font_color", Holo.DEFAULT.reward if next else Holo.DEFAULT.text)
+	stage.add_theme_font_override("font", Style.DISPLAY_FONT)
+	stage.add_theme_font_size_override("font_size", 17)
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.position = Vector2(8, 259)
+	stage.size = Vector2(182, 26)
+	face.add_child(stage)
+	return face
 
 
 func _scroll_card_details(event: InputEvent) -> void:
@@ -667,8 +701,13 @@ func _close_focus() -> void:
 
 
 func _workspace_dismissed() -> void:
+	upgrade_return_revision += 1
+	var returned := upgrade_returning
+	upgrade_returning = false
 	gallery.set_interaction_enabled(true)
 	var was_card := focus_mode_name == "card"
+	done_button.disabled = false
+	if returned and current_card != null and expedition != null: _refresh_management()
 	var old_mode := focus_mode_name
 	focus_mode_name = ""
 	_sync_toolbar()
@@ -777,6 +816,7 @@ func _sync_toolbar() -> void:
 
 
 func _select(card: Resource) -> void:
+	if upgrade_returning: return
 	if expedition == null:
 		inspector.present(card, null, true)
 		return
@@ -850,7 +890,7 @@ func _inspect() -> void:
 
 
 func _equip() -> void:
-	if current_card == null or equip_button.disabled:
+	if upgrade_returning or current_card == null or equip_button.disabled:
 		return
 	if swap_cancelled and not expedition.card_equipped(current_card.identity_key()) and expedition.player_pool().size() >= expedition.deck_limit():
 		swap_cancelled = false
@@ -866,7 +906,8 @@ func _equip() -> void:
 
 
 func _upgrade() -> void:
-	if current_card == null or upgrade_button.disabled:
+	if embedded and (not workspace.active or focus_mode_name != "card"): return
+	if upgrade_returning or current_card == null or upgrade_button.disabled:
 		return
 	var id: String = current_card.identity_key()
 	var card_name: String = current_card.card_name
@@ -875,9 +916,39 @@ func _upgrade() -> void:
 	if expedition.spend_card_upgrade(id):
 		Sound.play(&"upgrade_acquired", self)
 		_show_collection(id, anchor)
-		if embedded and workspace.active: _open_card(focus_origin)
-		feedback.text = "%s upgraded to %s · %d card upgrades available" % [card_name, ["+1", "+2"][level - 1], expedition.skills.upgrades]
-		feedback.show()
+		var message := "%s upgraded to %s · %d card upgrades available" % [card_name, ["+1", "+2"][level - 1], expedition.skills.upgrades]
+		if embedded and workspace.active:
+			upgrade_returning = true
+			upgrade_return_revision += 1
+			upgrade_button.disabled = true
+			equip_button.disabled = true
+			done_button.disabled = true
+			upgrade_receipt.text = message
+			upgrade_receipt.show()
+			_return_upgraded_card(id, upgrade_return_revision)
+		else:
+			feedback.text = message
+			feedback.show()
+
+
+func _return_upgraded_card(id: String, revision: int) -> void:
+	# The gallery owns scroll restoration and materialization. Wait for the
+	# rebuilt tiles to settle before choosing the upgraded identity's destination.
+	if HoloMotion.duration(0.20) > 0.0:
+		for frame_index in 3: await get_tree().process_frame
+	if revision != upgrade_return_revision or not upgrade_returning or not workspace.active or focus_mode_name != "card":
+		return
+	var destination := Rect2()
+	for tile in gallery.grid.get_children():
+		if tile.card_data.identity_key() == id and gallery.scroll.get_global_rect().encloses(tile.get_global_rect()):
+			destination = tile.get_global_rect()
+			break
+	done_button.disabled = false
+	if is_instance_valid(workspace._comparison):
+		var role := workspace._comparison.get_node_or_null("UpgradeRole") as Label
+		if role != null: role.text = role.text.replace("NEXT", "UPGRADED")
+	workspace.accept_comparison(destination)
+	HoloMotion.reveal(upgrade_receipt, 0.15)
 
 
 func _swap_selected(index: int) -> void:

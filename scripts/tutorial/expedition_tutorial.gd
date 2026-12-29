@@ -511,6 +511,8 @@ func _update_progression(current: String) -> void:
 					break
 		"upgrade_done":
 			if not archive.shade.visible: _set_step("ready")
+			elif archive.upgrade_returning:
+				_hide()
 			elif archive.workspace.active:
 				_opening(current, {"archive.done":archive.done_button}, ["archive.done"])
 			else: _opening(current, {"archive.return":center.return_button}, ["archive.return"])

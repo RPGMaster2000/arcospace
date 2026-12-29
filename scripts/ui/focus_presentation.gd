@@ -24,6 +24,7 @@ var _heading: Label
 var _content: VBoxContainer
 var _actions: HFlowContainer
 var _foreground: Control
+var _comparison: Control
 var _foreground_size := Vector2.ZERO
 var _bounds: Array[Rect2] = []
 var _output := Vector2.ZERO
@@ -110,11 +111,12 @@ func set_custom_surface(surface: Control) -> void:
 	surface.show()
 
 
-func present(options: Dictionary, visual: Control = null, native_size := Vector2.ZERO) -> bool:
+func present(options: Dictionary, visual: Control = null, native_size := Vector2.ZERO, comparison: Control = null) -> bool:
 	var requested: Array = options.get("targets", [])
 	for id in requested:
 		if resolve(id) == null:
 			if visual != null: visual.free()
+			if comparison != null: comparison.free()
 			return false
 	Motion.stop(_root, &"focus")
 	_closing = false
@@ -152,6 +154,7 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 	_remove_visual()
 	_foreground = visual
 	_foreground_size = native_size
+	_comparison = comparison
 	if _foreground != null:
 		_root.add_child(_foreground)
 		_visual_origin = options.get("origin", Rect2())
@@ -160,6 +163,14 @@ func present(options: Dictionary, visual: Control = null, native_size := Vector2
 			source = Rect2(_root.size * 0.5 - native_size * 0.25, native_size * 0.5)
 		_foreground.position = source.position
 		_foreground.scale = Vector2.ONE * (source.size.x / native_size.x if native_size.x > 0 else 1.0)
+		if is_instance_valid(_comparison):
+			_root.add_child(_comparison)
+			_comparison.modulate.a = 0.0 if Motion.duration(Holo.FOCUS_ENTER) > 0.0 else 1.0
+			_comparison.position = source.position
+			_comparison.scale = _foreground.scale
+			var reveal_time := Motion.duration(Holo.FOCUS_ENTER)
+			if reveal_time > 0.0:
+				Motion.start(_comparison, &"panel").tween_property(_comparison, "modulate:a", 1.0, reveal_time)
 	_clear_outlines()
 	if options.get("outline", false):
 		for i in targets.size():
@@ -255,7 +266,9 @@ func _layout(seconds := 0.0) -> void:
 			if bounds.has_area(): hand_top = minf(hand_top, bounds.position.y)
 		var height: float = clampf(hand_top - panel_area.position.y - gap * 0.5, 120.0, panel_area.size.y)
 		var factor: float = minf(height / maxf(1.0, _foreground_size.y),
-			panel_area.size.x * 0.36 / maxf(1.0, _foreground_size.x))
+			(panel_area.size.x * (0.62 if is_instance_valid(_comparison) else 0.36)
+				- (gap * 2.0 if is_instance_valid(_comparison) else 0.0))
+				/ maxf(1.0, _foreground_size.x * (2.0 if is_instance_valid(_comparison) else 1.0)))
 		factor = minf(factor, 1.85)
 		var width := _foreground_size.x * factor
 		if _foreground.has_method("fit_focus_description"):
@@ -270,7 +283,20 @@ func _layout(seconds := 0.0) -> void:
 		else:
 			_foreground.position = at
 			_foreground.scale = Vector2.ONE * factor
+		if is_instance_valid(_comparison):
+			var next_at := at + Vector2(width + gap, 0)
+			Motion.stop(_comparison, &"position")
+			if seconds > 0.0:
+				var slide := Motion.start(_comparison, &"position").set_parallel()
+				slide.tween_property(_comparison, "position", next_at, seconds)
+				slide.tween_property(_comparison, "scale", Vector2.ONE * factor, seconds)
+			else:
+				_comparison.position = next_at
+				_comparison.scale = Vector2.ONE * factor
+			if _comparison.has_method("fit_focus_description"):
+				_comparison.fit_focus_description(ceili(14.5 / maxf(0.01, factor * metrics.scale)))
 		var descriptor_left := at.x + width + gap * 2.0
+		if is_instance_valid(_comparison): descriptor_left += width + gap
 		panel_area = Rect2(Vector2(descriptor_left, at.y), Vector2(
 			minf(panel_area.end.x - descriptor_left, 740.0), height))
 	else:
@@ -437,10 +463,42 @@ func _process(delta: float) -> void:
 
 
 func _remove_visual() -> void:
-	if not is_instance_valid(_foreground): return
+	for visual in [_foreground, _comparison]:
+		if not is_instance_valid(visual): continue
+		_root.remove_child(visual)
+		visual.queue_free()
+	_foreground = null
+	_comparison = null
+
+
+## The comparison is already committed by the owner. Return only the new face.
+## The destination may be empty when a filter removes a fully upgraded card.
+func accept_comparison(destination: Rect2) -> void:
+	if not active or not is_instance_valid(_comparison):
+		dismiss(false)
+		return
+	Motion.stop(_foreground, &"position")
 	_root.remove_child(_foreground)
 	_foreground.queue_free()
-	_foreground = null
+	_foreground = _comparison
+	_comparison = null
+	Motion.stop(_foreground, &"position")
+	Motion.stop(_foreground, &"panel")
+	_foreground.modulate = Color.WHITE
+	_visual_origin = destination
+	_exit_duration = 0.20
+	if Motion.duration(0.12) <= 0.0:
+		dismiss(false)
+		return
+	_closing = true
+	# Keep the focus input boundary until the short reward flash and return complete.
+	var glow := Motion.start(_foreground, &"accepted_upgrade")
+	glow.tween_property(_foreground, "modulate", Color(1.36, 1.24, 0.88), 0.06)
+	glow.tween_property(_foreground, "modulate", Color.WHITE, 0.08)
+	glow.finished.connect(func():
+		if not active: return
+		_closing = false
+		dismiss())
 
 
 func _clear_outlines() -> void:
@@ -458,12 +516,16 @@ func dismiss(animate := true, restore_focus := true) -> void:
 		var tween := Motion.start(_root, &"focus").set_parallel()
 		tween.tween_method(_set_opacity, float(_dimmer.get_shader_parameter("opacity")), 0.0, seconds)
 		tween.tween_property(_panel, "modulate:a", 0.0, seconds)
+		if is_instance_valid(_comparison):
+			Motion.stop(_comparison, &"position")
+			tween.tween_property(_comparison, "modulate:a", 0.0, seconds)
 		if is_instance_valid(_foreground):
 			var source := bounds_for(targets[0]) if not targets.is_empty() else _visual_origin
 			if source.has_area():
 				Motion.stop(_foreground, &"position")
 				tween.tween_property(_foreground, "position", source.position, seconds)
 				tween.tween_property(_foreground, "scale", Vector2.ONE * source.size.x / _foreground_size.x, seconds)
+			else: tween.tween_property(_foreground, "modulate:a", 0.0, seconds)
 		tween.finished.connect(_finish.bind(restore_focus))
 	elif seconds <= 0.0:
 		Motion.stop(_root, &"focus")
