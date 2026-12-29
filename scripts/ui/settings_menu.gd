@@ -359,8 +359,8 @@ func _ready() -> void:
 	if is_main_menu:
 		_titania_hull_toggle = CheckButton.new()
 		_titania_hull_toggle.name = "TitaniaHullPreview"
-		_titania_hull_toggle.text = "Test Titania: Hull Doctrine"
-		_titania_hull_toggle.tooltip_text = "Select Titania and launch an unsaved Developer Test. Spend Hull for attacks and supplies; ordinary expeditions and existing saves are unchanged."
+		_titania_hull_toggle.text = "Test Titania: Original Hull Doctrine"
+		_titania_hull_toggle.tooltip_text = "Select Titania and launch an unsaved Developer Test with 40 Hull and 3-Hull Reclamation. Fresh normal expeditions use 34 Hull and 2-Hull Reclamation."
 		_titania_hull_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 		Presentation.action(_titania_hull_toggle)
 		_titania_hull_toggle.toggled.connect(func(value: bool): BuildProfile.set_titania_hull(value))

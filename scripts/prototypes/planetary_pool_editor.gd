@@ -37,7 +37,7 @@ func _ready() -> void:
 	column.add_child(ship)
 	for index in Ships.PLAYERS.size():
 		var profile: Resource = Ships.PLAYERS[index]
-		ship.add_item(profile.ship_name + (" · Siege Doctrine" if index == Ships.TITANIA_INDEX else ""))
+		ship.add_item(profile.ship_name + (" · Hull Doctrine" if index == Ships.TITANIA_INDEX else ""))
 	ship.select(initial_ship)
 	ship.item_selected.connect(func(_index): _stock())
 	var battlefield_row := HBoxContainer.new()

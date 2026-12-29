@@ -96,14 +96,19 @@ func verify_titania_siege() -> void:
 	var contract := preload("res://scripts/cards/card_effect_contract.gd")
 	var card_library := preload("res://scripts/cards/card_library.gd")
 	var stock: Resource = ships.TITANIA_LEGACY
-	var alternate: Resource = ships.PLAYERS[2]
+	var alternate: Resource = ships.TITANIA_SIEGE
 	var options := Launch.configuration("defense", 1, -1)
 	var original := State.new()
 	original.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
 	original.legacy_titania = true
-	var candidate := State.new()
-	candidate.start(2, Rules, 1501, options, State.SkillProgress.GRID)
-	check(original.ship() == stock and candidate.ship() == alternate, "Legacy retains stock; new developer session uses Siege Doctrine")
+	var fresh := State.new()
+	fresh.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
+	var siege_payload := Save.encode(fresh)
+	siege_payload.erase("titania_hull_revision")
+	siege_payload.titania_siege_revision = true
+	siege_payload.hull = 40
+	var candidate: State = Save.new().decode(siege_payload, Rules)
+	check(original.ship() == stock and candidate.ship() == alternate, "Legacy retains stock; earlier Siege payload restores Siege Doctrine")
 	check(original.starting_discipline() == "titania" and candidate.starting_discipline() == "titania", "Both retain the Titania skill discipline")
 	check(alternate.hull_capacity == 40 and alternate.shields == 6 and alternate.materials == 13 and alternate.energy == 14 and alternate.crew == 13 and alternate.synthesizer == 3 and alternate.reactor == 2 and alternate.quarters == 2, "Revised Siege Doctrine keeps Hull and restores Materials production")
 	check(candidate.player_pool().size() == original.player_pool().size() and candidate.player_pool().has(alternate.signature_card) and not candidate.player_pool().has(stock.signature_card), "New signature, same deck size")
@@ -150,9 +155,8 @@ func verify_titania_siege() -> void:
 	var other := State.new()
 	other.start(0, Rules, 1501, options, State.SkillProgress.GRID)
 	check(other.ship() == ships.PLAYERS[0], "Other ships never change")
-	var normal := State.new()
-	normal.start(2, Rules, 1501, {}, State.SkillProgress.GRID)
-	check(normal.ship() == alternate and normal.player_pool() == candidate.player_pool(), "New normal runs use the same revised Siege Doctrine")
+	var normal: State = Save.new().decode(siege_payload, Rules)
+	check(normal.ship() == alternate and normal.player_pool() == candidate.player_pool(), "Retained Siege payload restores the original revised deck")
 	for id in normal.arsenal.inventory:
 		check(not normal.owns_card(id), "Black Market stock excludes owned Siege starter identities")
 	for base in [preload("res://cards/05_structural_reinforcement.tres"), preload("res://cards/16_missile_team.tres"), preload("res://cards/45_emergency_bulkheads.tres"), preload("res://cards/62_emergency_medical_team.tres")]:
@@ -164,7 +168,7 @@ func verify_titania_siege() -> void:
 	var stand_id: String = last_stand.identity_key()
 	check(normal.spend_card_upgrade(signature_id) and normal.spend_card_upgrade(stand_id) and normal.set_card_equipped(stand_id, false), "New exclusive upgrades and equipped states use public progression")
 	var promoted_save := Save.encode(normal)
-	check(promoted_save.get("titania_siege_revision", false) and promoted_save.ship_id == "res://ships/player/titania.tres", "New Titania saves retain canonical ship ID with version marker")
+	check(promoted_save.get("titania_siege_revision", false) and promoted_save.ship_id == "res://ships/player/titania.tres", "Retained Siege saves preserve canonical ship ID and version marker")
 	var restored := Save.new().decode(promoted_save, Rules)
 	check(restored != null and restored.ship() == alternate and restored.upgraded_cards[signature_id].upgrade_level == 1 and restored.upgraded_cards[stand_id].upgrade_level == 1 and restored._deck.unequipped.has(stand_id), "Current Siege cards and upgrades resume")
 	original.skills.upgrades = 1
@@ -177,7 +181,7 @@ func verify_titania_siege() -> void:
 	build.lock()
 	var locked := State.new()
 	locked.start(2, Rules, 1501, options, State.SkillProgress.GRID)
-	check(locked.ship() == alternate and locked.developer_test.is_empty(), "Lock rejects overrides but public Siege Doctrine remains")
+	check(locked.ship() == ships.PLAYERS[2] and locked.developer_test.is_empty(), "Lock rejects overrides but revised public Hull Doctrine remains")
 	check(preload("res://scripts/tutorial/tutorial_profile.gd").unlock_fleet_for_testing() == ERR_UNAUTHORIZED, "Fleet unlock cannot be invoked when developer access is locked")
 	check(candidate.ship() == alternate, "Active test keeps its launch snapshot")
 	build.unlock(build.DEVELOPER_PIN)
@@ -207,14 +211,15 @@ func verify_titania_hull() -> void:
 	check(other.ship() == ships.PLAYERS[0] and not other.developer_test.has("titania_hull"), "No effect on other ships")
 	check(normal.starting_discipline() == candidate.starting_discipline(), "Variant retains Titania skill discipline")
 	check(candidate.ship().hull_capacity == 40 and candidate.ship().shields == 6 and candidate.player_pool().size() == normal.player_pool().size(), "Keep base durability and 29-card pool")
-	check(candidate.player_pool().has(preload("res://cards/experimental/last_stand.tres")) and not candidate.player_pool().has(normal.ship().signature_card), "Last Stand retained; signature changes")
+	check(candidate.player_pool().has(preload("res://cards/experimental/last_stand.tres")) and not candidate.player_pool().has(ships.TITANIA_SIEGE.signature_card), "Last Stand retained; original Siege signature absent")
 	var setup := candidate.preview_battle_setup(-1, ships.ENEMIES[0])
 	check(setup.player_profile == ships.TITANIA_HULL and setup.player_cards.has(ships.TITANIA_HULL.signature_card), "Actual battle setup uses Hull Doctrine")
 	var attack: Resource = cards.TITANIA_HULL_TEST_CARDS[0]
 	var supply: Resource = cards.TITANIA_HULL_TEST_CARDS[1]
 	var repair: Resource = cards.TITANIA_HULL_TEST_CARDS[2]
 	for base in cards.TITANIA_HULL_TEST_CARDS:
-		check(candidate.player_pool().has(base) and not normal.player_pool().has(base) and not cards.CARDS.has(base) and not cards.REWARD_CARDS.has(base), "Private starter only: " + base.card_name)
+		check(candidate.player_pool().has(base) and not cards.REWARD_CARDS.has(base), "Comparator starter only: " + base.card_name)
+		check(cards.CARDS.has(base) == (base != supply) and normal.player_pool().has(base) == (base != supply), "Only the original 3-Hull Reclamation stays private")
 		check(contract.card(base).is_empty(), "Valid definition: " + base.card_name)
 		for level in range(3):
 			var card: Resource = base.with_upgrade(level)
@@ -256,18 +261,43 @@ func verify_titania_hull() -> void:
 	target.hull = 40
 	target.shields = 0
 	check(modifier.resolve_effects(attack, actor, target, {"kind": 2, "active": true, "ion_factor": 2.0}, null, {}) and actor.hull == 1 and target.hull == 20, "Storm amplitude changes attack, not Hull cost")
-	check(ground_cards.filtered(candidate.player_pool()) == normal.player_pool(), "Ground uses ordinary Titania loadout, not orbital Hull sacrifice")
-	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).identity_key() == normal.ship().signature_card.identity_key(), "Ground signature substitutes original identity")
+	check(ground_cards.filtered(candidate.player_pool()) == ships.TITANIA_SIEGE.starting_cards, "Ground uses ordinary Titania loadout, not orbital Hull sacrifice")
+	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).identity_key() == ships.TITANIA_SIEGE.signature_card.identity_key(), "Ground signature substitutes original identity")
 	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).upgrade_level == 2, "Ground substitution respects earned upgrades")
 	candidate.skills.upgrades = 1
 	check(candidate.spend_card_upgrade(attack.identity_key()), "Private experimental cards can be upgraded during the test")
 	var store := Save.new()
 	store.path = "user://hull-test-isolation.json"
 	store.clear_run()
-	check(store.save_run(normal), "Ordinary Titania can still save")
+	# The revised normal deck is deliberately not the unsaved comparator.
+	var revised_supply := preload("res://cards/experimental/hull_reclamation_revised.tres")
+	check(normal.ship().hull_capacity == 34 and normal.hull == 34 and normal.ship().synthesizer == 3 and normal.player_pool().size() == 29, "Fresh normal Titania is Hull Doctrine 34")
+	check(normal.player_pool().has(revised_supply) and revised_supply in cards.CARDS and not revised_supply in cards.REWARD_CARDS, "Revised supply is save-registered and not a shared reward")
+	check(ground_cards.filtered(normal.player_pool()) == ships.TITANIA_SIEGE.starting_cards, "Public ground pool keeps the Siege equivalents")
+	var normal_setup := normal.preview_battle_setup(-1, ships.ENEMIES[0])
+	check(normal_setup.player_profile == ships.PLAYERS[2] and normal_setup.player_state.hull_capacity == 34 and normal_setup.player_cards.has(attack), "Normal combat uses revised profile and signature")
+	for level in range(3):
+		var revised_card := revised_supply.with_upgrade(level)
+		var payer := normal_setup.player_state.snapshot()
+		var opponent := normal_setup.enemy_state.snapshot()
+		payer.hull = 3
+		var starting_materials: int = payer.materials
+		check(effects.play(revised_card, payer, opponent, null, true) and payer.hull == 1 and payer.materials == starting_materials + [5, 7, 9][level], "Revised Reclamation pays exactly 2 Hull at each tier")
+		payer.hull = 2
+		var unchanged := payer.duplicate(true)
+		check(not effects.can_pay(revised_card, payer) and not effects.play(revised_card, payer, opponent, null, true) and payer == unchanged, "Revised Reclamation cannot consume final Hull")
+	normal.skills.upgrades = 2
+	check(normal.spend_card_upgrade(attack.identity_key()) and normal.spend_card_upgrade(revised_supply.identity_key()), "Public doctrine upgrades use normal progression")
+	var fresh_save := Save.encode(normal)
+	check(fresh_save.get("titania_hull_revision", false) and not fresh_save.has("titania_siege_revision") and fresh_save.ship_id == "res://ships/player/titania.tres", "New revision retains canonical save identity")
+	var bad_save := fresh_save.duplicate(true)
+	bad_save.titania_siege_revision = true
+	check(Save.new().decode(bad_save, Rules) == null, "Conflicting Titania revisions rejected")
+	check(store.save_run(normal), "Ordinary revised Titania can save")
 	var saved := FileAccess.get_file_as_bytes(store.path)
 	check(not store.save_run(candidate) and FileAccess.get_file_as_bytes(store.path) == saved, "Experimental save attempt preserves ordinary save")
-	check(store.load_run().state.ship() == ships.PLAYERS[2], "Resume restores canonical Siege Doctrine")
+	var restored := store.load_run().state as Resource
+	check(restored != null and restored.ship() == ships.PLAYERS[2] and restored.hull == 34 and restored.upgraded_cards[attack.identity_key()].upgrade_level == 1 and restored.upgraded_cards[revised_supply.identity_key()].upgrade_level == 1, "Resume preserves revised Hull Doctrine and upgrades")
 	store.clear_run()
 	build.lock()
 	var locked := State.new()

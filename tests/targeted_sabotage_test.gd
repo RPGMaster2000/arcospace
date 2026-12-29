@@ -54,7 +54,7 @@ func snapshot() -> Dictionary:
 
 
 func run() -> void:
-	check(Library.CARDS.size() == 174, "174 registered identities")
+	check(Library.CARDS.size() == 177, "177 registered identities")
 	var occurrences: Dictionary = {}
 	for index in range(6):
 		var base: Resource = Library.CARDS[68 + index]
@@ -180,8 +180,8 @@ func run() -> void:
 			identities[card.identity_key()] = true
 			if slot < 25:
 				check(
-					card.tier == 1 and card.signature_ship < 0,
-					"First 25 slots hold ordinary Tier 1 identities"
+					card.tier == 1 and (card.signature_ship < 0 or (ship_index == Ships.TITANIA_INDEX and card in [preload("res://cards/experimental/hull_reclamation_revised.tres"), preload("res://cards/experimental/bulkhead_reconstruction.tres")])),
+					"First 25 slots hold Tier 1 identities, including Titania doctrine support"
 				)
 			if Library.CARDS.find(card) >= 68 and Library.CARDS.find(card) < 74:
 				found.append(Library.CARDS.find(card))

@@ -6,7 +6,7 @@ Generated from loaded Resources by `tools/generate_balance_docs.gd`. Edit the in
 |---|---|---|---|---|---|---|---|---|---|
 | Endeavour | Balanced Cruiser; Balanced cruiser: reliable offense, defense and economy. Start with Adaptive Command, then build in any direction. | 35 / 12 | 10/10/10 | 2/2/2 | 14 / 0.0% | Player | — | — | `ships/player/endeavour.tres` |
 | Thunderbolt | Fast and Tactical; Fast attacker: high early damage and shield-breaking pressure, but limited recovery. Relentless Barrage rewards finishing exposed enemies. | 28 / 17 | 14/10/8 | 1/3/2 | 11 / 35.0% | Player | — | — | `ships/player/thunderbolt.tres` |
-| Titania | Siege Doctrine; absorb attacks and time powerful counterstrikes. | 40 / 6 | 13/14/13 | 3/2/2 | 17 / -10.0% | Player | — | — | `ships/player/titania.tres` |
+| Titania | Hull Doctrine; spend Hull for attacks and supplies, rebuild under pressure. | 34 / 6 | 13/14/13 | 3/2/2 | 17 / -10.0% | Player | — | — | `ships/player/titania.tres` |
 | Ganymede | Industrial Cruiser; Industrial cruiser: turn strong Materials production into long-term growth. Industrial Repurposing converts spare Materials into Energy and Crew. | 35 / 12 | 8/12/10 | 3/1/2 | 14 / 0.0% | Player | — | — | `ships/player/ganymede.tres` |
 | Callisto | Shield Cruiser; Energy-control cruiser: manipulate Shields and reserves to win efficient exchanges. Shield Capacitor rewards maintaining superior defenses. | 35 / 12 | 10/8/12 | 2/3/1 | 14 / 0.0% | Player | — | — | `ships/player/callisto.tres` |
 | Orion | Boarding Cruiser; Boarding cruiser: pierce defenses, raid reserves and disrupt enemy plans. Boarding Operations offers a reliable opening assault. | 35 / 12 | 8/12/10 | 1/2/3 | 14 / 0.0% | Player | — | — | `ships/player/orion.tres` |

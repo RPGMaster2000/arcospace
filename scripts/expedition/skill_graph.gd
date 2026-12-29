@@ -105,7 +105,7 @@ static func validate() -> PackedStringArray:
 	var graph := nodes()
 	var library := cards()
 	var starter := {}
-	for ship in Ships.PLAYERS + [Ships.TITANIA_LEGACY]:
+	for ship in Ships.PLAYERS + [Ships.TITANIA_LEGACY, Ships.TITANIA_SIEGE]:
 		for card in ship.starting_cards: starter[card.identity_key()] = true
 	# Siege Doctrine deliberately starts with these four former merchant-only
 	# cards. Keep merchant stock for other ships; Arsenal.eligible excludes
