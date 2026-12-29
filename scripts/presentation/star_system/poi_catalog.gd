@@ -15,6 +15,7 @@ const ENTRIES := {
 
 # Optional private configuration is deliberately outside the public asset tree.
 # Load once per process; edits take effect on the next launch.
+const GENERATED_CONFIG := "res://private/poi/playswap/catalog.cfg"
 const PRIVATE_CONFIG := "res://private/poi/catalog.cfg"
 static var _private_entries: Variant = null
 
@@ -28,8 +29,17 @@ static func read_config(path: String) -> Dictionary:
 			rows[section] = row
 	return rows
 
+static func merge_configs(generated: Dictionary, custom: Dictionary) -> Dictionary:
+	var combined := generated.duplicate(true)
+	for kind in custom:
+		var row: Dictionary = combined.get(kind, {}).duplicate()
+		row.merge(custom[kind], true)
+		combined[kind] = row
+	return combined
+
 static func entry(kind: String) -> Dictionary:
-	if _private_entries == null: _private_entries = read_config(PRIVATE_CONFIG)
+	if _private_entries == null:
+		_private_entries = merge_configs(read_config(GENERATED_CONFIG), read_config(PRIVATE_CONFIG))
 	var result: Dictionary = ENTRIES.get(kind, {}).duplicate()
 	result.merge(_private_entries.get(kind, {}), true)
 	return result
@@ -59,7 +69,17 @@ static func load_entry(entry: Dictionary, detail: bool) -> Node3D:
 	child.position = entry.get(key + "_offset", Vector3.ZERO)
 	child.rotation_degrees = entry.get(key + "_rotation", Vector3.ZERO)
 	child.scale = entry.get(key + "_scale", Vector3.ONE)
-	if entry.get(key + "_accent") is Color: apply_accent(child, entry[key + "_accent"])
+	var accent: Variant = entry.get(key + "_accent")
+	if detail and accent is Color: apply_accent(child, accent)
+	if not detail:
+		# Chart copies never cast real-time shadows. Duplicate standard material
+		# instances so later stellar calibration cannot modify the shared dossier.
+		apply_accent(child, accent if accent is Color else Color.WHITE)
+		var meshes: Array = [child]
+		meshes.append_array(child.find_children("*", "MeshInstance3D", true, false))
+		for mesh in meshes:
+			if mesh is MeshInstance3D:
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return wrapper
 
 # Duplicate only the affected standard materials. The source scene and other

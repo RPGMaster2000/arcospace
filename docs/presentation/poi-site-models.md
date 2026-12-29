@@ -65,3 +65,45 @@ dossier_accent=Color(0.8, 0.9, 1, 1)
 ```
 
 The existing [ambientCG metal plating](../../third_party/ambientcg/metalplates017a/README.md) (CC0) textures the minehead and planetary structures. The CC0 Kenney panels and pipe fittings are used as small additions to the relay, research and mine. The research dossier also reuses the CC BY 4.0 Viktor station hull, with its documented attribution and license. No licensed Playswap or other restricted external assets were added. `tools/capture_poi_catalog.gd` captures map and dossier fixtures at 1280, 1440 and 1680 by 720 pixels on the selected renderer. It rotates through seeds 1, 38 and 1042, and includes separate staged occupied and liberated states. Those fixtures do not replace device performance and interaction checks.
+
+## Playswap replacement pass (owner's licensed build)
+
+The optional installer `tools/install_playswap_poi.py` assembles meshes from the
+purchased **Space Pack - Planets, Asteroids & Stations**. It does not download
+anything or include any licensed meshes, textures, credentials or URLs in Git.
+Run this from your project checkout with the extracted pack (Blender 4.3+):
+
+```sh
+blender --background --python-exit-code 1 --python tools/install_playswap_poi.py -- "/path/to/extracted/space-pack"
+```
+
+The generated overlay lives entirely in ignored `private/poi/playswap/`.
+It has its own catalogue; hand-edited `private/poi/catalog.cfg` overrides
+individual generated keys. Use `--replace` only to regenerate that overlay,
+or move the generated directory outside the project to revert to public art.
+Do not place the vendor archives or original models in a tracked folder.
+The installer needs the original `models/`, `textures/` and `LICENSE.txt`
+layout. Run a Godot editor import after generation. The export presets include
+both optional catalogue files; public CI never installs or needs the pack.
+A local packaged build includes the private visual replacements after import.
+
+The first pass covers twelve existing site dossiers, eleven corresponding chart
+landmarks: Trading Outpost, research station, fuel depot, sensor relay, mining
+operation, ancient navigation array, quarantined colony, Raider Cache, distress
+signal, pirate debris, derelict starship, and the Atmospheric Harvester dossier
+only (the actual gas giant and its atmosphere remain unchanged). The geometries
+are separate from all navigation, occupation, rewards, and encounter IDs.
+Existing phenomena and enemy/player ship hulls are deliberately unchanged.
+Trading Outpost and derelict still use the authored entrance, marker, guide
+lights and traffic/debris timing; complete replacement hulls no longer receive
+intersecting placeholder fittings.
+
+Map meshes are joined and decimated to no more than 3,000 triangles, use 512px
+shared color/emission/AO textures, and no normal or metallic/roughness maps or
+shadow casters. Dossiers retain the textured geometry up to 18,000 triangles
+and the existing bounded update clock. These are geometry budgets, not a claim
+of device FPS. Use `godot --headless --path . --script tools/check_private_playswap_poi.gd`
+to verify that all supplied models load through the real catalogue and
+miniature paths, the gas giant remains astronomical, and the map and dossier
+budgets hold. Use the actual dossier capture tool for visual approval; local
+phone frame pacing, composition and navigation remain manual checks.

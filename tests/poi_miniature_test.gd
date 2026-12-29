@@ -51,7 +51,21 @@ func run() -> void:
 	wreck.present(null, false, false, Vector2.ZERO)
 	check(is_instance_valid(wreck._replacement) and wreck._beacon == Vector3(2,1,3), "Derelict vignette mounts the private model and marker")
 	wreck.free()
-	Catalogue._private_entries = null
+	# Keep public fallback assertions independent of the owner's installed pack.
+	Catalogue._private_entries = {}
+	var combined := Catalogue.merge_configs({"fuel_depot": {"map_scene": "generated", "frame": 2.4}}, {"fuel_depot": {"frame": 3.1}})
+	check(combined["fuel_depot"]["map_scene"] == "generated" and combined["fuel_depot"]["frame"] == 3.1, "Manual settings override generated keys without removing other supplied art")
+	Catalogue._private_entries = {"research_station": {"map_scene": "res://third_party/viktor_stations/trading_outpost.tscn"}}
+	var chart_rng_fixture := RandomNumberGenerator.new()
+	var legacy := Models.build({"model_kind": "research_station"}, chart_rng_fixture)
+	check(legacy.has_node("StationPresentation"), "The optional Starfront map never replaces docking anchors in unrelated world previews")
+	legacy.free()
+	var chart_private := Models.build({"model_kind": "research_station", "starfront_chart": true}, chart_rng_fixture)
+	check(chart_private.name == "PoIReplacement", "Only the Starfront chart uses private map scenes")
+	for mesh in chart_private.find_children("*", "MeshInstance3D", true, false):
+		check(mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Private map meshes never cast dynamic shadows")
+	chart_private.free()
+	Catalogue._private_entries = {}
 	check(Catalogue.load_entry({"map_scene": "res://missing-optional-model.tscn"}, false) == null, "Missing optional scene preserves public fallback")
 	var replacement := Catalogue.load_entry({"map_scene": "res://scenes/ship_3d.tscn", "map_offset": Vector3(1,2,3), "map_scale": Vector3.ONE * 2.0}, false)
 	check(replacement != null and replacement.get_child(0).position == Vector3(1,2,3) and replacement.get_child(0).scale == Vector3.ONE * 2.0, "Optional scene receives its wrapper transform")
@@ -134,5 +148,6 @@ func run() -> void:
 	check(shared.rim_enabled == rim_before,"Map lighting does not mutate hero palettes")
 	map_service.free()
 	Preferences.set_ui_motion(saved)
+	Catalogue._private_entries = null
 	print("PoI miniature: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
