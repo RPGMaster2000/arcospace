@@ -185,7 +185,8 @@ func derelict_arrival() -> void:
 				"Receipt and primary action fit desktop and ultrawide mobile")
 		root.size = original_size
 		await create_timer(0.65).timeout
-		check(is_equal_approx(receipt.panel.modulate.a, 1.0) and is_equal_approx(receipt.scan, 1.0),
+		check(is_equal_approx(receipt.panel.modulate.a, 1.0) and receipt.detail_labels.all(func(label): return is_equal_approx(label.modulate.a, 1.0))
+			and receipt.get_node_or_null("HolographicScreenReveal") == null,
 			"Reward reveal settles without a continuous animation")
 		await capture("poi-reward-receipt")
 		receipt.settings_action.pressed.emit()
@@ -266,7 +267,8 @@ func invasion_receipt() -> void:
 			check(not is_instance_id_valid(miniature_id), "Reward transition releases the ordinary miniature viewport")
 
 		if is_instance_valid(receipt):
-			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0 and receipt.scan == 1.0,
+			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0
+				and receipt.get_node_or_null("HolographicScreenReveal") == null,
 				"Reduced Motion shows a settled, immediately usable receipt")
 			check(host.star_map.camera.transform.is_equal_approx(pose), "Normal PoI receipt does not reframe the camera")
 			check(receipt.detail_labels[0].text == state.last_outcome, "Normal invasion outcome keeps mechanical qualifiers")

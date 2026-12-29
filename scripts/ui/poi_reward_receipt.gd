@@ -18,12 +18,7 @@ var actions: Array[Button] = []
 var settings_action: Button
 var accent := Holo.DEFAULT.reward
 var reveal_motion: Tween
-var _scan_layer: Control
 var _scroll: ScrollContainer
-var scan: float = 1.0:
-	set(value):
-		scan = value
-		if is_instance_valid(_scan_layer): _scan_layer.queue_redraw()
 var _submitted := false
 var _fit_pending := false
 
@@ -52,9 +47,6 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	var shade := ColorRect.new()
 	shade.color = Color(0.018, 0.036, 0.061, 0.74)
 	_fullscreen(shade, 2)
-	_scan_layer = Control.new()
-	_fullscreen(_scan_layer, 3)
-	_scan_layer.draw.connect(_draw_scan)
 	# These remain neutral when the previous operation was not a success.
 	if state.last_poi_success == 0: accent = Holo.DEFAULT.warning
 	panel = PanelContainer.new()
@@ -142,16 +134,13 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	_queue_fit()
 	_focus_primary.call_deferred()
 	Holo.audio(Holo.DEFAULT.reward_sound, self)
-	# Only the receipt animates, not the map. One short scan and staged fade
-	# finish automatically; Reduced Motion and Skip Cinematics settle at once.
+	# Only the receipt panel and its details fade, not the parked map.
+	# Reduced Motion and Skip Cinematics settle at once.
 	var seconds := 0.0 if Preferences.skip_cinematics() else Motion.duration(0.52, true)
 	if seconds > 0.0:
-		Motion.ScreenReveal.mount(self).play(seconds, accent, false, Color("07131fdd"))
 		panel.modulate.a = 0.32
-		scan = 0.0
 		reveal_motion = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		reveal_motion.tween_property(panel, "modulate:a", 1.0, seconds * 0.70)
-		reveal_motion.tween_property(self, "scan", 1.0, seconds)
 		for i in detail_labels.size():
 			var label: Label = detail_labels[i]
 			label.modulate.a = 0.0
@@ -223,13 +212,3 @@ func _fit() -> void:
 		button.add_theme_font_size_override("font_size", metrics.font_pixels(20, 15))
 	panel.size = Vector2(minf(730.0, bounds.size.x), minf(430.0, bounds.size.y))
 	panel.position = bounds.get_center() - panel.size * 0.5
-	if is_instance_valid(_scan_layer): _scan_layer.queue_redraw()
-
-
-func _draw_scan() -> void:
-	if not is_instance_valid(panel): return
-	# A brief radar sweep is explicitly decorative, not a percent-complete meter.
-	if scan < 1.0:
-		var center := panel.position + panel.size * 0.5
-		var radius := panel.size.y * (0.6 + scan * 0.7)
-		_scan_layer.draw_arc(center, radius, 0.0, TAU, 48, Color(accent, 0.28 * (1.0 - scan)), 2.0, true)

@@ -39,8 +39,6 @@ var dossier_miniature: Control
 var dossier_backdrop: TextureRect
 var dossier_blur: SubViewport
 var dossier_frame: Panel
-var dossier_trace: Control
-var dossier_veil: ColorRect
 var _modifier_motion: Tween
 var motion: Tween
 var countermeasure_caption: Label
@@ -215,15 +213,14 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 	dossier_miniature.name = "HostileMiniature"
 	dossier_frame.add_child(dossier_miniature)
 	dossier_miniature.present("hostile_ship", 0, profile)
-	dossier_trace = preload("res://scripts/ui/dossier_frame_reveal.gd").new()
-	dossier_frame.add_child(dossier_trace)
-	dossier_trace.reveal(0.45 if animated else 0.0)
-	dossier_veil = preload("res://scripts/ui/holographic/screen_reveal.gd").mount(dossier_frame)
+	dossier_frame.modulate.a = 0.0 if animated else 1.0
 
 
 func restore_dossier() -> void:
 	if is_instance_valid(dossier_backdrop): dossier_backdrop.show()
-	if is_instance_valid(dossier_frame): dossier_frame.show()
+	if is_instance_valid(dossier_frame):
+		dossier_frame.modulate.a = 1.0
+		dossier_frame.show()
 	if is_instance_valid(dossier_miniature):
 		dossier_miniature.show()
 		dossier_miniature._sync_render()
@@ -480,10 +477,11 @@ func set_locked(value: bool) -> void:
 
 
 func reveal(animated: bool) -> void:
-	if is_instance_valid(dossier_veil): dossier_veil.play(0.76 if animated else 0.0, RED)
+	if is_instance_valid(dossier_frame): dossier_frame.modulate.a = 0.0 if animated else 1.0
 	lower.show()
 	if animated:
 		motion = create_tween().set_parallel(true)
+		if is_instance_valid(dossier_frame): motion.tween_property(dossier_frame, "modulate:a", 1.0, 0.45)
 		for i in range(panels.size()):
 			panels[i].modulate.a = 0.0
 			motion.tween_property(panels[i], "modulate:a", 1.0, 0.30).set_delay(i * 0.13)
@@ -496,12 +494,10 @@ func reveal(animated: bool) -> void:
 
 func retract(animated: bool, message: String) -> void:
 	set_locked(true)
-	if is_instance_valid(dossier_frame) and animated:
-		dossier_trace.reveal(0.35)
-		dossier_veil.play(0.35, RED, true)
 	context.text = message
 	if animated:
 		motion = create_tween()
 		motion.tween_property(lower, "modulate:a", 0.0, 0.52).set_trans(Tween.TRANS_SINE)
+		if is_instance_valid(dossier_frame): motion.parallel().tween_property(dossier_frame, "modulate:a", 0.0, 0.52).set_trans(Tween.TRANS_SINE)
 		await motion.finished
 	lower.hide()
