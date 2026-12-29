@@ -30,7 +30,7 @@ const OPENING := {
 	"skill_done":["Card upgrade earned","Open Tactical Archive to use your upgrade.",""],
 	"archive":["Tactical Archive","Manage equipped cards, inspect effects and upgrade your collection.",""],
 	"upgrade":["Upgrade Laser Burst","Select Laser Burst, compare its next level and choose Upgrade.",""],
-	"upgrade_done":["Upgrade complete","Select Done, then return to the map.",""],
+	"upgrade_done":["Upgrade complete","Your upgraded card returns to the Archive. Return to the map.",""],
 	"ready":["You’re ready, Captain","Protect the Homeworld, visit stations and improve your ship. New hints appear when needed.","free"],
 }
 
