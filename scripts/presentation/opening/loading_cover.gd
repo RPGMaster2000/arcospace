@@ -5,7 +5,6 @@ extends CanvasLayer
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Type = preload("res://scripts/ui/holographic/typography.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
-const ScreenReveal = preload("res://scripts/ui/holographic/screen_reveal.gd")
 const COVER_SECONDS := 0.12
 const REVEAL_SECONDS := 0.22
 var plate: ColorRect
@@ -221,7 +220,7 @@ func _start_reveal(seconds: float) -> void:
 	if seconds <= 0.0:
 		dismiss()
 		return
-	plate.material = ScreenReveal.make_material()
+	plate.modulate.a = 1.0
 	_reveal_start_usec = Time.get_ticks_usec()
 	_reveal_duration_usec = maxi(1, roundi(seconds * 1000000.0))
 	set_process(true)
@@ -229,10 +228,7 @@ func _start_reveal(seconds: float) -> void:
 
 func _process(_delta: float) -> void:
 	var progress := clampf(float(Time.get_ticks_usec() - _reveal_start_usec) / _reveal_duration_usec, 0.0, 1.0)
-	plate.material.set_shader_parameter("progress", progress)
-	var content_alpha := 1.0 - smoothstep(0.0, 0.65, progress)
-	for child in plate.get_children():
-		if child is CanvasItem: child.modulate.a = content_alpha
+	plate.modulate.a = 1.0 - smoothstep(0.0, 1.0, progress)
 	if progress >= 1.0: dismiss()
 
 

@@ -236,7 +236,6 @@ func present(
 	var seconds := Motion.duration(FADE_TIME)
 	shade.modulate.a = 0.0 if opening and seconds > 0.0 else 1.0
 	if opening and seconds > 0.0:
-		if Motion.ScreenReveal.enabled(): Motion.ScreenReveal.mount(shade).play(Motion.ScreenReveal.MAJOR_OPEN)
 		motion = create_tween()
 		motion.tween_property(shade, "modulate:a", 1.0, seconds)
 	if offers:
