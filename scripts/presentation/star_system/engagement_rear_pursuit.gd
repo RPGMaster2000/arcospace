@@ -107,10 +107,11 @@ static func sample(seconds: float, mirror: float, clearance: float) -> Dictionar
 
 # The player leads this variant. The pursuit line remains forward-facing
 # while the hostile bends outward and makes the banking reversal.
-const PLAYER_BUILDUP := 0.48
-const PLAYER_BOOST := 1.28
-const PLAYER_TURN := 2.08
-const PLAYER_SETTLE := 0.92
+const PLAYER_BUILDUP := 0.60
+const PLAYER_BOOST := 1.61
+const PLAYER_TURN := 2.62
+const PLAYER_SETTLE := 1.17
+const PLAYER_BANK := 16.0
 const PLAYER_SECONDS := PLAYER_BUILDUP + PLAYER_BOOST + PLAYER_TURN + PLAYER_SETTLE
 const PLAYER_TURN_START := PLAYER_BUILDUP + PLAYER_BOOST
 const PLAYER_REVEAL_START := PLAYER_TURN_START + PLAYER_TURN
@@ -118,7 +119,7 @@ const PLAYER_REVEAL_START := PLAYER_TURN_START + PLAYER_TURN
 static func sample_player(seconds: float, mirror: float, clearance: float) -> Dictionary:
 	var time := clampf(seconds, 0.0, PLAYER_SECONDS)
 	var radius := maxf(0.60, clearance * 0.60 + 0.20)
-	var initial := Vector3(-1.52, 0.06, -0.22 * mirror)
+	var initial := Vector3(-3.00, 0.06, -0.22 * mirror)
 	var lift := initial + Vector3(0.60, 0.16, 0.0)
 	var brake := Vector3(-0.36, 0.0, 0.0)
 	var t := clampf((time - PLAYER_BUILDUP) / (PLAYER_SECONDS - PLAYER_BUILDUP), 0.0, 1.0)
@@ -130,7 +131,7 @@ static func sample_player(seconds: float, mirror: float, clearance: float) -> Di
 	var bank := mirror * deg_to_rad(7.0) * sin(PI * u)
 	var thrust := lerpf(0.14, 0.64, _smooth(time / PLAYER_BUILDUP))
 	var focus := lerpf(0.22, 0.15, _smooth(time / PLAYER_BUILDUP))
-	var camera_angle := lerpf(138.0, 134.0, _smooth(time / PLAYER_BUILDUP))
+	var camera_angle := 138.0
 	var camera_distance := lerpf(1.14, 1.06, _smooth(time / PLAYER_BUILDUP))
 	var elevation := 0.24
 	var settlement := 0.0
@@ -138,34 +139,36 @@ static func sample_player(seconds: float, mirror: float, clearance: float) -> Di
 		var boost := (time - PLAYER_BUILDUP) / PLAYER_BOOST
 		thrust = lerpf(0.64, 1.0, _smooth(boost / 0.25)) - 0.25 * _smooth((boost - 0.60) / 0.40)
 		focus = 0.15
-		camera_angle = lerpf(134.0, 146.0, _smooth(boost))
+		camera_angle = 138.0
 		camera_distance = lerpf(1.06, 1.00, _smooth(boost))
 	elif time >= PLAYER_TURN_START and time < PLAYER_REVEAL_START:
 		var turn := (time - PLAYER_TURN_START) / PLAYER_TURN
 		thrust = lerpf(0.75, 0.36, _smooth(turn))
-		focus = lerpf(0.15, 0.0, _smooth(turn))
-		camera_angle = lerpf(146.0, 112.0, _smooth(turn))
+		focus = lerpf(0.15, 0.10, _smooth(turn))
+		camera_angle = 112.0
 		camera_distance = lerpf(1.00, 0.94, _smooth(turn))
 	elif time >= PLAYER_REVEAL_START:
 		var settle := (time - PLAYER_REVEAL_START) / PLAYER_SETTLE
 		thrust = lerpf(0.36, 0.14, _smooth(settle))
-		focus = 0.0
+		focus = lerpf(0.10, 0.0, _smooth(settle))
 		camera_angle = 112.0
 		camera_distance = 0.94
 		settlement = _smooth(settle)
 	# Opposing ship's own course: it moves and banks outward, reverses
 	# through a broad semicircle, then brakes while the player closes.
-	var enemy_initial := Vector3(0.05, 0.0, 0.20 * mirror)
-	var turn_entry := Vector3(1.45, 0.16, 2.0 * radius * mirror)
-	var turn_exit := Vector3(1.45, 0.04, 0.0)
+	var enemy_initial := Vector3(0.75, 0.0, 0.20 * mirror)
 	var speed := PI * radius / PLAYER_TURN
+	# Preserve a forward tangent even for the widest hull-clearance turn.
+	var turn_x := maxf(1.45, enemy_initial.x + 0.12 + speed * PLAYER_TURN_START / 3.0)
+	var turn_entry := Vector3(turn_x, 0.16, 2.0 * radius * mirror)
+	var turn_exit := Vector3(turn_x, 0.04, 0.0)
 	var enemy := enemy_initial
 	var enemy_heading := Vector3.RIGHT
 	var enemy_bank := 0.0
 	var enemy_thrust := 0.38
 	if time < PLAYER_TURN_START:
 		var v := time / PLAYER_TURN_START
-		var b := enemy_initial + Vector3.RIGHT * 0.26
+		var b := enemy_initial + Vector3.RIGHT * 0.10
 		var c := turn_entry - Vector3.RIGHT * (speed * PLAYER_TURN_START / 3.0)
 		enemy = _cubic(enemy_initial, b, c, turn_entry, v)
 		enemy_heading = _tangent(enemy_initial, b, c, turn_entry, v)
@@ -177,7 +180,7 @@ static func sample_player(seconds: float, mirror: float, clearance: float) -> Di
 		enemy = Vector3(turn_entry.x + radius * sin(angle),
 			lerpf(turn_entry.y, turn_exit.y, _smooth(turn)), radius * (1.0 + cos(angle)) * mirror)
 		enemy_heading = Vector3(PI * radius * cos(angle), (turn_exit.y - turn_entry.y) * 6.0 * turn * (1.0 - turn), -PI * radius * sin(angle) * mirror).normalized()
-		enemy_bank = -mirror * deg_to_rad(BANK) * _smooth(turn / 0.24) * (1.0 - _smooth((turn - 0.72) / 0.28))
+		enemy_bank = -mirror * deg_to_rad(PLAYER_BANK) * _smooth(turn / 0.24) * (1.0 - _smooth((turn - 0.72) / 0.28))
 		enemy_thrust = lerpf(0.62, 0.40, _smooth(turn))
 	else:
 		var settle := (time - PLAYER_REVEAL_START) / PLAYER_SETTLE

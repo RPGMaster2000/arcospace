@@ -154,6 +154,18 @@ func run_cases(group: String) -> void:
 	print("Angle fixture group: " + group)
 	if group != "controls":
 		rear_trajectory()
+		var front: Dictionary = Tracks.sample(Tracks.select(0.0), 0.0)
+		var front_middle: Dictionary = Tracks.sample(Tracks.select(0.0), 0.5)
+		check(front.player.x < front_middle.player.x and front.enemy.x > front_middle.enemy.x,
+			"Head-on ships begin separated and close toward their combat positions")
+		var port: Dictionary = Tracks.sample(Tracks.select(-90.0), 0.25)
+		var starboard: Dictionary = Tracks.sample(Tracks.select(90.0), 0.25)
+		check(is_equal_approx(port.enemy.y, -starboard.enemy.y) and is_equal_approx(port.enemy.z, -starboard.enemy.z),
+			"Flank crossing and heading mirror around the battle axis")
+		for angle in [0.0, -90.0, 90.0]:
+			var finish: Dictionary = Tracks.sample(Tracks.select(angle), 1.0)
+			check(finish.player.is_equal_approx(Vector4.ZERO) and finish.enemy.is_equal_approx(Vector4.ZERO),
+				"Front and flank tracks finish at the authored ship transforms")
 		for example in [[0.0, "front"], [45.0, "front"], [-45.0, "front"], [45.0001, "flank"],
 			[-134.9999, "flank"], [135.0, "rear"], [-135.0, "rear"], [180.0, "rear"], [null, "neutral"]]:
 			check(Tracks.select(example[0]).name == example[1], "Angle boundary " + str(example[0]))
@@ -173,6 +185,9 @@ func run_cases(group: String) -> void:
 		if OS.get_environment("ARCOSPACE_REAR_CAPTURE_ONLY") == "1": fixtures = [["rear", 165.0, "rear", false]]
 		for fixture in fixtures:
 			await contact(fixture[0], fixture[1], fixture[2], fixture[3], true)
+		if DisplayServer.get_name() != "headless":
+			await contact("front-mid-skip", 0.0, "front", false, false)
+			await contact("flank-mid-skip", -90.0, "flank", false, false)
 		if DisplayServer.get_name() != "headless" and OS.get_environment("ARCOSPACE_REAR_CAPTURE") == "1":
 			await contact("rear-large", -165.0, "rear", false, true, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
 			await contact("rear-small", 165.0, "rear", false, true, 1, preload("res://ships/enemy/scrap_skiff.tres"))
@@ -187,6 +202,8 @@ func run_cases(group: String) -> void:
 		if DisplayServer.get_name() == "headless" and group == "all":
 			await contact("large hulls", 90.0, "flank", false, false, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
 			await contact("small hulls", -90.0, "flank", false, false, 1, preload("res://ships/enemy/scrap_skiff.tres"))
+			for index in [0, 3, 4, 5]:
+				await contact("fleet %d" % index, 90.0, "flank", false, false, index, preload("res://ships/enemy/sentinel_dreadnought.tres"))
 	Preferences.set_cinematic_drift(drift)
 	Preferences.set_ui_motion(motion)
 	Preferences.set_skip_cinematics(skip)
@@ -198,7 +215,7 @@ func run_cases(group: String) -> void:
 
 
 func contact(label: String, bearing: Variant, expected: String, voluntary: bool, record: bool, player_index := 0, enemy_profile: Resource = null) -> void:
-	root.size = Vector2i(1280, 720)
+	root.size = Vector2i(1600, 720) if OS.get_environment("ARCOSPACE_SHOT_ULTRAWIDE") == "1" else Vector2i(1280, 720)
 	var host = Host.instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -293,10 +310,26 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	if record:
 		await capture(label + "-assessment")
 		if expected == "rear": await rear_capture(label, "01-assessment")
+	if record and OS.get_environment("ARCOSPACE_SHOT_STUDY") == "1" and expected in ["front", "flank"]:
+		panel.hide()
+		board.get_node("BattleView").show()
+		board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		board.initialize_engagement_entrance()
+		for sample in [0.0, 0.17, 0.34, 0.50, 0.67, 0.84, 1.0]:
+			board.settle_engagement(sample, 0.0)
+			for frame in 2: await process_frame
+			# The production tween uses sine in/out easing; label wall-clock time.
+			var seconds := acos(1.0 - 2.0 * sample) / PI * Tracks.duration(profile)
+			await capture("%s-study-%04dms" % [label, roundi(seconds * 1000.0)])
+			print("SHOT %s %.3f player=%s enemy=%s camera=%s fov=%s" % [label, sample, player.transform, enemy.transform, board.battle_camera.global_transform, board.battle_camera.fov])
+		board.frame_engagement(0.0)
+		board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_DISABLED
+		board.get_node("BattleView").hide()
+		panel.show()
 	host.engagement.authorize(host, 1932)
-	if label == "rear-mid-skip":
+	if label.ends_with("-mid-skip"):
 		var moving := await until(func(): return board.engagement_progress >= 0.32 and board.engagement_preview)
-		check(moving, "Rear live skip reaches the actual maneuver")
+		check(moving, label + ": live skip reaches the actual maneuver")
 		if moving: panel.skip_requested.emit()
 	var animate := record and DisplayServer.get_name() != "headless"
 	var sequence := Vector2i.ZERO
@@ -351,18 +384,23 @@ func stress_geometry(board: Node, label: String) -> void:
 	var camera: Camera3D = board.battle_camera
 	var fits := true
 	var clear := true
+	var hostile_visible := true
+	board.initialize_engagement_entrance()
 	for angle in [0.0, 90.0, -90.0, 165.0, -165.0]:
 		board.engagement_profile = Tracks.select(angle)
 		for step in range(25):
 			board.settle_engagement(float(step) / 24.0, 0.0)
 			clear = clear and player.position.distance_to(enemy.position) >= minimum - 0.01
 			var area := camera.get_viewport().get_visible_rect().grow(1.0)
-			var framed := [player] if absf(angle) >= Tracks.REAR_LIMIT and step > 0 and step < 24 else [player, enemy]
+			var framed := [player] if step < 24 and (absf(angle) < Tracks.REAR_LIMIT or step > 0) else [player, enemy]
 			for ship in framed:
 				for corner in 8:
 					var point: Vector3 = ship.to_global(board._ship_bounds[ship].get_endpoint(corner))
 					fits = fits and not camera.is_position_behind(point) and area.has_point(camera.unproject_position(point))
+			if absf(angle) < Tracks.REAR_LIMIT and (absf(angle) > Tracks.FRONT_LIMIT or step >= 9):
+				hostile_visible = hostile_visible and hull_visible(board, enemy, false)
 	check(clear, label + ": all mirrored tracks preserve measured clearance")
 	check(fits, label + ": intentionally framed hull corners stay in the camera frustum")
+	check(hostile_visible, label + ": opposing hull remains visible through the flank and head-on reveal")
 	board.engagement_profile = profile
 	board.frame_engagement(0.0)

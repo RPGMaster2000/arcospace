@@ -62,6 +62,7 @@ var engagement_bearing: Variant = null
 var engagement_pursuit_bearing: Variant = null
 var engagement_profile: Dictionary = {}
 var engagement_progress := 0.0
+var engagement_opening_active := false
 var _engagement_controls: Dictionary = {}
 var _engagement_ship_rest: Dictionary = {}
 var victory_transition: CanvasLayer
@@ -529,10 +530,14 @@ func present_engagement_shields(setup: RefCounted) -> void:
 # Single entry point for presentation-only staging. Future profiles can choose
 # independent starting poses while the authoritative rest transforms stay intact.
 func initialize_engagement_entrance(orbit := 0.0) -> void:
-	frame_engagement(orbit)
+	engagement_opening_active = true
+	engagement_orbit = orbit
+	engagement_progress = 0.0
+	_sample_engagement(0.0, orbit)
 
 
 func frame_engagement(orbit: float) -> void:
+	engagement_opening_active = false
 	engagement_orbit = orbit
 	engagement_progress = 0.0
 	_sample_engagement(0.0, orbit)
@@ -596,6 +601,25 @@ func _sample_engagement(progress: float, orbit: float) -> void:
 	battle_camera.global_transform = Transform3D(orientation, center + offset + orientation.x * separation * camera_key.z)
 	battle_camera.fov = _classic_fov * lerpf(0.90, 1.0, progress)
 	_fit_engagement_hulls()
+	if engagement_opening_active and engagement_profile.name in EngagementChoreography.SHOTS:
+		var combat_pose := battle_camera.global_transform
+		var combat_fov := battle_camera.fov
+		var shots: Array = EngagementChoreography.SHOTS[engagement_profile.name]
+		var shot: Dictionary = shots[0] if progress < shots[0].until else shots[1]
+		var field := player.get_parent() as Node3D
+		var world_axis := (field.global_basis * axis).normalized()
+		var world_across: Vector3 = (field.global_basis * across).normalized() * float(engagement_profile.mirror)
+		var hull_size: float = _ship_bounds[player].size.length() * p.basis.get_scale().abs().length() / sqrt(3.0)
+		var key: Vector3 = shot.offset
+		var camera_at: Vector3 = player.global_position + (world_axis * key.x + Vector3.UP * key.y + world_across * key.z) * hull_size
+		var target: Vector3 = player.global_position.lerp(enemy.global_position, float(shot.look))
+		battle_camera.global_transform = Transform3D(Basis.looking_at(target - camera_at, Vector3.UP), camera_at)
+		battle_camera.fov = float(shot.fov)
+		_fit_engagement_hulls([player])
+		var settle := smoothstep(0.70, 1.0, progress)
+		battle_camera.global_transform = battle_camera.global_transform.interpolate_with(combat_pose, settle)
+		battle_camera.fov = lerpf(battle_camera.fov, combat_fov, settle)
+		_fit_engagement_hulls([player])
 
 
 func _rear_vector(value: Vector3, axis: Vector3, across: Vector3) -> Vector3:
@@ -649,7 +673,7 @@ func _sample_rear_engagement(player: Node3D, enemy: Node3D, p: Transform3D, e: T
 	else:
 		if time < buildup:
 			battle_camera.fov = lerpf(_rear_assessment_fov, float(shot.fov), smoothstep(0.0, buildup, time))
-		_fit_engagement_hulls([player])
+		_fit_engagement_hulls([player, enemy] if player_led else [player])
 	var boosting: bool = time >= buildup and time < turn_start
 	player.engine_boost = boosting and shot.thrust > 0.78
 	enemy.engine_boost = false
