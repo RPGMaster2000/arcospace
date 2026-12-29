@@ -3,6 +3,7 @@ extends RefCounted
 const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
 const Station = preload("res://scripts/presentation/world/station_presentation.gd")
 const SiteArt = preload("res://scripts/presentation/star_system/poi_site_models.gd")
+const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
 const MotionPreferences = preload("res://scripts/ui/menu_preferences.gd")
 const TRADING_OUTPOST_PILOT := "res://third_party/viktor_stations/trading_outpost.tscn"
 static func part(parent: Node3D, mesh: Mesh, color: Color, at := Vector3.ZERO) -> MeshInstance3D:
@@ -108,7 +109,10 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 	var color = Color.from_hsv(rng.randf(),0.24,0.55)
 	# New visual-only landmarks use their separate cheap map silhouette.
 	# Existing scene overrides and legacy presentation remain available.
-	if revised and kind in SiteArt.MAP_KINDS:
+	if revised:
+		var optional := Catalogue.optional_model(kind, false)
+		if optional != null: return optional
+	if revised and (kind in SiteArt.MAP_KINDS or (entry.get("starfront_chart", false) and kind in SiteArt.CHART_KINDS)):
 		return SiteArt.build(kind, int(rng.state), false)
 	# Only the actual Trading Outpost uses the pilot; fuel-depot aliases stay procedural.
 	# Preserve explicit scene overrides and the original cosmetic RNG draw.

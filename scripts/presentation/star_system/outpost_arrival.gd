@@ -1,5 +1,6 @@
 extends Control
 ## A visual berth for the existing Starfront Trading Outpost.
+const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd")
 const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
 const STATION = preload("res://third_party/viktor_stations/trading_outpost.tscn")
 const PANEL_SCENE = preload("res://third_party/kenney_station_details/structure-panel.glb")
@@ -19,6 +20,7 @@ var _periods := PackedFloat32Array([23.0, 31.0, 17.0])
 var _offsets := PackedFloat32Array([0.09, 0.68, 0.32])
 var _map_picture: TextureRect
 var _blurred: TextureRect
+var _replacement: Node3D
 var _camera: Camera3D
 var _key: DirectionalLight3D
 var _guide: StandardMaterial3D
@@ -27,6 +29,7 @@ var _motion: Tween
 var _first := false
 var _animated := false
 var _clock := 0.0
+var _replacement_elapsed := 0.0
 var _marker := Vector2.ZERO
 var _berth := Vector3(2.18, 0.21, 0.24)
 var _area := Rect2()
@@ -148,6 +151,9 @@ func _build_port() -> void:
 	env.ambient_light_energy = 0.43
 	environment.environment = env
 	world.add_child(environment)
+	_replacement = Catalogue.optional_model("trading_outpost", true)
+	if is_instance_valid(_replacement):
+		_berth = Catalogue.entry("trading_outpost").get("dossier_marker", _berth)
 	_build_station(world)
 	_build_traffic(world)
 	_key = DirectionalLight3D.new()
@@ -163,10 +169,11 @@ func _build_port() -> void:
 	world.add_child(warm)
 	_camera = Camera3D.new()
 	# Let the station fill more of its window without changing the map-to-berth aim.
-	_camera.fov = 28.0
-	_camera.position = Vector3(2.6, 3.48, 8.45)
+	var framing := Catalogue.entry("trading_outpost") if is_instance_valid(_replacement) else {}
+	_camera.fov = float(framing.get("dossier_fov", 28.0))
+	_camera.position = framing.get("dossier_camera", Vector3(2.6, 3.48, 8.45))
 	world.add_child(_camera)
-	_camera.look_at(Vector3(-0.15, 0.03, 0), Vector3.UP)
+	_camera.look_at(framing.get("dossier_target", Vector3(-0.15, 0.03, 0)), Vector3.UP)
 	_camera.current = true
 	picture = _image(self, port_view.get_texture())
 	# The frozen map stays behind the dossier frame; the miniature sits above it.
@@ -176,13 +183,16 @@ func _build_port() -> void:
 
 
 func _build_station(world: Node3D) -> void:
-	var station := STATION.instantiate() as Node3D
-	world.add_child(station)
-	for part: MeshInstance3D in station.get_children():
-		var finish := part.material_override.duplicate() as StandardMaterial3D
-		finish.emission = Color("ffd2a3")
-		finish.emission_energy_multiplier = 1.15
-		part.material_override = finish
+	if _replacement != null:
+		world.add_child(_replacement)
+	else:
+		var station := STATION.instantiate() as Node3D
+		world.add_child(station)
+		for part: MeshInstance3D in station.get_children():
+			var finish := part.material_override.duplicate() as StandardMaterial3D
+			finish.emission = Color("ffd2a3")
+			finish.emission_energy_multiplier = 1.15
+			part.material_override = finish
 	var alloy := _metal(Color("54677a"))
 	var dark := _metal(Color("353f4c"))
 	var trim := _metal(Color("a06a49"))
@@ -248,6 +258,11 @@ func _add_route(world: Node3D, source: Mesh, tint: Color, scale_factor: float,
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if is_instance_valid(_replacement):
+		_replacement_elapsed += delta
+		if _replacement_elapsed >= 0.125:
+			_replacement_elapsed = 0.0
+			Catalogue.pose(_replacement, _clock)
 	_guide.albedo_color = Color("73d7e5").lerp(Color("428895"), 0.26 * (sin(_clock * 1.65) + 1.0))
 	_pose_traffic()
 
