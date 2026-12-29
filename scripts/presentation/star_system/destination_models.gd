@@ -109,7 +109,7 @@ static func build(entry: Dictionary, rng: RandomNumberGenerator, replacement: Pa
 	var color = Color.from_hsv(rng.randf(),0.24,0.55)
 	# New visual-only landmarks use their separate cheap map silhouette.
 	# Existing scene overrides and legacy presentation remain available.
-	if revised:
+	if revised and entry.get("starfront_chart", false):
 		var optional := Catalogue.optional_model(kind, false)
 		if optional != null: return optional
 	if revised and (kind in SiteArt.MAP_KINDS or (entry.get("starfront_chart", false) and kind in SiteArt.CHART_KINDS)):
