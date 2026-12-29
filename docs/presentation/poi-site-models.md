@@ -23,13 +23,12 @@ fittings use the industrial assembly's material/mesh batches.
   anomaly: contrasting dark-core annular profiles. One local billboard
   per phenomenon; no added lights, particle emitter, or screen readback.
 
-Only existing repository art is used: the documented [Kenney fittings](../../third_party/kenney_station_details/README.md),
+The pass reuses existing repository art and adds five verified CC0 Kenney fittings: the documented [Kenney fittings](../../third_party/kenney_station_details/README.md),
 [Quaternius rocks](../../third_party/quaternius_valley/README.md),
 [Quaternius rover](../../third_party/quaternius_rovers/README.md), [Viktor station hull](../../third_party/viktor_stations/README.md) (CC BY 4.0), game-authored
 [naval hulls](../../assets/spacecraft/stage11/README.md), the existing
 [Starfront cloud](../../assets/background/starfront_clouds/README.md), and
-QZForge noise already in the repository. No third-party files or licenses
-are added.
+QZForge noise already in the repository. The five new Kenney meshes use the already-documented CC0 license.
 
 Hero view uses a closer orthographic framing with cool key and warm rim
 lighting. The miniature redraws at most 10 Hz (8 Hz Mobile or 4 Hz in the
@@ -65,4 +64,4 @@ dossier_scale=Vector3(0.2, 0.2, 0.2)
 dossier_accent=Color(0.8, 0.9, 1, 1)
 ```
 
-The existing [ambientCG metal plating](../../third_party/ambientcg/metalplates017a/README.md) (CC0) textures the minehead and planetary structures. The CC0 Kenney panels and pipe fittings are used as small additions to the relay, research and mine. The research dossier also reuses the CC BY 4.0 Viktor station hull, with its documented attribution and license. No new external assets were added. `tools/capture_poi_catalog.gd` captures map and dossier fixtures at 1280, 1440 and 1680 by 720 pixels on the selected renderer. It rotates through seeds 1, 38 and 1042, and includes separate staged occupied and liberated states. Those fixtures do not replace device performance and interaction checks.
+The existing [ambientCG metal plating](../../third_party/ambientcg/metalplates017a/README.md) (CC0) textures the minehead and planetary structures. The CC0 Kenney panels and pipe fittings are used as small additions to the relay, research and mine. The research dossier also reuses the CC BY 4.0 Viktor station hull, with its documented attribution and license. No licensed Playswap or other restricted external assets were added. `tools/capture_poi_catalog.gd` captures map and dossier fixtures at 1280, 1440 and 1680 by 720 pixels on the selected renderer. It rotates through seeds 1, 38 and 1042, and includes separate staged occupied and liberated states. Those fixtures do not replace device performance and interaction checks.
