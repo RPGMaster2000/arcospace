@@ -12,6 +12,14 @@ func run() -> void:
 		scene.setup_settings = {"player_ship": 0, "enemy_ship": 0,
 			"player_data": player, "enemy_data": enemy, "modifier": kind}
 		root.add_child(scene)
+		# The board now commits first-turn charge and income after HUD boot.
+		var deadline := Time.get_ticks_msec() + 10000
+		while not scene.card_input_ready() and Time.get_ticks_msec() < deadline:
+			await process_frame
+		if not scene.card_input_ready():
+			push_error("First player turn never became playable")
+			quit(1)
+			return
 		scene.enemy_timer.stop()
 		var draw := Hand.new()
 		draw.rng.seed = 913 ^ 101

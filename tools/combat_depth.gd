@@ -147,10 +147,11 @@ func _pilot(cards: Array, actor: Dictionary, target: Dictionary, context: Dictio
 	return fallback
 
 
-func _assault(state: Resource, values: Dictionary, sample: int, policy: String, deck := -1) -> Dictionary:
+func _assault(state: Resource, values: Dictionary, sample: int, policy: String, deck := -1, planet := -1) -> Dictionary:
 	var model := Lanes.new()
 	var enemy: Resource = Ships.ENEMIES[(sample - 1) % Ships.ENEMIES.size() if deck < 0 else deck]
-	model.configure(state.ship(), enemy, state.player_pool(), sample, values, state.acquired_draw_weights())
+	model.configure(state.ship(), enemy, state.player_pool(), sample, values, state.acquired_draw_weights(),
+		planet >= 0 and state.opening_relief_active(), planet >= 0 and state.command_collapse(planet))
 	var row := {"player": state.ship().ship_name, "enemy": enemy.ship_name, "policy": policy, "seed": sample,
 		"orders": [0, 0], "discards": [0, 0], "hits": [0, 0], "volley": [0, 0], "transfers": [0, 0],
 		"lanes": [0, 0, 0], "wasted": 0, "cards": [{}, {}], "rounds": 0}
