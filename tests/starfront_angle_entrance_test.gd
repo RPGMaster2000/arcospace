@@ -185,6 +185,9 @@ func run_cases(group: String) -> void:
 		if OS.get_environment("ARCOSPACE_REAR_CAPTURE_ONLY") == "1": fixtures = [["rear", 165.0, "rear", false]]
 		for fixture in fixtures:
 			await contact(fixture[0], fixture[1], fixture[2], fixture[3], true)
+		if DisplayServer.get_name() != "headless":
+			await contact("front-mid-skip", 0.0, "front", false, false)
+			await contact("flank-mid-skip", -90.0, "flank", false, false)
 		if DisplayServer.get_name() != "headless" and OS.get_environment("ARCOSPACE_REAR_CAPTURE") == "1":
 			await contact("rear-large", -165.0, "rear", false, true, 2, preload("res://ships/enemy/sentinel_dreadnought.tres"))
 			await contact("rear-small", 165.0, "rear", false, true, 1, preload("res://ships/enemy/scrap_skiff.tres"))
@@ -324,9 +327,9 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 		board.get_node("BattleView").hide()
 		panel.show()
 	host.engagement.authorize(host, 1932)
-	if label == "rear-mid-skip":
+	if label.ends_with("-mid-skip"):
 		var moving := await until(func(): return board.engagement_progress >= 0.32 and board.engagement_preview)
-		check(moving, "Rear live skip reaches the actual maneuver")
+		check(moving, label + ": live skip reaches the actual maneuver")
 		if moving: panel.skip_requested.emit()
 	var animate := record and DisplayServer.get_name() != "headless"
 	var sequence := Vector2i.ZERO

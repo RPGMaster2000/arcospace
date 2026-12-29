@@ -69,7 +69,7 @@ When the player overtakes a moving hostile, the hidden staging pose places the h
 
 ### Angle comparison captures
 
-Current desktop Compatibility captures use the live contact fixture (seed 1042), with the board sampled at the indicated timeline positions and the last frame taken after the real combat handoff. The first seven frames omit the dossier and HUD so the shot can be inspected; the final frame shows the playable hand. The front/flank time labels account for the production sine easing; pursuit uses its linear clock. These are sampled stills, not proof of motion comfort or performance.
+Current desktop Compatibility captures use the live contact fixture (seed 1042), with the board sampled at the indicated timeline positions and the last frame taken after the real combat handoff. The first seven frames omit the dossier and HUD so the shot can be inspected; the final frame shows the playable hand. The front/flank samples do not run the live tween's engine-boost cue. Their time labels account for the production sine easing; pursuit uses its linear clock. These are sampled stills, not proof of motion comfort or performance.
 
 - [Head-on](angle_entrances/capital-pass/front.svg), [starboard flank](angle_entrances/capital-pass/flank-right.svg), [port flank](angle_entrances/capital-pass/flank-left.svg), [player-led pursuit](angle_entrances/capital-pass/player-rear.svg)
 - [Initial and final transforms](angle_entrances/capital-pass/transforms.md), including the camera and FOV. [Mobile-renderer ultrawide flank sample](angle_entrances/capital-pass/mobile-ultrawide-flank.webp) is a desktop GPU capture at 1600 × 720, not a physical Android observation.
