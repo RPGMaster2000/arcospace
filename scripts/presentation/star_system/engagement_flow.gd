@@ -75,6 +75,9 @@ func _contact_context(map: Node, state: Resource) -> Dictionary:
 			name = str(planet.name) + " / " + str(planet.type).capitalize() + " orbit" if nearby else str(map.visual_data.name) + " / Deep space"
 			appearance = {"type": planet.type, "radius": planet.radius, "seed": str(planet.material_seed),
 				"rotation": model.get_node("Surface").rotation.y, "alien": planet.get("alien", false)} if nearby else {}
+			if nearby and model.has_meta("licensed_skin"):
+				appearance["licensed_skin"] = model.get_meta("licensed_skin")
+				appearance["licensed_flatten"] = model.get_node("Surface").scale.y
 	return {"name": name, "orbit": nearby, "planet": appearance}
 
 

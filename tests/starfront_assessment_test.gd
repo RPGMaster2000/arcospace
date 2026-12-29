@@ -279,6 +279,13 @@ func arena(kind: int) -> void:
 			check(setup.environment.local_presentation.orbit and field.scene_file_path == board.PLANETARY_BATTLEFIELD.resource_path, "Nearby planet selects the authored orbital arena")
 			check(field.has_node("BackgroundObjects/Planet/ContactPlanetAppearance"), "Nearby planet retains its material, clouds and atmosphere at battle scale")
 			var contact_planet: Node3D = field.get_node("BackgroundObjects/Planet")
+			var skin: String = setup.environment.local_presentation.planet.get("licensed_skin", "")
+			if not skin.is_empty():
+				var appearance := contact_planet.get_node("ContactPlanetAppearance")
+				var surface: MeshInstance3D = appearance.get_node("Surface")
+				check(appearance.get_meta("licensed_skin","") == skin and surface.mesh.radial_segments >= 96, "Private orbital environment uses the frozen chart skin and high-detail mesh")
+				check(surface.material_override.get_shader_parameter("detail"), "Private orbital planet uses the detailed texture tier")
+				check(is_equal_approx(surface.scale.y, float(setup.environment.local_presentation.planet.get("licensed_flatten", 1.0))), "Private orbital planet retains the exact chart flattening")
 			var scene_art := preload("res://scripts/presentation/environments/contact_look.gd").orbital_composition(setup.environment.local_presentation.planet)
 			var pose: Transform3D = board._authored_pose
 			var distance: float = scene_art.distance

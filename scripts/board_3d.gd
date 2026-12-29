@@ -37,6 +37,7 @@ var destruction_started: bool = false
 var destruction_pending: bool = false
 @export var cinematic_settings: Resource = preload("res://resources/presentation/battle_cinematics.tres")
 var cinematic_director: Node
+var _battle_stardust: BattleStardust
 const Graphics = preload("res://scripts/presentation/graphics_quality.gd")
 var _quality: Graphics
 var _resolution: Graphics.Resolution
@@ -363,6 +364,7 @@ func _ready() -> void:
 	# True finite-depth motes are fixed in the arena through every camera shot.
 	# Reuse the map's dust shader without its strategic wrapping or gameplay RNG.
 	var dust := BattleStardust.new()
+	_battle_stardust = dust
 	dust.name = "BattleStardust"
 	field.add_child(dust)
 	dust.configure(camera.transform, EnvironmentCatalog.cosmetic_seed(battle_environment), _quality)
@@ -379,6 +381,8 @@ func _ready() -> void:
 	cinematic_director.settings = cinematic_settings
 	add_child(cinematic_director)
 	cinematic_director.configure(self,camera,backdrop,$BattleView)
+	cinematic_director.started.connect(dust.set_cinematic.bind(true))
+	cinematic_director.settled.connect(dust.set_cinematic.bind(false))
 	# Concentrate the visible shell at the rim while retaining the authored
 	# geometry that covers hull details and recoil.
 	for ship in [cinematic_director.player, cinematic_director.enemy]:
@@ -531,6 +535,7 @@ func present_engagement_shields(setup: RefCounted) -> void:
 # independent starting poses while the authoritative rest transforms stay intact.
 func initialize_engagement_entrance(orbit := 0.0) -> void:
 	engagement_opening_active = true
+	if is_instance_valid(_battle_stardust): _battle_stardust.set_cinematic(not CardPreferences.skip_cinematics())
 	engagement_orbit = orbit
 	engagement_progress = 0.0
 	_sample_engagement(0.0, orbit)
@@ -538,6 +543,7 @@ func initialize_engagement_entrance(orbit := 0.0) -> void:
 
 func frame_engagement(orbit: float) -> void:
 	engagement_opening_active = false
+	if is_instance_valid(_battle_stardust): _battle_stardust.set_cinematic(false)
 	engagement_orbit = orbit
 	engagement_progress = 0.0
 	_sample_engagement(0.0, orbit)
@@ -545,6 +551,7 @@ func frame_engagement(orbit: float) -> void:
 
 func settle_engagement(progress: float, start_orbit: float) -> void:
 	engagement_progress = clampf(progress, 0.0, 1.0)
+	if engagement_progress >= 1.0 and is_instance_valid(_battle_stardust): _battle_stardust.set_cinematic(false)
 	_sample_engagement(engagement_progress, start_orbit * (1.0 - engagement_progress))
 
 

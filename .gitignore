@@ -12,3 +12,6 @@ __pycache__/
 
 # Optional locally licensed PoI models and overrides
 /private/poi/
+
+# Owner-installed licensed planet texture overlay
+/private/planets/
