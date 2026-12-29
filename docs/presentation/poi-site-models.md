@@ -107,3 +107,42 @@ to verify that all supplied models load through the real catalogue and
 miniature paths, the gas giant remains astronomical, and the map and dossier
 budgets hold. Use the actual dossier capture tool for visual approval; local
 phone frame pacing, composition and navigation remain manual checks.
+
+## Optional licensed planet surfaces
+
+The first planet pass includes twenty-nine approved exterior texture sets from
+the Playswap Space Pack. Existing sphere/oblate shapes, atmosphere, rings,
+astronomical classifications, encounter ownership, planet sizes and positions
+remain authoritative. Hollow and shattered geometric planets are deferred
+because their special geometry would change the established silhouette. Machine is excluded entirely to avoid resemblance to a familiar franchise design.
+Homeworld picks a seeded habitable surface. Alien biome worlds use the alien
+subset; ordinary worlds select within their real type. A deterministic
+presentation-only assignment prefers unused compatible skins in each system.
+A frozen contact stores the exact selected skin, not a local file path;
+old snapshots without that key and missing private texture files retain the
+existing public surface. No gameplay RNG is consumed.
+
+Install from your purchased, extracted source folder with Python and Pillow:
+```sh
+python tools/install_playswap_planets.py "/path/to/extracted/space-pack"
+```
+The installer creates only `private/planets/playswap/` (ignored by Git). The
+map has 1024px color and 512px cloud/emission textures and the existing sphere
+geometry, no texture normal/ORM sampling. Real space battles in orbit use the
+same authored surface on a 96×48 sphere with full 2048px texture resolution,
+subtle normal relief, texture roughness/ambient occlusion, optional night
+emission and a separate alpha cloud shell. Existing orbital gas-giant rings keep their exact geometry and use the purchased translucent ice/gold bands. A world-space stellar direction,
+soft atmospheric limb and controlled fill retain the trademark high-contrast
+crescent without washing out the surface. Existing battle composition and
+hazard scenes remain in control. These are bounded asset choices, not
+measurements of Android frame time.
+
+After the initial Godot import, run `python tools/install_playswap_planets.py --tune-imports` and reimport to generate VRAM-compressed textures with mipmaps. The prepared private overlay already includes these settings. The existing all-resources export presets package the
+textures when installed. Private and public checks:
+```sh
+godot --headless --path . --script tools/check_private_playswap_planets.gd
+godot --headless --path . --script tests/planet_presentation_test.gd
+```
+The public planet test supplies a synthetic texture to exercise the new shaders
+without paid assets. Review real device screenshots of chart and orbit before
+approving final grading. Raw paid textures remain outside public Git.

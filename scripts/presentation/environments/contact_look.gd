@@ -61,7 +61,9 @@ static func apply(board: Node, look: Dictionary) -> void:
 	# Keep the detailed ring mesh for gas giants while matching their actual
 	# seeded surface and atmosphere.
 	var data := {"index": 0, "type": record.type, "radius": float(record.radius),
-		"rotation": float(record.rotation), "material_seed": int(record.seed), "alien": record.get("alien", false)}
+		"rotation": float(record.rotation), "material_seed": int(record.seed), "alien": record.get("alien", false),
+		"licensed_skin": str(record.get("licensed_skin", "")), "licensed_detail": true,
+		"licensed_flatten": float(record.get("licensed_flatten", 1.0))}
 	var appearance: Node3D = Planets.build(data, Settings, true)
 	appearance.name = "ContactPlanetAppearance"
 	appearance.scale = Vector3.ONE * radius / data.radius
@@ -70,10 +72,14 @@ static func apply(board: Node, look: Dictionary) -> void:
 	# orbital scale; the original strategic instance remains parked on the map.
 	for mesh: MeshInstance3D in appearance.find_children("*", "MeshInstance3D", true, false):
 		if mesh.mesh is SphereMesh:
-			mesh.mesh.radial_segments = 48
-			mesh.mesh.rings = 24
+			mesh.mesh.radial_segments = maxi(mesh.mesh.radial_segments, 48)
+			mesh.mesh.rings = maxi(mesh.mesh.rings, 24)
 		if mesh.material_override is ShaderMaterial:
 			mesh.material_override.set_shader_parameter("stellar_position", planet.global_position + stellar_direction)
 	planet.mesh = null
-	var rings: Node3D = planet.get_node_or_null("Rings")
-	if rings != null: rings.visible = record.type == "gas_giant"
+	var rings: MeshInstance3D = planet.get_node_or_null("Rings")
+	if rings != null:
+		rings.visible = record.type == "gas_giant"
+		if rings.visible and appearance.has_meta("licensed_skin") and rings.mesh is TorusMesh:
+			var finish := Planets.Licensed.rings(appearance.get_meta("licensed_skin"), rings.mesh, planet.global_position + stellar_direction)
+			if finish != null: rings.material_override = finish

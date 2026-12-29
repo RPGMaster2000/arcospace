@@ -368,13 +368,16 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		VisualSystem.random_for(cosmetic_seed,system_number,"stardust"), visual_data.atmosphere_strength,
 		system_variation, classic_space, visual_data.name, is_instance_valid(chart_labels))
 	_map_environment.ambient_light_color = settings.ambient_light_tint.lerp(background.ambient_palette, 0.45) if classic_space else settings.ambient_light_tint
+	var licensed_skins := Planets.Licensed.assign(visual_data.planets, Planets.Licensed.available()) if is_instance_valid(chart_labels) and settings.imported_planets else {}
 	for p in visual_data.planets:
 		if budget and not await budget.step(): return
 		if not visual_data.get("starless", false):
 			var orbit: MeshInstance3D = Planets.orbit(p,settings)
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
-		var planet: Node3D = Planets.build(p, _scene_lighting, classic_space)
+		var presentation: Dictionary = p.duplicate()
+		presentation["licensed_skin"] = licensed_skins.get(p.index, "")
+		var planet: Node3D = Planets.build(presentation, _scene_lighting, classic_space)
 		if is_instance_valid(chart_labels):
 			Planets.set_map_exposure(planet)
 			planet.set_meta("chart_body_type", p.type)

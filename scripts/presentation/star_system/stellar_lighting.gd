@@ -5,13 +5,14 @@ const SOLID_LIGHT_LAYER: int = 1 << 19
 const SHADERS = ["res://third_party/naejimer_planets/shaders/body.gdshader",
 	"res://third_party/naejimer_planets/shaders/clouds.gdshader",
 	"res://third_party/naejimer_planets/shaders/atmosphere.gdshader",
-	"res://shaders/planet_surface.gdshader"]
+	"res://shaders/planet_surface.gdshader", "res://shaders/licensed_planet_surface.gdshader",
+	"res://shaders/licensed_planet_clouds.gdshader"]
 
 static func shader(material: ShaderMaterial, settings: Resource, star: Vector3 = Vector3.ZERO) -> void:
 	material.set_shader_parameter("stellar_lighting_enabled", true)
 	material.set_shader_parameter("stellar_position", star)
 	material.set_shader_parameter("stellar_dark_fill", settings.dark_side_fill)
-	var surface: bool = material.shader.resource_path in [SHADERS[0], SHADERS[3]]
+	var surface: bool = material.shader.resource_path in [SHADERS[0], SHADERS[3], SHADERS[4]]
 	var refined: bool = surface and settings.refined_world
 	material.set_shader_parameter("stellar_contrast", settings.day_night_contrast)
 	material.set_shader_parameter("stellar_rim_intensity", settings.directional_rim_intensity * (1.18 if refined else 1.0))

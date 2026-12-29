@@ -175,6 +175,8 @@ static func valid_snapshot(value: Variant) -> bool:
 			var planet: Variant = local.planet
 			if not local.orbit or not planet is Dictionary or planet.get("type") not in ["rocky", "barren", "terrestrial", "desert", "frozen", "volcanic", "gas_giant"]: return false
 			if not _wire(planet) or not planet.get("seed") is String or not planet.seed.is_valid_int() or not planet.get("alien") is bool: return false
+			if planet.has("licensed_skin") and (not planet.licensed_skin is String or planet.licensed_skin.length() > 32): return false
+			if planet.has("licensed_flatten") and (not _intensity(planet.licensed_flatten) or float(planet.licensed_flatten) < 0.8 or float(planet.licensed_flatten) > 1.0): return false
 			if not _intensity(planet.get("radius")) or float(planet.radius) <= 0.0 or not (planet.get("rotation") is float or planet.get("rotation") is int): return false
 	var advantage: Variant = value.get("mothership_advantage", "")
 	if not advantage is String: return false
