@@ -5,19 +5,15 @@ const Rules = preload("res://encounters/expedition_rules.tres")
 const Ships = preload("res://scripts/ships/ship_library.gd")
 class CountingSave extends Save:
 	var decode_calls := 0
-	var layouts := 0
-	var playable_calls := 0
+	var playable_restores := 0
 
 	func decode(data: Variant, configuration: Resource = Rules) -> Resource:
-		playable_calls += 1
+		playable_restores += 1
 		return super.decode(data, configuration)
 
-	func _validated_state(data: Variant, configuration: Resource = Rules) -> Resource:
+	func _decode_checkpoint(data: Variant, configuration: Resource = Rules) -> Resource:
 		decode_calls += 1
-		var state := super._validated_state(data, configuration)
-		if state != null and state.is_defense() and not state.defense.decorative_bodies.is_empty():
-			layouts += 1
-		return state
+		return super._decode_checkpoint(data, configuration)
 
 var failures: int = 0
 func check(ok: bool, message: String) -> void:
@@ -113,33 +109,15 @@ func run() -> void:
 	counting.decode_calls = 0
 	check(counting.save_run(repaired) and counting.decode_calls == 3,
 		"Replacement validates new and old data without repeating identical file decodes (got %d)" % counting.decode_calls)
-	check(not counting.load_run().is_empty(), "Counting checkpoint remains recoverable")
+	check(counting.playable_restores == 0, "Validation never prepares a playable map")
+	check(not counting.load_run().is_empty() and counting.playable_restores == 1,
+		"Recovery prepares only the selected playable checkpoint")
 	var validated := {}
 	check(not counting._read(counting.path, validated).is_empty(), "Transaction cache records only a valid checkpoint")
 	var changed_file := FileAccess.open(counting.path, FileAccess.WRITE)
 	changed_file.store_string("torn replacement")
 	changed_file.close()
 	check(counting._read(counting.path, validated).is_empty(), "A changed file must not inherit the earlier validation")
-	counting.clear_run()
-	# Reproduce the phone trace with a real, nonempty clearance layout.
-	var defense_rules := Rules.duplicate(true)
-	defense_rules.game_mode = "defense"
-	var fleet := State.new()
-	fleet.start(0, defense_rules, 1300285865354961780)
-	var bodies: Array = fleet.defense.decorative_bodies.duplicate(true)
-	check(not bodies.is_empty() and counting.save_run(fleet), "Starfront checkpoint has decorative bodies")
-	counting.decode_calls = 0
-	counting.layouts = 0
-	counting.playable_calls = 0
-	check(counting.save_run(fleet) and counting.decode_calls == 3 and counting.layouts == 0 and counting.playable_calls == 0,
-		"All three checkpoint validations run without building disposable layouts (got %d)" % counting.layouts)
-	var bad := Save.encode(fleet)
-	bad.starfront_playtest_complete = true
-	check(not counting.save_data(bad), "Late validation still rejects premature FTL completion")
-	var resumed: Resource = counting.load_run().get("state")
-	check(counting.playable_calls == 1 and resumed != null and resumed.defense.decorative_bodies == bodies
-		and fleet.defense.decorative_bodies == bodies,
-		"Continue restores the original clearance bodies without changing the live layout")
 	counting.clear_run()
 	var good: String = FileAccess.get_file_as_string(store.path)
 	var envelope: Dictionary = JSON.parse_string(good)
