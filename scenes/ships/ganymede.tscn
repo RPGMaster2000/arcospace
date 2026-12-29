@@ -12,6 +12,10 @@
 [ext_resource type="ArrayMesh" path="res://third_party/quaternius_player_fleet/ganymede/engine_5.obj" id="engine_5"]
 [ext_resource type="Texture2D" path="res://third_party/quaternius_player_fleet/ganymede/hull.png" id="HullTexture"]
 
+[ext_resource type="ArrayMesh" path="res://assets/spacecraft/habitation_windows/ganymede.obj" id="WindowsMesh"]
+[ext_resource type="Material" path="res://resources/presentation/materials/habitation_windows.tres" id="WindowsMaterial"]
+[ext_resource type="Script" path="res://scripts/presentation/mechanical_detail.gd" id="Fitting"]
+
 [sub_resource type="StandardMaterial3D" id="HullMaterial"]
 resource_local_to_scene = true
 albedo_color = Color(0.93, 0.91, 0.85, 1)
@@ -95,6 +99,13 @@ mesh = ExtResource("hull")
 [node name="Engine" type="MeshInstance3D" parent="Body" unique_id=215420538]
 material_override = SubResource("EngineMaterial")
 mesh = ExtResource("engine_1")
+
+[node name="HabitationWindows" type="MeshInstance3D" parent="Body"]
+material_override = ExtResource("WindowsMaterial")
+cast_shadow = 0
+mesh = ExtResource("WindowsMesh")
+script = ExtResource("Fitting")
+include_in_breakup = false
 
 [node name="Shield" type="MeshInstance3D" parent="." unique_id=208185747]
 transform = Transform3D(2.579519, 0, 0, 0, 1.26162923, 0, 0, 0, 1.85356332, 0, 0, 0)

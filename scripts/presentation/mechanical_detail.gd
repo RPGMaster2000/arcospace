@@ -2,6 +2,8 @@ extends MeshInstance3D
 ## Authored detail inside the physical hull envelope. The host chooses the quality tier.
 @export var compact_mesh: Mesh
 @export var omit_in_compact := false
+## Surface decorations have no independent physical wreck fragment.
+@export var include_in_breakup := true
 
 var _full_mesh: Mesh
 var _authored_visibility: bool

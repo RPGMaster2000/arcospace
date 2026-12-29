@@ -6,6 +6,7 @@ signal purchase_requested(slot: int, amount: int, revision: int, card_index: int
 signal selection_changed(slot: int)
 signal progression_service_requested(id: String, revision: int)
 signal turret_purchase_requested(revision: int)
+signal pulse_purchase_requested(kind: String, revision: int)
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Text = preload("res://scripts/ui/expedition_text.gd")
 const Tile = preload("res://scripts/ui/encounter_tile.gd")
@@ -30,6 +31,8 @@ var confirm_button: Button
 var selected_slot: int = -1
 var turret_offer: Button
 var selecting_turret := false
+var selecting_pulse := ""
+var pulse_offers: Dictionary = {}
 var revision: int = -1
 # Read-only access to authoritative price/availability queries; never mutate this model.
 var _state: Resource
@@ -179,6 +182,8 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 		buttons.append(button)
 	if state.is_defense():
 		_add_turret_offer()
+		if state.defense.invasion != null:
+			for kind in state.Pulses.KINDS: _add_pulse_offer(kind)
 	if state.uses_skill_grid():
 		_add_progression_services()
 	if contextual:
@@ -232,6 +237,7 @@ func _add_turret_offer() -> void:
 func select_turret() -> void:
 	if _state == null or not _state.can_purchase_turret() or not is_instance_valid(turret_offer) or turret_offer.disabled: return
 	selecting_turret = true
+	selecting_pulse = ""
 	selected_slot = -1
 	for button in buttons:
 		button.selected = false
@@ -246,6 +252,45 @@ func select_turret() -> void:
 	note.text = "Store one turret for %d Salvage · Balance after purchase: %d" % [cost, _state.salvage - cost]
 	confirm_button.disabled = revision != _state.service_revision
 	confirmation.present("Kinetic Turret")
+
+
+func _add_pulse_offer(kind: String) -> void:
+	var reason: String = _state.pulse_purchase_locked_reason(kind)
+	var title: String = _state.Pulses.TITLES[kind]
+	var price := "%d Salvage" % int(_state.Pulses.PRICE[kind])
+	var body := "Slow hostile ships 40% · 12s" if kind == _state.Pulses.DISRUPTION else "Stop one hostile ship · 10s"
+	body += " · %d/%d stored" % [_state.pulse_count(kind), _state.Pulses.CAPACITY]
+	var tile := Tile.new()
+	tile.name = title.replace(" ", "") + "Offer"
+	tile.configure(title, price + " · " + body + ("\n" + reason if not reason.is_empty() else ""), Color("89b5ff"))
+	tile.disabled = not reason.is_empty()
+	tile.refresh_style()
+	if contextual: tile.set_contextual()
+	elif compact: tile.set_compact(true)
+	if cinematic: tile.set_dossier_readout(price, body, "", reason, "", false)
+	tile.pressed.connect(func():
+		if not tile.disabled and is_inside_tree() and _can_activate(): select_pulse(kind))
+	options.add_child(tile)
+	pulse_offers[kind] = tile
+
+func select_pulse(kind: String) -> void:
+	if _state == null or not _state.pulse_purchase_locked_reason(kind).is_empty() or not pulse_offers.has(kind) or pulse_offers[kind].disabled: return
+	selecting_turret = false
+	selecting_pulse = kind
+	selected_slot = -1
+	for button in buttons:
+		button.selected = false
+		button.refresh_style()
+	footer.show()
+	preview.hide()
+	note.show()
+	selector.hide()
+	max_repair.hide()
+	set_process(false)
+	var cost: int = _state.Pulses.PRICE[kind]
+	note.text = "Store one pulse for %d Salvage · Balance after purchase: %d" % [cost, _state.salvage - cost]
+	confirm_button.disabled = revision != _state.service_revision
+	confirmation.present(_state.Pulses.TITLES[kind])
 
 
 func _add_progression_services() -> void:
@@ -358,6 +403,7 @@ func select_service(slot: int) -> void:
 		card_purchase_requested.emit(slot, revision)
 		return
 	selecting_turret = false
+	selecting_pulse = ""
 	selected_slot = slot
 	selection_changed.emit(slot)
 	footer.show()
@@ -439,6 +485,7 @@ func update_quantity(_value: float) -> void:
 func cancel_selection() -> void:
 	confirmation.dismiss()
 	selecting_turret = false
+	selecting_pulse = ""
 	selected_slot = -1
 	selection_changed.emit(-1)
 	confirm_button.disabled = true
@@ -464,6 +511,10 @@ func confirm_purchase() -> void:
 	if selecting_turret:
 		selecting_turret = false
 		turret_purchase_requested.emit(revision)
+	elif not selecting_pulse.is_empty():
+		var kind := selecting_pulse
+		selecting_pulse = ""
+		pulse_purchase_requested.emit(kind, revision)
 	else:
 		purchase_requested.emit(selected_slot, int(selector.value), revision, -1)
 

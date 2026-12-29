@@ -142,6 +142,11 @@ static func invasion_definitions(id: String) -> Array:
 			rows.append(row("Emergency Reinforcements", "+12 Crew next battle", 3, {"next_battle":{"crew":12}}))
 		"unstable_wormhole":
 			rows[1] = row("Fold Space", "+50% map travel speed · 45 distance units", 3, {"fuel":45.0})
+	match id:
+		"research_station", "sensor_relay", "ancient_navigation_array":
+			rows.append(row("Recover Disruption Emitter", "+1 Disruption Pulse · Slow hostile ships by 40% for 12 strategic seconds", 4, {"pulse":"disruption"}))
+		"derelict_starship", "pirate_debris_field", "raider_cache":
+			rows.append(row("Recover Ion Emitter", "+1 Ion Pulse · Immobilize a selected hostile ship for 10 strategic seconds", 4, {"pulse":"ion"}))
 	return rows
 
 static func production(category: String, amount: int, battles: int) -> Dictionary:

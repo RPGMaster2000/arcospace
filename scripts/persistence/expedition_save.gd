@@ -153,6 +153,7 @@ static func encode(state: Resource) -> Dictionary:
 	if state.is_defense(): data.defense_poi_effects = state.poi_effects.snapshot()
 	if state.is_defense() and state.decoys > 0: data.decoys = state.decoys
 	if state.turret_inventory > 0: data.turret_inventory = state.turret_inventory
+	if state.is_defense() and not state.pulse_inventory.is_empty(): data.pulse_inventory = state.pulse_inventory.duplicate()
 	if state.is_defense(): data.temporal_rift_schedule = state.rifts.snapshot()
 	if not state.system_variation.is_empty(): data.system_variation = state.system_variation.duplicate(true)
 	if not state.previous_defense_environment.is_empty() and not state.is_defense():
@@ -167,7 +168,7 @@ static func encode(state: Resource) -> Dictionary:
 	return data
 
 
-func _decode_entry(value: Variant, ships: Dictionary, pois: Dictionary) -> Dictionary:
+func _decode_entry(value: Variant, ships: Dictionary, pois: Dictionary, development_cards: Dictionary) -> Dictionary:
 	if not value is Dictionary: return {}
 	if value.get("kind") not in ["battle", "poi", "service"]: return {}
 	if not value.get("title") is String or value.title.length() > 512: return {}
@@ -196,7 +197,7 @@ func _decode_entry(value: Variant, ships: Dictionary, pois: Dictionary) -> Dicti
 		result.enemy_data = ships[value.enemy_id]
 		if value.has("defense_deployment") and not Warfare.valid_deployment(value.defense_deployment, result.enemy_data): return {}
 		if value.has("enemy_development"):
-			if not State.EnemyDevelopment.valid_record(value.enemy_development, State.Doctrines.card_catalog()): return {}
+			if not State.EnemyDevelopment.valid_record(value.enemy_development, development_cards): return {}
 			result.enemy_development = State.EnemyDevelopment.restored_record(value.enemy_development)
 		result.enemy = maxi(0, Ships.ENEMIES.find(result.enemy_data))
 		result.erase("enemy_id")
@@ -209,6 +210,14 @@ func _decode_entry(value: Variant, ships: Dictionary, pois: Dictionary) -> Dicti
 
 # Returns null on any invalid reference/shape; never loads a path supplied by a save.
 func decode(data: Variant, configuration: Resource = Rules) -> Resource:
+	# Only a playable restore needs the derived collision bodies. Reconstruct
+	# them once, after all checks, never for discarded validation candidates.
+	var state := _decode_checkpoint(data, configuration)
+	if state != null: state.refresh_defense_bodies()
+	return state
+
+
+func _decode_checkpoint(data: Variant, configuration: Resource = Rules) -> Resource:
 	if not data is Dictionary: return null
 	if not _valid_encounter_positions(data): return null
 	var legacy: bool = not data.has("metagame_version")
@@ -278,8 +287,12 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 		if not cards.has(id) or not _integer(data.upgrades[id], 1, mini(cards[id].max_upgrades, cards[id].upgrade_effects.size())): return null
 	if not data.get("encounters") is Array or data.encounters.is_empty() or data.encounters.size() > 100: return null
 	var entries: Array[Dictionary] = []
+	# One lookup per payload, shared only by its enemy record checks.
+	var development_cards := {}
 	for value in data.encounters:
-		var entry: Dictionary = _decode_entry(value, enemies, pois)
+		if development_cards.is_empty() and value is Dictionary and value.has("enemy_development"):
+			development_cards = State.Doctrines.card_catalog()
+		var entry: Dictionary = _decode_entry(value, enemies, pois, development_cards)
 		if entry.is_empty() or entry.kind == "service": return null
 		entries.append(entry)
 	if mode != "defense" and entries.any(func(item): return item.has("punitive") or item.get("resolution") == "convoy_strike"):
@@ -288,7 +301,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if not data.get("service") is Dictionary: return null
 	var service: Dictionary = {}
 	if not data.service.is_empty():
-		service = _decode_entry(data.service, enemies, pois)
+		service = _decode_entry(data.service, enemies, pois, development_cards)
 		if service.is_empty() or service.kind != "service": return null
 	elif mode == "warzone":
 		service = State.WarzoneOperation.protected_outpost(configuration)
@@ -339,6 +352,11 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 	if data.has("turret_inventory"):
 		if not _integer(data.turret_inventory, 0, State.TURRET_INVENTORY_CAPACITY): return null
 		state.turret_inventory = int(data.turret_inventory)
+	if data.has("pulse_inventory"):
+		if mode != "defense" or not data.pulse_inventory is Dictionary: return null
+		for kind in data.pulse_inventory:
+			if kind not in State.Pulses.KINDS or not _integer(data.pulse_inventory[kind], 1, State.Pulses.CAPACITY): return null
+			state.pulse_inventory[kind] = int(data.pulse_inventory[kind])
 	if data.has("defense_poi_version"):
 		if mode != "defense" or not _integer(data.defense_poi_version,1,1): return null
 		state.defense_poi_version = int(data.defense_poi_version)
@@ -363,6 +381,7 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 			if faction == null or elite not in Factions.defense_elites(faction, int(data.system_number)): return null
 		if not state.defense.restore(data.defense, configuration.defense_tuning, entries, state.layout_expansion, int(data.system_number), elite, configuration.starfront_rules):
 			return null
+		if not state.pulse_inventory.is_empty() and state.defense.invasion == null: return null
 		if state.defense.contact_response >= configuration.chasedown_responses.size(): return null
 		if state.turret_inventory > 0 and State.Defense.Installations.purchased_count(state.defense.turrets) + state.turret_inventory > 2: return null
 		if later and not _valid_defense_geometry(state): return null
@@ -516,7 +535,6 @@ func decode(data: Variant, configuration: Resource = Rules) -> Resource:
 			state.boons.award(completed)
 	state.service = service
 	state.guided = GuidedProgress.restore(data.get("guided"), state.encounters.size())
-	state.refresh_defense_bodies()
 	var batch: Variant = data.get("card_batch", {"active":false,"queue":[],"protected":[]})
 	if not batch is Dictionary or batch.size() != 3 or not batch.get("active") is bool or not batch.get("queue") is Array or batch.queue.size() > 2: return null
 	if not batch.get("protected") is Array or batch.protected.size() > 1: return null
@@ -704,7 +722,7 @@ func _read(candidate: String, validated_bytes: Variant = null) -> Dictionary:
 	var payload: Variant = _json(envelope.payload)
 	if not payload is Dictionary or not _integer(payload.get("revision"), 1) or not payload.get("ended") is bool: return {}
 	if not payload.ended:
-		if decode(payload.get("expedition")) == null: return {}
+		if _decode_checkpoint(payload.get("expedition")) == null: return {}
 		if not payload.get("battle") is Dictionary: return {}
 		if not payload.battle.is_empty():
 			if not _integer(payload.battle.get("index"), 0, payload.expedition.encounters.size() - 1): return {}
@@ -807,7 +825,7 @@ func save_run(state: Resource, battle: Dictionary = {}) -> bool:
 
 
 func save_data(data: Dictionary, battle: Dictionary = {}) -> bool:
-	if decode(data) == null:
+	if _decode_checkpoint(data) == null:
 		error = "Could not save this expedition. Your previous save was kept."
 		return false
 	if not _valid_environment_marker(battle, data):
