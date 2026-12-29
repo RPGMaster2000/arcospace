@@ -73,7 +73,7 @@ MOBILE = ("desktop_display_test", "playtest_readiness_ii_test", "game_reference_
 # the original combined fixture on GL and headless, including all RNG comparisons.
 CAMERA_PARTS = ("command_camera_multi_hit_mobile", "command_camera_premium_mobile",
                 "command_camera_interruptions_mobile")
-ANGLE_PARTS = ("starfront_angle_controls_mobile",)
+ANGLE_PARTS = ("starfront_angle_rear_mobile", "starfront_angle_controls_mobile")
 SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + CAMERA_PARTS + ANGLE_PARTS + (
     "starfront_chart_labels_test",
     "planetary_valley_render_test",
@@ -94,7 +94,7 @@ SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + CAMERA_PARTS + A
 # Camera cases retain production-length shots and render three hull classes plus
 # four real-input viewport sizes; budget for software-renderer frame overhead.
 # Playtest II traverses three systems; its cold Mobile Vulkan run took 230s.
-TIMEOUTS = {"starfront_chart_labels_test": 240, "starfront_angle_entrance_test": 240, "starfront_angle_controls_mobile": 240, "starfront_combat_handoff_test": 240, "starfront_assessment_test": 180, "developer_workbench_test": 300, "playtest_readiness_ii_test": 300, "card_management_test": 300,"battle_interface_motion_test": 240, "card_motifs_test": 360, "enemy_identity_test": 180,"atmospheric_accents_render_test": 240,"modifier_environment_test": 360,"system_variety_render_test": 300, "starfront_environment_render_test": 240, "extreme_weather_render_test": 360,"beam_depth_test": 240,"battlefield_depth_test": 240,"battle_cinematic_test": 360, "battle_departure_test": 240,"faction_expansion_visual_test": 240,"power_allocation_test": 300, "unified_hud_test": 300,
+TIMEOUTS = {"starfront_chart_labels_test": 240, "starfront_angle_entrance_test": 240, "starfront_angle_controls_mobile": 240, "starfront_angle_rear_mobile": 240, "starfront_combat_handoff_test": 240, "starfront_assessment_test": 180, "developer_workbench_test": 300, "playtest_readiness_ii_test": 300, "card_management_test": 300,"battle_interface_motion_test": 240, "card_motifs_test": 360, "enemy_identity_test": 180,"atmospheric_accents_render_test": 240,"modifier_environment_test": 360,"system_variety_render_test": 300, "starfront_environment_render_test": 240, "extreme_weather_render_test": 360,"beam_depth_test": 240,"battlefield_depth_test": 240,"battle_cinematic_test": 360, "battle_departure_test": 240,"faction_expansion_visual_test": 240,"power_allocation_test": 300, "unified_hud_test": 300,
             "result_upgrade_input_test": 240, "result_animation_test": 180, "guided_expedition_test": 300, "guided_context_test": 180,
             # Five viewport sizes, three hulls each, plus title/launch PNG readbacks.
             # Allow software-renderer overhead without changing completion checks.
