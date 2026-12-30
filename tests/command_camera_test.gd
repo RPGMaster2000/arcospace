@@ -217,7 +217,7 @@ func premium_exchange(sample: Dictionary) -> void:
 	owner.stage_changed.connect(func(stage):
 		if stage == "beam_charge": generic_stages.append(stage))
 	board.turn_effects_resolved.connect(func(outcome): turns.append(outcome))
-	rig.shot_changed.connect(func(label):
+	var on_shot_changed := func(label):
 		cuts.append(label)
 		poses.append(lens.global_transform)
 		lenses.append(lens.fov)
@@ -226,7 +226,8 @@ func premium_exchange(sample: Dictionary) -> void:
 			var box: AABB = board._ship_bounds[ship]
 			check(not box.grow(0.30).has_point(ship.to_local(lens.global_position)), "Cut clears each hull")
 		var axis: Vector3 = owner.player.global_position.direction_to(owner.enemy.global_position)
-		check(lens.global_basis.x.dot(axis) * rest.basis.x.dot(axis) > 0.0, "Cut stays on the gameplay side of the combat axis"))
+		check(lens.global_basis.x.dot(axis) * rest.basis.x.dot(axis) > 0.0, "Cut stays on the gameplay side of the combat axis")
+	rig.shot_changed.connect(on_shot_changed)
 	board.battle_effects.weapon_presented.connect(func(_side, _kind):
 		var missile: bool = sample.id == "missile"
 		check(cuts.size() == (1 if missile else 2) and rig.phase == "launch" and results.is_empty(), "Release uses the authored shot before the weapon cue")
@@ -256,6 +257,9 @@ func premium_exchange(sample: Dictionary) -> void:
 	check(not rig.active and rest.is_equal_approx(lens.global_transform) and is_equal_approx(fov, lens.fov), "Premium camera restores CAM")
 	var snapshot := command_record(board, results, turns)
 	for key in baseline: check(baseline[key] == snapshot[key], "Premium %s preserves %s" % [sample.id, key])
+	# The observer captures the RefCounted camera itself. Disconnect after
+	# all assertions, before freeing its Node owner, to break that reference cycle.
+	rig.shot_changed.disconnect(on_shot_changed)
 	board.queue_free()
 	await process_frame
 
