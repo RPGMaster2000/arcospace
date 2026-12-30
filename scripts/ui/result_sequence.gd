@@ -151,36 +151,31 @@ func play() -> void:
 	rewards.add_theme_constant_override("h_separation",12)
 	rewards.add_theme_constant_override("v_separation",8)
 	add_child(rewards)
-	var entries := [["🪨","Salvage earned","earned",true],["❤️","Hull remaining","hull",false],["⚔","Battles won","battles",false]]
-	if summary.victory: entries.pop_back()
-	if summary.skill_points > 0: entries.insert(1, ["✦","Skill Points earned","skill_points",true])
-	if summary.upgrades_earned > 0: entries.insert(1, ["✦","Card upgrades earned","upgrades_earned",true])
-	elif summary.upgrades > 0: entries.insert(1, ["✦","Card upgrades available","upgrades",false])
+	var entries := [["⚔","Battles won","battles",false]]
+	if summary.victory:
+		entries = [["🪨","Salvage earned","earned",true],["❤️","Hull remaining","hull",false]]
+		if summary.skill_points > 0: entries.insert(1, ["✦","Skill Points earned","skill_points",true])
+		if summary.upgrades_earned > 0: entries.insert(1, ["✦","Card upgrades earned","upgrades_earned",true])
+		elif summary.upgrades > 0: entries.insert(1, ["✦","Card upgrades available","upgrades",false])
 	for entry in entries:
 		var tile := PanelContainer.new()
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tint := Holo.DEFAULT.edge
+		var tint := Holo.DEFAULT.edge if summary.victory else burst.accent
 		match entry[2]:
 			"earned", "skill_points", "upgrades", "upgrades_earned": tint = Holo.DEFAULT.reward
 			"hull": tint = Holo.DEFAULT.hull
-		var box := Holo.frame("reward", tint)
-		box.set_content_margin_all(6)
-		tile.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if summary.victory else box)
+		tile.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		rewards.add_child(tile)
 		var column := VBoxContainer.new()
 		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_theme_constant_override("separation", 0)
 		tile.add_child(column)
-		var icon: Control
-		if summary.victory:
-			var glyph := SystemGlyph.new()
-			glyph.kind = {"earned":"salvage","hull":"hull","skill_points":"skills","upgrades":"card_upgrade","upgrades_earned":"card_upgrade"}.get(entry[2],"card_upgrade")
-			glyph.ink = tint
-			glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			icon = glyph
-		else:
-			icon = label(entry[0],26)
+		var glyph := SystemGlyph.new()
+		glyph.kind = {"earned":"salvage","hull":"hull","skill_points":"skills","upgrades":"card_upgrade","upgrades_earned":"card_upgrade","battles":"offense"}.get(entry[2],"card_upgrade")
+		glyph.ink = tint
+		glyph.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var icon: Control = glyph
 		column.add_child(icon)
 		var value := label("0",34)
 		column.add_child(value)
@@ -193,28 +188,6 @@ func play() -> void:
 		display_count(initial,value,entry[3])
 		values.append({"initial":initial,"duration":0.86 if hull_count else 0.52,"node":value,"icon":icon,"column":tile,"caption":caption,"target":int(summary.get(entry[2],0)),"earned":entry[3]})
 		animated.append(tile)
-	if not summary.victory:
-		lines = VBoxContainer.new()
-		lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lines.minimum_size_changed.connect(queue_fit)
-		add_child(lines)
-		var balances := "Salvage balance · %d" % int(summary.balance)
-		if summary.skills_available > 0: balances += "     •     Skill Points available · %d" % int(summary.skills_available)
-		lines.add_child(label(balances,20))
-		details_button = Button.new()
-		details_button.text = "Battle Details"
-		details_button.custom_minimum_size = Vector2(160,44)
-		details_button.focus_mode = Control.FOCUS_ALL
-		Holo.action(details_button)
-		HoloMotion.bind_button(details_button)
-		add_child(details_button)
-		disabled_states[details_button] = false
-		details_button.disabled = true
-		animated.append(details_button)
-		details_overlay = preload("res://scripts/ui/info_overlay.gd").new()
-		add_child(details_overlay)
-		details_button.pressed.connect(func():
-			details_overlay.show_text($Panel/Details.text+"\n\n"+str(summary.details)))
 	if summary.can_develop:
 		develop_button = Button.new()
 		develop_button.text = "Command Center" if summary.victory else "Develop Ship"
@@ -302,7 +275,7 @@ func fit() -> void:
 	identity_icon.size = Vector2(size.x-48,36)
 	subtitle.position = Vector2(24,size.y*0.28)
 	subtitle.size = Vector2(size.x-48,46)
-	rewards.columns = values.size() if size.x >= (620 if summary.victory else 680) else 2
+	rewards.columns = values.size() if not summary.victory or size.x >= 620 else 2
 	var compact := size.y < 530 or size.x < 760
 	for row in values:
 		if row.icon is Label:
@@ -313,6 +286,12 @@ func fit() -> void:
 		row.caption.add_theme_font_size_override("font_size", 14 if compact else 18)
 	rewards.position = Vector2(size.x*0.06,size.y*(0.39 if rewards.columns == values.size() else 0.34))
 	rewards.size = Vector2(size.x*0.88,(88 if compact else 110) if rewards.columns == values.size() else 174)
+	if not summary.victory:
+		# A single centered run statistic, not a row of unrelated rewards.
+		var width := minf(340.0, size.x * 0.75)
+		rewards.position = Vector2((size.x - width) * 0.5, size.y * 0.40)
+		rewards.size = Vector2(width, 96 if compact else 128)
+		values[0].node.add_theme_font_size_override("font_size", 40 if compact else 52)
 	if is_instance_valid(lines):
 		lines.position = Vector2(24,size.y*0.63)
 		lines.size = Vector2(size.x-48,32)
@@ -322,7 +301,7 @@ func fit() -> void:
 		if summary.victory and primary in controls and develop_button.size.x + primary.size.x + 36.0 <= size.x:
 			develop_button.position = Vector2((size.x-develop_button.size.x-primary.size.x-12.0)*0.5,size.y*0.82)
 		else:
-			develop_button.position = Vector2((size.x-develop_button.size.x)*0.5 if summary.victory else size.x*0.5+6,size.y*0.70)
+			develop_button.position = Vector2((size.x-develop_button.size.x)*0.5,size.y*0.70)
 		develop_button.pivot_offset = develop_button.size * 0.5
 	skip_button.position = Vector2(size.x-184,16)
 	for node in controls:
