@@ -216,8 +216,10 @@ func verify_visit(state: Resource) -> void:
 	var turret_cost: int = state.defense.tuning.turret_salvage_cost
 	var turret_revision: int = state.service_revision
 	var offer = outpost.turret_offer
-	check(is_instance_valid(offer) and not offer.disabled and offer.encounter_price.text == "%d Salvage" % turret_cost,
-		"Docked station offers exact turret price")
+	check(is_instance_valid(offer) and not offer.disabled and offer.encounter_price.text == str(turret_cost)
+		and offer.encounter_price.accessibility_name == "%d Salvage" % turret_cost
+		and offer.encounter_price.get_parent().get_children().any(func(child): return child.get("kind") == "salvage"),
+		"Docked station offers the exact turret price with its salvage icon and accessible unit")
 	await capture("turret-offer")
 	offer.pressed.emit()
 	check(outpost.confirmation.shade.visible and not outpost.confirm_button.disabled and state.salvage == turret_cost,
