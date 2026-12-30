@@ -96,7 +96,7 @@ func secured_count() -> int:
 
 # Two secured roads lock in victory, but the third remains playable.
 func can_claim_victory() -> bool:
-	return outcome.is_empty() and secured_count() >= 2
+	return outcome.is_empty() and secured_count() >= LANES_TO_WIN
 
 
 func claim_victory() -> bool:
