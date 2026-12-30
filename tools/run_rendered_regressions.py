@@ -61,6 +61,7 @@ COMPATIBILITY = (
     "starfront_poi_navigation_test",
     "starfront_chart_labels_test",
     "planetary_valley_render_test",
+    "battlefield_environments_wide_gl", "battlefield_environments_compact_gl",
 )
 # Navigation assertions run headless and in rendered GL. Under Mesa software Vulkan the
 # navigation script reports 26/26 passes but can hang during engine teardown.
@@ -74,6 +75,9 @@ MOBILE = ("desktop_display_test", "playtest_readiness_ii_test", "game_reference_
 CAMERA_PARTS = ("command_camera_multi_hit_mobile", "command_camera_premium_mobile",
                 "command_camera_interruptions_mobile")
 ANGLE_PARTS = ("starfront_angle_rear_mobile", "starfront_angle_controls_mobile")
+# All 27 arena/viewport combinations remain required, but llvmpipe intermittently
+# exhausts the 120s process budget on the combined fixture.
+ENVIRONMENT_PARTS = ("battlefield_environments_wide_gl", "battlefield_environments_compact_gl")
 SUITES = {"gl_compatibility": COMPATIBILITY, "mobile": MOBILE + CAMERA_PARTS + ANGLE_PARTS + (
     "starfront_chart_labels_test",
     "planetary_valley_render_test",
@@ -124,6 +128,8 @@ def command(godot, project, renderer, name):
         args += ["--rendering-driver", "vulkan"]
     args += ["--audio-driver", "Dummy", "--path", str(project),
              "--script", "res://tests/" + name + ".gd", "--", renderer]
+    if renderer == "gl_compatibility" and name == "battlefield_environments_test":
+        args.append("--split-environments")
     if renderer == "mobile" and name == "command_camera_test":
         args.append("--split-camera")
     if renderer == "mobile" and name == "starfront_angle_entrance_test":
@@ -171,6 +177,8 @@ def main(argv=None):
         args.script.extend(part for part in CAMERA_PARTS if part not in args.script)
     if args.renderer == "mobile" and args.script and "starfront_angle_entrance_test" in args.script:
         args.script.extend(part for part in ANGLE_PARTS if part not in args.script)
+    if args.renderer == "gl_compatibility" and args.script and "battlefield_environments_test" in args.script:
+        args.script.extend(part for part in ENVIRONMENT_PARTS if part not in args.script)
     try:
         names = select_shard(args.script or SUITES[args.renderer], args.renderer, args.shard_index, args.shard_count)
     except ValueError as error:

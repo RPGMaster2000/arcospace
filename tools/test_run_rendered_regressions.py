@@ -109,6 +109,27 @@ class RenderedSelectionTests(unittest.TestCase):
             summary = json.loads((Path(directory) / "summary.json").read_text())
             self.assertEqual([row["status"] for row in summary["runs"]], ["failed"])
 
+    def test_gl_environment_selection_preserves_all_sizes_and_failure(self):
+        names = {"battlefield_environments_test", "battlefield_environments_wide_gl",
+                 "battlefield_environments_compact_gl"}
+        self.assertTrue(names <= set(SUITES["gl_compatibility"]))
+        self.assertFalse(names.intersection(SUITES["mobile"]))
+
+        def run(args, log, timeout, completion_pattern):
+            self.assertEqual(timeout, 120)
+            self.assertEqual("--split-environments" in args, log.stem == "battlefield_environments_test")
+            self.assertEqual(completion_pattern, r"\b0 failures\b")
+            log.write_text("fixture")
+            status = "failed" if log.stem == "battlefield_environments_wide_gl" else "passed"
+            return dict(name=log.stem, status=status, seconds=1, log=str(log))
+
+        with tempfile.TemporaryDirectory() as directory, patch("run_rendered_regressions.run_process", run):
+            with patch("builtins.print"):
+                self.assertEqual(main(["--skip-import", "--renderer", "gl_compatibility", "--results", directory,
+                                       "--script", "battlefield_environments_test"]), 1)
+            summary = json.loads((Path(directory) / "summary.json").read_text())
+            self.assertCountEqual([row["name"] for row in summary["runs"]], names)
+
     def test_mobile_command_requests_mobile_not_compatibility(self):
         args = command("godot", Path("project"), "mobile", "star_system_render_smoke_test")
         self.assertEqual(args[args.index("--rendering-method") + 1], "mobile")

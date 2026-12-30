@@ -42,6 +42,10 @@ func _draw() -> void:
 		draw_texture_rect(ALLOCATION_ICONS[kind], Rect2(Vector2.ZERO, Vector2(24, 24)), false, ink)
 	else:
 		match kind:
+			"inventory":
+				for x in [3, 13]:
+					for y in [3, 13]:
+						draw_rect(Rect2(x, y, 8, 8), ink, false, 1.7)
 			"menu":
 				for y in [6.0, 12.0, 18.0]:
 					draw_line(Vector2(3.0, y), Vector2(21.0, y), ink, 2.0, true)

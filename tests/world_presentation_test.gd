@@ -103,6 +103,9 @@ func check_environment(view: SubViewport) -> void:
 	check(orbital != null and orbital.compact and not orbital.has_node("ServiceFittings"),
 		"Environment profile applies the renderer quality tier to its orbital landmark")
 	await settle_frame()
+	environment.apply(Aureline, true, 1701, false)
+	check(not field.has_node("BackgroundObjects/AurelineOrbitalStation"), "Planetary lighting profile can omit its station landmark")
+	await settle_frame()
 	environment.apply(null, false)
 	check(not field.has_node("BackgroundObjects/AurelineOrbitalStation") and planet.transform == original_pose,
 		"Clearing the environment restores its authored scenery")

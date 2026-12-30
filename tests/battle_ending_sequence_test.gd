@@ -72,7 +72,10 @@ func run() -> void:
 			await process_frame
 		check(not result.running, "Result reveal completes")
 		if outcome == "defeat":
-			check(is_instance_valid(result.lines) and result.lines.get_child_count() > 0, "Defeat still reveals its balance lines")
+			check(result.lines == null and result.details_button == null, "Defeat omits obsolete balance and details block")
+			check(result.values.size() == 1 and result.values[0].caption.text == "Battles won"
+				and result.values[0].icon.kind == "offense" and int(result.values[0].node.text) == board.battles_won,
+				"Defeat shows only the authoritative run win count")
 			var main_menu: Button = result.get_node("Panel/Configure")
 			check(main_menu.visible and not main_menu.disabled, "Defeat releases the main menu action")
 		else:

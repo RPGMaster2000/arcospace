@@ -65,6 +65,7 @@ func run():
 	host.show_system()
 	await settle()
 	check(hud.utilities.get_child_count() == 5,"Utility group has no duplicated zoom controls after remount")
+	check(hud.inventory_button.get_parent() == hud and not hud.inventory_button.visible, "Defense inventory stays parked outside exploration controls")
 	var previous: Array = hud.utilities.get_children().slice(3)
 	host.star_map.free()
 	host.star_map = null

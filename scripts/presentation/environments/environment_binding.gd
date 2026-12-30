@@ -18,7 +18,7 @@ func _init(root_node: Node3D, backdrop_binding: Backdrop) -> void:
 	_backdrop = backdrop_binding
 
 
-func apply(next: Profile, compact: bool, cosmetic_seed: int = 1701) -> void:
+func apply(next: Profile, compact: bool, cosmetic_seed: int = 1701, include_scenery := true) -> void:
 	_cancel_transition()
 	if is_instance_valid(_scenery): _scenery.free()
 	_scenery = null
@@ -46,7 +46,7 @@ func apply(next: Profile, compact: bool, cosmetic_seed: int = 1701) -> void:
 		if node != null:
 			node.hide()
 			node.process_mode = Node.PROCESS_MODE_DISABLED
-	if profile.scenery != null:
+	if include_scenery and profile.scenery != null:
 		var mount := _root.get_node_or_null(profile.scenery_mount) as Node3D
 		if mount == _root or (mount != null and _root.is_ancestor_of(mount)):
 			_scenery = profile.scenery.instantiate() as Node3D

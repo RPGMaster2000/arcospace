@@ -2,6 +2,7 @@ extends RefCounted
 ## Contact-specific cosmetic adjustments to the production battle environment.
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Settings = preload("res://resources/presentation/star_system_settings.tres")
+const ORBITAL_FILL_GAIN := 0.78
 
 
 # Stable cosmetics from the frozen snapshot, not combat RNG and not the
@@ -76,6 +77,11 @@ static func apply(board: Node, look: Dictionary) -> void:
 			mesh.mesh.rings = maxi(mesh.mesh.rings, 24)
 		if mesh.material_override is ShaderMaterial:
 			mesh.material_override.set_shader_parameter("stellar_position", planet.global_position + stellar_direction)
+			# Reduce only the planet surface's night-side fill; ship lights and the atmospheric rim stay intact.
+			if mesh.name == "Surface":
+				mesh.material_override.set_shader_parameter("stellar_dark_fill", Settings.dark_side_fill * ORBITAL_FILL_GAIN)
+				if mesh.material_override.shader.resource_path == "res://shaders/licensed_planet_surface.gdshader":
+					mesh.material_override.set_shader_parameter("planet_bounce_gain", ORBITAL_FILL_GAIN)
 	planet.mesh = null
 	var rings: MeshInstance3D = planet.get_node_or_null("Rings")
 	if rings != null:

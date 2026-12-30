@@ -710,7 +710,12 @@ func _fit_engagement_hulls(ships: Array = []) -> void:
 func set_environment_profile(profile: EnvironmentBinding.Profile) -> bool:
 	if environment_look == null or not set_lighting_profile(profile.lighting if profile != null else null):
 		return false
-	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact, EnvironmentCatalog.cosmetic_seed(battle_environment))
+	var include_scenery := true
+	# The orbital profile supplies lighting and backdrop for any planet, but its
+	# trade station must only appear at a contact beside the real chart station.
+	if profile != null and profile.scenery != null and profile.scenery.resource_path == "res://scenes/presentation/aureline_orbital_station.tscn":
+		include_scenery = bool(battle_environment.get("local_presentation", {}).get("near_trade_station", false))
+	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact, EnvironmentCatalog.cosmetic_seed(battle_environment), include_scenery)
 	_apply_system_cloud()
 	return true
 

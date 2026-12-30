@@ -735,9 +735,9 @@ func refresh_results(data: Dictionary) -> void:
 		]
 	)
 	nodes["MatchResult/Panel/Rewards"].text = data.rewards_text
-	nodes["MatchResult/Panel/Rewards"].visible = not (
-		nodes["MatchResult/Panel/Rewards"].text.is_empty()
-	)
+	nodes["MatchResult/Panel/Rewards"].visible = data.winner == "player" and not nodes["MatchResult/Panel/Rewards"].text.is_empty()
+	if data.winner in ["enemy", "draw"]:
+		nodes["MatchResult/Panel/Details"].text = method
 	nodes["MatchResult/Panel/PlayAgain"].hide()
 	nodes["MatchResult/Panel/Configure"].text = "Main Menu"
 	nodes["MatchResult/Panel/Configure"].visible = data.winner != "player"

@@ -255,8 +255,8 @@ func weapon_cut(beat: String, muzzle: Vector3, endpoint: Vector3) -> void:
 				_compose("Low-angle charge", actor, flank + forward * 0.72 * expressive - lift * 0.29,
 					42.0, muzzle, muzzle)
 			"Missile barrage":
-				_compose("Launcher quarter", actor, flank - forward * 0.92 * expressive + lift * 0.25,
-					46.0, muzzle, muzzle)
+				_compose("Incoming salvo", defender, flank * 0.64 - forward * expressive - lift * 0.22,
+					54.0, endpoint.lerp(muzzle, 0.36), muzzle, endpoint)
 			"Sustained beam":
 				_compose("Hull graze", actor, flank * 0.53 - forward * expressive - lift * 0.11,
 					53.0, muzzle, muzzle)
@@ -266,8 +266,10 @@ func weapon_cut(beat: String, muzzle: Vector3, endpoint: Vector3) -> void:
 			_compose("Over the shoulder", actor, flank * 0.49 - forward * expressive + lift * 0.14,
 				59.0, muzzle.lerp(endpoint, 0.48), endpoint, muzzle)
 		"Missile barrage":
-			_compose("Incoming salvo", defender, flank * 0.64 - forward * expressive - lift * 0.22,
-				54.0, endpoint.lerp(muzzle, 0.36), muzzle, endpoint)
+			# Hold one authored angle for preparation, launch and impact.
+			if shot != "Incoming salvo":
+				_compose("Incoming salvo", defender, flank * 0.64 - forward * expressive - lift * 0.22,
+					54.0, endpoint.lerp(muzzle, 0.36), muzzle, endpoint)
 		"Sustained beam":
 			_compose("Beam traverse", defender, flank + forward * 0.58 * expressive + lift * 0.16,
 				45.0, muzzle.lerp(endpoint, 0.56), muzzle, endpoint)
