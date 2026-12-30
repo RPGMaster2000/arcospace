@@ -7,8 +7,12 @@ enum Preset { AUTO, MOBILE, POWER, HIGH }
 const TITLES := ["Auto", "Mobile · 60", "Mobile · 30", "High"]
 
 signal changed
+signal resolution_changed
 var preset := Preset.AUTO
 var adaptive := false
+# Zero retains the current scene-specific authored/automatic render budgets.
+var resolution_percent := 0
+const AUTHORED_SCALE_META := &"authored_3d_scale"
 var _default_limit := Engine.max_fps
 
 func initialize() -> void:
@@ -17,6 +21,8 @@ func initialize() -> void:
 	var saved = config.get_value("presentation", "graphics", Preset.AUTO)
 	if typeof(saved) == TYPE_INT and saved >= 0 and saved < TITLES.size():
 		preset = saved
+	var saved_scale: Variant = config.get_value("presentation", "internal_resolution_percent", 0)
+	resolution_percent = saved_scale if typeof(saved_scale) == TYPE_INT and (saved_scale == 0 or (saved_scale >= 33 and saved_scale <= 150)) else 0
 	Engine.max_fps = frame_limit()
 
 func select(value: int) -> void:
@@ -32,10 +38,38 @@ func select(value: int) -> void:
 	changed.emit()
 
 func set_adaptive(enabled: bool) -> void:
-	enabled = enabled and Dev.developer_tools() and mobile()
+	enabled = enabled and resolution_percent == 0 and Dev.developer_tools() and mobile()
 	if enabled == adaptive: return
 	adaptive = enabled
 	changed.emit()
+
+# A manual value is absolute, never a multiplier on authored supersampling.
+func select_resolution(percent: int) -> Error:
+	if percent != 0: percent = clampi(percent, 33, 150)
+	if percent == resolution_percent: return OK
+	var config := ConfigFile.new()
+	var error := config.load(Prefs.PATH)
+	if error not in [OK, ERR_FILE_NOT_FOUND]: return error
+	config.set_value("presentation", "internal_resolution_percent", percent)
+	error = config.save(Prefs.PATH)
+	if error != OK: return error
+	resolution_percent = percent
+	if percent != 0: adaptive = false
+	changed.emit()
+	resolution_changed.emit()
+	return OK
+
+func apply_viewport_density(view: Viewport, authored: float) -> void:
+	view.set_meta(AUTHORED_SCALE_META, authored)
+	var effective := authored if resolution_percent == 0 else float(resolution_percent) / 100.0
+	if not is_equal_approx(view.scaling_3d_scale, effective):
+		view.scaling_3d_scale = effective
+
+func refresh_viewport_density(view: Viewport) -> void:
+	if view.disable_3d: return
+	if resolution_percent == 0 and not view.has_meta(AUTHORED_SCALE_META): return
+	apply_viewport_density(view, float(view.get_meta(AUTHORED_SCALE_META, view.scaling_3d_scale)))
+
 
 func mobile(platform_default := OS.has_feature("android")) -> bool:
 	return platform_default if preset == Preset.AUTO else preset in [Preset.MOBILE, Preset.POWER]

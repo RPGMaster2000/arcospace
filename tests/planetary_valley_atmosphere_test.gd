@@ -131,8 +131,18 @@ func run():
 		for part in mobile_field.get_children():
 			if part is MultiMeshInstance3D:
 				check(part.multimesh.visible_instance_count==maxi(1,roundi(part.multimesh.instance_count*MobileQuality.scatter_density)),"Mobile scatter density uses same instanced geometry")
-		var mobile_viewport:Viewport=mobile_scene.camera.get_viewport()
+		var mobile_viewport:SubViewport=mobile_scene.camera.get_viewport()
 		check(is_equal_approx(mobile_viewport.scaling_3d_scale,MobileQuality.render_scale),"Only the battle's 3D viewport is scaled")
+		var quality = root.get_node("DisplayProfile").quality
+		var previous_scale: int = quality.resolution_percent
+		var original_size := mobile_viewport.size
+		for percent in [50, 150]:
+			quality.select_resolution(percent)
+			check(is_equal_approx(mobile_viewport.scaling_3d_scale, percent / 100.0) and mobile_viewport.size == original_size
+				and signature(mobile_scene) == before, "Manual global resolution reaches actual ground terrain without changing gameplay")
+		quality.select_resolution(0)
+		check(is_equal_approx(mobile_viewport.scaling_3d_scale, MobileQuality.render_scale), "Auto recovers authored ground budget")
+		quality.select_resolution(previous_scale)
 		check(is_equal_approx(mobile_c.sun.directional_shadow_max_distance,MobileQuality.shadow_distance) and mobile_c.sun.directional_shadow_mode==DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,"Mobile retains two bounded shadow cascades")
 		check(mobile_field.get_node("SculptedLiteTerrain").material_override.get_shader_parameter("efficient_sampling"),"Mobile terrain omits negligible texture layers")
 		check(mobile_c.mist_materials.size()==(0 if mobile_c.biome==4 else roundi(6*MobileQuality.atmosphere_density)),"Mobile mist budget")
