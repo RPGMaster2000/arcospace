@@ -805,6 +805,9 @@ func run() -> void:
 		check(is_instance_valid(receipt) and receipt.heading.text == "PLANET LIBERATED"
 			and receipt.detail_labels.any(func(label): return label.text == "2 lanes secured")
 			and not host.star_map.interactive, "Result shows the actual lane count and blocks the chart")
+		if is_instance_valid(receipt):
+			check(receipt.detail_labels.any(func(label): return label.text.contains("Salvage") and state.last_outcome.contains(label.text) and label.get_meta("reward_gain", false)),
+				"Liberation emphasizes the committed salvage amount")
 		check(host.star_map.camera.transform.is_equal_approx(result_camera)
 			and is_equal_approx(host.star_map.camera.zoom_scale, result_zoom),
 			"Liberation receipt preserves the chart camera and zoom")
