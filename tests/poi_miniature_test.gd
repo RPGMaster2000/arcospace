@@ -140,6 +140,25 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		check(not is_instance_id_valid(viewport_id), kind + " releases its viewport on close")
+	for profile in preload("res://scripts/ships/ship_library.gd").ENEMIES:
+		var hostile := Miniature.new()
+		root.add_child(hostile)
+		hostile.present("hostile_ship", 0, profile)
+		var cameras := hostile.viewport.find_children("*", "Camera3D", true, false)
+		var camera: Camera3D = cameras[0] as Camera3D if not cameras.is_empty() else null
+		var hull: Node3D = hostile.model.get_child(0)
+		var bounds: AABB = hull.transform * hull.measure_hull()
+		var center: Vector3 = hostile.model.transform * bounds.get_center()
+		var fits := camera != null
+		if camera != null:
+			for corner in 8:
+				var point: Vector3 = hostile.model.transform * bounds.get_endpoint(corner)
+				var local: Vector3 = camera.basis.inverse() * (point - center)
+				fits = fits and absf(local.y) <= camera.size * 0.5 * 0.79
+				fits = fits and absf(local.x) <= camera.size * 0.5 * 2.84 * 0.67
+		check(fits, profile.ship_name + " fits the measured hostile frame")
+		hostile.queue_free()
+		await process_frame
 	var map_service := SiteArt.build("fuel_depot", 1234, false)
 	root.add_child(map_service)
 	var shared := SiteArt._metal(Color("8198ab"))

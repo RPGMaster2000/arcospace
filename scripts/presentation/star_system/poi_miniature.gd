@@ -90,10 +90,17 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 		# Measure the real body after it has entered the private world.
 		var hull: Node3D = model.get_child(0)
 		var bounds: AABB = hull.transform * hull.measure_hull()
-		var center := bounds.get_center()
+		var center: Vector3 = model.transform * bounds.get_center()
 		camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * maxf(5.0, bounds.size.length() * 1.6)
 		camera.look_at(center)
-		camera.size = maxf(1.0, bounds.size.length() * 0.38)
+		# Fit the actual projected hull rather than assuming every enemy has the
+		# same proportions. Keep room for the identity readout and the frame.
+		var extent := Vector2.ZERO
+		for corner in 8:
+			var point: Vector3 = model.transform * bounds.get_endpoint(corner)
+			var local: Vector3 = camera.basis.inverse() * (point - center)
+			extent = extent.max(Vector2(absf(local.x), absf(local.y)))
+		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.78, 2.0 * extent.x / (2.84 * 0.66)))
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = viewport.get_texture()
