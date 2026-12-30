@@ -2917,7 +2917,7 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(_return_board) or _aftermath_running:
 		state.navigation.rebase_movement()
 		return
-	if command_center.shade.visible or (tutorial.reading_map() and phase != Phase.TRAVELING):
+	if command_center.shade.visible or (is_instance_valid(decoy_confirmation) and decoy_confirmation.shade.visible) or (tutorial.reading_map() and phase != Phase.TRAVELING):
 		state.navigation.rebase_movement()
 		return
 	if _wait_hold_active:
@@ -3316,46 +3316,55 @@ var decoy_camera := {}
 var decoy_last_point := Vector3.INF
 
 func _setup_decoy_controls() -> void:
-	decoy_confirmation = preload("res://scripts/ui/approach_confirmation.gd").new()
+	decoy_confirmation = preload("res://scripts/ui/strategic_inventory.gd").new()
 	add_child(decoy_confirmation)
-	decoy_confirmation.initiate.text = "Deploy"
-	decoy_confirmation.initiate.pressed.connect(_begin_decoy_placement)
-	decoy_confirmation.cancelled.connect(decoy_confirmation.dismiss)
-	decoy_button = _deployment_button("DeployTacticalDecoy", "Deploy Tactical Decoy Beacon", Color("ff8c7b"))
-	turret_button = _deployment_button("DeployKineticTurret", "Deploy stored Kinetic Turret", Color("64d7ad"))
-	disruption_button = _deployment_button("FireDisruptionPulse", "Slow hostile movement 40% for 12 strategic seconds", Color("c4a0ff"))
-	ion_button = _deployment_button("FireIonPulse", "Immobilize one hostile ship for 10 strategic seconds", Color("7cd8ff"))
-	disruption_button.pressed.connect(func():
-		if _pulse_map_available(State.Pulses.DISRUPTION):
-			deployment_kind = State.Pulses.DISRUPTION
-			decoy_confirmation.initiate.text = "Activate"
-			decoy_confirmation.present("Disruption Pulse?\nSlow hostile ship travel by 40% for 12 strategic seconds."))
-	ion_button.pressed.connect(func():
-		if ion_targeting: _cancel_ion_targeting()
-		elif _pulse_map_available(State.Pulses.ION):
-			deployment_kind = State.Pulses.ION
-			decoy_confirmation.initiate.text = "Select Target"
-			decoy_confirmation.present("Ion Pulse?\nSelect a moving hostile ship within the displayed range to stop it for 10 strategic seconds."))
-	decoy_button.pressed.connect(func():
-		if _decoy_available():
-			deployment_kind = "decoy"
-			decoy_confirmation.initiate.text = "Deploy"
-			decoy_confirmation.present("Deploy Tactical Decoy?\nRedirect nearby enemy ships toward a location of your choice."))
-	turret_button.pressed.connect(func():
-		if _turret_available():
-			deployment_kind = "turret"
-			decoy_confirmation.initiate.text = "Deploy"
-			decoy_confirmation.present("Deploy Kinetic Turret?\nChoose any clear location inside the navigation bounds."))
+	decoy_confirmation.initiate.pressed.connect(_confirm_inventory_item)
+	decoy_button = decoy_confirmation.add_item("DeployTacticalDecoy", "Tactical Decoy", Color("ff8c7b"))
+	turret_button = decoy_confirmation.add_item("DeployKineticTurret", "Kinetic Turret", Color("64d7ad"))
+	disruption_button = decoy_confirmation.add_item("FireDisruptionPulse", "Disruption Pulse", Color("c4a0ff"))
+	ion_button = decoy_confirmation.add_item("FireIonPulse", "Ion Pulse", Color("7cd8ff"))
+	decoy_button.pressed.connect(func(): _select_inventory_item("decoy"))
+	turret_button.pressed.connect(func(): _select_inventory_item("turret"))
+	disruption_button.pressed.connect(func(): _select_inventory_item(State.Pulses.DISRUPTION))
+	ion_button.pressed.connect(func(): _select_inventory_item(State.Pulses.ION))
+	screen.overview_hud.inventory_button.pressed.connect(_open_strategic_inventory)
 
-func _deployment_button(node_name: String, hint: String, tint: Color) -> Button:
-	var button := Button.new()
-	button.name = node_name
-	button.custom_minimum_size = Vector2(86, 48)
-	button.tooltip_text = hint
-	Presentation.Holo.tactical_action(button, false, tint, true)
-	screen.overview_hud.deployment_actions.add_child(button)
-	button.hide()
-	return button
+
+func _open_strategic_inventory() -> void:
+	if ion_targeting:
+		_cancel_ion_targeting()
+		_update_decoy_controls()
+		return
+	if state == null or not state.is_defense() or phase != Phase.OVERVIEW or view_kind != "system" \
+		or inspecting or not decoy_camera.is_empty() or not _map_input_allowed(): return
+	decoy_confirmation.set_item(decoy_button, state.decoys, state.can_place_decoy())
+	decoy_confirmation.set_item(turret_button, state.turret_inventory, state.can_place_turret())
+	decoy_confirmation.set_item(disruption_button, state.pulse_count(State.Pulses.DISRUPTION),
+		state.pulse_locked_reason(State.Pulses.DISRUPTION).is_empty())
+	decoy_confirmation.set_item(ion_button, state.pulse_count(State.Pulses.ION), state.pulse_available(State.Pulses.ION))
+	decoy_confirmation.reset_selection()
+	decoy_confirmation.present("Select an item to inspect its use.")
+	star_map._end_pinch()
+
+
+func _select_inventory_item(kind: String) -> void:
+	if not decoy_confirmation.shade.visible: return
+	deployment_kind = kind
+	match kind:
+		"decoy":
+			decoy_confirmation.select_item(decoy_button, "Redirect nearby enemy ships toward a location of your choice.", "Deploy")
+		"turret":
+			decoy_confirmation.select_item(turret_button, "Deploy a defensive turret at any clear location inside the navigation bounds.", "Deploy")
+		State.Pulses.DISRUPTION:
+			decoy_confirmation.select_item(disruption_button, "Slow hostile ship travel by 40% for 12 strategic seconds.", "Fire Pulse")
+		State.Pulses.ION:
+			decoy_confirmation.select_item(ion_button, "Select a moving hostile ship within range to stop it for 10 strategic seconds.", "Select Target")
+
+
+func _confirm_inventory_item() -> void:
+	if not decoy_confirmation.shade.visible or decoy_confirmation.initiate.disabled: return
+	_begin_decoy_placement()
+
 
 func _decoy_available() -> bool:
 	return state != null and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting \
@@ -3475,40 +3484,12 @@ func _update_decoy_controls() -> void:
 	if not decoy_camera.is_empty() and not _deployment_available():
 		_cancel_decoy()
 	if ion_targeting and not _pulse_map_available(State.Pulses.ION): _cancel_ion_targeting()
-	var show_decoy := not ion_targeting and decoy_camera.is_empty() and _decoy_available()
-	var show_turret := not ion_targeting and decoy_camera.is_empty() and _turret_available()
-	var show_disruption := not ion_targeting and decoy_camera.is_empty() and _pulse_map_available(State.Pulses.DISRUPTION)
-	var show_ion := ion_targeting or (decoy_camera.is_empty() and _pulse_map_available(State.Pulses.ION))
-	var row: HBoxContainer = screen.overview_hud.deployment_actions
-	var layout_changed := decoy_button.visible != show_decoy or turret_button.visible != show_turret or disruption_button.visible != show_disruption or ion_button.visible != show_ion or row.visible != (show_decoy or show_turret or show_disruption or show_ion)
-	if layout_changed:
-		decoy_button.visible = show_decoy
-		turret_button.visible = show_turret
-		disruption_button.visible = show_disruption
-		ion_button.visible = show_ion
-		row.visible = show_decoy or show_turret or show_disruption or show_ion
-	if show_decoy:
-		var caption := "Decoy · %d" % state.decoys
-		if decoy_button.text != caption:
-			decoy_button.text = caption
-			layout_changed = true
-	if show_turret:
-		var caption := "Turret · %d" % state.turret_inventory
-		if turret_button.text != caption:
-			turret_button.text = caption
-			layout_changed = true
-	if show_disruption:
-		var caption := "Disrupt · %d" % state.pulse_count(State.Pulses.DISRUPTION)
-		disruption_button.disabled = not state.pulse_locked_reason(State.Pulses.DISRUPTION).is_empty()
-		if disruption_button.text != caption:
-			disruption_button.text = caption
-			layout_changed = true
-	if show_ion:
-		var caption := "Cancel Ion" if ion_targeting else "Ion · %d" % state.pulse_count(State.Pulses.ION)
-		if ion_button.text != caption:
-			ion_button.text = caption
-			layout_changed = true
-	if layout_changed: screen.overview_hud.queue_layout()
+	var show_inventory: bool = state != null and state.is_defense() and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting
+	var count := 0
+	if show_inventory:
+		count = state.decoys + state.turret_inventory + state.pulse_count(State.Pulses.DISRUPTION) + state.pulse_count(State.Pulses.ION)
+	screen.overview_hud.set_inventory_access(show_inventory,
+		ion_targeting or (show_inventory and decoy_camera.is_empty() and _map_input_allowed()), count, ion_targeting)
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
 	var bottom: float = star_map.size.y - 18.0
 	for region: Rect2 in star_map.hud_regions:

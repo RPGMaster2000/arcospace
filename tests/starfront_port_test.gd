@@ -237,8 +237,10 @@ func verify_visit(state: Resource) -> void:
 	_host.return_button.pressed.emit()
 	await wait_for_departure(port)
 	_host._purchase_station_turret(state.service_revision, _host.outpost_screen)
+	_host.screen.overview_hud.inventory_button.pressed.emit()
 	check(state.turret_inventory == 1 and _host.turret_button.is_visible_in_tree(),
 		"Map purchase is absent; stored turret is ready to deploy")
+	_host.decoy_confirmation.dismiss()
 
 	for settings in [[0, false], [1, true]]:
 		Preferences.set_ui_motion(settings[0])

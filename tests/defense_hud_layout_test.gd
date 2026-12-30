@@ -67,7 +67,8 @@ func run() -> void:
 			and utilities.encloses(hud.ship_readouts.get_global_rect()), "Dock contains all ship and resource groups")
 		check(hud.ship_readouts.get_global_rect().end.x <= hud.resources.get_global_rect().position.x
 			and hud.resources.get_global_rect().end.x <= hud.utilities.get_global_rect().position.x
-			and settings.end.x <= budget.position.x and budget.end.x <= command.position.x,
+			and budget.end.x <= hud.inventory_button.get_global_rect().position.x
+			and hud.inventory_button.get_global_rect().end.x <= settings.position.x and settings.end.x <= command.position.x,
 			"Groups stay in one ordered horizontal row")
 		check(hud.details_button.get_parent() == hud.panels[0] and hud.panels[0].get_global_rect().encloses(button),
 			"System report is mounted on the identity heading")
