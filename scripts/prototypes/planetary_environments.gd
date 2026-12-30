@@ -16,6 +16,30 @@ const VALLEY_THEMES := [3,0,1,2,4,5]
 const MAP_NAMES := ["Frozen world", "Desert world", "Volcanic world", "Temperate world", "Barren moon", "Alien world", "Copper Canyon · LiteTerrain trial", "Temperate Valley · Procedural trial", "Frozen Uplands · Procedural trial", "Copper Desert · Procedural trial", "Volcanic Wastes · Procedural trial", "Barren Moon · Procedural trial", "Alien Badlands · Procedural trial"]
 const DECORATION := ["ice", "dune", "lava", "vegetation", "crater", "crystal"]
 
+# Each solid licensed exterior resolves to the closest authored ground biome.
+# The same texture can belong to several orbital families (e.g. eyeball,
+# swamp, red or irradiated), so its actual installed appearance takes priority.
+# Ocean/archipelago/city surfaces use a temperate landfall, not a new biome.
+const SURFACE_THEMES := {
+	"ice": 0, "eyeball": 0,
+	"desert": 1, "canyon": 1, "red": 1,
+	"ash": 2, "lava": 2,
+	"terra": 3, "archipelago": 3, "autumn": 3, "city": 3, "colony": 3,
+	"deep-ocean": 3, "jungle": 3, "swamp": 3,
+	"mercury": 4, "irradiated": 4,
+	"crystal": 5, "fungal": 5, "coral": 5, "salt": 5,
+}
+
+static func chart_theme(kind: String, alien: bool, skin: String, fallback: int) -> int:
+	if SURFACE_THEMES.has(skin): return int(SURFACE_THEMES[skin])
+	match kind:
+		"frozen": return 0
+		"desert": return 1
+		"volcanic": return 2
+		"terrestrial": return 5 if alien else 3
+		"barren", "rocky": return 4
+	return clampi(fallback, 0, PALETTES.size() - 1)
+
 static func valley_theme(index:int) -> int:
 	return VALLEY_THEMES[clampi(index-VALLEY_TRIAL,0,VALLEY_THEMES.size()-1)]
 

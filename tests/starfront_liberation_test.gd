@@ -11,6 +11,8 @@ const Settings = preload("res://resources/presentation/star_system_settings.tres
 const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 const Chart = preload("res://scripts/presentation/star_system/chart_labels.gd")
 const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
+const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
+const Licensed = preload("res://scripts/presentation/star_system/licensed_planets.gd")
 var checks := 0
 var failures := 0
 
@@ -406,7 +408,25 @@ func full_clear_reward() -> void:
 			"Second eligible legacy upgrade completes the reward")
 
 
+func biome_mapping() -> void:
+	var classes := ["frozen", "desert", "volcanic", "terrestrial", "barren", "terrestrial"]
+	for theme in range(classes.size()):
+		check(Environments.chart_theme(classes[theme], theme == 5, "", theme) == theme,
+			"Public procedural fallback retains each of the six authored landfall themes")
+	for kind in Licensed.FAMILIES:
+		if kind == "gas_giant": continue
+		for skin in Licensed.FAMILIES[kind]:
+			check(Environments.SURFACE_THEMES.has(skin), "Every supported solid exterior has a ground mapping: " + skin)
+	check(Environments.chart_theme("terrestrial", true, "eyeball", 5) == 0
+		and Environments.chart_theme("terrestrial", true, "swamp", 5) == 3
+		and Environments.chart_theme("volcanic", false, "irradiated", 2) == 4
+		and Environments.chart_theme("barren", false, "red", 4) == 1
+		and Environments.chart_theme("terrestrial", false, "coral", 3) == 5,
+		"Visible solid texture overrides its broad orbital family with the closest existing biome")
+
+
 func run() -> void:
+	biome_mapping()
 	full_clear_reward()
 	ground_formation_independence()
 	historical_planet_names()
@@ -651,6 +671,25 @@ func run() -> void:
 	host.resume_data = {"state": state, "battle": {}}
 	root.add_child(host)
 	await process_frame
+	# Seed 42's occupied world is temperate. The licensed terrestrial family
+	# includes a visibly coral/pink variant, whose local landfall is alien.
+	# Public CI exercises the identical metadata contract without distributing
+	# the private JPEG. An installed pack exercises the actual material as well.
+	var planet_model: Node3D = host.star_map.objects[index]
+	var original_environment := int(invasion.planet(index).environment)
+	check(original_environment == 3, "Landfall fixture retains its saved temperate environment")
+	var prior_skin := str(planet_model.get_meta("licensed_skin", ""))
+	if prior_skin.is_empty():
+		check(host.star_map.planet_assault_theme(index, original_environment) == original_environment,
+			"Missing private surface uses the saved procedural class")
+	else:
+		check(host.star_map.planet_assault_theme(index, original_environment) == Environments.chart_theme("terrestrial", false, prior_skin, original_environment),
+			"The actual seeded private exterior selects the matching landfall")
+	var coral := Licensed.surface("terrestrial", "coral", false)
+	if coral != null: planet_model.get_node("Surface").material_override = coral
+	planet_model.set_meta("licensed_skin", "coral")
+	check(host.star_map.planet_assault_theme(index, original_environment) == 5,
+		"Actual occupied chart surface metadata selects alien landfall instead of saved temperate")
 	var halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
 	check(halo != null and halo.material_override is ShaderMaterial and halo.material_override.get_shader_parameter("ring_color") == Color("ff6978"), "Occupied strategic planet has a red halo")
 	check(not host.screen.overview_hud.pressure_bar.visible, "Invasion HUD removes the pressure meter")
@@ -671,6 +710,8 @@ func run() -> void:
 		func(button): return button.text == "Engage Liberation" and not button.disabled),
 		"Liberation offers only the existing assault and cancel intents")
 	var mission_labels: Array = host.view.find_children("*", "Label", true, false)
+	check(mission_labels.any(func(label): return label.text == "Landfall · Alien badlands"),
+		"Liberation briefing describes the visible surface's landfall rather than the old ledger theme")
 	check(mission_labels.any(func(label): return label.text.contains("Capture 2 lanes") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
 		"Liberation dossier describes both the current victory threshold and full-clear reward")
 	if DisplayServer.get_name() != "headless":
@@ -726,17 +767,31 @@ func run() -> void:
 		check(not is_instance_valid(loading), "Loading input barrier releases after ground scene is ready")
 	await process_frame
 	check(is_instance_valid(host.ground_assault), "Planet encounter opens the actual Planetary Assault scene")
+	var themed_checkpoint: Dictionary = {}
 	if is_instance_valid(host.ground_assault):
 		var assault = host.ground_assault
 		check(not host.capture_hud.notice_label.visible, "Map reinforcement notices retire before assault reveal")
 		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == assault.model.GroundCards.battle_pool(state.player_pool(), state.ship().starting_cards)
 			and assault.player_pool == state.player_pool(), "Scene uses strategic planet and compatible equipped deck without changing ownership")
 		var enemy_profile: Resource = State.Ships.ENEMIES[int(invasion.planet(index).deck)]
-		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
+		check(assault.environment_index == 5 and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
 			and assault.enemy_profile.ship_name == enemy_profile.ship_name and assault.model.shared.enemy.materials <= enemy_profile.materials
 			and assault.model.lanes[0].checkpoints[0].hull == 8,
-			"Scene uses persisted environment and enemy deck with reduced opening checkpoint Health and reserves")
-		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == int(invasion.planet(index).environment), "Actual planet encounter uses its persisted procedural biome; stock maps remain developer options")
+			"Scene uses the displayed surface theme and persisted enemy deck with reduced opening checkpoint Health and reserves")
+		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == 5 and assault.terrain.valley.field.theme_id == 5
+			and assault.daylight_controller.biome == 5 and int(invasion.planet(index).environment) == original_environment,
+			"Actual occupied world generates the matching terrain and light without rewriting its strategic ledger")
+		check(host.ground_marker.terrain_theme == 5 and host.ground_marker.seed == invasion.planet(index).seed,
+			"Entry marker freezes the visual landfall independently of strategic seed")
+		check(disk.save_data(host.persistence.battle_checkpoint, host.ground_marker), "Resolved landfall writes through the existing save store")
+		themed_checkpoint = disk.load_run()
+		check(not themed_checkpoint.is_empty() and themed_checkpoint.battle.terrain_theme == 5
+			and int(themed_checkpoint.state.planetary_post(index).environment) == original_environment,
+			"Saved marker retains the chosen biome without changing the saved invasion class")
+		var invalid_marker: Dictionary = host.ground_marker.duplicate()
+		invalid_marker.terrain_theme = 6
+		check(not disk.save_data(host.persistence.battle_checkpoint, invalid_marker), "Corrupt landfall theme is rejected")
+		disk.clear_run()
 		check(assault.daylight_button == null, "Normal assault does not show developer daylight control")
 		for frame in range(3): await process_frame
 		var left: Rect2 = assault.resource_rows.player.heading.get_parent().get_global_rect()
@@ -840,6 +895,27 @@ func run() -> void:
 			"Liberated world opens the actual service panel rather than repeating the assault report")
 	host.queue_free()
 	await process_frame
+	if DisplayServer.get_name() == "headless":
+		# The real staged Continue path enters before constructing any chart.
+		# Check both additive new markers and old markers, with no private
+		# texture needed to recover an already-selected active landfall.
+		for resume_case in [themed_checkpoint, checkpoint]:
+			if resume_case.is_empty():
+				check(false, "An assault checkpoint was not saved")
+				continue
+			var resumed = preload("res://scenes/expedition.tscn").instantiate()
+			resumed.persistence_enabled = false
+			resumed.staged = true
+			resumed.resume_data = resume_case
+			root.add_child(resumed)
+			await resumed.prepare_covered()
+			var expected := int(resume_case.battle.get("terrain_theme", original_environment))
+			check(not is_instance_valid(resumed.star_map) and is_instance_valid(resumed.ground_assault)
+				and resumed.ground_assault._terrain_theme() == expected
+				and resumed.ground_marker.terrain_theme == expected,
+				"Continue without a chart restores the committed or legacy landfall theme")
+			resumed.queue_free()
+			await process_frame
 	var catalogue = preload("res://scripts/expedition/defense_poi_approaches.gd")
 	check(catalogue.invasion_definitions("derelict_starship")[1].reward.next_battle.shields == 10, "Derelict offers starting Shields")
 	check(catalogue.invasion_definitions("radiation_nebula")[1].reward.hull == -4 and catalogue.invasion_definitions("radiation_nebula")[1].reward.next_battle.energy == 18, "Radiation offers explicit Hull tradeoff")
