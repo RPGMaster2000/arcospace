@@ -5,7 +5,8 @@ const Library = preload("res://scripts/cards/card_library.gd")
 static func eligible(card: Resource) -> bool:
 	# Armour is physical equipment. Exchanging it between opposing formations
 	# has no useful ground analogue, including the two upgraded variants.
-	return card != null and not bool(card.effects.get("swap_shields", false))
+	# Reactive traps cannot reliably trigger across three separate lanes.
+	return card != null and not bool(card.effects.get("swap_shields", false)) and not card.effects.has("trap")
 
 static func assault_equivalent(card: Resource) -> Resource:
 	if card == null: return null
@@ -19,6 +20,8 @@ static func filtered(pool: Array) -> Array[Resource]:
 	for card in pool:
 		if not eligible(card): continue
 		var equivalent := assault_equivalent(card)
+		# Titania’s historical Reactor Overload equivalent is a trap.
+		if not eligible(equivalent): continue
 		# If the original was also acquired during the test, keep its actual version.
 		if equivalent != card and pool.any(func(other): return other != null and other.identity_key() == equivalent.identity_key()):
 			continue

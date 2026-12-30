@@ -2400,7 +2400,7 @@ func _show_planetary(index: int) -> void:
 		var enemy_label := _label("GARRISON  ·  " + enemy.ship_name, 18)
 		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
 		view.add_child(enemy_label)
-		var goal := "Capture two lanes to liberate this planet."
+		var goal := "Capture two lanes to liberate this planet. Clear all three for +30% rewards and an extra card upgrade."
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
 		view.add_child(_label(goal, 16))
 		view.add_child(_label("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
@@ -2408,7 +2408,7 @@ func _show_planetary(index: int) -> void:
 		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
 			var enter: Button = _button("Engage Liberation", _start_planetary.bind(index))
-			enter.tooltip_text = "Capture two lanes to liberate this planet."
+			enter.tooltip_text = "Capture two lanes to liberate this planet. Clearing the third earns a bonus."
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
 	return_button.show()
@@ -2452,7 +2452,7 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	scene.assault_seed = int(post.seed)
 	scene.player_values = state.planetary_start_values()
 	scene.identity_weights = state.acquired_draw_weights()
-	scene.assault_finished.connect(_finish_planetary.bind(index))
+	scene.assault_finished.connect(func(won: bool, secured: int): _finish_planetary(won, index, secured))
 	# Keep the checkpoint available to suspend/quit, but publish the playable
 	# assault only after its model, terrain, settings and HUD are initialized.
 	_preparing_ground = scene
@@ -2473,13 +2473,13 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	_configure_settings_exit(scene.settings_button.menu, true)
 	if not already_covered: _release_loading()
 
-func _finish_planetary(won: bool, index: int) -> void:
+func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	if phase == Phase.EXITED or not is_instance_valid(ground_assault): return
 	ground_assault.hide()
 	ground_assault.queue_free()
 	ground_assault = null
 	ground_marker.clear()
-	if not state.record_planetary_result(index, won):
+	if not state.record_planetary_result(index, won, secured_lanes):
 		state.active_battle = -1
 		show_system()
 		return

@@ -134,6 +134,7 @@ func setup(view: SubViewportContainer, lens: Camera3D, formations: Array[Diction
 		arrow.text = "‹" if direction < 0 else "›"
 		arrow.flat = false
 		arrow.tooltip_text = "Previous active lane" if direction < 0 else "Next active lane"
+		if not OS.has_feature("mobile"): arrow.tooltip_text += " (A)" if direction < 0 else " (D)"
 		arrow.accessibility_name = arrow.tooltip_text
 		Presentation.action(arrow, true, Holo.STRATEGIC)
 		# A framed key with a bright glyph stays visible against both sand
