@@ -136,6 +136,11 @@ func capture_opening_color_comparisons(map: Control) -> void:
 
 
 func check_opening_scattering_depth() -> void:
+	var old_settings := ConfigFile.new()
+	old_settings.load(Preferences.PATH)
+	var old_value: Variant = old_settings.get_value("presentation", "stellar_shafts") if old_settings.has_section_key("presentation", "stellar_shafts") else null
+	old_settings.set_value("presentation", "stellar_shafts", true)
+	check(old_settings.save(Preferences.PATH) == OK, "Simulate legacy user with light shafts enabled")
 	var rules = Rules.duplicate(true)
 	var state := State.new()
 	state.start(0, rules, 214)
@@ -152,8 +157,8 @@ func check_opening_scattering_depth() -> void:
 	await capture_opening_color_comparisons(map)
 	var saved_shafts := Preferences.stellar_shafts()
 	check(not saved_shafts and not map.visual_root.has_node("StellarShafts"),
-		"Default opening Starfront has no scattering volume")
-	check(Preferences.set_stellar_shafts(true) == OK, "Explicitly opt in for the clipping fixture")
+		"Opening Starfront has no scattering volume even with legacy ON preference")
+	map._sync_stellar_shafts(true) # Explicit isolated legacy fixture; no player setting.
 	var camera: Camera3D = map.camera
 	var field := map.visual_root.get_node_or_null("StellarShafts/SystemScatteringField") as MeshInstance3D
 	check(host.state.system_number == 1 and host.state.defense != null and field != null,
@@ -193,8 +198,13 @@ func check_opening_scattering_depth() -> void:
 		map.camera.overview(map.settings, true)
 		await settle()
 		check(is_equal_approx(camera.far, close_far), "Zooming back in restores the normal far plane")
-	check(Preferences.set_stellar_shafts(saved_shafts) == OK, "Restore the graphics preference after the fixture")
-	check(not map.visual_root.has_node("StellarShafts"), "Restoring OFF removes the clipping fixture volume")
+	map._sync_stellar_shafts(false)
+	check(not map.visual_root.has_node("StellarShafts"), "Fixture removal unmounts the volume")
+	var restored := ConfigFile.new()
+	restored.load(Preferences.PATH)
+	if old_value == null: restored.erase_section_key("presentation", "stellar_shafts")
+	else: restored.set_value("presentation", "stellar_shafts", old_value)
+	restored.save(Preferences.PATH)
 	host.free()
 	await process_frame
 

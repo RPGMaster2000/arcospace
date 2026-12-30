@@ -257,6 +257,9 @@ func play(side: String, slot: int, selected_lane: int, discard: bool, replacemen
 		"a hidden trap" if side == "enemy" and (result.armed or result.disarmed) else GroundCards.title(card.card_name), "ORBITAL" if global_order else NAMES[i]]
 	var impact := lane_view(i)
 	_settle_lanes()
+	# As in space combat, an extra action receives its draw immediately,
+	# without a turn boundary, income, or another autonomous exchange.
+	if result.extra_action and outcome.is_empty(): _refill_pending(side)
 	return {"extra": result.extra_action and outcome.is_empty(), "lane": i, "card": card.card_name,
 		"paid": result.paid, "armed": result.armed, "disarmed": result.disarmed,
 		"trap": result.hull_damage.get("trap", {}).duplicate(true), "tactic": result.tactic.duplicate(true),
@@ -348,12 +351,7 @@ func finish_turn(defer_player_start := false) -> void:
 	for slot in hand.cards.size():
 		if hand.cards[slot] == null and not pending[side].has(slot):
 			pending[side].append(slot)
-	var unfilled: Array = []
-	for slot in pending[side]:
-		if hand.cards[slot] == null:
-			hand.replace_card(slot)
-			if hand.cards[slot] == null: unfilled.append(slot)
-	pending[side] = unfilled
+	_refill_pending(side)
 	if side == "player":
 		begin_turn("enemy")
 	else:
@@ -361,6 +359,15 @@ func finish_turn(defer_player_start := false) -> void:
 		round_number += 1
 		current_actor = ""
 		if outcome.is_empty() and not defer_player_start: begin_turn("player")
+
+func _refill_pending(side: String) -> void:
+	var hand: Node = hands[side]
+	var unfilled: Array = []
+	for slot in pending[side]:
+		if hand.cards[slot] == null:
+			hand.replace_card(slot)
+			if hand.cards[slot] == null: unfilled.append(slot)
+	pending[side] = unfilled
 
 static func firepower(formation: Dictionary) -> float:
 	if formation.hull <= 0: return 0.0

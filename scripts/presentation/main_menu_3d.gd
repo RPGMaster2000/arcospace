@@ -363,9 +363,14 @@ func depart() -> void:
 	phase_tween.parallel().tween_method(_lift_departure.bind(start), 0.0, 1.0, duration * 0.205).set_trans(Tween.TRANS_SINE)
 	phase_tween.parallel().tween_method(_set_thrust, 0.48, 0.72, duration * 0.205)
 	phase_tween.tween_callback(func(): Sound.play(&"ship_departure", self))
-	phase_tween.tween_method(_follow_departure.bind(start), 0.0, 1.0, duration * 0.294)
-	phase_tween.parallel().tween_method(_set_thrust, 0.72, 1.0, duration * 0.19)
-	Transitions.tint(phase_tween.parallel(), curtain, Transitions.SKY, duration * 0.065).set_delay(duration * 0.228)
+	# Add two seconds of visible travel and one second of fade at authored
+	# speed, scaling proportionally for accelerated test/preview fixtures.
+	var factor := duration / 8.65
+	var travel := duration * 0.229 + 2.0 * factor
+	var fade := duration * 0.065 + 1.0 * factor
+	phase_tween.tween_method(_follow_departure.bind(start), 0.0, 1.0, travel + fade)
+	phase_tween.parallel().tween_method(_set_thrust, 0.72, 0.92, travel)
+	Transitions.tint(phase_tween.parallel(), curtain, Transitions.SKY, fade).set_delay(travel)
 	# The drydock is already in orbit. Hand off under the same opaque cover
 	# directly to the live map instead of showing a second ship-over-planet shot.
 	phase_tween.tween_callback(_finish_departure)
@@ -379,17 +384,16 @@ func _engage_engines() -> void:
 
 func _lift_departure(amount: float, start: Vector3) -> void:
 	var basis: Basis = hangar.berth_frame(selected_index).basis
-	selected_model.global_position = start + basis * Vector3(0, 1.22, 1.3) * amount
+	selected_model.global_position = start + basis * Vector3(0, 0, 1.3) * amount
 	hangar.depart_shadow(amount)
 	_track_departure()
 
 
 func _follow_departure(amount: float, start: Vector3) -> void:
-	var track := 1.3 + amount * 8.0 + amount * amount * 25.0
+	var track := 1.3 + amount * 8.0 + amount * amount * 11.0
 	var basis: Basis = hangar.berth_frame(selected_index).basis
-	# Free climb into vacuum after the open guide rails.
-	var climb := smoothstep(6.5, 28.0, track) * 2.15
-	var at := start + basis * Vector3(0, 1.22 + climb, track)
+	# Continue smoothly along the open berth, without vertical lift.
+	var at := start + basis * Vector3(0, 0, track)
 	selected_model.global_position = at
 	_track_departure()
 

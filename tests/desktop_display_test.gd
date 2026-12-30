@@ -1,4 +1,5 @@
 extends SceneTree
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 # Exercise real menu, map and battle viewports at the desktop layout size.
 const Policy = preload("res://scripts/presentation/display_profile.gd")
 const Quality = preload("res://scripts/presentation/graphics_quality.gd")
@@ -46,6 +47,9 @@ func check_resolution() -> void:
 		check(control.level == 0, "Sustained recovery restores the ceiling")
 
 func run() -> void:
+	var previous_drift := Preferences.cinematic_drift()
+	# Geometry / camera restoration comparison needs the fixed reference pose.
+	Preferences.set_cinematic_drift(false)
 	check_resolution()
 	var quality: Quality = root.get_node("DisplayProfile").quality
 	var saved := quality.preset
@@ -167,6 +171,7 @@ func run() -> void:
 		"Restored profile applies its frame cap without resizing the battle surface")
 	board.free()
 	await process_frame
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Desktop display: %d failures" % failures)
 	quit(1 if failures else 0)
 

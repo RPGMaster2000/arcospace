@@ -69,6 +69,11 @@ func run() -> void:
 	var original_enabled: bool = music.enabled
 	check_presentation_preferences(music)
 	await check_public_settings(menu.settings_button.menu)
+	if "--public-probe" in OS.get_cmdline_user_args():
+		menu.free()
+		print("Public settings: %d checks, %d failures" % [checks, failures])
+		quit(1 if failures else 0)
+		return
 	for dimensions in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
@@ -211,7 +216,8 @@ func check_public_settings(settings: CanvasLayer) -> void:
 		var metric = Metrics.from_control(settings.shade)
 		for control in [settings.music_toggle, settings.music_volume, settings.sfx_volume,
 			settings.cinematics_toggle, settings.battle_vfx_toggle, settings.ui_motion,
-			settings.card_interaction, settings.skip_tutorials]:
+			settings.card_interaction, settings.skip_tutorials, settings.cinematic_drift_toggle,
+			settings.shield_fields_toggle, settings.highlight_glow_toggle, settings._lens_toggle]:
 			check(control.is_visible_in_tree(), "Essential public setting is visible")
 			settings._settings_scroll.ensure_control_visible(control)
 			await process_frame
@@ -221,13 +227,61 @@ func check_public_settings(settings: CanvasLayer) -> void:
 		await settle()
 		print("Public settings %s: panel %s, columns %d, body scroll %s" % [dimensions, rect.size, settings._settings_rows.columns, settings._settings_scroll.get_v_scroll_bar().visible])
 		if dimensions.x != 686:
-			check(settings._settings_rows.columns == 2 and not settings._settings_scroll.get_v_scroll_bar().visible,
-				"Essential public settings fit at a glance on ultrawide output")
+			check(settings._settings_rows.columns == 2 and not settings._settings_scroll.get_h_scroll_bar().visible,
+				"Public settings retain two columns without horizontal scrolling")
 		for control in [settings.close_button, settings._feedback, settings._developer_button,
 			settings._credits_button, settings.quit_button]:
 			check(control.is_visible_in_tree() and rect.grow(0.5).encloses(control.get_global_rect()),
 				"Footer or close stays reachable at %s: %s" % [dimensions, control.text])
 		await capture("public-%d" % dimensions.x)
+	root.size = Vector2i(686, 384)
+	await settle()
+	settings._settings_scroll.scroll_vertical = 0
+	await settle()
+	var scroll = settings._settings_scroll
+	var switch: CheckButton = settings.music_toggle
+	var before: bool = switch.button_pressed
+	var origin: Vector2 = switch.get_global_rect().get_center()
+	# Feed the real touch and emulated mouse stream through the viewport.
+	touch_event(origin, true)
+	mouse_emulation(origin, true)
+	touch_drag(origin, origin - Vector2(0, 110))
+	mouse_emulation(origin - Vector2(0, 110), false)
+	touch_event(origin - Vector2(0, 110), false)
+	await settle()
+	check(switch.button_pressed == before and scroll.scroll_vertical > 0, "Swipe starting over a switch scrolls without changing it")
+	scroll.scroll_vertical = 0
+	await settle()
+	origin = settings.music_volume.get_global_rect().get_center()
+	var volume: float = settings.music_volume.value
+	touch_event(origin, true)
+	mouse_emulation(origin, true)
+	touch_drag(origin, origin - Vector2(0, 100))
+	touch_event(origin - Vector2(0, 100), false)
+	mouse_emulation(origin - Vector2(0, 100), false)
+	await settle()
+	check(is_equal_approx(settings.music_volume.value, volume) and scroll.scroll_vertical > 0,
+		"Vertical swipe starting on a slider scrolls without changing volume")
+	scroll.scroll_vertical = 0
+	await settle()
+	origin = switch.get_global_rect().get_center()
+	touch_event(origin, true)
+	mouse_emulation(origin, true)
+	touch_event(origin, false)
+	mouse_emulation(origin, false)
+	await settle()
+	check(switch.button_pressed != before, "A stationary touch toggles exactly once after release")
+	switch.set_pressed(before)
+	origin = settings.music_volume.get_global_rect().get_center()
+	touch_event(origin, true)
+	mouse_emulation(origin, true)
+	touch_drag(origin, settings.music_volume.get_global_rect().position + settings.music_volume.size * Vector2(0.1, 0.5))
+	touch_event(origin, false)
+	mouse_emulation(origin, false)
+	await settle()
+	check(settings.music_volume.value < 0.2 and scroll.scroll_vertical == 0,
+		"Horizontal slider gesture still deliberately adjusts audio")
+	settings.music_volume.value = volume
 	settings._credits_button.pressed.emit()
 	await settle()
 	check(settings._credits.is_visible_in_tree() and settings._credits.get_child_count() == 4,
@@ -240,8 +294,42 @@ func check_public_settings(settings: CanvasLayer) -> void:
 	await settle()
 
 
+func touch_event(at: Vector2, down: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = 0
+	event.position = at
+	event.pressed = down
+	root.push_input(event, true)
+
+
+func touch_drag(origin: Vector2, at: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = 0
+	event.position = at
+	event.relative = at - origin
+	root.push_input(event, true)
+
+
+func mouse_emulation(at: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.device = InputEvent.DEVICE_ID_EMULATION
+	event.position = at
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	root.push_input(event, true)
+
+
 func check_presentation_preferences(music: Node) -> void:
 	var original: bool = music.enabled
+	var config := ConfigFile.new()
+	config.load(Preferences.PATH)
+	for entry in [["cinematic_drift", Preferences.cinematic_drift()], ["highlight_glow", Preferences.highlight_glow()], ["shield_fields", Preferences.shield_fields()], ["lens_effects", Preferences.lens_effects()]]:
+		if not config.has_section_key("presentation", entry[0]): check(entry[1], "Fresh default on: " + entry[0])
+	if not config.has_section_key("presentation", "ui_motion"): check(Preferences.ui_motion() == 2, "Fresh interface motion is Cinematic")
+	if not config.has_section_key("presentation", "command_presentation"): check(Preferences.command_presentation() == Vector2i(2, 0), "Fresh choreography is Cinematic at 1x")
+	var lens := Preferences.lens_effects()
+	check(Preferences.set_lens_effects(not lens) == OK and Preferences.lens_effects() == not lens, "Public lens setting persists")
+	check(Preferences.set_lens_effects(lens) == OK, "Restore lens choice")
 	var preferences := [
 		["battle_vfx", Preferences.battle_vfx, Preferences.set_battle_vfx, Preferences.events.battle_vfx_changed],
 		["shield_fields", Preferences.shield_fields, Preferences.set_shield_fields, Preferences.events.shield_fields_changed],

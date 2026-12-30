@@ -30,6 +30,12 @@ func run() -> void:
 		check(is_zero_approx(host.star_map.modulate.a), "Map overlay cannot bleed through the modal dossier")
 		var frozen_size: Vector2i = host.star_map.viewport.size
 		var before: int = state.salvage
+		# The real focus transition owns activation. On a fast machine a
+		# fixed frame count can land before the Cinematic profile settles.
+		var deadline := Time.get_ticks_msec() + 5000
+		while not host.screen.allows_activation() and Time.get_ticks_msec() < deadline:
+			await process_frame
+		check(host.screen.allows_activation(), "Dossier becomes interactive after its actual presentation transition")
 		host.approach_buttons[0].pressed.emit()
 		for frame in range(8): await process_frame
 		check(host.confirmation.shade.visible and state.salvage == before,
