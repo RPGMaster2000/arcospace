@@ -565,7 +565,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		_sync_stellar_shafts(MotionPreferences.stellar_shafts())
 	if is_instance_valid(ship):
 		ship.queue_free()
-	ship = Models.ship(player_profile)
+	ship = Models.ship(player_profile, false, defense_view.is_empty())
 	ship.scale = Vector3.ONE * settings.player_model_scale
 	var fill_light := camera.get_node("SolidRimFill") as DirectionalLight3D
 	fill_light.light_energy = _scene_lighting.solid_fill_energy

@@ -155,7 +155,7 @@ func _process(delta: float) -> void:
 
 func style_tag(color: Color) -> void:
 	set_process(false)
-	accent = color if combat_contact else color.lerp(Holo.STRATEGIC.muted, 0.16)
+	accent = saturated_ink(color) if combat_contact else color.lerp(Holo.STRATEGIC.muted, 0.16)
 	if tactical and not combat_contact:
 		var gray := color.get_luminance()
 		accent = color.lerp(Color(gray, gray, gray), 0.35).darkened(0.10)
@@ -339,14 +339,18 @@ func _refresh_state() -> void:
 	queue_redraw()
 
 
+static func saturated_ink(tint: Color) -> Color:
+	return Color.from_hsv(tint.h, minf(1.0, tint.s * 1.14), tint.v, tint.a)
+
+
 func _chart_ink() -> Color:
-	if combat_contact: return accent.lightened(0.25)
+	if combat_contact: return saturated_ink(accent.lightened(0.25))
 	var tint: Color = CHART_HOLO_INK.get(category, Color("b4cfe0"))
 	var kind: String = get_meta("chart_poi_kind", "")
 	if kind == "raider_cache": tint = Color("e3ae9a")
 	elif kind == "pirate_debris_field": tint = Color("c8bec3")
 	elif kind == "gas_giant": tint = Color("a8cee4")
-	return tint.lerp(Color.WHITE, 0.05)
+	return saturated_ink(tint.lerp(Color.WHITE, 0.05))
 
 
 func _name_ink(faction_ink: Color) -> Color:
@@ -435,7 +439,7 @@ func _draw() -> void:
 	_draw_contextual_label()
 	if get_meta("chart_occupied", false):
 		# Do not reveal the underlying service before liberation.
-		var ink := Color("ff6978")
+		var ink := saturated_ink(Color("ff6978"))
 		draw_circle(icon_center, 18, Color("101321dd"), true, -1.0, true)
 		draw_arc(icon_center, 17, 0.0, TAU, 28, ink, 1.5, true)
 		draw_line(icon_center - Vector2(6,6), icon_center + Vector2(6,6), ink, 2.0, true)

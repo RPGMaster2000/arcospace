@@ -28,6 +28,10 @@ var painted_bank_id := -1
 var _cutout_group: Node3D
 var _cutout_mode := false
 
+static func dust_position(rng: RandomNumberGenerator, near_depth: float, depth_span: float) -> Vector3:
+	return Vector3(rng.randf_range(-12, 12), rng.randf_range(-6, 6), -rng.randf_range(near_depth, near_depth + depth_span))
+
+
 func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerator, dust_rng: RandomNumberGenerator = null, atmosphere_strength: float = 1.0, variation: Dictionary = {}, defense_grade: bool = false, system_name: String = "", painted_clouds: bool = false) -> void:
 	settings = calibration
 	classic_space = defense_grade
@@ -106,14 +110,17 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 		for level in range(2):
 			var mesh = QuadMesh.new()
 			# Soft white points, with finite pixel footprints at both depth layers.
-			mesh.size = Vector2.ONE*(0.035 if level == 0 else 0.045) * (_art.dust_size if _art else 1.0)
+			mesh.size = Vector2.ONE * ((0.045 if level == 0 else 0.055) * _art.dust_size if _art else (0.035 if level == 0 else 0.045))
 			var material = ShaderMaterial.new()
 			material.shader = preload("res://shaders/stardust.gdshader")
-			material.set_shader_parameter("opacity",_art.dust_opacity if _art else settings.stardust_opacity)
+			material.set_shader_parameter("opacity",(_art.dust_opacity * (1.0 if level == 0 else 0.75)) if _art else settings.stardust_opacity)
 			material.set_shader_parameter("reference_origin",origin)
 			material.set_shader_parameter("reference_basis",dust_basis)
 			material.set_shader_parameter("parallax",settings.stardust_parallax*(1.0 if level==0 else 0.5))
-			material.set_shader_parameter("near_depth",5.0+level*5.0)
+			var near_depth := 5.0 + level * 5.0
+			var depth_span := 28.0 + level * 8.0 if _art else 4.0
+			material.set_shader_parameter("near_depth", near_depth)
+			material.set_shader_parameter("depth_span", depth_span)
 			mesh.material = material
 			var node = MultiMeshInstance3D.new()
 			node.multimesh = MultiMesh.new()
@@ -121,7 +128,7 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 			node.multimesh.mesh = mesh
 			node.multimesh.instance_count = clampi(settings.stardust_density,0,160)/2
 			for i in range(node.multimesh.instance_count):
-				var at = Vector3(dust_rng.randf_range(-12,12),dust_rng.randf_range(-6,6),-dust_rng.randf_range(5+level*5,9+level*5))
+				var at := dust_position(dust_rng, near_depth, depth_span)
 				node.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY,at))
 			# Shader positioning bypasses CPU transforms; do not cull against the origin.
 			node.extra_cull_margin = 1000.0

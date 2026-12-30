@@ -1,4 +1,6 @@
 extends SceneTree
+const Propulsion = preload("res://scripts/presentation/spacecraft_propulsion.gd")
+const Marker = preload("res://scripts/presentation/star_system/poi_marker.gd")
 var failures := 0
 var started_msec := 0
 
@@ -100,6 +102,15 @@ func run() -> void:
 		"Focused enemy marker has a readable name and contrast")
 	contact.release_focus()
 	check(map.defense_effects.plumes.has(-999) and map.feedback.get("engines") == null, "New player propulsion remains without legacy engine assembly")
+	var player_model = map.ship.get_child(0)
+	check(map.ship.get_child_count() == 1 and player_model.propulsion.requested_thrust == 0.0
+		and player_model.propulsion.mode == Propulsion.Mode.OFFLINE and not map.defense_effects.plumes[-999].visible,
+		"Idle player ship has no legacy beacons, exhaust power or travel plume")
+	for original in [Color("ff6978"), Color("92dec9"), Color("c2abed")]:
+		var saturated := Marker.saturated_ink(original)
+		check(saturated.s > original.s and is_equal_approx(saturated.h, original.h)
+			and is_equal_approx(saturated.v, original.v) and is_equal_approx(saturated.a, original.a),
+			"Marker saturation rises without changing role hue, brightness or opacity")
 	for index in [0, 2]:
 		var ship_transform: Transform3D = map.ship.global_transform
 		var enemy_transform: Transform3D = map.objects[index].global_transform
@@ -111,6 +122,7 @@ func run() -> void:
 	await create_timer(0.15).timeout
 	var enemy: Vector3 = host.state.defense.units[0].position
 	check(host.phase == host.Phase.TRAVELING, "Free travel starts")
+	check(player_model.propulsion.requested_thrust > 0.0, "Moving player still uses real propulsion")
 	host.settings_button.menu.shade.show()
 	await process_frame
 	var stopped: Vector3 = map.ship.position
