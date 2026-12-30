@@ -49,6 +49,7 @@ var _setup: RefCounted
 var _faction := ""
 var _doctrine_name := ""
 var _doctrine_description := ""
+var _dossier_fit_queued := false
 
 
 func configure(state: Resource, index: int, setup: RefCounted, faction: String, local_context: String) -> void:
@@ -68,6 +69,8 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	title_band.offset_right = -22
 	title_band.offset_top = 18
 	title_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Keep the interactive intelligence above the miniature ornaments' Z layers.
+	title_band.z_index = 5
 	context = _label("HOSTILE CONTACT" if voluntary else "FORCED INTERCEPTION", 32, CYAN if voluntary else RED, Type.Identity)
 	context.name = "ContactContext"
 	context.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -81,6 +84,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	_build_modifier(setup, subtitle)
 
 	lower = VBoxContainer.new()
+	lower.z_index = 5
 	lower.add_theme_constant_override("separation", 6)
 	add_child(lower)
 	lower.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -173,6 +177,12 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	settings.pressed.connect(func(): if not locked: settings_requested.emit())
 	resized.connect(_fit_readouts)
 	get_window().size_changed.connect(_fit_readouts)
+	# A forced contact, wrapped skill bonuses, response selection and mobile
+	# action heights can all change the bottom stack after the viewport reflows.
+	lower.item_rect_changed.connect(_queue_dossier_fit)
+	lower.visibility_changed.connect(_queue_dossier_fit)
+	title_band.item_rect_changed.connect(_queue_dossier_fit)
+	subtitle.item_rect_changed.connect(_queue_dossier_fit)
 	_fit_readouts()
 	skip = _action("Skip cinematic", title_band, CYAN, false)
 	skip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -210,13 +220,16 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 	dossier_frame = Panel.new()
 	dossier_frame.name = "HostileDossierFrame"
 	dossier_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dossier_frame.clip_contents = true
 	dossier_frame.add_theme_stylebox_override("panel", Holo.instrument_frame(RED, 0.88, 12.0))
 	add_child(dossier_frame)
 	move_child(dossier_frame, 1)
 	dossier_frame.anchor_left = 0.07
 	dossier_frame.anchor_right = 0.93
-	dossier_frame.anchor_top = 0.15
-	dossier_frame.anchor_bottom = 0.55
+	# Vertical bounds are measured against the actual title and readout
+	# stack, not a fixed fraction that a forced interception can overrun.
+	dossier_frame.anchor_top = 0.0
+	dossier_frame.anchor_bottom = 0.0
 	dossier_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
 	dossier_miniature.name = "HostileMiniature"
 	dossier_frame.add_child(dossier_miniature)
@@ -285,12 +298,32 @@ func _fit_readouts() -> void:
 		if readout.emp != null: readout.emp.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
 		if readout.resist != null: readout.resist.add_theme_font_size_override("font_size", metrics.font_pixels(15, 11))
 	if is_instance_valid(dossier_frame):
+		_queue_dossier_fit()
 		var identity := dossier_frame.get_node_or_null("HostileIdentity")
 		if identity != null:
 			for index in identity.get_child_count():
 				identity.get_child(index).add_theme_font_size_override("font_size",
 					metrics.font_pixels(21 if index == 0 else 15, 14 if index == 0 else 12))
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
+
+
+func _queue_dossier_fit() -> void:
+	if _dossier_fit_queued or not is_instance_valid(dossier_frame): return
+	_dossier_fit_queued = true
+	_fit_dossier.call_deferred()
+
+
+func _fit_dossier() -> void:
+	_dossier_fit_queued = false
+	if not is_instance_valid(dossier_frame) or not is_instance_valid(lower): return
+	var subtitle: Control = title_band.get_child(1)
+	# Preserve the original voluntary framing when there is room. For a taller
+	# forced panel, fit the hero into the measured gap instead. Modifier details
+	# are an overlay above the art, not another permanent title row.
+	var bottom := minf(size.y * 0.55, lower.position.y - 10.0)
+	var top := maxf(size.y * 0.15, title_band.position.y + subtitle.position.y + subtitle.size.y + 8.0)
+	dossier_frame.offset_top = maxf(0.0, minf(top, bottom))
+	dossier_frame.offset_bottom = maxf(0.0, bottom)
 
 
 func _exit_tree() -> void:

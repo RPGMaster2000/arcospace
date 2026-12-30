@@ -1969,6 +1969,18 @@ func planet_display_name(index: int, fallback: String) -> String:
 	return fallback
 
 
+# Only the model that actually mounted the surface carries licensed_skin.
+# A chosen but missing/unloadable paid texture therefore uses the underlying
+# procedural chart class, not an unavailable art variant.
+func planet_assault_theme(index: int, fallback: int) -> int:
+	if not visual_data.get("assignments", {}).has(index): return fallback
+	var planet: Dictionary = visual_data.planets[visual_data.assignments[index]]
+	var model: Node3D = planet_nodes.get(planet.index)
+	if not is_instance_valid(model): return fallback
+	return preload("res://scripts/prototypes/planetary_environments.gd").chart_theme(
+		str(planet.type), bool(planet.get("alien", false)), str(model.get_meta("licensed_skin", "")), fallback)
+
+
 func _marker_text(entry: Dictionary) -> String:
 	if is_instance_valid(chart_labels) and entry.get("profile") == null:
 		if entry.get("model_kind") == "gas_giant": return "ATMOSPHERIC HARVESTER"

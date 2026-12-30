@@ -43,6 +43,26 @@ func run() -> void:
 	print("Starfront assessment: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
+func check_dossier_bounds(panel: Control, description: String) -> void:
+	var frame: Rect2 = panel.dossier_frame.get_global_rect()
+	var miniature: Rect2 = panel.dossier_miniature.get_global_rect()
+	var title: Control = panel.title_band.get_child(1)
+	var readouts: Rect2 = panel.ship_columns.get_global_rect()
+	check(frame.position.y >= title.get_global_rect().end.y - 1.0,
+		description + " dossier below hazard control")
+	check(frame.end.y <= readouts.position.y - 1.0 and not miniature.intersects(readouts),
+		description + " model and dossier end above vessel readouts: " + str([frame, miniature, readouts]))
+	check(frame.size.y > 0.0 and frame.grow(1.0).encloses(miniature),
+		description + " miniature remains inside nonempty dossier")
+	var identity: Control = panel.dossier_frame.get_node("HostileIdentity")
+	check(panel.dossier_frame.clip_contents and frame.grow(1.0).encloses(identity.get_global_rect()),
+		description + " clipped art and identity remain in the measured space")
+	for readout in panel.readouts:
+		if readout.emp != null:
+			check(not miniature.intersects(readout.emp.get_global_rect()),
+				description + " player EMP remains unobstructed")
+
+
 func contact(intentional: bool) -> void:
 	root.size = (Vector2i(1280, 720) if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else Vector2i(686, 384)) if intentional else Vector2i(800, 450)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
@@ -50,11 +70,16 @@ func contact(intentional: bool) -> void:
 	host.play_system_intro = false
 	host.rules = host.rules.duplicate(true)
 	host.rules.debug_seed = 1042
+	if not intentional: host.selected_ship = 1 # Actual Thunderbolt progression fixture.
 	host.rules.log_rolls = false
 	root.add_child(host)
 	for frame in 8: await process_frame
 	var map = host.star_map
 	var state = host.state
+	if not intentional:
+		state.grant_skill_points(4)
+		for skill in ["thunderbolt/energy", "thunderbolt/shields", "thunderbolt/hull_capacity", "thunderbolt/materials"]:
+			check(state.purchase_skill(skill), "Real skill-grid progression: " + skill)
 	var unit: Dictionary = state.defense.unit_for(0)
 	var enemy: Vector3 = unit.position
 	var start := enemy + Vector3(1.0, 0, 0)
@@ -127,6 +152,24 @@ func contact(intentional: bool) -> void:
 	check(panel.enter.size.x <= screen_rect.size.x * 0.35
 		and (not intentional or panel.cancel.size.x <= screen_rect.size.x * 0.35),
 		"Engage and cancellation remain compact while retaining touch height")
+	check_dossier_bounds(panel, "Initial contact")
+	if not intentional:
+		check(panel.readouts[0].bonus.text.contains("+3 Maximum Hull")
+			and not panel.readouts[0].bonus.text.contains("hull_capacity"),
+			"Purchased hull capacity bonus uses player-facing Maximum Hull wording: " + panel.readouts[0].bonus.text)
+		var original_size := root.size
+		for dimensions in [Vector2i(804, 360), Vector2i(2048, 917)]:
+			root.size = dimensions
+			for frame in 8: await process_frame
+			check_dossier_bounds(panel, "Forced interception %dx%d" % [dimensions.x, dimensions.y])
+			check(root.get_visible_rect().encloses(panel.enter.get_global_rect()),
+				"Forced authorization reachable at %dx%d" % [dimensions.x, dimensions.y])
+			for button in panel.options:
+				check(root.get_visible_rect().encloses(button.get_global_rect()),
+					"Countermeasure reachable at %dx%d" % [dimensions.x, dimensions.y])
+			await capture("forced-%dx%d" % [dimensions.x, dimensions.y])
+		root.size = original_size
+		for frame in 8: await process_frame
 	var a_panel: Rect2 = panel.panels[0].get_global_rect()
 	var b_panel: Rect2 = panel.panels[1].get_global_rect()
 	check(panel.panels.size() == 2 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
@@ -201,6 +244,17 @@ func contact(intentional: bool) -> void:
 		var projected: RefCounted = panel._setup
 		check(projected.player_state.shields == base.player_state.shields + 4 and projected.player_state.energy == base.player_state.energy - 3, "Historical Red Alert projects its real opening tradeoff")
 		check(Save.encode(state) == before, "Countermeasure choice changes only projected values")
+		for frame in 4: await process_frame
+		check_dossier_bounds(panel, "Forced interception after selection")
+		root.size = Vector2i(804, 360)
+		for frame in 8: await process_frame
+		panel.options[1].pressed.emit()
+		for frame in 8: await process_frame
+		check_dossier_bounds(panel, "Compact forced contact with long selected countermeasure caption")
+		check(Save.encode(state) == before, "Compact countermeasure reflow remains presentation-only")
+		await capture("forced-selected-804x360")
+		root.size = Vector2i(800, 450)
+		for frame in 8: await process_frame
 		# An uncommitted selection never enters the expedition checkpoint.
 		var restored_state: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
 		host.queue_free()

@@ -13,6 +13,7 @@ const WarzoneIcons = preload("res://scripts/ui/warzone_indicators.gd")
 # DOES NOT: Calculate rewards, generate encounters or implement combat rules.
 # EXTEND: Route choices to State; _clear resets UI only, never the expedition ledger.
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const AssaultBiomes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const Persistence = preload("res://scripts/expedition/expedition_persistence.gd")
 const BattleSession = preload("res://scripts/expedition/expedition_battle.gd")
 const Tutorial = preload("res://scripts/tutorial/expedition_tutorial.gd")
@@ -2384,6 +2385,16 @@ func _present_starfront_return() -> void:
 	_starfront_handoff.present_return(receipt.message, animated)
 
 
+# The saved invasion environment remains the procedural fallback and the
+# strategic ledger's immutable value. An actual chart surface may be a more
+# specific licensed exterior; both the dossier and the assault use that theme.
+func _planetary_theme(index: int, post: Dictionary) -> int:
+	var fallback := int(post.environment)
+	if is_instance_valid(star_map):
+		return star_map.planet_assault_theme(index, fallback)
+	return fallback
+
+
 func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
@@ -2401,7 +2412,7 @@ func _show_planetary(index: int) -> void:
 	return_button.accessibility_name = "Cancel liberation and return to chart"
 	view.add_child(_label("ORBITAL RECONNAISSANCE  ·  LANE SCHEMATIC", 16))
 	view.add_child(_label("LANES  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
-	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
+	view.add_child(_label("Landfall · " + AssaultBiomes.NAMES[_planetary_theme(index, post)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
 		view.add_child(_label(screen.SystemDetails.launch_status(state, post), 16))
@@ -2442,7 +2453,17 @@ func _start_planetary(index: int, already_covered := false) -> void:
 		await cover.painted()
 		if not _presentation_current(ticket, owner): return
 	var post: Dictionary = state.planetary_post(index)
-	ground_marker = {"index": index, "seed": post.seed, "planetary": true}
+	var terrain_theme := _planetary_theme(index, post)
+	# Continue may enter directly without rebuilding the parked chart. Reuse
+	# the landfall selected at entry, even if the private overlay is changed.
+	var marker: Dictionary = resume_data.get("battle", {})
+	if already_covered and not is_instance_valid(star_map) and marker.get("planetary", false) and int(marker.get("index", -1)) == index:
+		terrain_theme = int(marker.get("terrain_theme", post.environment))
+		# Continue republishes the existing checkpoint exactly, including legacy
+		# markers that lack this optional field; only new landfalls add it.
+		ground_marker = marker.duplicate(true)
+	else:
+		ground_marker = {"index": index, "seed": post.seed, "planetary": true, "terrain_theme": terrain_theme}
 	persistence.battle_checkpoint = persistence.Save.encode(state)
 	if persistence.enabled and not persistence.store.save_data(persistence.battle_checkpoint, ground_marker):
 		phase = previous_phase
@@ -2466,7 +2487,7 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	scene.opening_relief = state.opening_relief_active()
 	scene.command_collapse = state.command_collapse(index)
 	scene.planet_name = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
-	scene.environment_index = int(post.environment)
+	scene.environment_index = terrain_theme
 	scene.assault_seed = int(post.seed)
 	scene.player_values = state.planetary_start_values()
 	scene.identity_weights = state.acquired_draw_weights()

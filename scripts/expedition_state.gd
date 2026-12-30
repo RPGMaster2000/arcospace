@@ -365,6 +365,7 @@ const LABELS = {
 	"energy": "Energy",
 	"crew": "Crew",
 	"shields": "Shields",
+	"hull_capacity": "Maximum Hull",
 	"emp_pulse_charge": "EMP Pulse charge",
 	"emp_pulse_offline": "EMP Pulse offline turns"
 }
