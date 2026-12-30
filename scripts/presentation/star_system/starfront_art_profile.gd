@@ -78,7 +78,7 @@ func system_palette(index: int) -> Array:
 @export_range(220.0, 800.0, 1.0) var star_resolution := 735.0
 @export_range(0.0, 1.0, 0.01) var star_brightness := 0.56
 @export_range(0.4, 1.3, 0.01) var star_size := 0.69
-@export_range(0.0, 1.0, 0.01) var dust_opacity := 0.11
+@export_range(0.0, 1.0, 0.01) var dust_opacity := 0.16
 @export_range(0.3, 1.3, 0.01) var dust_size := 0.68
 
 @export_group("Sky color")

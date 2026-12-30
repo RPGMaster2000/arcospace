@@ -178,7 +178,8 @@ var dragging: bool = false
 
 func _fit_render_scale() -> void:
 	if is_instance_valid(viewport):
-		viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
+		var quality = get_node("/root/DisplayProfile").quality
+		quality.apply_viewport_density(viewport, quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0)))
 
 
 func _ready() -> void:
@@ -563,7 +564,7 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		_stellar_occluders.sort_custom(func(a,b): return float(a.get_meta("radius")) > float(b.get_meta("radius")))
 	if is_instance_valid(ship):
 		ship.queue_free()
-	ship = Models.ship(player_profile)
+	ship = Models.ship(player_profile, false, defense_view.is_empty())
 	ship.scale = Vector3.ONE * settings.player_model_scale
 	var fill_light := camera.get_node("SolidRimFill") as DirectionalLight3D
 	fill_light.light_energy = _scene_lighting.solid_fill_energy

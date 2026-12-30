@@ -791,7 +791,9 @@ func _apply_density() -> void:
 		scale_3d = maxf(1.0, scale_3d * sqrt(maxf(1.0, size.y - 325.0) / maxf(1.0, size.y)))
 	if _quality != null: scale_3d = _quality.density(scale_3d)
 	if _resolution != null: scale_3d = Graphics.Resolution.SCALES[_resolution.level]
-	if not is_equal_approx(viewport.scaling_3d_scale, scale_3d):
+	if _quality != null:
+		_quality.apply_viewport_density(viewport, scale_3d)
+	elif not is_equal_approx(viewport.scaling_3d_scale, scale_3d):
 		viewport.scaling_3d_scale = scale_3d
 
 

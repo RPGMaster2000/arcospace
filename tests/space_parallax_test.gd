@@ -262,6 +262,21 @@ func run() -> void:
  check(difference(protected_sky, old_sky) > 0.001, "CC0 bank contributes visible color with the tactical mask on")
  check(nebula_center(exposed_sky) > nebula_center(protected_sky) + 0.001,
   "The tactical mask visibly darkens the chart center without removing the bank")
+ # The old near layer repeated every 4/parallax world units along the
+ # reference viewing direction. Isolate that layer; a return to the same
+ # camera pose must still reproduce exactly the same pixels.
+ bold.sky.hide()
+ for layer in bold.layers: layer.hide()
+ bold.dust[0].show()
+ bold.dust[1].hide()
+ camera.transform = Transform3D.IDENTITY
+ camera.position = Vector3.ZERO
+ var initial_depth: Image = await picture()
+ camera.position.z = 4.0 / settings.stardust_parallax
+ var old_wrap: Image = await picture()
+ check(difference(initial_depth, old_wrap) > 0.00001, "Zoom no longer repeats the near dust at the former 4-unit wrap")
+ camera.position = Vector3.ZERO
+ check(difference(initial_depth, await picture()) == 0.0, "Returning through zoom restores seeded dust exactly")
  bold.free()
  # Isolate procedural nebulae, galaxies and replacement PNG-style textures.
  for kind in range(3):
