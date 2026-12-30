@@ -210,17 +210,47 @@ func _recovery_and_targeting() -> void:
 	model.free()
 
 	model = fresh()
-	model.hands.player.cards[0] = GlobalOrders
+	hand = model.hands.player
+	hand.cards.fill(null)
+	hand.cards[0] = GlobalOrders
+	hand.card_pool.assign([Laser])
 	var lanes := model.lane_views()
+	var round_before := model.round_number
+	var crew_before: int = model.shared.player.crew
 	var result := model.play("player", 0, -1, false)
 	check(result.global and result.extra and model.lane_views() == lanes, "Global discount needs no selected lane and leaves physical fronts intact")
-	model.hands.player.cards[1] = Upgrade
+	check(hand.cards[0] == Laser and model.pending.player.is_empty()
+		and model.round_number == round_before and model.current_actor == "player"
+		and model.shared.player.crew == crew_before - GlobalOrders.cost,
+		"Play Again immediately replaces its spent slot without a new turn or income")
+	check(model.can_use("player", 0, 1, false), "Replacement can be played as the extra action in its original slot")
+	var replacement: Resource = hand.cards[0]
+	hand.cards[1] = Upgrade
 	result = model.play("player", 1, -1, false)
-	check(result.global and not result.extra and model.hands.player.cards[0] == null, "Extra action keeps both played slots pending")
+	check(result.global and not result.extra and hand.cards[0] == replacement
+		and hand.cards[1] == null and model.pending.player.has(1),
+		"Only ordinary play waits for the outgoing replacement")
 	check(Model.has_local_effects(Plating.effects) and Model.has_local_effects(Upgrade.with_upgrade(2).effects),
 		"Mixed base and upgraded effects retain local targeting")
 	model.finish_turn()
-	check(model.hands.player.cards[0] != null and model.hands.player.cards[1] != null, "Extra action slots refill only at outgoing boundary")
+	check(hand.cards[0] == Laser and hand.cards[1] == Laser,
+		"Outgoing turn refills only the remaining spent slot")
+	model.free()
+
+	model = fresh()
+	hand = model.hands.player
+	hand.cards.fill(null)
+	hand.cards[0] = GlobalOrders
+	hand.cards[1] = Laser
+	hand.cards[2] = Laser
+	hand.card_pool.assign([Laser])
+	result = model.play("player", 0, -1, false)
+	check(result.extra and hand.cards[0] == null and model.pending.player.has(0),
+		"An ineligible Play Again draw stays pending without bypassing the copy cap")
+	hand.card_pool.assign(Ships.PLAYERS[0].starting_cards)
+	model.finish_turn()
+	check(hand.cards[0] != null and not model.pending.player.has(0),
+		"An initially unavailable extra-action draw retries at the outgoing boundary")
 	model.free()
 
 
@@ -401,6 +431,11 @@ func _enemy_orders() -> void:
 
 
 func run() -> void:
+	if "--play-again-only" in OS.get_cmdline_user_args():
+		_recovery_and_targeting()
+		print("Play Again: %d checks, %d failures" % [checks, failures])
+		quit(1 if failures else 0)
+		return
 	_enemy_orders()
 	_ground_card_audit()
 	await _assault_tutorial_checks()
@@ -915,7 +950,9 @@ func run() -> void:
 	scene._restart()
 	await process_frame
 	scene.model.current_actor = "enemy"
+	scene.model.hands.enemy.cards.fill(null)
 	scene.model.hands.enemy.cards[0] = GlobalOrders
+	scene.model.hands.enemy.card_pool.assign([Laser])
 	scene.model.shared.enemy.crew = 50
 	scene.tactical.focus_lane(2)
 	var original_angles := Vector2(scene.tactical.yaw, scene.tactical.pitch)
@@ -925,7 +962,8 @@ func run() -> void:
 		"Hostile logistics order pulls back immediately instead of picking an arbitrary lane")
 	enemy_deadline = Time.get_ticks_msec() + 4000
 	while scene.tactical.directing and Time.get_ticks_msec() < enemy_deadline: await process_frame
-	check(scene.model.hands.enemy.cards[0] == null and scene.tactical.engagement_lane == 2
+	check(scene.model.hands.enemy.cards[0] == Laser and scene.model.current_actor == "enemy"
+		and scene.model.pending.enemy.is_empty() and scene.tactical.engagement_lane == 2
 		and scene.tactical.engagement_target.is_equal_approx(original_target)
 		and Vector2(scene.tactical.yaw, scene.tactical.pitch).is_equal_approx(original_angles),
 		"Overview cue restores the original lane and both orbit angles")
@@ -944,10 +982,15 @@ func run() -> void:
 	CardPreferences.set_skip_cinematics(prior_skip)
 	scene._restart()
 	await process_frame
+	scene.model.hands.player.cards.fill(null)
 	scene.model.hands.player.cards[0] = GlobalOrders
+	scene.model.hands.player.card_pool.assign([Laser])
 	scene.model.shared.player.crew = 50
+	scene.model.shared.player.energy = 50
 	scene.feedback.clear()
-	scene._player_order(0, false)
+	scene._refresh(false)
+	var extra_round: int = scene.model.round_number
+	scene.cards[0].pressed.emit()
 	scene.settings_button.menu.present()
 	var paused_rng: int = scene.model.rng.state
 	await create_timer(2.0, true).timeout
@@ -957,8 +1000,14 @@ func run() -> void:
 	var global_deadline := Time.get_ticks_msec() + 4000
 	while scene.busy and Time.get_ticks_msec() < global_deadline: await process_frame
 	Engine.time_scale = original_speed
-	check(not scene.busy and scene.model.hands.player.cards[0] == null and scene.model.current_actor == "player"
-		and scene.feedback.fx_root.get_child_count() == 0, "Global extra action commits once without arbitrary ground feedback")
+	check(not scene.busy and scene.model.hands.player.cards[0] == Laser
+		and scene.cards[0].visible and scene.cards[0].card_data.identity_key() == Laser.identity_key()
+		and is_equal_approx(scene.cards[0].modulate.a, 1.0)
+		and scene.model.can_use("player", 0, scene.selected, false)
+		and scene.model.current_actor == "player" and scene.model.round_number == extra_round
+		and scene.model.pending.player.is_empty()
+		and scene.feedback.fx_root.get_child_count() == 0,
+		"Global extra action visibly replaces its slot once, remains playable and emits no arbitrary ground feedback")
 	scene._restart()
 	# Step the actual formation tween deterministically: hold the old road
 	# position for a full second, then allow its normal arc-length advance.
