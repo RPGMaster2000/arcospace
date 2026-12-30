@@ -78,7 +78,10 @@ func _contact_context(map: Node, state: Resource) -> Dictionary:
 			if nearby and model.has_meta("licensed_skin"):
 				appearance["licensed_skin"] = model.get_meta("licensed_skin")
 				appearance["licensed_flatten"] = model.get_node("Surface").scale.y
-	return {"name": name, "orbit": nearby, "planet": appearance}
+	# Freeze the actual service landmark's proximity, not the arena profile.
+	var station: Node3D = map.objects.get(state.SERVICE_INDEX)
+	var near_station: bool = not state.service.is_empty() and is_instance_valid(station) and at.distance_to(station.global_position) < 6.0
+	return {"name": name, "orbit": nearby, "planet": appearance, "near_trade_station": near_station}
 
 
 func _project_setup(owner: Resource, contact: int, snapshot: Dictionary, response := -1) -> RefCounted:
@@ -110,7 +113,7 @@ func open(host: Node, contact: int) -> void:
 	# Freeze the actual selected map art, including any artwork audition override.
 	if map.background.painted_bank_id >= 0:
 		snapshot.starfront_cloud = map.background.painted_bank_id
-	snapshot.local_presentation = {"orbit": local.orbit, "name": local.name,
+	snapshot.local_presentation = {"orbit": local.orbit, "name": local.name, "near_trade_station": local.near_trade_station,
 		"star_tint": (map.visual_data.get("star_color", Color.WHITE) as Color).to_html(false)}
 	if not local.planet.is_empty(): snapshot.local_presentation.planet = local.planet
 	snapshot = owner.EnvironmentData.snapshot(snapshot)

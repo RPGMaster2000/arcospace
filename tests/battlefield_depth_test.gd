@@ -187,6 +187,9 @@ func stardust_mount(board: Node) -> Stardust:
 	check(dust.multimesh.instance_count == Stardust.FULL_COUNT and not dust.is_processing()
 		and dust.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"One bounded static, shadowless instanced draw")
+	check(Stardust.FULL_COUNT == 192 and Stardust.MOBILE_COUNT == 112 and Stardust.POWER_COUNT == 64
+		and (dust.multimesh.mesh as QuadMesh).size.is_equal_approx(Vector2.ONE * 0.030),
+		"Double density and half-diameter dust stays bounded at each quality tier")
 	check(dust.multimesh.mesh.material.get_shader_parameter("world_anchored") == true,
 		"Combat reuses the map dust material in its fixed world-space mode")
 	return dust

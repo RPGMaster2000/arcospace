@@ -171,6 +171,7 @@ static func valid_snapshot(value: Variant) -> bool:
 		var local: Variant = value.local_presentation
 		if not local is Dictionary or not local.get("orbit") is bool or not local.get("star_tint") is String or not Color.html_is_valid(local.star_tint): return false
 		if not local.get("name") is String or local.name.length() > 160: return false
+		if local.has("near_trade_station") and not local.near_trade_station is bool: return false
 		if local.has("planet"):
 			var planet: Variant = local.planet
 			if not local.orbit or not planet is Dictionary or planet.get("type") not in ["rocky", "barren", "terrestrial", "desert", "frozen", "volcanic", "gas_giant"]: return false
