@@ -2493,7 +2493,6 @@ func _start_planetary(index: int, already_covered := false) -> void:
 
 func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	if phase == Phase.EXITED or not is_instance_valid(ground_assault): return
-	var secured_lanes: int = ground_assault.model.secured_count()
 	ground_assault.hide()
 	ground_assault.queue_free()
 	ground_assault = null
