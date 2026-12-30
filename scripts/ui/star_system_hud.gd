@@ -346,7 +346,8 @@ func _ready() -> void:
 	inventory_button.custom_minimum_size = Vector2(48,48)
 	inventory_button.accessibility_name = "Inventory"
 	Presentation.Holo.tactical_action(inventory_button, false, Holo.DEFAULT.friendly, true)
-	utilities.add_child(inventory_button)
+	# Park the defense-only button outside the legacy utility row.
+	add_child(inventory_button)
 	_inventory_icon = Glyph.new()
 	_inventory_icon.kind = "inventory"
 	_inventory_icon.ink = Holo.DEFAULT.friendly
@@ -613,6 +614,7 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		ship_readouts.reparent(command_dock, false)
 		resources.reparent(command_dock, false)
 		entries.salvage.reparent(utilities, false)
+		inventory_button.reparent(utilities, false)
 		if not _utility_actions.is_empty():
 			var settings := _utility_actions.back() as Button
 			utilities.move_child(inventory_button, -1)
@@ -670,6 +672,8 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		ship_readouts.reparent(status, false)
 		resources.reparent(economy, false)
 		utilities.reparent(panels[4], false)
+		inventory_button.hide()
+		inventory_button.reparent(self, false)
 		for group in [ship_readouts, resources, utilities]:
 			group.size_flags_horizontal = Control.SIZE_FILL
 			group.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -964,6 +968,7 @@ func _layout_command_dock(inset: Vector4) -> void:
 
 # Availability is driven by the expedition, not the HUD.
 func set_inventory_access(available: bool, enabled: bool, count: int, targeting: bool) -> void:
+	available = available and _defense_overview_layout
 	if inventory_button.visible != available:
 		inventory_button.visible = available
 		queue_layout()

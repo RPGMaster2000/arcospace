@@ -38,6 +38,7 @@ func run() -> void:
 	root.add_child(host)
 	await settle()
 	var hud = host.screen.overview_hud
+	check(hud.inventory_button.get_parent() == hud.utilities and hud.inventory_button.is_visible_in_tree(), "Defense overview mounts the inventory in the command dock")
 	# Travel publishes repeated status snapshots even when the visible
 	# objectives have not changed. The dock must not relayout on every sample.
 	var layouts := [0]

@@ -31,7 +31,7 @@ func add_item(node_name: String, caption: String, tint: Color) -> Button:
 	button.custom_minimum_size = Vector2(0, 60)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.toggle_mode = true
-	Presentation.Holo.tactical_action(button, false, tint, true)
+	Presentation.Holo.tactical_action(button, false, tint, false)
 	grid.add_child(button)
 	slots[button] = {"caption": caption, "available": false, "count": 0}
 	return button
