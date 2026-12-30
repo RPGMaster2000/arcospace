@@ -12,6 +12,15 @@ const SCANS := ["res://third_party/polyhaven_geology/rock_face_01.obj","res://th
 const NORMAL_SIZE := 1.0
 const CLEARANCE := 4.8
 
+static func _biome_shape(theme: int, width: float, height: float, depth: float, near: bool) -> Vector3:
+	# Preserve the instanced source meshes, but vary their geological proportions
+	# as well as their material. Restrict height changes near combat shelves.
+	var factors: Vector3 = [Vector3(.92,1.12,.96), Vector3(1.22,.72,1.0),
+		Vector3(.82,1.20,.90), Vector3(1.08,.88,1.05),
+		Vector3(1.12,.76,1.08), Vector3(.90,1.12,.92)][clampi(theme,0,5)]
+	if near: factors.y = minf(factors.y, 1.05)
+	return Vector3(width,height,depth) * factors
+
 static func _gradient(field: Node3D, at: Vector2) -> Vector2:
 	return Vector2(field.height_at(at.x+1.0,at.y)-field.height_at(at.x-1.0,at.y),
 		field.height_at(at.x,at.y+1.0)-field.height_at(at.x,at.y-1.0)) * 0.5
@@ -89,6 +98,8 @@ static func build(field: Node3D, budget = null) -> void:
 			var width := rng.randf_range(8.5,11.5) if near else rng.randf_range(10.0,13.8)
 			var depth := rng.randf_range(2.6,3.8) if near else rng.randf_range(4.5,6.2)
 			var height := rng.randf_range(6.5,8.5) if near else rng.randf_range(7.5,10.3)
+			var dimensions := _biome_shape(field.theme_id,width,height,depth,near)
+			width=dimensions.x;height=dimensions.y;depth=dimensions.z
 			var loc := at-uphill*.25
 			var downhill := -uphill
 			var yaw := atan2(downhill.x,downhill.y)+rng.randf_range(-.12,.12)
@@ -114,13 +125,17 @@ static func build(field: Node3D, budget = null) -> void:
 				# Smaller ledges bridge the actual road cut banks and keep
 				# the high silhouette out of the engagement shelf.
 				width*=.76;depth*=.67;height*=.67
+			var dimensions := _biome_shape(field.theme_id,width,height,depth,near)
+			width=dimensions.x;height=dimensions.y;depth=dimensions.z
 			var radius := Vector2(width,depth).length()*.65
 			if not _clear(field,loc,radius): continue
 			var yaw := atan2(-tangent.y,tangent.x)+rng.randf_range(-.20,.20)
 			# Build an upright anisotropic chunk, then bury its base on the incline.
 			var basis := Basis(Vector3.UP,yaw).scaled_local(Vector3(width,height,depth))
 			var h: float = field.height_at(loc.x,loc.y)
-			var t := Transform3D(basis,Vector3(loc.x,h-rng.randf_range(.62,1.10),loc.y))
+			# The mesh contact pass still embeds the lowest points below the
+			# heightfield. Avoid burying the entire smaller ledge on steep banks.
+			var t := Transform3D(basis,Vector3(loc.x,h-rng.randf_range(.35,.65),loc.y))
 			groups[rng.randi_range(0,2)].append(t)
 			pieces+=1
 			total+=1

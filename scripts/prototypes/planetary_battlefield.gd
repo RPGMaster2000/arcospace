@@ -6,6 +6,7 @@ const Grounding = preload("res://scripts/prototypes/planetary_valley_grounding.g
 const Copper = preload("res://scripts/prototypes/planetary_canyon_routes.gd")
 const ValleyPanel = preload("res://third_party/kenney_station_details/structure-panel.glb")
 const ValleyContainer = preload("res://third_party/kenney_station_details/container-wide.glb")
+const ValleyWindow = preload("res://third_party/kenney_station_details/wall-window.glb")
 const Model = preload("res://scripts/prototypes/planetary_lanes.gd")
 const MAP_BOUNDS := Rect2(-23.0, -16.0, 46.0, 32.0)
 const CHECKPOINT_SITES := [0.28, 0.57, 0.88]
@@ -327,22 +328,52 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 		lamps.append(_box(root, foot + Vector3.UP * 0.72, Vector3(0.45, 0.18, 0.45), HOSTILE))
 	var structure := Node3D.new()
 	structure.position.z = -4.1 if index < 2 else 4.1
+	var has_pad := true
 	if copper_routes: structure.position.y = minf(0.0, .12 - at.y)
 	if is_instance_valid(valley):
-		var pad:Vector3=valley.pads[index*CHECKPOINT_SITES.size()+checkpoint]
-		var extent:=Vector2(6.6,4.4)
-		pad.y=Grounding.footing_top(valley,pad,extent,root.rotation.y)
-		Grounding.foot(self,valley,pad,extent,root.rotation.y,pad.y)
-		structure.position=root.transform.affine_inverse()*pad
+		var pad_index := index*CHECKPOINT_SITES.size()+checkpoint
+		has_pad = valley.checkpoint_pad_valid[pad_index]
+		if has_pad:
+			var pad:Vector3=valley.pads[pad_index]
+			var extent:Vector2=valley.checkpoint_pad_extents[pad_index]-Vector2(.1,.2)
+			pad.y=Grounding.footing_top(valley,pad,extent,root.rotation.y)
+			Grounding.foot(self,valley,pad,extent,root.rotation.y,pad.y,true)
+			structure.position=root.transform.affine_inverse()*pad
 	root.add_child(structure)
 	var wreck := Node3D.new()
 	wreck.position = structure.position
 	root.add_child(wreck)
+	if not has_pad:
+		wreck.hide()
+		return {"structure": structure, "wreck": wreck, "lamps": lamps}
 	_box(wreck, Vector3(0, 0.2, 0), Vector3(3.6, 0.4, 2.1), Color("313335"))
 	var debris := _box(wreck, Vector3(-0.2, 0.45, 0.1), Vector3(2.6, 0.42, 1.2), Color("555049"))
 	debris.rotation = Vector3(0.18, 0.45, -0.22)
+	# Stage silhouettes grow along the road while keeping the shoulders clear.
+	# Set the scale before validating any imported facade bounds.
+	structure.scale.x = 0.78 + 0.16 * checkpoint
+	structure.scale.y = structure.scale.x
 	_build_landmark(index, structure)
 	if is_instance_valid(valley):
+		if index < 2:
+			# Facing the adjacent road, a pair of existing modular wall/window
+			# sections flank a recessed entrance. All three sit within the
+			# checkpoint's pre-graded support footprint.
+			var facade := Node3D.new()
+			facade.name = "EntranceFacade"
+			structure.add_child(facade)
+			var facing := -1.0 if structure.position.z > 0.0 else 1.0
+			for x in [-1.12, 1.12]:
+				var window := ValleyWindow.instantiate() as Node3D
+				window.name = "EntranceWindow"
+				window.position = Vector3(x, 0, facing * (1.24 if index == 0 else 1.44))
+				if facing < 0.0: window.rotation.y = PI
+				window.scale = Vector3(1.05, 1.05, .65)
+				Grounding.normalize_bottom(window, 0.0)
+				facade.add_child(window, true)
+			var door_z := facing * (1.25 if index == 0 else 1.45)
+			_box(facade, Vector3(0, .48, door_z), Vector3(.70, .96, .12), Color("253138"))
+			_box(facade, Vector3(0, 1.02, door_z + facing * .07), Vector3(.78, .08, .10), Color("9baeb0"))
 		# Distinct equipment silhouettes by lane rather than the same prop
 		# repeated at every site. Reuse the already imported terminal assets.
 		var prop_scene:PackedScene=[Copper.PIPES,ValleyPanel,ValleyContainer][index]
@@ -365,14 +396,29 @@ func _build_checkpoint(index: int, checkpoint: int) -> Dictionary:
 			barricade.scale=Vector3(.51,.42,.66)
 			Grounding.normalize_bottom(barricade,0.0)
 			structure.add_child(barricade,true)
-	# Stage silhouettes grow along the road while keeping the shoulders clear.
-	structure.scale.x = 0.78 + 0.16 * checkpoint
-	structure.scale.y = structure.scale.x
+		Grounding.fit_children_to_footprint(structure, valley.checkpoint_pad_extents[index*CHECKPOINT_SITES.size()+checkpoint]-Vector2(.1,.2))
+		var facade := structure.get_node_or_null("EntranceFacade") as Node3D
+		if facade != null and not _facade_clear(facade, structure):
+			facade.free()
 	if is_instance_valid(valley):
 		SurfaceMaterials.restyle(structure)
 		SurfaceMaterials.restyle(wreck)
 	wreck.hide()
 	return {"structure": structure, "wreck": wreck, "lamps": lamps}
+
+
+func _facade_clear(facade: Node3D, structure: Node3D) -> bool:
+	# Adjacent routes can converge near a shared installation. Validate the
+	# transformed assembly, including its doorway, against every road and
+	# the rendered terrain; omit decorative modules at unsuitable sites.
+	var box := Grounding.bounds(facade)
+	for x in [0.0, .5, 1.0]:
+		for z in [0.0, .5, 1.0]:
+			var local := Vector3(lerpf(box.position.x, box.end.x, x), box.position.y, lerpf(box.position.z, box.end.z, z))
+			var p := valley.to_local(structure.to_global(local))
+			if valley._road_gap(p.x, p.z) <= 2.25 or p.y < valley.height_at(p.x, p.z) - .04:
+				return false
+	return true
 
 
 func _build_landmark(index: int, root: Node3D) -> void:

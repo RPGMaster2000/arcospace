@@ -20,8 +20,26 @@ static func normalize_bottom(node:Node3D,target_y:float)->void:
 	var bottom:=bounds(node).position.y
 	node.position.y+=target_y-bottom
 
+# Fit the complete visible assembly to its already planned support rectangle.
+# Transform direct children together so authored relationships and named
+# checkpoint nodes survive; the checkpoint root remains at the pad center.
+static func fit_children_to_footprint(node: Node3D, extent: Vector2, margin := .12) -> void:
+	var points: Array[Vector3] = []
+	for child in node.get_children():
+		_bounds(child, Transform3D.IDENTITY, points)
+	if points.is_empty(): return
+	var box := AABB(points[0], Vector3.ZERO)
+	for point in points: box = box.expand(point)
+	var sx := minf(1.0, maxf(.01, extent.x - margin * 2.0) / maxf(.001, box.size.x * absf(node.scale.x)))
+	var sz := minf(1.0, maxf(.01, extent.y - margin * 2.0) / maxf(.001, box.size.z * absf(node.scale.z)))
+	var center := box.get_center()
+	var fit := Transform3D(Basis.from_scale(Vector3(sx, 1, sz)), Vector3(-center.x * sx, 0, -center.z * sz))
+	for child in node.get_children():
+		if child is Node3D: child.transform = fit * child.transform
+
 const SurfaceMaterials=preload("res://scripts/prototypes/planetary_valley_materials.gd")
 const SurfaceFit = preload("res://scripts/prototypes/planetary_valley_surface.gd")
+const Themes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 
 static func terrain_range(field:Node3D,center:Vector3,extent:Vector2,yaw:float)->Vector2:
 	# Extrema of an oriented rectangle against the exact piecewise planar terrain.
@@ -49,11 +67,20 @@ static func terrain_range(field:Node3D,center:Vector3,extent:Vector2,yaw:float)-
 		return Vector2(h,h)
 	return result
 
-static func foot(parent:Node3D,field:Node3D,center:Vector3,extent:Vector2,yaw:float,top:float)->void:
+static func foot(parent:Node3D,field:Node3D,center:Vector3,extent:Vector2,yaw:float,top:float,earth_top:=false)->void:
 	var bottom:=minf(top-.22,terrain_range(field,center,extent,yaw).x-.10)
 	var mesh:=BoxMesh.new()
 	mesh.size=Vector3(extent.x,top-bottom,extent.y)
 	var mat:=SurfaceMaterials.material(Color("555951"),null,0.0,.95,true)
+	# Checkpoint support is a compacted earth terrace; larger engineered decks
+	# retain their concrete top. Both still use the same exact footing bounds.
+	if earth_top:
+		mat.set_shader_parameter("base_color", Color(field.landscape.rock_prop).darkened(.48))
+		mat.set_shader_parameter("foundation_edge_blend", 1.0)
+		mat.set_shader_parameter("foundation_half_extent", extent * .5)
+		mat.set_shader_parameter("foundation_ground", Themes.texture_for(field.landscape, "ground"))
+		mat.set_shader_parameter("foundation_ground_tint", Vector3(field.landscape.ground_low).lerp(Vector3(field.landscape.ground_high), .5))
+		mat.set_shader_parameter("foundation_ground_scale", .21 * float(field.landscape.surface_scale))
 	# Let buried footing sides blend with the biome while retaining the
 	# engineered top and exact original support geometry.
 	mat.set_shader_parameter("foundation_side",Color(field.landscape.rock_prop).darkened(.13))
