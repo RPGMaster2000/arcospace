@@ -16,6 +16,7 @@ const PROFILES = [
 var failures := 0
 var checks := 0
 var previous_skip := false
+var previous_drift := false
 
 
 func check(ok: bool, label: String) -> void:
@@ -28,6 +29,9 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 	previous_skip = Preferences.skip_cinematics()
+	previous_drift = Preferences.cinematic_drift()
+	# Compare exact camera poses without ambient motion; the drift test suite covers movement.
+	Preferences.set_cinematic_drift(false)
 	call_deferred("run")
 
 
@@ -448,6 +452,7 @@ func run() -> void:
 		timing_checks(board)
 		board.free()
 		Preferences.set_skip_cinematics(previous_skip)
+		Preferences.set_cinematic_drift(previous_drift)
 		await process_frame
 		print("Battle stardust: %d checks, %d failures" % [checks, failures])
 		quit(int(failures > 0))
@@ -664,5 +669,6 @@ func run() -> void:
 	legacy.free()
 	await process_frame
 	Preferences.set_skip_cinematics(previous_skip)
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Battlefield depth: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
