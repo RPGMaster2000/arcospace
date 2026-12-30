@@ -7,6 +7,9 @@ const PANELS = preload("res://resources/presentation/materials/industrial_panels
 const EXPOSED = preload("res://resources/presentation/materials/exposed_metal.tres")
 const PLATES = preload("res://third_party/quaternius_canyon/Platform_3Plates.gltf")
 const PIPES = preload("res://third_party/quaternius_canyon/Column_Pipes.gltf")
+const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
+const Stellar = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
+const PlanetSettings = preload("res://resources/presentation/star_system_settings.tres")
 const BERTHS := 6
 const BERTH_RADIUS := 25.0
 const HUB_RADIUS := 20.0
@@ -31,6 +34,7 @@ var _ice := _lamp(Color("7cc7ef"), 1.0)
 var _warm := _lamp(Color("ffad63"), 1.0)
 var _key: SpotLight3D
 var _fill: OmniLight3D
+var _rim: SpotLight3D
 
 
 func berth_frame(index: int) -> Transform3D:
@@ -56,20 +60,28 @@ func build(count: int) -> void:
 	_key = SpotLight3D.new()
 	_key.name = "ServiceKey"
 	_key.light_color = Color("ffd8b1")
-	_key.light_energy = 5.25
+	_key.light_energy = 4.6
 	_key.spot_range = 30.0
 	_key.spot_angle = 50.0
 	add_child(_key)
 	_fill = OmniLight3D.new()
 	_fill.name = "OrbitalBounce"
 	_fill.light_color = Color("9cbffc")
-	_fill.light_energy = 2.65
+	_fill.light_energy = 1.55
 	_fill.omni_range = 31.0
 	add_child(_fill)
+	# One tracked set of lights, not eighteen per-berth light submissions.
+	_rim = SpotLight3D.new()
+	_rim.name = "DrydockRim"
+	_rim.light_color = Color("7cb8fc")
+	_rim.light_energy = 3.2
+	_rim.spot_range = 28.0
+	_rim.spot_angle = 48.0
+	add_child(_rim)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-39, -33, 0)
-	sun.light_color = Color("d0dcff")
-	sun.light_energy = 1.15
+	sun.light_color = Color("ffe6c8")
+	sun.light_energy = 0.9
 	add_child(sun)
 	select(0)
 	_update_traffic()
@@ -82,18 +94,23 @@ func _build_sky() -> void:
 	space.shader = preload("res://shaders/opening_sky_compatibility.gdshader")
 	var sky := _mesh("DrydockStarfield", quad, space, Vector3.ZERO)
 	sky.extra_cull_margin = 400.0
-	var sphere := SphereMesh.new()
-	sphere.radius = 58.0
-	sphere.height = 116.0
-	sphere.radial_segments = 72 if compact else 96
-	sphere.rings = 36 if compact else 48
-	var planet := ShaderMaterial.new()
-	planet.shader = preload("res://shaders/opening_world.gdshader")
-	planet.set_shader_parameter("light_direction", Vector3(-0.4, 0.74, 0.47))
-	planet.set_shader_parameter("sea", Color("203c63"))
-	planet.set_shader_parameter("land", Color("42615a"))
-	var world := _mesh("PlanetBelow", sphere, planet, Vector3(0, -89, 0))
-	world.material_overlay = preload("res://resources/presentation/permanent_planet_rim.tres")
+	# Use the same authored Homeworld rendering pipeline as Starfront. The
+	# optional licensed Terra skin has a complete procedural public fallback.
+	var world := Planets.build({"index":0, "name":"HOMEWORLD", "type":"terrestrial",
+		"radius":4.0, "rotation":1.1, "material_seed":4702,
+		"licensed_skin":"terra", "licensed_detail":true}, PlanetSettings, true)
+	world.name = "PlanetBelow"
+	world.position = Vector3(0, -89, 0)
+	world.scale = Vector3.ONE * (58.0 / 4.0)
+	add_child(world)
+	for part in world.find_children("*", "MeshInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if part.mesh is SphereMesh:
+			part.mesh.radial_segments = maxi(part.mesh.radial_segments, 72)
+			part.mesh.rings = maxi(part.mesh.rings, 36)
+		var material := part.material_override as ShaderMaterial
+		if material != null and material.shader != null and material.shader.resource_path in Stellar.SHADERS:
+			Stellar.shader(material, PlanetSettings, world.global_position + Vector3(-300, 450, 320))
 
 
 func _build_hub() -> void:
@@ -148,11 +165,22 @@ func _build_berth(index: int) -> void:
 		var x := float(side) * RAIL_X
 		structure.box(Vector3(x, -0.18, 0.25), Vector3(1.05, 0.66, 20), _panels)
 		structure.box(Vector3(x, 0.24, 0.5), Vector3(0.16, 0.12, 17), indicator)
-		# Open service gantries frame the ship instead of towering over it.
-		structure.box(Vector3(x, 0.94, -6.4), Vector3(1.05, 2.4, 1.05), _exposed)
-		structure.box(Vector3(x, 2.17, -6.4), Vector3(0.86, 0.10, 0.85), _warm)
-		structure.box(Vector3(x, 0.58, 8.45), Vector3(0.68, 1.10, 0.95), _exposed)
-		structure.box(Vector3(x, 1.18, 8.45), Vector3(0.54, 0.11, 0.77), _warm)
+		# Repeated tapered gantry ribs frame the ship: open canopy, launch corridor,
+		# lit catwalks and exterior equipment, one identical design in every berth.
+		for z in [-6.5, -2.0, 3.0, 7.5]:
+			var foot := Vector3(x, -0.15, z)
+			var shoulder := Vector3(x + side * 0.68, 3.15, z)
+			var cap := Vector3(x + side * 0.25, 4.5, z)
+			var tip := Vector3(side * 3.85, 5.55, z)
+			structure.between(foot, shoulder, 0.80, 0.66, _exposed)
+			structure.between(shoulder, cap, 0.70, 0.56, _panels)
+			structure.between(cap, tip, 0.40, 0.42, _exposed)
+			structure.box(tip + Vector3(0, -0.05, 0), Vector3(0.23, 0.12, 0.36), _ice)
+			structure.box(shoulder + Vector3(-side * 0.35, 0.1, 0), Vector3(0.12, 0.18, 0.28), _warm)
+			structure.between(foot, shoulder + Vector3(side * 0.64, -0.78, 0), 0.28, 0.30, _dark)
+		structure.box(Vector3(x + side * 0.68, 3.15, 0.25), Vector3(0.52, 0.28, 15), _panels)
+		structure.box(Vector3(x + side * 0.68, 3.41, 0.25), Vector3(0.64, 0.15, 15), _exposed)
+		structure.box(Vector3(x + side * 0.68, 3.52, 0.25), Vector3(0.12, 0.08, 15), indicator)
 		structure.between(Vector3(x, -1.87, -7.5), Vector3(x, -0.4, 7.1), 0.34, 0.32, _gold)
 		for z in [-6.0, -2.6, 1.0, 4.6]:
 			structure.box(Vector3(x, -0.73, z), Vector3(1.6, 0.48, 0.8), _exposed)
@@ -188,16 +216,6 @@ func _build_berth(index: int) -> void:
 	var carriage := crane.mount(bay, "ServiceCarriage")
 	carriage.position = Vector3(-RAIL_X - 0.22, 1.05, -4.2)
 	carriages.append(carriage)
-	var sign := Label3D.new()
-	sign.name = "BerthNumber"
-	sign.font = preload("res://assets/fonts/ui/display_font.tres")
-	sign.text = "BERTH %02d" % (index + 1)
-	sign.font_size = 82
-	sign.pixel_size = 0.009
-	sign.outline_size = 0
-	sign.modulate = Color("afd0eb")
-	sign.position = Vector3(-3.2, 0.75, -7.2)
-	bay.add_child(sign)
 	_add_drone(bay, index)
 
 
@@ -228,6 +246,8 @@ func select(index: int) -> void:
 	_key.position = frame * Vector3(2.4, 7.5, 4.0)
 	_key.look_at(to_global(frame * Vector3(0, 0.55, -0.8)))
 	_fill.position = frame * Vector3(-4.6, 3.8, 0)
+	_rim.position = frame * Vector3(-5.3, 5.6, -5.8)
+	_rim.look_at(to_global(frame * Vector3(0, 1, 1.5)))
 	for i in docking_lights.size():
 		docking_lights[i].emission_energy_multiplier = 1.38 if i == index else 0.34
 	for i in hull_shadows.size():
