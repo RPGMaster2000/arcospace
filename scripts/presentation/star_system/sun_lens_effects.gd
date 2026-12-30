@@ -1,6 +1,7 @@
 extends RefCounted
-# Session-only experimental switch; never enters expedition saves.
-static var requested: bool = true
+# Persisted public preference; never enters expedition saves.
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+static var requested: bool = Preferences.lens_effects()
 var effect: CompositorEffect
 var environment: WorldEnvironment
 var calibration: Resource

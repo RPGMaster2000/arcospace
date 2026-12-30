@@ -64,8 +64,6 @@ class Events extends RefCounted:
 	signal card_interaction_changed(mode: int)
 	signal cinematic_drift_changed(enabled: bool)
 	signal highlight_glow_changed(enabled: bool)
-	signal stellar_shafts_changed(enabled: bool)
-	signal celestial_cutouts_changed(enabled: bool)
 	signal shield_fields_changed(enabled: bool)
 static var events := Events.new()
 static var _presentation_switches: Dictionary[String, bool] = {}
@@ -90,7 +88,7 @@ static func _save_presentation_switch(key: String, enabled: bool) -> Error:
 
 
 static func cinematic_drift() -> bool:
-	return _presentation_switch("cinematic_drift", false)
+	return _presentation_switch("cinematic_drift", true)
 
 
 static func set_cinematic_drift(enabled: bool) -> Error:
@@ -100,7 +98,7 @@ static func set_cinematic_drift(enabled: bool) -> Error:
 
 
 static func highlight_glow() -> bool:
-	return _presentation_switch("highlight_glow", false)
+	return _presentation_switch("highlight_glow", true)
 
 
 static func set_highlight_glow(enabled: bool) -> Error:
@@ -117,24 +115,17 @@ static func set_starfront_free_rotation(enabled: bool) -> Error:
 	return _save_presentation_switch("starfront_free_rotation", enabled)
 
 
-static func celestial_cutouts() -> bool:
-	return _presentation_switch("celestial_cutouts", false)
-
-
-static func set_celestial_cutouts(enabled: bool) -> Error:
-	var error := _save_presentation_switch("celestial_cutouts", enabled)
-	if error == OK: events.celestial_cutouts_changed.emit(enabled)
-	return error
-
-
+# Retired experiments cannot be revived by old configuration files.
 static func stellar_shafts() -> bool:
-	return _presentation_switch("stellar_shafts", false)
+	return false
 
 
-static func set_stellar_shafts(enabled: bool) -> Error:
-	var error := _save_presentation_switch("stellar_shafts", enabled)
-	if error == OK: events.stellar_shafts_changed.emit(enabled)
-	return error
+static func lens_effects() -> bool:
+	return _presentation_switch("lens_effects", true)
+
+
+static func set_lens_effects(enabled: bool) -> Error:
+	return _save_presentation_switch("lens_effects", enabled)
 
 
 static func battle_vfx() -> bool:
@@ -179,8 +170,8 @@ static func command_presentation() -> Vector2i:
 	if _command_presentation.x < 0:
 		var settings := ConfigFile.new()
 		settings.load(PATH)
-		var saved: Variant = settings.get_value("presentation", "command_presentation", Vector2i(1, 0))
-		_command_presentation = _command_options(saved) if saved is Vector2i else Vector2i(1, 0)
+		var saved: Variant = settings.get_value("presentation", "command_presentation", Vector2i(2, 0))
+		_command_presentation = _command_options(saved) if saved is Vector2i else Vector2i(2, 0)
 	return _command_presentation
 
 
@@ -202,7 +193,7 @@ static func ui_motion() -> int:
 	if _ui_motion < 0:
 		var settings := ConfigFile.new()
 		settings.load(PATH)
-		_ui_motion = clampi(int(settings.get_value("presentation", "ui_motion", 1)), 0, 2)
+		_ui_motion = clampi(int(settings.get_value("presentation", "ui_motion", 2)), 0, 2)
 	return _ui_motion
 
 
@@ -215,21 +206,3 @@ static func set_ui_motion(profile: int) -> Error:
 		_ui_motion = clampi(profile, 0, 2)
 		events.ui_motion_changed.emit(_ui_motion)
 	return result
-
-
-# Session-latched test model: change the requested preference, then restart.
-# Existing instantiated ships never change geometry halfway through a run.
-static var _crescent_session := -1
-
-static func crescent_preview_requested() -> bool:
-	return _presentation_switch("crescent_preview", false)
-
-static func crescent_preview() -> bool:
-	if _crescent_session < 0:
-		_crescent_session = int(crescent_preview_requested() or "--crescent" in OS.get_cmdline_user_args())
-	return _crescent_session == 1
-
-static func set_crescent_preview(enabled: bool) -> Error:
-	# Lock the current session even if no Endeavour instance has been created yet.
-	crescent_preview()
-	return _save_presentation_switch("crescent_preview", enabled)
