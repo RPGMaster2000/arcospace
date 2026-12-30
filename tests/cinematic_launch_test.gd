@@ -84,6 +84,7 @@ func run() -> void:
 	var parked_model: Node3D = menu.showcase.models[2].get_child(0)
 	var authored_scale: Vector3 = parked_model.get_meta("hangar_original_scale")
 	check(parked_model.scale.is_equal_approx(authored_scale * menu.showcase.HANGAR_SHIP_SCALE), "Selected ship is enlarged before launch")
+	var launch_start: Vector3 = menu.showcase.selected_model.global_position
 	menu._start()
 	var version: int = store.revision
 	menu._start()
@@ -94,7 +95,7 @@ func run() -> void:
 	await create_timer(0.40).timeout
 	var mount: Node3D = menu.showcase.selected_model
 	var clamps: Node3D = menu.showcase.hangar.clamps[2]
-	check(clamps.get_child(0).position.x < -menu.showcase.hangar.CLAMP_X and mount.position.y > 0.86, "Clamps release and lift begins in the active berth")
+	check(clamps.get_child(0).position.x < -menu.showcase.hangar.CLAMP_X and is_equal_approx(mount.global_position.y, launch_start.y) and mount.global_position.distance_to(launch_start) > 0.03, "Clamps release and level forward motion begins in the active berth")
 	await menu.showcase.departure_finished
 	check(menu.showcase.hangar.visible and mount.get_parent() == menu.showcase.get_node("Fleet"),
 		"Drydock departure hands off without a second orbital shot")
