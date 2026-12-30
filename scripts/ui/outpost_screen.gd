@@ -177,7 +177,7 @@ func configure(state: Resource, allows_activation: Callable) -> void:
 				price = "From %d Salvage" % int(offer_prices.min()) if not offer_prices.is_empty() else ""
 				if not offer_prices.is_empty() and reason.begins_with("Requires"):
 					lock = Text.salvage_shortfall(int(offer_prices.min()), state.salvage)
-			button.set_dossier_readout(price, outcome, "Immediate" if approach.success.hull > 0 and time.is_empty() else "", lock, time, false)
+			button.set_dossier_readout(price, outcome, "Immediate" if approach.success.hull > 0 and time.is_empty() else "", lock, time, price.ends_with(" Salvage"))
 		options.add_child(button)
 		buttons.append(button)
 	if state.is_defense():
@@ -227,7 +227,7 @@ func _add_turret_offer() -> void:
 	tile.refresh_style()
 	if contextual: tile.set_contextual()
 	elif compact: tile.set_compact(true)
-	if cinematic: tile.set_dossier_readout(price, body, "", reason, "", false)
+	if cinematic: tile.set_dossier_readout(price, body, "", reason, "", price.ends_with(" Salvage"))
 	tile.pressed.connect(func():
 		if not tile.disabled and is_inside_tree() and _can_activate(): select_turret())
 	options.add_child(tile)
@@ -267,7 +267,7 @@ func _add_pulse_offer(kind: String) -> void:
 	tile.refresh_style()
 	if contextual: tile.set_contextual()
 	elif compact: tile.set_compact(true)
-	if cinematic: tile.set_dossier_readout(price, body, "", reason, "", false)
+	if cinematic: tile.set_dossier_readout(price, body, "", reason, "", price.ends_with(" Salvage"))
 	tile.pressed.connect(func():
 		if not tile.disabled and is_inside_tree() and _can_activate(): select_pulse(kind))
 	options.add_child(tile)
@@ -390,7 +390,7 @@ func _progression_tile(id: String, caption: String, details: String, parent: Con
 		elif tile.disabled:
 			lock = "Choose your Random Arsenal card first" if id == "merchant" else (
 				Text.salvage_shortfall(cost, _state.salvage) if cost >= 0 else "Unavailable")
-		tile.set_dossier_readout(price, "" if id == "random" and pending else outcome, terms, lock, "", false)
+		tile.set_dossier_readout(price, "" if id == "random" and pending else outcome, terms, lock, "", price.ends_with(" Salvage"))
 	parent.add_child(tile)
 
 

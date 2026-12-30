@@ -11,6 +11,7 @@ const Traps = preload("res://scripts/combat/traps.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const AI = preload("res://scripts/enemy_ai.gd")
 const Checkpoints = preload("res://scripts/prototypes/planetary_checkpoints.gd")
+const LANES_TO_WIN := 2
 const GroundCards = preload("res://scripts/prototypes/planetary_cards.gd")
 const Skills = preload("res://scripts/combat/skill_passives.gd")
 const GLOBAL_KEYS = Ship.RESOURCES + Ship.PRODUCTION
@@ -291,7 +292,7 @@ func _settle_lanes() -> void:
 					"shields": floori(survivor.shields * REINFORCEMENT_ARMOR_FRACTION)})
 			_clear_trap(i, "player")
 			_clear_trap(i, "enemy")
-	if secured_count() >= 2: outcome = "VICTORY"
+	if secured_count() >= LANES_TO_WIN: outcome = "VICTORY"
 	elif lost_count() >= 2: outcome = "DEFEAT"
 	if not outcome.is_empty(): return
 	for source in closed: _redistribute(source)

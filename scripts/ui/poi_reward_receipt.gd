@@ -29,10 +29,17 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_STOP
 	z_index = 140
 	resized.connect(_queue_fit)
+	get_window().size_changed.connect(_queue_fit)
+
+
+func _exit_tree() -> void:
+	if get_window().size_changed.is_connected(_queue_fit):
+		get_window().size_changed.disconnect(_queue_fit)
 
 
 func present(state: Resource, poi_name: String, frozen_map: Texture2D,
-		attribute: Callable, continue_requested: Callable, settings_requested: Callable) -> void:
+		attribute: Callable, continue_requested: Callable, settings_requested: Callable,
+		result_heading := "", result_text := "", result_success := -1) -> void:
 	# A parked viewport texture is deliberately a GPU reference: no readback,
 	# copied skybox, animated 3D view, or change to camera zoom/framing.
 	var background := ColorRect.new()
@@ -48,7 +55,8 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	shade.color = Color(0.018, 0.036, 0.061, 0.74)
 	_fullscreen(shade, 2)
 	# These remain neutral when the previous operation was not a success.
-	if state.last_poi_success == 0: accent = Holo.DEFAULT.warning
+	var outcome: int = state.last_poi_success if result_success < 0 else result_success
+	if outcome == 0: accent = Holo.DEFAULT.warning
 	panel = PanelContainer.new()
 	panel.name = "ReceiptPanel"
 	var frame := Holo.instrument_frame(accent, 0.98, 16.0)
@@ -58,7 +66,7 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	frame.set_content_margin_all(18.0)
 	panel.add_theme_stylebox_override("panel", frame)
 	add_child(panel)
-	panel.size.x = maxf(1.0, minf(730.0, size.x - 36.0))
+	panel.size.x = maxf(1.0, minf(1000.0, size.x - 36.0))
 	panel.minimum_size_changed.connect(_queue_fit)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
@@ -66,18 +74,13 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 14)
 	column.add_child(top)
-	var glyph := Glyph.new()
-	glyph.kind = "systems"
-	glyph.ink = accent
-	glyph.custom_minimum_size = Vector2(58, 58)
-	top.add_child(glyph)
 	var titles := VBoxContainer.new()
 	titles.size_flags_horizontal = SIZE_EXPAND_FILL
 	titles.add_theme_constant_override("separation", 3)
 	top.add_child(titles)
 	location = _label(poi_name.to_upper(), Typography.Heading, Holo.DEFAULT.muted)
 	titles.add_child(location)
-	heading = _label("REWARD SECURED" if state.last_poi_success == 1 else "OPERATION OUTCOME", Typography.Identity, accent)
+	heading = _label(result_heading if not result_heading.is_empty() else ("REWARD SECURED" if outcome == 1 else "OPERATION OUTCOME"), Typography.Identity, accent)
 	titles.add_child(heading)
 	var divider := HSeparator.new()
 	var line := StyleBoxFlat.new()
@@ -87,22 +90,40 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	column.add_child(divider)
 	# The log retains every actual duration/condition (next battle, strategic
 	# seconds, etc.). Never replace it with inferred or decorative statistics.
+	var content := HBoxContainer.new()
+	content.add_theme_constant_override("separation", 20)
+	content.size_flags_vertical = SIZE_EXPAND_FILL
+	column.add_child(content)
+	var emblem := Glyph.new()
+	emblem.name = "RewardEmblem"
+	emblem.kind = "systems"
+	var reward_copy: String = str(state.last_outcome if result_text.is_empty() else result_text).to_lower()
+	if "ion pulse" in reward_copy or "emp" in reward_copy: emblem.kind = "emp"
+	elif "shield" in reward_copy: emblem.kind = "shields"
+	elif "hull" in reward_copy: emblem.kind = "hull"
+	elif "salvage" in reward_copy: emblem.kind = "materials"
+	emblem.ink = accent
+	emblem.custom_minimum_size = Vector2(88, 88)
+	emblem.size_flags_vertical = SIZE_SHRINK_CENTER
+	content.add_child(emblem)
 	var scroll := TouchScroll.new()
 	_scroll = scroll
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
+	content.add_child(scroll)
 	var details := VBoxContainer.new()
-	details.add_theme_constant_override("separation", 8)
+	details.add_theme_constant_override("separation", 4)
 	details.size_flags_horizontal = SIZE_EXPAND_FILL
 	details.size_flags_vertical = SIZE_EXPAND_FILL
 	details.alignment = BoxContainer.ALIGNMENT_CENTER
 	scroll.add_child(details)
-	for sentence in str(state.last_outcome).split("\n", false):
+	var outcome_text: String = state.last_outcome if result_text.is_empty() else result_text
+	for sentence in outcome_text.split("\n", false):
 		var item := PanelContainer.new()
 		var item_frame := Holo.instrument_frame(accent, 0.55, 9.0)
 		item_frame.border_color.a = 0.24
-		item_frame.set_content_margin_all(12.0)
+		item_frame.set_content_margin_all(7.0)
 		item.add_theme_stylebox_override("panel", item_frame)
 		details.add_child(item)
 		var amount := _label(sentence.strip_edges(), Typography.Reserve, Holo.DEFAULT.text)
@@ -111,7 +132,7 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 10)
 	column.add_child(footer)
-	if state.pending_choice in ["resource", "production"]:
+	if result_heading.is_empty() and state.pending_choice in ["resource", "production"]:
 		var instruction := _label("SELECT ONE REWARD", Typography.Command, Holo.DEFAULT.muted)
 		details.add_child(instruction)
 		var keys: Array = state.RESOURCES if state.pending_choice == "resource" else state.PRODUCTION
@@ -133,7 +154,7 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	_fit()
 	_queue_fit()
 	_focus_primary.call_deferred()
-	Holo.audio(Holo.DEFAULT.reward_sound, self)
+	if outcome == 1: Holo.audio(Holo.DEFAULT.reward_sound, self)
 	# Only the receipt panel and its details fade, not the parked map.
 	# Reduced Motion and Skip Cinematics settle at once.
 	var seconds := 0.0 if Preferences.skip_cinematics() else Motion.duration(0.52, true)
@@ -206,9 +227,10 @@ func _fit() -> void:
 	location.add_theme_font_size_override("font_size", metrics.font_pixels(18, 12))
 	heading.add_theme_font_size_override("font_size", metrics.font_pixels(32 if not compact else 28, 17))
 	for label in detail_labels:
-		label.add_theme_font_size_override("font_size", metrics.font_pixels(29 if label.text.length() <= 45 else 23, 15))
+		var normal := 21 if detail_labels.size() >= 4 else (29 if label.text.length() <= 45 else 23)
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(normal, 15))
 	for button in actions + [settings_action]:
 		button.custom_minimum_size.y = metrics.action_height(52.0)
 		button.add_theme_font_size_override("font_size", metrics.font_pixels(20, 15))
-	panel.size = Vector2(minf(730.0, bounds.size.x), minf(430.0, bounds.size.y))
+	panel.size = Vector2(minf(1000.0, bounds.size.x), minf(520.0, bounds.size.y))
 	panel.position = bounds.get_center() - panel.size * 0.5
