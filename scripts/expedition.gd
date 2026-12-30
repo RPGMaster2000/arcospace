@@ -36,6 +36,7 @@ var resume_data: Dictionary = {}
 var strategic_overview: StrategicOverview
 var playtest_milestone: CanvasLayer
 var warzone_victory_banner: WarzoneVictoryBanner
+var _poi_card_receipt_key := ""
 var _warzone_victory_seen := 0
 var _strategic_shutdown := false
 const StarfrontHandoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
@@ -2035,10 +2036,11 @@ func _approach(index: int, slot: int, suspense: bool = false) -> void:
 func _uses_poi_receipt() -> bool:
 	if not state.is_defense() or state.defense_poi_version != 1 or return_to_outpost or state.last_poi_success < 0:
 		return false
-	# The existing gallery owns card/upgrade/replacement choices. Do not divert
-	# station transactions, battle rewards or an unrelated pending deck choice.
-	if state.pending_choice not in ["", "resource", "production"]: return false
 	var index: int = state.navigation_origin
+	if state.pending_choice in ["card", "card_batch", "upgrade", "replace"]:
+		if _poi_card_receipt_key == "%d:%d:%d" % [state.get_instance_id(), state.system_number, index]: return false
+	elif state.pending_choice not in ["", "resource", "production"]:
+		return false
 	return (index >= 0 and index < state.encounters.size()
 		and state.encounters[index].kind == "poi" and state.encounters[index].completed)
 
@@ -2055,6 +2057,10 @@ func show_outcome() -> void:
 		_button("Upgrade Ship · Upgrade %d cards" % state.upgrades_remaining, _select_battle_reward.bind(false), state.upgrade_candidates().is_empty())
 		_button("Acquire a Card · Choose 1 of %d" % state.card_offers.size(), _select_battle_reward.bind(true))
 		return
+	if state.pending_choice in ["card", "card_batch", "upgrade", "replace"] and _uses_poi_receipt():
+		_clear("outcome")
+		screen.present_rewards(state, visual_settings, _uses_3d_map(), _attribute, _continue_poi_card_receipt)
+		return
 	if state.pending_choice == "upgrade" and (state.upgrades_remaining <= 0 or state.upgrade_candidates().is_empty()):
 		state.finish_upgrades()
 	if state.pending_choice in ["card", "card_batch", "replace"] and state.player_pool().size() > state.deck_limit():
@@ -2067,6 +2073,12 @@ func show_outcome() -> void:
 		return
 	_clear("outcome")
 	screen.present_rewards(state, visual_settings, _uses_3d_map(), _attribute, show_system)
+
+
+func _continue_poi_card_receipt() -> void:
+	_poi_card_receipt_key = "%d:%d:%d" % [state.get_instance_id(), state.system_number, state.navigation_origin]
+	screen._dismiss_poi_receipt()
+	show_outcome()
 
 
 func _decline_over_limit_reward() -> void:
@@ -2378,11 +2390,17 @@ func _show_planetary(index: int) -> void:
 	_clear("poi")
 	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	header.title.text = title.text
-	screen.present_dossier_model("occupied_planet", int(post.seed), Color("ff817c"))
+	var surface: MeshInstance3D
+	if is_instance_valid(star_map):
+		var world: Node3D = star_map.objects.get(index)
+		if is_instance_valid(world): surface = world.get_node_or_null("Surface") as MeshInstance3D
+	screen.present_dossier_model("occupied_planet", int(post.seed), Color("ff817c"), surface)
 	screen.style_encounter_panel("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED")
 	return_button.text = "Cancel"
 	return_button.tooltip_text = "Return to system overview"
 	return_button.accessibility_name = "Cancel liberation and return to chart"
+	view.add_child(_label("ORBITAL RECONNAISSANCE  ·  LANE SCHEMATIC", 16))
+	view.add_child(_label("LANES  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
@@ -2400,7 +2418,7 @@ func _show_planetary(index: int) -> void:
 		var enemy_label := _label("GARRISON  ·  " + enemy.ship_name, 18)
 		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
 		view.add_child(enemy_label)
-		var goal := "Capture two lanes to liberate this planet. Clear all three for +30% rewards and an extra card upgrade."
+		var goal := "Capture %d lanes to liberate this planet. Clear all three for +30%% rewards and an extra card upgrade." % preload("res://scripts/prototypes/planetary_lanes.gd").LANES_TO_WIN
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
 		view.add_child(_label(goal, 16))
 		view.add_child(_label("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
@@ -2408,7 +2426,7 @@ func _show_planetary(index: int) -> void:
 		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
 			var enter: Button = _button("Engage Liberation", _start_planetary.bind(index))
-			enter.tooltip_text = "Capture two lanes to liberate this planet. Clearing the third earns a bonus."
+			enter.tooltip_text = goal
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
 	return_button.show()
@@ -2491,39 +2509,44 @@ func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	var ticket := _begin_presentation(Phase.INTRO)
 	_clear("system", true)
 	_show_star_map(false)
-	var cinematic := not MenuPreferences.skip_cinematics() and MenuPreferences.ui_motion() > 0
 	if is_instance_valid(star_map):
-		if cinematic: star_map.tactical_focus(index)
 		star_map.interactive = false
-		if won: star_map.planet_liberated(index)
+		if won and star_map.objects.has(index):
+			var halo := star_map.objects[index].get_node_or_null("OccupationHalo") as MeshInstance3D
+			if halo != null and halo.material_override is ShaderMaterial:
+				halo.material_override.set_shader_parameter("ring_color", Color("44b7ff"))
 	var overlay := CanvasLayer.new()
 	overlay.layer = 150
 	add_child(overlay)
-	var banner := Label.new()
-	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	banner.offset_left = -300
-	banner.offset_right = 300
-	banner.offset_top = 65
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_theme_font_size_override("font_size", 25)
-	banner.add_theme_color_override("font_color", Color("9fe9ff"))
-	banner.add_theme_constant_override("outline_size", 8)
 	var result_text: String = state.last_outcome
+	var world_name: String = str(state.planetary_post(index).get("name", "PLANETARY LIBERATION"))
 	if is_instance_valid(star_map):
-		var historical: String = str(state.planetary_post(index).get("name", ""))
-		if not historical.is_empty(): result_text = result_text.replace(historical, star_map.planet_display_name(index, historical))
-	banner.text = ("PLANET LIBERATED" if won else "ASSAULT DEFEATED") + "\n" + result_text
+		var historical := world_name
+		if not historical.is_empty():
+			world_name = star_map.planet_display_name(index, historical)
+			result_text = result_text.replace(historical, world_name)
+	if result_text.begins_with(world_name + "\n"):
+		result_text = result_text.substr(world_name.length() + 1)
+	result_text = "%d lanes secured\n%s" % [secured_lanes, result_text]
+	if won: result_text += "\nHostile launches from this planet have ceased."
 	if state.defense.invasion.warning_pending:
-		banner.text += "\nMOTHERSHIP ADVANCING ON HOMEWORLD"
+		result_text = "MOTHERSHIP ADVANCING ON HOMEWORLD\n" + result_text
 		state.defense.invasion.warning_pending = false
 		if persistence_enabled: _save_progress()
-	overlay.add_child(banner)
+	var receipt := preload("res://scripts/ui/poi_reward_receipt.gd").new()
+	overlay.add_child(receipt)
+	var frozen: Texture2D = star_map.viewport.get_texture() if is_instance_valid(star_map) else null
+	receipt.present(state, world_name, frozen, Callable(),
+		func(): receipt.queue_free(), settings_button.menu.present,
+		"PLANET LIBERATED" if won else "ASSAULT DEFEATED", result_text, 1 if won else 0)
 	if won: get_node("/root/Music").play_result(true)
-	await get_tree().create_timer((3.4 if won else 1.8) if cinematic else 0.7).timeout
+	await receipt.tree_exited
 	overlay.queue_free()
 	if not _presentation_current(ticket, owner): return
 	_abort_presentation(ticket, owner, Phase.OVERVIEW)
 	show_system()
+	if won and phase == Phase.OVERVIEW and is_instance_valid(star_map) and star_map.visible:
+		star_map.planet_liberated(index)
 
 func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false, starfront_entry := false, deployment: Node = null) -> void:
 	if not state.planetary_post(index).is_empty():

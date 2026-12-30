@@ -1237,10 +1237,10 @@ func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resour
 		if state.poi_effects.mothership == "damage": view.add_child(_label("Research: player card attacks deal +50% damage",15))
 
 
-func present_dossier_model(model_kind: String, seed_value: int, accent: Color) -> void:
+func present_dossier_model(model_kind: String, seed_value: int, accent: Color, planet_surface: MeshInstance3D = null) -> void:
 	poi_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
 	model_space.add_child(poi_miniature)
-	poi_miniature.present(model_kind, seed_value)
+	poi_miniature.present(model_kind, seed_value, null, planet_surface)
 	_mount_dossier_backdrop()
 	# Restore these exact marker alpha values on leaving the dossier.
 	if is_instance_valid(map_layer) and is_instance_valid(map_layer.feedback) and is_instance_valid(map_layer.feedback.player_marker):

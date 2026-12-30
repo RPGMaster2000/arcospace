@@ -670,12 +670,21 @@ func run() -> void:
 	check(host.return_button.text == "Cancel" and host.view.find_children("*", "Button", true, false).any(
 		func(button): return button.text == "Engage Liberation" and not button.disabled),
 		"Liberation offers only the existing assault and cancel intents")
+	var mission_labels: Array = host.view.find_children("*", "Label", true, false)
+	check(mission_labels.any(func(label): return label.text.contains("Capture 2 lanes") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
+		"Liberation dossier describes both the current victory threshold and full-clear reward")
 	if DisplayServer.get_name() != "headless":
 		await create_timer(1.2).timeout
-		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
-		var frame := root.get_texture().get_image()
-		if frame != null and not frame.is_empty(): frame.save_png("res://.godot/testlogs/occupied-world-dossier.png")
+		var old_size := root.size
+		for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+			root.size = dimensions
+			for tick in 8: await process_frame
+			await RenderingServer.frame_post_draw
+			var frame := root.get_texture().get_image()
+			if frame != null and not frame.is_empty():
+				frame.save_png("res://.godot/testlogs/occupied-world-%dx%d-%s.png" % [dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
+		root.size = old_size
 	host._start_planetary(index)
 	var entry_revision: int = host.screen.view_revision
 	host.show_poi(index)
@@ -762,6 +771,8 @@ func run() -> void:
 		host.phase = host.Phase.BATTLE
 		await create_timer(0.1).timeout
 		check(invasion.snapshot() == before_clock, "Turn-based thinking and paused scene do not advance strategy")
+		var result_camera: Transform3D = host.star_map.camera.transform
+		var result_zoom: float = host.star_map.camera.zoom_scale
 		for lane in [0, 1]:
 			assault.model.lanes[lane].conquered = 2
 			assault.model.local_values("enemy", lane).hull = 0
@@ -790,6 +801,34 @@ func run() -> void:
 		assault._request_exit()
 		await create_timer(5.15).timeout
 		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
+		var receipt = host.find_child("PoIRewardReceipt", true, false)
+		check(is_instance_valid(receipt) and receipt.heading.text == "PLANET LIBERATED"
+			and receipt.detail_labels.any(func(label): return label.text == "2 lanes secured")
+			and not host.star_map.interactive, "Result shows the actual lane count and blocks the chart")
+		check(host.star_map.camera.transform.is_equal_approx(result_camera)
+			and is_equal_approx(host.star_map.camera.zoom_scale, result_zoom),
+			"Liberation receipt preserves the chart camera and zoom")
+		if is_instance_valid(receipt):
+			var committed := Save.encode(state)
+			receipt.settings_action.pressed.emit()
+			check(host.settings_button.menu.shade.visible, "Result retains Settings and Save & Quit access")
+			host.settings_button.menu.dismiss()
+			if DisplayServer.get_name() != "headless":
+				var old_size := root.size
+				for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+					root.size = dimensions
+					for frame in 8: await process_frame
+					var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(receipt)
+					check(receipt.actions[0].size.y * metrics.scale >= 39.0,
+						"Result action keeps a touch-sized height after physical resize")
+					await RenderingServer.frame_post_draw
+					root.get_texture().get_image().save_png("res://.godot/testlogs/liberation-result-%dx%d-%s.png" % [dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
+				root.size = old_size
+			receipt.actions[0].pressed.emit()
+			await process_frame
+			await process_frame
+			check(Save.encode(state) == committed, "Dismissing the result does not repeat the committed rewards")
+		await create_timer(3.2).timeout
 		var allied_halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
 		check(allied_halo != null and allied_halo.material_override is ShaderMaterial and allied_halo.material_override.get_shader_parameter("ring_color") == Color("44b7ff"), "Liberated strategic planet has a blue halo")
 		host.show_poi(index)

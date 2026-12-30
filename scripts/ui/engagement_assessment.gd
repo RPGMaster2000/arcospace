@@ -15,6 +15,7 @@ const Briefing = preload("res://scripts/ui/tactical_briefing.gd")
 const Details = preload("res://scripts/ui/system_details.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const SettingsButton = preload("res://scripts/ui/settings_button.gd")
+const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
 const CYAN := Color("87dff5")
 const RED := Color("f6a0a9")
 const AMBER := Color("ffd098")
@@ -45,12 +46,16 @@ var countermeasure_caption: Label
 var _state: Resource
 var _index: int
 var _setup: RefCounted
+var _faction := ""
+var _doctrine_name := ""
+var _doctrine_description := ""
 
 
 func configure(state: Resource, index: int, setup: RefCounted, faction: String, local_context: String) -> void:
 	_state = state
 	_index = index
 	_setup = setup
+	_faction = faction
 	name = "EngagementAssessment"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -90,7 +95,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	ship_columns.add_theme_constant_override("separation", 10)
 	lower.add_child(ship_columns)
 	_ship_panel(ship_columns, setup.player_profile, "", CYAN, true)
-	_ship_panel(ship_columns, setup.enemy_profile, faction + "  |  LV %d" % state.difficulty_level(), RED, false)
+	_ship_panel(ship_columns, setup.enemy_profile, "", RED, false)
 	# Retain a real doctrine or collapse cue, but not the generic ship description.
 	var doctrine: Dictionary = state.Doctrines.DEFINITIONS.get(state.encounters[index].get("enemy_development", {}).get("doctrine", ""), {})
 	var behavior := _label(doctrine.get("name", ""), 15, AMBER, Type.Heading)
@@ -102,7 +107,9 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 		behavior.tooltip_text = "Reduced Shields, income and Salvage"
 		behavior.accessibility_description = behavior.tooltip_text
 	behavior.visible = not behavior.text.is_empty()
-	readouts[1].column.add_child(behavior)
+	_doctrine_name = behavior.text
+	_doctrine_description = behavior.tooltip_text
+	behavior.free()
 	var threat: String = Details.contact_arrival(state, state.defense.unit_for(index))
 	urgency = _label(threat.replace("Homeworld in ", "Reaches Homeworld in "), 21, AMBER, Type.Heading)
 	urgency.name = "HomeworldReadout"
@@ -165,6 +172,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	footer.add_child(settings)
 	settings.pressed.connect(func(): if not locked: settings_requested.emit())
 	resized.connect(_fit_readouts)
+	get_window().size_changed.connect(_fit_readouts)
 	_fit_readouts()
 	skip = _action("Skip cinematic", title_band, CYAN, false)
 	skip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -213,6 +221,27 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 	dossier_miniature.name = "HostileMiniature"
 	dossier_frame.add_child(dossier_miniature)
 	dossier_miniature.present("hostile_ship", 0, profile)
+	var overlay := preload("res://scripts/ui/hostile_dossier_overlay.gd").new()
+	overlay.z_index = 3
+	dossier_frame.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var identity := VBoxContainer.new()
+	identity.name = "HostileIdentity"
+	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	identity.z_index = 4
+	identity.position = Vector2(18, 14)
+	dossier_frame.add_child(identity)
+	identity.add_child(_label(profile.ship_name.to_upper(), 21, RED, Type.Heading))
+	identity.add_child(_label(_faction.to_upper(), 15, RED, Type.Heading))
+	var detail := _label("CLASS  ·  " + profile.strategic_class.to_upper(), 15, Color("d7e8ee"), Type.Heading)
+	detail.tooltip_text = profile.summary
+	identity.add_child(detail)
+	if not _doctrine_name.is_empty():
+		var doctrine := _label(_doctrine_name.to_upper(), 14, AMBER, Type.Heading)
+		doctrine.tooltip_text = _doctrine_description
+		doctrine.accessibility_description = _doctrine_description
+		identity.add_child(doctrine)
+	_fit_readouts()
 	dossier_frame.modulate.a = 0.0 if animated else 1.0
 
 
@@ -240,10 +269,33 @@ func _fit_readouts() -> void:
 	# fixing both readouts to an 800px strip regardless of available space.
 	ship_columns.custom_minimum_size.x = minf(1360.0, size.x * 0.88)
 	var action_width := clampf(size.x * 0.24, 136.0, 320.0)
+	var metrics = Responsive.from_control(self)
 	enter.custom_minimum_size.x = action_width
+	enter.custom_minimum_size.y = metrics.action_height(48.0)
+	enter.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 	if is_instance_valid(cancel):
 		cancel.custom_minimum_size.x = action_width
+		cancel.custom_minimum_size.y = metrics.action_height(48.0)
+		cancel.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
+	settings.custom_minimum_size = Vector2.ONE * metrics.action_height(48.0)
+	for button in options: button.custom_minimum_size.y = metrics.action_height(48.0)
+	for readout in readouts:
+		for value in [readout.hull, readout.shields] + readout.values:
+			value.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
+		if readout.emp != null: readout.emp.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
+		if readout.resist != null: readout.resist.add_theme_font_size_override("font_size", metrics.font_pixels(15, 11))
+	if is_instance_valid(dossier_frame):
+		var identity := dossier_frame.get_node_or_null("HostileIdentity")
+		if identity != null:
+			for index in identity.get_child_count():
+				identity.get_child(index).add_theme_font_size_override("font_size",
+					metrics.font_pixels(21 if index == 0 else 15, 14 if index == 0 else 12))
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
+
+
+func _exit_tree() -> void:
+	if get_window().size_changed.is_connected(_fit_readouts):
+		get_window().size_changed.disconnect(_fit_readouts)
 
 
 func _modifier_tint(kind: int) -> Color:
@@ -362,23 +414,22 @@ func _ship_panel(parent: HBoxContainer, profile: Resource, identification: Strin
 	hull_row.add_child(gauge)
 	Gauge.attach(gauge, tint, Color("22384b"), Preferences.ui_motion() > 0)
 
-	var defense_row := HBoxContainer.new()
-	defense_row.add_theme_constant_override("separation", 8)
-	column.add_child(defense_row)
-	var shield := _stat_value(defense_row, "shields", Holo.family("shields"), 22)
 	var emp: Label
 	if player:
-		emp = _stat_value(defense_row, "emp", Holo.DEFAULT.emp_bright, 22)
+		emp = _stat_value(header, "emp", Holo.DEFAULT.emp_bright, 19)
 	var resist: Label
 	if player:
 		resist = _label("", 15, Holo.DEFAULT.emp_bright)
 		resist.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		defense_row.add_child(resist)
-		resist.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header.add_child(resist)
 
 	var resources := HBoxContainer.new()
 	resources.add_theme_constant_override("separation", 7)
 	column.add_child(resources)
+	var shield_tile := HBoxContainer.new()
+	shield_tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resources.add_child(shield_tile)
+	var shield := _stat_value(shield_tile, "shields", Holo.family("shields"), 19)
 	var values: Array[Label] = []
 	for key in ["materials", "energy", "crew"]:
 		var tile := HBoxContainer.new()

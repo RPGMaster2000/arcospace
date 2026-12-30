@@ -23,7 +23,7 @@ func capture(label: String) -> void:
 	if DisplayServer.get_name() == "headless": return
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/engagement")
-	root.get_texture().get_image().save_webp("res://.godot/testlogs/engagement/" + label + ".webp")
+	root.get_texture().get_image().save_webp("res://.godot/testlogs/engagement/" + label + "-" + RenderingServer.get_current_rendering_method() + ".webp")
 
 func run() -> void:
 	var motion := Preferences.ui_motion()
@@ -113,11 +113,12 @@ func contact(intentional: bool) -> void:
 			"Reserves and income remain visible on a single row")
 	check(not panel.urgency.text.contains("integrity") and not panel.urgency.text.contains("%"),
 		"Urgency displays arrival rather than an unrelated Homeworld integrity percentage")
-	var doctrine: Label = panel.readouts[1].column.get_node("EnemyDoctrine")
-	if doctrine.visible:
-		check(doctrine.get_theme_font("font").get_string_size(doctrine.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			doctrine.get_theme_font_size("font_size")).x <= doctrine.size.x + 1,
-			"Actual tactical doctrine remains readable without the generic ship description")
+	var identity: VBoxContainer = panel.dossier_frame.get_node("HostileIdentity")
+	check(identity.get_child(0).text == panel._setup.enemy_profile.ship_name.to_upper(),
+		"Dossier identifies the actual hostile ship")
+	check(panel.readouts[0].shields.get_parent().get_parent() == panel.readouts[0].values[0].get_parent().get_parent()
+		and panel.readouts[1].shields.get_parent().get_parent() == panel.readouts[1].values[0].get_parent().get_parent(),
+		"Both ships display Shields and reserves on the same row")
 	check(panel.settings.text.is_empty() and not panel.settings.owns_menu
 		and panel.settings.get_global_rect().end.x <= screen_rect.end.x
 		and panel.settings.get_global_rect().position.x > screen_rect.get_center().x
@@ -156,6 +157,14 @@ func contact(intentional: bool) -> void:
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
 	await capture(("voluntary-desktop" if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else "voluntary") if intentional else "forced")
 	if intentional:
+		if DisplayServer.get_name() != "headless":
+			var original_size := root.size
+			for dimensions in [Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+				root.size = dimensions
+				for frame in 8: await process_frame
+				await capture("contact-%dx%d" % [dimensions.x, dimensions.y])
+			root.size = original_size
+			for frame in 4: await process_frame
 		# OnePlus-style ultrawide after the same live contact: verify reflow,
 		# no interaction-state changes, and leave an actual CI renderer capture.
 		root.size = Vector2i(804, 360)
@@ -167,6 +176,9 @@ func contact(intentional: bool) -> void:
 		check(wide.encloses(panel.settings.get_global_rect()) and wide.encloses(panel.enter.get_global_rect())
 			and panel.settings.get_global_rect().position.x > wide.get_center().x,
 			"Settings and engagement remain fully reachable after ultrawide reflow")
+		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(panel)
+		check(panel.enter.size.y * metrics.scale >= 39.0 and panel.cancel.size.y * metrics.scale >= 39.0,
+			"Engage and Cancel remain touch-sized after physical resize")
 		check(Save.encode(state) == before and not panel.locked, "Live assessment reflow is presentation-only")
 		await capture("voluntary-ultrawide")
 		root.size = Vector2i(686, 384)

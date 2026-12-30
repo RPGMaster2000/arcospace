@@ -11,6 +11,7 @@ const Traps = preload("res://scripts/combat/traps.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const AI = preload("res://scripts/enemy_ai.gd")
 const Checkpoints = preload("res://scripts/prototypes/planetary_checkpoints.gd")
+const LANES_TO_WIN := 2
 const GroundCards = preload("res://scripts/prototypes/planetary_cards.gd")
 const Skills = preload("res://scripts/combat/skill_passives.gd")
 const GLOBAL_KEYS = Ship.RESOURCES + Ship.PRODUCTION
@@ -95,7 +96,7 @@ func secured_count() -> int:
 
 # Two secured roads lock in victory, but the third remains playable.
 func can_claim_victory() -> bool:
-	return outcome.is_empty() and secured_count() >= 2
+	return outcome.is_empty() and secured_count() >= LANES_TO_WIN
 
 
 func claim_victory() -> bool:
@@ -306,8 +307,8 @@ func _settle_lanes() -> void:
 			_clear_trap(i, "enemy")
 	var secured := secured_count()
 	var lost := lost_count()
-	if secured >= 2 and secured + lost == lanes.size(): outcome = "VICTORY"
-	elif lost >= 2: outcome = "DEFEAT"
+	if secured >= LANES_TO_WIN and secured + lost == lanes.size(): outcome = "VICTORY"
+	elif lost >= LANES_TO_WIN: outcome = "DEFEAT"
 	if not outcome.is_empty(): return
 	for source in closed: _redistribute(source)
 
