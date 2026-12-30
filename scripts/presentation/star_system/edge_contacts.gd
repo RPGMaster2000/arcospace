@@ -108,7 +108,7 @@ func _draw() -> void:
 	for contact in contacts:
 		var at: Vector2 = contact.position
 		var kind: String = contact.kind
-		var tint := Color("ff6745") if kind == "missile" else Color("ff4050")
+		var tint := Color("ff5934") if kind == "missile" else Color("ff3044")
 		if kind == "home": tint = Color("70c7ff")
 		var radius := 17.0 if kind == "mothership" else 13.0
 		draw_circle(at, radius + 3.0, Color("081321f5"), true, -1.0, true)

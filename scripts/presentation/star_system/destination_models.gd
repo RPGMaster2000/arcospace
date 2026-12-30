@@ -30,7 +30,7 @@ static func beacon(parent: Node3D, at: Vector3, color: Color, size: float = 0.12
 	lamp.material_override.emission_enabled = true
 	lamp.material_override.emission = color
 
-static func ship(profile: Resource, fleet: bool = false) -> Node3D:
+static func ship(profile: Resource, fleet: bool = false, idle_exhaust_beacons := true) -> Node3D:
 	var mount := Node3D.new()
 	var legacy_beacons := true
 	if profile != null:
@@ -59,7 +59,7 @@ static func ship(profile: Resource, fleet: bool = false) -> Node3D:
 			if shield != null:
 				shield.hide()
 			if model.has_method("set_propulsion"):
-				model.set_propulsion(Propulsion.Mode.STANDBY, 0.045, 0.0, true)
+				model.set_propulsion(Propulsion.Mode.STANDBY if idle_exhaust_beacons else Propulsion.Mode.OFFLINE, 0.045 if idle_exhaust_beacons else 0.0, 0.0, true)
 			if fleet:
 				var stripped := {}
 				for part in model.find_children("*", "MeshInstance3D", true, false):
@@ -79,7 +79,7 @@ static func ship(profile: Resource, fleet: bool = false) -> Node3D:
 		var mesh := PrismMesh.new()
 		mesh.size = Vector3(2.5, 0.5, 1)
 		part(mount, mesh, Color.SLATE_GRAY)
-	if not fleet and legacy_beacons:
+	if not fleet and legacy_beacons and idle_exhaust_beacons:
 		beacon(mount,Vector3(-1.2,0,0.25),Color("5edbff"),0.2)
 		beacon(mount,Vector3(-1.2,0,-0.25),Color("5edbff"),0.2)
 	return mount

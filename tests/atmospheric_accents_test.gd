@@ -39,6 +39,8 @@ func run() -> void:
 			"Deterministic recipe %d" % index
 		)
 		counts[plan.kind] = counts.get(plan.kind, 0) + 1
+		if not plan.moon.is_empty():
+			check(plan.moon.offset.x + plan.moon.radius < 0.0, "Seeded moon remains off the chart label side")
 		var busy := Accents.recipe(
 			index, 1, data, {"intensity": 2, "companion": {"present": true}}, settings, 0.0
 		)
@@ -147,6 +149,7 @@ func run() -> void:
 		moon.get_parent() == planets[samples.moon.moon.planet],
 		"Moon follows an unassigned planet automatically"
 	)
+	check(moon.position.x + moon.mesh.radius < 0.0, "Moon stays wholly opposite the fixed right-hand chart captions")
 	check(
 		moon.mesh.radial_segments == 16 and moon.get_node_or_null("CollisionShape3D") == null,
 		"Moon is lightweight noninteractive geometry"
