@@ -58,7 +58,6 @@ func run() -> void:
 	if pinch:
 		root.get_node("DisplayProfile").quality.select(Quality.Preset.MOBILE)
 		Prefs.set_highlight_glow(true)
-		Prefs.set_stellar_shafts(false)
 	var host = load("res://scenes/expedition.tscn").instantiate()
 	host.play_system_intro = false
 	host.rules = host.rules.duplicate(true)

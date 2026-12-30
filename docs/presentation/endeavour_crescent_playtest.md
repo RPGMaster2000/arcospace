@@ -1,6 +1,6 @@
 # Endeavour / Crescent playtest
 
-This is an experimental **visual-only** alternate for Endeavour. In the title menu, open Settings and enable **Test Endeavour Crescent (restart)**. Restart the game, then select or continue an Endeavour expedition. Disable the option and restart to compare the original. Desktop development launches may pass `-- --crescent`. The current session is latched so a running expedition never swaps mesh mid-animation. No gameplay values, ship identity or save fields change.
+The Crescent experiment is retired from the closed alpha. The ordinary Endeavour model is always used, including when a previous configuration requested Crescent. The experimental mesh remains in the repository as an art fixture; no gameplay values, ship identity or save fields change.
 
 The source GLB is the exact detailed Crescent prototype: neutral hull materials, surface-projected decal and emission atlas, three glowing drives. The runtime adapter batches the imported meshes by material and drive to limit draw calls. The original modular GLB remains editable, while shared mesh resources and instance-local material overrides retain damage and repair behavior. Six muzzle markers, two shield emitters, three propulsion mounts, two unshadowed hangar lights and a resized shield are supplied in the scene. The body is uniformly scaled and centered to fit the existing battle presentation.
 

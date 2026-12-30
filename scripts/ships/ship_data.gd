@@ -23,11 +23,7 @@ class_name ShipData
 ## EDIT: Optional replacement model; empty retains the existing battlefield ship.
 ## Custom models must support the ship_3d.gd animation API and Body/Shield nodes.
 @export var experimental_model_scene: PackedScene
-@export var model_scene: PackedScene:
-	get:
-		if experimental_model_scene != null and not Engine.is_editor_hint() and preload("res://scripts/ui/menu_preferences.gd").crescent_preview():
-			return experimental_model_scene
-		return model_scene
+@export var model_scene: PackedScene
 
 @export_group("Defense strategic role")
 @export_enum("Light", "Medium", "Heavy", "Mothership") var strategic_class: String = "Medium"

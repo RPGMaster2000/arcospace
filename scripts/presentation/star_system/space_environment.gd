@@ -1,7 +1,6 @@
 extends Node3D
 # One camera-relative sky in the existing viewport; no independent update loop.
 const Cutouts = preload("res://scripts/presentation/star_system/celestial_cutouts.gd")
-const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Accents = preload("res://scripts/presentation/star_system/atmospheric_accents.gd")
 var sky: MeshInstance3D
@@ -129,8 +128,6 @@ func configure(camera: Camera3D, calibration: Resource, rng: RandomNumberGenerat
 			add_child(node)
 			dust.append(node)
 	if _art:
-		Preferences.events.celestial_cutouts_changed.connect(_refresh_cutouts)
-		_refresh_cutouts(Preferences.celestial_cutouts())
 		var grade := get_node_or_null("/root/CinematicGrade")
 		if grade != null:
 			grade.changed.connect(_refresh_grade)
@@ -209,6 +206,7 @@ func _refresh_grade(values: Vector4) -> void:
 
 
 
+# Retained for the standalone art regression; not reachable from playtest settings.
 func _refresh_cutouts(enabled: bool) -> void:
 	if not is_inside_tree() or not is_instance_valid(sky) or not _art: return
 	_cutout_mode = enabled

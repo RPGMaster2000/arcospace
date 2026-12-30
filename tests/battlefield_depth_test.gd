@@ -16,6 +16,7 @@ const PROFILES = [
 var failures := 0
 var checks := 0
 var previous_skip := false
+var previous_drift := false
 
 
 func check(ok: bool, label: String) -> void:
@@ -28,6 +29,9 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 	previous_skip = Preferences.skip_cinematics()
+	previous_drift = Preferences.cinematic_drift()
+	# Compare exact camera poses without ambient motion; the drift test suite covers movement.
+	Preferences.set_cinematic_drift(false)
 	call_deferred("run")
 
 
@@ -102,6 +106,9 @@ func visibility_checks(board: Node, label: String) -> void:
 	for child in player.get_node("Body").get_children():
 		if child is SpotLight3D and child.name in [&"HullAccentPort", &"HullAccentStarboard"] and child.visible:
 			accents.append(child)
+	# Isolate direct hull illumination from the new public Bloom default.
+	# Preserve the original pixel threshold and restore live bloom for captures.
+	board.audition_highlight_glow(false)
 	light.hide()
 	other_light.hide()
 	for accent in accents: accent.hide()
@@ -129,6 +136,7 @@ func visibility_checks(board: Node, label: String) -> void:
 				strongest = maxf(strongest, difference(unlit.get_region(patch), lit.get_region(patch)))
 		check(strongest > .005,
 			"Directed hull accents add measurable local shaping (%s, delta %.5f)" % [label, strongest])
+	board.audition_highlight_glow()
 	await capture(board, label + "-visibility-light")
 	player.get_node("Shield").show()
 	enemy.get_node("Shield").show()
@@ -448,6 +456,7 @@ func run() -> void:
 		timing_checks(board)
 		board.free()
 		Preferences.set_skip_cinematics(previous_skip)
+		Preferences.set_cinematic_drift(previous_drift)
 		await process_frame
 		print("Battle stardust: %d checks, %d failures" % [checks, failures])
 		quit(int(failures > 0))
@@ -664,5 +673,6 @@ func run() -> void:
 	legacy.free()
 	await process_frame
 	Preferences.set_skip_cinematics(previous_skip)
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Battlefield depth: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
