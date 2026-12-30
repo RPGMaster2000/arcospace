@@ -122,7 +122,7 @@ func verify_titania_siege() -> void:
 	var ground := preload("res://scripts/prototypes/planetary_lanes.gd").new()
 	root.add_child(ground)
 	ground.configure(alternate, ships.ENEMIES[0], candidate.player_pool(), 1501)
-	check(ground.hands.player.cards[0] == alternate.signature_card and ground.shared.player.synthesizer == alternate.synthesizer, "Ground opening uses alternate signature and production")
+	check(ground.hands.player.signature_card == null and ground.hands.player.cards.all(ground.GroundCards.eligible) and ground.shared.player.synthesizer == alternate.synthesizer, "Ground opening excludes legacy trap signature but retains alternate production")
 	ground.free()
 	var effects := preload("res://scripts/cards/card_effects.gd")
 	var last_stand := preload("res://cards/experimental/last_stand.tres")
@@ -261,7 +261,9 @@ func verify_titania_hull() -> void:
 	target.hull = 40
 	target.shields = 0
 	check(modifier.resolve_effects(attack, actor, target, {"kind": 2, "active": true, "ion_factor": 2.0}, null, {}) and actor.hull == 1 and target.hull == 20, "Storm amplitude changes attack, not Hull cost")
-	check(ground_cards.filtered(candidate.player_pool()) == ships.TITANIA_SIEGE.starting_cards, "Ground uses ordinary Titania loadout, not orbital Hull sacrifice")
+	var compatible_siege: Array = ships.TITANIA_SIEGE.starting_cards.filter(func(card):
+		return not card.effects.has("trap") and not bool(card.effects.get("swap_shields", false)))
+	check(ground_cards.filtered(candidate.player_pool()) == compatible_siege, "Ground uses compatible ordinary Titania loadout, not orbital Hull sacrifice or traps")
 	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).identity_key() == ships.TITANIA_SIEGE.signature_card.identity_key(), "Ground signature substitutes original identity")
 	check(ground_cards.assault_equivalent(attack.with_upgrade(2)).upgrade_level == 2, "Ground substitution respects earned upgrades")
 	candidate.skills.upgrades = 1
@@ -273,7 +275,7 @@ func verify_titania_hull() -> void:
 	var revised_supply := preload("res://cards/experimental/hull_reclamation_revised.tres")
 	check(normal.ship().hull_capacity == 34 and normal.hull == 34 and normal.ship().synthesizer == 3 and normal.player_pool().size() == 29, "Fresh normal Titania is Hull Doctrine 34")
 	check(normal.player_pool().has(revised_supply) and revised_supply in cards.CARDS and not revised_supply in cards.REWARD_CARDS, "Revised supply is save-registered and not a shared reward")
-	check(ground_cards.filtered(normal.player_pool()) == ships.TITANIA_SIEGE.starting_cards, "Public ground pool keeps the Siege equivalents")
+	check(ground_cards.filtered(normal.player_pool()) == compatible_siege, "Public ground pool keeps only eligible Siege equivalents")
 	var normal_setup := normal.preview_battle_setup(-1, ships.ENEMIES[0])
 	check(normal_setup.player_profile == ships.PLAYERS[2] and normal_setup.player_state.hull_capacity == 34 and normal_setup.player_cards.has(attack), "Normal combat uses revised profile and signature")
 	for level in range(3):

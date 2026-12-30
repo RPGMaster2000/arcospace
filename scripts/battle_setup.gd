@@ -147,7 +147,8 @@ func _selection_ready() -> void:
 
 
 func _fit_density() -> void:
-	$World/Viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
+	var quality = get_node("/root/DisplayProfile").quality
+	quality.apply_viewport_density($World/Viewport, quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0)))
 
 
 func _layout() -> void:

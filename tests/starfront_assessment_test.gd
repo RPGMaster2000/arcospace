@@ -261,6 +261,16 @@ func arena(kind: int) -> void:
 		state.navigation.checkpoint_position(state.Defense.wire(at))
 		map.apply_navigation_position(at)
 		map.sync_defense(state.defense_map_view())
+	if kind == 0:
+		var station_node: Node3D = map.objects.get(state.SERVICE_INDEX)
+		check(is_instance_valid(station_node) and not state.service.is_empty(), "Seeded chart has a real trade station")
+		if is_instance_valid(station_node) and not state.service.is_empty():
+			var original: Array = state.navigation.position.duplicate()
+			state.navigation.checkpoint_position(state.Defense.wire(station_node.global_position))
+			check(host.engagement._contact_context(map, state).near_trade_station, "Real trade station proximity enables landmark eligibility")
+			state.navigation.checkpoint_position(state.Defense.wire(station_node.global_position + Vector3.RIGHT * 12.0))
+			check(not host.engagement._contact_context(map, state).near_trade_station, "Distant chart contact cannot claim station scenery")
+			state.navigation.checkpoint_position(original)
 	state.environmental_instances.clear()
 	state.encounters[0].modifier = kind
 	state.defense.contact = 0
@@ -294,6 +304,16 @@ func arena(kind: int) -> void:
 			check(setup.environment.local_presentation.orbit and field.scene_file_path == board.PLANETARY_BATTLEFIELD.resource_path, "Nearby planet selects the authored orbital arena")
 			check(field.has_node("BackgroundObjects/Planet/ContactPlanetAppearance"), "Nearby planet retains its material, clouds and atmosphere at battle scale")
 			var contact_planet: Node3D = field.get_node("BackgroundObjects/Planet")
+			var local: Dictionary = setup.environment.local_presentation
+			var station: Node3D = map.objects.get(state.SERVICE_INDEX)
+			var near_station: bool = not state.service.is_empty() and is_instance_valid(station) and state.Defense.point(state.navigation.position).distance_to(station.global_position) < 6.0
+			check(local.near_trade_station == near_station and field.has_node("BackgroundObjects/AurelineOrbitalStation") == near_station, "Only a nearby real trade station mounts the orbital station landmark")
+			var invalid_location: Dictionary = setup.environment.duplicate(true)
+			invalid_location.local_presentation.near_trade_station = "true"
+			check(not state.EnvironmentData.valid_snapshot(invalid_location), "Reject a malformed station proximity in a saved contact")
+			var surface_material: ShaderMaterial = contact_planet.get_node("ContactPlanetAppearance/Surface").material_override
+			var settings := preload("res://resources/presentation/star_system_settings.tres")
+			check(is_equal_approx(surface_material.get_shader_parameter("stellar_dark_fill"), settings.dark_side_fill * 0.78), "Orbital planet dark-side fill is reduced without changing map materials")
 			var skin: String = setup.environment.local_presentation.planet.get("licensed_skin", "")
 			if not skin.is_empty():
 				var appearance := contact_planet.get_node("ContactPlanetAppearance")

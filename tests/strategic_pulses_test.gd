@@ -131,10 +131,25 @@ func run() -> void:
 	root.add_child(host)
 	for frame in 5: await process_frame
 	host._update_decoy_controls()
-	check(host.ion_button.visible and host.disruption_button.visible, "Map shows stocked consumables")
+	host.screen.overview_hud.inventory_button.pressed.emit()
+	check(host.ion_button.is_visible_in_tree() and host.disruption_button.is_visible_in_tree(), "Inventory shows stocked consumables")
+	check(not host._map_input_allowed() and host.decoy_confirmation.initiate.disabled, "Opening inventory blocks travel without selecting an item")
+	var inventory = host.decoy_confirmation
+	var stored_ion := ui_state.pulse_count(P.ION)
+	host.turret_button.pressed.emit()
+	if ui_state.turret_inventory == 0:
+		check(inventory.initiate.disabled and inventory.heading.text.contains("Out of stock."),
+			"Empty item still explains its role but cannot be deployed")
+	inventory.dismiss()
+	check(ui_state.pulse_count(P.ION) == stored_ion and not ui_state.navigation.leg_active,
+		"Closing the inventory consumes no item and starts no navigation")
+	host.screen.overview_hud.inventory_button.pressed.emit()
+	await create_timer(0.20).timeout
 	await capture("inventory")
 	host.ion_button.pressed.emit()
-	check(host.decoy_confirmation.shade.visible, "Ion opens activation confirmation")
+	check(inventory.shade.visible and inventory.heading.text.contains("10 strategic seconds") and not inventory.initiate.disabled,
+		"Ion selection shows actual duration and enables targeting")
+	await capture("inventory-selected")
 	host.decoy_confirmation.initiate.pressed.emit()
 	check(host.ion_targeting and is_instance_valid(host.ion_range_preview), "Ion targeting displays range")
 	check(not host._authorize_map_destination(-1) and ui_state.pulse_count(P.ION) == 1, "Invalid marker does not move or consume")
@@ -143,6 +158,7 @@ func run() -> void:
 	check(ui_state.pulse_count(P.ION) == 0, "Valid marker fires instead of travel")
 	check(not host.ion_targeting and not ui_state.navigation.leg_active, "Ion targeting exits cleanly and does not navigate")
 	await capture("ion-fired")
+	host.screen.overview_hud.inventory_button.pressed.emit()
 	host.disruption_button.pressed.emit()
 	check(host.decoy_confirmation.shade.visible, "Disruption opens activation confirmation")
 	host.decoy_confirmation.initiate.pressed.emit()

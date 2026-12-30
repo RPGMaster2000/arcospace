@@ -213,7 +213,6 @@ func populate(profiles: Array) -> void:
 			envelope = part_bounds if first else envelope.merge(part_bounds)
 			first = false
 		_hull_bounds.append(envelope)
-		hangar.add_hull_shadow(index, model)
 
 
 func set_showcase_bottom(bottom: float) -> void:
@@ -385,7 +384,6 @@ func _engage_engines() -> void:
 func _lift_departure(amount: float, start: Vector3) -> void:
 	var basis: Basis = hangar.berth_frame(selected_index).basis
 	selected_model.global_position = start + basis * Vector3(0, 0, 1.3) * amount
-	hangar.depart_shadow(amount)
 	_track_departure()
 
 
@@ -418,7 +416,6 @@ func skip_departure() -> void:
 func _finish_departure() -> void:
 	if _departure_committed: return
 	_departure_committed = true
-	hangar.depart_shadow(1.0)
 	if is_instance_valid(selected_model):
 		var model = selected_model.get_child(0)
 		model.propulsion.stop_audio()

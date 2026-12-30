@@ -18,6 +18,8 @@ func run():
 	root.content_scale_size=Vector2i(804,360)
 	root.size=Vector2i(804,360)
 	Prefs.set_skip_cinematics(true);Prefs.set_battle_vfx(true);Prefs.set_ui_motion(0)
+	if DisplayServer.get_name()!="headless":
+		await verify_dither_mask()
 	var host=Assault.instantiate()
 	host.assault_seed=44
 	host.environment_index=9
@@ -339,6 +341,59 @@ func verify_persistent_telemetry() -> void:
 		short.free()
 		await process_frame
 
+
+# Exercise the exact shared shader include at constant coverage. This
+# small isolated target verifies spatial density and stability independently
+# of the terrain, camera, textures, and lighting involved in verify_occlusion.
+func verify_dither_mask() -> void:
+	var probe := SubViewport.new()
+	probe.size = Vector2i(64, 64)
+	probe.disable_3d = true
+	probe.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(probe)
+	var panel := ColorRect.new()
+	panel.size = Vector2(probe.size)
+	probe.add_child(panel)
+	var shader := Shader.new()
+	shader.code = """shader_type canvas_item;
+#include "res://scripts/prototypes/planetary_cutaway.gdshaderinc"
+uniform float coverage = 0.5;
+void fragment() {
+	float mask = coverage > planetary_cutaway_threshold(FRAGCOORD.xy) ? 1.0 : 0.0;
+	COLOR = vec4(vec3(mask), 1.0);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	panel.material = material
+	for count in range(5):
+		material.set_shader_parameter("coverage", float(count) * .25)
+		await RenderingServer.frame_post_draw
+		var mask := probe.get_texture().get_image()
+		check(mask != null and not mask.is_empty(), "Dither probe rendered at coverage %d/4" % count)
+		if mask == null or mask.is_empty(): continue
+		var exact := 0
+		var diagonal := 0
+		for y in range(0, mask.get_height() - 1, 2):
+			for x in range(0, mask.get_width() - 1, 2):
+				var revealed := 0
+				for dy in 2:
+					for dx in 2:
+						if mask.get_pixel(x + dx, y + dy).r > .5:
+							revealed += 1
+				if revealed == count: exact += 1
+				if mask.get_pixel(x, y).r > .5: diagonal += 1
+		var quads := (mask.get_width() >> 1) * (mask.get_height() >> 1)
+		check(exact == quads, "Every 2x2 quad has exact %d/4 single-pixel coverage (%d/%d)" % [count, exact, quads])
+		if count == 2:
+			check(diagonal > quads / 4 and diagonal < quads * 3 / 4,
+				"Half coverage varies the local diagonal instead of repeating a checkerboard")
+			await RenderingServer.frame_post_draw
+			var repeated := probe.get_texture().get_image()
+			check(repeated != null and mask.get_data() == repeated.get_data(),
+				"Stationary half-fade mask is pixel-identical across frames")
+	probe.free()
+	await process_frame
 
 # Actual generated landscape plus an authored, instanced rock mesh moved into
 # the sightline for a deterministic GPU regression. No model or save changes.

@@ -20,6 +20,7 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 		baseline.free()
 		var start := mount.global_position
 		var local_hull: AABB = model.measure_hull()
+		check_gantry_sightline(showcase, mount, index, "parked")
 		check(bay.get_node_or_null("BerthNumber") == null, "Reused dock has no berth text")
 		var collision := false
 		hangar.carriages[index].position.z = -3.0
@@ -34,10 +35,34 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 			showcase._follow_departure(float(step) / 80.0, start)
 			check(is_equal_approx(mount.global_position.y, start.y), "Flight is level")
 			collision = hull_intersects_berth(bay, model, local_hull) or collision
+			if step in [0, 20, 40, 60, 80]:
+				check_gantry_sightline(showcase, mount, index, "departure %d" % step)
 		check(not collision, "Parked hull and swept radial launch clear their berth: " + mount.name)
 		mount.global_position = start
 		hangar.launch_open(0.0)
 	showcase.select_ship(0, true)
+
+
+# Test actual batched geometry in mesh space, not the combined dock bounds.
+# The same fixed camera origin persists for the launch; only its aim changes.
+func check_gantry_sightline(showcase: Node3D, mount: Node3D, index: int, stage: String) -> void:
+	var bounds: AABB = showcase._hull_bounds[index]
+	var from: Vector3 = showcase.camera.global_position
+	for x in [0.20, 0.50, 0.80]:
+		for z in [0.25, 0.50, 0.75]:
+			var target: Vector3 = mount.to_global(bounds.position + bounds.size * Vector3(x, 0.65, z))
+			var blocked := false
+			for bay: Node3D in showcase.hangar.bays:
+				var gantry := bay.get_node("ServiceGantry")
+				for part: MeshInstance3D in gantry.find_children("*", "MeshInstance3D", true, false):
+					if part.mesh == null: continue
+					var inv := part.global_transform.affine_inverse()
+					blocked = blocked or part.mesh.get_aabb().intersects_segment(inv * from, inv * target) != null
+				for batch: MultiMeshInstance3D in gantry.find_children("*", "MultiMeshInstance3D", true, false):
+					for pose: Transform3D in batch.get_meta("assembly_poses", []):
+						var inv := (batch.global_transform * pose).affine_inverse()
+						blocked = blocked or batch.multimesh.mesh.get_aabb().intersects_segment(inv * from, inv * target) != null
+			check(not blocked, "Gantry leaves upper hull sightline open: %s %s %.2f %.2f" % [mount.name, stage, x, z])
 
 
 func hull_intersects_berth(bay: Node3D, model: Node3D, local_hull: AABB) -> bool:
@@ -82,6 +107,7 @@ func check_orbit(showcase: Node3D) -> void:
 		check(showcase.camera.transform.is_equal_approx(goal) and is_equal_approx(showcase.camera.fov, lens),
 			"Selected drydock camera has no idle transform or lens drift")
 	var offset: Vector3 = showcase.selection_anchor.position - showcase.hangar.position
+	check(offset.x > 2.0 * offset.z and offset.y > 6.3, "Drydock has a raised three-quarter broadside camera")
 	for index in showcase.models.size():
 		showcase.select_ship(index, true)
 		var frame: Transform3D = showcase.hangar.transform * showcase.hangar.berth_frame(index)
@@ -113,30 +139,25 @@ func run() -> void:
 			"Each ship occupies the matching radial berth and faces open space")
 	check(hangar.bays.size() == 6 and hangar.drones.size() == 6, "Six production berths each have service traffic")
 	for index in range(6):
-		var shadow := hangar.bays[index].get_node_or_null("DockedHullShadow") as MeshInstance3D
-		check(shadow != null, "Every ship has an actual deck-projected shadow")
-		if shadow != null:
-			var material := shadow.material_override as StandardMaterial3D
-			var mask: Image = shadow.get_meta("shadow_mask")
-			var duplicate_shadow: MeshInstance3D = hangar.HullShadow.mount(hangar.bays[index], menu.showcase.models[index].get_child(0))
-			var second_material := duplicate_shadow.material_override as StandardMaterial3D
-			check(duplicate_shadow.mesh == shadow.mesh and second_material.albedo_texture == material.albedo_texture
-				and second_material != material, "A second mount reuses receiver and mask with independent fade")
-			duplicate_shadow.free()
-			var peak := 0.0
-			for y in range(mask.get_height()):
-				for x in range(mask.get_width()):
-					peak = maxf(peak, mask.get_pixel(x, y).a)
-			check(peak > 0.8 and shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-				"Shadow silhouette contains a real authored hull mask without a shadow-map pass")
-			check(shadow.get_aabb().end.y < 0.0, "The shadow mesh rests on the actual berth deck, not on the hull")
-			var shaded_area := 0
-			for y in range(mask.get_height()):
-				for x in range(mask.get_width()):
-					if mask.get_pixel(x, y).a > 0.6: shaded_area += 1
-			check(shaded_area > 40 and shaded_area < mask.get_width() * mask.get_height() / 2,
-				"Shadow fills part of the berth, not a featureless dark plane")
-			check(material.albedo_texture != null, "Silhouette has a real GPU texture")
+		var bay: Node3D = hangar.bays[index]
+		check(bay.get_node_or_null("DockedHullShadow") == null, "Open cradle has no floating deck shadow")
+		# Vertical rays through the former floor are clear in every berth.
+		# Use actual transforms from retained batched geometry.
+		var gantry := bay.get_node("ServiceGantry")
+		for x in [-2.0, 0.0, 2.0]:
+			for z in [-3.0, 0.0, 3.0, 5.0]:
+				var from := bay.to_global(Vector3(x, 0.0, z))
+				var to := bay.to_global(Vector3(x, -4.0, z))
+				var blocked := false
+				for part: MeshInstance3D in gantry.find_children("*", "MeshInstance3D", true, false):
+					if part.mesh == null: continue
+					var inv := part.global_transform.affine_inverse()
+					blocked = blocked or part.mesh.get_aabb().intersects_segment(inv * from, inv * to) != null
+				for batch: MultiMeshInstance3D in gantry.find_children("*", "MultiMeshInstance3D", true, false):
+					for pose: Transform3D in batch.get_meta("assembly_poses", []):
+						var inv := (batch.global_transform * pose).affine_inverse()
+						blocked = blocked or batch.multimesh.mesh.get_aabb().intersects_segment(inv * from, inv * to) != null
+				check(not blocked, "Open berth has a clear floor sightline %d %.1f %.1f" % [index, x, z])
 
 	menu.showcase.skip_cinematics = true
 	menu.showcase.advance()
@@ -169,14 +190,9 @@ func run() -> void:
 	check_orbit(menu.showcase)
 	check_hangar_clearance(menu.showcase)
 	menu.showcase.select_ship(2, true)
-	var shadow := hangar.bays[2].get_node("DockedHullShadow") as MeshInstance3D
-	var material := shadow.material_override as StandardMaterial3D
-	var parked_alpha := material.albedo_color.a
 	var start: Vector3 = menu.showcase.selected_model.global_position
-	menu.showcase._lift_departure(0.5, start)
-	check(material.albedo_color.a < parked_alpha and shadow.visible, "Departing hull shadow fades during level departure")
 	menu.showcase._lift_departure(1.0, start)
-	check(not shadow.visible, "Once the ship leaves there is no static shadow left on the deck")
+	check(is_equal_approx(menu.showcase.selected_model.global_position.y, start.y), "Open cradle launches horizontally")
 	menu.showcase.selected_model.global_position = start
 	menu.showcase.select_ship(0, true)
 

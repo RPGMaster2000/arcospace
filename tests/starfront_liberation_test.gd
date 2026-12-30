@@ -313,7 +313,101 @@ func ground_formation_independence() -> void:
 			"Space battle consumes orbital Shield preparation once")
 
 
+func full_clear_reward() -> void:
+	# Paired sectors have identical strategic state and bonus RNG. Only the
+	# number of secured roads changes, with the same single assault time cost.
+	for weights in [Vector4(0,0,1,0), Vector4(1,0,0,0), Vector4(0,1,0,0), Vector4(0,0,0,1)]:
+		var pair: Array[State] = []
+		var gains: Array[int] = []
+		var healing: Array[int] = []
+		for count in [2,3]:
+			var state := fresh()
+			var invasion = state.defense.invasion
+			invasion.rules = invasion.rules.duplicate()
+			invasion.rules.bonus_weights = weights
+			# Keep the normal strategic clock and prevent random contact during
+			# this exact reward/persistence fixture.
+			quiet(state)
+			var index := int(invasion.planets.keys()[0])
+			arrive(state, index)
+			state.hull = 1
+			var before_hull := state.hull
+			var before_salvage := state.salvage
+			var before_upgrades := state.skills.upgrades
+			state.active_battle = index
+			check(state.record_planetary_result(index, true, count), "Secured %d lanes commits a victory" % count)
+			check(state.skills.upgrades == before_upgrades + int(count == 3), "Only a full clear grants one banked card upgrade")
+			check(state.last_outcome.contains("Full liberation") == (count == 3), "Receipt distinguishes full liberation")
+			gains.append(state.salvage - before_salvage)
+			healing.append(state.hull - before_hull)
+			var snapshot := Save.encode(state)
+			check(not state.record_planetary_result(index, true, count) and Save.encode(state) == snapshot, "No repeated full-clear payment or strategic time")
+			var loaded: State = Save.new().decode(JSON.parse_string(JSON.stringify(snapshot)), state.rules)
+			check(loaded != null and loaded.skills.upgrades == state.skills.upgrades and loaded.pending_choice == state.pending_choice
+				and loaded.salvage == state.salvage, "Continue preserves the extra entitlement and weighted pending reward")
+			if loaded != null:
+				if loaded.pending_choice == "card": check(loaded.choose_card(0), "Pending card choice survives full-clear grant")
+				elif loaded.pending_choice == "upgrade": check(loaded.choose_upgrade(loaded.upgrade_candidates()[0].identity_key()), "Pending ordinary upgrade survives full-clear grant")
+				if count == 3:
+					check(loaded.spend_card_upgrade(loaded.upgrade_candidates()[0].identity_key())
+						and loaded.skills.upgrades == before_upgrades, "Extra entitlement can be spent exactly once")
+			pair.append(state)
+		var ordinary: int = State.Ships.ENEMIES[int(pair[0].planetary_post(pair[0].navigation_origin).deck)].destruction_salvage_reward + maxi(0, pair[0].defense.tuning.victory_salvage_bonus.x)
+		var ruleset: Resource = pair[0].defense.invasion.rules
+		var expected := roundi(pair[0].opening_salvage(ordinary * ruleset.liberation_salvage_multiplier, pair[0].command_collapse(pair[0].navigation_origin)) * 1.30)
+		if weights.z > 0.0:
+			expected += roundi(pair[0].opening_salvage(ordinary * ruleset.additional_salvage_multiplier, pair[0].defense.invasion.collapsed(pair[0].defense)) * 1.30)
+		check(gains[1] == expected and gains[1] > gains[0], "Full clear scales actual salvage including a salvage bonus")
+		if weights.x > 0.0:
+			check(healing[1] == mini(pair[0].hull_capacity() - 1, roundi(pair[0].hull_capacity() * ruleset.restoration_fraction * 1.30)), "Full clear scales actual repair with normal hull cap")
+		var normal_clock: Dictionary = pair[0].defense.invasion.snapshot()
+		var full_clock: Dictionary = pair[1].defense.invasion.snapshot()
+		for key in normal_clock.planets:
+			normal_clock.planets[key].erase("reward")
+			full_clock.planets[key].erase("reward")
+		check(normal_clock == full_clock, "Full clear changes rewards, not committed strategic time or RNG")
+
+	# Old non-grid expeditions still restore their pending card offer and
+	# collect their extra upgrade after the offer, without a new save field.
+	var legacy_rules: Resource = Rules.duplicate(true)
+	var legacy := State.new()
+	legacy.start(0, legacy_rules, 42, {}, State.SkillProgress.LEGACY)
+	legacy.defense.invasion.rules = legacy.defense.invasion.rules.duplicate()
+	legacy.defense.invasion.rules.bonus_weights = Vector4(0,0,0,1)
+	var index := int(legacy.defense.invasion.planets.keys()[0])
+	arrive(legacy, index)
+	legacy.active_battle = index
+	check(legacy.record_planetary_result(index, true, 3) and legacy.pending_choice == "card" and legacy.upgrades_remaining == 1,
+		"Legacy full clear queues one upgrade behind ordinary card selection")
+	var restored: State = Save.new().decode(Save.encode(legacy), legacy.rules)
+	check(restored != null and restored.pending_choice == "card" and restored.upgrades_remaining == 1,
+		"Legacy pending extra upgrade is preserved by existing save codec")
+	if restored != null:
+		check(restored.choose_card(0) and restored.pending_choice == "upgrade" and restored.upgrades_remaining == 1,
+			"Legacy card selection resumes the queued full-clear upgrade")
+		check(restored.choose_upgrade(restored.upgrade_candidates()[0].identity_key()) and restored.pending_choice.is_empty(),
+			"Legacy full-clear upgrade settles once")
+	legacy = State.new()
+	legacy.start(0, legacy_rules, 42, {}, State.SkillProgress.LEGACY)
+	legacy.defense.invasion.rules = legacy.defense.invasion.rules.duplicate()
+	legacy.defense.invasion.rules.bonus_weights = Vector4(0,1,0,0)
+	index = int(legacy.defense.invasion.planets.keys()[0])
+	arrive(legacy, index)
+	legacy.active_battle = index
+	check(legacy.record_planetary_result(index, true, 3) and legacy.pending_choice == "upgrade" and legacy.upgrades_remaining == 2,
+		"Legacy ordinary upgrade and extra upgrade stack without losing either")
+	restored = Save.new().decode(Save.encode(legacy), legacy.rules)
+	check(restored != null and restored.upgrades_remaining == 2, "Legacy two-upgrade event survives Continue")
+	if restored != null:
+		var first: String = restored.upgrade_candidates()[0].identity_key()
+		check(restored.choose_upgrade(first) and restored.upgrades_remaining == 1 and not restored.choose_upgrade(first),
+			"Existing per-event identity upgrade constraint remains intact")
+		check(restored.choose_upgrade(restored.upgrade_candidates()[0].identity_key()) and restored.pending_choice.is_empty(),
+			"Second eligible legacy upgrade completes the reward")
+
+
 func run() -> void:
+	full_clear_reward()
 	ground_formation_independence()
 	historical_planet_names()
 	opening_generation_variety()
@@ -632,7 +726,8 @@ func run() -> void:
 	if is_instance_valid(host.ground_assault):
 		var assault = host.ground_assault
 		check(not host.capture_hud.notice_label.visible, "Map reinforcement notices retire before assault reveal")
-		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
+		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == assault.model.GroundCards.battle_pool(state.player_pool(), state.ship().starting_cards)
+			and assault.player_pool == state.player_pool(), "Scene uses strategic planet and compatible equipped deck without changing ownership")
 		var enemy_profile: Resource = State.Ships.ENEMIES[int(invasion.planet(index).deck)]
 		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
 			and assault.enemy_profile.ship_name == enemy_profile.ship_name and assault.model.shared.enemy.materials <= enemy_profile.materials
@@ -675,10 +770,33 @@ func run() -> void:
 		check(invasion.snapshot() == before_clock, "Turn-based thinking and paused scene do not advance strategy")
 		var result_camera: Transform3D = host.star_map.camera.transform
 		var result_zoom: float = host.star_map.camera.zoom_scale
-		for lane in 2: assault.model.lanes[lane].status = "secured"
-		assault.model.outcome = "VICTORY"
-		assault._exit()
-		await create_timer(0.5).timeout
+		for lane in [0, 1]:
+			assault.model.lanes[lane].conquered = 2
+			assault.model.local_values("enemy", lane).hull = 0
+		assault.model._settle_lanes()
+		assault._refresh(false)
+		check(assault.model.can_claim_victory() and assault.model.active_lane(2) and assault.model.outcome.is_empty()
+			and assault.exit_button.text == "CLAIM" and not assault.exit_button.disabled,
+			"Actual assault offers the optional claim button without ending the active third lane")
+		assault._present_reinforcements()
+		for lane in [0, 1]:
+			var withdrawal: Tween = assault.groups[lane].withdrawal
+			withdrawal.pause()
+			withdrawal.custom_step(.70)
+		check(not assault.groups[0].player.visible and not assault.groups[1].player.visible
+			and assault.groups[2].player.visible, "Secured formations withdraw, leaving the final formation present")
+		await process_frame
+		check(full.encloses(assault.exit_button.get_global_rect())
+			and not assault.tray.get_global_rect().intersects(assault.exit_button.get_global_rect()),
+			"Optional finish button remains clear of the hand")
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var victory_frame := root.get_texture().get_image()
+			check(victory_frame != null and not victory_frame.is_empty(), "Optional full-clear choice renders a frame")
+			if victory_frame != null and not victory_frame.is_empty():
+				victory_frame.save_png("res://.godot/testlogs/planetary-assault-victory-guaranteed.png")
+		assault._request_exit()
+		await create_timer(5.15).timeout
 		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
 		var receipt = host.find_child("PoIRewardReceipt", true, false)
 		check(is_instance_valid(receipt) and receipt.heading.text == "PLANET LIBERATED"

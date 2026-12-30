@@ -77,10 +77,21 @@ func run() -> void:
 	await capture("01-starfield")
 	menu.showcase.advance()
 	await capture("02-title")
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		var environment: Environment = menu.showcase.get_node("WorldEnvironment").environment
-		check(environment.sky == null and menu.showcase.orbit.has_node("CompatibilityBackdrop"),
-			"Compatibility orbit draws its backdrop without allocating sky radiance")
+	var environment: Environment = menu.showcase.get_node("WorldEnvironment").environment
+	var orbit = menu.showcase.orbit
+	var title_panorama: MeshInstance3D = orbit.title_panorama
+	check(environment.sky == null and is_instance_valid(title_panorama)
+		and title_panorama.material_override.get_shader_parameter("panorama") == orbit.RINGED_PANORAMA
+		and not orbit.planet.visible, "Both renderers reuse the ringed world panorama without a duplicate planet or sky radiance")
+	check(orbit.patrol.position.z > -10.0 and orbit.patrol.position.z < -4.5,
+		"Title patrol has an authored close flyby within ten units")
+	check(menu.showcase.camera.unproject_position(orbit.patrol.global_position).x > root.size.x * 0.5,
+		"Close patrol stays to the right of the title")
+	root.size = Vector2i(1680,720)
+	await settle()
+	await capture("02-title-ultrawide")
+	root.size = Vector2i(1280,720)
+	await settle()
 	menu.showcase.camera_transition_duration = 0.1
 	menu.showcase.advance()
 	# Advance the actual production tween, rather than awaiting a transient

@@ -149,11 +149,15 @@ func presentation_checks() -> void:
 	host.resume_data = {"state": state, "battle": {}}
 	root.add_child(host)
 	for frame in range(8): await process_frame
-	check(not host.decoy_button.visible, "Empty inventory hides the action")
+	host.screen.overview_hud.inventory_button.pressed.emit()
+	host.decoy_button.pressed.emit()
+	check(host.decoy_confirmation.initiate.disabled, "Empty inventory describes but cannot deploy an item")
+	host.decoy_confirmation.dismiss()
 	state.decoys = 2
 	for frame in range(3): await process_frame
 	var map = host.star_map
-	check(host.decoy_button.visible and host.decoy_button.text.ends_with("2"), "Inventory action displays quantity")
+	host.screen.overview_hud.inventory_button.pressed.emit()
+	check(host.decoy_button.is_visible_in_tree() and host.decoy_button.text.ends_with("2"), "Inventory action displays quantity")
 	await capture("inventory")
 	host.decoy_button.pressed.emit()
 	check(host.decoy_confirmation.shade.visible, "Deploy opens confirmation")

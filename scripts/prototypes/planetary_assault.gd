@@ -22,7 +22,7 @@ const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Glyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const Typography = preload("res://scripts/ui/holographic/typography.gd")
 const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
-signal assault_finished(won: bool)
+signal assault_finished(won: bool, secured_lanes: int)
 const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
 const ValleyAtmosphere=preload("res://scripts/prototypes/planetary_valley_atmosphere.gd")
 const ValleyThemes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
@@ -78,6 +78,7 @@ var cards: Array[Control] = []
 var tray: Control
 var pass_button: Button
 var restart_button: Button
+var exit_button: Button
 var map_container: SubViewportContainer
 var world: Node3D
 var camera: Camera3D
@@ -321,7 +322,7 @@ func _construct(budget: Budget) -> void:
 	actions.add_theme_constant_override("separation", 2)
 	action_stack.add_child(actions)
 	restart_button = _icon_button(actions, "restart", "Restart assault", _restart)
-	_icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _request_exit)
+	exit_button = _icon_button(actions, "exit", "Withdraw to Starfront" if expedition_mode else "Exit to title", _request_exit)
 	restart_button.visible = not expedition_mode
 	pass_button = _icon_button(actions, "pass", "Pass turn", _pass)
 	pass_button.tooltip_text = "Pass turn and resolve combat across the lanes."
@@ -471,6 +472,7 @@ func _draw_action_icon(button: Button, kind: String) -> void:
 			button.draw_arc(at, 10.0, -PI * 0.8, PI * 0.88, 24, ink, 2.2, true)
 			button.draw_colored_polygon(PackedVector2Array([at + Vector2(-11, -11), at + Vector2(-11, 0), at + Vector2(-1, -8)]), ink)
 		"exit":
+			if not button.text.is_empty(): return
 			button.draw_rect(Rect2(at + Vector2(-11, -11), Vector2(13, 22)), ink, false, 2.0)
 			button.draw_line(at + Vector2(-4, 0), at + Vector2(13, 0), ink, 2.2, true)
 			button.draw_polyline(PackedVector2Array([at + Vector2(7, -6), at + Vector2(13, 0), at + Vector2(7, 6)]), ink, 2.2, true)
@@ -554,7 +556,7 @@ func _build_map(parent: Control, budget: Budget) -> void:
 	if _valley_trial() and valley_quality == null and mobile_budget:
 		valley_quality = MobileValleyQuality
 	if _valley_trial() and valley_quality != null:
-		viewport.scaling_3d_scale = valley_quality.render_scale
+		get_node("/root/DisplayProfile").quality.apply_viewport_density(viewport, valley_quality.render_scale)
 		if valley_shadow_mode == ValleyLaunch.Shadows.REALTIME:
 			_apply_valley_shadow_atlas()
 	world = Node3D.new()
@@ -720,6 +722,24 @@ func _map_input(event: InputEvent) -> void:
 	if is_instance_valid(tactical) and tactical.handle_input(event, _select_lane):
 		map_container.accept_event()
 
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed: return
+	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if key not in [KEY_A, KEY_D]: return
+	if not _allocation_usable() or not is_instance_valid(tactical): return
+	# Modal controls and restricted tutorial steps own their input; lane
+	# navigation must not steal focus or change the selection behind them.
+	if help_overlay.shade.visible or settings_button.menu.shade.visible or allocation_popup.shade.visible: return
+	if is_instance_valid(bookends) and bookends.visible: return
+	if is_instance_valid(assault_tutorial) and assault_tutorial.focus.active \
+			and assault_tutorial.step != AssaultTutorial.Step.LANE: return
+	var arrow: Button = tactical.lane_arrows[0 if key == KEY_A else 1]
+	if arrow.disabled: return
+	arrow.pressed.emit()
+	get_viewport().set_input_as_handled()
+
 func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	var group := Node3D.new()
 	world.add_child(group)
@@ -784,6 +804,10 @@ func _restart() -> void:
 	feedback.clear()
 	allocation_popup.dismiss()
 	for group in groups:
+		var withdrawal: Tween = group.get("withdrawal")
+		if withdrawal != null and withdrawal.is_valid(): withdrawal.kill()
+		group.erase("withdrawal")
+		group.player.show()
 		for formation in [group.player] + group.defenders:
 			formation.get_node("FormationInstrument").reset_feedback()
 	_set_hand_retracted(false)
@@ -896,8 +920,8 @@ func _refresh(animate: bool) -> void:
 			if model.active_lane(i):
 				selected = i
 				break
-	status.text = "ROUND %d · %d/2 SECURED%s" % [
-		model.round_number, model.secured_count(), " · " + model.outcome if not model.outcome.is_empty() else ""]
+	var objective := model.outcome if not model.outcome.is_empty() else ("VICTORY GUARANTEED" if model.can_claim_victory() else "SECURE TWO LANES")
+	status.text = "ROUND %d · %d/3 SECURED · %s" % [model.round_number, model.secured_count(), objective]
 	_refresh_resources()
 	var fronts := model.lane_views()
 	tactical.sync(fronts, selected, cue_lane, cue_color, busy)
@@ -933,6 +957,11 @@ func _refresh(animate: bool) -> void:
 	allocation_popup.set_mode(model.hands.player.allocation_mode)
 	if not usable: allocation_popup.dismiss()
 	pass_button.disabled = not usable
+	exit_button.text = "CLAIM" if model.can_claim_victory() else ""
+	exit_button.disabled = model.can_claim_victory() and not usable
+	exit_button.tooltip_text = "Claim victory now, or secure the last lane for +30% rewards and an extra card upgrade." if model.can_claim_victory() else ("Withdraw to Starfront" if expedition_mode else "Exit to title")
+	exit_button.accessibility_name = "Claim victory" if model.can_claim_victory() else exit_button.tooltip_text
+	exit_button.queue_redraw()
 	restart_button.disabled = busy
 	var message := model.last_order
 	if message.is_empty(): message = "ALLIED COMMAND"
@@ -1061,6 +1090,22 @@ func _present_reinforcements() -> void:
 		feedback.restoration(entry.lane, entry.side, entry.hull, entry.shields)
 		if notice != null:
 			notice.text = "%s %s / REINFORCEMENTS REDISTRIBUTED" % [Model.NAMES[entry.from].to_upper(), "SECURED" if entry.side == "player" else "LOST"]
+
+	# The model has already applied transfers once. Let the final road advance
+	# and the receiving formation's feedback finish, then remove the departing
+	# formation as a whole (including its outline, contact shadow and readout).
+	for i in groups.size():
+		if model.lanes[i].status != "secured": continue
+		var group := groups[i]
+		var allied: Node3D = group.player
+		if not allied.visible or group.has("withdrawal"): continue
+		var distance := float(terrain.engagement_distance(i, Model.Checkpoints.COUNT))
+		var remaining_advance := not is_equal_approx(float(allied.get_meta("road_distance", distance)), distance)
+		var delay := CONQUEST_HOLD + ADVANCE_TIME if remaining_advance else 0.65
+		var withdrawal := allied.create_tween()
+		group.withdrawal = withdrawal
+		withdrawal.tween_interval(delay)
+		withdrawal.tween_callback(allied.hide)
 
 
 func _turn_feedback(before: Dictionary, side: String) -> bool:
@@ -1336,6 +1381,13 @@ func _finish_expedition_result() -> void:
 	if await _wait(1.4 if Bookends.enabled() else 0.01, ticket): _exit()
 
 func _request_exit() -> void:
+	if model.can_claim_victory():
+		if busy or result_sent or not model.claim_victory(): return
+		_show_phase(model.outcome)
+		Sound.play(&"result_reveal", self)
+		if expedition_mode:
+			_finish_expedition_result()
+			return
 	if not expedition_mode or not Bookends.enabled():
 		_exit()
 		return
@@ -1352,7 +1404,7 @@ func _exit() -> void:
 		if result_sent: return
 		result_sent = true
 		revision += 1
-		assault_finished.emit(model.outcome == "VICTORY")
+		assault_finished.emit(model.outcome == "VICTORY", model.secured_count())
 		return
 	if has_node("SceneLoadingCover"): return
 	revision += 1

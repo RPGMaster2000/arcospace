@@ -34,6 +34,10 @@ var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var _paused_view: SubViewport
 var graphics: OptionButton
+var internal_resolution: HSlider
+var _resolution_label: Label
+var _resolution_auto: Button
+var _resolution_dragging := false
 var _adaptive: CheckButton
 var card_interaction: OptionButton
 const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
@@ -115,7 +119,7 @@ func _ready() -> void:
 	graphics = OptionButton.new()
 	graphics.name = "Graphics"
 	graphics.accessibility_name = "Graphics quality"
-	graphics.tooltip_text = "Mobile limits 3D sampling and targets 60 or 30 FPS. High restores supersampling. Scene detail changes on next load."
+	graphics.tooltip_text = "Manual 3D resolution overrides preset sampling. Mobile limits 3D sampling and targets 60 or 30 FPS. High restores supersampling. Scene detail changes on next load."
 	graphics.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	for choice in quality.TITLES: graphics.add_item("Graphics · " + choice)
 	Presentation.action(graphics)
@@ -158,6 +162,7 @@ func _ready() -> void:
 	_section(_advanced_controls, "Developer adjustments")
 	music_volume = _volume_slider("Music volume", _music.volume, _music.set_volume, music_toggle)
 	sfx_volume = _volume_slider("Sound effects", _sfx.volume, _sfx.set_volume)
+	_build_resolution_controls()
 	_section(extra_settings, "Gameplay & accessibility")
 	cinematics_toggle = CheckButton.new()
 	cinematics_toggle.text = "Skip cinematics"
@@ -466,6 +471,57 @@ func _section(parent: Control, caption: String) -> void:
 	parent.add_child(heading)
 
 
+func _build_resolution_controls() -> void:
+	_section(_audio_controls, "Graphics")
+	var row := HBoxContainer.new()
+	_audio_controls.add_child(row)
+	var caption := Label.new()
+	caption.text = "Internal 3D resolution"
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.add_theme_font_size_override("font_size", 20)
+	row.add_child(caption)
+	_resolution_label = Label.new()
+	_resolution_label.add_theme_color_override("font_color", Holo.DEFAULT.edge)
+	_resolution_label.add_theme_font_size_override("font_size", 20)
+	row.add_child(_resolution_label)
+	_resolution_auto = _button("Auto")
+	_resolution_auto.custom_minimum_size.x = 70
+	_resolution_auto.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_resolution_auto.tooltip_text = "Restore the original scene and graphics preset sampling"
+	row.add_child(_resolution_auto)
+	_resolution_auto.pressed.connect(func(): _choose_resolution(0))
+	internal_resolution = HSlider.new()
+	internal_resolution.name = "InternalResolution"
+	internal_resolution.accessibility_name = "Internal 3D resolution"
+	internal_resolution.min_value = 33
+	internal_resolution.max_value = 150
+	internal_resolution.step = 1
+	internal_resolution.scrollable = false
+	internal_resolution.custom_minimum_size = Vector2(220, Holo.DEFAULT.touch_height)
+	internal_resolution.tooltip_text = "33–150% of the 3D viewport resolution; menus and HUD are unchanged. Apply on release."
+	_audio_controls.add_child(internal_resolution)
+	internal_resolution.drag_started.connect(func(): _resolution_dragging = true)
+	internal_resolution.drag_ended.connect(func(_changed: bool):
+		_resolution_dragging = false
+		_choose_resolution(roundi(internal_resolution.value)))
+	internal_resolution.value_changed.connect(func(value: float):
+		_resolution_label.text = "%d%%" % roundi(value)
+		if not _resolution_dragging and _touch_slider != internal_resolution:
+			_choose_resolution(roundi(value)))
+
+func _sync_resolution() -> void:
+	var quality = get_node("/root/DisplayProfile").quality
+	var percent: int = quality.resolution_percent
+	internal_resolution.set_value_no_signal(100 if percent == 0 else percent)
+	_resolution_label.text = "Auto" if percent == 0 else "%d%%" % percent
+	_resolution_auto.disabled = percent == 0
+
+func _choose_resolution(percent: int) -> void:
+	var quality = get_node("/root/DisplayProfile").quality
+	if quality.select_resolution(percent) != OK: _preference_error("Internal 3D resolution")
+	_sync_graphics()
+
+
 func _volume_slider(caption: String, value: float, change: Callable, toggle: CheckButton = null) -> HSlider:
 	var row := HBoxContainer.new()
 	_audio_controls.add_child(row)
@@ -593,6 +649,9 @@ func present() -> void:
 	HoloMotion.open_window(shade)
 	_fit()
 	close_button.grab_focus()
+	# Reopen on the audio section even after scrolling to a lower slider.
+	# An interrupted close above preserves the current reading position.
+	_settings_scroll.scroll_vertical = 0
 
 
 func _request_dismiss() -> void:
@@ -608,6 +667,8 @@ func _request_dismiss() -> void:
 func dismiss() -> void:
 	_touch_index = -1
 	_touch_slider = null
+	_resolution_dragging = false
+	_sync_resolution()
 	if _save_confirmation_open(): save_quit_confirmation.cancel()
 	if _pin.visible: _close_pin()
 	HoloMotion.reset_window(shade)
@@ -691,8 +752,9 @@ func configure_feedback(details: Callable) -> void:
 func _sync_graphics() -> void:
 	var quality = get_node("/root/DisplayProfile").quality
 	graphics.select(quality.preset)
-	_adaptive.disabled = not quality.mobile()
+	_adaptive.disabled = not quality.mobile() or quality.resolution_percent != 0
 	_adaptive.set_pressed_no_signal(quality.adaptive)
+	_sync_resolution()
 
 
 func _refresh_developer_controls() -> void:
@@ -843,16 +905,20 @@ func _route_settings_touch(event: InputEvent) -> bool:
 			_touch_scroll_start = _settings_scroll.scroll_vertical
 			_touch_gesture = 0
 			_touch_slider = null
-			for slider in [music_volume, sfx_volume]:
+			for slider in [music_volume, sfx_volume, internal_resolution]:
 				if slider.is_visible_in_tree() and slider.get_global_rect().has_point(event.position):
 					_touch_slider = slider
 			get_viewport().set_input_as_handled()
 			return true
 		if event.index == _touch_index and not event.pressed:
 			var tap: bool = _touch_gesture == 0 and not event.canceled and event.position.distance_to(_touch_origin) < 10.0 and body_rect.has_point(event.position)
+			var adjust_resolution := _touch_slider == internal_resolution and _touch_gesture == 2
 			_touch_index = -1
 			_touch_slider = null
 			get_viewport().set_input_as_handled()
+			if adjust_resolution:
+				if event.canceled: _sync_resolution()
+				else: _choose_resolution(roundi(internal_resolution.value))
 			if tap: _dispatch_settings_tap.call_deferred(event.position)
 			return true
 	elif event is InputEventScreenDrag and event.index == _touch_index:

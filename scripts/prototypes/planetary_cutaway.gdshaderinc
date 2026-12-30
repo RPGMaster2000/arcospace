@@ -20,10 +20,24 @@ float planetary_cutaway_ray(vec3 point, vec4 target) {
 	return boundary * smoothstep(0.65, 1.2, length_to_target - depth);
 }
 
-// Interleaved gradient noise is stable across frames and disperses
-// the feather pixels without a coarse repeating checker pattern.
+// Stratify the four single-pixel thresholds in each 2x2 quad, with
+// a screen-space phase hash per quad to break the repeating diagonal
+// bands of a single interleaved gradient. Every quad has exactly one,
+// two or three revealed pixels at 25%, 50% or 75% coverage respectively.
+// The pattern is stationary and texture-free; shared by every cut surface.
 float planetary_cutaway_threshold(vec2 pixel) {
-	return fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))));
+	vec2 at = floor(pixel);
+	vec2 quad = floor(at * 0.5);
+	vec2 within_quad = at - quad * 2.0;
+	float phase = fract(52.9829189 * fract(dot(quad, vec2(0.06711056, 0.00583715))));
+	return fract(phase + dot(within_quad, vec2(0.5, 0.75)));
+}
+
+bool planetary_cutaway_screen_door(float coverage, vec2 pixel) {
+	// No pattern evaluation for clear or completely opaque regions.
+	if (coverage <= 0.0) { return false; }
+	if (coverage >= 1.0) { return true; }
+	return coverage > planetary_cutaway_threshold(pixel);
 }
 
 bool planetary_cutaway_discard(vec3 point, vec2 pixel) {
@@ -32,8 +46,7 @@ bool planetary_cutaway_discard(vec3 point, vec2 pixel) {
 		planetary_cutaway_ray(point, planetary_cutaway_enemy)) * planetary_cutaway_eye.w;
 	// Stable screen-door feathering at the edge, a clear opening in the center.
 	// Keep opaque depth writing; never sort an entire transparent mountainside.
-	float threshold = planetary_cutaway_threshold(pixel);
-	return cut > threshold;
+	return planetary_cutaway_screen_door(cut, pixel);
 }
 
 // Ground is special: never punch holes through an already clear road.
@@ -45,6 +58,5 @@ bool planetary_terrain_cutaway_discard(vec3 point, vec2 pixel) {
 		planetary_cutaway_ray(point, planetary_cutaway_ally) * planetary_cutaway_land.x : 0.0;
 	float b = point.y >= planetary_cutaway_enemy.y + 0.03 ?
 		planetary_cutaway_ray(point, planetary_cutaway_enemy) * planetary_cutaway_land.y : 0.0;
-	float threshold = planetary_cutaway_threshold(pixel);
-	return max(a, b) * planetary_cutaway_eye.w > threshold;
+	return planetary_cutaway_screen_door(max(a, b) * planetary_cutaway_eye.w, pixel);
 }

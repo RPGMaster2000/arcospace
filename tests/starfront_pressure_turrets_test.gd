@@ -295,6 +295,7 @@ func presentation_checks() -> void:
 	check(state.turret_inventory == 1 and state.salvage == 0, "Repeated disabled purchase cannot spend or duplicate stock")
 	host.show_system()
 	for frame in range(8): await process_frame
+	host.screen.overview_hud.inventory_button.pressed.emit()
 	check(host.turret_button.is_visible_in_tree() and host.turret_button.text.ends_with("1"),
 		"Stored turret appears in contextual deployment inventory")
 	host.turret_button.pressed.emit()
@@ -313,6 +314,7 @@ func presentation_checks() -> void:
 	await capture("placement")
 	host._cancel_decoy()
 	check(state.turret_inventory == 1 and not is_instance_valid(map.decoy_preview), "Cancel preserves inventory")
+	host.screen.overview_hud.inventory_button.pressed.emit()
 	host.turret_button.pressed.emit()
 	host.decoy_confirmation.initiate.pressed.emit()
 	current = map.decoy_point()
