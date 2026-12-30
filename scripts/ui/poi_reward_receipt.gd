@@ -126,7 +126,11 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 		item_frame.set_content_margin_all(7.0)
 		item.add_theme_stylebox_override("panel", item_frame)
 		details.add_child(item)
-		var amount := _label(sentence.strip_edges(), Typography.Reserve, Holo.DEFAULT.text)
+		# Highlight actual gains in the committed text without changing its wording
+		# or inferring new amounts. Conditions and penalties remain readable below.
+		var is_gain := outcome == 1 and sentence.contains("+")
+		var amount := _label(sentence.strip_edges(), Typography.Reserve, accent if is_gain else Holo.DEFAULT.text)
+		amount.set_meta("reward_gain", is_gain)
 		detail_labels.append(amount)
 		item.add_child(amount)
 	var footer := HBoxContainer.new()
@@ -227,10 +231,10 @@ func _fit() -> void:
 	location.add_theme_font_size_override("font_size", metrics.font_pixels(18, 12))
 	heading.add_theme_font_size_override("font_size", metrics.font_pixels(32 if not compact else 28, 17))
 	for label in detail_labels:
-		var normal := 21 if detail_labels.size() >= 4 else (29 if label.text.length() <= 45 else 23)
+		var normal := 27 if label.get_meta("reward_gain", false) else (21 if detail_labels.size() >= 4 else (29 if label.text.length() <= 45 else 23))
 		label.add_theme_font_size_override("font_size", metrics.font_pixels(normal, 15))
 	for button in actions + [settings_action]:
 		button.custom_minimum_size.y = metrics.action_height(52.0)
 		button.add_theme_font_size_override("font_size", metrics.font_pixels(20, 15))
-	panel.size = Vector2(minf(1000.0, bounds.size.x), minf(520.0, bounds.size.y))
+	panel.size = Vector2(minf(1000.0, bounds.size.x), minf(520.0 if compact else 460.0, bounds.size.y))
 	panel.position = bounds.get_center() - panel.size * 0.5
