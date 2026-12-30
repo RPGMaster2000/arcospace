@@ -59,6 +59,9 @@ func run() -> void:
 	var bank = service._space_bank
 	var required := "--require-private" in OS.get_cmdline_user_args()
 	var fixture := Bank.new()
+	# Glass impacts and glass ticks are explicitly retired across this bank.
+	var prohibited := ["15-033", "15-037", "16-049", "15-076"]
+	var sustained := ["hull_repair", "shield_restore", "transfer", "materials_gain", "energy_gain", "crew_gain", "resource_drain", "production_gain", "production_loss"]
 	for id in Bank.CUES:
 		var spec: Array = Bank.CUES[id]
 		if spec.size() > 6:
@@ -66,7 +69,11 @@ func run() -> void:
 		if required:
 			var real = bank.resolve(id)
 			check(real != null and real.streams.size() == spec[0].split(" ").size(), "All variants installed for " + id)
+			if real != null and id in sustained:
+				for take in real.streams:
+					check(take.get_length() / float(spec[2]) >= 0.85, "Sustained feedback for " + id)
 		for slot in spec[0].split(" "):
+			check(not slot in prohibited, "No retired glass source for " + id)
 			fixture.cache[slot] = service.catalog.find_event(&"hull_hit").streams[0]
 	check(bank.bytes <= Bank.LIMIT, "Bank within compressed byte cap")
 	print("Space SFX private bytes checked ", bank.bytes)

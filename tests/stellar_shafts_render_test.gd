@@ -59,33 +59,22 @@ func run() -> void:
 	var menu = preload("res://scripts/ui/settings_menu.gd").new()
 	root.add_child(menu)
 	menu.present()
-	var toggle := menu.find_child("StellarShafts", true, false) as CheckButton
-	check(is_instance_valid(toggle) and toggle.is_visible_in_tree() and not toggle.button_pressed,
-		"Developer settings retain the unchecked high-end opt-in")
-	if not is_instance_valid(toggle):
-		menu.free()
-		host.free()
-		quit(1)
-		return
+	check(menu.find_child("StellarShafts", true, false) == null, "Retired volume has no player or developer settings control")
 	var initial_camera: Transform3D = map.camera.transform
 	var initial_ship: Transform3D = map.ship.transform
 	var initial_sun: Node3D = map.objects[-100]
-	toggle.button_pressed = true
-	var config := ConfigFile.new()
-	check(config.load(Preferences.PATH) == OK and config.get_value("presentation", "stellar_shafts", false),
-		"Using the visible toggle writes the ON preference to disk")
+	map._sync_stellar_shafts(true)
 	check(map.visual_root.has_node("StellarShafts") and map.camera.transform == initial_camera
 		and map.ship.transform == initial_ship and map.objects[-100] == initial_sun,
-		"Opt-in mounts only the volume without resetting the prepared map")
-	toggle.button_pressed = false
-	check(not map.visual_root.has_node("StellarShafts") and is_equal_approx(map.camera.far, map._base_camera_far)
-		and config.load(Preferences.PATH) == OK and not config.get_value("presentation", "stellar_shafts", true),
-		"Opt-out removes the draw, restores camera depth and persists OFF")
-	toggle.button_pressed = true
+		"Isolated renderer fixture mounts only the volume without resetting the prepared map")
+	map._sync_stellar_shafts(false)
+	check(not map.visual_root.has_node("StellarShafts") and is_equal_approx(map.camera.far, map._base_camera_far),
+		"Fixture removal restores camera depth")
+	map._sync_stellar_shafts(true)
 	menu.dismiss()
 	menu.free()
 	if not map.visual_root.has_node("StellarShafts"):
-		Preferences.set_stellar_shafts(saved_shafts)
+		map._sync_stellar_shafts(false)
 		host.free()
 		quit(1)
 		return
@@ -285,7 +274,7 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
 	var output := FileAccess.open("res://.godot/testlogs/lighting-" + ("before" if baseline else "after") + "-" + RenderingServer.get_current_rendering_method() + ".json",FileAccess.WRITE)
 	output.store_string(JSON.stringify(metrics,"  "))
-	Preferences.set_stellar_shafts(saved_shafts)
+	map._sync_stellar_shafts(false)
 	host.free()
 	await process_frame
 	print("Star-system lighting: %d checks, %d failures" % [checks,failures])

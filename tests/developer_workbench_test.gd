@@ -1,4 +1,5 @@
 extends SceneTree
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 
 const Build = preload("res://scripts/build_profile.gd")
 const Lab = preload("res://scripts/ui/combat_presentation_lab.gd")
@@ -38,6 +39,9 @@ func save_fingerprint() -> String:
 
 
 func run() -> void:
+	var previous_drift := Preferences.cinematic_drift()
+	# Geometry / camera restoration comparison needs the fixed reference pose.
+	Preferences.set_cinematic_drift(false)
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "0")
 	OS.set_environment("ARCOSPACE_BATTLE_HUD_BOOT", "0")
 	root.size = Vector2i(686, 384)
@@ -263,6 +267,7 @@ func run() -> void:
 	if DisplayServer.get_name() == "headless":
 		await check_strategic()
 	check(save_fingerprint() == before_save, "The unsaved map controls also preserve the production save")
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Developer workbench: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 

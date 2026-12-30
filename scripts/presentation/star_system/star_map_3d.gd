@@ -178,11 +178,11 @@ var dragging: bool = false
 
 func _fit_render_scale() -> void:
 	if is_instance_valid(viewport):
-		viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
+		var quality = get_node("/root/DisplayProfile").quality
+		quality.apply_viewport_density(viewport, quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0)))
 
 
 func _ready() -> void:
-	MotionPreferences.events.stellar_shafts_changed.connect(_sync_stellar_shafts)
 	edge_contacts = EdgeContacts.new()
 	add_child(edge_contacts)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -368,13 +368,16 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 		VisualSystem.random_for(cosmetic_seed,system_number,"stardust"), visual_data.atmosphere_strength,
 		system_variation, classic_space, visual_data.name, is_instance_valid(chart_labels))
 	_map_environment.ambient_light_color = settings.ambient_light_tint.lerp(background.ambient_palette, 0.45) if classic_space else settings.ambient_light_tint
+	var licensed_skins := Planets.Licensed.assign(visual_data.planets, Planets.Licensed.available()) if is_instance_valid(chart_labels) and settings.imported_planets else {}
 	for p in visual_data.planets:
 		if budget and not await budget.step(): return
 		if not visual_data.get("starless", false):
 			var orbit: MeshInstance3D = Planets.orbit(p,settings)
 			visual_root.add_child(orbit)
 			orbit_nodes[p.index] = orbit
-		var planet: Node3D = Planets.build(p, _scene_lighting, classic_space)
+		var presentation: Dictionary = p.duplicate()
+		presentation["licensed_skin"] = licensed_skins.get(p.index, "")
+		var planet: Node3D = Planets.build(presentation, _scene_lighting, classic_space)
 		if is_instance_valid(chart_labels):
 			Planets.set_map_exposure(planet)
 			planet.set_meta("chart_body_type", p.type)
@@ -559,10 +562,9 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			if entry.get("model_kind", "") == "gas_giant" and objects.has(entry.index) and not _stellar_occluders.has(objects[entry.index]):
 				_stellar_occluders.append(objects[entry.index])
 		_stellar_occluders.sort_custom(func(a,b): return float(a.get_meta("radius")) > float(b.get_meta("radius")))
-		_sync_stellar_shafts(MotionPreferences.stellar_shafts())
 	if is_instance_valid(ship):
 		ship.queue_free()
-	ship = Models.ship(player_profile)
+	ship = Models.ship(player_profile, false, defense_view.is_empty())
 	ship.scale = Vector3.ONE * settings.player_model_scale
 	var fill_light := camera.get_node("SolidRimFill") as DirectionalLight3D
 	fill_light.light_energy = _scene_lighting.solid_fill_energy
@@ -629,7 +631,7 @@ func cycle_starfront_label_mode() -> void:
 	settings.starfront_label_mode = (settings.starfront_label_mode + 1) % 3
 	_name_dwell.clear()
 
-# Live quality toggle: only mount/unmount the optional draw, never rebuild the map.
+# Isolated legacy rendering fixture; no runtime preference mounts this volume.
 func _sync_stellar_shafts(enabled: bool) -> void:
 	if not is_instance_valid(visual_root) or not objects.has(-100): return
 	if not enabled:

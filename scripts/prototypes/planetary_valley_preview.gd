@@ -35,6 +35,10 @@ var pads: Array[Vector3] = []
 var foundations:Array[Dictionary]=[]
 var terminal_foundations:Array[Dictionary]=[]
 var roadside_plans:Array[Dictionary]=[]
+var checkpoint_pad_fallbacks := 0
+var checkpoint_pad_attempts := 0
+var checkpoint_pad_valid: Array[bool] = []
+var checkpoint_pad_extents: Array[Vector2] = []
 var road_meshes:Array[MeshInstance3D]=[]
 var samples: Array[PackedVector3Array] = []
 var visual_curves: Array[Curve3D] = []
@@ -74,6 +78,10 @@ func build(field_seed:int,theme:=3, budget: Budget = null) -> void:
 	if budget: budget.prefetch(_assets())
 	gen = field.sampler(field_seed)
 	_make_routes(rng)
+	# Index the horizontal visual routes before planning checkpoint pads.
+	# The foundation pass may adjust grades, but not their X/Z paths.
+	field.samples = samples
+	field._index_roads()
 	_plan_foundations()
 	field.samples = samples
 	field._index_roads()
@@ -102,7 +110,7 @@ func build(field_seed:int,theme:=3, budget: Budget = null) -> void:
 	await Geology.build(self, budget)
 	if budget and not budget.current(): return
 	print("VALLEY seed=", field_seed, " lanes=", curves.map(func(c): return snappedf(c.get_baked_length(),0.01)),
-		" trees=",tree_count," rocks=",rock_count," theme=",theme_id," profile=",terrain_profile," shared=",shared_terminal," visual=",visual_curves.map(func(c):return snappedf(c.get_baked_length(),.01)))
+		" trees=",tree_count," rocks=",rock_count," theme=",theme_id," profile=",terrain_profile," shared=",shared_terminal," pad_attempts=",checkpoint_pad_attempts," visual=",visual_curves.map(func(c):return snappedf(c.get_baked_length(),.01)))
 
 
 func _assets() -> Array:
@@ -239,8 +247,8 @@ func _horizontal(curve:Curve3D,d:float)->Vector3:
 	t.y=0
 	return t.normalized()
 
-func _foundation(at:Vector3,dim:Vector2,forward:Vector3)->Dictionary:
-	var f:Dictionary={"center":at,"dim":dim,"forward":forward,"yaw":atan2(-forward.z,forward.x)}
+func _foundation(at:Vector3,dim:Vector2,forward:Vector3,protect_shelf:=false)->Dictionary:
+	var f:Dictionary={"center":at,"dim":dim,"forward":forward,"yaw":atan2(-forward.z,forward.x),"protect_shelf":protect_shelf}
 	foundations.append(f)
 	return f
 
@@ -276,15 +284,118 @@ func _plan_foundations()->void:
 			else:visual_curves[lane]=replacement
 		terminal_points[lane]=curves[lane].sample_baked(curves[lane].get_baked_length())
 		samples[lane]=visual_curves[lane].get_baked_points()
+	# Grade adjustment changes baked point counts. Rebuild the index once.
+	# Reserve the narrower central corridor first; the outer lanes have
+	# more room on their outside shoulders.
+	field.samples=samples
+	field._index_roads()
+	var sites: Array[Dictionary] = []
+	pads.resize(9)
+	checkpoint_pad_valid.resize(9)
+	checkpoint_pad_extents.resize(9)
+	for lane in 3:
 		var route:=curves[lane]
-		for fraction in PADS:
+		for checkpoint in PADS.size():
+			var fraction: float = PADS[checkpoint]
 			var d:float=route.get_baked_length()*fraction
 			var at:=route.sample_baked(d)
 			var forward:=_horizontal(route,d)
-			var center:=at+forward.cross(Vector3.UP)*(-5.0 if lane<2 else 5.0)
-			center.y=at.y-.12
-			pads.append(center)
-			_foundation(center,Vector2(6.7,4.6),forward)
+			sites.append({"index":lane*PADS.size()+checkpoint,"lane":lane,"at":at,"forward":forward})
+	sites.sort_custom(func(a,b):
+		var ap := 0 if a.lane == 1 else 1
+		var bp := 0 if b.lane == 1 else 1
+		if ap != bp: return ap < bp
+		return a.at.x < b.at.x if a.at.x != b.at.x else a.index < b.index)
+	for site in sites:
+		var result:=_checkpoint_pad_site(site.at,site.forward,site.lane)
+		var index:int=site.index
+		pads[index]=result.center
+		checkpoint_pad_valid[index]=result.valid
+		checkpoint_pad_extents[index]=result.extent
+		if result.valid: _foundation(result.center,result.extent,site.forward,true)
+
+
+func _checkpoint_pad_site(at: Vector3, forward: Vector3, lane: int) -> Dictionary:
+	# A checkpoint remains at its original route distance. Only its scenery
+	# moves: search both shoulders for a complete pad that clears all routes
+	# and previously planned pads, including in converging-lane layouts.
+	var side := forward.cross(Vector3.UP)
+	var preferred := -1.0 if lane < 2 else 1.0
+	var choices: Array[Dictionary] = []
+	for distance in [5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 14.0, 16.0, 18.0, 21.0, 24.0]:
+		for extent in [Vector2(6.7, 4.6), Vector2(5.4, 3.8), Vector2(4.6, 3.4), Vector2(3.8, 2.8), Vector2(3.0, 2.2), Vector2(2.2, 1.4)]:
+			choices.append({"distance":distance,"extent":extent,"score":float(distance)+(6.7-extent.x)})
+	choices.sort_custom(func(a,b):
+		if a.score != b.score: return a.score < b.score
+		return a.extent.x > b.extent.x)
+	for choice in choices:
+		var extent:Vector2=choice.extent
+		for sign_value in [preferred, -preferred]:
+			for along in [0.0, -2.0, 2.0, -4.0, 4.0]:
+				checkpoint_pad_attempts += 1
+				var center := at + side * float(sign_value) * float(choice.distance) + forward * float(along)
+				center.y = at.y - .12
+				if _foundation_fits(center, extent, forward, 3.4) and _checkpoint_shelf_compatible(center, extent, forward) and _checkpoint_preview_support(center, extent, forward):
+					return {"center":center,"extent":extent,"valid":true}
+	# Preserve the gameplay checkpoint and its road markers, but do not place
+	# an unsupported decorative building if no safe pad can be found.
+	checkpoint_pad_fallbacks += 1
+	var fallback := at + side * preferred * 5.0
+	fallback.y = at.y - .12
+	return {"center":fallback,"extent":Vector2.ZERO,"valid":false}
+
+
+func _checkpoint_shelf_compatible(center: Vector3, extent: Vector2, forward: Vector3) -> bool:
+	# A pad near a protected road shelf may only share it when their grades
+	# are close. Otherwise the transition produces a tall exposed plinth.
+	var side := forward.cross(Vector3.UP)
+	for x in [-.5, 0.0, .5]:
+		for z in [-.5, 0.0, .5]:
+			var p := center + forward * float(x) * (extent.x + .9) + side * float(z) * (extent.y + .9)
+			for lane in 3:
+				var nearest := _route_nearest(p.x, p.z, lane, 5.5)
+				if nearest.x < 5.5 and absf(nearest.y - center.y) > .70:
+					return false
+	return true
+
+
+func _checkpoint_preview_support(center: Vector3, extent: Vector2, forward: Vector3) -> bool:
+	# Evaluate the same grid planes used by the final field before committing
+	# a pad. This rejects sites where shelf protection would leave a tall
+	# footing, including intermediate high-relief cases missed by road grade.
+	var row: Array[Dictionary] = []
+	row.assign(foundations)
+	row.append({"center":center,"dim":extent,"forward":forward,"protect_shelf":true})
+	var cache := {}
+	var low := INF
+	var high := -INF
+	var side := forward.cross(Vector3.UP)
+	for x in 7:
+		for z in 7:
+			var p := center + forward * (float(x)/6.0-.5)*extent.x + side * (float(z)/6.0-.5)*extent.y
+			var h := _checkpoint_preview_height(p.x,p.z,row,cache)
+			low=minf(low,h);high=maxf(high,h)
+			if high-low>.80: return false
+	return true
+
+
+func _checkpoint_preview_height(x: float,z: float,row: Array[Dictionary],cache: Dictionary) -> float:
+	var cell:=Vector2i(floori(x),floori(z))
+	var t:=Vector2(x-float(cell.x),z-float(cell.y))
+	var heights:=PackedFloat32Array()
+	for offset in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]:
+		var at:Vector2i=cell+offset
+		if not cache.has(at):
+			var nearest:Array[Vector2]=field._nearby_roads(at.x,at.y)
+			var h:float=field._raw_height(at.x,at.y,gen.height_at(at.x,at.y))
+			var weight:float=field._landform_weight_from_roads(nearest)
+			if weight>0.0: h+=field._outer_geology(at.x,at.y)*weight
+			h=field._sculpt(at.x,at.y,h,row,nearest).x
+			cache[at]=h
+		heights.append(cache[at])
+	if t.x+t.y<=1.0:
+		return heights[0]+t.x*(heights[1]-heights[0])+t.y*(heights[2]-heights[0])
+	return heights[3]+(1.0-t.x)*(heights[2]-heights[3])+(1.0-t.y)*(heights[1]-heights[3])
 
 
 # Use the actual imported footprint for each incidental road installation,
@@ -310,8 +421,11 @@ func _plan_roadside_foundations()->void:
 					var foot:=point+across*(width*.43*float(sign_value))
 					foot.y=grade
 					feet.append(foot)
-					_foundation(foot,Vector2(.65,.85),across)
-				roadside_plans.append({"arch":true,"position":point,"yaw":yaw,"feet":feet})
+				if feet.any(func(foot): return _foundation_overlaps(foot,Vector2(.65,.85),across)):
+					roadside_plans.append({"skip":true,"arch":true})
+				else:
+					for foot in feet: _foundation(foot,Vector2(.65,.85),across)
+					roadside_plans.append({"arch":true,"position":point,"yaw":yaw,"feet":feet})
 			else:
 				var source:PackedScene=Copper.PIPES if lane==0 else Copper.WALL
 				var asset:=source.instantiate() as Node3D
@@ -344,24 +458,34 @@ func _roadside_site(route:Curve3D,d:float,lane:int,extent:Vector2,offset:Vector3
 					return {"arch":false,"position":base,"yaw":yaw,"center":center,"extent":extent,"forward":forward}
 	return {}
 
-func _foundation_fits(center:Vector3,extent:Vector2,forward:Vector3)->bool:
+func _foundation_fits(center:Vector3,extent:Vector2,forward:Vector3,road_clearance:=2.7)->bool:
 	var side:=forward.cross(Vector3.UP)
+	if _foundation_overlaps(center,extent,forward): return false
 	# Check the actual footprint and one cell of margin so interpolation at
 	# rotated corners cannot drag its grade into the roadway.
 	for x in [-.5,0.0,.5]:
 		for z in [-.5,0.0,.5]:
 			var p:=center+forward*float(x)*(extent.x+.9)+side*float(z)*(extent.y+.9)
-			if _road_gap(p.x,p.z)<2.7:return false
+			if _road_gap(p.x,p.z)<road_clearance:return false
+	return true
+
+
+func _foundation_overlaps(center:Vector3,extent:Vector2,forward:Vector3)->bool:
+	var side:=forward.cross(Vector3.UP)
 	for pad in foundations:
 		var other_forward:Vector3=pad.forward
 		var other_side:=other_forward.cross(Vector3.UP)
 		var delta:=center-Vector3(pad.center)
 		var separated:=false
 		for axis in [forward,side,other_forward,other_side]:
-			var limit:float=(absf(axis.dot(forward))*extent.x+absf(axis.dot(side))*extent.y+absf(axis.dot(other_forward))*float(pad.dim.x)+absf(axis.dot(other_side))*float(pad.dim.y))*.5+1.25
+			# Both pads have a 1.25-unit level core outside their rectangles.
+			# Separate those cores plus one grid cell so interpolation cannot
+			# mix incompatible heights underneath either footprint.
+			var spacing := 1.25 if absf(center.y-float(pad.center.y)) < .20 else 3.25
+			var limit:float=(absf(axis.dot(forward))*extent.x+absf(axis.dot(side))*extent.y+absf(axis.dot(other_forward))*float(pad.dim.x)+absf(axis.dot(other_side))*float(pad.dim.y))*.5+spacing
 			if absf(axis.dot(delta))>limit:separated=true;break
-		if not separated:return false
-	return true
+		if not separated:return true
+	return false
 
 
 func _route_nearest(x: float, z: float, lane: int, limit := INF) -> Vector2:

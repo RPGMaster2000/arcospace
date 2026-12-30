@@ -222,7 +222,8 @@ func _build_wreck() -> void:
 	metal.roughness = 0.72
 	var spar := BoxMesh.new()
 	spar.size = Vector3(0.57, 0.06, 0.055)
-	for offset in [Vector3(0.51, 0.025, 0.18), Vector3(0.55, -0.075, 0.05), Vector3(0.48, 0.11, 0.08)]:
+	var authored_stage: bool = is_instance_valid(_replacement) and Catalogue.entry("derelict_starship").get("dossier_authored_stage", false)
+	for offset in ([] if authored_stage else [Vector3(0.51, 0.025, 0.18), Vector3(0.55, -0.075, 0.05), Vector3(0.48, 0.11, 0.08)]):
 		var beam := _part(world, spar, metal, offset)
 		beam.rotation_degrees = Vector3(0, -16, -12)
 	var chunk := BoxMesh.new()

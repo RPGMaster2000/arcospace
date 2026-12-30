@@ -41,6 +41,8 @@ static func reveal(target: Control, seconds: float = -1.0) -> void:
 	start(target, &"panel").tween_property(target, "modulate:a", 1.0, time)
 
 # Quick modal transitions are distinct from decorative panel/button feedback.
+# Only Command Center opts into the full-screen sweep; dossiers own their
+# local reveal separately. All other modal callers use the default fade.
 # Controllers retain synchronous teardown for scene changes and committed actions.
 const WINDOW_OPEN_SECONDS := 0.14
 const WINDOW_CLOSE_SECONDS := 0.12
@@ -62,27 +64,27 @@ static func reset_window(target: Control) -> void:
 	target.modulate.a = 1.0
 
 
-static func open_window(target: Control, major := false, major_time_scale := 1.0) -> void:
+static func open_window(target: Control, sweep := false, sweep_time_scale := 1.0) -> void:
 	var interrupted := window_closing(target)
 	var alpha := target.modulate.a if interrupted else 0.0
 	reset_window(target)
 	target.show()
 	var seconds := duration(WINDOW_OPEN_SECONDS)
-	if major and ScreenReveal.enabled():
-		seconds *= major_time_scale
-		ScreenReveal.mount(target).play(ScreenReveal.MAJOR_OPEN * major_time_scale)
+	if sweep and ScreenReveal.enabled():
+		seconds *= sweep_time_scale
+		ScreenReveal.mount(target).play(ScreenReveal.MAJOR_OPEN * sweep_time_scale)
 	if seconds <= 0.0 or not target.is_inside_tree():
 		return
 	target.modulate.a = alpha
 	start(target, &"window").set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(target, "modulate:a", 1.0, seconds)
 
 
-static func close_window(target: Control, finish: Callable, major := false, major_time_scale := 1.0) -> void:
+static func close_window(target: Control, finish: Callable, sweep := false, sweep_time_scale := 1.0) -> void:
 	if not target.visible or window_closing(target):
 		return
 	var seconds := duration(WINDOW_CLOSE_SECONDS)
-	if major and ScreenReveal.enabled():
-		seconds = ScreenReveal.MAJOR_CLOSE * major_time_scale
+	if sweep and ScreenReveal.enabled():
+		seconds = ScreenReveal.MAJOR_CLOSE * sweep_time_scale
 		ScreenReveal.mount(target).play(seconds, ScreenReveal.DEFAULT_ACCENT, true)
 	if seconds <= 0.0 or not target.is_inside_tree():
 		finish.call()

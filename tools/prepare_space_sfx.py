@@ -33,21 +33,50 @@ EDITS = {
     "17-061": (.75, .77), "17-063": (2.39, .87), "17-070": (.13, .44),
     "17-073": (0, 1.25), "17-075": (.07, .68), "17-094": (.02, .76),
     "17-112": (0, 1.86),
+    "15-091": (0, 1.35),
+    "18-011": (0, 1.4),
+    "18-012": (0, 1.1),
+    "18-013": (0, 0.8),
+    "18-014": (0, 1.25),
+    "18-023": (0.1, 2.25),
+    "18-035": (1.45, 1.7),
+    "18-040": (0, 1.2),
+    "18-045": (0, 1.3),
+    "18-049": (0, 1.9),
+    "19-012": (0, 1.6),
+    "19-017": (0, 1.75),
+    "19-018": (0, 1.4),
+    "19-019": (0, 1.4),
+    "19-021": (0, 1.5),
+    "19-022": (0.05, 1.6),
+    "19-032": (0.025, 1.85),
+    "19-036": (0.025, 1.9),
+    "19-045": (0.2, 1.1),
+    "19-049": (0.15, 1.3),
+    "19-050": (0, 1.4),
+    "19-052": (0, 1.36),
+    "19-056": (0, 2.075),
+    "19-057": (0.1, 1.6),
+    "19-069": (1.68, 1.6),
 }
 
 
 def catalogues(folder):
     index = {}
-    for year, count in [(15, 166), (16, 140), (17, 191)]:
+    for year, count in [(15, 166), (16, 140), (17, 191), (18, 63), (19, 91)]:
         with (folder / f"20{year}.csv").open(encoding="utf-8-sig", newline="") as src:
             rows = list(csv.reader(src))[1:]
         if len(rows) != count:
             raise ValueError(f"Check catalogue order and row count for {year}")
         for i, row in enumerate(rows, 1):
             slot = f"{year}-{i:03}"
-            index[slot] = dict(source=row[1], orig=row[2], file=row[3], url=row[-2],
-                               size=int(row[5 if year == 15 else 7]),
-                               crc="" if year == 15 else row[8])
+            if year >= 18:
+                index[slot] = dict(source=row[2], orig=row[1], file=row[1], url=row[10],
+                                   size=int(row[5]), crc=row[9])
+            else:
+                index[slot] = dict(source=row[1], orig=row[2], file=row[3], url=row[-2],
+                                   size=int(row[5 if year == 15 else 7]),
+                                   crc="" if year == 15 else row[8])
     return index
 
 

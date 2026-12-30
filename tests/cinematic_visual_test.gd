@@ -169,7 +169,10 @@ func run() -> void:
 	check_tracking(menu.showcase, launch_pose, launch_fov, launch_origin, launch_screen)
 	await capture("06-open-drydock-departure")
 	check(menu.showcase.hangar.visible, "Final moving shot stays in the drydock")
-	launch.custom_step(menu.showcase.launch_duration * 0.10)
+	launch.custom_step(menu.showcase.launch_duration * 0.20)
+	check(menu.showcase.phase == menu.showcase.Phase.LAUNCHING and menu.showcase.curtain.color.a < 0.01, "Longer drydock travel remains visible before fade")
+	check(is_equal_approx(menu.showcase.selected_model.global_position.y, launch_origin.y), "Departure remains level")
+	launch.custom_step(menu.showcase.launch_duration * 0.30)
 	check(menu.showcase.phase == menu.showcase.Phase.LOADING and menu.showcase.curtain.color.a > 0.99,
 		"Departure commits directly to the live scene under cover")
 	var deadline := Time.get_ticks_msec() + 30000

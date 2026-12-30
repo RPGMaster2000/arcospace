@@ -13,6 +13,7 @@ var samples: Array[PackedVector3Array] = []
 const SEGMENTS_PER_BLOCK := 6
 var _road_bounds: Array[PackedVector4Array] = []
 var _road_points: Array[PackedVector2Array] = []
+var _road_envelopes: Array[Vector4] = []
 
 var terrain_profile: int
 var theme_id: int
@@ -64,15 +65,82 @@ func _raw_height(x: float, z: float, sampled: float) -> float:
 	return -3.2 + sampled*.53 + relief + crags + detail.get_noise_2d(x,z)*1.1 + meteor_basin
 
 
+func _outer_geology(x: float, z: float) -> float:
+	# This is applied only when building the visible heightfield, after the
+	# routes have been planned against _raw_height. It cannot change a lane,
+	# checkpoint, or the random stream used to construct either one.
+	# The warped axes keep the two sides from becoming mirror images.
+	var u := x + 7.0 * sin(z * .035 + phase)
+	var v := z + 6.0 * sin(x * .042 - phase * .7)
+	var grain := detail.get_noise_2d(x * .65 + 31.0, z * .65 - 17.0)
+	var feature := 0.0
+	match theme_id:
+		0: # Glacial shoulders, with a broad, scoured trough.
+			feature = 7.0 * exp(-pow((v + 37.0 + .18 * u) / 15.0, 2.0))
+			feature -= 3.0 * exp(-pow((v - 39.0 + .12 * u) / 12.0, 2.0))
+		1: # Broken sedimentary benches and an eroded side canyon.
+			var band := v + .22 * u + grain * 3.0
+			feature = 5.0 * smoothstep(29.0, 38.0, absf(band))
+			feature += 3.0 * smoothstep(44.0, 54.0, absf(band))
+			feature -= 4.0 * exp(-pow((u + 22.0 + 8.0 * sin(v * .045 + phase)) / 9.0, 2.0))
+		2: # Fractured volcanic ridges and a low ash basin.
+			var fissure := absf(sin(u * .055 + v * .032 + phase + grain * .45))
+			feature = 7.0 * pow(1.0 - fissure, 3.0) - 2.5
+		3: # Soft, asymmetric foothills around the temperate valley.
+			feature = 6.5 * exp(-pow((u + 27.0) / 24.0, 2.0) - pow((v + 36.0) / 18.0, 2.0))
+			feature += 4.5 * exp(-pow((u - 35.0) / 20.0, 2.0) - pow((v - 38.0) / 20.0, 2.0))
+		4: # Overlapping impact scars on the airless plain.
+			var crater := Vector2(u + 30.0 + 8.0 * sin(phase), v - 38.0).length()
+			feature = -5.0 * exp(-pow(crater / 12.0, 2.0)) + 3.5 * exp(-pow((crater - 17.0) / 4.5, 2.0))
+		5: # Tilted, wind-cut alien strata.
+			var strata := v + .38 * u + 5.0 * sin(u * .055 + phase)
+			feature = 6.0 * exp(-pow((strata + 36.0) / 9.0, 2.0))
+			feature += 4.0 * exp(-pow((strata - 39.0) / 13.0, 2.0))
+	return feature
+
+
+func _landform_weight(x: float, z: float) -> float:
+	# Preserve the combat shelves around the actual curved routes.  Outside
+	# them, landforms can reach into the camera framing rather than being
+	# restricted to a fixed strip at the edge of the map.
+	return _landform_weight_from_roads(_nearby_roads(x, z))
+
+
+func _landform_weight_from_roads(nearest: Array[Vector2]) -> float:
+	var gap := 20.0
+	for item in nearest: gap = minf(gap, item.x)
+	return smoothstep(8.0, 20.0, gap)
+
+
+func _nearby_roads(x: float, z: float) -> Array[Vector2]:
+	var nearest: Array[Vector2] = []
+	for lane in samples.size():
+		var box := _road_envelopes[lane]
+		# The route is contained by this box. A point outside its padded
+		# extent cannot contribute to either a shelf or a landform fade.
+		if x < box.x - 20.0 or x > box.z + 20.0 or z < box.y - 20.0 or z > box.w + 20.0:
+			nearest.append(Vector2(20.0, 0.0))
+		else:
+			nearest.append(_route_nearest(x, z, lane, 20.0))
+	return nearest
+
+
 # Index the final graded polylines once. Even a steep bend is contained by
 # its block's endpoint bounds. Keep the original search window and tie order.
 func _index_roads() -> void:
 	_road_bounds.clear()
 	_road_points.clear()
+	_road_envelopes.clear()
 	for lane in samples:
 		var points := PackedVector2Array()
+		var envelope_low := Vector2(INF, INF)
+		var envelope_high := -envelope_low
 		for p in lane:
-			points.append(Vector2(p.x, p.z))
+			var point := Vector2(p.x, p.z)
+			points.append(point)
+			envelope_low = envelope_low.min(point)
+			envelope_high = envelope_high.max(point)
+		_road_envelopes.append(Vector4(envelope_low.x, envelope_low.y, envelope_high.x, envelope_high.y))
 		var bounds := PackedVector4Array()
 		for start in range(0, points.size() - 1, SEGMENTS_PER_BLOCK):
 			var low := points[start]
@@ -120,7 +188,7 @@ func _route_nearest(x: float, z: float, lane: int, limit := INF) -> Vector2:
 	return best
 
 
-func _sculpt(x:float,z:float,h:float,row: Array[Dictionary]) -> Vector2:
+func _sculpt(x:float,z:float,h:float,row: Array[Dictionary],nearest_roads: Array[Vector2]) -> Vector2:
 	# Keep the exact road corridor; extend its broad shelf laterally.
 	# Near overlaps, blend adjacent shelves outside the core rather than
 	# leaving narrow tall ridges or an abrupt nearest-lane seam.
@@ -131,7 +199,7 @@ func _sculpt(x:float,z:float,h:float,row: Array[Dictionary]) -> Vector2:
 	var closest_grade:=h
 	for lane in 3:
 		# All road influence is zero beyond the widest possible shoulder.
-		var nearest := _route_nearest(x, z, lane, TERRACE_OUTER)
+		var nearest := nearest_roads[lane]
 		if nearest.x >= TERRACE_OUTER: continue
 		if nearest.x<road_distance:
 			road_distance=nearest.x
@@ -158,6 +226,10 @@ func _sculpt(x:float,z:float,h:float,row: Array[Dictionary]) -> Vector2:
 		var q:=Vector2(absf(delta.dot(forward)),absf(delta.dot(side)))-Vector2(pad.dim)*.5
 		var gap:=q.max(Vector2.ZERO).length()+minf(maxf(q.x,q.y),0.0)
 		var w:=1.0-smoothstep(1.25,4.25,gap)
+		# Checkpoint terraces can share a shoulder with the engagement shelf.
+		# Give the actual road grade priority there, even inside a pad core.
+		if pad.get("protect_shelf", false):
+			w *= smoothstep(4.0, 5.5, road_distance)
 		var strength:=w*w*w*w
 		summed_height+=float(pad.center.y)*strength
 		summed_weight+=strength
@@ -197,9 +269,13 @@ func generate(field_seed: int) -> void:
 			var i := z*SIDE+x
 			var wx := float(x)*STEP-HALF
 			var wz := float(z)*STEP-HALF
+			var nearest_roads := _nearby_roads(wx, wz)
 			var h := _raw_height(wx,wz,source[i])
+			var landform_weight := _landform_weight_from_roads(nearest_roads)
+			if landform_weight > 0.0:
+				h += _outer_geology(wx,wz) * landform_weight
 			var land := Vector2(h,0)
-			if absf(wz)<35: land = _sculpt(wx,wz,h,row)
+			if absf(wz)<35 or not row.is_empty(): land = _sculpt(wx,wz,h,row,nearest_roads)
 			height_grid[i] = land.x
 			vertices[i] = Vector3(wx,land.x,wz)
 			colors[i] = Color(.5+.5*clumps.get_noise_2d(wx,wz),.5+.5*detail.get_noise_2d(wx,wz),land.y,1)

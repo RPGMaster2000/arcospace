@@ -185,6 +185,12 @@ func _build_port() -> void:
 func _build_station(world: Node3D) -> void:
 	if _replacement != null:
 		world.add_child(_replacement)
+		if Catalogue.entry("trading_outpost").get("dossier_authored_stage", false):
+			# A complete station already has its own bays, windows and fittings.
+			# Retain the approach guide and traffic, not the old intersecting quay.
+			_guide = _lamp(Color("73d7e5"))
+			_window_row(world, [_berth], Vector3(0.055, 0.035, 0.055), _guide)
+			return
 	else:
 		var station := STATION.instantiate() as Node3D
 		world.add_child(station)

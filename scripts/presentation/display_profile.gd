@@ -66,6 +66,9 @@ static func active(window: Window) -> bool:
 func _ready() -> void:
 	quality.initialize()
 	add_child(capture)
+	quality.resolution_changed.connect(_refresh_viewports)
+	get_tree().node_added.connect(_on_render_node_added)
+	_refresh_viewports()
 	if not native_desktop() or DisplayServer.get_name() == "headless":
 		return
 	# Standalone regression and capture scripts own their own fixture sizes.
@@ -79,3 +82,22 @@ func _ready() -> void:
 
 func _resize() -> void:
 	apply(get_tree().root, true)
+
+# Event-driven, including parked/hidden 3D views and late-created miniatures.
+# Never modify the logical or 2D target size, or visit nodes every frame.
+func _refresh_viewports() -> void:
+	var window := get_tree().root
+	quality.refresh_viewport_density(window)
+	for camera in window.find_children("*", "Camera3D", true, false):
+		quality.refresh_viewport_density(camera.get_viewport())
+	for child in window.find_children("*", "Viewport", true, false):
+		if child.has_meta(quality.AUTHORED_SCALE_META):
+			quality.refresh_viewport_density(child)
+
+func _on_render_node_added(node: Node) -> void:
+	if quality.resolution_percent != 0 and node is Camera3D:
+		_apply_new_3d_view.call_deferred(node.get_viewport().get_instance_id())
+
+func _apply_new_3d_view(view_id: int) -> void:
+	var view := instance_from_id(view_id) as Viewport
+	if is_instance_valid(view): quality.refresh_viewport_density(view)

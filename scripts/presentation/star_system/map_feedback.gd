@@ -129,7 +129,12 @@ func _present_propulsion(state: Propulsion.Mode, power: float) -> void:
  if not is_instance_valid(ship) or ship.get_child_count() == 0: return
  var model := ship.get_child(0)
  if model.is_inside_tree() and model.has_method("set_propulsion"):
-  model.set_propulsion(state, maxf(0.045, power), 0.0, true)
+  # Starfront's player uses real movement propulsion rather than stationary
+  # decorative glow. Keep exploration and shared combat engines unchanged.
+  if defense_contrast and power <= 0.0:
+   model.set_propulsion(Propulsion.Mode.OFFLINE, 0.0, 0.0, true)
+  else:
+   model.set_propulsion(state, maxf(0.0 if defense_contrast else 0.045, power), 0.0, true)
 
 # Pure screen geometry with hysteresis. Large bottom/top insets protect the
 # existing action/status bars; the arrow never receives pointer events.
@@ -180,7 +185,7 @@ func cancel() -> void:
  if service != null: service.stop_scope(get_instance_id())
  moving = false
  _visual_thrust = 0.0
- _present_propulsion(Propulsion.Mode.STANDBY, 0.045)
+ _present_propulsion(Propulsion.Mode.STANDBY, 0.0 if defense_contrast else 0.045)
  if is_instance_valid(engine_audio): engine_audio.reset()
  if pulse_motion and pulse_motion.is_valid(): pulse_motion.kill()
  if is_instance_valid(pulse): pulse.hide()

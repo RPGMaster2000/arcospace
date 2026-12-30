@@ -328,6 +328,7 @@ const LABELS = {
 var rules: Resource
 var player_ship: int = 0
 var legacy_titania := false
+var siege_titania := false
 var hull: int = 0
 var salvage: int = 0
 var battles_won: int = 0
@@ -755,6 +756,7 @@ func start(ship_index: int, configuration: Resource, seed_override: int = 0,
 	warzone_campaign_enabled = rules.warzone_campaign_enabled
 	player_ship = clampi(ship_index, 0, Ships.PLAYERS.size() - 1)
 	legacy_titania = false
+	siege_titania = false
 	if player_ship != Ships.TITANIA_INDEX: developer_test.erase("titania_hull")
 	skills = SkillProgress.new()
 	boons = MajorBoons.new()
@@ -854,7 +856,10 @@ func _apply_developer_progression(settings: Dictionary) -> void:
 func ship() -> Resource:
 	if player_ship == Ships.TITANIA_INDEX and developer_test.get("titania_hull", false):
 		return Ships.TITANIA_HULL
-	return Ships.TITANIA_LEGACY if player_ship == Ships.TITANIA_INDEX and legacy_titania else Ships.PLAYERS[player_ship]
+	if player_ship == Ships.TITANIA_INDEX:
+		if legacy_titania: return Ships.TITANIA_LEGACY
+		if siege_titania: return Ships.TITANIA_SIEGE
+	return Ships.PLAYERS[player_ship]
 
 
 func uses_skill_grid() -> bool:
@@ -862,7 +867,7 @@ func uses_skill_grid() -> bool:
 
 
 func starting_discipline() -> String:
-	return ship().resource_path.get_file().get_basename()
+	return Ships.PLAYERS[player_ship].resource_path.get_file().get_basename()
 
 
 func skill_bonuses() -> Dictionary:

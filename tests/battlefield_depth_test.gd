@@ -16,6 +16,7 @@ const PROFILES = [
 var failures := 0
 var checks := 0
 var previous_skip := false
+var previous_drift := false
 
 
 func check(ok: bool, label: String) -> void:
@@ -28,6 +29,9 @@ func check(ok: bool, label: String) -> void:
 func _initialize() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 	previous_skip = Preferences.skip_cinematics()
+	previous_drift = Preferences.cinematic_drift()
+	# Compare exact camera poses without ambient motion; the drift test suite covers movement.
+	Preferences.set_cinematic_drift(false)
 	call_deferred("run")
 
 
@@ -102,6 +106,9 @@ func visibility_checks(board: Node, label: String) -> void:
 	for child in player.get_node("Body").get_children():
 		if child is SpotLight3D and child.name in [&"HullAccentPort", &"HullAccentStarboard"] and child.visible:
 			accents.append(child)
+	# Isolate direct hull illumination from the new public Bloom default.
+	# Preserve the original pixel threshold and restore live bloom for captures.
+	board.audition_highlight_glow(false)
 	light.hide()
 	other_light.hide()
 	for accent in accents: accent.hide()
@@ -129,6 +136,7 @@ func visibility_checks(board: Node, label: String) -> void:
 				strongest = maxf(strongest, difference(unlit.get_region(patch), lit.get_region(patch)))
 		check(strongest > .005,
 			"Directed hull accents add measurable local shaping (%s, delta %.5f)" % [label, strongest])
+	board.audition_highlight_glow()
 	await capture(board, label + "-visibility-light")
 	player.get_node("Shield").show()
 	enemy.get_node("Shield").show()
@@ -226,6 +234,21 @@ func stardust_checks(board: Node, dust: Stardust) -> void:
 	quality.preset = Graphics.Preset.MOBILE
 	quality.changed.emit()
 	check(dust.visible and dust.multimesh.visible_instance_count == Stardust.MOBILE_COUNT, "Mobile budget is bounded")
+	var material: ShaderMaterial = dust.multimesh.mesh.material
+	check(is_equal_approx(material.get_shader_parameter("opacity"), Stardust.REST_OPACITY), "Resting dust has the raised but restrained opacity")
+	dust.set_cinematic(true)
+	dust._emphasis_tween.pause()
+	dust._emphasis_tween.custom_step(Stardust.EMPHASIS_SECONDS + .01)
+	check(is_equal_approx(material.get_shader_parameter("opacity"), Stardust.CINEMATIC_OPACITY)
+		and is_equal_approx(material.get_shader_parameter("world_size_gain"), Stardust.CINEMATIC_SIZE),
+		"Cinematic motion increases visible mote size and brightness without allocating new particles")
+	check(dust.anchors == anchors and dust.multimesh.visible_instance_count == Stardust.MOBILE_COUNT,
+		"Cinematic emphasis preserves the anchored mobile budget")
+	dust.set_cinematic(false)
+	dust._emphasis_tween.pause()
+	dust._emphasis_tween.custom_step(Stardust.EMPHASIS_SECONDS + .01)
+	check(is_equal_approx(material.get_shader_parameter("opacity"), Stardust.REST_OPACITY)
+		and is_equal_approx(material.get_shader_parameter("world_size_gain"), 1.0), "Settlement restores calm gameplay dust")
 	quality.preset = Graphics.Preset.POWER
 	quality.changed.emit()
 	check(dust.multimesh.visible_instance_count == Stardust.POWER_COUNT and dust.anchors == anchors,
@@ -262,6 +285,22 @@ func stardust_checks(board: Node, dust: Stardust) -> void:
 					changed += 1
 		check(changed >= 6 and float(changed) / (rendered.get_width() * rendered.get_height()) < 0.01,
 			"Mobile renderer draws a visible but sparse dust layer (%d changed pixels)" % changed)
+		dust.set_cinematic(true)
+		dust._emphasis_tween.pause()
+		dust._emphasis_tween.custom_step(Stardust.EMPHASIS_SECONDS + .01)
+		var enhanced := await sky_image(board)
+		var enhanced_pixels := 0
+		for y in enhanced.get_height():
+			for x in enhanced.get_width():
+				var a := blank.get_pixel(x, y)
+				var b := enhanced.get_pixel(x, y)
+				if maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))) > 0.015:
+					enhanced_pixels += 1
+		check(enhanced_pixels > changed and float(enhanced_pixels) / (enhanced.get_width() * enhanced.get_height()) < 0.015,
+			"Cinematic dust has more visible pixels but stays sparse (%d to %d)" % [changed, enhanced_pixels])
+		dust.set_cinematic(false)
+		dust._emphasis_tween.pause()
+		dust._emphasis_tween.custom_step(Stardust.EMPHASIS_SECONDS + .01)
 		for child in hidden: child.show()
 		board._drift_enabled = drift
 	quality.preset = prior_quality
@@ -280,6 +319,8 @@ func timing_checks(board: Node) -> void:
 	var seen: Array = []
 	director.stage_changed.connect(func(label): seen.append(label))
 	director.introduction()
+	var dust: Stardust = director.camera.get_parent().get_node("BattleStardust")
+	check(dust._cinematic, "Real cinematic start raises the dust emphasis")
 	for pair in [["establishing", 1.15 / .75], ["flyby", 1.05 / .75], ["confrontation", 1.25 / .75]]:
 		check(director.stage == pair[0], "Introduction shot order remains unchanged")
 		var tween: Tween = director.motion
@@ -290,6 +331,7 @@ func timing_checks(board: Node) -> void:
 			"Half the new duration cannot finish the shot"
 		)
 		tween.custom_step(pair[1] * .5 + .001)
+	check(not dust._cinematic, "Real introduction settlement clears dust emphasis")
 	check(
 		not director.active and director.camera.global_transform == original,
 		"Faster introduction restores the original camera"
@@ -406,6 +448,19 @@ func combat_depth_checks(board: Node, label: String) -> void:
 
 
 func run() -> void:
+	if "--dust-only" in OS.get_cmdline_user_args():
+		root.size = Vector2i(1280, 720)
+		var board := fresh(ARENAS[0], PROFILES[0])
+		await process_frame
+		await stardust_checks(board, stardust_mount(board))
+		timing_checks(board)
+		board.free()
+		Preferences.set_skip_cinematics(previous_skip)
+		Preferences.set_cinematic_drift(previous_drift)
+		await process_frame
+		print("Battle stardust: %d checks, %d failures" % [checks, failures])
+		quit(int(failures > 0))
+		return
 	var settings := Settings.new()
 	check(settings.playback_speed == .75, "Default cinematic speed is 50 percent faster than the previous .5")
 	check(
@@ -618,5 +673,6 @@ func run() -> void:
 	legacy.free()
 	await process_frame
 	Preferences.set_skip_cinematics(previous_skip)
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Battlefield depth: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

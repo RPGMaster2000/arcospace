@@ -45,6 +45,24 @@ func run() -> void:
 		"The modern chart enables the denser, compact analytic pinpoint field")
 	check(is_equal_approx(normal.sky.material_override.get_shader_parameter("star_size"), 1.0)
 		and normal.atmospheric_accent == null, "Non-Starfront maps retain the original presentation")
+	check(styled.dust.size() == 2 and normal.dust.size() == 2, "Map dust retains two batches")
+	for layer in range(2):
+		var dust: MultiMeshInstance3D = styled.dust[layer]
+		var material := dust.multimesh.mesh.material as ShaderMaterial
+		var span: float = material.get_shader_parameter("depth_span")
+		var near: float = material.get_shader_parameter("near_depth")
+		check(span > 20.0 and dust.multimesh.instance_count == normal.dust[layer].multimesh.instance_count,
+			"Modern dust extends depth without increasing particle count")
+		check(normal.dust[layer].multimesh.mesh.material.get_shader_parameter("depth_span") == 4.0,
+			"Exploration keeps the prior depth cell")
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 389024
+		for index in dust.multimesh.instance_count:
+			var depth := -EnvironmentScene.dust_position(rng, near, span).z
+			check(depth >= near and depth <= near + span, "Seeded mote generator is in its broader depth cell")
+			if DisplayServer.get_name() != "headless":
+				var actual := -dust.multimesh.get_instance_transform(index).origin.z
+				check(actual >= near and actual <= near + span, "Submitted mote is in its broader depth cell")
 	var tile := sky.get_shader_parameter("nebula_bank_texture") as Texture2D
 	check(sky.get_shader_parameter("nebula_bank_enabled") == true and tile != null
 		and tile.get_width() == 1024 and tile.get_height() == 1024
@@ -137,33 +155,30 @@ func run() -> void:
 		check(repeat.atmospheric_accent.material_override.get_shader_parameter("source_texture") == asset
 			and repeat.atmospheric_accent.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == styled.atmospheric_accent.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],
 			"Same seed yields the same panorama and framing")
-	var saved_cutout := Preferences.celestial_cutouts()
-	check(not saved_cutout and styled.get_node_or_null("CelestialCutoutPreview") == null,
-		"The normal Starfront sky is unchanged by the off-by-default preview")
+	check(styled.get_node_or_null("CelestialCutoutPreview") == null,
+		"The normal Starfront sky does not mount the retired preview")
 	var settings_menu = preload("res://scripts/ui/settings_menu.gd").new()
 	root.add_child(settings_menu)
 	settings_menu.present()
-	var preview := settings_menu.find_child("CelestialCutouts", true, false) as CheckButton
-	check(is_instance_valid(preview) and not preview.button_pressed, "Graphics exposes a separate opt-in control")
-	if is_instance_valid(preview):
-		preview.button_pressed = true
-		var art_layer := styled.get_node_or_null("CelestialCutoutPreview")
-		check(is_instance_valid(art_layer) and art_layer.visible and art_layer.get_child_count() == 2
-			and sky.get_shader_parameter("nebula_bank_enabled") == false and not styled.atmospheric_accent.visible,
-			"Preview uses just two cutout layers in place of the existing nebula and photo")
-		if is_instance_valid(art_layer):
-			var cloud := art_layer.get_node("NebulaFilament").material_override as ShaderMaterial
-			var body := art_layer.get_node("DistantCelestialBody").material_override as ShaderMaterial
-			var image := (body.get_shader_parameter("source_texture") as Texture2D).get_image()
-			check(cloud.get_shader_parameter("cutout_mode") == 2 and body.get_shader_parameter("cutout_mode") == 1
-				and cloud.get_shader_parameter("opacity") == 1.0 and body.get_shader_parameter("opacity") == 1.0
-				and image != null and image.get_pixel(0, 0).a == 0.0,
-				"Materials use full opacity; distant planet uses its actual transparent PNG")
-			check(not normal.has_node("CelestialCutoutPreview"), "Preview does not change ordinary sky modes")
-			preview.button_pressed = false
-			check(not art_layer.visible and sky.get_shader_parameter("nebula_bank_enabled") == true
-				and styled.atmospheric_accent.visible, "Turning the preview off restores the current backdrop")
-	Preferences.set_celestial_cutouts(saved_cutout)
+	check(settings_menu.find_child("CelestialCutouts", true, false) == null, "Retired preview absent from settings")
+	# Preserve the legacy asset-rendering fixture, without exposing an option.
+	styled._refresh_cutouts(true)
+	var art_layer := styled.get_node_or_null("CelestialCutoutPreview")
+	check(is_instance_valid(art_layer) and art_layer.visible and art_layer.get_child_count() == 2
+		and sky.get_shader_parameter("nebula_bank_enabled") == false and not styled.atmospheric_accent.visible,
+		"Isolated preview fixture uses two cutout layers in place of the existing nebula and photo")
+	if is_instance_valid(art_layer):
+		var cloud := art_layer.get_node("NebulaFilament").material_override as ShaderMaterial
+		var body := art_layer.get_node("DistantCelestialBody").material_override as ShaderMaterial
+		var image := (body.get_shader_parameter("source_texture") as Texture2D).get_image()
+		check(cloud.get_shader_parameter("cutout_mode") == 2 and body.get_shader_parameter("cutout_mode") == 1
+			and cloud.get_shader_parameter("opacity") == 1.0 and body.get_shader_parameter("opacity") == 1.0
+			and image != null and image.get_pixel(0, 0).a == 0.0,
+			"Materials use full opacity; distant planet uses its actual transparent PNG")
+		check(not normal.has_node("CelestialCutoutPreview"), "Preview does not change ordinary sky modes")
+		styled._refresh_cutouts(false)
+		check(not art_layer.visible and sky.get_shader_parameter("nebula_bank_enabled") == true
+			and styled.atmospheric_accent.visible, "Fixture removal restores the current backdrop")
 	settings_menu.dismiss()
 	settings_menu.free()
 	var layer := {"size": [30, 20], "kind": 0, "color": Color("365382"), "opacity": 0.14,

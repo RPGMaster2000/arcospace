@@ -30,12 +30,14 @@ var battle_vfx_toggle: CheckButton
 var shield_fields_toggle: CheckButton
 var cinematic_drift_toggle: CheckButton
 var highlight_glow_toggle: CheckButton
-var stellar_shafts_toggle: CheckButton
-var celestial_cutouts_toggle: CheckButton
 var strategic_time_toggle: CheckButton
 var ui_motion: OptionButton
 var _paused_view: SubViewport
 var graphics: OptionButton
+var internal_resolution: HSlider
+var _resolution_label: Label
+var _resolution_auto: Button
+var _resolution_dragging := false
 var _adaptive: CheckButton
 var card_interaction: OptionButton
 const TutorialProfile = preload("res://scripts/tutorial/tutorial_profile.gd")
@@ -46,6 +48,11 @@ var quit_button: Button
 var extra_settings: VBoxContainer
 var build_label: Label
 var _settings_scroll: ScrollContainer
+var _touch_index := -1
+var _touch_origin := Vector2.ZERO
+var _touch_scroll_start := 0
+var _touch_gesture := 0 # 0 pending, 1 vertical scroll, 2 slider drag
+var _touch_slider: HSlider
 var _developer_button: Button
 var _force_ftue_button: Button
 var _unlock_fleet_button: Button
@@ -113,7 +120,7 @@ func _ready() -> void:
 	graphics = OptionButton.new()
 	graphics.name = "Graphics"
 	graphics.accessibility_name = "Graphics quality"
-	graphics.tooltip_text = "Mobile limits 3D sampling and targets 60 or 30 FPS. High restores supersampling. Scene detail changes on next load."
+	graphics.tooltip_text = "Manual 3D resolution overrides preset sampling. Mobile limits 3D sampling and targets 60 or 30 FPS. High restores supersampling. Scene detail changes on next load."
 	graphics.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	for choice in quality.TITLES: graphics.add_item("Graphics · " + choice)
 	Presentation.action(graphics)
@@ -127,6 +134,7 @@ func _ready() -> void:
 	close_button.pressed.connect(_request_dismiss)
 	_settings_scroll = ScrollContainer.new()
 	_settings_scroll.follow_focus = true
+	_settings_scroll.scroll_deadzone = 8
 	_settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_column.add_child(_settings_scroll)
@@ -155,6 +163,7 @@ func _ready() -> void:
 	_section(_advanced_controls, "Developer adjustments")
 	music_volume = _volume_slider("Music volume", _music.volume, _music.set_volume, music_toggle)
 	sfx_volume = _volume_slider("Sound effects", _sfx.volume, _sfx.set_volume)
+	_build_resolution_controls()
 	_section(extra_settings, "Gameplay & accessibility")
 	cinematics_toggle = CheckButton.new()
 	cinematics_toggle.text = "Skip cinematics"
@@ -231,9 +240,12 @@ func _ready() -> void:
 	Presentation.action(playback)
 	var command_label := Label.new()
 	command_label.text = "Battle choreography"
-	_advanced_controls.add_child(command_label)
-	_advanced_controls.add_child(pacing)
-	_advanced_controls.add_child(playback)
+	extra_settings.add_child(command_label)
+	var choreography_row := HBoxContainer.new()
+	extra_settings.add_child(choreography_row)
+	pacing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choreography_row.add_child(pacing)
+	choreography_row.add_child(playback)
 	var saved := Preferences.command_presentation()
 	pacing.select(saved.x)
 	playback.select(saved.y)
@@ -246,54 +258,34 @@ func _ready() -> void:
 	playback.item_selected.connect(save)
 	cinematic_drift_toggle = CheckButton.new()
 	cinematic_drift_toggle.name = "CinematicDrift"
-	cinematic_drift_toggle.text = "Cinematic Drift"
+	cinematic_drift_toggle.text = "Camera Drift"
 	cinematic_drift_toggle.tooltip_text = "Slow battlefield camera motion. Reduced Interface Motion pauses it."
 	cinematic_drift_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	cinematic_drift_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_cinematic_drift(enabled) != OK:
 			cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift()))
-	_advanced_controls.add_child(cinematic_drift_toggle)
+	_audio_controls.add_child(cinematic_drift_toggle)
 	shield_fields_toggle = CheckButton.new()
 	shield_fields_toggle.name = "ShieldFields"
-	shield_fields_toggle.text = "Resting shield fields"
+	shield_fields_toggle.text = "Static Shield Visuals"
 	shield_fields_toggle.tooltip_text = "Show a faint field around operational shields. Weapon impacts retain their feedback."
 	shield_fields_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields())
 	shield_fields_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_shield_fields(enabled) != OK:
 			shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields()))
-	_advanced_controls.add_child(shield_fields_toggle)
+	_audio_controls.add_child(shield_fields_toggle)
 	highlight_glow_toggle = CheckButton.new()
 	highlight_glow_toggle.name = "HighlightGlow"
-	highlight_glow_toggle.text = "Experimental battle glow"
+	highlight_glow_toggle.text = "Bloom"
 	highlight_glow_toggle.tooltip_text = "Optical glow around bright battlefield highlights. Android uses a restrained preset."
 	highlight_glow_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
 	highlight_glow_toggle.toggled.connect(func(enabled: bool):
 		if Preferences.set_highlight_glow(enabled) != OK:
 			highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow()))
-	_advanced_controls.add_child(highlight_glow_toggle)
-	stellar_shafts_toggle = CheckButton.new()
-	stellar_shafts_toggle.name = "StellarShafts"
-	stellar_shafts_toggle.text = "Experimental stellar light shafts"
-	stellar_shafts_toggle.tooltip_text = "Adds star-lit dust and shadow shafts to the system map. Off by default; recommended only on faster devices."
-	stellar_shafts_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
-	stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts())
-	stellar_shafts_toggle.toggled.connect(func(enabled: bool):
-		if Preferences.set_stellar_shafts(enabled) != OK:
-			stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts()))
-	_advanced_controls.add_child(stellar_shafts_toggle)
-	celestial_cutouts_toggle = CheckButton.new()
-	celestial_cutouts_toggle.name = "CelestialCutouts"
-	celestial_cutouts_toggle.text = "Celestial cutout preview"
-	celestial_cutouts_toggle.tooltip_text = "Compare separate transparent scenery with the usual Starfront backdrop. Does not change the map."
-	celestial_cutouts_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
-	celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts())
-	celestial_cutouts_toggle.toggled.connect(func(enabled: bool):
-		if Preferences.set_celestial_cutouts(enabled) != OK:
-			celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts()))
-	_advanced_controls.add_child(celestial_cutouts_toggle)
+	_audio_controls.add_child(highlight_glow_toggle)
 	var free_rotation := CheckButton.new()
 	free_rotation.name = "StarfrontFreeRotation"
 	free_rotation.text = "Free Starfront camera rotation"
@@ -305,17 +297,6 @@ func _ready() -> void:
 		if Preferences.set_starfront_free_rotation(enabled) != OK:
 			free_rotation.set_pressed_no_signal(Preferences.starfront_free_rotation()))
 	_advanced_controls.add_child(free_rotation)
-	if is_main_menu:
-		var crescent_toggle := CheckButton.new()
-		crescent_toggle.name = "CrescentPreview"
-		crescent_toggle.text = "Test Endeavour Crescent (restart)"
-		crescent_toggle.tooltip_text = "Try the capital ship model in hangar, expedition and combat. Restart the game to apply; stats and saves are unchanged."
-		crescent_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
-		crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested())
-		crescent_toggle.toggled.connect(func(enabled: bool):
-			if Preferences.set_crescent_preview(enabled) != OK:
-				crescent_toggle.set_pressed_no_signal(Preferences.crescent_preview_requested()))
-		_advanced_controls.add_child(crescent_toggle)
 	var card_heading := Label.new()
 	card_heading.text = "Card input"
 	card_heading.add_theme_font_size_override("font_size", 20)
@@ -344,12 +325,16 @@ func _ready() -> void:
 	skip_tutorials.toggled.connect(func(skip_enabled: bool): TutorialProfile.skip(skip_enabled))
 	extra_settings.add_child(skip_tutorials)
 	_lens_toggle = CheckButton.new()
-	_lens_toggle.text = "Experimental lens effects"
+	_lens_toggle.text = "Lens Effects"
 	_lens_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	_lens_toggle.add_theme_font_size_override("font_size", 22)
 	_lens_toggle.disabled = not SunLensEffects.supported()
-	_lens_toggle.toggled.connect(func(value: bool): SunLensEffects.requested = value)
-	_advanced_controls.add_child(_lens_toggle)
+	_lens_toggle.toggled.connect(func(value: bool):
+		if Preferences.set_lens_effects(value) == OK:
+			SunLensEffects.requested = value
+		else:
+			_lens_toggle.set_pressed_no_signal(Preferences.lens_effects()))
+	_audio_controls.add_child(_lens_toggle)
 	_overdrive_toggle = CheckButton.new()
 	_overdrive_toggle.text = "Resource Overdrive"
 	_overdrive_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
@@ -360,8 +345,8 @@ func _ready() -> void:
 	if is_main_menu:
 		_titania_hull_toggle = CheckButton.new()
 		_titania_hull_toggle.name = "TitaniaHullPreview"
-		_titania_hull_toggle.text = "Test Titania: Hull Doctrine"
-		_titania_hull_toggle.tooltip_text = "Select Titania and launch an unsaved Developer Test. Spend Hull for attacks and supplies; ordinary expeditions and existing saves are unchanged."
+		_titania_hull_toggle.text = "Test Titania: Original Hull Doctrine"
+		_titania_hull_toggle.tooltip_text = "Select Titania and launch an unsaved Developer Test with 40 Hull and 3-Hull Reclamation. Fresh normal expeditions use 34 Hull and 2-Hull Reclamation."
 		_titania_hull_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 		Presentation.action(_titania_hull_toggle)
 		_titania_hull_toggle.toggled.connect(func(value: bool): BuildProfile.set_titania_hull(value))
@@ -497,6 +482,57 @@ func _section(parent: Control, caption: String) -> void:
 	parent.add_child(heading)
 
 
+func _build_resolution_controls() -> void:
+	_section(_audio_controls, "Graphics")
+	var row := HBoxContainer.new()
+	_audio_controls.add_child(row)
+	var caption := Label.new()
+	caption.text = "Internal 3D resolution"
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.add_theme_font_size_override("font_size", 20)
+	row.add_child(caption)
+	_resolution_label = Label.new()
+	_resolution_label.add_theme_color_override("font_color", Holo.DEFAULT.edge)
+	_resolution_label.add_theme_font_size_override("font_size", 20)
+	row.add_child(_resolution_label)
+	_resolution_auto = _button("Auto")
+	_resolution_auto.custom_minimum_size.x = 70
+	_resolution_auto.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_resolution_auto.tooltip_text = "Restore the original scene and graphics preset sampling"
+	row.add_child(_resolution_auto)
+	_resolution_auto.pressed.connect(func(): _choose_resolution(0))
+	internal_resolution = HSlider.new()
+	internal_resolution.name = "InternalResolution"
+	internal_resolution.accessibility_name = "Internal 3D resolution"
+	internal_resolution.min_value = 33
+	internal_resolution.max_value = 150
+	internal_resolution.step = 1
+	internal_resolution.scrollable = false
+	internal_resolution.custom_minimum_size = Vector2(220, Holo.DEFAULT.touch_height)
+	internal_resolution.tooltip_text = "33–150% of the 3D viewport resolution; menus and HUD are unchanged. Apply on release."
+	_audio_controls.add_child(internal_resolution)
+	internal_resolution.drag_started.connect(func(): _resolution_dragging = true)
+	internal_resolution.drag_ended.connect(func(_changed: bool):
+		_resolution_dragging = false
+		_choose_resolution(roundi(internal_resolution.value)))
+	internal_resolution.value_changed.connect(func(value: float):
+		_resolution_label.text = "%d%%" % roundi(value)
+		if not _resolution_dragging and _touch_slider != internal_resolution:
+			_choose_resolution(roundi(value)))
+
+func _sync_resolution() -> void:
+	var quality = get_node("/root/DisplayProfile").quality
+	var percent: int = quality.resolution_percent
+	internal_resolution.set_value_no_signal(100 if percent == 0 else percent)
+	_resolution_label.text = "Auto" if percent == 0 else "%d%%" % percent
+	_resolution_auto.disabled = percent == 0
+
+func _choose_resolution(percent: int) -> void:
+	var quality = get_node("/root/DisplayProfile").quality
+	if quality.select_resolution(percent) != OK: _preference_error("Internal 3D resolution")
+	_sync_graphics()
+
+
 func _volume_slider(caption: String, value: float, change: Callable, toggle: CheckButton = null) -> HSlider:
 	var row := HBoxContainer.new()
 	_audio_controls.add_child(row)
@@ -594,7 +630,7 @@ func _fit() -> void:
 func present() -> void:
 	if shade.visible:
 		if HoloMotion.window_closing(shade):
-			HoloMotion.open_window(shade, true)
+			HoloMotion.open_window(shade)
 			close_button.grab_focus()
 		return
 	if BuildProfile.developer_tools(): get_node("/root/DisplayProfile").capture.configure(self)
@@ -614,8 +650,6 @@ func present() -> void:
 	shield_fields_toggle.set_pressed_no_signal(Preferences.shield_fields())
 	cinematic_drift_toggle.set_pressed_no_signal(Preferences.cinematic_drift())
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
-	stellar_shafts_toggle.set_pressed_no_signal(Preferences.stellar_shafts())
-	celestial_cutouts_toggle.set_pressed_no_signal(Preferences.celestial_cutouts())
 	strategic_time_toggle.set_pressed_no_signal(Preferences.strategic_time_overview())
 	card_interaction.select(Preferences.card_interaction())
 	skip_tutorials.set_pressed_no_signal(TutorialProfile.skipped())
@@ -623,9 +657,12 @@ func present() -> void:
 	sfx_volume.set_value_no_signal(_sfx.volume)
 	for slider in _volume_labels:
 		_volume_labels[slider].text = "%d%%" % roundi(slider.value * 100.0)
-	HoloMotion.open_window(shade, true)
+	HoloMotion.open_window(shade)
 	_fit()
 	close_button.grab_focus()
+	# Reopen on the audio section even after scrolling to a lower slider.
+	# An interrupted close above preserves the current reading position.
+	_settings_scroll.scroll_vertical = 0
 
 
 func _request_dismiss() -> void:
@@ -635,10 +672,14 @@ func _request_dismiss() -> void:
 	if _pin.visible:
 		_close_pin()
 		return
-	HoloMotion.close_window(shade, dismiss, true)
+	HoloMotion.close_window(shade, dismiss)
 
 
 func dismiss() -> void:
+	_touch_index = -1
+	_touch_slider = null
+	_resolution_dragging = false
+	_sync_resolution()
 	if _save_confirmation_open(): save_quit_confirmation.cancel()
 	if _pin.visible: _close_pin()
 	HoloMotion.reset_window(shade)
@@ -722,8 +763,9 @@ func configure_feedback(details: Callable) -> void:
 func _sync_graphics() -> void:
 	var quality = get_node("/root/DisplayProfile").quality
 	graphics.select(quality.preset)
-	_adaptive.disabled = not quality.mobile()
+	_adaptive.disabled = not quality.mobile() or quality.resolution_percent != 0
 	_adaptive.set_pressed_no_signal(quality.adaptive)
+	_sync_resolution()
 
 
 func _refresh_developer_controls() -> void:
@@ -733,10 +775,8 @@ func _refresh_developer_controls() -> void:
 	_advanced_controls.visible = enabled
 	_grade_button.visible = enabled
 	get_node("/root/CinematicGrade").settings_access_changed()
-	highlight_glow_toggle.visible = enabled
 	highlight_glow_toggle.set_pressed_no_signal(Preferences.highlight_glow())
-	_lens_toggle.visible = enabled
-	_lens_toggle.set_pressed_no_signal(SunLensEffects.requested and not _lens_toggle.disabled)
+	_lens_toggle.set_pressed_no_signal(Preferences.lens_effects())
 	_sfx.refresh_qvantor_access()
 	_space_toggle.visible = enabled
 	_space_toggle.set_pressed_no_signal(_sfx.space_requested())
@@ -784,7 +824,6 @@ func _toggle_developer_access() -> void:
 	if BuildProfile.developer_tools():
 		BuildProfile.lock()
 		get_node("/root/DisplayProfile").capture.lock()
-		SunLensEffects.requested = false
 		_refresh_developer_controls()
 		developer_settings_changed.emit()
 		_fit()
@@ -861,6 +900,66 @@ func _request_quit() -> void:
 		get_tree().quit()
 
 
+# Delay touch activation until release. A vertical swipe beginning on a
+# switch, option or slider belongs to the scroll body, never to the setting.
+func _route_settings_touch(event: InputEvent) -> bool:
+	if not _settings_scroll.is_visible_in_tree() or _pin.visible:
+		return false
+	var body_rect := _settings_scroll.get_global_rect()
+	if event is InputEventMouseButton or event is InputEventMouseMotion:
+		if event.device == InputEvent.DEVICE_ID_EMULATION and (_touch_index >= 0 or body_rect.has_point(event.position)):
+			get_viewport().set_input_as_handled()
+			return true
+		return false
+	if event is InputEventScreenTouch:
+		if event.pressed and _touch_index < 0 and body_rect.has_point(event.position):
+			_touch_index = event.index
+			_touch_origin = event.position
+			_touch_scroll_start = _settings_scroll.scroll_vertical
+			_touch_gesture = 0
+			_touch_slider = null
+			for slider in [music_volume, sfx_volume, internal_resolution]:
+				if slider.is_visible_in_tree() and slider.get_global_rect().has_point(event.position):
+					_touch_slider = slider
+			get_viewport().set_input_as_handled()
+			return true
+		if event.index == _touch_index and not event.pressed:
+			var tap: bool = _touch_gesture == 0 and not event.canceled and event.position.distance_to(_touch_origin) < 10.0 and body_rect.has_point(event.position)
+			var adjust_resolution := _touch_slider == internal_resolution and _touch_gesture == 2
+			_touch_index = -1
+			_touch_slider = null
+			get_viewport().set_input_as_handled()
+			if adjust_resolution:
+				if event.canceled: _sync_resolution()
+				else: _choose_resolution(roundi(internal_resolution.value))
+			if tap: _dispatch_settings_tap.call_deferred(event.position)
+			return true
+	elif event is InputEventScreenDrag and event.index == _touch_index:
+		var delta: Vector2 = event.position - _touch_origin
+		if _touch_gesture == 0 and delta.length() >= 10.0:
+			_touch_gesture = 2 if _touch_slider != null and absf(delta.x) > absf(delta.y) * 1.4 else 1
+		if _touch_gesture == 1:
+			_settings_scroll.scroll_vertical = _touch_scroll_start - roundi(delta.y)
+		elif _touch_gesture == 2 and is_instance_valid(_touch_slider):
+			var rect := _touch_slider.get_global_rect()
+			_touch_slider.value = lerpf(_touch_slider.min_value, _touch_slider.max_value,
+				clampf((event.position.x - rect.position.x) / maxf(rect.size.x, 1.0), 0.0, 1.0))
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+func _dispatch_settings_tap(at: Vector2) -> void:
+	if not shade.visible or not _settings_scroll.is_visible_in_tree() or _save_confirmation_open(): return
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = at
+		click.global_position = at
+		click.pressed = pressed
+		get_viewport().push_input(click, true)
+
+
 func _input(event: InputEvent) -> void:
 	if not shade.visible:
 		return
@@ -870,6 +969,7 @@ func _input(event: InputEvent) -> void:
 	if HoloMotion.window_closing(shade):
 		get_viewport().set_input_as_handled()
 		return
+	if _route_settings_touch(event): return
 	if event.is_action_pressed("ui_cancel"):
 		_request_dismiss()
 		get_viewport().set_input_as_handled()

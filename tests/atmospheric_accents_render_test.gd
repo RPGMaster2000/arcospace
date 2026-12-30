@@ -215,6 +215,9 @@ func run() -> void:
 		if label in ["nebula", "galaxy"]:
 			check(plan.sky.get("asset", "") == label, "Production renderer references " + label)
 		check(map.atmospheric_nodes.size() <= 1, "One world accent maximum")
+		if not plan.moon.is_empty() and not map.atmospheric_nodes.is_empty():
+			var moon_body: MeshInstance3D = map.atmospheric_nodes[0]
+			check(moon_body.position.x + moon_body.mesh.radius < 0.0, "Mounted moon leaves the actual chart label side clear")
 		check(map.background.layers.size() <= 4, "Existing sky layer budget remains bounded")
 		if not plan.sky.is_empty():
 			var material: ShaderMaterial = map.background.atmospheric_accent.material_override

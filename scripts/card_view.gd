@@ -906,10 +906,10 @@ func set_discardable(allowed: bool) -> void:
 	$DiscardButton.disabled = not allowed
 
 
-## Foreground-only card faces have no footer. Spend that space on legibility.
+## Spend available face space on legibility, preserving any comparison footer.
 func fit_focus_description(minimum_font: int) -> void:
 	var label: Label = $DescriptionLabel
-	label.offset_bottom = size.y - 12
+	label.offset_bottom = size.y - 12 - _collection_footer
 	var available := label.offset_bottom - label.offset_top
 	var original: int = presentation_settings.compact_description_font_size
 	for font_size in range(maxi(original, minimum_font), original - 1, -1):

@@ -20,6 +20,7 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 		baseline.free()
 		var start := mount.global_position
 		var local_hull: AABB = model.measure_hull()
+		check(bay.get_node_or_null("BerthNumber") == null, "Reused dock has no berth text")
 		var collision := false
 		hangar.carriages[index].position.z = -3.0
 		collision = hull_intersects_berth(bay, model, local_hull)
@@ -27,9 +28,11 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 			var amount := float(step) / 40.0
 			hangar.launch_open(amount)
 			showcase._lift_departure(amount, start)
+			check(is_equal_approx(mount.global_position.y, start.y), "Clamp release is level")
 			collision = hull_intersects_berth(bay, model, local_hull) or collision
 		for step in range(81):
 			showcase._follow_departure(float(step) / 80.0, start)
+			check(is_equal_approx(mount.global_position.y, start.y), "Flight is level")
 			collision = hull_intersects_berth(bay, model, local_hull) or collision
 		check(not collision, "Parked hull and swept radial launch clear their berth: " + mount.name)
 		mount.global_position = start
@@ -171,7 +174,7 @@ func run() -> void:
 	var parked_alpha := material.albedo_color.a
 	var start: Vector3 = menu.showcase.selected_model.global_position
 	menu.showcase._lift_departure(0.5, start)
-	check(material.albedo_color.a < parked_alpha and shadow.visible, "Departing hull shadow fades as it lifts")
+	check(material.albedo_color.a < parked_alpha and shadow.visible, "Departing hull shadow fades during level departure")
 	menu.showcase._lift_departure(1.0, start)
 	check(not shadow.visible, "Once the ship leaves there is no static shadow left on the deck")
 	menu.showcase.selected_model.global_position = start

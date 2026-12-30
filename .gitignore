@@ -15,3 +15,5 @@ __pycache__/
 
 # Licensed combat audio and private audition ledgers (never commit or export loose).
 /private/space_sfx/
+# Owner-installed licensed planet texture overlay
+/private/planets/

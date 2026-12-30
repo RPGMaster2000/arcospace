@@ -1,7 +1,7 @@
 cue,alternating_slots,trim_db,pitch,priority,group,cooldown_s,secondary
 weapon_charge,16-065 16-092,-13,0.84,0,prime,0.17,
 weapon_discharge,16-045 16-038,-4,0.92,1,launch,0.08,
-weapon_laser_pulse,15-002 17-062,-5,0.79,1,launch,0.08,beam_body
+weapon_laser_pulse,15-002 17-062 18-014,-5,0.79,1,launch,0.08,beam_body
 weapon_heavy,16-040 15-056,-4,0.83,1,launch,0.08,beam_body
 weapon_plasma,17-060 16-045,-4,0.87,1,launch,0.08,plasma_travel
 weapon_electric,17-073 16-038,-5,1.08,1,launch,0.08,
@@ -27,32 +27,32 @@ flight,16-110 15-122,-9,1.1,0,flight,0.17,
 rail_snap,16-047 17-021,-11,1.13,0,flight,0.17,
 plasma_travel,16-092 15-036,-10,0.87,0,flight,0.17,
 beam_body,16-039,-13,0.67,0,flight,0.2,
-shield_hit,15-033 17-067,-6,0.84,1,shield,0.095,field_fall
-shield_break,16-049 15-037,-5,0.79,2,break,0.25,field_fall
-field_fall,16-032,-10,0.72,0,residue,0.3,
-shield_restore,16-091 16-100,-9,1.17,1,restore,0.23,
-shield_spend,15-092 16-032,-9,0.77,1,payment,0.1,
-hull_hit,17-069 17-070 15-044,-6,0.83,1,hull,0.09,
-breach,16-022 16-033,-5,0.89,2,hull,0.1,fragments
+shield_hit,19-021 18-012,-6,0.94,1,shield,0.095,field_fall
+shield_break,18-011 19-069,-5,0.91,2,break,0.25,field_fall
+field_fall,19-032,-10,0.94,0,residue,0.3,
+shield_restore,18-040 16-091,-9,1.04,1,restore,0.23,
+shield_spend,18-049 15-092,-9,0.94,1,payment,0.1,
+hull_hit,19-019 19-018 17-070,-6,0.94,1,hull,0.09,
+breach,19-017 16-033,-5,0.92,2,hull,0.1,fragments
 pierce,17-070 15-035,-5,1.04,1,hull,0.09,fragments
 ordnance_impact,17-058 16-048 17-059,-5,1.03,1,hull,0.1,
-fragments,15-034 16-026,-11,1.08,0,residue,0.23,
+fragments,18-013 15-034,-11,1.08,0,residue,0.23,
 ship_destroyed,17-057 16-034,-4,0.88,2,kill,0.48,collapse_tail
 collapse_tail,16-023 16-031,-7,0.94,1,tail,0.48,
 destruction_burst,17-059 16-048,-9,0.97,1,burst,0.28,
 hull_spend,15-007 16-022,-7,1.05,1,payment,0.12,
-hull_repair,16-011 17-023 15-085,-8,0.84,1,repair,0.24,
+hull_repair,19-012 19-052,-8,1,1,repair,0.24,
 blocked,16-006 15-003,-9,1.13,1,block,0.18,
 miss,16-110 15-122,-8,0.77,1,miss,0.25,
 trap_arm,15-003 16-047,-9,0.88,1,arm,0.21,
 trap_trigger,15-119 17-061,-5,0.88,1,trap,0.23,
-transfer,16-100 15-122,-9,1.16,1,reserve,0.16,
-materials_gain,16-056 15-080,-16,0.87,0,reserve,0.18,
-energy_gain,16-065 15-076,-14,0.76,0,reserve,0.18,
-crew_gain,15-085 16-053,-13,0.93,0,reserve,0.18,
-resource_drain,17-094 15-092,-11,0.86,0,reserve,0.18,
-production_gain,16-011 15-087,-10,1.06,1,production,0.24,
-production_loss,15-010 17-094,-8,0.89,1,production,0.24,
+transfer,18-045 19-036,-9,1,1,reserve,0.16,
+materials_gain,19-049,-16,1,0,reserve,0.3,
+energy_gain,19-056,-14,1,0,reserve,0.3,
+crew_gain,15-091,-13,0.98,0,reserve,0.3,
+resource_drain,19-050 18-049,-11,0.97,0,reserve,0.3,
+production_gain,18-023,-10,1,1,production,0.35,
+production_loss,18-035 19-050,-8,0.95,1,production,0.35,
 allocate,15-085 16-079,-11,0.91,0,command,0.15,
 card_play,15-080 16-053 16-056,-10,0.86,0,card,0.065,
 card_discard,16-086 15-085,-11,0.84,0,card,0.065,
@@ -62,9 +62,9 @@ systems_failure_warning,15-079,-9,0.76,2,alarm,0.5,
 systems_failure_defeat,16-035,-6,0.94,2,result,0.6,
 result_reveal,17-112,-9,0.86,2,result,0.6,
 defeat,16-035,-8,0.8,2,result,0.6,
-emp_charge,16-065 15-078,-14,0.72,0,emp,0.2,
-emp_ready,16-091,-8,1.18,2,ready,0.6,
-emp_fire,17-073,-4,0.72,2,pulse,0.55,field_fall
+emp_charge,19-022 19-057,-14,0.96,0,emp,0.2,
+emp_ready,19-045,-8,0.95,2,ready,0.6,
+emp_fire,17-073 19-069,-4,0.88,2,pulse,0.55,field_fall
 core_charge,17-075,-8,0.92,1,prime,0.25,
 asteroid,16-026 16-027,-7,0.85,1,weather,0.16,
 support,15-053 17-062,-8,1.2,1,support,0.15,

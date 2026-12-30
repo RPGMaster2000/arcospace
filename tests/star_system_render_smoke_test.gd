@@ -73,6 +73,9 @@ func run():
 	host.rules.log_rolls = false
 	root.add_child(host)
 	await settle()
+	# Input/render coverage does not require the looping music stream. Retire
+	# it while the live viewport is still active, rather than at GPU teardown.
+	root.get_node("Music").play_track("", true)
 	await frame("overview")
 	var map: Control = host.star_map
 	var world: Node3D = map.visual_root
@@ -101,7 +104,15 @@ func run():
 	host.map_destination = poi
 	host.show_poi(poi)
 	await settle()
-	for touch in [false,true]: drag(host.star_map,touch)
+	# The cinematic focus owns pointer routing until its actual transition
+	# finishes. Do not send a drag while the input gate is deliberately closed.
+	var poi_deadline := Time.get_ticks_msec() + 5000
+	while not host._map_input_allowed() and Time.get_ticks_msec() < poi_deadline:
+		await process_frame
+	check(host._map_input_allowed() and host.star_map.focus_orbit_enabled, "POI orbit input becomes available after focus transition")
+	for touch in [false,true]:
+		host.star_map.orbit_velocity = Vector2.ZERO
+		drag(host.star_map,touch)
 	check(host.screen.overview_hud.focused,"Essential HUD remains active during input")
 	await frame("poi")
 	host.map_destination = battle
@@ -109,6 +120,12 @@ func run():
 	host.state.encounters[battle].modifier = 2
 	host.show_battle_preview(battle)
 	await settle()
+	# Cinematic interface motion deliberately gates touch while the focus
+	# transition owns the panel. Wait for the real gate, not a fixed delay.
+	var deadline := Time.get_ticks_msec() + 5000
+	while not host.screen.allows_activation() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(host.screen.allows_activation(), "Combat preview becomes interactive after its actual focus transition")
 	var modifier = host.view.find_child("ModifierDetails",true,false)
 	await tap(modifier,true)
 	check(host.view.get_child(0)._overlay.shade.visible,"Modifier rules open through touch routing")

@@ -1,4 +1,5 @@
 extends SceneTree
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 # Exercise real menu, map and battle viewports at the desktop layout size.
 const Policy = preload("res://scripts/presentation/display_profile.gd")
 const Quality = preload("res://scripts/presentation/graphics_quality.gd")
@@ -46,9 +47,14 @@ func check_resolution() -> void:
 		check(control.level == 0, "Sustained recovery restores the ceiling")
 
 func run() -> void:
+	var previous_drift := Preferences.cinematic_drift()
+	# Geometry / camera restoration comparison needs the fixed reference pose.
+	Preferences.set_cinematic_drift(false)
 	check_resolution()
 	var quality: Quality = root.get_node("DisplayProfile").quality
 	var saved := quality.preset
+	var saved_resolution := quality.resolution_percent
+	quality.select_resolution(0)
 	quality.select(Quality.Preset.HIGH)
 	for output in [Vector2i(686, 384), Vector2i(2340, 1080), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 		check(Policy.logical_size(output, false) == Vector2i(1280, 720), "Mobile and Web retain existing stretch reference")
@@ -111,6 +117,13 @@ func run() -> void:
 	check(Vector2i(host.size) == visible, "Strategic scene fills desktop reference")
 	check(is_equal_approx(host.star_map.viewport.scaling_3d_scale, Policy.render_scale(root, 1.0, 1.0)), "Map 3D sampling compensates desktop UI scale")
 	await capture("map")
+	var map_size: Vector2i = host.star_map.viewport.size
+	for percent in [33, 150]:
+		quality.select_resolution(percent)
+		await settle()
+		check(is_equal_approx(host.star_map.viewport.scaling_3d_scale, percent / 100.0) and host.star_map.viewport.size == map_size,
+			"Real Starfront map uses manual 3D sampling without resizing")
+	quality.select_resolution(0)
 	host.free()
 
 	var board = load("res://scenes/board_3d.tscn").instantiate()
@@ -160,13 +173,22 @@ func run() -> void:
 	check(battle_view.scaling_3d_scale == 1.0 and Engine.max_fps == 30, "Low power caps presentation")
 	check(battle_view.size == viewport_size and previous_rect == hand.get_global_rect() and camera.global_transform == desktop_pose,
 		"Quality changes preserve card input and camera geometry")
+	quality.select_resolution(67)
+	check(is_equal_approx(battle_view.scaling_3d_scale, 0.67), "Manual battle density overrides power preset")
+	quality.select(Quality.Preset.HIGH)
+	check(is_equal_approx(battle_view.scaling_3d_scale, 0.67) and battle_view.size == viewport_size
+		and previous_rect == hand.get_global_rect() and camera.global_transform == desktop_pose,
+		"Manual sampling overrides graphics preset without shifting UI or camera")
+	quality.select_resolution(0)
 	quality.select(saved)
 	# Exercise the restored render target before destroying the viewport.
 	if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
 	check(Engine.max_fps == quality.frame_limit() and battle_view.size == viewport_size,
 		"Restored profile applies its frame cap without resizing the battle surface")
 	board.free()
+	quality.select_resolution(saved_resolution)
 	await process_frame
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Desktop display: %d failures" % failures)
 	quit(1 if failures else 0)
 

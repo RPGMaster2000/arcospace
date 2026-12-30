@@ -15,6 +15,11 @@ uniform float detail_scale=0.56;
 uniform float concrete=0.0;
 uniform vec4 foundation_side : source_color=vec4(0.5,0.5,0.5,1.0);
 uniform float foundation_blend=0.0;
+uniform float foundation_edge_blend=0.0;
+uniform vec2 foundation_half_extent=vec2(1.0);
+uniform sampler2D foundation_ground : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform vec3 foundation_ground_tint=vec3(1.0);
+uniform float foundation_ground_scale=0.21;
 varying vec3 world_pos;
 varying vec3 world_n;
 varying vec3 local_pos;
@@ -48,6 +53,13 @@ void fragment() {
 	float wear=mix(0.88,1.12,clamp(exposure*2.0,0.0,1.0));
 	float streak=0.96+0.04*sin(world_pos.x*0.49+world_pos.z*0.73);
 	ALBEDO=atlas*mix(vec3(1.0),d*0.72+vec3(0.45),weather)*wear*streak;
+	if (foundation_edge_blend > 0.0 && n.y > 0.75) {
+		float edge=min(foundation_half_extent.x-abs(local_pos.x),foundation_half_extent.y-abs(local_pos.z));
+		float breakup=0.08*sin(world_pos.x*1.7+world_pos.z*1.3);
+		float blend=(1.0-smoothstep(0.0,0.9,edge+breakup))*foundation_edge_blend;
+		vec3 soil=texture(foundation_ground,world_pos.xz*foundation_ground_scale).rgb*foundation_ground_tint;
+		ALBEDO=mix(ALBEDO,soil,blend);
+	}
 	NORMAL=normalize((VIEW_MATRIX*vec4(normalize(n+bump*mix(0.22,0.37,concrete)),0.0)).xyz);
 	ROUGHNESS=mix(clamp(rough*0.75+orm.g*0.25,0.52,0.94),0.94,concrete);
 	METALLIC=mix(clamp(metal*0.85+orm.b*0.15,0.0,0.55),0.0,concrete);

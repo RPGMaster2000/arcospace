@@ -1,6 +1,7 @@
 extends SceneTree
 ## Compare real transparent beam pixels against sky and an opaque foreground hull proxy.
 const Board = preload("res://scenes/board_3d.tscn")
+const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const VFX = preload("res://scripts/effects/imported_combat_vfx.gd")
 const ARENAS = [
 	preload("res://scenes/battlefield_3d.tscn"),
@@ -67,6 +68,10 @@ func run() -> void:
 		)
 		quit(1 if failures else 0)
 		return
+	# The sampled screen ray must stay fixed between paired render frames.
+	# Ambient camera motion is exercised separately by the convergence suite.
+	var saved_drift := Preferences.cinematic_drift()
+	Preferences.set_cinematic_drift(false)
 	root.size = Vector2i(960, 540)
 	for arena in ARENAS:
 		var board = Board.instantiate()
@@ -75,6 +80,8 @@ func run() -> void:
 		board.get_node("BattleEffects").enabled = false
 		root.add_child(board)
 		board.enemy_timer.stop()
+		# Compare depth coverage, not the bloom halo in adjacent pixels.
+		board.audition_highlight_glow(false)
 		await process_frame
 		var field: Node3D = board.battle_camera.get_parent()
 		var player: Node3D = field.get_node("PlayerShip")
@@ -175,5 +182,6 @@ func run() -> void:
 				await process_frame
 		board.queue_free()
 		await process_frame
+	Preferences.set_cinematic_drift(saved_drift)
 	print("Beam depth: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

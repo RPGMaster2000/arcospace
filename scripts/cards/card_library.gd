@@ -274,9 +274,12 @@ const REACTIVE_BASTION = preload("res://cards/experimental/reactive_bastion.tres
 const SHIP_EXCLUSIVE_CARDS = [
 	REACTIVE_BASTION,
 	preload("res://cards/experimental/last_stand.tres"),
+	preload("res://cards/experimental/reactor_overload.tres"),
+	preload("res://cards/experimental/hull_reclamation_revised.tres"),
+	preload("res://cards/experimental/bulkhead_reconstruction.tres"),
 ]
 const CARDS = REWARD_CARDS + PERSISTENT_STARTER_CARDS + TRAP_CARDS + TACTICAL_CARDS + SHIP_EXCLUSIVE_CARDS
-# Unsaved experiment definitions: deliberately outside CARDS, enemy and reward catalogues.
+# Original 40-Hull comparator; its 3-Hull Reclamation remains outside CARDS.
 const TITANIA_HULL_TEST_CARDS = [
 	preload("res://cards/experimental/reactor_overload.tres"),
 	preload("res://cards/experimental/hull_reclamation.tres"),
@@ -287,6 +290,7 @@ const TITANIA_HULL_TEST_CARDS = [
 const TITANIA_HULL_GROUND_EQUIVALENTS = {
 	"res://cards/experimental/reactor_overload.tres": REACTIVE_BASTION,
 	"res://cards/experimental/hull_reclamation.tres": preload("res://cards/135_contingency_screen.tres"),
+	"res://cards/experimental/hull_reclamation_revised.tres": preload("res://cards/135_contingency_screen.tres"),
 	"res://cards/experimental/bulkhead_reconstruction.tres": preload("res://cards/164_defensive_mobilization.tres"),
 }
 

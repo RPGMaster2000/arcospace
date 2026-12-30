@@ -191,11 +191,29 @@ func run() -> void:
 	archive.inspect_owned(card.identity_key())
 	check(archive.effect_text.text.contains("6 → 8") and archive.effect_text.text.contains("3 → 4"),
 		"Comparison shows both values and retains Shield conditions on the upgrade")
+	if Motion.duration(0.20) > 0.0: await create_timer(0.25).timeout
 	await shot("10-comparison")
+	check(archive.workspace._foreground.card_data == card and archive.workspace._comparison.card_data.effects == card.with_upgrade(1).effects,
+		"Current face and exact next upgrade are shown side by side before purchase")
+	check(archive.workspace._comparison.position.x > archive.workspace._foreground.position.x
+		and archive.workspace._comparison.scale.is_equal_approx(archive.workspace._foreground.scale),
+		"Both card faces use the same presentation scale, upgraded face on the right")
+	check(archive.workspace._comparison.get_node("DescriptionLabel").offset_bottom < archive.workspace._comparison.get_node("UpgradeRole").position.y,
+		"Next-stage footer does not cover card effects")
 	if photos: await capture_lesson("upgrade", "guided-upgrade")
+	var previous_motion: int = Prefs.ui_motion()
+	Prefs.set_ui_motion(1)
+	var upgrades_before: int = state.skills.upgrades
 	archive.upgrade_button.pressed.emit()
+	archive.upgrade_button.pressed.emit()
+	check(state.skills.upgrades == upgrades_before - 1, "Repeated confirmation cannot spend a second entitlement")
 	check(archive.current_card.identity_key() == card.identity_key() and archive.current_card.upgrade_level == 1, "Upgrade keeps selection")
+	check(archive.upgrade_returning and archive.workspace.active, "Reward motion keeps an input barrier over the archive")
 	await shot("11-upgraded")
+	await wait_archive_return(archive)
+	check(not archive.workspace.active and archive.upgrade_receipt.visible and archive.upgrade_receipt.text.contains("upgraded to +1"),
+		"Successful purchase returns automatically to the collection with a receipt")
+	Prefs.set_ui_motion(previous_motion)
 	check(archive.gallery.grid.get_children().any(func(portrait):
 		return portrait.card_data.identity_key() == card.identity_key() and portrait.rendering != null),
 		"Restoring scroll after a purchase materializes the upgraded card")
@@ -239,6 +257,8 @@ func run() -> void:
 	check(archive.current_card.upgrade_level == 2 and archive.effect_text.text.contains("››  +2   ·   CURRENT"),
 		"The authored final stage is current after a second upgrade")
 	await shot("archive-stage-two")
+	await wait_archive_return(archive)
+	check(not archive.workspace.active and archive.upgrade_receipt.text.contains("upgraded to +2"), "Final-stage purchase also returns to collection")
 	check(archive.gallery.visible_cards.any(func(item): return item.identity_key() == card.identity_key()),
 		"The upgraded identity stays in the owned collection")
 	archive.close_workspace()
@@ -336,6 +356,38 @@ func run() -> void:
 					check(result.content_height >= 384.0 * 0.80 and result.back_height >= 39.9, "Compact content reclaims height and keeps the 40 px input target")
 					if i == 0: check(center.body.get_global_rect().encloses(status.reserve_table.get_global_rect()), "Three resource rows without scrolling")
 					if i == 2: check(result.complete_cards >= archive.gallery.grid.columns, "First complete card row fits on compact output")
+		center.select_tab(2)
+		var other: Resource = state.owned_cards().filter(func(item): return item.identity_key() != card.identity_key() and item.upgrade_level < mini(item.max_upgrades,item.upgrade_effects.size())).front()
+		for node in graph.values():
+			if node.region == "endeavour" and state.skills.accessible(node, graph) and state.purchase_skill(node.id): break
+		var points_before: int = state.skills.upgrades
+		check(points_before > 0, "A new entitlement is available for a different card")
+		for output in [Vector2i(686, 384), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+			root.size = output
+			archive.inspect_owned(other.identity_key())
+			if Motion.duration(0.20) > 0.0: await create_timer(0.25).timeout
+			await shot("comparison-%dx%d" % [output.x, output.y])
+			var left: Rect2 = archive.workspace._foreground.get_global_rect()
+			var right: Rect2 = archive.workspace._comparison.get_global_rect()
+			var panel: Rect2 = archive.workspace._panel.get_global_rect()
+			check(not left.intersects(right) and not right.intersects(panel) and archive.workspace._root.get_global_rect().encloses(left.merge(right).merge(panel)),
+				"Comparison faces and controls remain separate and contained at %s" % output)
+			check(archive.upgrade_button.is_visible_in_tree() and not archive.upgrade_button.disabled and panel.encloses(archive.upgrade_button.get_global_rect()),
+				"Purchase action is available and contained at %s" % output)
+			archive.close_workspace()
+			check(state.skills.upgrades == points_before and not archive.workspace.active, "Dismissal does not spend an upgrade")
+		# Use the actual gallery tap and preserve the filters when buying a different card.
+		archive.keyword.text = other.card_name.to_lower()
+		archive._show_collection()
+		await shot("next-card-filtered")
+		var tile: Control = archive.gallery.grid.get_children().filter(func(item): return item.card_data.identity_key() == other.identity_key()).front()
+		tile.pressed.emit()
+		check(archive.workspace.active and archive.workspace._comparison.card_data.identity_key() == other.identity_key(), "Another card needs only one gallery tap to compare")
+		archive.upgrade_button.pressed.emit()
+		await wait_archive_return(archive)
+		check(not archive.workspace.active and state.skills.upgrades == points_before - 1
+			and archive.keyword.text == other.card_name.to_lower() and archive.current_card.upgrade_level == other.upgrade_level + 1,
+			"Upgrading a different card preserves the filter and returns without extra taps")
 		await states_and_sources(center, state)
 		if photos:
 			Prefs.set_ui_motion(1)
@@ -401,6 +453,12 @@ func verify_command_motion(center: CanvasLayer) -> void:
 	Prefs.set_skip_cinematics(true)
 	Prefs.set_ui_motion(1 if photos else 0)
 	await process_frame
+
+
+func wait_archive_return(archive: CanvasLayer) -> void:
+	var deadline := Time.get_ticks_msec() + 5000
+	while archive.workspace.active and Time.get_ticks_msec() < deadline:
+		await process_frame
 
 
 func capture_lesson(step: String, filename: String) -> void:

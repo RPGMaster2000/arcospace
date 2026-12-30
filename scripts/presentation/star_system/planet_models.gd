@@ -1,4 +1,5 @@
 extends RefCounted
+const Licensed = preload("res://scripts/presentation/star_system/licensed_planets.gd")
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Lighting = preload("res://scripts/presentation/star_system/stellar_lighting.gd")
 const Data = preload("res://scripts/presentation/star_system/visual_system.gd")
@@ -71,6 +72,32 @@ static func build(data: Dictionary, settings: Resource, starfront_art := false) 
 	body.rotation.y = data.rotation
 	var flatten_y := 0.87 if data.has("starfront_variant") and data.type == "gas_giant" else 1.0
 	body.scale.y = flatten_y
+	var skin: String = data.get("licensed_skin", "")
+	var detailed: bool = data.get("licensed_detail", false)
+	if settings.imported_planets and not skin.is_empty():
+		var licensed := Licensed.surface(data.type, skin, detailed)
+		if licensed != null:
+			root.set_meta("licensed_skin", skin)
+			if detailed:
+				flatten_y = clampf(float(data.get("licensed_flatten", flatten_y)), 0.8, 1.0)
+				body.scale.y = flatten_y
+			Lighting.shader(licensed, settings)
+			body.material_override = licensed
+			if detailed:
+				body.mesh.radial_segments = 96
+				body.mesh.rings = 48
+			if settings.clouds_enabled:
+				var cloud_material := Licensed.clouds(skin, detailed)
+				if cloud_material != null:
+					var layer := Models.part(body, sphere(data.radius * 1.012), Color.WHITE)
+					layer.name = "LicensedClouds"
+					if detailed:
+						layer.mesh.radial_segments = 72
+						layer.mesh.rings = 36
+					Lighting.shader(cloud_material, settings)
+					layer.material_override = cloud_material
+			add_atmosphere(root, data.radius, data.type, settings, flatten_y, Licensed.AIR_TINTS.get(skin, Color.TRANSPARENT))
+			return root
 	var material: ShaderMaterial
 	if settings.imported_planets:
 		material = PRESETS[data.type].duplicate()
@@ -167,14 +194,14 @@ static func build(data: Dictionary, settings: Resource, starfront_art := false) 
 	return root
 
 
-static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: Resource, flatten_y := 1.0) -> void:
+static func add_atmosphere(root: Node3D, radius: float, kind: String, settings: Resource, flatten_y := 1.0, tint := Color.TRANSPARENT) -> void:
 	if not settings.atmospheres_enabled or not ATMOSPHERE_TINTS.has(kind): return
 	var air = Models.part(root, sphere(radius * (1.022 if settings.refined_world else 1.035)), Color.WHITE)
 	air.scale.y = flatten_y
 	var atmosphere := ShaderMaterial.new()
 	atmosphere.shader = preload("res://third_party/naejimer_planets/shaders/atmosphere.gdshader")
 	var dense_air := kind in ["terrestrial", "frozen", "gas_giant"]
-	atmosphere.set_shader_parameter("color_2", ATMOSPHERE_TINTS[kind])
+	atmosphere.set_shader_parameter("color_2", ATMOSPHERE_TINTS[kind] if tint.a == 0.0 else tint)
 	atmosphere.set_shader_parameter("alpha", 0.20 if dense_air else 0.095)
 	atmosphere.set_shader_parameter("intensity", 1.55 if dense_air else 0.9)
 	if settings.enhanced_planet_detail:

@@ -117,7 +117,8 @@ static func recipe(
 			result.moon = {
 				"planet": planet.index,
 				"radius": planet.radius * 0.19,
-				"offset": Vector3(planet.radius * 1.65, planet.radius * 0.12, planet.radius * 0.3)
+				# Leave permanent +X chart captions clear; seed depth for varied silhouettes.
+				"offset": Vector3(-planet.radius * 1.65, planet.radius * 0.12, planet.radius * rng.randf_range(-0.2, 0.2))
 			}
 			var at: Vector3 = planet.position + result.moon.offset * 1.5
 			for other in exclusions:
