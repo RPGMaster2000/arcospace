@@ -912,8 +912,8 @@ func run() -> void:
 			var expected := int(resume_case.battle.get("terrain_theme", original_environment))
 			check(not is_instance_valid(resumed.star_map) and is_instance_valid(resumed.ground_assault)
 				and resumed.ground_assault._terrain_theme() == expected
-				and resumed.ground_marker.terrain_theme == expected,
-				"Continue without a chart restores the committed or legacy landfall theme")
+				and resumed.ground_marker == resume_case.battle,
+				"Continue restores the committed or legacy landfall theme and exact checkpoint")
 			resumed.queue_free()
 			await process_frame
 	var catalogue = preload("res://scripts/expedition/defense_poi_approaches.gd")

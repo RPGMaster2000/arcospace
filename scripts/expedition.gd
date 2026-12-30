@@ -2459,7 +2459,11 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	var marker: Dictionary = resume_data.get("battle", {})
 	if already_covered and not is_instance_valid(star_map) and marker.get("planetary", false) and int(marker.get("index", -1)) == index:
 		terrain_theme = int(marker.get("terrain_theme", post.environment))
-	ground_marker = {"index": index, "seed": post.seed, "planetary": true, "terrain_theme": terrain_theme}
+		# Continue republishes the existing checkpoint exactly, including legacy
+		# markers that lack this optional field; only new landfalls add it.
+		ground_marker = marker.duplicate(true)
+	else:
+		ground_marker = {"index": index, "seed": post.seed, "planetary": true, "terrain_theme": terrain_theme}
 	persistence.battle_checkpoint = persistence.Save.encode(state)
 	if persistence.enabled and not persistence.store.save_data(persistence.battle_checkpoint, ground_marker):
 		phase = previous_phase
