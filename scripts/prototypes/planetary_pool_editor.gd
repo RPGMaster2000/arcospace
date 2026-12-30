@@ -85,7 +85,7 @@ func _ready() -> void:
 	available.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(available)
 	catalogue.assign(GroundCards.filtered(Library.CARDS))
-	available.tooltip_text = "Shield Exchange is space-only; ground armor cannot be exchanged."
+	available.tooltip_text = "Traps and Shield Exchange are space-only."
 	catalogue.sort_custom(func(a, b): return a.card_name < b.card_name)
 	for card in catalogue: available.add_item(GroundCards.title(card.card_name))
 	upgrade = OptionButton.new()
