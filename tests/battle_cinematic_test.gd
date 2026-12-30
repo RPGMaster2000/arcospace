@@ -9,6 +9,7 @@ var checks := 0
 var failures := 0
 var previous_skip := false
 var previous_vfx := true
+var previous_drift := false
 
 
 func check(ok: bool, message: String) -> void:
@@ -533,6 +534,9 @@ func _initialize() -> void:
 	OS.set_environment("ARCOSPACE_BATTLE_CINEMATICS", "1")
 	previous_skip = Preferences.skip_cinematics()
 	previous_vfx = Preferences.battle_vfx()
+	previous_drift = Preferences.cinematic_drift()
+	# These authored-shot geometry assertions deliberately use a fixed gameplay camera.
+	Preferences.set_cinematic_drift(false)
 	Preferences.set_battle_vfx(true)
 	call_deferred("run")
 
@@ -625,5 +629,6 @@ func run() -> void:
 	await emp_checks()
 	Preferences.set_skip_cinematics(previous_skip)
 	Preferences.set_battle_vfx(previous_vfx)
+	Preferences.set_cinematic_drift(previous_drift)
 	print("Battle cinematic cameras: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
