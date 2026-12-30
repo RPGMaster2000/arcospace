@@ -20,6 +20,7 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 		baseline.free()
 		var start := mount.global_position
 		var local_hull: AABB = model.measure_hull()
+		check_gantry_sightline(showcase, mount, index, "parked")
 		check(bay.get_node_or_null("BerthNumber") == null, "Reused dock has no berth text")
 		var collision := false
 		hangar.carriages[index].position.z = -3.0
@@ -34,10 +35,34 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 			showcase._follow_departure(float(step) / 80.0, start)
 			check(is_equal_approx(mount.global_position.y, start.y), "Flight is level")
 			collision = hull_intersects_berth(bay, model, local_hull) or collision
+			if step in [0, 20, 40, 60, 80]:
+				check_gantry_sightline(showcase, mount, index, "departure %d" % step)
 		check(not collision, "Parked hull and swept radial launch clear their berth: " + mount.name)
 		mount.global_position = start
 		hangar.launch_open(0.0)
 	showcase.select_ship(0, true)
+
+
+# Test actual batched geometry in mesh space, not the combined dock bounds.
+# The same fixed camera origin persists for the launch; only its aim changes.
+func check_gantry_sightline(showcase: Node3D, mount: Node3D, index: int, stage: String) -> void:
+	var bounds: AABB = showcase._hull_bounds[index]
+	var from: Vector3 = showcase.camera.global_position
+	for x in [0.20, 0.50, 0.80]:
+		for z in [0.25, 0.50, 0.75]:
+			var target: Vector3 = mount.to_global(bounds.position + bounds.size * Vector3(x, 0.65, z))
+			var blocked := false
+			for bay: Node3D in showcase.hangar.bays:
+				var gantry := bay.get_node("ServiceGantry")
+				for part: MeshInstance3D in gantry.find_children("*", "MeshInstance3D", true, false):
+					if part.mesh == null: continue
+					var inv := part.global_transform.affine_inverse()
+					blocked = blocked or part.mesh.get_aabb().intersects_segment(inv * from, inv * target) != null
+				for batch: MultiMeshInstance3D in gantry.find_children("*", "MultiMeshInstance3D", true, false):
+					for pose: Transform3D in batch.get_meta("assembly_poses", []):
+						var inv := (batch.global_transform * pose).affine_inverse()
+						blocked = blocked or batch.multimesh.mesh.get_aabb().intersects_segment(inv * from, inv * target) != null
+			check(not blocked, "Gantry leaves upper hull sightline open: %s %s %.2f %.2f" % [mount.name, stage, x, z])
 
 
 func hull_intersects_berth(bay: Node3D, model: Node3D, local_hull: AABB) -> bool:

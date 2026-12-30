@@ -165,22 +165,33 @@ func _build_berth(index: int) -> void:
 		var x := float(side) * RAIL_X
 		structure.box(Vector3(x, -0.18, 0.25), Vector3(1.05, 0.66, 20), _panels)
 		structure.box(Vector3(x, 0.24, 0.5), Vector3(0.16, 0.12, 17), indicator)
-		# Repeated tapered gantry ribs frame the ship: open canopy, launch corridor,
-		# lit catwalks and exterior equipment, one identical design in every berth.
-		for z in [-6.5, -2.0, 3.0, 7.5]:
-			var foot := Vector3(x, -0.15, z)
-			var shoulder := Vector3(x + side * 0.68, 3.15, z)
-			var cap := Vector3(x + side * 0.25, 4.5, z)
-			var tip := Vector3(side * 3.85, 5.55, z)
-			structure.between(foot, shoulder, 0.80, 0.66, _exposed)
-			structure.between(shoulder, cap, 0.70, 0.56, _panels)
-			structure.between(cap, tip, 0.40, 0.42, _exposed)
-			structure.box(tip + Vector3(0, -0.05, 0), Vector3(0.23, 0.12, 0.36), _ice)
-			structure.box(shoulder + Vector3(-side * 0.35, 0.1, 0), Vector3(0.12, 0.18, 0.28), _warm)
-			structure.between(foot, shoulder + Vector3(side * 0.64, -0.78, 0), 0.28, 0.30, _dark)
-		structure.box(Vector3(x + side * 0.68, 3.15, 0.25), Vector3(0.52, 0.28, 15), _panels)
-		structure.box(Vector3(x + side * 0.68, 3.41, 0.25), Vector3(0.64, 0.15, 15), _exposed)
-		structure.box(Vector3(x + side * 0.68, 3.52, 0.25), Vector3(0.12, 0.08, 15), indicator)
+		# A service spine on the far side carries the tall ribs; the +X
+		# camera-facing platform has only low, lit outboard braces. Every
+		# radial berth uses the same asymmetric design. This leaves an open
+		# three-quarter sightline without hiding geometry or moving the camera.
+		if side < 0:
+			for z in [-6.5, -2.0, 3.0, 7.5]:
+				var foot := Vector3(x, -0.15, z)
+				var shoulder := Vector3(x + side * 0.68, 3.15, z)
+				var cap := Vector3(x + side * 0.25, 4.5, z)
+				var tip := Vector3(side * 3.85, 5.55, z)
+				structure.between(foot, shoulder, 0.80, 0.66, _exposed)
+				structure.between(shoulder, cap, 0.70, 0.56, _panels)
+				structure.between(cap, tip, 0.40, 0.42, _exposed)
+				structure.box(tip + Vector3(0, -0.05, 0), Vector3(0.23, 0.12, 0.36), _ice)
+				structure.box(shoulder + Vector3(-side * 0.35, 0.1, 0), Vector3(0.12, 0.18, 0.28), _warm)
+				structure.between(foot, shoulder + Vector3(side * 0.64, -0.78, 0), 0.28, 0.30, _dark)
+			structure.box(Vector3(x + side * 0.68, 3.15, 0.25), Vector3(0.52, 0.28, 15), _panels)
+			structure.box(Vector3(x + side * 0.68, 3.41, 0.25), Vector3(0.64, 0.15, 15), _exposed)
+			structure.box(Vector3(x + side * 0.68, 3.52, 0.25), Vector3(0.12, 0.08, 15), indicator)
+		else:
+			for z in [-6.5, -2.0, 3.0, 7.5]:
+				var foot := Vector3(x, -0.15, z)
+				var shoulder := Vector3(x + 0.60, 0.75, z)
+				structure.between(foot, shoulder, 0.68, 0.55, _exposed)
+				structure.box(shoulder, Vector3(0.55, 0.22, 0.75), _panels)
+				structure.box(shoulder + Vector3(0, 0.15, 0), Vector3(0.15, 0.11, 0.36), _ice)
+			structure.box(Vector3(x + 0.60, 0.72, 0.25), Vector3(0.30, 0.20, 15), _panels)
 		structure.between(Vector3(x, -1.87, -7.5), Vector3(x, -0.4, 7.1), 0.34, 0.32, _gold)
 		for z in [-6.0, -2.6, 1.0, 4.6]:
 			structure.box(Vector3(x, -0.73, z), Vector3(1.6, 0.48, 0.8), _exposed)
