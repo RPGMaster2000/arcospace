@@ -17,4 +17,6 @@ func _draw() -> void:
 			var a := from.lerp(to, float(segment) / 9.0)
 			var b := from.lerp(to, (float(segment) + 0.55) / 9.0)
 			draw_line(a, b, Color(ink, 0.8), 1.5, true)
+		draw_string(ThemeDB.fallback_font, from + Vector2(-4, 17), ["N", "C", "S"][i],
+			HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, ink)
 		draw_circle(to, 3.5, Color("ff9c99"))

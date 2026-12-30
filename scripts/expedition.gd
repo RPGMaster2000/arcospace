@@ -2400,6 +2400,7 @@ func _show_planetary(index: int) -> void:
 	return_button.tooltip_text = "Return to system overview"
 	return_button.accessibility_name = "Cancel liberation and return to chart"
 	view.add_child(_label("ORBITAL RECONNAISSANCE  ·  LANE SCHEMATIC", 16))
+	view.add_child(_label("LANES  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
 	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
