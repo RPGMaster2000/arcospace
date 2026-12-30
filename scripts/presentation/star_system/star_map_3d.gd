@@ -178,7 +178,8 @@ var dragging: bool = false
 
 func _fit_render_scale() -> void:
 	if is_instance_valid(viewport):
-		viewport.scaling_3d_scale = get_node("/root/DisplayProfile").quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0))
+		var quality = get_node("/root/DisplayProfile").quality
+		quality.apply_viewport_density(viewport, quality.density(DisplayPolicy.render_scale(get_window(), 1.0, 1.0)))
 
 
 func _ready() -> void:

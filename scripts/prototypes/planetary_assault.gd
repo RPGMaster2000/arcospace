@@ -554,7 +554,7 @@ func _build_map(parent: Control, budget: Budget) -> void:
 	if _valley_trial() and valley_quality == null and mobile_budget:
 		valley_quality = MobileValleyQuality
 	if _valley_trial() and valley_quality != null:
-		viewport.scaling_3d_scale = valley_quality.render_scale
+		get_node("/root/DisplayProfile").quality.apply_viewport_density(viewport, valley_quality.render_scale)
 		if valley_shadow_mode == ValleyLaunch.Shadows.REALTIME:
 			_apply_valley_shadow_atlas()
 	world = Node3D.new()

@@ -69,6 +69,7 @@ func run() -> void:
 	var original_enabled: bool = music.enabled
 	check_presentation_preferences(music)
 	await check_public_settings(menu.settings_button.menu)
+	await check_resolution_control(menu)
 	if "--public-probe" in OS.get_cmdline_user_args():
 		menu.free()
 		print("Public settings: %d checks, %d failures" % [checks, failures])
@@ -217,7 +218,8 @@ func check_public_settings(settings: CanvasLayer) -> void:
 		for control in [settings.music_toggle, settings.music_volume, settings.sfx_volume,
 			settings.cinematics_toggle, settings.battle_vfx_toggle, settings.ui_motion,
 			settings.card_interaction, settings.skip_tutorials, settings.cinematic_drift_toggle,
-			settings.shield_fields_toggle, settings.highlight_glow_toggle, settings._lens_toggle]:
+			settings.shield_fields_toggle, settings.highlight_glow_toggle, settings._lens_toggle,
+			settings.internal_resolution, settings._resolution_auto]:
 			check(control.is_visible_in_tree(), "Essential public setting is visible")
 			settings._settings_scroll.ensure_control_visible(control)
 			await process_frame
@@ -291,6 +293,78 @@ func check_public_settings(settings: CanvasLayer) -> void:
 	settings.dismiss()
 	root.size = original
 	if was_developer: Build.unlock(Build.DEVELOPER_PIN)
+	await settle()
+
+
+func check_resolution_control(menu: Control) -> void:
+	var settings = menu.settings_button.menu
+	var quality = root.get_node("DisplayProfile").quality
+	var original: int = quality.resolution_percent
+	check(quality.select_resolution(0) == OK, "Auto sampling baseline")
+	settings.present()
+	await settle()
+	var view: SubViewport = menu.get_node("World/Viewport")
+	var authored := view.scaling_3d_scale
+	var viewport_size := view.size
+	var logical := root.content_scale_size
+	var control_rect: Rect2 = settings.panel.get_global_rect()
+	for percent in [33, 87, 150, 100]:
+		settings.internal_resolution.value = percent
+		await settle()
+		check(quality.resolution_percent == percent and is_equal_approx(view.scaling_3d_scale, percent / 100.0)
+			and is_equal_approx(root.scaling_3d_scale, percent / 100.0), "Absolute setting updates real drydock and root")
+		check(view.size == viewport_size and root.content_scale_size == logical and control_rect == settings.panel.get_global_rect(),
+			"Internal resolution never changes layout or input coordinates")
+		var config := ConfigFile.new()
+		check(config.load(Preferences.PATH) == OK and config.get_value("presentation", "internal_resolution_percent") == percent,
+			"Exact scale persisted")
+	settings.internal_resolution.value = 67
+	var hero := preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
+	root.add_child(hero)
+	hero.present("incoming_missile", 42)
+	await settle()
+	check(is_equal_approx(hero.viewport.scaling_3d_scale, 0.67), "New PoI miniature inherits manual scale")
+	var blur := SubViewport.new()
+	blur.disable_3d = true
+	root.add_child(blur)
+	settings.internal_resolution.value = 89
+	await settle()
+	check(is_equal_approx(hero.viewport.scaling_3d_scale, 0.89) and is_equal_approx(blur.scaling_3d_scale, 1.0),
+		"Existing hero updates; 2D blur stays native")
+	settings._resolution_auto.pressed.emit()
+	check(quality.resolution_percent == 0 and is_equal_approx(view.scaling_3d_scale, authored)
+		and is_equal_approx(hero.viewport.scaling_3d_scale, 1.0), "Auto restores authored sampling across worlds")
+	hero.free()
+	blur.free()
+	var original_size := root.size
+	root.size = Vector2i(686, 384)
+	await settle()
+	settings._settings_scroll.ensure_control_visible(settings.internal_resolution)
+	await settle()
+	var origin: Vector2 = settings.internal_resolution.get_global_rect().get_center()
+	touch_event(origin, true)
+	mouse_emulation(origin, true)
+	touch_drag(origin, origin - Vector2(0, 100))
+	touch_event(origin - Vector2(0, 100), false)
+	mouse_emulation(origin - Vector2(0, 100), false)
+	await settle()
+	check(quality.resolution_percent == 0, "Swipe over resolution slider does not change rendering")
+	settings._settings_scroll.ensure_control_visible(settings.internal_resolution)
+	await settle()
+	origin = settings.internal_resolution.get_global_rect().get_center()
+	var dest: Vector2 = settings.internal_resolution.get_global_rect().position + settings.internal_resolution.size * Vector2(0.13, 0.5)
+	touch_event(origin, true)
+	mouse_emulation(origin, true)
+	touch_drag(origin, dest)
+	check(quality.resolution_percent == 0, "Resolution drag does not reallocate before release")
+	touch_event(dest, false)
+	mouse_emulation(dest, false)
+	await settle()
+	check(quality.resolution_percent in range(46, 51), "Horizontal touch commits exact slider value upon release")
+	settings._resolution_auto.pressed.emit()
+	settings.dismiss()
+	root.size = original_size
+	quality.select_resolution(original)
 	await settle()
 
 
