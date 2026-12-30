@@ -27,6 +27,30 @@ func settle() -> void:
 	for frame in 8: await process_frame
 
 
+# A normal scene shutdown must retire live viewport/audio work before freeing.
+# The Mobile CI fixture twice reported all 289 assertions and then timed out
+# during engine shutdown. Retire each expedition after its last assertion;
+# no gameplay steps, timing waits or assertions are removed.
+func retire_expedition(host: Node) -> void:
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	host._prepare_departure()
+	if is_instance_valid(host.star_map):
+		host.star_map.set_active(false)
+	host.process_mode = Node.PROCESS_MODE_DISABLED
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		await process_frame
+		RenderingServer.force_sync()
+	host.queue_free()
+	await host.tree_exited
+	await process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		await process_frame
+		RenderingServer.force_sync()
+
+
 func touch(index: int, point: Vector2, down: bool) -> void:
 	var event := InputEventScreenTouch.new()
 	event.index = index
@@ -69,9 +93,19 @@ func run() -> void:
 	map.finish_introduction()
 	await verify_station(host)
 	await verify_first_battle_help(host)
-	host.free()
+	await retire_expedition(host)
 	await verify_milestone()
 	await verify_starfront_ending()
+	# Drain any menu/expedition audio that was restarted during the real
+	# return-to-title and Continue sequence. Let both servers finish normally.
+	root.get_node("Music").play_track("", true)
+	root.get_node("Sfx").stop_all()
+	await create_timer(0.15).timeout
+	if DisplayServer.get_name() != "headless":
+		for frame in 3:
+			await RenderingServer.frame_post_draw
+			await process_frame
+		RenderingServer.force_sync()
 	print("Playtest readiness II: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -226,7 +260,7 @@ func verify_milestone() -> void:
 	check(next != null and next.system_number == 3 and next.playtest_milestone_acknowledged
 		and next.salvage == balance + support.salvage,
 		"Milestone acknowledgement persists without changing Warzone rewards")
-	host.free()
+	await retire_expedition(host)
 	codec.clear_run()
 
 
@@ -266,7 +300,7 @@ func verify_starfront_ending() -> void:
 	check(state.salvage == balance, "Repeated FTL cannot grant duplicate rewards")
 	var saved = codec.load_run().get("state")
 	check(saved != null and saved.starfront_playtest_complete and saved.system_number == 1, "Ending survives the save codec")
-	host.free()
+	await retire_expedition(host)
 	if saved != null:
 		var restored = Expedition.instantiate()
 		restored.resume_data = {"state": saved, "battle": {}}
@@ -318,4 +352,4 @@ func verify_ending_return(ending, balance: int) -> void:
 		and resumed.state.starfront_playtest_complete and resumed.state.system_number == 1
 		and resumed.state.salvage == balance and not resumed._map_input_allowed(),
 		"Continue from drydock reopens the same summary without another reward")
-	resumed.free()
+	await retire_expedition(resumed)
