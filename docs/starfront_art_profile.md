@@ -15,9 +15,9 @@ Adjust [starfront_art_profile.tres](../resources/presentation/starfront_art_prof
 For a matched A/B, use the same Starfront seed, renderer and camera, and start with the opening overview. Also compare a close zoom and a view with the sun offscreen, with the same brightness and the same shafts setting. The hull, route, objective, and HUD should still be distinguishable if the backdrop is colorful. Run `godot --headless --path . --script res://tests/starfront_art_profile_test.gd` for component and seed coverage. The OnePlus remains the reference for practical readability.
 
 
-## Alternate cutout preview
+## Retired cutout preview
 
-Turn on **Settings → Graphics & Presentation → Celestial cutout preview** in Starfront. It defaults off and can be flipped during the same visit. In preview, one violet/copper cloud uses shader feathering on the existing CC0 source tile, and a distant moon or gas giant uses a verified transparent PNG. Both material opacities are 100%; individual pixels remain transparent. The directions are fixed to the sky at entry and leave the center clear by composition, without the screen-centered nebula mask on these two layers. The backdrop has no collision, click targets, or save-game fields. Ordinary Starfront is restored when the option is turned off. This is separate from the #291 tuning PR.
+The alpha no longer exposes this experiment in Settings. Existing saved preferences do not change the normal Starfront backdrop. The art fixture retains the alternate assets for regression coverage only.
 
 ## Cinematic Grade Lab
 
@@ -31,7 +31,7 @@ fullscreen darkening behind the controls.
   master control plus independent red, green and blue controls.
 - **Sky:** independent nebula exposure, black point, filament brightness and star
   brightness. These controls affect only the standard Starfront sky; the separate
-  celestial cutout preview remains a separate option.
+  celestial cutout preview is retired.
 - **Original** temporarily bypasses the grade. **Reset** neutralizes the current
   controls; **Save** persists your active preset and shortcut locally. Four slots
   are stored separately and can be selected in any scene; they do not automatically
