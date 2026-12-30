@@ -90,6 +90,7 @@ func run() -> void:
 		check(music.player.can_process(), "Music remains active while gameplay is paused")
 		check(is_instance_valid(settings.extra_settings), "Future settings have a dedicated container")
 		await settle()
+		check(settings._settings_scroll.scroll_vertical == 0, "A fresh Settings opening restores the top of the scroll body")
 		check(root.get_visible_rect().encloses(settings.panel.get_global_rect()), "Settings panel fits landscape")
 		for control in [settings.close_button, settings.music_toggle, settings.main_menu_button, settings.quit_button]:
 			check(settings.panel.get_global_rect().encloses(control.get_global_rect()), "Settings actions fit panel")

@@ -649,6 +649,9 @@ func present() -> void:
 	HoloMotion.open_window(shade)
 	_fit()
 	close_button.grab_focus()
+	# Reopen on the audio section even after scrolling to a lower slider.
+	# An interrupted close above preserves the current reading position.
+	_settings_scroll.scroll_vertical = 0
 
 
 func _request_dismiss() -> void:
