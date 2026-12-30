@@ -109,6 +109,12 @@ func run():
 	host.state.encounters[battle].modifier = 2
 	host.show_battle_preview(battle)
 	await settle()
+	# Cinematic interface motion deliberately gates touch while the focus
+	# transition owns the panel. Wait for the real gate, not a fixed delay.
+	var deadline := Time.get_ticks_msec() + 5000
+	while not host.screen.allows_activation() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(host.screen.allows_activation(), "Combat preview becomes interactive after its actual focus transition")
 	var modifier = host.view.find_child("ModifierDetails",true,false)
 	await tap(modifier,true)
 	check(host.view.get_child(0)._overlay.shade.visible,"Modifier rules open through touch routing")
