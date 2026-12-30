@@ -182,7 +182,6 @@ func _fit_render_scale() -> void:
 
 
 func _ready() -> void:
-	MotionPreferences.events.stellar_shafts_changed.connect(_sync_stellar_shafts)
 	edge_contacts = EdgeContacts.new()
 	add_child(edge_contacts)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -562,7 +561,6 @@ func configure(entries: Array, last_destination: int, duration: float, visual_se
 			if entry.get("model_kind", "") == "gas_giant" and objects.has(entry.index) and not _stellar_occluders.has(objects[entry.index]):
 				_stellar_occluders.append(objects[entry.index])
 		_stellar_occluders.sort_custom(func(a,b): return float(a.get_meta("radius")) > float(b.get_meta("radius")))
-		_sync_stellar_shafts(MotionPreferences.stellar_shafts())
 	if is_instance_valid(ship):
 		ship.queue_free()
 	ship = Models.ship(player_profile, false, defense_view.is_empty())
@@ -632,7 +630,7 @@ func cycle_starfront_label_mode() -> void:
 	settings.starfront_label_mode = (settings.starfront_label_mode + 1) % 3
 	_name_dwell.clear()
 
-# Live quality toggle: only mount/unmount the optional draw, never rebuild the map.
+# Isolated legacy rendering fixture; no runtime preference mounts this volume.
 func _sync_stellar_shafts(enabled: bool) -> void:
 	if not is_instance_valid(visual_root) or not objects.has(-100): return
 	if not enabled:
