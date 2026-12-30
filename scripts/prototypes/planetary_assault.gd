@@ -720,6 +720,24 @@ func _map_input(event: InputEvent) -> void:
 	if is_instance_valid(tactical) and tactical.handle_input(event, _select_lane):
 		map_container.accept_event()
 
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed: return
+	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if key not in [KEY_A, KEY_D]: return
+	if not _allocation_usable() or not is_instance_valid(tactical): return
+	# Modal controls and restricted tutorial steps own their input; lane
+	# navigation must not steal focus or change the selection behind them.
+	if help_overlay.shade.visible or settings_button.menu.shade.visible or allocation_popup.shade.visible: return
+	if is_instance_valid(bookends) and bookends.visible: return
+	if is_instance_valid(assault_tutorial) and assault_tutorial.focus.active \
+			and assault_tutorial.step != AssaultTutorial.Step.LANE: return
+	var arrow: Button = tactical.lane_arrows[0 if key == KEY_A else 1]
+	if arrow.disabled: return
+	arrow.pressed.emit()
+	get_viewport().set_input_as_handled()
+
 func _formation_mesh(tint: Color, enemy: bool, stage := 0, lane := 0) -> Node3D:
 	var group := Node3D.new()
 	world.add_child(group)
@@ -784,6 +802,10 @@ func _restart() -> void:
 	feedback.clear()
 	allocation_popup.dismiss()
 	for group in groups:
+		var withdrawal: Tween = group.get("withdrawal")
+		if withdrawal != null and withdrawal.is_valid(): withdrawal.kill()
+		group.erase("withdrawal")
+		group.player.show()
 		for formation in [group.player] + group.defenders:
 			formation.get_node("FormationInstrument").reset_feedback()
 	_set_hand_retracted(false)
@@ -1061,6 +1083,22 @@ func _present_reinforcements() -> void:
 		feedback.restoration(entry.lane, entry.side, entry.hull, entry.shields)
 		if notice != null:
 			notice.text = "%s %s / REINFORCEMENTS REDISTRIBUTED" % [Model.NAMES[entry.from].to_upper(), "SECURED" if entry.side == "player" else "LOST"]
+
+	# The model has already applied transfers once. Let the final road advance
+	# and the receiving formation's feedback finish, then remove the departing
+	# formation as a whole (including its outline, contact shadow and readout).
+	for i in groups.size():
+		if model.lanes[i].status != "secured": continue
+		var group := groups[i]
+		var allied: Node3D = group.player
+		if not allied.visible or group.has("withdrawal"): continue
+		var distance := float(terrain.engagement_distance(i, Model.Checkpoints.COUNT))
+		var remaining_advance := not is_equal_approx(float(allied.get_meta("road_distance", distance)), distance)
+		var delay := CONQUEST_HOLD + ADVANCE_TIME if remaining_advance else 0.65
+		var withdrawal := allied.create_tween()
+		group.withdrawal = withdrawal
+		withdrawal.tween_interval(delay)
+		withdrawal.tween_callback(allied.hide)
 
 
 func _turn_feedback(before: Dictionary, side: String) -> bool:

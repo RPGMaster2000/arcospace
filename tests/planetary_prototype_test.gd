@@ -589,6 +589,37 @@ func run() -> void:
 	scene.tactical.sync(scene.model.lane_views(), 0, -1, Color.WHITE, true)
 	arrows[1].pressed.emit()
 	check(arrows[0].disabled and arrows[1].disabled and scene.selected == 0, "Arrows cannot redirect the camera or targeting during a busy phase")
+	var previous_key := InputEventKey.new()
+	previous_key.physical_keycode = KEY_A
+	previous_key.pressed = true
+	var next_key := InputEventKey.new()
+	next_key.physical_keycode = KEY_D
+	next_key.pressed = true
+	scene._refresh(false)
+	scene._select_lane(0)
+	Input.parse_input_event(previous_key)
+	await process_frame
+	check(scene.selected == 2 and scene.tactical.engagement_lane == 2, "Desktop A wraps and focuses previous active lane")
+	previous_key.pressed = false
+	Input.parse_input_event(previous_key)
+	Input.parse_input_event(next_key)
+	await process_frame
+	check(scene.selected == 0 and scene.tactical.engagement_lane == 0, "Desktop D wraps and focuses next active lane")
+	next_key.pressed = false
+	Input.parse_input_event(next_key)
+	next_key.pressed = true
+	next_key.echo = true
+	scene._unhandled_key_input(next_key)
+	check(scene.selected == 0, "Held keyboard repeat does not cycle more lanes")
+	next_key.echo = false
+	scene.help_overlay.show_reference("assault")
+	scene._unhandled_key_input(next_key)
+	check(scene.selected == 0, "Desktop lane key does not change selection behind help")
+	scene.help_overlay.dismiss()
+	scene.busy = true
+	scene._unhandled_key_input(next_key)
+	check(scene.selected == 0, "Desktop lane key cannot interrupt combat choreography")
+	scene.busy = false
 	scene.tactical.show_overview()
 	scene._select_lane(2)
 	scene.tactical.update_view(1.0)
@@ -821,6 +852,8 @@ func run() -> void:
 	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible and scene.allocation_button.visible and scene.discard_button.visible, "Command phase restores the hand and actions")
 	var original_name: String = scene.planet_name
 	var before_settings: Array[Dictionary] = scene.model.lane_views()
+	# Settle camera interpolation before taking the pause/resume snapshot.
+	scene.tactical.update_view(10.0)
 	var before_view: Vector3 = scene.tactical.focus
 	scene.settings_button.menu.present()
 	await process_frame
@@ -1026,6 +1059,32 @@ func run() -> void:
 	var moved_distance := float(scene.groups[0].player.get_meta("road_distance"))
 	var expected_progress := (moved_distance - initial_distance) / (float(scene.terrain.engagement_distance(0, 1)) - initial_distance) / 3.0
 	check(moved_distance > initial_distance and is_equal_approx(scene.tactical.plates[0].progress.display_fraction, expected_progress), "Moving formation and panel progress advance together after the destruction beat")
+	# Real settlement supplies surviving lanes once; the secured
+	# formation remains present through movement, then leaves with its
+	# screen readout, contact shadow and child model.
+	scene._restart()
+	scene.model.lanes[0].conquered = 2
+	scene.model.local_values("player", 1).hull = 12
+	scene.model.local_values("enemy", 0).hull = 0
+	scene.model._settle_lanes()
+	var capture_fronts: Array[Dictionary] = scene.model.lane_views()
+	scene.tactical.sync(capture_fronts, 1, 0, Color.WHITE, true)
+	scene._sync_formation_lane(0, capture_fronts[0], true)
+	var capture_distance: Tween = scene.groups[0].movement
+	capture_distance.pause()
+	var before_withdrawal: Array[Dictionary] = scene.model.lanes.duplicate(true)
+	scene._present_reinforcements()
+	var withdrawal: Tween = scene.groups[0].withdrawal
+	withdrawal.pause()
+	withdrawal.custom_step(.99)
+	check(scene.model.reinforcements.size() > 0 and scene.groups[0].player.visible, "Secured troops stay visible while final advance and reinforcement feedback play")
+	capture_distance.custom_step(scene.CONQUEST_HOLD + scene.ADVANCE_TIME + .1)
+	withdrawal.custom_step(scene.CONQUEST_HOLD + scene.ADVANCE_TIME + .1)
+	check(not scene.groups[0].player.visible and scene.model.lanes == before_withdrawal, "Victory formation leaves only after presentation and never changes settled values")
+	scene._refresh(false)
+	check(not scene.groups[0].player.visible and scene.tactical.plates[0].terminal.text == "SECURED", "Normal HUD refresh retains secured lane but does not restore withdrawn troops")
+	scene._restart()
+	check(scene.groups[0].player.visible and not scene.groups[0].has("withdrawal"), "Restart restores formation visibility and cancels prior withdrawal")
 	scene._restart()
 	var start: Vector3 = scene.groups[0].player.position
 	var current_defenders: Node3D = scene.groups[0].enemy
