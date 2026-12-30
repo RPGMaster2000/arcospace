@@ -670,6 +670,10 @@ func run() -> void:
 	check(host.return_button.text == "Cancel" and host.view.find_children("*", "Button", true, false).any(
 		func(button): return button.text == "Engage Liberation" and not button.disabled),
 		"Liberation offers only the existing assault and cancel intents")
+	var mission_labels := host.view.find_children("*", "Label", true, false)
+	check(mission_labels.any(func(label): return label.text.contains("Capture 2 lanes")
+		and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
+		"Liberation dossier describes both the current victory threshold and full-clear reward")
 	if DisplayServer.get_name() != "headless":
 		await create_timer(1.2).timeout
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
