@@ -97,7 +97,8 @@ vec2 title_surface_sample(vec2 source) {
 vec4 repair_title_ring_sample(vec4 original, vec2 uv, vec2 dx, vec2 dy) {
 	const vec2 image_size = vec2(4096.0, 2048.0);
 	vec2 source = uv * image_size;
-	if (source.x < 1770.0 || source.x > 2355.0 || source.y < 1070.0 || source.y > 1260.0) return original;
+	// Allow the limb (not a rectangular cutoff) to determine both ring ends.
+	if (source.x < 1740.0 || source.x > 2375.0 || source.y < 1070.0 || source.y > 1260.0) return original;
 	// Fit the narrow rear arc in source pixels; include its filtered fringes.
 	// The wider foreground arc and the rest of the panorama stay untouched.
 	float x = source.x - 2048.0;
@@ -105,7 +106,8 @@ vec4 repair_title_ring_sample(vec4 original, vec2 uv, vec2 dx, vec2 dy) {
 	float lower = 1163.0 + 0.196 * x + 0.00020 * x * x + 9.0;
 	float stripe = smoothstep(upper - 4.0, upper, source.y) * (1.0 - smoothstep(lower, lower + 4.0, source.y));
 	if (stripe <= 0.0) return original;
-	float limb = smoothstep(-0.00065, 0.0010, title_planet_limb(uv));
+	// Cover the filtered ring right up to the silhouette, avoiding a bright stub.
+	float limb = smoothstep(-0.0011, 0.00015, title_planet_limb(uv));
 	if (limb <= 0.0) return original;
 	// Reflect adjoining textured patches into the gap instead of smearing
 	// two fixed rows across it. Each sample varies over both axes, preserving
