@@ -172,7 +172,7 @@ def checked_members(z):
             require((folded not in seen or seen[folded] == directory)
                     and (folded not in directories or directories[folded] == directory), "Conflicting archive parent")
             directories[folded] = directory
-    require(not directories.keys().intersection(path.casefold() for path in files), "Archive file/directory collision")
+    require(not set(directories).intersection(path.casefold() for path in files), "Archive file/directory collision")
     return files
 
 
