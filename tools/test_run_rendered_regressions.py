@@ -124,6 +124,21 @@ class RenderedSelectionTests(unittest.TestCase):
             summary = json.loads((Path(directory) / "summary.json").read_text())
             self.assertEqual([row["status"] for row in summary["runs"]], ["failed"])
 
+    def test_guided_budget_preserves_failure_contract(self):
+        def run(args, log, timeout, completion_pattern):
+            self.assertEqual(timeout, 360)
+            self.assertEqual(completion_pattern, r"\b0 failures\b")
+            self.assertIn("res://tests/guided_expedition_test.gd", args)
+            log.write_text("280 checks, 0 failures; process did not exit")
+            return dict(name=log.stem, status="failed", seconds=360, log=str(log))
+
+        with tempfile.TemporaryDirectory() as directory, patch("run_rendered_regressions.run_process", run):
+            with patch("builtins.print"):
+                self.assertEqual(main(["--skip-import", "--renderer", "mobile", "--results", directory,
+                                       "--script", "guided_expedition_test"]), 1)
+            summary = json.loads((Path(directory) / "summary.json").read_text())
+            self.assertEqual([row["status"] for row in summary["runs"]], ["failed"])
+
     def test_gl_environment_selection_preserves_all_sizes_and_failure(self):
         names = {"battlefield_environments_test", "battlefield_environments_wide_gl",
                  "battlefield_environments_compact_gl"}

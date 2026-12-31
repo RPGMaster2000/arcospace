@@ -227,7 +227,9 @@ jobs:
             profile=()
             if [ "$mode" = packed ]; then
               directory="$RUNNER_TEMP"
-              args=(--main-pack startup.pck)
+              # FileAccessPack reopens its physical pack for each resource; keep it
+              # independent of the current directory during threaded loading.
+              args=(--main-pack "$RUNNER_TEMP/startup.pck")
               profile=(-- --playtest --verify-pack)
             fi
             status=0

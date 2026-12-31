@@ -1,0 +1,26 @@
+extends SceneTree
+
+func _initialize():
+	for path in @FILES@:
+		var file = "res://" + path
+		match path.get_extension():
+			"ogg":
+				if AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(file)) == null:
+					quit(1)
+					return
+			"cfg":
+				if ConfigFile.new().load(file) != OK:
+					quit(1)
+					return
+			"txt", "bin":
+				continue
+			"gltf":
+				if not load(file) is PackedScene:
+					quit(1)
+					return
+			_:
+				if not load(file) is Texture2D:
+					quit(1)
+					return
+	print("OVERLAYS_OK")
+	quit(0)

@@ -231,7 +231,17 @@ func run() -> void:
 	await process_frame
 	check(active() == 0, "Detached stale buttons cannot queue audio or access a missing tree")
 	detached.free()
+	music.set_preview(false, false)
 	music.play_ship_selection()
+	check(music.player.stream == null and not music.player.playing, "Default ship-selection cue is silent")
+	# Test actual bus independence with only the packaged-test silent Ogg.
+	var fixture := AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(
+		"res://tests/fixtures/music_preview/silence.ogg"))
+	check(fixture != null, "Silent test fixture decodes")
+	if fixture != null:
+		fixture.loop = true
+		music.player.stream = fixture
+		music.player.play()
 	sfx.set_volume(0.0)
 	check(not sfx.play_event(&"card_play", root) and music.player.playing and not music.player.stream_paused, "SFX mute leaves Music playing")
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"SFX")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "SFX bus independent")
@@ -244,6 +254,7 @@ func run() -> void:
 	music.set_volume(0.0)
 	check(sfx.play_event(&"card_play", root) and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "Music slider mute leaves SFX")
 	music.set_volume(0.42)
+	music.play_track("", true)
 	var probe := ConfigFile.new()
 	probe.load(Preferences.PATH)
 	check(is_equal_approx(float(probe.get_value("sfx", "volume")), 0.37) and is_equal_approx(float(probe.get_value("music", "volume")), 0.42), "Both volume values persisted")
