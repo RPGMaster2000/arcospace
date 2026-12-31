@@ -42,6 +42,14 @@ func _draw() -> void:
 		draw_texture_rect(ALLOCATION_ICONS[kind], Rect2(Vector2.ZERO, Vector2(24, 24)), false, ink)
 	else:
 		match kind:
+			"missile":
+				_path([Vector2(4, 17), Vector2(8, 10), Vector2(17, 3), Vector2(21, 3), Vector2(21, 7), Vector2(14, 16), Vector2(7, 20), Vector2(4, 17)])
+				draw_arc(Vector2(15, 9), 2.0, 0.0, TAU, 16, ink, 1.5, true)
+			"fighter":
+				_path([Vector2(2, 13), Vector2(9, 12), Vector2(14, 3), Vector2(17, 3), Vector2(15, 11), Vector2(22, 14), Vector2(22, 17), Vector2(14, 16), Vector2(11, 21), Vector2(8, 21), Vector2(9, 16), Vector2(2, 15), Vector2(2, 13)])
+			"clock":
+				draw_arc(Vector2(12, 12), 9.0, 0.0, TAU, 48, ink, 1.8, true)
+				_path([Vector2(12, 5), Vector2(12, 12), Vector2(16, 15)])
 			"inventory":
 				for x in [3, 13]:
 					for y in [3, 13]:

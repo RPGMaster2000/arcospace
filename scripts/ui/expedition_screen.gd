@@ -338,7 +338,7 @@ func _apply_geometry() -> void:
 			tile.minimum_height = maxf(100, available_height / 2)
 	if is_instance_valid(poi_miniature) and poi_miniature.get("_kind") == "occupied_planet":
 		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(self)
-		for info in view.get_children():
+		for info in view.find_children("*", "", true, false):
 			if info is Label and info.has_meta("planetary_info_size"):
 				var pixels: int = metrics.font_pixels(int(info.get_meta("planetary_info_size")), 12)
 				if info.get_theme_font_size("font_size") != pixels:
