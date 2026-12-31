@@ -3,6 +3,10 @@ extends Node
 # Coordinate track transitions and muting across screens.
 # The spare player is only audible during an explicit crossfade.
 signal enabled_changed(enabled: bool)
+signal preview_changed(requested: bool)
+const BuildProfile = preload("res://scripts/build_profile.gd")
+const PreviewBank = preload("res://scripts/audio/music_preview.gd")
+const PREVIEW_FADE := 1.6
 const TRACKS = {
 	"starsystem": "res://assets/sound/starsystem.mp3",
 	"battle1": "res://assets/sound/battle1.mp3",
@@ -22,6 +26,12 @@ var volume: float = 1.0
 var current_track: String = ""
 var player: AudioStreamPlayer
 var outgoing: AudioStreamPlayer
+var _preview_requested := false
+var _preview_active := false
+var _preview_bank: RefCounted
+var current_context := ""
+var preview_take := ""
+var _rotation_elapsed := 0.0
 
 
 func _ready() -> void:
@@ -32,8 +42,12 @@ func _ready() -> void:
 	var settings = ConfigFile.new()
 	if settings.load(SETTINGS_PATH) == OK:
 		enabled = bool(settings.get_value("music", "enabled", true))
+		_preview_requested = bool(settings.get_value("music", "licensed_preview", false))
 	set_volume(float(settings.get_value("music", "volume", 1.0)), false)
 	_apply_mute()
+	_preview_active = preview_active()
+	if _preview_active: _preview_bank = PreviewBank.new()
+	set_process(false)
 
 
 func _make_player() -> AudioStreamPlayer:
@@ -44,10 +58,10 @@ func _make_player() -> AudioStreamPlayer:
 	return voice
 
 
-func crossfade_to(track: String, seconds: float, restart := false) -> void:
+func crossfade_to(track: String, seconds: float, restart := false, context := "") -> void:
 	if track == current_track and not restart: return
 	if seconds <= 0.0 or not player.playing:
-		play_track(track, restart)
+		play_track(track, restart, context)
 		return
 	if fade_tween != null: fade_tween.kill()
 	player.finished.disconnect(_finished)
@@ -58,7 +72,7 @@ func crossfade_to(track: String, seconds: float, restart := false) -> void:
 		player = outgoing
 		outgoing = previous
 	player.finished.connect(_finished)
-	_start_track(track)
+	_start_track(track, context)
 	var incoming_gain := db_to_linear(player.volume_db)
 	var outgoing_gain := db_to_linear(outgoing.volume_db)
 	player.volume_db = -80.0
@@ -76,12 +90,13 @@ func crossfade_to(track: String, seconds: float, restart := false) -> void:
 
 
 func play_starmap() -> void:
-	play_track("starsystem")
+	if preview_active(): crossfade_to("starsystem", PREVIEW_FADE)
+	else: play_track("starsystem")
 
 
-func play_battle(fade_seconds := 0.0) -> void:
+func play_battle(fade_seconds := 0.0, context := "space") -> void:
 	var track: String = BATTLE_TRACKS[randi_range(0, BATTLE_TRACKS.size() - 1)]
-	crossfade_to(track, fade_seconds, true)
+	crossfade_to(track, fade_seconds, true, context)
 
 
 func play_title() -> void:
@@ -101,6 +116,9 @@ func fade_title(seconds: float) -> void:
 		player.stop()
 		player.stream = null
 		current_track = ""
+		current_context = ""
+		preview_take = ""
+		set_process(false)
 		player.volume_db = BASE_VOLUME_DB
 		fade_tween = null)
 
@@ -122,18 +140,32 @@ func play_result(won: bool, enemy_rank: int = 0) -> void:
 		play_track("", true)
 
 
-func play_track(track: String, restart: bool = false) -> void:
+func play_track(track: String, restart: bool = false, context := "") -> void:
 	if track == current_track and not restart:
 		return
 	_cancel_fade()
-	_start_track(track)
+	_start_track(track, context)
 
 
-func _start_track(track: String) -> void:
+func _start_track(track: String, context := "") -> void:
 	current_track = track
+	current_context = context if not context.is_empty() else ("space" if track in BATTLE_TRACKS else track)
+	preview_take = ""
+	set_process(false)
 	player.volume_db = BASE_VOLUME_DB + linear_to_db(1.5) if track == "starsystem" else BASE_VOLUME_DB
 	player.stop()
 	player.stream = null
+	if preview_active() and _preview_bank != null and not track.is_empty():
+		var take: Dictionary = _preview_bank.next_take(current_context)
+		if not take.is_empty():
+			preview_take = take.id
+			# All owner audition tracks are level-matched offline. Keep the existing Music bus slider.
+			player.volume_db = BASE_VOLUME_DB
+			player.stream = take.stream
+			player.play(0.0)
+			_apply_mute()
+			set_process(current_context in ["starsystem", "space"])
+			return
 	var path: String = TRACKS.get(track, "")
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
@@ -184,7 +216,59 @@ func _apply_mute() -> void:
 		outgoing.stream_paused = not enabled
 
 
+func preview_requested() -> bool:
+	return _preview_requested
+
+
+func preview_active() -> bool:
+	return _preview_requested and BuildProfile.developer_tools()
+
+
+func set_preview(value: bool, persist := true) -> Error:
+	if value and not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
+	if persist:
+		var settings := ConfigFile.new()
+		settings.load(SETTINGS_PATH)
+		settings.set_value("music", "licensed_preview", value)
+		var error := settings.save(SETTINGS_PATH)
+		if error != OK: return error
+	_preview_requested = value
+	refresh_preview_access()
+	preview_changed.emit(value)
+	return OK
+
+
+func refresh_preview_access() -> void:
+	var active := preview_active()
+	if active == _preview_active: return
+	_preview_active = active
+	_preview_bank = PreviewBank.new() if active else null
+	# Relocking must release the private voice immediately. Keep result cues and
+	# other contexts without private music uninterrupted.
+	if not current_track.is_empty() and (not preview_take.is_empty() or (active and PreviewBank.POOLS.has(current_context))):
+		play_track(current_track, true, current_context)
+	elif not active and outgoing != null and outgoing.stream is AudioStreamOggVorbis:
+		_cancel_fade()
+
+
+func _process(delta: float) -> void:
+	_rotation_elapsed += delta
+	if _rotation_elapsed < 0.10: return
+	_rotation_elapsed = 0.0
+	if not preview_active():
+		refresh_preview_access()
+		set_process(false)
+		return
+	if not enabled or not player.playing or fade_tween != null or preview_take.is_empty(): return
+	if current_context not in ["starsystem", "space"]: return
+	if player.stream.get_length() - player.get_playback_position() <= PREVIEW_FADE:
+		crossfade_to(current_track, PREVIEW_FADE, true, current_context)
+
+
 func _finished() -> void:
+	if not preview_take.is_empty() and current_context in ["starsystem", "space"]:
+		play_track(current_track, true, current_context)
+		return
 	if not current_track.is_empty() and not current_track.begins_with("victory_") and player.stream != null:
 		player.play()
 
