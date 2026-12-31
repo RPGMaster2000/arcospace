@@ -339,9 +339,9 @@ func _ready() -> void:
 	battle_camera = camera
 	baseline_fov = camera.fov
 	backdrop = $BattleView/Viewport/Battlefield/MeshInstance3D
-	# Profile-driven and modifier battlefields can audition their own authored
-	# light rig; Solar Flare keeps its dedicated directional stellar lighting.
-	if field.scene_file_path != BATTLEFIELDS[3].resource_path and field.has_node("Sun") and field.has_node("RimLight"):
+	# Every arena, including Solar Flare, uses its existing scene-owned
+	# directional pair and an authored cinematic profile.
+	if field.has_node("Sun") and field.has_node("RimLight"):
 		lighting_rig = LightingRig.new(field.get_node("WorldEnvironment"),
 			field.get_node("Sun"), field.get_node("RimLight"))
 		_lighting_reference = lighting_rig.capture_audition()
@@ -773,7 +773,7 @@ func audition_highlight_glow(enabled: Variant = null) -> void:
 func _update_visibility_lights() -> void:
 	for light: OmniLight3D in _visibility_lights:
 		light.light_energy = _lighting_profile.local_fill_energy if _lighting_profile != null else _visibility_lights[light]
-		if battle_environment.has("local_presentation"): light.light_energy = maxf(0.28, light.light_energy)
+		if battle_environment.has("local_presentation"): light.light_energy = maxf(ContactLook.MIN_CONTACT_LOCAL_FILL, light.light_energy)
 	for light in _hull_accent_lights:
 		light.visible = _lighting_profile == DEEP_SPACE_LIGHTING and cinematic_director.player.body.visible
 

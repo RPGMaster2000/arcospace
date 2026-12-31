@@ -388,6 +388,13 @@ func arena(kind: int) -> void:
 			check(not camera.is_position_behind(contact_planet.global_position) and viewport.intersects(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)), "Seeded orbital limb remains visible in actual battle camera")
 		else:
 			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
+		var rig = board.lighting_rig
+		check(rig != null and rig.key.light_energy >= 3.0 and rig.fill.light_energy < rig.key.light_energy * 0.30
+			and rig.world.environment.ambient_light_energy <= 0.12,
+			"Actual Starfront contact preserves directional lighting contrast")
+		for light in board._visibility_lights:
+			check(light.light_energy >= 0.18 and light.light_energy <= 0.22 and not light.shadow_enabled,
+				"Contact hull fills keep dark surfaces readable without flattening their highlights")
 		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")
 		var panel = host.engagement.panel
 		check(panel.modifier_button.text == ("No hazard" if kind == 0 else preload("res://scripts/combat_modifier.gd").NAMES[kind]),

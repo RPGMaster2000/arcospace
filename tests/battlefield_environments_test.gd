@@ -150,13 +150,44 @@ func check_matrix(paths: Array, sizes: Array) -> void:
 			var storm = Catalog.modifier_lighting(field.scene_file_path)
 			if storm != null:
 				check(board._lighting_profile == storm and board.lighting_rig != null, "Production uses authored storm profile")
-				board._motion_allowed = true
-				board._update_environment_fill(2.0)
-				check(board._fill_sweep_active, "Production advances the slow storm fill")
-				board._motion_allowed = false
-				board._update_environment_fill(0.0)
-				check(not board._fill_sweep_active and board.lighting_rig.fill.transform == board._lighting_reference.fill.transform,
-					"Production respects minimal motion")
+				if storm.fill_sweep_yaw > 0.0:
+					board._motion_allowed = true
+					board._update_environment_fill(2.0)
+					check(board._fill_sweep_active, "Production advances the slow storm fill")
+					board._motion_allowed = false
+					board._update_environment_fill(0.0)
+					check(not board._fill_sweep_active and board.lighting_rig.fill.transform == board._lighting_reference.fill.transform,
+						"Production respects minimal motion")
+				else:
+					check(not board._fill_sweep_active, "Static stellar profile does not sweep")
+			# Exercise the exact Starfront contact lighting binding on each live
+			# arena with both extreme seeded hues, then restore for normal capture.
+			var rig = board.lighting_rig
+			check(rig != null and board._lighting_profile != null, "All production arenas have a calibrated key/fill rig")
+			if rig != null and board._lighting_profile != null:
+				var profile = board._lighting_profile
+				var light_count := field.find_children("*", "Light3D", true, false).size()
+				var authored: Dictionary = board._lighting_reference.duplicate(true)
+				for tint in ["ff6337", "4d85ff"]:
+					rig.apply_audition(authored, 0)
+					var look := {"star_tint": tint, "orbit": false}
+					preload("res://scripts/presentation/environments/contact_look.gd").apply(board, look)
+					check(rig.key.light_energy >= 3.0 and rig.fill.light_energy >= 0.419
+						and rig.fill.light_energy < rig.key.light_energy * 0.30
+						and rig.world.environment.ambient_light_energy <= 0.12,
+						"Starfront contacts retain directional contrast and readable fill: " + field.scene_file_path)
+					check(rig.key.light_color.is_equal_approx(profile.key_color.lerp(Color.html(tint), 0.30))
+						and rig.fill.light_color.is_equal_approx(profile.fill_color),
+						"Seeded color complements rather than replaces the authored palette")
+					check(not rig.key.shadow_enabled and not rig.fill.shadow_enabled
+						and field.find_children("*", "Light3D", true, false).size() == light_count,
+						"No added lighting cost or shadowmaps")
+				board._lighting_reference = authored
+				rig.apply_audition(authored, 0)
+				if selection == 3:
+					check(rig.key.basis.z.dot(rig.fill.basis.z) < -0.75
+						and profile.local_fill_energy >= 0.14 and profile.local_fill_energy <= 0.25,
+						"Solar Flare has an opposing fill instead of two near-aligned suns")
 			check(board.player_hull == board.player_ship_data.hull_capacity and board.enemy_hull == board.enemy_ship_data.hull_capacity, "Lighting does not change ship stats")
 			for slot in board.card_slots:
 				var card: Control = board.get_node(slot)
