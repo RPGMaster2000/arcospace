@@ -27,7 +27,7 @@ static func nodes() -> Dictionary:
 		var start: String = region + "/start"
 		_nodes[start] = {"id": start, "region": region, "name": definition.name,
 			"description": "Free starting position", "effect": "start", "icon": "start",
-			"kind": "start", "position": Catalog.POSITIONS.get(start, Vector2(0, -238)), "links": []}
+			"kind": "start", "position": Catalog.POSITIONS.get(start, Vector2(-254, -148) if region == "universal" else Vector2(-280, 0)), "links": []}
 		for index in definition.nodes.size():
 			var source: Array = definition.nodes[index]
 			var id: String = region + "/" + source[0]
@@ -48,20 +48,22 @@ static func _connect(a: String, b: String) -> void:
 
 
 static func _position(region: String, index: int) -> Vector2:
+	# Presentation-only: the same graph IDs, authored edges and progression.
+	# Universal keeps its circular circuit with a distinct entry, inner loop and core.
 	if region == "universal":
-		if index < 8:
-			var angle := -PI / 2.0 + (index + 0.5) * TAU / 8.0
-			return Vector2(cos(angle) * 225.0, sin(angle) * 159.0 + 1.0)
-		if index < 12:
-			return Vector2.from_angle((index - 8) * TAU / 4.0 - PI / 4.0) * Vector2(123, 88)
-		return Vector2(-42 if index == 12 else 42, 0)
+		return [
+			Vector2(-155, -148), Vector2(0, -178), Vector2(155, -148), Vector2(250, 0),
+			Vector2(155, 148), Vector2(0, 178), Vector2(-155, 148), Vector2(-250, 0),
+			Vector2(-100, -78), Vector2(100, -78), Vector2(100, 78), Vector2(-100, 78),
+			Vector2(-40, 0), Vector2(40, 0),
+		][index]
 	if index == 0:
-		return Vector2(0, -176)
+		return Vector2(-204, 0)
+	# Six evenly spaced columns after the shared entry. Putting the third
+	# authored branch between the first two keeps all 23 ship links crossing-free.
 	var depth: int = (index - 1) / 3
-	var branch := (index - 1) % 3 - 1
-	var phase: int = Catalog.REGIONS[region].phase
-	return Vector2(branch * (113 + depth * 8) + 17 * sin(depth * 0.94 + branch + phase * 0.76),
-		-117 + depth * 63 + 13 * sin(branch * 2.15 + depth + phase * 0.64))
+	var lane: int = [-1, 1, 0][(index - 1) % 3]
+	return Vector2(-126 + depth * 80, lane * 120)
 
 
 static func _definition(region: String, id: String, source: Array, position: Vector2) -> Dictionary:

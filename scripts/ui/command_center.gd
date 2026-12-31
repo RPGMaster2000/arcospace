@@ -174,8 +174,7 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 	archive._fit_surface()
 	grid.state = state
 	grid.canvas.state = state
-	if new_expedition: grid._overview()
-	else: grid._refresh()
+	grid.open_progression_view(new_expedition)
 	grid_dirty = false
 	Motion.open_window(shade, true, REVEAL_TIME_SCALE)
 	select_tab(active if target < 0 else target, false)

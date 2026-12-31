@@ -343,7 +343,13 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	if animate and expected == "rear":
 		sequence = await record_rear(board, label, state, wire)
 	elif animate:
-		var mid := await until(func(): return board.engagement_progress >= 0.42 and board.engagement_progress < 0.80)
+		# Cold software Vulkan can spend most of a wall-clock budget on
+		# the first real battlefield render. Keep exactly the same live
+		# midpoint and final-pose requirements as other renderer paths;
+		# only allow the already-established cold-render wall-clock bound.
+		var maneuver_started := Time.get_ticks_msec()
+		var mid := await until(func(): return board.engagement_progress >= 0.42 and board.engagement_progress < 0.80, 45000 if cold_software else 20000)
+		print("Angle %s maneuver [%d ms]: progress=%.3f preview=%s" % [label, Time.get_ticks_msec() - maneuver_started, board.engagement_progress, board.engagement_preview])
 		check(mid and board.engagement_preview, label + ": live maneuver reaches middle")
 		if mid:
 			check(player.transform != initial_player and enemy.transform != initial_enemy and player.position.distance_to(enemy.position) > 0.5, label + ": both ships move while separated")

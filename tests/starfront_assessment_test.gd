@@ -50,15 +50,19 @@ func check_dossier_bounds(panel: Control, description: String) -> void:
 	var readouts: Rect2 = panel.ship_columns.get_global_rect()
 	check(frame.position.y >= title.get_global_rect().end.y - 1.0,
 		description + " dossier below hazard control")
-	check(frame.end.y <= readouts.position.y - 1.0 and not miniature.intersects(readouts),
-		description + " model and dossier end above vessel readouts: " + str([frame, miniature, readouts]))
+	if is_instance_valid(panel.comparison_shade) and panel.comparison_shade.visible:
+		check(panel.comparison_shade.get_node("ComparisonWindow").get_global_rect().grow(1.0).encloses(readouts),
+			description + " comparison readouts stay inside their modal window")
+	else:
+		check(frame.end.y <= readouts.position.y - 1.0 and not miniature.intersects(readouts),
+			description + " model and dossier end above vessel readouts: " + str([frame, miniature, readouts]))
 	check(frame.size.y > 0.0 and frame.grow(1.0).encloses(miniature),
 		description + " miniature remains inside nonempty dossier")
-	var identity: Control = panel.dossier_frame.get_node("HostileIdentity")
+	var identity: Control = panel.dossier_frame.find_child("HostileIdentity", true, false)
 	check(panel.dossier_frame.clip_contents and frame.grow(1.0).encloses(identity.get_global_rect()),
 		description + " clipped art and identity remain in the measured space")
 	for readout in panel.readouts:
-		if readout.emp != null:
+		if readout.emp != null and not is_instance_valid(panel.comparison_shade):
 			check(not miniature.intersects(readout.emp.get_global_rect()),
 				description + " player EMP remains unobstructed")
 
@@ -110,6 +114,63 @@ func contact(intentional: bool) -> void:
 		"Hostile dossier settles through a uniform fade, without a swipe")
 	var before: Dictionary = Save.encode(state)
 	var snapshot: Dictionary = state.defense.snapshot()
+	if intentional:
+		check(is_instance_valid(panel.compare_button) and not panel.comparison_shade.visible
+			and panel.panels[1].get_parent() == panel.intelligence,
+			"Voluntary briefing starts with enemy intelligence and an optional ship comparison")
+		var original_size := root.size
+		for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+			root.size = dimensions
+			for tick in 8: await process_frame
+			var original_art: Rect2 = panel.dossier_miniature.get_global_rect()
+			check(root.get_visible_rect().encloses(panel.compare_button.get_global_rect())
+				and root.get_visible_rect().encloses(panel.enter.get_global_rect())
+				and panel.dossier_frame.get_global_rect().grow(1.0).encloses(panel.intelligence.get_global_rect())
+				and not panel.dossier_miniature.get_global_rect().intersects(panel.intelligence.get_global_rect()),
+				"Split briefing and its actions fit at " + str(dimensions))
+			var intel: Rect2 = panel.intelligence.get_global_rect().grow(1.0)
+			check(intel.encloses(panel.panels[1].get_global_rect()) and intel.encloses(panel.timer.get_global_rect())
+				and intel.encloses(panel.cancel.get_global_rect()) and intel.encloses(panel.enter.get_global_rect())
+				and intel.encloses(panel.compare_button.get_global_rect()),
+				"Enemy telemetry, arrival and actions stay inside the split dossier at " + str(dimensions))
+			await capture("split-briefing-%dx%d" % [dimensions.x, dimensions.y])
+			panel.compare_button.button_pressed = true
+			for tick in 8: await process_frame
+			check(panel.comparison_shade.visible and panel.panels[1].get_parent() == panel.intelligence
+				and panel.panels[2].get_parent() == panel.ship_columns
+				and panel.dossier_miniature.get_global_rect() == original_art
+				and panel.comparison_shade.get_node("ComparisonWindow").get_global_rect().grow(1.0).encloses(panel.ship_columns.get_global_rect())
+				and root.get_visible_rect().encloses(panel.comparison_close.get_global_rect()),
+				"Dimmed comparison and Close fit without moving the briefing at " + str(dimensions))
+			var comparison_metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(panel)
+			check(panel.compare_button.size.y * comparison_metrics.scale >= 39.0
+				and panel.comparison_close.size.y * comparison_metrics.scale >= 39.0,
+				"Comparison controls are touch-sized at " + str(dimensions))
+			await capture("comparison-%dx%d" % [dimensions.x, dimensions.y])
+			panel.comparison_close.pressed.emit()
+			for tick in 4: await process_frame
+			check(not panel.comparison_shade.visible and Save.encode(state) == before,
+				"Closing comparison preserves the briefing and expedition")
+		root.size = original_size
+		for tick in 8: await process_frame
+		panel.compare_button.button_pressed = true
+		for tick in 8: await process_frame
+		check(panel.comparison_shade.visible and panel.panels[1].get_parent() == panel.intelligence
+			and panel.panels[0].is_visible_in_tree() and panel.panels[2].is_visible_in_tree(),
+			"Comparison toggle exposes both ships side by side")
+		check(panel.readouts[2].hull.text == panel.readouts[1].hull.text
+			and panel.readouts[2].shields.text == panel.readouts[1].shields.text
+			and panel.readouts[2].values[0].text == panel.readouts[1].values[0].text,
+			"Comparison enemy telemetry matches the actual dossier")
+		var back := InputEventAction.new()
+		back.action = "ui_cancel"
+		back.pressed = true
+		panel._unhandled_input(back)
+		for tick in 8: await process_frame
+		check(not panel.comparison_shade.visible and panel.panels[1].get_parent() == panel.intelligence
+			and Save.encode(state) == before, "Back closes comparison without changing the expedition")
+		panel.compare_button.button_pressed = true
+		for tick in 8: await process_frame
 	check(state.defense.contact_voluntary == intentional and panel.context.text.contains("HOSTILE CONTACT" if intentional else "FORCED INTERCEPTION"), "Contact preserves actual travel intent")
 	check(not state.navigation.leg_active and state.active_battle < 0 and host.battle == null and board.engagement_preview, "Preview owns no authorized combat")
 	check(board.hand.cards.is_empty() and board.enemy_hand.cards.is_empty() and board.hud == null, "Preview has no opening hand or active combat HUD")
@@ -134,16 +195,18 @@ func contact(intentional: bool) -> void:
 		check(readout.column.find_child("HullGlyph", true, false) != null
 			and readout.column.find_child("ShieldsGlyph", true, false) != null,
 			"Durability uses the chart's readable hull and shield symbols")
-		check(readout.values.size() == 3 and readout.values[0].text.contains("/t"),
-			"Reserves and income remain visible on a single row")
+		check(readout.values.size() == 3 and readout.production.size() == 3
+			and readout.production[0].text.contains("/t"),
+			"Reserves and separately styled income remain visible")
 	check(not panel.urgency.text.contains("integrity") and not panel.urgency.text.contains("%"),
 		"Urgency displays arrival rather than an unrelated Homeworld integrity percentage")
-	var identity: VBoxContainer = panel.dossier_frame.get_node("HostileIdentity")
+	var identity: VBoxContainer = panel.dossier_frame.find_child("HostileIdentity", true, false)
 	check(identity.get_child(0).text == panel._setup.enemy_profile.ship_name.to_upper(),
 		"Dossier identifies the actual hostile ship")
-	check(panel.readouts[0].shields.get_parent().get_parent() == panel.readouts[0].values[0].get_parent().get_parent()
-		and panel.readouts[1].shields.get_parent().get_parent() == panel.readouts[1].values[0].get_parent().get_parent(),
-		"Both ships display Shields and reserves on the same row")
+	check(panel.readouts[0].shields.get_parent().get_parent() == panel.readouts[0].emp.get_parent().get_parent()
+		and panel.readouts[0].values[0].get_parent().get_parent() == panel.readouts[0].values[1].get_parent().get_parent()
+		and panel.readouts[1].values[0].get_parent().get_parent() == panel.readouts[1].values[1].get_parent().get_parent(),
+		"Player defenses and each ship's reserves share aligned rows")
 	check(panel.settings.text.is_empty() and not panel.settings.owns_menu
 		and panel.settings.get_global_rect().end.x <= screen_rect.end.x
 		and panel.settings.get_global_rect().position.x > screen_rect.get_center().x
@@ -171,8 +234,8 @@ func contact(intentional: bool) -> void:
 		root.size = original_size
 		for frame in 8: await process_frame
 	var a_panel: Rect2 = panel.panels[0].get_global_rect()
-	var b_panel: Rect2 = panel.panels[1].get_global_rect()
-	check(panel.panels.size() == 2 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
+	var b_panel: Rect2 = panel.panels[2 if intentional else 1].get_global_rect()
+	check(panel.panels.size() == (3 if intentional else 2) and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
 		"Two compact vessel panels take less than the full screen width")
 	check(absf(a_panel.size.x - b_panel.size.x) < 2.0 and absf(a_panel.size.y - b_panel.size.y) < 2.0,
 		"Both vessel panels have equal dimensions")
