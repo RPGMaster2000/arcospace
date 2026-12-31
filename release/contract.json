@@ -1,0 +1,26 @@
+{
+  "godot": "4.7.2-stable",
+  "version": "0.1.0",
+  "build": 2,
+  "android_id": "com.example.arcospace",
+  "android_certificate_sha256": "",
+  "ios_id": "com.example.arcospace",
+  "downloads": {
+    "export_templates.tpz": "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011",
+    "win64.exe.zip": "731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953",
+    "linux.x86_64.zip": "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4",
+    "macos.universal.zip": "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e"
+  },
+  "bundles": {
+    "alpha": {
+      "version": "1",
+      "sha256": "",
+      "files": []
+    },
+    "audition": {
+      "version": "1",
+      "sha256": "",
+      "files": []
+    }
+  }
+}
