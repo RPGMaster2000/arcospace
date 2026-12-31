@@ -81,31 +81,41 @@ float title_planet_limb(vec2 uv) {
 	return dot(direction, vec3(-0.00153772, -0.29205132, -0.95640141)) - 0.90521686;
 }
 
+// Keep patch sampling just inside the fitted spherical limb even when the
+// vertical source offset would otherwise pass through the bright atmosphere.
+vec2 title_surface_sample(vec2 source) {
+	const vec2 image_size = vec2(4096.0, 2048.0);
+	const float center_longitude = -0.00160784;
+	const float center_latitude = -0.296372;
+	float latitude = (0.5 - source.y / image_size.y) * PI;
+	float longitude = (source.x / image_size.x - 0.5) * TAU;
+	float edge = acos(clamp((0.90521686 - sin(latitude) * sin(center_latitude)) / (cos(latitude) * cos(center_latitude)), -1.0, 1.0));
+	longitude = center_longitude + clamp(longitude - center_longitude, -edge + 0.0015, edge - 0.0015);
+	return vec2(longitude / TAU + 0.5, source.y / image_size.y);
+}
+
 vec4 repair_title_ring_sample(vec4 original, vec2 uv, vec2 dx, vec2 dy) {
 	const vec2 image_size = vec2(4096.0, 2048.0);
 	vec2 source = uv * image_size;
-	if (source.x < 1770.0 || source.x > 2355.0 || source.y < 1080.0 || source.y > 1250.0) return original;
-	// Fit the narrow rear arc in source pixels; the much wider foreground
-	// arc, stars, illuminated rim and the rest of the panorama stay untouched.
+	if (source.x < 1770.0 || source.x > 2355.0 || source.y < 1070.0 || source.y > 1260.0) return original;
+	// Fit the narrow rear arc in source pixels; include its filtered fringes.
+	// The wider foreground arc and the rest of the panorama stay untouched.
 	float x = source.x - 2048.0;
-	float upper = 1143.0 + 0.213 * x + 0.00010 * x * x;
-	float lower = 1163.0 + 0.196 * x + 0.00020 * x * x;
-	float stripe = smoothstep(upper - 4.0, upper - 1.0, source.y) * (1.0 - smoothstep(lower + 1.0, lower + 4.0, source.y));
+	float upper = 1143.0 + 0.213 * x + 0.00010 * x * x - 7.0;
+	float lower = 1163.0 + 0.196 * x + 0.00020 * x * x + 9.0;
+	float stripe = smoothstep(upper - 4.0, upper, source.y) * (1.0 - smoothstep(lower, lower + 4.0, source.y));
 	if (stripe <= 0.0) return original;
 	float limb = smoothstep(-0.00065, 0.0010, title_planet_limb(uv));
 	if (limb <= 0.0) return original;
-	// Restore only the covered planetary pixels from its neighboring bands.
-	// Bias away from a sample that falls outside the curved limb; keep the
-	// same texture gradients so the repaired surface follows the camera.
-	vec2 above = vec2(source.x, upper - 6.0) / image_size;
-	vec2 below = vec2(source.x, lower + 6.0) / image_size;
-	float t = clamp((source.y - upper + 6.0) / (lower - upper + 12.0), 0.0, 1.0);
-	float a = (1.0 - t) * smoothstep(-0.001, 0.002, title_planet_limb(above));
-	float b = t * smoothstep(-0.001, 0.002, title_planet_limb(below));
+	// Reflect adjoining textured patches into the gap instead of smearing
+	// two fixed rows across it. Each sample varies over both axes, preserving
+	// the fine cloud bands on the illuminated side as well as dark detail.
+	float t = smoothstep(upper, lower, source.y);
+	vec2 above = title_surface_sample(vec2(source.x, upper - 4.0 - max(0.0, source.y - upper) * 0.78));
+	vec2 below = title_surface_sample(vec2(source.x, lower + 4.0 + max(0.0, lower - source.y) * 0.78));
 	vec4 top = textureGrad(panorama, above, dx, dy);
 	vec4 bottom = textureGrad(panorama, below, dx, dy);
-	vec4 restored = a + b > 0.001 ? (top * a + bottom * b) / (a + b) : mix(top, bottom, t);
-	return mix(original, restored, stripe * limb);
+	return mix(original, mix(top, bottom, t), stripe * limb);
 }
 
 void fragment() {

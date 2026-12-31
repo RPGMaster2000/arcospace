@@ -66,6 +66,9 @@ func title_source_ray(source: Vector2, center: Vector2) -> Vector3:
 
 func title_sample(image: Image, camera: Camera3D, source: Vector2, center: Vector2) -> float:
 	var point := Vector2i(camera.unproject_position(title_source_ray(source, center) * 100.0))
+	var bounds := Rect2i(Vector2i.ONE, image.get_size() - Vector2i(2, 2))
+	check(bounds.has_point(point), "Projected title sample is inside the captured image: " + str(source))
+	if not bounds.has_point(point): return -1.0
 	var sum := 0.0
 	for y in range(-1, 2):
 		for x in range(-1, 2):
@@ -87,7 +90,7 @@ func check_title_ring(title: MeshInstance3D) -> void:
 	sky.material_override = probe_material
 	viewport.add_child(sky)
 	var camera := Camera3D.new()
-	camera.fov = 70.0
+	camera.fov = 82.0 # All three preserved-region sample rays fit with a pixel margin.
 	viewport.add_child(camera)
 	var center: Vector2 = material.get_shader_parameter("panorama_center")
 	camera.look_at(title_source_ray(Vector2(2048, 1217), center), Vector3.UP)
