@@ -2409,6 +2409,59 @@ func _planetary_info(text: String, preferred: int) -> Label:
 	return label
 
 
+func _planetary_plate(parent: HBoxContainer, tint: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color(tint, 0.13)
+	background.set_corner_radius_all(5)
+	background.content_margin_left = 8
+	background.content_margin_right = 8
+	background.content_margin_top = 1
+	background.content_margin_bottom = 1
+	panel.add_theme_stylebox_override("panel", background)
+	parent.add_child(panel)
+	return panel
+
+
+func _planetary_threat(parent: HBoxContainer, kind: String, caption: String, seconds: float) -> void:
+	var tint := Color("ff9098") if seconds <= 5.0 else (Color("ffcb7c") if seconds <= 15.0 else Color("8bc4d9"))
+	var plate := _planetary_plate(parent, tint)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 0)
+	plate.add_child(column)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var icon := preload("res://scripts/ui/holographic/system_glyph.gd").new()
+	icon.kind = kind
+	icon.ink = tint
+	icon.custom_minimum_size = Vector2(22, 22)
+	row.add_child(icon)
+	var time := _planetary_info("%.1fs" % seconds, 30)
+	time.name = kind.capitalize() + "LaunchTime"
+	time.set_meta("planetary_desktop_size", 38)
+	time.autowrap_mode = TextServer.AUTOWRAP_OFF
+	time.add_theme_color_override("font_color", tint)
+	row.add_child(time)
+	column.add_child(_planetary_info(caption, 15))
+
+
+func _planetary_cost(kind: String, text: String, tint: Color) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	view.add_child(row)
+	var icon := preload("res://scripts/ui/holographic/system_glyph.gd").new()
+	icon.kind = kind
+	icon.ink = tint
+	icon.custom_minimum_size = Vector2(20, 20)
+	row.add_child(icon)
+	var description := _planetary_info(text, 16)
+	description.name = "AssaultTime" if kind == "clock" else "AssaultHullRisk"
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(description)
+
+
 func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
@@ -2425,12 +2478,18 @@ func _show_planetary(index: int) -> void:
 	return_button.text = "Cancel"
 	return_button.tooltip_text = "Return to system overview"
 	return_button.accessibility_name = "Cancel liberation and return to chart"
-	view.add_child(_planetary_info("PLANETARY LIBERATION", 18))
-	view.add_child(_planetary_info("SCHEMATIC  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
 	view.add_child(_planetary_info("Landfall · " + AssaultBiomes.NAMES[_planetary_theme(index, post)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
-		view.add_child(_planetary_info(screen.SystemDetails.launch_status(state, post), 18))
+		if state.defense.mothership_destroyed():
+			view.add_child(_planetary_info("Launches stopped", 18))
+		else:
+			var threats := HBoxContainer.new()
+			threats.name = "LaunchThreats"
+			threats.add_theme_constant_override("separation", 8)
+			view.add_child(threats)
+			_planetary_threat(threats, "missile", "Missile launch", float(post.missile))
+			_planetary_threat(threats, "fighter", "Possible fighter", float(post.fighter))
 	if post.liberated:
 		view.add_child(_planetary_info("Planetary production stopped.", 16))
 	elif state.defense.complete:
@@ -2442,14 +2501,66 @@ func _show_planetary(index: int) -> void:
 	else:
 		var enemy: Resource = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
 		var enemy_label := _planetary_info("GARRISON  ·  " + enemy.ship_name, 20)
+		enemy_label.set_meta("planetary_desktop_size", 23)
 		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
 		view.add_child(enemy_label)
-		var goal := "Secure %d lanes to guarantee victory. All 3: +30%% rewards and one extra card upgrade." % preload("res://scripts/prototypes/planetary_lanes.gd").LANES_TO_WIN
+		view.move_child(enemy_label, 1)
+		var lanes = preload("res://scripts/prototypes/planetary_lanes.gd")
+		var count: int = lanes.NAMES.size()
+		var bonus_percent := roundi((State.FULL_CLEAR_REWARD_SCALE - 1.0) * 100.0)
+		var bonus_text := "+1 card upgrade" if state.uses_skill_grid() else "+1 upgrade (or salvage)"
+		var goal := "Secure %d of %d lanes for victory. All %d: +%d%% rewards and %s." % [lanes.LANES_TO_WIN, count, count, bonus_percent, bonus_text]
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
-		view.add_child(_planetary_info(goal, 18))
-		view.add_child(_planetary_info("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
+		view.add_child(_planetary_info("SCHEMATIC CORRIDORS", 15))
+		var corridors := HBoxContainer.new()
+		corridors.name = "SchematicCorridors"
+		corridors.add_theme_constant_override("separation", 4)
+		view.add_child(corridors)
+		for lane in lanes.NAMES:
+			var lane_plate := _planetary_plate(corridors, Color("70cce1"))
+			var lane_row := HBoxContainer.new()
+			lane_row.add_theme_constant_override("separation", 2)
+			lane_plate.add_child(lane_row)
+			var flag := preload("res://scripts/ui/holographic/system_glyph.gd").new()
+			flag.kind = "lane"
+			flag.ink = Color("8be7f0")
+			flag.custom_minimum_size = Vector2(17, 17)
+			lane_row.add_child(flag)
+			var lane_name := _planetary_info(str(lane).to_upper(), 15)
+			lane_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+			lane_name.accessibility_name = str(lane) + " schematic corridor"
+			lane_row.add_child(lane_name)
+		var outcomes := HBoxContainer.new()
+		outcomes.name = "LiberationOutcomes"
+		outcomes.add_theme_constant_override("separation", 8)
+		view.add_child(outcomes)
+		var victory_plate := _planetary_plate(outcomes, Color("57c991"))
+		var victory := VBoxContainer.new()
+		victory.add_theme_constant_override("separation", 0)
+		victory_plate.add_child(victory)
+		var objective := _planetary_info("%d / %d  LIBERATION" % [lanes.LANES_TO_WIN, count], 22)
+		objective.name = "LiberationObjective"
+		objective.set_meta("planetary_desktop_size", 23)
+		objective.add_theme_color_override("font_color", Color("85e1b4"))
+		objective.tooltip_text = goal
+		victory.add_child(objective)
+		victory.add_child(_planetary_info("Stops launches" if not state.defense.mothership_destroyed() else "Victory", 15))
+		var bonus_plate := _planetary_plate(outcomes, Color("e7b958"))
+		var full := VBoxContainer.new()
+		full.add_theme_constant_override("separation", 0)
+		bonus_plate.add_child(full)
+		var bonus := _planetary_info("%d / %d  FULL VICTORY" % [count, count], 22)
+		bonus.name = "FullVictoryBonus"
+		bonus.set_meta("planetary_desktop_size", 23)
+		bonus.add_theme_color_override("font_color", Color("ffda8a"))
+		bonus.tooltip_text = goal
+		full.add_child(bonus)
+		var full_details := _planetary_info("+%d%% rewards · %s" % [bonus_percent, bonus_text], 15)
+		full_details.name = "FullVictoryDetails"
+		full.add_child(full_details)
+		_planetary_cost("clock", "Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), Color("8be7f0"))
 		var loss: int = state.assault_hull_loss()
-		view.add_child(_planetary_info("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
+		_planetary_cost("hull", "Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", Color("ff9098"))
 		if not inspecting:
 			var enter: Button = _button("Engage Liberation", _start_planetary.bind(index))
 			enter.set_meta("planetary_action", true)
