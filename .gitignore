@@ -13,5 +13,12 @@ __pycache__/
 # Optional locally licensed PoI models and overrides
 /private/poi/
 
+# Licensed combat audio and private audition ledgers (never commit or export loose).
+/private/space_sfx/
 # Owner-installed licensed planet texture overlay
 /private/planets/
+
+/private/ground_sfx/
+
+/private/ui_sfx/
+/private/starfront_sfx/

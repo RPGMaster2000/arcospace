@@ -539,9 +539,9 @@ func formation_effect(lane: int, side: String, before: Dictionary, after: Dictio
 	if hp < 0 or armor < 0: _pulse(lane, side, color)
 	restoration(lane, side, hp, armor)
 	if hp < 0 and not (side == "enemy" and after.hull <= 0):
-		Sound.play(&"ship_destroyed" if after.hull <= 0 else &"hull_hit", host, 0.75)
+		Sound.ground(&"formation_destroyed" if after.hull <= 0 else Sound.GroundBank.committed_hit(-hp), host, &"ship_destroyed" if after.hull <= 0 else &"hull_hit", 0.75)
 	elif hp > 0: Sound.play(&"hull_repair", host, 0.75)
-	if armor < 0: Sound.play(&"shield_break" if after.shields == 0 else &"shield_hit", host, 0.65)
+	if armor < 0: Sound.ground(&"armor_break" if after.shields == 0 else &"armor_hit", host, &"shield_break" if after.shields == 0 else &"shield_hit", 0.65)
 	elif armor > 0: Sound.play(&"shield_restore", host, 0.7)
 
 
@@ -564,4 +564,4 @@ func checkpoint_destroyed(lane: int, caption: String) -> void:
 	tween.tween_property(material, "shader_parameter/age", 1.0, 0.8)
 	tween.chain().tween_callback(flash.queue_free)
 	float_text(lane, "enemy", caption, ENEMY, 2.15)
-	Sound.play(&"ship_destroyed", host, 0.85)
+	Sound.ground(&"checkpoint_destroyed", host, &"ship_destroyed", 0.85)

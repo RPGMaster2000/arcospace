@@ -151,5 +151,5 @@ static func storage_notice() -> AcceptDialog:
 static func action(button: Button, primary: bool = false, skin: Holo.Settings = Holo.DEFAULT) -> void:
 	Holo.action(button, Color.TRANSPARENT, primary, skin)
 	if not Engine.is_editor_hint():
-		Sound.bind_ui(button)
+		Sound.bind_ui(button, primary)
 		HoloMotion.bind_button(button)

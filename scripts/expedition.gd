@@ -1569,6 +1569,7 @@ func show_poi(index: int) -> void:
 		_show_warzone_objective(index)
 		return
 	screen.present_poi(state, index, _uses_3d_map(), inspecting, _icon, _select_approach)
+	if state.is_defense(): Sound.starfront(&"poi_open", self, &"", 0.7)
 
 
 func _show_warzone_objective(index: int) -> void:
@@ -1804,6 +1805,7 @@ func show_outpost(arrived_by_map := false) -> void:
 	_clear("poi", false, port_arrival)
 	if port_arrival:
 		screen.present_port_visit(star_map, "%d:%d" % [state.get_instance_id(), state.system_number], marker_origin)
+		Sound.starfront(&"station_dock", self, &"", 0.8)
 	return_button.show()
 	return_button.disabled = false
 	if not (state.is_defense() and screen.compact_focus): return_button.text = "Leave Station"
@@ -1849,7 +1851,8 @@ func _progression_station_service(service_id: String, revision: int) -> void:
 	elif service_id == "random" and not state.arsenal.random_offers.is_empty():
 		_show_arsenal("random")
 	elif state.purchase_progression_service(service_id, revision):
-		Sound.play(&"upgrade_acquired", self)
+		if state.is_defense(): Sound.starfront(&"purchase", self, &"upgrade_acquired")
+		else: Sound.play(&"upgrade_acquired", self)
 		if service_id == "random":
 			_show_arsenal("random")
 		else:
@@ -1987,11 +1990,14 @@ func _purchase_outpost_service(
 		or source != outpost_screen
 	):
 		return
+	var before_hull: int = state.hull
 	if await _run_strategic_action(func(present): return state.purchase_service(slot, revision, amount, card_index, present)):
 		return_to_outpost = true
 		if not card_feedback.is_empty() and state.pending_choice != "replace":
 			card_management.accepted("purchase", card_feedback)
-			Sound.play(&"upgrade_acquired", self)
+			if not state.is_defense(): Sound.play(&"upgrade_acquired", self)
+		if state.is_defense():
+			Sound.starfront(&"repair" if state.hull > before_hull else &"purchase", self, &"upgrade_acquired" if not card_feedback.is_empty() and state.pending_choice != "replace" else &"")
 		_purchase_finished()
 
 
@@ -2015,6 +2021,8 @@ func _present_resolved_outcome(suspense: bool, flash: bool) -> void:
 	if _presentation_current(revision, resolved_state):
 		phase = Phase.DESTINATION
 		show_outcome()
+		if state.is_defense() and not state.run_ended and state.last_poi_success >= 0:
+			Sound.starfront(&"reward" if state.last_poi_success == 1 else &"result_negative", self)
 
 
 func _approach(index: int, slot: int, suspense: bool = false) -> void:
@@ -2458,6 +2466,7 @@ func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
 	_clear("poi")
+	Sound.starfront(&"liberation_briefing", self, &"", 0.75)
 	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	header.title.text = title.text
 	var surface: MeshInstance3D
@@ -2679,6 +2688,7 @@ func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	receipt.present(state, world_name, frozen, Callable(),
 		func(): receipt.queue_free(), settings_button.menu.present,
 		"PLANET LIBERATED" if won else "ASSAULT DEFEATED", result_text, 1 if won else 0)
+	Sound.starfront(&"reward" if won else &"result_negative", receipt)
 	if won: get_node("/root/Music").play_result(true)
 	await receipt.tree_exited
 	overlay.queue_free()
@@ -3059,6 +3069,7 @@ func _confirm_field_repair(amount: int, revision: int) -> void:
 		return
 	if not state.field_repair(amount, revision):
 		return
+	if state.is_defense(): Sound.starfront(&"repair", self)
 	resource_bar.exploration(state)
 	field_repairs.refresh_after_repair()
 
@@ -3270,6 +3281,9 @@ func _present_defense_update(events: Dictionary) -> void:
 		elif not events.get("spawned", []).is_empty():
 			notice = "Enemy reinforcements entering the system"
 	if not notice.is_empty(): capture_hud.dismiss(notice, notice_kind)
+	if show_impact and star_map.visible:
+		if events.get("escalated", false): Sound.starfront(&"mothership_warning", self)
+		elif not events.get("spawned", []).is_empty(): Sound.starfront(&"reinforcement_warning", self, &"", 0.65)
 	if events.get("convoy_reward", 0) > 0: resource_bar.exploration(state)
 	# Strategic overview shows live pressure and movement. Travel alone opens
 	# interception screens; action results are still routed by their caller.
@@ -3331,6 +3345,7 @@ func _reveal_mothership() -> void:
 	if not state.is_defense() or not state.defense.reveal_pending or phase != Phase.OVERVIEW: return
 	# Commit once before animation: restoration never replays the reveal or rewards.
 	state.consume_defense_reveal()
+	Sound.starfront(&"mothership_warning", self)
 	var revision: int = _begin_presentation(Phase.INTRO)
 	var owner: Resource = state
 	screen.overview_hud.metagame.text = "WARNING · Mothership detected\nNeutralize it and clear remaining threats"
@@ -3351,14 +3366,14 @@ func _purchase_station_turret(revision: int, source: OutpostScreen) -> void:
 			or selected_encounter != state.SERVICE_INDEX or not is_instance_valid(source) or source != outpost_screen:
 		return
 	if state.purchase_turret(revision):
-		Sound.play(&"upgrade_acquired", self)
+		Sound.starfront(&"purchase", self, &"upgrade_acquired")
 		show_outpost()
 
 func _purchase_station_pulse(kind: String, revision: int, source: OutpostScreen) -> void:
 	if inspecting or presenting_outcome or transitioning or phase != Phase.DESTINATION or view_kind != "poi" or selected_encounter != state.SERVICE_INDEX or not is_instance_valid(source) or source != outpost_screen:
 		return
 	if state.purchase_pulse(kind, revision):
-		Sound.play(&"upgrade_acquired", self)
+		Sound.starfront(&"purchase", self, &"upgrade_acquired")
 		show_outpost()
 
 
@@ -3434,6 +3449,7 @@ func _show_missile(index: int) -> void:
 	selected_encounter = index
 	_clear("poi")
 	screen.present_missile(state, index, inspecting, _resolve_missile)
+	Sound.starfront(&"contact", self, &"", 0.7)
 
 
 func _resolve_missile(index: int, approach: String) -> void:
@@ -3582,7 +3598,7 @@ func _fire_map_pulse(kind: String, index: int = -1) -> void:
 	_cancel_ion_targeting()
 	star_map.sync_defense(state.defense_map_view())
 	star_map.flash_strategic_pulse(origin, target, kind == State.Pulses.ION)
-	Sound.play(&"upgrade_acquired", self)
+	Sound.starfront(&"ion_pulse" if kind == State.Pulses.ION else &"disruption_pulse", self, &"upgrade_acquired")
 	capture_hud.dismiss("Disruption active · 12s" if index < 0 else "Hostile immobilized · 10s", "compact")
 	_refresh_defense_hud()
 	_update_decoy_controls()
@@ -3690,6 +3706,7 @@ func _place_decoy() -> void:
 	var at: Vector3 = star_map.decoy_point()
 	var placed: bool = state.place_turret(at) if deployment_kind == "turret" else state.deploy_decoy(at)
 	if not placed: return
+	Sound.starfront(&"turret_deploy" if deployment_kind == "turret" else &"decoy_deploy", self)
 	_cancel_decoy(false)
 	star_map.sync_defense(state.defense_map_view())
 	_refresh_defense_hud()

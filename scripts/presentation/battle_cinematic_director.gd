@@ -246,6 +246,12 @@ func _set_camera(pose: Transform3D, fov: float) -> void:
 
 func _stage(label: String) -> void:
 	stage = label
+	if not skipped and Preferences.ui_motion() > 0:
+		match label:
+			"establishing": Sound.space(&"approach", self)
+			"flyby": Sound.space(&"maneuver", self)
+			"confrontation": Sound.space(&"brake", self)
+			"engine_charge": Sound.space(&"engine", self)
 	stage_changed.emit(label)
 
 
@@ -434,7 +440,7 @@ func beam_charge(actor: Node3D, victim: Node3D, ease_from_gameplay: bool) -> voi
 			_set_camera(_camera_rest.interpolate_with(firing_pose, p), lerpf(default_fov, settings.beam_fov, p)),
 			0.0, 1.0, settings.duration(approach)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	motion.chain().tween_callback(settled.emit)
-	Sound.play(&"emp_charge", self)
+	Sound.space(&"core_charge", self, &"emp_charge")
 	_stage("beam_charge")
 	if active and token == revision:
 		await settled
@@ -686,6 +692,7 @@ func skip() -> void:
 	if not active:
 		return
 	skipped = true
+	_stop_space_audio()
 	if motion and motion.is_valid():
 		motion.kill()
 	if kind == "departure" and is_instance_valid(_transition) and _transition.curtain.visible:
@@ -751,7 +758,15 @@ func _finish() -> void:
 	settled.emit()
 
 
+func _stop_space_audio() -> void:
+	if not is_inside_tree(): return
+	var board := Sound.space_board(self)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and board != null: sfx.stop_space(board)
+
+
 func cancel() -> void:
+	if active: _stop_space_audio()
 	command_camera.release()
 	revision += 1
 	_finish()

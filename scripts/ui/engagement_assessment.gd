@@ -326,6 +326,14 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 	dossier_frame.modulate.a = 0.0 if animated else 1.0
 
 
+# The guided briefing must highlight the live telemetry, not the former
+# lower stack once its children have been moved into the split dossier.
+func briefing_anchor() -> Control:
+	if _split_contact and is_instance_valid(intelligence):
+		return panels[1]
+	return lower
+
+
 func restore_dossier() -> void:
 	if is_instance_valid(dossier_backdrop): dossier_backdrop.show()
 	if is_instance_valid(dossier_frame):

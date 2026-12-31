@@ -171,6 +171,7 @@ func prepare_covered() -> void:
 
 
 func _construct(budget: Budget) -> void:
+	set_meta(&"ground_audio_board", true)
 	var background := ColorRect.new()
 	background.color = Color("0d1822")
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -794,6 +795,8 @@ func _reset_card_motion() -> void:
 	card_motion.shared_enemy_profile = enemy_profile
 
 func _restart() -> void:
+	var audio := get_node_or_null("/root/Sfx")
+	if audio != null: audio.stop_ground(self)
 	if is_instance_valid(bookends): bookends.cancel()
 	revision += 1
 	_reset_card_motion()
@@ -1076,11 +1079,13 @@ func _checkpoint_feedback(i: int, before: Dictionary, after: Dictionary) -> Stri
 		feedback.checkpoint_destroyed(i, conquest)
 	if after.status == "secured" and before.status != "secured":
 		feedback.float_text(i, "player", "LANE SECURED", ALLY, 2.0)
-		Sound.play(&"result_reveal", self, 0.8)
+		Sound.ground(&"lane_secured", self, &"result_reveal", 0.8)
 	elif after.status == "lost" and before.status != "lost":
 		feedback.float_text(i, "player", "LANE LOST", HOSTILE, 2.0)
+		Sound.ground(&"lane_lost", self, &"", 0.8)
 	elif not conquest.is_empty():
 		feedback.float_text(i, "player", "ADVANCING", ALLY, 2.0)
+		Sound.ground(&"advance", self, &"", 0.7)
 	return conquest
 
 func _present_reinforcements() -> void:
@@ -1088,6 +1093,7 @@ func _present_reinforcements() -> void:
 		var text := "REINFORCEMENTS +%d Health · +%d Armor" % [entry.hull, entry.shields]
 		feedback.float_text(entry.lane, entry.side, text, ALLY if entry.side == "player" else HOSTILE, 2.0)
 		feedback.restoration(entry.lane, entry.side, entry.hull, entry.shields)
+		Sound.ground(&"reinforcements", self, &"", 0.75)
 		if notice != null:
 			notice.text = "%s %s / REINFORCEMENTS REDISTRIBUTED" % [Model.NAMES[entry.from].to_upper(), "SECURED" if entry.side == "player" else "LOST"]
 
@@ -1227,7 +1233,7 @@ func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool,
 	var messages := PackedStringArray()
 	if not discard and not result.armed and int(result.report.get("direct_damage", 0)) > 0:
 		feedback.card_tracer(actual_lane, side, card)
-		Sound.play(&"weapon_discharge", self, 0.65)
+		Sound.ground(Sound.GroundBank.orbital_cue(card), self, &"weapon_discharge", 0.65)
 		if not (await _wait(0.45, ticket)): return {}
 	for owner in [side, Model.other(side)]:
 		var old: Dictionary = before.lanes[actual_lane][owner]
@@ -1250,6 +1256,12 @@ func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool,
 		if not effects.is_empty(): messages.append(label + " " + effects)
 		var shared_effects := Feedback.effect_delta(before.shared[owner], after.shared[owner])
 		if not shared_effects.is_empty(): messages.append(label + " " + shared_effects)
+	if not private_order and not discard and not result.armed:
+		var changed_status := false
+		for owner in [side, Model.other(side)]:
+			changed_status = changed_status or not Feedback.effect_delta(before.lanes[actual_lane][owner], result.impact[owner]).is_empty()
+			changed_status = changed_status or not Feedback.effect_delta(before.shared[owner], after.shared[owner]).is_empty()
+		if changed_status: Sound.ground(&"status", self, &"", 0.65)
 	if not global_order and not discard and not result.armed and int(result.report.get("direct_damage", 0)) <= 0:
 		feedback.support_pulse(actual_lane, side)
 	if not result.trap.is_empty():
@@ -1263,7 +1275,9 @@ func _resolve_presented_order(side: String, slot: int, lane: int, discard: bool,
 	if not result.tactic.is_empty(): messages.append("Hand tactic: " + str(result.tactic.get("kind", "")))
 	var conquest := _checkpoint_feedback(actual_lane, before.lanes[actual_lane], after.lanes[actual_lane])
 	if not conquest.is_empty(): messages.append(conquest)
-	if result.extra: messages.append("PLAY AGAIN")
+	if result.extra:
+		messages.append("PLAY AGAIN")
+		Sound.ground(&"extra", self, &"", 0.7)
 	if int(result.paid) > 0: messages.insert(0, "Cost %d %s" % [result.paid, card.family.capitalize()])
 	var effects_text := " · ".join(messages) if not messages.is_empty() else "No numerical change"
 	_show_phase(caption + " RESOLVED · " + effects_text, actual_lane if focused_card or (not global_order and side == "player") else -1, actor_color, not conquest.is_empty())
@@ -1293,7 +1307,7 @@ func _player_order(slot: int, discard: bool) -> void:
 		busy = false
 		_show_phase("ALLIED EXTRA ACTION" if result.get("extra", false) else (model.outcome if not model.outcome.is_empty() else "ALLIED COMMAND"))
 		if not model.outcome.is_empty():
-			Sound.play(&"result_reveal", self)
+			Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal")
 			_finish_expedition_result()
 		return
 	await _next_round()
@@ -1371,7 +1385,7 @@ func _next_round() -> void:
 	_set_hand_retracted(false)
 	_show_phase("ALLIED COMMAND" if model.outcome.is_empty() else model.outcome)
 	if not model.outcome.is_empty():
-		Sound.play(&"result_reveal", self)
+		Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal")
 		_finish_expedition_result()
 
 func _finish_expedition_result() -> void:
@@ -1384,7 +1398,7 @@ func _request_exit() -> void:
 	if model.can_claim_victory():
 		if busy or result_sent or not model.claim_victory(): return
 		_show_phase(model.outcome)
-		Sound.play(&"result_reveal", self)
+		Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal")
 		if expedition_mode:
 			_finish_expedition_result()
 			return

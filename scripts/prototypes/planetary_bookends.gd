@@ -38,6 +38,7 @@ func arrive(host: Control) -> void:
 	weight = 1.0
 	veil.modulate.a = 1.0
 	caption.text = "PLANETARY ASSAULT\n" + str(host.planet_name)
+	Sound.ground(&"arrival", host, &"", 0.6)
 	caption.modulate = Color.WHITE
 	hud.modulate.a = 0.0
 	animation = create_tween().set_parallel(true)
@@ -63,7 +64,7 @@ func depart(host: Control, outcome: String) -> void:
 	animation.tween_property(caption, "modulate:a", 1.0, 0.3)
 	animation.tween_property(self, "weight", 0.35, 1.3)
 	animation.tween_property(veil, "modulate:a", 1.0, 0.55).set_delay(0.8)
-	if outcome.is_empty(): Sound.play(&"result_reveal", host, 0.55)
+	if outcome.is_empty(): Sound.ground(&"withdrawal", host, &"result_reveal", 0.55)
 
 func apply_camera(camera: Camera3D, groups: Array[Dictionary]) -> void:
 	if not visible or weight <= 0.0 or groups.size() != 3: return

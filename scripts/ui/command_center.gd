@@ -180,11 +180,12 @@ func open(expedition: Resource, target: int, owner: Control) -> void:
 	Motion.open_window(shade, true, REVEAL_TIME_SCALE)
 	select_tab(active if target < 0 else target, false)
 	_activate_components()
-	Sound.play(&"ui_confirm", self)
+	Sound.interface_cue(&"panel_open", self, &"ui_confirm")
 
 
 func select_tab(index: int, animate := true) -> void:
 	if not shade.visible or Motion.window_closing(shade): return
+	var changed := index != active
 	_reset_activation()
 	if index != Tab.ARCHIVE: archive.close_workspace()
 	var pages := [status, grid.shade, archive.shade]
@@ -209,7 +210,9 @@ func select_tab(index: int, animate := true) -> void:
 				archive._show_collection(archive.current_card.identity_key() if archive.current_card else "", archive.gallery.scroll_anchor())
 			archive_dirty = false
 	refresh_header()
-	if animate: _activate_tab()
+	if animate:
+		_activate_tab()
+		if changed: Sound.interface_cue(&"tab_change", self)
 	var restored: Control = focus_memory[index].get_ref() if focus_memory.has(index) else null
 	if is_instance_valid(restored) and restored.is_visible_in_tree() and not (restored is BaseButton and restored.disabled): restored.grab_focus()
 	elif index == Tab.ENGINEERING: grid.canvas.grab_focus()
@@ -325,6 +328,7 @@ func _tab_alpha(progress: float, part: Control) -> void:
 
 func request_close() -> void:
 	if not shade.visible or Motion.window_closing(shade): return
+	Sound.interface_cue(&"panel_close", self)
 	_reset_activation()
 	Motion.close_window(shade, dismiss, true, REVEAL_TIME_SCALE)
 
