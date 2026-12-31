@@ -8,10 +8,15 @@ on:
         default: public
         options: [public, alpha, audition]
       expected_commit:
-        description: Optional exact commit pin (launcher sets this for public smoke)
+        description: Optional exact commit pin (launcher sets this for cloud builds)
         type: string
         required: false
         default: ''
+      ios_device:
+        description: Signed iOS IPA instead of unsigned simulator (protected alpha only)
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -27,7 +32,7 @@ jobs:
         include:
           - {target: windows, os: windows-2025}
           - {target: android, os: ubuntu-24.04}
-          - {target: simulator, os: macos-26}
+          - {target: "${{ inputs.ios_device && 'device' || 'simulator' }}", os: macos-26}
     runs-on: ${{ matrix.os }}
     environment: ${{ inputs.profile == 'public' && 'public-fallback' || 'alpha-owner' }}
     timeout-minutes: 70
@@ -41,7 +46,12 @@ jobs:
       - name: Verify the requested commit pin before building
         env:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          IOS_DEVICE: ${{ inputs.ios_device }}
         run: |
+          if [ "$IOS_DEVICE" = 'true' ] && [ "$PROFILE" != 'alpha' ]; then
+            echo 'Signed iOS is available only in the protected alpha profile.' >&2
+            exit 1
+          fi
           if [ -n "$EXPECTED_COMMIT" ] && [ "$EXPECTED_COMMIT" != "$GITHUB_SHA" ]; then
             echo 'Ref changed after release selection; dispatch again from reviewed main.' >&2
             exit 1
@@ -53,7 +63,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - if: matrix.target == 'simulator'
+      - if: matrix.target == 'simulator' || matrix.target == 'device'
         run: echo "DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer" >> "$GITHUB_ENV"
       - if: matrix.target == 'android'
         uses: actions/setup-java@v4
@@ -76,7 +86,7 @@ jobs:
         if: inputs.profile == 'public'
         run: python tools/alpha_release.py build --target "$TARGET" --out "$RUNNER_TEMP/public"
       - name: Build and deliver only to owner Drive
-        if: inputs.profile != 'public'
+        if: inputs.profile != 'public' && matrix.target != 'device'
         env:
           ARC_CLIENT_ID: ${{ secrets.ARC_CLIENT_ID }}
           ARC_CLIENT_SECRET: ${{ secrets.ARC_CLIENT_SECRET }}
@@ -86,6 +96,18 @@ jobs:
           ARC_ALIAS: ${{ matrix.target == 'android' && secrets.ARC_ALIAS || '' }}
           ARC_PASSWORD: ${{ matrix.target == 'android' && secrets.ARC_PASSWORD || '' }}
         run: python tools/alpha_release.py build --profile "$PROFILE" --target "$TARGET" --upload
+      - name: Provision ephemeral Mac, build IPA and deliver only to owner Drive
+        if: inputs.profile == 'alpha' && inputs.ios_device && matrix.target == 'device'
+        env:
+          ARC_CLIENT_ID: ${{ secrets.ARC_CLIENT_ID }}
+          ARC_CLIENT_SECRET: ${{ secrets.ARC_CLIENT_SECRET }}
+          ARC_REFRESH_TOKEN: ${{ secrets.ARC_REFRESH_TOKEN }}
+          ARC_DRIVE_FOLDER: ${{ secrets.ARC_DRIVE_FOLDER }}
+          ARC_APPLE_CERT_P12: ${{ secrets.ARC_APPLE_CERT_P12 }}
+          ARC_APPLE_CERT_PASSWORD: ${{ secrets.ARC_APPLE_CERT_PASSWORD }}
+          ARC_APPLE_PROVISION_PROFILE: ${{ secrets.ARC_APPLE_PROVISION_PROFILE }}
+          ARC_APPLE_TEAM: ${{ secrets.ARC_APPLE_TEAM }}
+        run: python tools/alpha_apple_ci.py
       - uses: actions/upload-artifact@v4
         if: always() && inputs.profile == 'public'
         with:

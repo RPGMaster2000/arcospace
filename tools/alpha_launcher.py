@@ -15,6 +15,7 @@ import warnings
 
 from alpha_assets import ARCHIVE_MAX, EXPANDED_MAX, Failure, archive_specs, canonical, digest, inventory, require
 from alpha_release import ROOT, bundle_name, clean_commit
+from alpha_apple_ci import apple_device_selected
 
 REPO = "RPGMaster2000/arcospace"
 SIGNING_ALIAS = "arcospace-alpha"
@@ -371,11 +372,12 @@ def run_local(profile, targets, spec, commit, home=None, host=None, run=run_pipe
     return packages
 
 
-def ci_command(gh, remote_commit, commit, profile="public"):
+def ci_command(gh, remote_commit, commit, profile="public", ios_device=False):
     require(remote_commit == commit, "Local HEAD must match reviewed GitHub main exactly")
     require(profile in ("public", "alpha"), "Unsupported cloud build profile")
+    require(not ios_device or profile == "alpha", "Signed iOS requires the private alpha profile")
     return [gh, "workflow", "run", "closed-alpha.yml", "--repo", REPO,
-            "--ref", "main", "-f", "profile=" + profile, "-f", "expected_commit=" + commit]
+            "--ref", "main", "-f", "profile=" + profile, "-f", "expected_commit=" + commit, "-f", "ios_device=" + ("true" if ios_device else "false")]
 
 
 def check_cloud_owner(gh, env):
@@ -388,8 +390,10 @@ def check_cloud_owner(gh, env):
                             capture_output=True, text=True, env=env, cwd=ROOT)
     needed = {"ARC_CLIENT_ID", "ARC_CLIENT_SECRET", "ARC_REFRESH_TOKEN", "ARC_DRIVE_FOLDER",
               "ARC_KEYSTORE", "ARC_ALIAS", "ARC_PASSWORD"}
-    require(result.returncode == 0 and needed <= set(result.stdout.splitlines()),
+    names = set(result.stdout.splitlines())
+    require(result.returncode == 0 and needed <= names,
             "Configure the protected alpha-owner environment secrets before cloud builds")
+    return apple_device_selected(names)
 
 
 def dispatch_cloud(commit, profile):
@@ -400,19 +404,30 @@ def dispatch_cloud(commit, profile):
     result = subprocess.run([gh, "api", "repos/" + REPO + "/commits/main", "--jq", ".sha"],
                             capture_output=True, text=True, env=env, cwd=ROOT)
     require(result.returncode == 0, "GitHub access unavailable; authenticate gh separately")
-    args = ci_command(gh, result.stdout.strip(), commit, profile)
-    if profile == "alpha":
-        check_cloud_owner(gh, env)
+    require(result.stdout.strip() == commit, "Local HEAD must match reviewed GitHub main exactly")
+    ios_device = check_cloud_owner(gh, env) if profile == "alpha" else False
+    args = ci_command(gh, result.stdout.strip(), commit, profile, ios_device=ios_device)
     check_commit(commit)
     require(subprocess.run(args, cwd=ROOT, env=env).returncode == 0, "GitHub build dispatch failed")
     if profile == "alpha":
-        print("Closed-alpha build dispatched. Packages go only to the configured owner-private Drive. No tester invitations or publishing.")
+        print("Closed-alpha build dispatched: Windows ZIP, Android APK and "
+              + ("signed iOS IPA." if ios_device else "unsigned iPhone simulator ZIP (test only; not installable on iPhone)."))
+        print("Packages go only to the configured owner-private Drive. No tester invitations or publishing.")
+        if not ios_device:
+            print("Signed iOS remains blocked until all four protected Apple signing secrets are configured.")
     else:
         print("Public smoke dispatched. Check GitHub Actions for the run; no private assets or release upload.")
 
 
 def main():
     require(sys.version_info >= (3, 13), "Python 3.13 or newer required")
+    if sys.argv[1:] == ["--cloud-alpha"]:
+        commit = clean_commit()
+        spec = read_contract(commit)
+        bundle_spec(spec, "alpha")
+        dispatch_cloud(commit, "alpha")
+        return 0
+    require(not sys.argv[1:], "Use --cloud-alpha or start the interactive menu without arguments")
     menu = plans(platform.system())
     while True:
         commit = clean_commit()

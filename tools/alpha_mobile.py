@@ -1,6 +1,7 @@
 """Platform tools run only after the common contract, isolated stage and Godot import."""
 import base64
 import json
+import os
 from pathlib import Path
 import platform
 import plistlib
@@ -190,5 +191,26 @@ def apple(b):
     app, = (b.work / "inspect/Payload").glob("*.app")
     check_app(b, app)
     b.run("Verify iOS signature", "codesign", "--verify", "--deep", "--strict", app, env=env)
+    expected_cert = os.getenv("ARC_APPLE_EXPECTED_CERT_SHA256")
+    expected_uuid = os.getenv("ARC_APPLE_EXPECTED_PROFILE_UUID")
+    require(bool(expected_cert) == bool(expected_uuid), "Incomplete expected Apple signing identity")
+    if expected_cert:
+        # The protected Mac wrapper binds the imported identity to the profile.
+        # Verify the exported IPA still uses precisely that certificate/profile.
+        require(re.fullmatch(r"[a-f0-9]{64}", expected_cert), "Invalid expected Apple signing certificate")
+        certificate = b.work / "signed-certificate-"
+        b.run("Inspect signing certificate", "codesign", "-d", "--extract-certificates=" + str(certificate), app, env=env)
+        require(digest(Path(str(certificate) + "0").read_bytes()) == expected_cert,
+                "Exported IPA signing certificate mismatch")
+        profile_bytes = b.run("Inspect embedded provisioning profile", "security", "cms", "-D",
+                              "-i", app / "embedded.mobileprovision", env=env).encode()
+        from alpha_apple_ci import validate_profile
+        actual_uuid, certificates = validate_profile(plistlib.loads(profile_bytes), team, b.spec["ios_id"])
+        require(actual_uuid == expected_uuid
+                and expected_cert in {digest(der) for der in certificates}, "Exported IPA profile mismatch")
+        identity = b.run("Inspect signed application team", "codesign", "-dv", "--verbose=4", app, env=env)
+        require(re.search(r"(?m)^TeamIdentifier=" + re.escape(team) + r"$", identity),
+                "Exported IPA team mismatch")
+        b.report["ios_certificate_sha256"] = expected_cert
     b.report["signing"] = "verified device archive"
     return ipa

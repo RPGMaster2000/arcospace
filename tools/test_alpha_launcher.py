@@ -230,11 +230,17 @@ class LauncherTests(unittest.TestCase):
         args = launcher.ci_command("gh", COMMIT, COMMIT)
         self.assertIn("profile=public", args)
         self.assertIn("expected_commit=" + COMMIT, args)
+        self.assertIn("ios_device=false", args)
         self.assertNotIn("release", args)
         self.assertNotIn("profile=alpha", args)
         alpha = launcher.ci_command("gh", COMMIT, COMMIT, "alpha")
         self.assertIn("profile=alpha", alpha)
         self.assertIn("expected_commit=" + COMMIT, alpha)
+        self.assertIn("ios_device=false", alpha)
+        signed = launcher.ci_command("gh", COMMIT, COMMIT, "alpha", ios_device=True)
+        self.assertIn("ios_device=true", signed)
+        with self.assertRaises(assets.Failure):
+            launcher.ci_command("gh", COMMIT, COMMIT, "public", ios_device=True)
         with self.assertRaises(assets.Failure):
             launcher.ci_command("gh", "b" * 40, COMMIT)
         with self.assertRaises(assets.Failure):
@@ -245,7 +251,7 @@ class LauncherTests(unittest.TestCase):
                            "ARC_KEYSTORE", "ARC_ALIAS", "ARC_PASSWORD"])
         with patch.object(launcher.subprocess, "run", side_effect=[Mock(returncode=0, stdout="RPGMaster2000\n"),
                                                                     Mock(returncode=0, stdout=names)]) as run:
-            launcher.check_cloud_owner("gh", {})
+            self.assertFalse(launcher.check_cloud_owner("gh", {}))
             self.assertIn("--env", run.call_args.args[0])
             self.assertIn("alpha-owner", run.call_args.args[0])
         with patch.object(launcher.subprocess, "run", return_value=Mock(returncode=0, stdout="other-user\n")):
@@ -255,3 +261,45 @@ class LauncherTests(unittest.TestCase):
                                                                     Mock(returncode=0, stdout="ARC_ALIAS")]):
             with self.assertRaisesRegex(assets.Failure, "environment secrets"):
                 launcher.check_cloud_owner("gh", {})
+
+    def test_cloud_owner_complete_apple_configuration_and_partial_failure(self):
+        from alpha_apple_ci import APPLE_SECRETS
+        needed = {"ARC_CLIENT_ID", "ARC_CLIENT_SECRET", "ARC_REFRESH_TOKEN", "ARC_DRIVE_FOLDER",
+                  "ARC_KEYSTORE", "ARC_ALIAS", "ARC_PASSWORD"}
+        for configured, expected in ((set(), False), (APPLE_SECRETS, True)):
+            with patch.object(launcher.subprocess, "run", side_effect=[
+                    Mock(returncode=0, stdout="RPGMaster2000\n"),
+                    Mock(returncode=0, stdout="\n".join(sorted(needed | configured)))]):
+                self.assertEqual(launcher.check_cloud_owner("gh", {}), expected)
+        with patch.object(launcher.subprocess, "run", side_effect=[
+                Mock(returncode=0, stdout="RPGMaster2000\n"),
+                Mock(returncode=0, stdout="\n".join(sorted(needed | {"ARC_APPLE_TEAM"})))]):
+            with self.assertRaisesRegex(assets.Failure, "Incomplete Apple signing"):
+                launcher.check_cloud_owner("gh", {})
+
+    def test_cloud_dispatch_selects_simulator_or_device_without_publishing(self):
+        for signed in (False, True):
+            with patch.object(launcher, "check_commit"), patch.object(launcher.shutil, "which", return_value="gh"), \
+                    patch.object(launcher, "check_cloud_owner", return_value=signed), \
+                    patch.object(launcher.subprocess, "run", side_effect=[
+                        Mock(returncode=0, stdout=COMMIT), Mock(returncode=0)]) as run, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                launcher.dispatch_cloud(COMMIT, "alpha")
+            args = run.call_args.args[0]
+            self.assertIn("profile=alpha", args)
+            self.assertIn("ios_device=" + ("true" if signed else "false"), args)
+            self.assertIn("expected_commit=" + COMMIT, args)
+            self.assertNotIn("release", args)
+            self.assertIn("signed iOS IPA" if signed else "not installable on iPhone", output.getvalue())
+
+    def test_release_cmd_defaults_to_cloud_alpha_only(self):
+        with patch.object(launcher.sys, "version_info", (3, 13)), \
+                patch.object(launcher.sys, "argv", ["alpha_launcher", "--cloud-alpha"]), \
+                patch.object(launcher, "clean_commit", return_value=COMMIT), \
+                patch.object(launcher, "read_contract", return_value=self.spec), \
+                patch.object(launcher, "dispatch_cloud") as dispatch:
+            self.assertEqual(launcher.main(), 0)
+        dispatch.assert_called_once_with(COMMIT, "alpha")
+        cmd = (launcher.ROOT / "Release.cmd").read_text()
+        self.assertIn('set "MODE=--cloud-alpha"', cmd)
+        self.assertIn('"/menu"', cmd)
