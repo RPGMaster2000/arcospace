@@ -8,7 +8,7 @@ Install Git and 64-bit Python 3.13. Use the reviewed clean checkout; do not buil
 
 ### Convenient local release menu
 
-On Windows double-click `Release.cmd` in the repository root (or run it from CMD). Choose the Windows or Android closed-alpha package, **both together**, a separate owner-only audition, or a credential-free public smoke. On a provisioned Mac run `./Release.sh` (or `python3 tools/alpha_launcher.py`) for simulator and local signed iOS builds. None of these options uploads a release, invites a tester, installs an app, creates a signing key or changes Git history.
+On Windows double-click `Release.cmd` in the repository root (or run it from CMD). Choose the Windows or Android closed-alpha package, **both together**, a separate owner-only audition, or a credential-free public smoke. On a provisioned Mac run `./Release.sh` (or `python3 tools/alpha_launcher.py`) for simulator and local signed iOS builds. None publishes a release, invites a tester, installs an app, creates a signing key or changes Git history. The explicit GitHub alpha matrix option dispatches the existing protected owner-private Drive build workflow; it checks the owner account and required secret names first, without reading secret values.
 
 The menu reads the exact committed contract and checks the clean commit again before and after each build. It searches Downloads and existing output folders in `~/Arcospace-builds` for the expected versioned bundle filename and verifies its SHA-256. If the bundle isn't present, the menu can prepare it offline from the exact pinned source ZIPs in Downloads or a directory you select; wrong names/hashes stop the operation. Mixed individual sources still use the explicit preparation command below. Owner audition packages are distinct and never distributable. A paired Windows/Android build uses the same commit, contract and bundle, and stops if any pin changes or any stage fails.
 
@@ -16,7 +16,7 @@ For Android, the existing owner key must be at `~/Arcospace-signing/arcospace-al
 
 The menu prints the actual completed package path and keeps the reports and checksums beside it in `~/Arcospace-builds`. Review the physical-device sign-off below before sharing compiled packages. No asset ZIP should ever be sent to a tester.
 
-If GitHub CLI (`gh`) is already configured, the menu can dispatch **public smoke only**, with no private inputs or distributable package delivery. The workflow verifies the exact selected main commit before building; if main changes, it fails rather than testing another revision. Private hosted owner-Drive delivery remains a separate explicit operation described below.
+If GitHub CLI (`gh`) is already configured, the menu can dispatch **public smoke or the explicitly selected owner-private alpha matrix**. Public smoke uses no private inputs and delivers only logs; the alpha matrix delivers compiled packages and reports only to the configured private Drive. The workflow verifies the exact selected main commit before building; if main changes, it fails rather than testing another revision. The protected owner environment setup is described below.
 
 For the original noninteractive public Windows smoke from the repository root, use:
 

@@ -50,7 +50,7 @@ class LauncherTests(unittest.TestCase):
         for host in ("Windows", "Darwin", "Linux"):
             for _, (_, profile, targets) in launcher.plans(host).items():
                 if targets == ("ci",):
-                    self.assertEqual(profile, "public")
+                    self.assertIn(profile, ("public", "alpha"))
                     continue
                 for target in targets:
                     bundle = None if profile == "public" else self.bundle_path
@@ -226,11 +226,32 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(assets.Failure, "checksum"):
             launcher.checked_report(self.out, set(), COMMIT, "alpha", "windows", "contract", self.bundle["sha256"])
 
-    def test_ci_is_public_only_and_pins_exact_commit(self):
+    def test_ci_pins_exact_commit_and_never_dispatches_audition(self):
         args = launcher.ci_command("gh", COMMIT, COMMIT)
         self.assertIn("profile=public", args)
         self.assertIn("expected_commit=" + COMMIT, args)
         self.assertNotIn("release", args)
         self.assertNotIn("profile=alpha", args)
+        alpha = launcher.ci_command("gh", COMMIT, COMMIT, "alpha")
+        self.assertIn("profile=alpha", alpha)
+        self.assertIn("expected_commit=" + COMMIT, alpha)
         with self.assertRaises(assets.Failure):
             launcher.ci_command("gh", "b" * 40, COMMIT)
+        with self.assertRaises(assets.Failure):
+            launcher.ci_command("gh", COMMIT, COMMIT, "audition")
+
+    def test_cloud_owner_checks_identity_and_secret_names_only(self):
+        names = "\n".join(["ARC_CLIENT_ID", "ARC_CLIENT_SECRET", "ARC_REFRESH_TOKEN", "ARC_DRIVE_FOLDER",
+                           "ARC_KEYSTORE", "ARC_ALIAS", "ARC_PASSWORD"])
+        with patch.object(launcher.subprocess, "run", side_effect=[Mock(returncode=0, stdout="RPGMaster2000\n"),
+                                                                    Mock(returncode=0, stdout=names)]) as run:
+            launcher.check_cloud_owner("gh", {})
+            self.assertIn("--env", run.call_args.args[0])
+            self.assertIn("alpha-owner", run.call_args.args[0])
+        with patch.object(launcher.subprocess, "run", return_value=Mock(returncode=0, stdout="other-user\n")):
+            with self.assertRaisesRegex(assets.Failure, "repository owner"):
+                launcher.check_cloud_owner("gh", {})
+        with patch.object(launcher.subprocess, "run", side_effect=[Mock(returncode=0, stdout="RPGMaster2000\n"),
+                                                                    Mock(returncode=0, stdout="ARC_ALIAS")]):
+            with self.assertRaisesRegex(assets.Failure, "environment secrets"):
+                launcher.check_cloud_owner("gh", {})

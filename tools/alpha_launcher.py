@@ -21,9 +21,10 @@ SIGNING_ALIAS = "arcospace-alpha"
 
 
 def plans(host):
-    """Menu entries (description, profile, targets). CI is public smoke only."""
+    """Menu entries (description, profile, targets). CI never publishes to testers."""
     common = {
         "7": ("GitHub public smoke matrix (build checks only)", "public", ("ci",)),
+        "8": ("GitHub closed alpha matrix (deliver to owner-private Drive ONLY)", "alpha", ("ci",)),
     }
     if host == "Windows":
         return {
@@ -370,15 +371,28 @@ def run_local(profile, targets, spec, commit, home=None, host=None, run=run_pipe
     return packages
 
 
-def ci_command(gh, remote_commit, commit):
+def ci_command(gh, remote_commit, commit, profile="public"):
     require(remote_commit == commit, "Local HEAD must match reviewed GitHub main exactly")
-    # Private workflows deliver to owner Drive, so the launcher deliberately
-    # dispatches only public smoke. No release publishing, upload or invitations.
+    require(profile in ("public", "alpha"), "Unsupported cloud build profile")
     return [gh, "workflow", "run", "closed-alpha.yml", "--repo", REPO,
-            "--ref", "main", "-f", "profile=public", "-f", "expected_commit=" + commit]
+            "--ref", "main", "-f", "profile=" + profile, "-f", "expected_commit=" + commit]
 
 
-def dispatch_public(commit):
+def check_cloud_owner(gh, env):
+    login = subprocess.run([gh, "api", "user", "--jq", ".login"], capture_output=True,
+                           text=True, env=env, cwd=ROOT)
+    require(login.returncode == 0 and login.stdout.strip().casefold() == REPO.split("/")[0].casefold(),
+            "Private build must be dispatched by the repository owner")
+    result = subprocess.run([gh, "secret", "list", "--repo", REPO, "--env", "alpha-owner",
+                             "--json", "name", "--jq", ".[].name"],
+                            capture_output=True, text=True, env=env, cwd=ROOT)
+    needed = {"ARC_CLIENT_ID", "ARC_CLIENT_SECRET", "ARC_REFRESH_TOKEN", "ARC_DRIVE_FOLDER",
+              "ARC_KEYSTORE", "ARC_ALIAS", "ARC_PASSWORD"}
+    require(result.returncode == 0 and needed <= set(result.stdout.splitlines()),
+            "Configure the protected alpha-owner environment secrets before cloud builds")
+
+
+def dispatch_cloud(commit, profile):
     check_commit(commit)
     gh = shutil.which("gh")
     require(gh, "GitHub CLI (gh) must already be installed and authenticated")
@@ -386,10 +400,15 @@ def dispatch_public(commit):
     result = subprocess.run([gh, "api", "repos/" + REPO + "/commits/main", "--jq", ".sha"],
                             capture_output=True, text=True, env=env, cwd=ROOT)
     require(result.returncode == 0, "GitHub access unavailable; authenticate gh separately")
-    args = ci_command(gh, result.stdout.strip(), commit)
+    args = ci_command(gh, result.stdout.strip(), commit, profile)
+    if profile == "alpha":
+        check_cloud_owner(gh, env)
     check_commit(commit)
-    require(subprocess.run(args, cwd=ROOT, env=env).returncode == 0, "GitHub public smoke dispatch failed")
-    print("Public smoke dispatched. Check GitHub Actions for the run; no private assets or release upload.")
+    require(subprocess.run(args, cwd=ROOT, env=env).returncode == 0, "GitHub build dispatch failed")
+    if profile == "alpha":
+        print("Closed-alpha build dispatched. Packages go only to the configured owner-private Drive. No tester invitations or publishing.")
+    else:
+        print("Public smoke dispatched. Check GitHub Actions for the run; no private assets or release upload.")
 
 
 def main():
@@ -411,7 +430,7 @@ def main():
         _, profile, targets = menu[option]
         try:
             if targets == ("ci",):
-                dispatch_public(commit)
+                dispatch_cloud(commit, profile)
             else:
                 run_local(profile, targets, spec, commit)
         except Failure as error:
