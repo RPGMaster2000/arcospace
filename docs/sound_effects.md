@@ -72,9 +72,10 @@ beeps, per-frame sounds or cues based on predicted damage.
   **Sound Effects Volume (0 = mute)**. Values are stored alongside existing
   preferences in `user://music.cfg`, preserving other keys. The Music toggle
   retains its pause/resume semantics; Music Volume does not restart a track.
-- Music keeps its original player, eight MP3s, randomized battle choice,
-  track-specific gains, tier priority, one-shot victories and title fades.
-  New volume gain is applied on its bus, leaving those player gains intact.
+- Music keeps its original logical cues, randomized battle choice, track-specific
+  gains, tier priority and title fades. The eight former placeholder recordings
+  were removed; cue timing is silent pending cleared music, except the optional
+  owner-only audition. Volume gain is applied on the Music bus.
 - The Sfx autoload owns exactly **12 reusable AudioStreamPlayers**. No player
   creation in `_process`, no runtime waveform generation and no unbounded voices.
   Its explicit static gateway supports @tool scripts and preloaded test scenes;

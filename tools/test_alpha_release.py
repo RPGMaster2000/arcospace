@@ -368,6 +368,45 @@ class AlphaTests(unittest.TestCase):
         with self.assertRaises(assets.Failure):
             release.soundtrack(self.work, approval, "alpha")
 
+
+    def test_explicit_silent_contract_and_surprise_mp3_rejected(self):
+        approval = self.spec["soundtrack"]
+        self.assertEqual(approval["status"], "none")
+        empty = assets.digest(assets.canonical({}))
+        self.assertEqual(approval["sha256"], empty)
+        for profile in ("public", "audition", "alpha"):
+            self.assertEqual(release.soundtrack(self.work, approval, profile), empty)
+        (self.work / "unexpected.MP3").write_bytes(b"fixture")
+        for profile in ("public", "audition", "alpha"):
+            with self.assertRaises(assets.Failure):
+                release.soundtrack(self.work, approval, profile)
+        self.assertFalse(any(path.is_file() for path in (release.ROOT / "assets/sound").glob("*.mp3*")))
+
+    def test_unknown_archive_version_is_offline_only(self):
+        blob, bundle = self.archive_bundle()
+        source = self.work / "archives"
+        source.mkdir()
+        (source / bundle["archives"]["owner_art"]["filename"]).write_bytes(blob)
+        bundle["archives"]["owner_art"]["source_version"] = None
+        rows = assets.inventory("audition", bundle)
+        self.assertEqual(assets.archive_files(bundle, rows, directory=source), self.files)
+        packed, _, payload = assets.assemble("audition", bundle, self.files)
+        bundle["sha256"] = assets.digest(packed)
+        self.assertEqual(assets.unpack("audition", bundle, packed), payload)
+        drive = Mock()
+        with patch.dict(os.environ, {"ARC_ARCHIVE_IDS": '{"owner_art":"private_archive_id"}'}, clear=True):
+            with self.assertRaisesRegex(assets.Failure, "verified Drive versions"):
+                assets.archive_files(bundle, rows, drive=drive)
+        drive.download.assert_not_called()
+        self.spec["bundles"]["audition"] = bundle
+        args = argparse.Namespace(source=None, source_archives=None, profile="audition")
+        with patch.object(release, "Drive") as connector, self.assertRaisesRegex(assets.Failure, "verified Drive versions"):
+            release.prepare(args, self.spec, {}, self.work, None)
+        connector.assert_not_called()
+        self.bundle["files"][0]["source_version"] = None
+        with self.assertRaises(assets.Failure):
+            assets.inventory("audition", self.bundle)
+
     def test_secret_free_child_environment(self):
         args = argparse.Namespace(profile="alpha", target="android")
         with patch.dict(os.environ, {"ARC_REFRESH_TOKEN": "secret", "ARC_PASSWORD": "private"}):

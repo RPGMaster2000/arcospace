@@ -7,15 +7,18 @@ signal preview_changed(requested: bool)
 const BuildProfile = preload("res://scripts/build_profile.gd")
 const PreviewBank = preload("res://scripts/audio/music_preview.gd")
 const PREVIEW_FADE := 1.6
+# Logical cues remain stable for scene ownership, result timing and settings.
+# No bundled soundtrack is cleared for distribution. A future approved music
+# change can populate this map without changing the existing cue contracts.
 const TRACKS = {
-	"starsystem": "res://assets/sound/starsystem.mp3",
-	"battle1": "res://assets/sound/battle1.mp3",
-	"battle2": "res://assets/sound/battle2.mp3",
-	"battle3": "res://assets/sound/battle3.mp3",
-	"victory_normal": "res://assets/sound/victory_normal.mp3",
-	"victory_special": "res://assets/sound/victory_special.mp3",
-	"shipselect": "res://assets/sound/shipselect.mp3",
-	"title": "res://assets/sound/title.mp3"
+	"starsystem": "",
+	"battle1": "",
+	"battle2": "",
+	"battle3": "",
+	"victory_normal": "",
+	"victory_special": "",
+	"shipselect": "",
+	"title": ""
 }
 const BATTLE_TRACKS = ["battle1", "battle2", "battle3"]
 const BASE_VOLUME_DB: float = -12.0
@@ -155,6 +158,7 @@ func _start_track(track: String, context := "") -> void:
 	player.volume_db = BASE_VOLUME_DB + linear_to_db(1.5) if track == "starsystem" else BASE_VOLUME_DB
 	player.stop()
 	player.stream = null
+	_apply_mute()
 	if preview_active() and _preview_bank != null and not track.is_empty():
 		var take: Dictionary = _preview_bank.next_take(current_context)
 		if not take.is_empty():
@@ -243,8 +247,8 @@ func refresh_preview_access() -> void:
 	if active == _preview_active: return
 	_preview_active = active
 	_preview_bank = PreviewBank.new() if active else null
-	# Relocking must release the private voice immediately. Keep result cues and
-	# other contexts without private music uninterrupted.
+	# Relocking must release the private voice immediately. Keep the logical
+	# silent result and other contexts without private music uninterrupted.
 	if not current_track.is_empty() and (not preview_take.is_empty() or (active and PreviewBank.POOLS.has(current_context))):
 		play_track(current_track, true, current_context)
 	elif not active and outgoing != null and outgoing.stream is AudioStreamOggVorbis:

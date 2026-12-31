@@ -12,8 +12,8 @@
     "macos.universal.zip": "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e"
   },
   "soundtrack": {
-    "status": "unreviewed",
-    "sha256": "",
+    "status": "none",
+    "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
     "attribution": ""
   },
   "bundles": {

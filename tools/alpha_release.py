@@ -15,7 +15,7 @@ import urllib.request
 import zipfile
 
 from alpha_assets import (Drive, Failure, NOTICE, EXPANDED_MAX, archive_files, assemble, canonical, digest, inventory,
-                          member_limit, offline, require, setting, unpack)
+                          member_limit, offline, require, require_archive_versions, setting, unpack)
 from alpha_pack import read_pck
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,9 +46,12 @@ def checkout(sha, work):
 
 def soundtrack(project, approval, profile):
     files = {path.relative_to(project).as_posix(): digest(path.read_bytes())
-             for path in project.rglob("*.mp3")}
+             for path in project.rglob("*") if path.is_file() and path.suffix.casefold() == ".mp3"}
     fingerprint = digest(canonical(files))
-    if profile == "alpha":
+    if approval.get("status") == "none":
+        require(not files and approval["sha256"] == fingerprint and not approval["attribution"],
+                "Silent soundtrack contract forbids tracked MP3s")
+    elif profile == "alpha":
         require(files and approval["status"] == "approved" and approval["sha256"] == fingerprint
                 and approval["attribution"].strip(), "Tracked soundtrack requires review and approval")
     return fingerprint
@@ -261,7 +264,7 @@ class Build:
         report["step"] = "Stage clean commit"
         checkout(report["commit"], self.work)
         report["soundtrack_sha256"] = soundtrack(self.project, self.spec["soundtrack"], args.profile)
-        if args.profile == "alpha":
+        if args.profile == "alpha" and self.spec["soundtrack"]["status"] == "approved":
             self.payload[NOTICE] += ("\n" + self.spec["soundtrack"]["attribution"] + "\n").encode()
         configure(self.project, self.spec, report["commit"], target, self.payload)
         self.install()
@@ -294,6 +297,7 @@ def prepare(args, spec, report, out, drive):
         files.update(archive_files(bundle, rows, directory=source_archives,
                                    budget=EXPANDED_MAX - sum(len(data) for data in files.values())))
     else:
+        require_archive_versions(bundle)
         source = drive or Drive()
         files = {}
         remaining = EXPANDED_MAX
@@ -347,6 +351,8 @@ def main():
                   signing="unsigned", startup="not run", pack_verified=False, success=False, step=args.action)
     print("Output", out, flush=True)
     try:
+        if args.action == "prepare" and not args.source_archives:
+            require_archive_versions(spec["bundles"][args.profile])
         drive = Drive() if args.upload else None
         if args.action == "prepare":
             prepare(args, spec, report, out, drive)

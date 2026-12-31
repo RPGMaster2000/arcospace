@@ -87,9 +87,14 @@ def archive_specs(bundle):
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,180}\.zip", name)
                 and safe_member(name) and name.casefold() not in filenames, "Unsafe or duplicate archive filename")
         filenames.add(name.casefold())
-        require(re.fullmatch(r"[1-9][0-9]*", spec["source_version"])
+        require((spec["source_version"] is None or (isinstance(spec["source_version"], str) and re.fullmatch(r"[1-9][0-9]*", spec["source_version"])))
                 and re.fullmatch("[0-9a-f]{64}", spec["sha256"]), "Missing archive source pin")
     return specs
+
+
+def require_archive_versions(bundle):
+    require(all(spec["source_version"] is not None for spec in archive_specs(bundle).values()),
+            "Online archive preparation requires verified Drive versions")
 
 
 def inventory(profile, bundle):
@@ -116,7 +121,7 @@ def inventory(profile, bundle):
         require(re.fullmatch("[0-9a-f]{64}", row["sha256"]), "Missing source hash")
         if direct:
             key = identifier(row["id"])
-            require(re.fullmatch("[1-9][0-9]*", row["source_version"]) and key not in seen_ids,
+            require(isinstance(row["source_version"], str) and re.fullmatch("[1-9][0-9]*", row["source_version"]) and key not in seen_ids,
                     "Missing source version or duplicate source")
             seen_ids.add(key)
         else:
@@ -222,6 +227,7 @@ def archive_files(bundle, rows, directory=None, drive=None, budget=None):
     if not specs:
         return {}
     if directory is None:
+        require_archive_versions(bundle)
         try:
             mapping = json.loads(setting("ARC_ARCHIVE_IDS"))
         except (ValueError, TypeError):
@@ -249,7 +255,7 @@ def archive_files(bundle, rows, directory=None, drive=None, budget=None):
 
 
 def candidate_inventory(path, version):
-    require(re.fullmatch(r"[1-9][0-9]*", version), "Invalid source version")
+    require(version is None or re.fullmatch(r"[1-9][0-9]*", version), "Invalid source version")
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,180}\.zip", path.name), "Unsafe archive filename")
     blob = read_local_archive(path.parent, path.name)
     files = read_source_archive(blob)
@@ -417,7 +423,7 @@ if __name__ == "__main__":
     from pathlib import Path
     parser = argparse.ArgumentParser(description="Inventory an owner-private overlay ZIP; no license approvals")
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", help="Verified Drive version; omit for offline-only inventory")
     args = parser.parse_args()
     try:
         print(json.dumps(candidate_inventory(args.archive, args.version), indent=2))

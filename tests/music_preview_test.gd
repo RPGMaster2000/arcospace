@@ -33,12 +33,12 @@ func _run() -> void:
 			fixture_paths.append(path)
 			var file := FileAccess.open(path, FileAccess.WRITE)
 			file.store_buffer(silence)
-	# Default/locked playback continues to use the exact legacy tracks.
+	# Default/locked cues are silent; only owner-enabled previews play recordings.
 	BuildProfile.lock()
 	music.set_preview(false, false)
 	check(music.set_preview(true, false) == ERR_UNAUTHORIZED, "Preview requires developer access")
 	music.play_title()
-	check(music.player.stream is AudioStreamMP3, "Locked title uses stock")
+	check(music.current_track == "title" and music.player.stream == null and not music.player.playing, "Locked title selects a silent cue")
 	BuildProfile.unlock(BuildProfile.DEVELOPER_PIN)
 	check(music.set_preview(true, false) == OK, "Developer can enable soundtrack preview")
 	if not installed:
@@ -76,7 +76,7 @@ func _run() -> void:
 	music.play_battle(0.0, "mothership")
 	check(music.preview_take == "torone_boss" and music.player.stream.loop, "Mothership uses its own loop")
 	music.play_result(true, 1)
-	check(music.preview_take.is_empty() and music.current_track == "victory_special" and music.player.stream is AudioStreamMP3, "Existing victory cue preserved")
+	check(music.preview_take.is_empty() and music.current_track == "victory_special" and music.player.stream == null and not music.player.playing, "Existing victory cue timing preserved without recording")
 	music.play_result(false)
 	check(music.current_track.is_empty() and not music.player.playing, "Defeat silence preserved")
 	music.play_starmap()
@@ -90,13 +90,13 @@ func _run() -> void:
 	BuildProfile.lock()
 	settings._refresh_developer_controls()
 	check(not settings._music_preview_toggle.visible and not music.preview_active(), "Relock hides preview and revokes access")
-	check(music.preview_take.is_empty() and music.player.stream is AudioStreamMP3 and music.outgoing.stream == null, "Relock immediately releases both private voices")
+	check(music.preview_take.is_empty() and music.player.stream == null and music.outgoing.stream == null and not music.player.playing and not music.outgoing.playing, "Relock immediately releases both private voices")
 	BuildProfile.unlock(BuildProfile.DEVELOPER_PIN)
 	music.set_preview(false, false)
 	music.set_preview(true, false)
 	music._preview_bank.roots = ["user://nonexistent_music_fixture/"]
 	music.play_track("starsystem", true)
-	check(music.preview_take.is_empty() and music.player.stream is AudioStreamMP3, "Missing private bank falls back to stock")
+	check(music.preview_take.is_empty() and music.current_track == "starsystem" and music.player.stream == null and not music.player.playing, "Missing private bank falls back to silence")
 	music._preview_bank.roots = [FIXTURE_ROOT]
 	# Simulate a single corrupted local take. Remaining valid candidates still work.
 	var bad := FileAccess.open(FIXTURE_ROOT + "alkakrab_02.ogg", FileAccess.WRITE)

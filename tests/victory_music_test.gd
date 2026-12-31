@@ -22,6 +22,8 @@ func run() -> void:
 	await process_frame
 	music = root.get_node("Music")
 	var was_enabled: bool = music.enabled
+	music.set_preview(false, false)
+	preload("res://scripts/build_profile.gd").lock()
 	music.set_enabled(true)
 	for method in ["destruction","systems"]:
 		var board = make_board()
@@ -48,20 +50,32 @@ func run() -> void:
 		board._record_result()
 		board.refresh_display()
 		check(board.get_node("MatchResult").visible and board.result_music_started and music.current_track == "victory_normal", "Victory starts on result reveal")
-		check(music.player.stream is AudioStreamMP3 and music.player.playing, "Actual MP3 loaded and playing")
-		check(not music.player.stream.loop and music.player.stream.loop_offset == 0, "Victory is a one-shot with no imported loop offset")
-		check(music.player.get_playback_position() < 0.1, "Victory begins at zero")
-		# The audio mixer runs on wall time even when parallel headless scenes
-		# advance their frame timers at different rates.
-		var deadline := Time.get_ticks_msec() + 1500
-		var position: float = music.player.get_playback_position()
-		while position <= 0.1 and Time.get_ticks_msec() < deadline:
-			await create_timer(0.025).timeout
-			position = music.player.get_playback_position()
-		check(position > 0.1, "Playback advances with the audio mixer")
-		for n in range(5): board.refresh_display()
-		music.play_result(true)
-		check(music.player.get_playback_position() >= position - 0.05, "Repeated refresh/result request does not restart the intro")
+		check(music.player.stream == null and not music.player.playing, "Victory cue is deliberately silent")
+		check(music.outgoing == null or music.outgoing.stream == null, "Result releases all previous voices")
+		# Supply a test-only silent one-shot to exercise the existing playback
+		# ownership and completion behavior without a runtime soundtrack.
+		var fixture := AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(
+			"res://tests/fixtures/music_preview/silence.ogg"))
+		check(fixture != null and not fixture.loop, "Silent victory test fixture is a one-shot")
+		if fixture != null:
+			music.player.stream = fixture
+			music.player.play(0.0)
+			check(music.player.get_playback_position() < 0.1, "Fixture begins at zero")
+			var deadline := Time.get_ticks_msec() + 1500
+			var position: float = music.player.get_playback_position()
+			while position <= 0.1 and Time.get_ticks_msec() < deadline:
+				await create_timer(0.025).timeout
+				position = music.player.get_playback_position()
+			check(position > 0.1, "Fixture playback advances with the audio mixer")
+			for n in range(5): board.refresh_display()
+			music.play_result(true)
+			check(board.result_music_started and music.current_track == "victory_normal"
+				and music.player.stream == fixture and music.player.get_playback_position() >= position - 0.05,
+				"Repeated refresh/result request does not restart the one-shot")
+			music.player.stop()
+			music._finished()
+			check(not music.player.playing, "Finished victory cue never loops")
+			music.player.stream = null
 		board.queue_free()
 		await process_frame
 	for enemy_index in range(preload("res://scripts/ships/ship_library.gd").ENEMIES.size()):
@@ -77,7 +91,7 @@ func run() -> void:
 	var escape = make_board()
 	escape.ftl.charge = escape.ftl.charge_target
 	escape._warp_out()
-	check(escape.escaped_by_ftl and escape.result_music_started and music.current_track == "victory_normal" and music.player.playing, "EMP victory plays the tier-based victory cue")
+	check(escape.escaped_by_ftl and escape.result_music_started and music.current_track == "victory_normal" and music.player.stream == null and not music.player.playing, "EMP victory selects the tier-based silent cue")
 	escape.queue_free()
 	await process_frame
 	for outcome in ["enemy","draw"]:
@@ -94,14 +108,14 @@ func run() -> void:
 	muted._check_winner()
 	muted._record_result()
 	muted.refresh_display()
-	check(music.current_track == "victory_normal" and music.player.stream_paused, "Muted wins respect the shared setting")
+	check(music.current_track == "victory_normal" and not music.enabled and music.player.stream == null, "Muted wins respect the shared setting")
 	await create_timer(0.15).timeout
 	music.set_enabled(true)
-	check(music.player.get_playback_position() < 0.1 and not music.player.stream_paused, "Unmuting retains the unplayed intro")
+	check(music.enabled and music.current_track == "victory_normal" and music.player.stream == null and not music.player.playing, "Unmuting retains the logical result without a recording")
 	muted.queue_free()
 	await process_frame
 	music.play_starmap()
-	check(music.current_track == "starsystem" and music.player.playing, "Returning to map resumes exploration music")
+	check(music.current_track == "starsystem" and music.player.stream == null and not music.player.playing, "Returning to map resumes the exploration cue")
 	music.set_enabled(was_enabled)
 	print("Victory music: %d checks, %d failures" % [checks,failures])
 	quit(1 if failures else 0)
