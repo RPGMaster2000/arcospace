@@ -87,7 +87,8 @@ def configure(project, spec, sha, target, payload):
             bank, take = dest.parent.name.removesuffix("_sfx"), dest.stem
             if bank == "ui":
                 bank = "interface"
-            require(take in (project / f"scripts/audio/{bank}_bank.gd").read_text(encoding="utf-8"),
+            script = "music_preview.gd" if bank == "music_preview" else f"{bank}_bank.gd"
+            require(take in (project / "scripts/audio" / script).read_text(encoding="utf-8"),
                     "Unreferenced developer take")
             Path(str(dest) + ".import").write_text('[remap]\n\nimporter="keep"\n', encoding="utf-8")
             extra.append(path)
@@ -99,6 +100,9 @@ def configure(project, spec, sha, target, payload):
         extra.append(NOTICE)
     presets = project / "export_presets.cfg"
     text = presets.read_text(encoding="utf-8").replace('include_filter="', 'include_filter="' + ", ".join(extra) + ", ")
+    # Only the approved audition subset can reach this temporary stage.
+    if any(path.startswith("private/music_preview/") for path in payload):
+        text = text.replace(", private/music_preview/*", "")
     presets.write_text(text, encoding="utf-8", newline="\n")
     if target == "simulator":
         from alpha_mobile import simulator_probe

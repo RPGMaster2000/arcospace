@@ -51,6 +51,7 @@ def archive(files):
 PLANET = r"private/planets/playswap/(?:map|detail)/[a-z0-9-]+-(?:(?:colour|normal|emission|orm)\.jpg|clouds\.webp|ring\.png)"
 POI = r"private/poi/playswap/(?:catalog\.cfg|(?:map|dossier)/(?:[a-z_0-9]+\.(?:gltf|bin)|textures/[A-Za-z0-9_-][A-Za-z0-9_. -]*\.(?:jpg|jpeg|png|webp)))"
 BANK = r"private/(?:space|ground|starfront|ui)_sfx/\d\d-\d\d\d\.ogg"
+PREVIEW = r"private/music_preview/(?:alkakrab_0[1238]|torone_explore_03|torone_action_0[12]|torone_boss|zhanko_rescue)\.ogg"
 NOTICE = "alpha-attribution.txt"
 
 
@@ -63,7 +64,7 @@ def inventory(profile, bundle):
         require(set(row) == {"id", "source_version", "path", "sha256", "status", "license", "attribution"},
                 "Invalid approval fields")
         path = row["path"]
-        audio = re.fullmatch(BANK, path)
+        audio = re.fullmatch(BANK, path) or re.fullmatch(PREVIEW, path)
         require(audio or re.fullmatch(PLANET, path) or re.fullmatch(POI, path), "Unsupported asset destination")
         require(not any(re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])", part.split(".")[0]) for part in path.split("/")), "Reserved asset path")
         require(row["status"] == "approved" or (profile == "audition" and row["status"] == "owner-only"),
@@ -112,7 +113,8 @@ def dependencies(files):
             skin = path.split("/")[-1].rsplit("-", 1)[0]
             require(f"private/planets/playswap/map/{skin}-colour.jpg" in files, "Missing planet base map")
         if path.endswith(".ogg"):
-            require(data.startswith(b"OggS") and b"vorbis" in data[:80] and len(data) <= 192 * 1024,
+            limit = 8 * 1024 * 1024 if re.fullmatch(PREVIEW, path) else 192 * 1024
+            require(data.startswith(b"OggS") and b"vorbis" in data[:80] and len(data) <= limit,
                     "Invalid developer Vorbis take")
 
 

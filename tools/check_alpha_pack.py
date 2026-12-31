@@ -16,6 +16,7 @@ def fixtures():
     files = {
         "private/planets/playswap/map/terra-colour.jpg": (ROOT / "docs/images/shield-uniformity.jpg").read_bytes(),
         "private/space_sfx/16-065.ogg": (ROOT / "third_party/combat_vfx/kenney/laser_pulse.ogg").read_bytes(),
+        "private/music_preview/alkakrab_01.ogg": (ROOT / "tests/fixtures/music_preview/silence.ogg").read_bytes(),
         poi + "catalog.cfg": b'[sensor_relay]\nmap_scene="res://private/poi/playswap/map/sensor_relay.gltf"\n',
     }
     for item in scene["buffers"] + scene["images"]:
@@ -37,7 +38,7 @@ def check(work, args):
     spec = json.loads((ROOT / "release/contract.json").read_bytes())
     b = Build(args, work, work, {}, spec)
     b.payload = fixtures()
-    for path in ["LICENSE.txt", "assets/fonts/OFL.txt", "scripts/audio/space_bank.gd",
+    for path in ["LICENSE.txt", "assets/fonts/OFL.txt", "scripts/audio/space_bank.gd", "scripts/audio/music_preview.gd",
                  "scripts/presentation/star_system/licensed_planets.gd", "export_presets.cfg",
                  "tools/alpha_resources.gd.in"]:
         (b.project / path).parent.mkdir(exist_ok=True, parents=True)

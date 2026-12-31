@@ -70,6 +70,17 @@ class AlphaTests(unittest.TestCase):
             with self.assertRaises(assets.Failure):
                 assets.inventory("alpha", self.bundle)
 
+    def test_preview_remains_audition_only(self):
+        item = self.bundle["files"][1]
+        item["path"] = "private/music_preview/torone_boss.ogg"
+        assets.inventory("audition", self.bundle)
+        for status in ("owner-only", "approved"):
+            item["status"] = status
+            with self.assertRaises(assets.Failure):
+                assets.inventory("alpha", self.bundle)
+        presets = (release.ROOT / "export_presets.cfg").read_text()
+        self.assertEqual(presets.count("private/music_preview/*"), presets.count("exclude_filter="))
+
     def test_approval_is_positive_and_path_scoped(self):
         for update in (dict(path="../game.gd"), dict(path="private/music/song.ogg"),
                        dict(path="private/poi/playswap/map/textures/../bad.jpg"),
