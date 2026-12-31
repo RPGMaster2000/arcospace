@@ -193,11 +193,33 @@ func _reset_view() -> void:
 
 func present(expedition: Resource) -> void:
 	previous_focus = get_viewport().gui_get_focus_owner()
+	var new_expedition := state != expedition
 	state = expedition
 	canvas.state = state
-	_overview()
+	open_progression_view(new_expedition)
 	Motion.open_window(shade)
 	canvas.grab_focus()
+
+
+# The progression ledger already stores purchase order in its saved array.
+# Restore the most recent committed node without any extra save fields.
+func open_progression_view(new_expedition := false) -> void:
+	if new_expedition: canvas.clear_unlock_feedback()
+	if state.skills.purchased.is_empty():
+		_overview()
+		return
+	var last: String = state.skills.purchased.keys().back()
+	var node: Dictionary = Graph.nodes().get(last, {})
+	if node.is_empty():
+		_overview()
+		return
+	region = node.region
+	selected_id = last
+	selecting_discipline = false
+	feedback = ""
+	canvas.display(region)
+	canvas.focus_on(last)
+	_refresh()
 
 
 func _overview() -> void:
@@ -569,9 +591,17 @@ func _unlock() -> void:
 	if state.unlock_discipline(region):
 		selecting_discipline = false
 		feedback = "Discipline unlocked"
-		canvas.activate(region + "/start")
+		canvas.discipline_unlocked(region)
 		Sound.play(&"upgrade_acquired", self)
 		_refresh()
+		Motion.stop(title, &"unlocked")
+		title.modulate = Color.WHITE
+		var duration := Motion.duration(0.65, true)
+		if duration > 0.0:
+			title.modulate = Color(Graph.Catalog.REGIONS[region].color).lightened(0.4)
+			var tween := Motion.start(title, &"unlocked")
+			tween.tween_property(title, "modulate:a", 0.5, duration * 0.35)
+			tween.tween_property(title, "modulate", Color.WHITE, duration * 0.65)
 
 
 func _purchase(choice: String) -> void:
