@@ -5,6 +5,7 @@ const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Reward = preload("res://scripts/ui/skill_reward_model.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const Prefs = preload("res://scripts/ui/menu_preferences.gd")
 
 var failures := 0
 
@@ -73,6 +74,7 @@ func run() -> void:
 	canvas._gui_input(drag)
 	check(canvas.pan == pan_before + drag.relative, "Mouse drag pans without purchasing a node")
 	await reward_showcase(screen, state)
+	await aligned_layout_and_resume(screen, state)
 	screen.queue_free()
 	await process_frame
 	print("Skill grid UI: %d failures" % failures)
@@ -122,6 +124,77 @@ func reward_showcase(screen: CanvasLayer, state: Resource) -> void:
 	check(screen.reward_kind == "production_choice" and not screen.details.has_node("PurchaseNode"), "Power Core shows production choices while preserving prerequisites")
 	screen._overview()
 	check(screen.reward_kind == "overview" and not is_instance_valid(screen.reward_portrait), "Overview clears previous card and shows development")
+
+func aligned_layout_and_resume(screen: CanvasLayer, state: Resource) -> void:
+	var canvas = screen.canvas
+	var graph := State.SkillGraph.nodes()
+	var saved := Save.encode(state)
+	# Exercise the real responsive graph at compact and widescreen dimensions.
+	for dimensions in [Vector2i(686, 384), Vector2i(1608, 720)]:
+		root.content_scale_size = dimensions
+		root.size = dimensions
+		for frame in 5: await process_frame
+		for region in State.SkillGraph.Catalog.REGIONS:
+			canvas.display(region)
+			var nodes: Array = graph.values().filter(func(node): return node.region == region)
+			var edges := []
+			for node in nodes:
+				var at: Vector2 = canvas._point(node)
+				var radius: float = canvas._radius(node)
+				check(Rect2(Vector2(0, canvas.TOOL_CLEARANCE), Vector2(canvas.size.x, canvas.size.y - canvas.TOOL_CLEARANCE)).encloses(Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2)), "Fit within graph " + node.id)
+				check(canvas._hit(at) == node.id, "Hit testing follows aligned coordinates " + node.id)
+				for key in node.links:
+					if node.id < key: edges.append([node.id, key])
+			for edge in edges:
+				var a: Vector2 = canvas._point(graph[edge[0]])
+				var b: Vector2 = canvas._point(graph[edge[1]])
+				for node in nodes:
+					if node.id in edge: continue
+					var at: Vector2 = canvas._point(node)
+					check(at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b)) > canvas._radius(node), "No connection through unrelated node " + node.id)
+			if region != "universal":
+				for i in edges.size():
+					for j in range(i+1, edges.size()):
+						var first: Array = edges[i]
+						var second: Array = edges[j]
+						if first[0] in second or first[1] in second: continue
+						check(Geometry2D.segment_intersects_segment(canvas._point(graph[first[0]]), canvas._point(graph[first[1]]), canvas._point(graph[second[0]]), canvas._point(graph[second[1]])) == null, "Ship connections do not cross " + region)
+				check(nodes.size() == 20 and edges.size() == 23, "All original nodes and links retained " + region)
+	check(Save.encode(state) == saved, "Layout and highlighting do not change progression")
+	var last: String = state.skills.purchased.keys().back()
+	screen.present(state)
+	for frame in 5: await process_frame
+	check(screen.selected_id == last and canvas.focus_anchor == last and canvas.zoom == canvas.RESUME_ZOOM, "Reopen focuses the last committed purchase")
+	check(canvas._point(graph[last]).distance_to(canvas._graph_center()) < 1.0, "Resume anchor is centered after reflow")
+	# Purchase order survives actual save decoding; no additional save key.
+	var restored: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
+	check(restored != null, "Progression save remains valid after UI inspection")
+	if restored != null:
+		check(restored.skills.purchased.keys().back() == last, "Saved purchase order preserves focus")
+	# Unlock via real progression then return to overview for the one-shot flash.
+	state.grant_skill_points(8)
+	while state.skills.ship_nodes(graph) < 5:
+		var progressed := false
+		for node in graph.values():
+			if node.region != "thunderbolt" or not state.skills.accessible(node, graph): continue
+			if state.purchase_skill(node.id):
+				progressed = true
+				break
+		if not progressed: break
+	var old_motion := Prefs.ui_motion()
+	Prefs.set_ui_motion(1)
+	screen._overview()
+	screen._select("orion")
+	screen._unlock()
+	check("orion" in state.skills.disciplines and "orion" in canvas.unlock_pending, "Committed unlock schedules discipline flash")
+	screen._overview()
+	check("orion" in canvas.flash_regions and canvas.flash > 0.0 and canvas.unlock_pending.is_empty(), "New discipline flashes once in overview")
+	Prefs.set_ui_motion(0)
+	canvas.display("orion")
+	check(canvas.scan == 1.0 and canvas.modulate.a == 1.0, "Reduced Motion skips holographic flicker")
+	canvas.activate("orion/start")
+	check(canvas.pulse == 1.0, "Reduced Motion preserves purchased state without a pulse")
+	Prefs.set_ui_motion(old_motion)
 
 
 func tap(position: Vector2, canvas: Control, touch: bool) -> void:

@@ -4,6 +4,7 @@ signal selected(id: String)
 signal details_requested
 const Graph = preload("res://scripts/expedition/skill_graph.gd")
 const Style = preload("res://scripts/ui/encounter_presentation.gd")
+const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const Motion = preload("res://scripts/ui/holographic/motion.gd")
 const Icons = preload("res://scripts/ui/skill_icons.gd")
 const REGIONS := ["thunderbolt", "orion", "endeavour", "ganymede", "titania", "callisto"]
@@ -11,6 +12,16 @@ const SYMBOLS := {"energy": "ϟ", "crew": "♟", "materials": "▦", "shields": 
 	"reactor": "ϟ", "synthesizer": "▦", "quarters": "♟", "damage": "✦", "trap": "⌖",
 	"repair": "+", "salvage": "⬡", "card": "▯", "start": "⊙"}
 const BACKGROUND := Color("071420")
+const BLUEPRINTS := {
+	"endeavour": preload("res://assets/ui/skill_blueprints/endeavour.png"),
+	"thunderbolt": preload("res://assets/ui/skill_blueprints/thunderbolt.png"),
+	"titania": preload("res://assets/ui/skill_blueprints/titania.png"),
+	"ganymede": preload("res://assets/ui/skill_blueprints/ganymede.png"),
+	"callisto": preload("res://assets/ui/skill_blueprints/callisto.png"),
+	"orion": preload("res://assets/ui/skill_blueprints/orion.png"),
+}
+const TOOL_CLEARANCE := 44.0
+const RESUME_ZOOM := 1.32
 enum NodeState { DORMANT, REACHABLE, AVAILABLE, PURCHASED, START }
 const ENERGIZED := Color("66e8dd")
 const CHOICE_INK := Color("ffd692")
@@ -26,6 +37,17 @@ var choice := ""
 var hovered := ""
 var digital_cursor := "universal"
 var pan := Vector2.ZERO
+var focus_anchor := ""
+var unlock_pending: Array[String] = []
+var flash_regions: Array[String] = []
+var flash := 0.0:
+	set(value):
+		flash = value
+		queue_redraw()
+var scan := 1.0:
+	set(value):
+		scan = value
+		queue_redraw()
 var zoom := 1.0
 var press := Vector2.ZERO
 var mouse_down := false
@@ -63,15 +85,68 @@ func display(id: String) -> void:
 	elif digital_cursor.contains("/"):
 		digital_cursor = digital_cursor.get_slice("/", 0)
 	pan = Vector2.ZERO
+	focus_anchor = ""
 	zoom = 1.0
+	# A brief registration flicker, not a blocking screen transition.
+	Motion.restore_panel(self)
+	Motion.stop(self, &"grid_scan")
+	scan = 1.0
+	var duration := Motion.duration(0.20, true)
+	if duration > 0.0 and is_inside_tree():
+		modulate.a = 0.40
+		var flicker := Motion.start(self, &"panel")
+		flicker.tween_property(self, "modulate:a", 0.92, duration * 0.32)
+		flicker.tween_property(self, "modulate:a", 0.60, duration * 0.22)
+		flicker.tween_property(self, "modulate:a", 1.0, duration * 0.46)
+		scan = 0.0
+		Motion.start(self, &"grid_scan").tween_property(self, "scan", 1.0, 0.65)
+	if region.is_empty() and not unlock_pending.is_empty():
+		_flash_unlocked()
 	queue_redraw()
-	Motion.reveal(self)
+
+
+func focus_on(id: String) -> void:
+	var node: Dictionary = Graph.nodes().get(id, {})
+	if node.is_empty() or node.region != region: return
+	focus_anchor = id
+	choice = id
+	digital_cursor = id
+	pan = Vector2.ZERO
+	zoom = RESUME_ZOOM
+	queue_redraw()
+
+
+func discipline_unlocked(id: String) -> void:
+	if not unlock_pending.has(id): unlock_pending.append(id)
+	activate(id + "/start")
+
+
+func clear_unlock_feedback() -> void:
+	unlock_pending.clear()
+	flash_regions.clear()
+	Motion.stop(self, &"discipline_flash")
+	flash = 0.0
+
+
+func _flash_unlocked() -> void:
+	flash_regions.assign(unlock_pending)
+	unlock_pending.clear()
+	Motion.stop(self, &"discipline_flash")
+	flash = 0.0
+	var duration := Motion.duration(0.85, true)
+	if duration <= 0.0: return
+	flash = 1.0
+	var tween := Motion.start(self, &"discipline_flash")
+	tween.tween_property(self, "flash", 0.25, duration * 0.30)
+	tween.tween_property(self, "flash", 0.85, duration * 0.22)
+	tween.tween_property(self, "flash", 0.0, duration * 0.48)
 
 
 func activate(id: String) -> void:
 	pulse_id = id
 	Motion.stop(self, &"skill_pulse")
 	var duration := Motion.duration(0.65, true)
+	pulse = 1.0
 	if duration > 0.0:
 		pulse = 0.0
 		Motion.start(self, &"skill_pulse").tween_property(self, "pulse", 1.0, duration)
@@ -82,17 +157,24 @@ func magnify(factor: float, point: Vector2) -> void:
 	if region.is_empty():
 		return
 	var next := clampf(zoom * factor, 0.60, 2.8)
-	pan = point - size / 2.0 - (point - size / 2.0 - pan) * (next / zoom)
+	var center := _graph_center()
+	pan = point - center - (point - center - pan) * (next / zoom)
 	zoom = next
 	queue_redraw()
 
 
+func _graph_center() -> Vector2:
+	return Vector2(size.x * 0.5, (size.y + TOOL_CLEARANCE) * 0.5)
+
+
 func _fit() -> float:
-	return minf(size.x / 590.0, (maxf(1, size.y - 36) if embedded else size.y) / 530.0)
+	var extent := Vector2(590, 420) if region == "universal" else Vector2(640, 320)
+	return minf(maxf(1.0, size.x - 12) / extent.x, maxf(1.0, size.y - TOOL_CLEARANCE) / extent.y)
 
 
 func _point(node: Dictionary) -> Vector2:
-	return size / 2.0 + pan + (node.position + Vector2(0, 27)) * _fit() * zoom
+	var origin: Vector2 = Graph.nodes()[focus_anchor].position if not focus_anchor.is_empty() else Vector2.ZERO
+	return _graph_center() + pan + (node.position - origin) * _fit() * zoom
 
 
 func _overview_point(id: String) -> Vector2:
@@ -103,17 +185,42 @@ func _overview_point(id: String) -> Vector2:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
+	var accent := Color(Graph.Catalog.REGIONS[region].color) if not region.is_empty() else Color("4cabc1")
+	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND.lerp(accent, 0.075 if not region.is_empty() else 0.0))
 	for x in range(0, int(size.x), 26):
-		draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0.24, 0.61, 0.74, 0.075))
+		draw_line(Vector2(x, 0), Vector2(x, size.y), Color(accent, 0.065))
 	for y in range(0, int(size.y), 26):
-		draw_line(Vector2(0, y), Vector2(size.x, y), Color(0.24, 0.61, 0.74, 0.075))
+		draw_line(Vector2(0, y), Vector2(size.x, y), Color(accent, 0.065))
 	if state == null:
 		return
 	if region.is_empty():
 		_overview()
 	else:
+		_blueprint(accent)
 		_tree()
+
+
+func _blueprint(accent: Color) -> void:
+	# Static, precomputed silhouette of the actual ship. One cheap texture
+	# behind the graph; no live 3D viewport, particle system or always-on tween.
+	var center := _graph_center()
+	var available := Vector2(maxf(1.0, size.x - 20), maxf(1.0, size.y - TOOL_CLEARANCE))
+	if BLUEPRINTS.has(region):
+		var texture: Texture2D = BLUEPRINTS[region]
+		var extent: Vector2 = texture.get_size()
+		extent *= minf(available.x / extent.x, available.y / extent.y)
+		draw_texture_rect(texture, Rect2(center - extent * 0.5, extent), false, Color(accent, 0.15))
+	else:
+		var radius := minf(available.x, available.y) * 0.38
+		for ratio in [0.30, 0.58, 0.82, 1.0]:
+			draw_arc(center, radius * ratio, 0.0, TAU, 64, Color(accent, 0.12), 1.2, true)
+		for index in 8:
+			var dir := Vector2.from_angle(index * TAU / 8.0)
+			draw_line(center + dir * radius * 0.3, center + dir * radius, Color(accent, 0.10), 1.0, true)
+	if scan < 1.0:
+		var x := lerpf(0.0, size.x, scan)
+		draw_rect(Rect2(x - 9, TOOL_CLEARANCE, 18, maxf(0.0, size.y - TOOL_CLEARANCE)), Color(accent, 0.045))
+		draw_line(Vector2(x, TOOL_CLEARANCE), Vector2(x, size.y), Color(accent, 0.16), 1.0, true)
 
 
 func _overview() -> void:
@@ -139,6 +246,9 @@ func _overview() -> void:
 		var width := clampf(size.x * 0.28, 102, 210)
 		var height := clampf(size.y * 0.16, 43, 74)
 		var rect := Rect2(point - Vector2(width, height) * 0.5, Vector2(width, height))
+		if flash > 0.0 and id in flash_regions:
+			draw_rect(rect.grow(8), Color(color, flash * 0.22))
+			draw_rect(rect.grow(5), Color.WHITE * Color(1, 1, 1, flash * 0.88), false, 2.0)
 		draw_rect(rect.grow(3), Color(color, 0.09))
 		draw_rect(rect, Color("102b38") if active else BACKGROUND)
 		draw_rect(rect, Color(color, 0.95), false, 2.0 if active or ready else 1.0)
@@ -171,6 +281,17 @@ static func state_ink(activity: NodeState) -> Color:
 		NodeState.AVAILABLE: return CHOICE_INK
 		NodeState.REACHABLE: return REACHABLE_INK
 	return DORMANT_INK
+
+
+static func reward_ink(node: Dictionary) -> Color:
+	var key: String = node.get("stat", node.icon)
+	if node.effect == "card":
+		return Holo.family(Graph.cards()[node.card].family)
+	match key:
+		"hull_capacity", "hull", "repair": return Holo.DEFAULT.hull
+		"damage", "trap": return Holo.DEFAULT.warning
+		"start": return Color(Graph.Catalog.REGIONS[node.region].color)
+		_: return Holo.family(key)
 
 
 func _tree() -> void:
@@ -206,10 +327,15 @@ func _tree() -> void:
 		var node: Dictionary = graph[id]
 		var status: NodeState = activity[id]
 		var tint := state_ink(status)
+		var reward := reward_ink(node)
 		var point := _point(node)
 		var reach := _radius(node)
 		var energized := status in [NodeState.START, NodeState.PURCHASED]
-		if energized: draw_circle(point, reach + 6, Color(tint, 0.14), true, -1.0, true)
+		if energized:
+			draw_circle(point, reach + 7, Color(reward, 0.13), true, -1.0, true)
+			draw_circle(point, reach + 3, Color(tint, 0.14), true, -1.0, true)
+		elif status == NodeState.AVAILABLE:
+			draw_circle(point, reach + 4, Color(reward, 0.08), true, -1.0, true)
 		if hovered == id and id != choice:
 			draw_arc(point, reach + 4.0, 0, TAU, 30, Color(tint, 0.75), 1.2, true)
 		if id == choice:
@@ -218,10 +344,15 @@ func _tree() -> void:
 			draw_rect(Rect2(point - Vector2.ONE * (reach + 10), Vector2.ONE * (reach + 10) * 2), Color.WHITE, false, 2.5)
 		if pulse < 1.0 and id == pulse_id:
 			draw_arc(point, reach + pulse * 48.0, 0, TAU, 40, Color(tint, 1.0 - pulse), 2.0, true)
-		var fill := Color("205361") if energized else (Color("122333") if status == NodeState.DORMANT else Color("091722"))
+		var fill := BACKGROUND.lerp(reward, 0.24 if energized else (0.055 if status == NodeState.DORMANT else 0.13))
 		_node_shape(point, reach, node.kind, tint, fill, 2.3 if status == NodeState.AVAILABLE or energized else 1.4)
+		# A compact glossy highlight without interfering with the state rim.
+		if energized or status == NodeState.AVAILABLE:
+			draw_arc(point, reach * 0.70, -2.72, -1.1, 14, Color(reward.lightened(0.45), 0.64), 1.2, true)
+		if pulse < 1.0 and id == pulse_id:
+			draw_arc(point, reach + 4, pulse * TAU, pulse * TAU + 1.3, 14, Color.WHITE, 2.5, true)
 		var texture := Icons.Motifs.texture_for(Graph.cards()[node.card]) if node.effect == "card" else Icons.texture(node.icon)
-		var icon_color := Color("91a8ba") if status == NodeState.DORMANT else Color("e4f6fb")
+		var icon_color := reward.lerp(Color("91a8ba"), 0.62) if status == NodeState.DORMANT else reward.lightened(0.42)
 		if texture != null:
 			var extent := Vector2.ONE * reach * 1.16
 			draw_texture_rect(texture, Rect2(point - extent / 2.0, extent), false, icon_color)
