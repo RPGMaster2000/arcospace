@@ -15,6 +15,7 @@ uniform bool has_emission = false;
 uniform bool gas = false;
 uniform float starfront_crescent = 0.0;
 uniform float starfront_fill_gain = 1.0;
+uniform float planet_bounce_gain = 1.0;
 uniform vec3 starfront_fill_tint = vec3(0.365, 0.615, 1.0);
 uniform vec3 atmosphere_tint : source_color = vec3(0.28, 0.55, 0.95);
 
@@ -53,7 +54,7 @@ void fragment() {
 		ALBEDO *= mix(1.0, mix(0.56, 1.15, day), stylized);
 		vec3 bounce = pigment * (0.32 * starfront_fill_tint) * (0.30 + 0.70 * fill) * (1.0 - day);
 		vec3 limb = atmosphere_tint * edge * (0.05 + 0.16 * day);
-		EMISSION += (bounce + limb) * (detail ? 0.8 : starfront_fill_gain * stylized);
+		EMISSION += (bounce * planet_bounce_gain + limb) * (detail ? 0.8 : starfront_fill_gain * stylized);
 		if (has_emission) {
 			EMISSION += texture(surface_emission, UV).rgb * mix(0.85, 0.13, day);
 		}

@@ -60,8 +60,6 @@ func _checkpoint_cards() -> void:
 		"Repair and armor target the selected allied formation")
 	model.hands.player.cards[0] = Turret
 	model.play("player", 0, 1, false)
-	model.hands.player.cards[1] = Trap
-	model.play("player", 1, 1, false)
 	model.hands.player.cards[2] = Incendiary
 	var order := model.play("player", 2, 1, false)
 	post = model.local_values("enemy", 1)
@@ -73,8 +71,8 @@ func _checkpoint_cards() -> void:
 		and not post.has(Model.Persistent.ACTIVE) and model.lanes[1].checkpoints[0].hull == 0,
 		"Checkpoint-local debuff cannot transfer to the next objective")
 	check(model.local_values("player", 1)[Model.Persistent.ACTIVE].has("scheduled_damage")
-		and model.trap_lane("player") == 1 and model.trap_slot("player") == 1,
-		"Formation effects and lane trap survive a checkpoint change")
+		and model.trap_lane("player") == -1,
+		"Formation effects survive a checkpoint change without a ground trap")
 	model.finish_turn()
 	post = model.local_values("enemy", 1)
 	post.hull = 4
@@ -87,16 +85,19 @@ func _checkpoint_cards() -> void:
 	model.free()
 
 	model = fresh()
-	model.hands.player.cards[0] = Trap
-	model.play("player", 0, 0, false)
+	model.hands.player.cards[0] = Trap.with_upgrade(2)
+	var before := model.lane_views()
+	var wallet := model.shared.duplicate(true)
+	var dice := model.rng.state
+	check(not model.can_use("player", 0, 0, false) and not model.can_use("player", 0, 0, true)
+		and model.play("player", 0, 0, false).is_empty()
+		and model.lane_views() == before and model.shared == wallet and model.rng.state == dice,
+		"Injected upgraded trap is not a legal ground action, and changes no model state")
 	model.finish_turn()
-	post = model.local_values("enemy", 0)
-	post.hull = 3
-	post.shields = 0
-	model.hands.enemy.cards[0] = Laser
-	order = model.play("enemy", 0, 0, false)
-	check(not order.trap.is_empty() and model.lanes[0].conquered == 1 and model.trap_slot("player") == -1,
-		"A trap reaction conquers the checkpoint and refills its original slot")
+	model.hands.enemy.cards.fill(null)
+	model.hands.enemy.cards[0] = Trap
+	check(not model.can_use("enemy", 0, 0, false) and model.enemy_move().is_empty(),
+		"Ground enemy cannot arm or discard an injected illegal trap")
 	model.free()
 
 	model = fresh()
@@ -164,7 +165,10 @@ func _checkpoint_rounds() -> void:
 		model.autonomous_round()
 		if round_index < 2:
 			check(model.secured_count() == 0 and model.outcome.is_empty(), "Intermediate conquest does not secure a lane")
-	check(model.secured_count() == 2 and model.outcome == "VICTORY", "Two final checkpoints secure victory")
+	check(model.secured_count() == 2 and model.outcome.is_empty() and model.active_lane(2)
+		and model.can_claim_victory(), "Two lanes guarantee victory while leaving the third open")
+	check(model.claim_victory() and model.outcome == "VICTORY" and not model.claim_victory(),
+		"Optional finish claims victory once")
 	var terminal := model.lanes.duplicate(true)
 	var reserves := model.shared.duplicate(true)
 	var rng_state := model.rng.state
@@ -175,6 +179,28 @@ func _checkpoint_rounds() -> void:
 		and model.enemy_move().is_empty() and model.play("player", 0, 2, false).is_empty(),
 		"Terminal state stops commands, income, AI and autonomous resolution")
 	model.free()
+
+	for third_secured in [false, true]:
+		model = fresh()
+		for lane in [0, 1, 2]:
+			model.lanes[lane].conquered = 2
+			model.local_values("player", lane).hull = 12
+			model.local_values("player", lane).shields = 0
+		for lane in [0, 1]:
+			model.local_values("enemy", lane).hull = 0
+		model._settle_lanes()
+		check(model.can_claim_victory() and model.outcome.is_empty() and model.reinforcements.size() == 2
+			and model.local_values("player", 2).hull == 24,
+			"Second secured lane reinforces the remaining active formation")
+		if third_secured:
+			model.local_values("enemy", 2).hull = 0
+		else:
+			model.local_values("player", 2).hull = 0
+		model._settle_lanes()
+		check(model.outcome == "VICTORY" and model.secured_count() == (3 if third_secured else 2)
+			and not model.can_claim_victory() and model.reinforcements.is_empty(),
+			"Resolving the third lane preserves guaranteed victory; count distinguishes full clear")
+		model.free()
 
 	model = fresh()
 	for round_index in range(3):
@@ -203,7 +229,7 @@ func _recovery_and_targeting() -> void:
 	model.finish_turn()
 	check(hand.cards[2] == null and model.pending.player.has(2), "Real ineligible draw stays pending without bypassing the copy cap")
 	model.finish_turn()
-	hand.card_pool.assign(Ships.PLAYERS[0].starting_cards)
+	hand.card_pool.assign(Model.GroundCards.filtered(Ships.PLAYERS[0].starting_cards))
 	model.finish_turn()
 	check(hand.cards.all(func(card): return card != null) and model.pending.player.is_empty(),
 		"Later eligible draws recover all previously empty slots")
@@ -247,7 +273,7 @@ func _recovery_and_targeting() -> void:
 	result = model.play("player", 0, -1, false)
 	check(result.extra and hand.cards[0] == null and model.pending.player.has(0),
 		"An ineligible Play Again draw stays pending without bypassing the copy cap")
-	hand.card_pool.assign(Ships.PLAYERS[0].starting_cards)
+	hand.card_pool.assign(Model.GroundCards.filtered(Ships.PLAYERS[0].starting_cards))
 	model.finish_turn()
 	check(hand.cards[0] != null and not model.pending.player.has(0),
 		"An initially unavailable extra-action draw retries at the outgoing boundary")
@@ -337,24 +363,44 @@ func _ground_card_audit() -> void:
 	var excluded := 0
 	for base in library.CARDS:
 		if not Model.GroundCards.eligible(base): excluded += 1
+		check(Model.GroundCards.eligible(base) == (not base.effects.has("trap") and not bool(base.effects.get("swap_shields", false))),
+			"Only ground-incompatible effects are excluded")
 		for level in range(base.max_upgrades + 1):
 			var original: Resource = base.with_upgrade(level)
+			check(Model.GroundCards.eligible(original) == (not original.effects.has("trap") and not bool(original.effects.get("swap_shields", false))),
+				"All upgraded traps and Shield Exchange variants stay in space")
 			var copy: Resource = Model.GroundCards.display(original)
 			check(copy != original and copy.identity_key() == original.identity_key() and copy.effects == original.effects and copy.cost == original.cost and copy.upgrade_level == original.upgrade_level, "Ground copy preserves authored card identity, level and effects")
 			for compact in [false, true]:
 				var words: String = summary.card_text(copy, compact).to_lower()
 				check(not words.contains("shield") and not words.contains("hull") and not words.contains("shld."), "Ground card face uses health and armor language")
-	check(excluded == 1, "Only Shield Exchange is excluded from ground combat")
+	check(excluded > 1, "Shield Exchange and trap cards are excluded from ground combat")
 	var swap = preload("res://cards/26_shield_exchange.tres")
 	var model := Model.new()
 	root.add_child(model)
-	model.configure(Ships.PLAYERS[0], Ships.ENEMIES[0], [swap, swap.with_upgrade(1), Laser], 42)
+	model.configure(Ships.PLAYERS[0], Ships.ENEMIES[0], [swap, swap.with_upgrade(1), Trap, Trap.with_upgrade(2), Laser], 42)
 	check(model.hands.player.card_pool == [Laser], "Unsupported swap variants excluded while eligible cards remain")
 	model.hands.player.cards[0] = swap.with_upgrade(2)
 	model.shared.player.energy = 100
 	check(not model.can_use("player", 0, 0, false), "Injected upgraded armor swap cannot execute")
 	model.free()
-	check(not Model.GroundCards.battle_pool([swap], []).is_empty() and Model.GroundCards.battle_pool([swap], []).all(Model.GroundCards.eligible), "All-excluded pools have compatible fallback")
+	check(not Model.GroundCards.battle_pool([swap, Trap], []).is_empty()
+		and Model.GroundCards.battle_pool([swap, Trap], []).all(Model.GroundCards.eligible), "All-excluded pools have compatible fallback")
+	for player in Ships.PLAYERS + [Ships.TITANIA_SIEGE, Ships.TITANIA_LEGACY, Ships.TITANIA_HULL]:
+		var original_pool: Array = player.starting_cards.duplicate()
+		for enemy in Ships.ENEMIES:
+			model = Model.new()
+			root.add_child(model)
+			model.configure(player, enemy, original_pool, 42)
+			for side in ["player", "enemy"]:
+				var hand: Node = model.hands[side]
+				check(hand.card_pool.all(Model.GroundCards.eligible) and hand.cards.all(Model.GroundCards.eligible),
+					"Every authored ground opening and pool retains six eligible cards for %s / %s" % [player.ship_name, enemy.ship_name])
+				for slot in hand.cards.size():
+					hand.replace_card(slot)
+					check(Model.GroundCards.eligible(hand.cards[slot]), "Future replacement stays ground-compatible")
+			check(player.starting_cards == original_pool, "Filtering preserves authored space ownership")
+			model.free()
 	check(summary.card_text(Plating).contains("Shields"), "Space card face unchanged")
 	check(Model.GroundCards.title("Shield Nullifier++") == "Armor Nullifier++" and Model.GroundCards.title("Boarding Party+") == "Assault Team+" and Model.GroundCards.title("Fleet Quartermaster") == "Field Quartermaster", "Ground flavor aliases retain upgrade suffixes")
 	var aliased := fresh()
@@ -415,11 +461,9 @@ func _enemy_orders() -> void:
 	model.free()
 
 	var choices := []
-	for hidden in [Trap, preload("res://cards/148_contingency_reserve.tres")]:
+	for hidden in [Laser, Repairs]:
 		model = fresh()
-		model.hands.player.cards.fill(Laser if hidden == Trap else Repairs)
-		model.hands.player.cards[0] = hidden
-		check(not model.play("player", 0, 1, false).is_empty(), "Hidden trap arms on Central")
+		model.hands.player.cards.fill(hidden)
 		model.finish_turn()
 		hand = model.hands.enemy
 		hand.cards.fill(null)
@@ -427,7 +471,7 @@ func _enemy_orders() -> void:
 		hand.cards[1] = Plating
 		choices.append(model.enemy_move())
 		model.free()
-	check(not choices[0].is_empty() and choices[0] == choices[1], "Unseen hands and trap identities do not affect seeded targeting")
+	check(not choices[0].is_empty() and choices[0] == choices[1], "Unseen opposing hands do not affect seeded targeting")
 
 
 func run() -> void:
@@ -462,16 +506,16 @@ func run() -> void:
 	check(model.shared.player.energy == old_energy - 3 and model.local_values("enemy", 2).hull == 1
 		and model.local_values("enemy", 0).shields == 0, "Orders chips the selected lane and discounts the subsequent attack on another lane")
 	model.hands.player.cards[4] = Trap
-	check(not model.play("player", 4, 0, false).is_empty() and model.trap_lane("player") == 0, "One armed trap bound to its lane")
-	model.hands.player.cards[5] = Trap
-	check(not model.can_use("player", 5, 1, false), "Cannot arm a second trap on another lane")
+	check(not model.can_use("player", 4, 0, false) and model.trap_lane("player") == -1,
+		"Ground traps cannot be armed even if manually injected")
+	model.hands.player.cards[4] = Plating
 	model.finish_turn()
 	check(model.current_actor == "enemy", "Enemy owns next turn")
 	model.hands.enemy.cards[0] = Laser
 	var order := model.play("enemy", 0, 0, false)
 	check(not order.is_empty(), "Enemy uses original card resolver against a chosen lane")
-	check(order.get("card") == Laser.card_name and order.get("paid") == Laser.cost and not order.get("trap", {}).is_empty(), "Presentation report contains actual played card, paid cost and trap reaction")
-	check(model.trap_lane("player") == -1 and model.hands.player.cards[4] != null, "Triggered trap refills its original shared-hand slot")
+	check(order.get("card") == Laser.card_name and order.get("paid") == Laser.cost and order.get("trap", {}).is_empty(), "Presentation report contains actual played card and paid cost without a ground trap")
+	check(model.trap_lane("player") == -1 and model.hands.player.cards[4] == Plating, "No unrelated hand slot is consumed")
 	var prior_materials: int = model.shared.player.materials
 	model.finish_turn()
 	check(model.current_actor == "player" and model.round_number == 2, "One autonomous exchange per complete round")
@@ -589,6 +633,37 @@ func run() -> void:
 	scene.tactical.sync(scene.model.lane_views(), 0, -1, Color.WHITE, true)
 	arrows[1].pressed.emit()
 	check(arrows[0].disabled and arrows[1].disabled and scene.selected == 0, "Arrows cannot redirect the camera or targeting during a busy phase")
+	var previous_key := InputEventKey.new()
+	previous_key.physical_keycode = KEY_A
+	previous_key.pressed = true
+	var next_key := InputEventKey.new()
+	next_key.physical_keycode = KEY_D
+	next_key.pressed = true
+	scene._refresh(false)
+	scene._select_lane(0)
+	Input.parse_input_event(previous_key)
+	await process_frame
+	check(scene.selected == 2 and scene.tactical.engagement_lane == 2, "Desktop A wraps and focuses previous active lane")
+	previous_key.pressed = false
+	Input.parse_input_event(previous_key)
+	Input.parse_input_event(next_key)
+	await process_frame
+	check(scene.selected == 0 and scene.tactical.engagement_lane == 0, "Desktop D wraps and focuses next active lane")
+	next_key.pressed = false
+	Input.parse_input_event(next_key)
+	next_key.pressed = true
+	next_key.echo = true
+	scene._unhandled_key_input(next_key)
+	check(scene.selected == 0, "Held keyboard repeat does not cycle more lanes")
+	next_key.echo = false
+	scene.help_overlay.show_reference("assault")
+	scene._unhandled_key_input(next_key)
+	check(scene.selected == 0, "Desktop lane key does not change selection behind help")
+	scene.help_overlay.dismiss()
+	scene.busy = true
+	scene._unhandled_key_input(next_key)
+	check(scene.selected == 0, "Desktop lane key cannot interrupt combat choreography")
+	scene.busy = false
 	scene.tactical.show_overview()
 	scene._select_lane(2)
 	scene.tactical.update_view(1.0)
@@ -821,6 +896,8 @@ func run() -> void:
 	check(scene.tray.visible and scene.lane_stack.visible and scene.pass_button.visible and scene.allocation_button.visible and scene.discard_button.visible, "Command phase restores the hand and actions")
 	var original_name: String = scene.planet_name
 	var before_settings: Array[Dictionary] = scene.model.lane_views()
+	# Settle camera interpolation before taking the pause/resume snapshot.
+	scene.tactical.update_view(10.0)
 	var before_view: Vector3 = scene.tactical.focus
 	scene.settings_button.menu.present()
 	await process_frame
@@ -1026,6 +1103,32 @@ func run() -> void:
 	var moved_distance := float(scene.groups[0].player.get_meta("road_distance"))
 	var expected_progress := (moved_distance - initial_distance) / (float(scene.terrain.engagement_distance(0, 1)) - initial_distance) / 3.0
 	check(moved_distance > initial_distance and is_equal_approx(scene.tactical.plates[0].progress.display_fraction, expected_progress), "Moving formation and panel progress advance together after the destruction beat")
+	# Real settlement supplies surviving lanes once; the secured
+	# formation remains present through movement, then leaves with its
+	# screen readout, contact shadow and child model.
+	scene._restart()
+	scene.model.lanes[0].conquered = 2
+	scene.model.local_values("player", 1).hull = 12
+	scene.model.local_values("enemy", 0).hull = 0
+	scene.model._settle_lanes()
+	var capture_fronts: Array[Dictionary] = scene.model.lane_views()
+	scene.tactical.sync(capture_fronts, 1, 0, Color.WHITE, true)
+	scene._sync_formation_lane(0, capture_fronts[0], true)
+	var capture_distance: Tween = scene.groups[0].movement
+	capture_distance.pause()
+	var before_withdrawal: Array[Dictionary] = scene.model.lanes.duplicate(true)
+	scene._present_reinforcements()
+	var withdrawal: Tween = scene.groups[0].withdrawal
+	withdrawal.pause()
+	withdrawal.custom_step(.99)
+	check(scene.model.reinforcements.size() > 0 and scene.groups[0].player.visible, "Secured troops stay visible while final advance and reinforcement feedback play")
+	capture_distance.custom_step(scene.CONQUEST_HOLD + scene.ADVANCE_TIME + .1)
+	withdrawal.custom_step(scene.CONQUEST_HOLD + scene.ADVANCE_TIME + .1)
+	check(not scene.groups[0].player.visible and scene.model.lanes == before_withdrawal, "Victory formation leaves only after presentation and never changes settled values")
+	scene._refresh(false)
+	check(not scene.groups[0].player.visible and scene.tactical.plates[0].terminal.text == "SECURED", "Normal HUD refresh retains secured lane but does not restore withdrawn troops")
+	scene._restart()
+	check(scene.groups[0].player.visible and not scene.groups[0].has("withdrawal"), "Restart restores formation visibility and cancels prior withdrawal")
 	scene._restart()
 	var start: Vector3 = scene.groups[0].player.position
 	var current_defenders: Node3D = scene.groups[0].enemy
@@ -1033,11 +1136,8 @@ func run() -> void:
 	depot.hull = 1
 	depot.shields = 0
 	scene.model.hands.enemy.cards.fill(null)
-	scene.model.hands.player.cards[0] = Trap
-	scene.model.shared.player[Trap.family] = 50
-	scene.model.play("player", 0, 0, false)
 	scene._refresh(false)
-	check(trap_instrument.trap_card.visible, "The model's armed trap renders on its lane")
+	check(not trap_instrument.trap_card.visible, "Ground opening has no physical trap marker")
 	scene._pass()
 	await create_timer(0.1).timeout
 	check(scene.busy and scene.model.current_actor == "enemy", "Interactive turn advances to opposing command")
@@ -1069,8 +1169,8 @@ func run() -> void:
 	check(next_instrument.visible and next_instrument.durability_values.hull == 13 and next_instrument.durability_values.shields == 3
 		and next_instrument.designation == "Watchtower" and not current_defenders.get_node("FormationInstrument").visible,
 		"Only the new checkpoint displays its live instrument after the breach")
-	check(scene.terrain.checkpoints[0][0].wreck.visible and trap_instrument.trap_card.visible
-		and scene.tactical.plates[0].heading.text == "NORTH" and is_equal_approx(scene.tactical.plates[0].progress.display_fraction, 1.0/3.0), "Wreck, lane trap and graphical checkpoint progress remain visible")
+	check(scene.terrain.checkpoints[0][0].wreck.visible and not trap_instrument.trap_card.visible
+		and scene.tactical.plates[0].heading.text == "NORTH" and is_equal_approx(scene.tactical.plates[0].progress.display_fraction, 1.0/3.0), "Wreck and graphical checkpoint progress remain visible without traps")
 	scene._restart()
 	check(scene.model.lanes[0].conquered == 0 and scene.groups[0].player.position.is_equal_approx(start)
 		and scene.groups[0].enemy == current_defenders and not scene.terrain.checkpoints[0][0].wreck.visible
@@ -1185,6 +1285,16 @@ func _assault_tutorial_checks() -> void:
 	root.add_child(developer)
 	await process_frame
 	check(not is_instance_valid(developer.assault_tutorial), "Standalone developer assault does not show tutorial")
+	for lane in [0, 1]:
+		developer.model.lanes[lane].conquered = 2
+		developer.model.local_values("enemy", lane).hull = 0
+	developer.model._settle_lanes()
+	developer._refresh(false)
+	await process_frame
+	await process_frame
+	var claim := developer.exit_button as Button
+	check(claim.text == "CLAIM" and not claim.disabled and developer.map_container.get_global_rect().encloses(claim.get_global_rect())
+		and not claim.get_global_rect().intersects(developer.tray.get_global_rect()), "Claim victory remains reachable and clear of cards on compact landscape")
 	developer.queue_free()
 	await process_frame
 	root.size = original_size

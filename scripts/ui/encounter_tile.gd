@@ -4,6 +4,7 @@ extends Button
 # Label children wrap without imposing a horizontal minimum on GridContainer.
 const Presentation = preload("res://scripts/ui/encounter_presentation.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
+const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
 var icon_label: Label
 var heading: Label
 var details: Control
@@ -18,6 +19,7 @@ var encounter_price: Label
 var encounter_terms: Label
 var _encounter_heading: HBoxContainer
 var _measure_queued := false
+var _context_scale := -1.0
 var minimum_height: float = 84.0:
 	set(value):
 		if is_equal_approx(minimum_height, value): return
@@ -156,21 +158,19 @@ func set_dossier_readout(price: String, outcome: String, terms: String, lock: St
 			["energy","energy"], ["materials","materials"], ["crew","crew"],
 			["emp","emp"], ["skill point","boons"], ["upgrade","card_upgrade"]]:
 		if lower.contains(pair[0]): glyph_keys.append(pair[1])
-	if not glyph_keys.is_empty() and not outcome.is_empty():
-		var column: VBoxContainer = details.get_parent()
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 5)
-		column.add_child(row)
-		column.move_child(row, details.get_index())
-		var glyphs := VBoxContainer.new()
-		glyphs.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		glyphs.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		glyphs.add_theme_constant_override("separation", 2)
-		row.add_child(glyphs)
-		for key in glyph_keys: glyphs.add_child(_dossier_glyph(key))
-		details.reparent(row, false)
-		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# One clear leading symbol makes each action scannable while the complete
+	# outcome remains in text (including multi-resource and timed effects).
+	if glyph_keys.is_empty():
+		var title := heading.text.to_lower()
+		if "turret" in title: glyph_keys.append("offense")
+		elif "pulse" in title: glyph_keys.append("emp")
+		elif "suppl" in title: glyph_keys.append("materials")
+	if not glyph_keys.is_empty():
+		var lead := _dossier_glyph(glyph_keys[0])
+		lead.name = "ActionGlyph"
+		lead.custom_minimum_size = Vector2(24, 24)
+		_encounter_heading.add_child(lead)
+		_encounter_heading.move_child(lead, 0)
 	tooltip_text = "\n".join(PackedStringArray([heading.text, price, outcome, terms, lock, duration])).strip_edges()
 	accessibility_name = tooltip_text
 	_queue_measure()
@@ -187,7 +187,35 @@ func _dossier_glyph(key: String) -> Control:
 
 func _ready() -> void:
 	resized.connect(_queue_measure)
+	resized.connect(_queue_contextual_output)
+	get_window().size_changed.connect(_queue_contextual_output)
+	_queue_contextual_output()
 	_observe_content()
+
+
+func _exit_tree() -> void:
+	if get_window().size_changed.is_connected(_queue_contextual_output):
+		get_window().size_changed.disconnect(_queue_contextual_output)
+
+
+func _queue_contextual_output() -> void:
+	_fit_contextual_output.call_deferred()
+
+
+func _fit_contextual_output() -> void:
+	if not is_inside_tree() or not contextual or not is_instance_valid(heading): return
+	var metrics = Responsive.measure(get_viewport().get_visible_rect().size, Vector2(get_window().size))
+	if is_equal_approx(_context_scale, metrics.scale): return
+	_context_scale = metrics.scale
+	minimum_height = metrics.action_height(48.0)
+	heading.add_theme_font_size_override("font_size", metrics.font_pixels(18, 13))
+	if details is RichTextLabel:
+		details.add_theme_font_size_override("normal_font_size", metrics.font_pixels(16, 12))
+		details.add_theme_font_size_override("bold_font_size", metrics.font_pixels(16, 12))
+	else:
+		details.add_theme_font_size_override("font_size", metrics.font_pixels(16, 12))
+	for label in [encounter_price, encounter_duration, encounter_terms]:
+		if is_instance_valid(label): label.add_theme_font_size_override("font_size", metrics.font_pixels(16, 12))
 
 
 func _observe_content() -> void:
@@ -289,6 +317,7 @@ func set_contextual() -> void:
 	content.get_child(0).add_theme_constant_override("separation", 2)
 	refresh_style()
 	_queue_measure()
+	if is_inside_tree(): _queue_contextual_output()
 
 
 # Locked actions deliberately expose only the authoritative gate, never their outcomes.

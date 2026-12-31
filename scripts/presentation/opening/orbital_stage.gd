@@ -2,10 +2,11 @@ extends Node3D
 ## One reusable orbit stage supports the title and the high-altitude shot.
 const PLANET := preload("res://shaders/opening_world.gdshader")
 const ASCENT_SKY := preload("res://shaders/launch_sky.gdshader")
-const ORBIT_SKY := preload("res://shaders/opening_sky.gdshader")
-const ORBIT_SKY_GL := preload("res://shaders/opening_sky_compatibility.gdshader")
+const BATTLE_SKY := preload("res://shaders/battle_space_sky.gdshader")
+const RINGED_PANORAMA := preload("res://third_party/willosuna_space/ringed_giant_amber/ringed_giant_amber_panorama_4096.jpg")
 const Ships := preload("res://scripts/ships/ship_library.gd")
 var planet: MeshInstance3D
+var title_panorama: MeshInstance3D
 var patrol: Node3D
 var wing: Node3D
 var _drift := 0.0
@@ -22,6 +23,9 @@ func _ready() -> void:
 	sphere.rings = 48
 	planet = _mesh(sphere, _material(PLANET, {}), Vector3(17, -34, -66))
 	planet.material_overlay = preload("res://resources/presentation/permanent_planet_rim.tres")
+	# The ringed panorama includes the celestial body; retain the old sphere
+	# only for the high-altitude shot, never overdraw a second title planet.
+	planet.hide()
 	var veil := QuadMesh.new()
 	veil.size = Vector2(160, 96)
 	cloud_layer = _mesh(veil, _material(ASCENT_SKY, {}), Vector3(0, 0, -25.6))
@@ -38,46 +42,58 @@ func _ready() -> void:
 	add_child(fill)
 	patrol = _vessel(4, Vector3(9.0, -1.8, -21.0), 0.82)
 	wing = _vessel(1, Vector3(12.0, -3.0, -29.0), 0.37)
+	_place_patrols()
 
 
 func configure_background(environment: Environment) -> void:
 	_environment = environment
 	_hangar_ambient = environment.ambient_light_energy
-	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		# The backdrop needs no reflection maps. Avoid allocating the GLES sky
-		# cubemaps, which can survive a rapid menu-to-expedition handoff.
-		var screen := QuadMesh.new()
-		screen.size = Vector2(2, 2)
-		var backdrop := _mesh(screen, _material(ORBIT_SKY_GL, {}), Vector3.ZERO)
-		backdrop.name = "CompatibilityBackdrop"
-		backdrop.extra_cull_margin = 400.0
-	else:
-		var sky := Sky.new()
-		sky.radiance_size = Sky.RADIANCE_SIZE_32
-		sky.sky_material = _material(ORBIT_SKY, {})
-		_environment.sky = sky
+	# Reuse the authored battle panorama on a single opaque enclosing mesh
+	# for both renderers. No sky radiance allocation or extra render pass.
+	# Aim the ringed world low/right of the wordmark; the sampled direction
+	# stays world-relative when the title camera drifts.
+	var backdrop := SphereMesh.new()
+	backdrop.radius = 180.0
+	backdrop.height = 360.0
+	backdrop.radial_segments = 24
+	backdrop.rings = 12
+	title_panorama = _mesh(backdrop, _material(BATTLE_SKY, {
+		"panorama": RINGED_PANORAMA,
+		"panorama_center": Vector2(0.455, 0.50),
+		"panorama_brightness": 0.90,
+		"repair_title_ring": true,
+		"space_color": Color("050716"),
+	}), Vector3.ZERO)
+	title_panorama.name = "TitlePanorama"
 	set_active(true)
-
 
 func set_active(active: bool) -> void:
 	visible = active
-	_environment.background_mode = Environment.BG_SKY if active and _environment.sky != null else Environment.BG_COLOR
+	_environment.background_mode = Environment.BG_COLOR
 	_environment.ambient_light_energy = 0.14 if active else _hangar_ambient
 
 
 func idle(delta: float) -> void:
 	_drift += delta
-	planet.rotate_y(delta * 0.007)
-	var phase := _drift * 0.13
-	# A slow elliptical approach creates real perspective changes, without
-	# teleporting ships or putting their silhouettes across the title text.
-	patrol.position = Vector3(8.8 + sin(phase) * 3.2, -1.6 + cos(phase) * 0.5, -20.0 + cos(phase) * 7.0)
-	wing.position = Vector3(10.5 + sin(phase - 0.65) * 3.0, -3.1 + cos(phase - 0.65) * 0.4, -28.0 + cos(phase - 0.65) * 6.0)
-	patrol.rotation_degrees.y = 47.0 + sin(phase) * 9.0
-	wing.rotation_degrees.y = 47.0 + sin(phase - 0.65) * 9.0
+	_place_patrols()
 
+
+func _place_patrols() -> void:
+	var phase := _drift * 0.23 + PI * 0.85
+	# Two continuous, separated orbital passes. The hero approaches within
+	# 5.4 scene units (previous closest distance 13), keeping its course below
+	# and right of the title; the wing crosses lower left, farther out.
+	var depth := 10.6 + cos(phase) * 5.2
+	var wing_phase := phase - PI * 0.86
+	var wing_depth := 15.0 + cos(wing_phase) * 6.5
+	patrol.position = Vector3(depth * 0.44 + sin(phase) * 0.8, -depth * 0.19, -depth)
+	wing.position = Vector3(-wing_depth * 0.38 + sin(wing_phase) * 0.7, -wing_depth * 0.25, -wing_depth)
+	patrol.rotation_degrees.y = 47.0 + sin(phase) * 9.0
+	wing.rotation_degrees.y = -43.0 + sin(wing_phase) * 8.0
 
 func ascent() -> void:
+	if is_instance_valid(title_panorama): title_panorama.hide()
+	planet.show()
 	patrol.hide()
 	wing.hide()
 	planet.position = Vector3(13.0, -37.5, -61.0)

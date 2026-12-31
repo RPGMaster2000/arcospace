@@ -4,6 +4,9 @@ extends Node
 @export var catalog: Resource
 const POOL_SIZE: int = 12
 const SpaceBank = preload("res://scripts/audio/space_bank.gd")
+const GroundBank = preload("res://scripts/audio/ground_bank.gd")
+var _ground_requested := false
+var _ground_bank: RefCounted
 var _space_requested := false
 var _space_bank: RefCounted
 var _last_take := {}
@@ -37,6 +40,7 @@ func _ready() -> void:
 	settings.load(SETTINGS_PATH)
 	set_volume(float(settings.get_value("sfx", "volume", 1.0)), false)
 	_space_requested = bool(settings.get_value("sfx", "gdc_space", false))
+	_ground_requested = bool(settings.get_value("sfx", "gdc_ground", false))
 	_qvantor_requested = bool(settings.get_value("sfx", "qvantor_preview", false))
 	refresh_qvantor_access()
 
@@ -130,8 +134,54 @@ static func space(cue: StringName, scope: Node, fallback := &"", gain := 1.0) ->
 	var service := scope.get_node_or_null("/root/Sfx")
 	return service.play_event(fallback, scope, gain, cue) if service != null else false
 
+func ground_requested() -> bool:
+	return _ground_requested
+
+func ground_preview_active() -> bool:
+	return _ground_requested and BuildProfile.developer_tools()
+
+func set_ground_preview(enabled: bool, persist := true) -> Error:
+	if enabled and not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
+	if persist:
+		var settings := ConfigFile.new()
+		settings.load(SETTINGS_PATH)
+		settings.set_value("sfx", "gdc_ground", enabled)
+		var error := settings.save(SETTINGS_PATH)
+		if error != OK: return error
+	_ground_requested = enabled
+	_refresh_ground()
+	return OK
+
+func _refresh_ground() -> void:
+	var active := ground_preview_active()
+	if active == (_ground_bank != null): return
+	for voice in players:
+		if voice.get_meta(&"ground_board", 0) != 0: _release(voice)
+	_ground_bank = GroundBank.new() if active else null
+	for key in _last_take.keys():
+		if str(key).begins_with("ground_"): _last_take.erase(key)
+	for key in _last_played.keys():
+		if str(key).begins_with("ground_"): _last_played.erase(key)
+
+func stop_ground(board: Node) -> void:
+	for voice in players:
+		if voice.get_meta(&"ground_board", 0) == board.get_instance_id() and voice.get_meta(&"private_take", false):
+			_release(voice)
+
+static func ground_board(scope: Node) -> Node:
+	while is_instance_valid(scope):
+		if scope.has_meta(&"ground_audio_board"): return scope
+		scope = scope.get_parent()
+	return null
+
+static func ground(cue: StringName, scope: Node, fallback := &"", gain := 1.0) -> bool:
+	if not is_instance_valid(scope) or not scope.is_inside_tree(): return false
+	var service := scope.get_node_or_null("/root/Sfx")
+	return service.play_event(fallback, scope, gain, cue) if service != null else false
+
 func refresh_qvantor_access() -> void:
 	_refresh_space()
+	_refresh_ground()
 	var active := qvantor_preview_active()
 	if active and _qvantor_catalog == null:
 		_qvantor_catalog = load(QVANTOR_CATALOG)
@@ -183,6 +233,13 @@ func play_event(event_id: StringName, scope: Node, gain := 1.0, cue := &"") -> b
 	if volume <= 0.0 or gain <= 0.0 or not is_instance_valid(scope) or not scope.is_inside_tree():
 		return false
 	if cue == &"": cue = event_id
+	var ground_owner := ground_board(scope) if GroundBank.GROUND_CUES.has(cue) else null
+	if ground_owner != null and _ground_requested:
+		refresh_qvantor_access()
+		if _ground_bank != null:
+			var ground_event: Resource = _ground_bank.resolve(cue)
+			if ground_event != null:
+				return _voice(ground_event, scope, gain, ground_owner, true)
 	var board := space_board(scope) if SpaceBank.CUES.has(cue) else null
 	if board != null and _space_requested:
 		refresh_qvantor_access()
@@ -247,7 +304,8 @@ func _voice(event: Resource, scope: Node, gain: float, board: Node, private_take
 		_last_take[event_id] = index
 		gain *= _rng.randf_range(0.91, 1.0)
 	voice.set_meta(&"private_take", private_take)
-	voice.set_meta(&"space_board", board.get_instance_id() if board != null else 0)
+	voice.set_meta(&"space_board", board.get_instance_id() if board != null and not board.has_meta(&"ground_audio_board") else 0)
+	voice.set_meta(&"ground_board", board.get_instance_id() if board != null and board.has_meta(&"ground_audio_board") else 0)
 	var stream := one_shot(streams[index])
 	voice.stream = stream
 	voice.volume_db = event.volume_db + linear_to_db(clampf(gain, 0.0001, 1.0))
@@ -280,6 +338,7 @@ func _release(player: AudioStreamPlayer) -> void:
 	player.stream = null
 	player.set_meta(&"event", &"")
 	player.set_meta(&"space_board", 0)
+	player.set_meta(&"ground_board", 0)
 	player.set_meta(&"private_take", false)
 
 

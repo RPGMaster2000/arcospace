@@ -17,7 +17,7 @@ var _elapsed := 0.0
 var _interval := 0.10
 
 
-func present(kind: String, seed_value: int, ship_profile: Resource = null) -> void:
+func present(kind: String, seed_value: int, ship_profile: Resource = null, planet_surface: MeshInstance3D = null) -> void:
 	_kind = kind
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -37,13 +37,21 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	var settings := Environment.new()
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("b0c5d8")
-	settings.ambient_light_energy = 0.68
+	settings.ambient_light_energy = 0.84
+	if kind == "hostile_ship": settings.ambient_light_energy = 2.0
 	environment.environment = settings
 	world.add_child(environment)
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_value
 	# Use an actual higher-detail site, not a scaled copy of the map marker.
-	if kind == "hostile_ship" and ship_profile != null:
+	if kind == "occupied_planet" and is_instance_valid(planet_surface):
+		model = Node3D.new()
+		var surface := planet_surface.duplicate() as MeshInstance3D
+		surface.position = Vector3.ZERO
+		var diameter := maxf(0.001, surface.mesh.get_aabb().size.length())
+		surface.scale = Vector3.ONE * (2.4 / diameter)
+		model.add_child(surface)
+	elif kind == "hostile_ship" and ship_profile != null:
 		model = Models.ship(ship_profile)
 		model.rotation_degrees.y = 25.0
 	elif kind == "incoming_missile":
@@ -64,6 +72,16 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	rim.light_color = Color("ffc79d")
 	rim.light_energy = 0.75
 	world.add_child(rim)
+	if kind == "hostile_ship":
+		light.light_color = Color("ffd2ad")
+		light.light_energy = 2.8
+		rim.light_color = Color("ffc0a5")
+		rim.light_energy = 1.25
+		var fill := DirectionalLight3D.new()
+		fill.rotation_degrees = Vector3(-12, 35, 0)
+		fill.light_color = Color("d4e7ff")
+		fill.light_energy = 0.8
+		world.add_child(fill)
 	var camera := Camera3D.new()
 	camera.position = Vector3(3.2,2.4,5.8)
 	world.add_child(camera)
@@ -76,11 +94,25 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	if kind == "hostile_ship":
 		# Measure the real body after it has entered the private world.
 		var hull: Node3D = model.get_child(0)
+		# The ship factory duplicates this paint per instance. A small, local
+		# self-fill lifts the dark hull without changing its battle material.
+		var paint: BaseMaterial3D = hull.get("hull_material")
+		if paint != null:
+			paint.emission_enabled = true
+			paint.emission = paint.albedo_color
+			paint.emission_energy_multiplier = 0.30
 		var bounds: AABB = hull.transform * hull.measure_hull()
-		var center := bounds.get_center()
+		var center: Vector3 = model.transform * bounds.get_center()
 		camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * maxf(5.0, bounds.size.length() * 1.6)
 		camera.look_at(center)
-		camera.size = maxf(1.0, bounds.size.length() * 0.68)
+		# Fit the actual projected hull rather than assuming every enemy has the
+		# same proportions. Keep room for the identity readout and the frame.
+		var extent := Vector2.ZERO
+		for corner in 8:
+			var point: Vector3 = model.transform * bounds.get_endpoint(corner)
+			var local: Vector3 = camera.basis.inverse() * (point - center)
+			extent = extent.max(Vector2(absf(local.x), absf(local.y)))
+		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.87, 2.0 * extent.x / (2.84 * 0.78)))
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = viewport.get_texture()
@@ -89,6 +121,13 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null) -> vo
 	add_child(picture)
 	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if kind == "occupied_planet" and is_instance_valid(planet_surface):
+		camera.size = 1.85
+		var overlay := preload("res://scripts/presentation/star_system/assault_corridors.gd").new()
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.z_index = 3
+		add_child(overlay)
+		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Preferences.events.ui_motion_changed.connect(_motion_changed)
 	_motion_changed(Preferences.ui_motion())
 	if animated:
@@ -140,7 +179,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	if _elapsed < _interval: return
-	if _kind not in ["spatial_anomaly","radiation_nebula","unstable_wormhole"]:
+	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship"]:
 		model.rotate_y(_elapsed*0.055)
 	_elapsed = 0.0
 	SiteArt.pose(model,_clock)

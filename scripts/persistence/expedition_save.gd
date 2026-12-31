@@ -750,6 +750,8 @@ static func _valid_environment_marker(battle: Dictionary, data: Dictionary) -> b
 	if not overdrive.is_empty() and overdrive.link != data.get("major_boons", {}).get("owned", {}).get(State.MajorBoons.OVERDRIVE):
 		return false
 	if battle.get("planetary", false):
+		# Optional cosmetic entry theme; legacy markers keep the saved world type.
+		if battle.has("terrain_theme") and not _integer(battle.terrain_theme, 0, 5): return false
 		var post: Dictionary = data.get("defense", {}).get("invasion", {}).get("planets", {}).get(str(int(battle.get("index", -1))), {})
 		return not post.is_empty() and not post.liberated and not post.locked and float(post.cooldown) <= 0.0 \
 			and str(battle.get("seed", "")) == post.seed and int(battle.index) == int(data.navigation_origin)

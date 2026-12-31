@@ -11,6 +11,7 @@ const Traps = preload("res://scripts/combat/traps.gd")
 const Rules = preload("res://scripts/match_rules.gd")
 const AI = preload("res://scripts/enemy_ai.gd")
 const Checkpoints = preload("res://scripts/prototypes/planetary_checkpoints.gd")
+const LANES_TO_WIN := 2
 const GroundCards = preload("res://scripts/prototypes/planetary_cards.gd")
 const Skills = preload("res://scripts/combat/skill_passives.gd")
 const GLOBAL_KEYS = Ship.RESOURCES + Ship.PRODUCTION
@@ -56,7 +57,8 @@ func configure(player_profile: Resource, enemy_profile: Resource, pool: Array = 
 		var hand := Hand.new()
 		add_child(hand)
 		hand.card_pool.assign(GroundCards.battle_pool(pool if side == "player" else [], profile.starting_cards))
-		hand.signature_card = GroundCards.assault_equivalent(profile.signature_card) if GroundCards.eligible(profile.signature_card) else null
+		var signature := GroundCards.assault_equivalent(profile.signature_card)
+		hand.signature_card = signature if GroundCards.eligible(profile.signature_card) and GroundCards.eligible(signature) else null
 		if side == "player": hand.identity_weights = weights.duplicate()
 		hand.rng.seed = rng.randi()
 		hand.occupied_trap_slot = trap_slot.bind(side)
@@ -91,6 +93,17 @@ static func other(side: String) -> String:
 
 func secured_count() -> int:
 	return lanes.filter(func(lane): return lane.status == "secured").size()
+
+# Two secured roads lock in victory, but the third remains playable.
+func can_claim_victory() -> bool:
+	return outcome.is_empty() and secured_count() >= LANES_TO_WIN
+
+
+func claim_victory() -> bool:
+	if not can_claim_victory() or current_actor != "player": return false
+	outcome = "VICTORY"
+	return true
+
 
 func lost_count() -> int:
 	return lanes.filter(func(lane): return lane.status == "lost").size()
@@ -224,11 +237,9 @@ func can_use(side: String, slot: int, selected_lane: int, discard: bool, replace
 	var i := target_lane(side, slot, selected_lane, discard)
 	if not active_lane(i) or local_values("enemy", i).hull <= 0: return false
 	var card: Resource = hands[side].cards[slot]
-	if card == null: return false
+	if not GroundCards.eligible(card): return false
 	var actor := snapshot(side, i)
 	if not discard:
-		if not GroundCards.eligible(card): return false
-		if card.effects.has("trap") and trap_lane(side) >= 0: return false
 		if not Effects.can_pay(card, actor): return false
 	return Execution.can_play(card, discard, actor) and Tactics.legal(card, slot, discard, _action(side, slot, card, replacement))
 
@@ -294,8 +305,10 @@ func _settle_lanes() -> void:
 					"shields": floori(survivor.shields * REINFORCEMENT_ARMOR_FRACTION)})
 			_clear_trap(i, "player")
 			_clear_trap(i, "enemy")
-	if secured_count() >= 2: outcome = "VICTORY"
-	elif lost_count() >= 2: outcome = "DEFEAT"
+	var secured := secured_count()
+	var lost := lost_count()
+	if secured >= LANES_TO_WIN and secured + lost == lanes.size(): outcome = "VICTORY"
+	elif lost >= LANES_TO_WIN: outcome = "DEFEAT"
 	if not outcome.is_empty(): return
 	for source in closed: _redistribute(source)
 

@@ -13,6 +13,7 @@ const WarzoneIcons = preload("res://scripts/ui/warzone_indicators.gd")
 # DOES NOT: Calculate rewards, generate encounters or implement combat rules.
 # EXTEND: Route choices to State; _clear resets UI only, never the expedition ledger.
 const Save = preload("res://scripts/persistence/expedition_save.gd")
+const AssaultBiomes = preload("res://scripts/prototypes/planetary_valley_themes.gd")
 const Persistence = preload("res://scripts/expedition/expedition_persistence.gd")
 const BattleSession = preload("res://scripts/expedition/expedition_battle.gd")
 const Tutorial = preload("res://scripts/tutorial/expedition_tutorial.gd")
@@ -36,6 +37,7 @@ var resume_data: Dictionary = {}
 var strategic_overview: StrategicOverview
 var playtest_milestone: CanvasLayer
 var warzone_victory_banner: WarzoneVictoryBanner
+var _poi_card_receipt_key := ""
 var _warzone_victory_seen := 0
 var _strategic_shutdown := false
 const StarfrontHandoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
@@ -2035,10 +2037,11 @@ func _approach(index: int, slot: int, suspense: bool = false) -> void:
 func _uses_poi_receipt() -> bool:
 	if not state.is_defense() or state.defense_poi_version != 1 or return_to_outpost or state.last_poi_success < 0:
 		return false
-	# The existing gallery owns card/upgrade/replacement choices. Do not divert
-	# station transactions, battle rewards or an unrelated pending deck choice.
-	if state.pending_choice not in ["", "resource", "production"]: return false
 	var index: int = state.navigation_origin
+	if state.pending_choice in ["card", "card_batch", "upgrade", "replace"]:
+		if _poi_card_receipt_key == "%d:%d:%d" % [state.get_instance_id(), state.system_number, index]: return false
+	elif state.pending_choice not in ["", "resource", "production"]:
+		return false
 	return (index >= 0 and index < state.encounters.size()
 		and state.encounters[index].kind == "poi" and state.encounters[index].completed)
 
@@ -2055,6 +2058,10 @@ func show_outcome() -> void:
 		_button("Upgrade Ship · Upgrade %d cards" % state.upgrades_remaining, _select_battle_reward.bind(false), state.upgrade_candidates().is_empty())
 		_button("Acquire a Card · Choose 1 of %d" % state.card_offers.size(), _select_battle_reward.bind(true))
 		return
+	if state.pending_choice in ["card", "card_batch", "upgrade", "replace"] and _uses_poi_receipt():
+		_clear("outcome")
+		screen.present_rewards(state, visual_settings, _uses_3d_map(), _attribute, _continue_poi_card_receipt)
+		return
 	if state.pending_choice == "upgrade" and (state.upgrades_remaining <= 0 or state.upgrade_candidates().is_empty()):
 		state.finish_upgrades()
 	if state.pending_choice in ["card", "card_batch", "replace"] and state.player_pool().size() > state.deck_limit():
@@ -2067,6 +2074,12 @@ func show_outcome() -> void:
 		return
 	_clear("outcome")
 	screen.present_rewards(state, visual_settings, _uses_3d_map(), _attribute, show_system)
+
+
+func _continue_poi_card_receipt() -> void:
+	_poi_card_receipt_key = "%d:%d:%d" % [state.get_instance_id(), state.system_number, state.navigation_origin]
+	screen._dismiss_poi_receipt()
+	show_outcome()
 
 
 func _decline_over_limit_reward() -> void:
@@ -2372,45 +2385,69 @@ func _present_starfront_return() -> void:
 	_starfront_handoff.present_return(receipt.message, animated)
 
 
+# The saved invasion environment remains the procedural fallback and the
+# strategic ledger's immutable value. An actual chart surface may be a more
+# specific licensed exterior; both the dossier and the assault use that theme.
+func _planetary_theme(index: int, post: Dictionary) -> int:
+	var fallback := int(post.environment)
+	if is_instance_valid(star_map):
+		return star_map.planet_assault_theme(index, fallback)
+	return fallback
+
+
+func _planetary_info(text: String, preferred: int) -> Label:
+	var label := _label(text, preferred)
+	label.set_meta("planetary_info_size", preferred)
+	return label
+
+
 func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
 	_clear("poi")
 	title.text = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
 	header.title.text = title.text
-	screen.present_dossier_model("occupied_planet", int(post.seed), Color("ff817c"))
+	var surface: MeshInstance3D
+	if is_instance_valid(star_map):
+		var world: Node3D = star_map.objects.get(index)
+		if is_instance_valid(world): surface = world.get_node_or_null("Surface") as MeshInstance3D
+	screen.present_dossier_model("occupied_planet", int(post.seed), Color("ff817c"), surface)
 	screen.style_encounter_panel("PLANET LIBERATED" if post.liberated else "ENEMY OCCUPIED")
 	return_button.text = "Cancel"
 	return_button.tooltip_text = "Return to system overview"
 	return_button.accessibility_name = "Cancel liberation and return to chart"
-	view.add_child(_label(State.Defense.Invasion.EnvironmentNames[int(post.environment)], 18))
+	view.add_child(_planetary_info("PLANETARY LIBERATION", 18))
+	view.add_child(_planetary_info("SCHEMATIC  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
+	view.add_child(_planetary_info("Landfall · " + AssaultBiomes.NAMES[_planetary_theme(index, post)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
-		view.add_child(_label(screen.SystemDetails.launch_status(state, post), 16))
+		view.add_child(_planetary_info(screen.SystemDetails.launch_status(state, post), 18))
 	if post.liberated:
-		view.add_child(_label("Planetary production stopped.", 16))
+		view.add_child(_planetary_info("Planetary production stopped.", 16))
 	elif state.defense.complete:
-		view.add_child(_label("System secured. No further assaults are available.", 16))
+		view.add_child(_planetary_info("System secured. No further assaults are available.", 16))
 	elif post.locked or (post.attempts > 0 and not ruleset.retries_enabled):
-		view.add_child(_label("Assault unavailable for this expedition.", 16))
+		view.add_child(_planetary_info("Assault unavailable for this expedition.", 16))
 	elif post.cooldown > 0.0:
-		view.add_child(_label("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
+		view.add_child(_planetary_info("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
 		var enemy: Resource = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
-		var enemy_label := _label("GARRISON  ·  " + enemy.ship_name, 18)
+		var enemy_label := _planetary_info("GARRISON  ·  " + enemy.ship_name, 20)
 		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
 		view.add_child(enemy_label)
-		var goal := "Capture two lanes to liberate this planet."
+		var goal := "Secure %d lanes to guarantee victory. All 3: +30%% rewards and one extra card upgrade." % preload("res://scripts/prototypes/planetary_lanes.gd").LANES_TO_WIN
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
-		view.add_child(_label(goal, 16))
-		view.add_child(_label("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
+		view.add_child(_planetary_info(goal, 18))
+		view.add_child(_planetary_info("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
 		var loss: int = state.assault_hull_loss()
-		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
+		view.add_child(_planetary_info("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
 			var enter: Button = _button("Engage Liberation", _start_planetary.bind(index))
-			enter.tooltip_text = "Capture two lanes to liberate this planet."
+			enter.set_meta("planetary_action", true)
+			enter.tooltip_text = goal
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
+	screen._request_layout()
 	return_button.show()
 	return_button.disabled = false
 
@@ -2424,7 +2461,17 @@ func _start_planetary(index: int, already_covered := false) -> void:
 		await cover.painted()
 		if not _presentation_current(ticket, owner): return
 	var post: Dictionary = state.planetary_post(index)
-	ground_marker = {"index": index, "seed": post.seed, "planetary": true}
+	var terrain_theme := _planetary_theme(index, post)
+	# Continue may enter directly without rebuilding the parked chart. Reuse
+	# the landfall selected at entry, even if the private overlay is changed.
+	var marker: Dictionary = resume_data.get("battle", {})
+	if already_covered and not is_instance_valid(star_map) and marker.get("planetary", false) and int(marker.get("index", -1)) == index:
+		terrain_theme = int(marker.get("terrain_theme", post.environment))
+		# Continue republishes the existing checkpoint exactly, including legacy
+		# markers that lack this optional field; only new landfalls add it.
+		ground_marker = marker.duplicate(true)
+	else:
+		ground_marker = {"index": index, "seed": post.seed, "planetary": true, "terrain_theme": terrain_theme}
 	persistence.battle_checkpoint = persistence.Save.encode(state)
 	if persistence.enabled and not persistence.store.save_data(persistence.battle_checkpoint, ground_marker):
 		phase = previous_phase
@@ -2448,11 +2495,11 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	scene.opening_relief = state.opening_relief_active()
 	scene.command_collapse = state.command_collapse(index)
 	scene.planet_name = star_map.planet_display_name(index, str(post.name)) if is_instance_valid(star_map) else str(post.name)
-	scene.environment_index = int(post.environment)
+	scene.environment_index = terrain_theme
 	scene.assault_seed = int(post.seed)
 	scene.player_values = state.planetary_start_values()
 	scene.identity_weights = state.acquired_draw_weights()
-	scene.assault_finished.connect(_finish_planetary.bind(index))
+	scene.assault_finished.connect(func(won: bool, secured: int): _finish_planetary(won, index, secured))
 	# Keep the checkpoint available to suspend/quit, but publish the playable
 	# assault only after its model, terrain, settings and HUD are initialized.
 	_preparing_ground = scene
@@ -2473,13 +2520,13 @@ func _start_planetary(index: int, already_covered := false) -> void:
 	_configure_settings_exit(scene.settings_button.menu, true)
 	if not already_covered: _release_loading()
 
-func _finish_planetary(won: bool, index: int) -> void:
+func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	if phase == Phase.EXITED or not is_instance_valid(ground_assault): return
 	ground_assault.hide()
 	ground_assault.queue_free()
 	ground_assault = null
 	ground_marker.clear()
-	if not state.record_planetary_result(index, won):
+	if not state.record_planetary_result(index, won, secured_lanes):
 		state.active_battle = -1
 		show_system()
 		return
@@ -2491,39 +2538,44 @@ func _finish_planetary(won: bool, index: int) -> void:
 	var ticket := _begin_presentation(Phase.INTRO)
 	_clear("system", true)
 	_show_star_map(false)
-	var cinematic := not MenuPreferences.skip_cinematics() and MenuPreferences.ui_motion() > 0
 	if is_instance_valid(star_map):
-		if cinematic: star_map.tactical_focus(index)
 		star_map.interactive = false
-		if won: star_map.planet_liberated(index)
+		if won and star_map.objects.has(index):
+			var halo := star_map.objects[index].get_node_or_null("OccupationHalo") as MeshInstance3D
+			if halo != null and halo.material_override is ShaderMaterial:
+				halo.material_override.set_shader_parameter("ring_color", Color("44b7ff"))
 	var overlay := CanvasLayer.new()
 	overlay.layer = 150
 	add_child(overlay)
-	var banner := Label.new()
-	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	banner.offset_left = -300
-	banner.offset_right = 300
-	banner.offset_top = 65
-	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_theme_font_size_override("font_size", 25)
-	banner.add_theme_color_override("font_color", Color("9fe9ff"))
-	banner.add_theme_constant_override("outline_size", 8)
 	var result_text: String = state.last_outcome
+	var world_name: String = str(state.planetary_post(index).get("name", "PLANETARY LIBERATION"))
 	if is_instance_valid(star_map):
-		var historical: String = str(state.planetary_post(index).get("name", ""))
-		if not historical.is_empty(): result_text = result_text.replace(historical, star_map.planet_display_name(index, historical))
-	banner.text = ("PLANET LIBERATED" if won else "ASSAULT DEFEATED") + "\n" + result_text
+		var historical := world_name
+		if not historical.is_empty():
+			world_name = star_map.planet_display_name(index, historical)
+			result_text = result_text.replace(historical, world_name)
+	if result_text.begins_with(world_name + "\n"):
+		result_text = result_text.substr(world_name.length() + 1)
+	result_text = "%d lanes secured\n%s" % [secured_lanes, result_text]
+	if won: result_text += "\nHostile launches from this planet have ceased."
 	if state.defense.invasion.warning_pending:
-		banner.text += "\nMOTHERSHIP ADVANCING ON HOMEWORLD"
+		result_text = "MOTHERSHIP ADVANCING ON HOMEWORLD\n" + result_text
 		state.defense.invasion.warning_pending = false
 		if persistence_enabled: _save_progress()
-	overlay.add_child(banner)
+	var receipt := preload("res://scripts/ui/poi_reward_receipt.gd").new()
+	overlay.add_child(receipt)
+	var frozen: Texture2D = star_map.viewport.get_texture() if is_instance_valid(star_map) else null
+	receipt.present(state, world_name, frozen, Callable(),
+		func(): receipt.queue_free(), settings_button.menu.present,
+		"PLANET LIBERATED" if won else "ASSAULT DEFEATED", result_text, 1 if won else 0)
 	if won: get_node("/root/Music").play_result(true)
-	await get_tree().create_timer((3.4 if won else 1.8) if cinematic else 0.7).timeout
+	await receipt.tree_exited
 	overlay.queue_free()
 	if not _presentation_current(ticket, owner): return
 	_abort_presentation(ticket, owner, Phase.OVERVIEW)
 	show_system()
+	if won and phase == Phase.OVERVIEW and is_instance_valid(star_map) and star_map.visible:
+		star_map.planet_liberated(index)
 
 func start_battle(index: int, battle_seed: int = -1, environment: Dictionary = {}, combat: Dictionary = {}, restoring := false, starfront_entry := false, deployment: Node = null) -> void:
 	if not state.planetary_post(index).is_empty():
@@ -2917,7 +2969,7 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(_return_board) or _aftermath_running:
 		state.navigation.rebase_movement()
 		return
-	if command_center.shade.visible or (tutorial.reading_map() and phase != Phase.TRAVELING):
+	if command_center.shade.visible or (is_instance_valid(decoy_confirmation) and decoy_confirmation.shade.visible) or (tutorial.reading_map() and phase != Phase.TRAVELING):
 		state.navigation.rebase_movement()
 		return
 	if _wait_hold_active:
@@ -3316,46 +3368,55 @@ var decoy_camera := {}
 var decoy_last_point := Vector3.INF
 
 func _setup_decoy_controls() -> void:
-	decoy_confirmation = preload("res://scripts/ui/approach_confirmation.gd").new()
+	decoy_confirmation = preload("res://scripts/ui/strategic_inventory.gd").new()
 	add_child(decoy_confirmation)
-	decoy_confirmation.initiate.text = "Deploy"
-	decoy_confirmation.initiate.pressed.connect(_begin_decoy_placement)
-	decoy_confirmation.cancelled.connect(decoy_confirmation.dismiss)
-	decoy_button = _deployment_button("DeployTacticalDecoy", "Deploy Tactical Decoy Beacon", Color("ff8c7b"))
-	turret_button = _deployment_button("DeployKineticTurret", "Deploy stored Kinetic Turret", Color("64d7ad"))
-	disruption_button = _deployment_button("FireDisruptionPulse", "Slow hostile movement 40% for 12 strategic seconds", Color("c4a0ff"))
-	ion_button = _deployment_button("FireIonPulse", "Immobilize one hostile ship for 10 strategic seconds", Color("7cd8ff"))
-	disruption_button.pressed.connect(func():
-		if _pulse_map_available(State.Pulses.DISRUPTION):
-			deployment_kind = State.Pulses.DISRUPTION
-			decoy_confirmation.initiate.text = "Activate"
-			decoy_confirmation.present("Disruption Pulse?\nSlow hostile ship travel by 40% for 12 strategic seconds."))
-	ion_button.pressed.connect(func():
-		if ion_targeting: _cancel_ion_targeting()
-		elif _pulse_map_available(State.Pulses.ION):
-			deployment_kind = State.Pulses.ION
-			decoy_confirmation.initiate.text = "Select Target"
-			decoy_confirmation.present("Ion Pulse?\nSelect a moving hostile ship within the displayed range to stop it for 10 strategic seconds."))
-	decoy_button.pressed.connect(func():
-		if _decoy_available():
-			deployment_kind = "decoy"
-			decoy_confirmation.initiate.text = "Deploy"
-			decoy_confirmation.present("Deploy Tactical Decoy?\nRedirect nearby enemy ships toward a location of your choice."))
-	turret_button.pressed.connect(func():
-		if _turret_available():
-			deployment_kind = "turret"
-			decoy_confirmation.initiate.text = "Deploy"
-			decoy_confirmation.present("Deploy Kinetic Turret?\nChoose any clear location inside the navigation bounds."))
+	decoy_confirmation.initiate.pressed.connect(_confirm_inventory_item)
+	decoy_button = decoy_confirmation.add_item("DeployTacticalDecoy", "Tactical Decoy", Color("ff8c7b"))
+	turret_button = decoy_confirmation.add_item("DeployKineticTurret", "Kinetic Turret", Color("64d7ad"))
+	disruption_button = decoy_confirmation.add_item("FireDisruptionPulse", "Disruption Pulse", Color("c4a0ff"))
+	ion_button = decoy_confirmation.add_item("FireIonPulse", "Ion Pulse", Color("7cd8ff"))
+	decoy_button.pressed.connect(func(): _select_inventory_item("decoy"))
+	turret_button.pressed.connect(func(): _select_inventory_item("turret"))
+	disruption_button.pressed.connect(func(): _select_inventory_item(State.Pulses.DISRUPTION))
+	ion_button.pressed.connect(func(): _select_inventory_item(State.Pulses.ION))
+	screen.overview_hud.inventory_button.pressed.connect(_open_strategic_inventory)
 
-func _deployment_button(node_name: String, hint: String, tint: Color) -> Button:
-	var button := Button.new()
-	button.name = node_name
-	button.custom_minimum_size = Vector2(86, 48)
-	button.tooltip_text = hint
-	Presentation.Holo.tactical_action(button, false, tint, true)
-	screen.overview_hud.deployment_actions.add_child(button)
-	button.hide()
-	return button
+
+func _open_strategic_inventory() -> void:
+	if ion_targeting:
+		_cancel_ion_targeting()
+		_update_decoy_controls()
+		return
+	if state == null or not state.is_defense() or phase != Phase.OVERVIEW or view_kind != "system" \
+		or inspecting or not decoy_camera.is_empty() or not _map_input_allowed(): return
+	decoy_confirmation.set_item(decoy_button, state.decoys, state.can_place_decoy())
+	decoy_confirmation.set_item(turret_button, state.turret_inventory, state.can_place_turret())
+	decoy_confirmation.set_item(disruption_button, state.pulse_count(State.Pulses.DISRUPTION),
+		state.pulse_locked_reason(State.Pulses.DISRUPTION).is_empty())
+	decoy_confirmation.set_item(ion_button, state.pulse_count(State.Pulses.ION), state.pulse_available(State.Pulses.ION))
+	decoy_confirmation.reset_selection()
+	decoy_confirmation.present("Select an item to inspect its use.")
+	star_map._end_pinch()
+
+
+func _select_inventory_item(kind: String) -> void:
+	if not decoy_confirmation.shade.visible: return
+	deployment_kind = kind
+	match kind:
+		"decoy":
+			decoy_confirmation.select_item(decoy_button, "Redirect nearby enemy ships toward a location of your choice.", "Deploy")
+		"turret":
+			decoy_confirmation.select_item(turret_button, "Deploy a defensive turret at any clear location inside the navigation bounds.", "Deploy")
+		State.Pulses.DISRUPTION:
+			decoy_confirmation.select_item(disruption_button, "Slow hostile ship travel by 40% for 12 strategic seconds.", "Fire Pulse")
+		State.Pulses.ION:
+			decoy_confirmation.select_item(ion_button, "Select a moving hostile ship within range to stop it for 10 strategic seconds.", "Select Target")
+
+
+func _confirm_inventory_item() -> void:
+	if not decoy_confirmation.shade.visible or decoy_confirmation.initiate.disabled: return
+	_begin_decoy_placement()
+
 
 func _decoy_available() -> bool:
 	return state != null and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting \
@@ -3475,40 +3536,12 @@ func _update_decoy_controls() -> void:
 	if not decoy_camera.is_empty() and not _deployment_available():
 		_cancel_decoy()
 	if ion_targeting and not _pulse_map_available(State.Pulses.ION): _cancel_ion_targeting()
-	var show_decoy := not ion_targeting and decoy_camera.is_empty() and _decoy_available()
-	var show_turret := not ion_targeting and decoy_camera.is_empty() and _turret_available()
-	var show_disruption := not ion_targeting and decoy_camera.is_empty() and _pulse_map_available(State.Pulses.DISRUPTION)
-	var show_ion := ion_targeting or (decoy_camera.is_empty() and _pulse_map_available(State.Pulses.ION))
-	var row: HBoxContainer = screen.overview_hud.deployment_actions
-	var layout_changed := decoy_button.visible != show_decoy or turret_button.visible != show_turret or disruption_button.visible != show_disruption or ion_button.visible != show_ion or row.visible != (show_decoy or show_turret or show_disruption or show_ion)
-	if layout_changed:
-		decoy_button.visible = show_decoy
-		turret_button.visible = show_turret
-		disruption_button.visible = show_disruption
-		ion_button.visible = show_ion
-		row.visible = show_decoy or show_turret or show_disruption or show_ion
-	if show_decoy:
-		var caption := "Decoy · %d" % state.decoys
-		if decoy_button.text != caption:
-			decoy_button.text = caption
-			layout_changed = true
-	if show_turret:
-		var caption := "Turret · %d" % state.turret_inventory
-		if turret_button.text != caption:
-			turret_button.text = caption
-			layout_changed = true
-	if show_disruption:
-		var caption := "Disrupt · %d" % state.pulse_count(State.Pulses.DISRUPTION)
-		disruption_button.disabled = not state.pulse_locked_reason(State.Pulses.DISRUPTION).is_empty()
-		if disruption_button.text != caption:
-			disruption_button.text = caption
-			layout_changed = true
-	if show_ion:
-		var caption := "Cancel Ion" if ion_targeting else "Ion · %d" % state.pulse_count(State.Pulses.ION)
-		if ion_button.text != caption:
-			ion_button.text = caption
-			layout_changed = true
-	if layout_changed: screen.overview_hud.queue_layout()
+	var show_inventory: bool = state != null and state.is_defense() and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting
+	var count := 0
+	if show_inventory:
+		count = state.decoys + state.turret_inventory + state.pulse_count(State.Pulses.DISRUPTION) + state.pulse_count(State.Pulses.ION)
+	screen.overview_hud.set_inventory_access(show_inventory,
+		ion_targeting or (show_inventory and decoy_camera.is_empty() and _map_input_allowed()), count, ion_targeting)
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
 	var bottom: float = star_map.size.y - 18.0
 	for region: Rect2 in star_map.hud_regions:

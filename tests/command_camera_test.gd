@@ -217,7 +217,7 @@ func premium_exchange(sample: Dictionary) -> void:
 	owner.stage_changed.connect(func(stage):
 		if stage == "beam_charge": generic_stages.append(stage))
 	board.turn_effects_resolved.connect(func(outcome): turns.append(outcome))
-	rig.shot_changed.connect(func(label):
+	var on_shot_changed := func(label):
 		cuts.append(label)
 		poses.append(lens.global_transform)
 		lenses.append(lens.fov)
@@ -226,32 +226,40 @@ func premium_exchange(sample: Dictionary) -> void:
 			var box: AABB = board._ship_bounds[ship]
 			check(not box.grow(0.30).has_point(ship.to_local(lens.global_position)), "Cut clears each hull")
 		var axis: Vector3 = owner.player.global_position.direction_to(owner.enemy.global_position)
-		check(lens.global_basis.x.dot(axis) * rest.basis.x.dot(axis) > 0.0, "Cut stays on the gameplay side of the combat axis"))
+		check(lens.global_basis.x.dot(axis) * rest.basis.x.dot(axis) > 0.0, "Cut stays on the gameplay side of the combat axis")
+	rig.shot_changed.connect(on_shot_changed)
 	board.battle_effects.weapon_presented.connect(func(_side, _kind):
-		check(cuts.size() == 2 and rig.phase == "launch" and results.is_empty(), "Release cuts before the weapon cue"))
+		var missile: bool = sample.id == "missile"
+		check(cuts.size() == (1 if missile else 2) and rig.phase == "launch" and results.is_empty(), "Release uses the authored shot before the weapon cue")
+		if missile:
+			check(cuts == ["Incoming salvo"] and poses[0].is_equal_approx(lens.global_transform)
+				and is_equal_approx(lenses[0], lens.fov), "Missile release holds the preparation camera without a cut"))
 	board.command_resolved.connect(func(outcome):
 		results.append(outcome)
 		var missile: bool = sample.id == "missile"
-		check(cuts.size() == (2 if missile else 3) and rig.shot == ("Incoming salvo" if missile else "Defender impact")
+		check(cuts.size() == (1 if missile else 3) and rig.shot == ("Incoming salvo" if missile else "Defender impact")
 			and rig.active and rig.phase == "contact", "Actual contact retains the authored camera before the commit"))
 	check(await board._act(side, 0, false), "Premium exchange settles")
 	var expected: Array = {
 		"rail-heavy": ["Low-angle charge", "Over the shoulder"],
 		"cutting-beam": ["Hull graze", "Beam traverse"],
-		"missile": ["Launcher quarter", "Incoming salvo"],
+		"missile": ["Incoming salvo"],
 	}[sample.id]
 	if sample.id != "missile": expected.append_array(["Defender impact", "Hull penetration"])
 	expected.append("Gameplay")
 	check(cuts == expected, "%s uses authored cuts in order: %s" % [sample.id, cuts])
 	check(generic_stages.is_empty(), "%s never starts a generic high-damage shot" % sample.id)
 	if poses.size() >= 3:
-		for i in (1 if sample.id == "missile" else 2):
+		for i in 2:
 			var degrees := rad_to_deg(poses[i].basis.get_rotation_quaternion().angle_to(
 				poses[i + 1].basis.get_rotation_quaternion()))
 			check(degrees >= 14.0 and absf(lenses[i] - lenses[i + 1]) >= 4.0, "Cuts change both perspective and FOV")
 	check(not rig.active and rest.is_equal_approx(lens.global_transform) and is_equal_approx(fov, lens.fov), "Premium camera restores CAM")
 	var snapshot := command_record(board, results, turns)
 	for key in baseline: check(baseline[key] == snapshot[key], "Premium %s preserves %s" % [sample.id, key])
+	# The observer captures the RefCounted camera itself. Disconnect after
+	# all assertions, before freeing its Node owner, to break that reference cycle.
+	rig.shot_changed.disconnect(on_shot_changed)
 	board.queue_free()
 	await process_frame
 

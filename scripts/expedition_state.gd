@@ -95,8 +95,12 @@ func assault_hull_loss() -> int:
 const LIBERATION_UPGRADE := "Free card upgrade"
 const LIBERATION_CARD := "Free card selection"
 
-func record_planetary_result(index: int, won: bool) -> bool:
+const FULL_CLEAR_REWARD_SCALE := 1.30
+
+
+func record_planetary_result(index: int, won: bool, secured_lanes := 2) -> bool:
 	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
+	if won and secured_lanes not in [2, 3]: return false
 	var post := planetary_post(index)
 	if not defense.invasion.can_assault(index): return false
 	var config: Resource = defense.invasion.rules
@@ -105,17 +109,22 @@ func record_planetary_result(index: int, won: bool) -> bool:
 	var title: String = post.name
 	last_poi_success = -1
 	if won:
+		var full_clear: bool = secured_lanes == 3
+		var scale := FULL_CLEAR_REWARD_SCALE if full_clear else 1.0
 		post.liberated = true
 		var ordinary: int = Ships.ENEMIES[int(post.deck)].destruction_salvage_reward + maxi(0, defense.tuning.victory_salvage_bonus.x)
-		var reward: int = opening_salvage(ordinary * config.liberation_salvage_multiplier, command_collapse(index))
+		var reward: int = roundi(opening_salvage(ordinary * config.liberation_salvage_multiplier, command_collapse(index)) * scale)
 		salvage += reward
-		var points := grant_skill_points(config.liberation_skill_points)
-		post.reward = _planetary_bonus(config, ordinary)
+		var points := grant_skill_points(roundi(config.liberation_skill_points * scale))
+		post.reward = _planetary_bonus(config, ordinary, scale)
 		var earned := "+%d Salvage" % reward
 		if points > 0:
 			var benefit := "Card Upgrade" if skills.exhausted(SkillGraph.nodes()) else "Skill Point"
 			earned += " · +%d %s%s" % [points, benefit, "" if points == 1 else "s"]
 		last_outcome = "%s\n%s\n%s" % [title, earned, post.reward]
+		if full_clear:
+			last_outcome += "\nFull liberation · +30% rewards"
+			_award_full_clear_upgrade()
 		defense.invasion.consider_advancement(defense)
 	else:
 		var damage := assault_hull_loss()
@@ -129,7 +138,7 @@ func record_planetary_result(index: int, won: bool) -> bool:
 	progress_committed.emit()
 	return true
 
-func _planetary_bonus(config: Resource, ordinary: int) -> String:
+func _planetary_bonus(config: Resource, ordinary: int, scale := 1.0) -> String:
 	var bonus: Vector4 = config.bonus_weights.max(Vector4.ZERO)
 	if hull >= hull_capacity(): bonus.x = 0.0
 	if upgrade_candidates().is_empty(): bonus.y = 0.0
@@ -138,7 +147,7 @@ func _planetary_bonus(config: Resource, ordinary: int) -> String:
 	var roll: float = defense.invasion.rng.randf() * total
 	if roll < bonus.x:
 		var before := hull
-		hull = mini(hull_capacity(), hull + roundi(hull_capacity() * config.restoration_fraction))
+		hull = mini(hull_capacity(), hull + roundi(hull_capacity() * config.restoration_fraction * scale))
 		return "+%d Hull restored" % (hull - before)
 	if roll < bonus.x + bonus.y:
 		start_upgrade_event(1)
@@ -149,9 +158,43 @@ func _planetary_bonus(config: Resource, ordinary: int) -> String:
 		if not card_offers.is_empty():
 			pending_choice = "card"
 			return LIBERATION_CARD
-	var extra: int = opening_salvage(ordinary * config.additional_salvage_multiplier, defense.invasion.collapsed(defense))
+	var extra: int = roundi(opening_salvage(ordinary * config.additional_salvage_multiplier, defense.invasion.collapsed(defense)) * scale)
 	salvage += extra
 	return "+%d bonus Salvage" % extra
+
+# Grid expeditions can bank the extra entitlement independently of the
+# weighted reward's immediate choice. Legacy progression has no bank.
+func _award_full_clear_upgrade() -> void:
+	if uses_skill_grid():
+		skills.upgrades += 1
+		last_outcome += "\n+1 Card Upgrade Available"
+	elif pending_choice == "card":
+		# Legacy card selection/replacement must finish first. The existing
+		# counter is persisted by the deck codec; do not overwrite its offer.
+		upgrades_remaining = 1
+		last_outcome += "\n+1 Card Upgrade after card selection"
+	else:
+		var count := upgrades_remaining + 1
+		_start_legacy_full_clear_upgrades(count)
+
+
+func _start_legacy_full_clear_upgrades(count: int) -> void:
+	start_upgrade_event(count)
+	if upgrades_remaining < count:
+		var substitute: int = (count - upgrades_remaining) * rules.unavailable_upgrade_salvage
+		salvage += substitute
+		last_outcome += "\nNo further eligible upgrades: +%d Salvage instead." % substitute
+	if upgrades_remaining > 0:
+		last_outcome += "\n%d Card Upgrade%s Available" % [upgrades_remaining, "" if upgrades_remaining == 1 else "s"]
+
+
+# Only the legacy full-clear card path stores an upgrade count with a
+# liberated origin's card offer. Release once after acquisition/replacement.
+func _resume_legacy_full_clear_upgrades() -> void:
+	if uses_skill_grid() or not pending_choice.is_empty() or upgrades_remaining <= 0 or _deck.batch_active: return
+	if planetary_post(navigation_origin).get("reward") != LIBERATION_CARD: return
+	_start_legacy_full_clear_upgrades(upgrades_remaining)
+
 
 func is_warzone() -> bool:
 	return game_mode == "warzone"
@@ -322,6 +365,7 @@ const LABELS = {
 	"energy": "Energy",
 	"crew": "Crew",
 	"shields": "Shields",
+	"hull_capacity": "Maximum Hull",
 	"emp_pulse_charge": "EMP Pulse charge",
 	"emp_pulse_offline": "EMP Pulse offline turns"
 }
@@ -2352,6 +2396,7 @@ func decline_over_limit_reward() -> bool:
 	_deck.pending_card = null
 	card_offers = []
 	pending_choice = ""
+	_resume_legacy_full_clear_upgrades()
 	progress_committed.emit()
 	return true
 
@@ -2401,6 +2446,7 @@ func _commit_deck_choice(result: Dictionary) -> bool:
 		result.message += continuation.message
 		result.deck_changed = result.deck_changed or continuation.deck_changed
 	last_outcome += result.message
+	_resume_legacy_full_clear_upgrades()
 	if result.deck_changed:
 		deck_changed.emit()
 	progress_committed.emit()

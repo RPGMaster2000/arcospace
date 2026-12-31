@@ -148,7 +148,7 @@ func _build_port() -> void:
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("7e9ebb")
-	env.ambient_light_energy = 0.43
+	env.ambient_light_energy = 0.58
 	environment.environment = env
 	world.add_child(environment)
 	_replacement = Catalogue.optional_model("trading_outpost", true)
@@ -170,7 +170,7 @@ func _build_port() -> void:
 	_camera = Camera3D.new()
 	# Let the station fill more of its window without changing the map-to-berth aim.
 	var framing := Catalogue.entry("trading_outpost") if is_instance_valid(_replacement) else {}
-	_camera.fov = float(framing.get("dossier_fov", 28.0))
+	_camera.fov = float(framing.get("dossier_fov", 21.0))
 	_camera.position = framing.get("dossier_camera", Vector3(2.6, 3.48, 8.45))
 	world.add_child(_camera)
 	_camera.look_at(framing.get("dossier_target", Vector3(-0.15, 0.03, 0)), Vector3.UP)

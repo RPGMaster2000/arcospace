@@ -23,7 +23,7 @@ func capture(label: String) -> void:
 	if DisplayServer.get_name() == "headless": return
 	await RenderingServer.frame_post_draw
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/engagement")
-	root.get_texture().get_image().save_webp("res://.godot/testlogs/engagement/" + label + ".webp")
+	root.get_texture().get_image().save_webp("res://.godot/testlogs/engagement/" + label + "-" + RenderingServer.get_current_rendering_method() + ".webp")
 
 func run() -> void:
 	var motion := Preferences.ui_motion()
@@ -43,6 +43,26 @@ func run() -> void:
 	print("Starfront assessment: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 
+func check_dossier_bounds(panel: Control, description: String) -> void:
+	var frame: Rect2 = panel.dossier_frame.get_global_rect()
+	var miniature: Rect2 = panel.dossier_miniature.get_global_rect()
+	var title: Control = panel.title_band.get_child(1)
+	var readouts: Rect2 = panel.ship_columns.get_global_rect()
+	check(frame.position.y >= title.get_global_rect().end.y - 1.0,
+		description + " dossier below hazard control")
+	check(frame.end.y <= readouts.position.y - 1.0 and not miniature.intersects(readouts),
+		description + " model and dossier end above vessel readouts: " + str([frame, miniature, readouts]))
+	check(frame.size.y > 0.0 and frame.grow(1.0).encloses(miniature),
+		description + " miniature remains inside nonempty dossier")
+	var identity: Control = panel.dossier_frame.get_node("HostileIdentity")
+	check(panel.dossier_frame.clip_contents and frame.grow(1.0).encloses(identity.get_global_rect()),
+		description + " clipped art and identity remain in the measured space")
+	for readout in panel.readouts:
+		if readout.emp != null:
+			check(not miniature.intersects(readout.emp.get_global_rect()),
+				description + " player EMP remains unobstructed")
+
+
 func contact(intentional: bool) -> void:
 	root.size = (Vector2i(1280, 720) if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else Vector2i(686, 384)) if intentional else Vector2i(800, 450)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
@@ -50,11 +70,16 @@ func contact(intentional: bool) -> void:
 	host.play_system_intro = false
 	host.rules = host.rules.duplicate(true)
 	host.rules.debug_seed = 1042
+	if not intentional: host.selected_ship = 1 # Actual Thunderbolt progression fixture.
 	host.rules.log_rolls = false
 	root.add_child(host)
 	for frame in 8: await process_frame
 	var map = host.star_map
 	var state = host.state
+	if not intentional:
+		state.grant_skill_points(4)
+		for skill in ["thunderbolt/energy", "thunderbolt/shields", "thunderbolt/hull_capacity", "thunderbolt/materials"]:
+			check(state.purchase_skill(skill), "Real skill-grid progression: " + skill)
 	var unit: Dictionary = state.defense.unit_for(0)
 	var enemy: Vector3 = unit.position
 	var start := enemy + Vector3(1.0, 0, 0)
@@ -113,11 +138,12 @@ func contact(intentional: bool) -> void:
 			"Reserves and income remain visible on a single row")
 	check(not panel.urgency.text.contains("integrity") and not panel.urgency.text.contains("%"),
 		"Urgency displays arrival rather than an unrelated Homeworld integrity percentage")
-	var doctrine: Label = panel.readouts[1].column.get_node("EnemyDoctrine")
-	if doctrine.visible:
-		check(doctrine.get_theme_font("font").get_string_size(doctrine.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			doctrine.get_theme_font_size("font_size")).x <= doctrine.size.x + 1,
-			"Actual tactical doctrine remains readable without the generic ship description")
+	var identity: VBoxContainer = panel.dossier_frame.get_node("HostileIdentity")
+	check(identity.get_child(0).text == panel._setup.enemy_profile.ship_name.to_upper(),
+		"Dossier identifies the actual hostile ship")
+	check(panel.readouts[0].shields.get_parent().get_parent() == panel.readouts[0].values[0].get_parent().get_parent()
+		and panel.readouts[1].shields.get_parent().get_parent() == panel.readouts[1].values[0].get_parent().get_parent(),
+		"Both ships display Shields and reserves on the same row")
 	check(panel.settings.text.is_empty() and not panel.settings.owns_menu
 		and panel.settings.get_global_rect().end.x <= screen_rect.end.x
 		and panel.settings.get_global_rect().position.x > screen_rect.get_center().x
@@ -126,6 +152,24 @@ func contact(intentional: bool) -> void:
 	check(panel.enter.size.x <= screen_rect.size.x * 0.35
 		and (not intentional or panel.cancel.size.x <= screen_rect.size.x * 0.35),
 		"Engage and cancellation remain compact while retaining touch height")
+	check_dossier_bounds(panel, "Initial contact")
+	if not intentional:
+		check(panel.readouts[0].bonus.text.contains("+3 Maximum Hull")
+			and not panel.readouts[0].bonus.text.contains("hull_capacity"),
+			"Purchased hull capacity bonus uses player-facing Maximum Hull wording: " + panel.readouts[0].bonus.text)
+		var original_size := root.size
+		for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2048, 917), Vector2i(2560, 1080)]:
+			root.size = dimensions
+			for frame in 8: await process_frame
+			check_dossier_bounds(panel, "Forced interception %dx%d" % [dimensions.x, dimensions.y])
+			check(root.get_visible_rect().encloses(panel.enter.get_global_rect()),
+				"Forced authorization reachable at %dx%d" % [dimensions.x, dimensions.y])
+			for button in panel.options:
+				check(root.get_visible_rect().encloses(button.get_global_rect()),
+					"Countermeasure reachable at %dx%d" % [dimensions.x, dimensions.y])
+			await capture("forced-%dx%d" % [dimensions.x, dimensions.y])
+		root.size = original_size
+		for frame in 8: await process_frame
 	var a_panel: Rect2 = panel.panels[0].get_global_rect()
 	var b_panel: Rect2 = panel.panels[1].get_global_rect()
 	check(panel.panels.size() == 2 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
@@ -156,6 +200,14 @@ func contact(intentional: bool) -> void:
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
 	await capture(("voluntary-desktop" if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else "voluntary") if intentional else "forced")
 	if intentional:
+		if DisplayServer.get_name() != "headless":
+			var original_size := root.size
+			for dimensions in [Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+				root.size = dimensions
+				for frame in 8: await process_frame
+				await capture("contact-%dx%d" % [dimensions.x, dimensions.y])
+			root.size = original_size
+			for frame in 4: await process_frame
 		# OnePlus-style ultrawide after the same live contact: verify reflow,
 		# no interaction-state changes, and leave an actual CI renderer capture.
 		root.size = Vector2i(804, 360)
@@ -167,6 +219,9 @@ func contact(intentional: bool) -> void:
 		check(wide.encloses(panel.settings.get_global_rect()) and wide.encloses(panel.enter.get_global_rect())
 			and panel.settings.get_global_rect().position.x > wide.get_center().x,
 			"Settings and engagement remain fully reachable after ultrawide reflow")
+		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(panel)
+		check(panel.enter.size.y * metrics.scale >= 39.0 and panel.cancel.size.y * metrics.scale >= 39.0,
+			"Engage and Cancel remain touch-sized after physical resize")
 		check(Save.encode(state) == before and not panel.locked, "Live assessment reflow is presentation-only")
 		await capture("voluntary-ultrawide")
 		root.size = Vector2i(686, 384)
@@ -189,6 +244,17 @@ func contact(intentional: bool) -> void:
 		var projected: RefCounted = panel._setup
 		check(projected.player_state.shields == base.player_state.shields + 4 and projected.player_state.energy == base.player_state.energy - 3, "Historical Red Alert projects its real opening tradeoff")
 		check(Save.encode(state) == before, "Countermeasure choice changes only projected values")
+		for frame in 4: await process_frame
+		check_dossier_bounds(panel, "Forced interception after selection")
+		root.size = Vector2i(804, 360)
+		for frame in 8: await process_frame
+		panel.options[1].pressed.emit()
+		for frame in 8: await process_frame
+		check_dossier_bounds(panel, "Compact forced contact with long selected countermeasure caption")
+		check(Save.encode(state) == before, "Compact countermeasure reflow remains presentation-only")
+		await capture("forced-selected-804x360")
+		root.size = Vector2i(800, 450)
+		for frame in 8: await process_frame
 		# An uncommitted selection never enters the expedition checkpoint.
 		var restored_state: Resource = Save.new().decode(JSON.parse_string(JSON.stringify(Save.encode(state))), state.rules)
 		host.queue_free()
@@ -249,6 +315,16 @@ func arena(kind: int) -> void:
 		state.navigation.checkpoint_position(state.Defense.wire(at))
 		map.apply_navigation_position(at)
 		map.sync_defense(state.defense_map_view())
+	if kind == 0:
+		var station_node: Node3D = map.objects.get(state.SERVICE_INDEX)
+		check(is_instance_valid(station_node) and not state.service.is_empty(), "Seeded chart has a real trade station")
+		if is_instance_valid(station_node) and not state.service.is_empty():
+			var original: Array = state.navigation.position.duplicate()
+			state.navigation.checkpoint_position(state.Defense.wire(station_node.global_position))
+			check(host.engagement._contact_context(map, state).near_trade_station, "Real trade station proximity enables landmark eligibility")
+			state.navigation.checkpoint_position(state.Defense.wire(station_node.global_position + Vector3.RIGHT * 12.0))
+			check(not host.engagement._contact_context(map, state).near_trade_station, "Distant chart contact cannot claim station scenery")
+			state.navigation.checkpoint_position(original)
 	state.environmental_instances.clear()
 	state.encounters[0].modifier = kind
 	state.defense.contact = 0
@@ -282,6 +358,16 @@ func arena(kind: int) -> void:
 			check(setup.environment.local_presentation.orbit and field.scene_file_path == board.PLANETARY_BATTLEFIELD.resource_path, "Nearby planet selects the authored orbital arena")
 			check(field.has_node("BackgroundObjects/Planet/ContactPlanetAppearance"), "Nearby planet retains its material, clouds and atmosphere at battle scale")
 			var contact_planet: Node3D = field.get_node("BackgroundObjects/Planet")
+			var local: Dictionary = setup.environment.local_presentation
+			var station: Node3D = map.objects.get(state.SERVICE_INDEX)
+			var near_station: bool = not state.service.is_empty() and is_instance_valid(station) and state.Defense.point(state.navigation.position).distance_to(station.global_position) < 6.0
+			check(local.near_trade_station == near_station and field.has_node("BackgroundObjects/AurelineOrbitalStation") == near_station, "Only a nearby real trade station mounts the orbital station landmark")
+			var invalid_location: Dictionary = setup.environment.duplicate(true)
+			invalid_location.local_presentation.near_trade_station = "true"
+			check(not state.EnvironmentData.valid_snapshot(invalid_location), "Reject a malformed station proximity in a saved contact")
+			var surface_material: ShaderMaterial = contact_planet.get_node("ContactPlanetAppearance/Surface").material_override
+			var settings := preload("res://resources/presentation/star_system_settings.tres")
+			check(is_equal_approx(surface_material.get_shader_parameter("stellar_dark_fill"), settings.dark_side_fill * 0.78), "Orbital planet dark-side fill is reduced without changing map materials")
 			var skin: String = setup.environment.local_presentation.planet.get("licensed_skin", "")
 			if not skin.is_empty():
 				var appearance := contact_planet.get_node("ContactPlanetAppearance")
@@ -302,6 +388,13 @@ func arena(kind: int) -> void:
 			check(not camera.is_position_behind(contact_planet.global_position) and viewport.intersects(Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)), "Seeded orbital limb remains visible in actual battle camera")
 		else:
 			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
+		var rig = board.lighting_rig
+		check(rig != null and rig.key.light_energy >= 3.0 and rig.fill.light_energy < rig.key.light_energy * 0.30
+			and rig.world.environment.ambient_light_energy <= 0.12,
+			"Actual Starfront contact preserves directional lighting contrast")
+		for light in board._visibility_lights:
+			check(light.light_energy >= 0.18 and light.light_energy <= 0.22 and not light.shadow_enabled,
+				"Contact hull fills keep dark surfaces readable without flattening their highlights")
 		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")
 		var panel = host.engagement.panel
 		check(panel.modifier_button.text == ("No hazard" if kind == 0 else preload("res://scripts/combat_modifier.gd").NAMES[kind]),

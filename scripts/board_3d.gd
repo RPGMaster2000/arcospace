@@ -342,9 +342,9 @@ func _ready() -> void:
 	battle_camera = camera
 	baseline_fov = camera.fov
 	backdrop = $BattleView/Viewport/Battlefield/MeshInstance3D
-	# Profile-driven and modifier battlefields can audition their own authored
-	# light rig; Solar Flare keeps its dedicated directional stellar lighting.
-	if field.scene_file_path != BATTLEFIELDS[3].resource_path and field.has_node("Sun") and field.has_node("RimLight"):
+	# Every arena, including Solar Flare, uses its existing scene-owned
+	# directional pair and an authored cinematic profile.
+	if field.has_node("Sun") and field.has_node("RimLight"):
 		lighting_rig = LightingRig.new(field.get_node("WorldEnvironment"),
 			field.get_node("Sun"), field.get_node("RimLight"))
 		_lighting_reference = lighting_rig.capture_audition()
@@ -729,7 +729,12 @@ func _fit_engagement_hulls(ships: Array = []) -> void:
 func set_environment_profile(profile: EnvironmentBinding.Profile) -> bool:
 	if environment_look == null or not set_lighting_profile(profile.lighting if profile != null else null):
 		return false
-	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact, EnvironmentCatalog.cosmetic_seed(battle_environment))
+	var include_scenery := true
+	# The orbital profile supplies lighting and backdrop for any planet, but its
+	# trade station must only appear at a contact beside the real chart station.
+	if profile != null and profile.scenery != null and profile.scenery.resource_path == "res://scenes/presentation/aureline_orbital_station.tscn":
+		include_scenery = bool(battle_environment.get("local_presentation", {}).get("near_trade_station", false))
+	environment_look.apply(profile, OS.has_feature("android") or interface_design.compact, EnvironmentCatalog.cosmetic_seed(battle_environment), include_scenery)
 	_apply_system_cloud()
 	return true
 
@@ -787,7 +792,7 @@ func audition_highlight_glow(enabled: Variant = null) -> void:
 func _update_visibility_lights() -> void:
 	for light: OmniLight3D in _visibility_lights:
 		light.light_energy = _lighting_profile.local_fill_energy if _lighting_profile != null else _visibility_lights[light]
-		if battle_environment.has("local_presentation"): light.light_energy = maxf(0.28, light.light_energy)
+		if battle_environment.has("local_presentation"): light.light_energy = maxf(ContactLook.MIN_CONTACT_LOCAL_FILL, light.light_energy)
 	for light in _hull_accent_lights:
 		light.visible = _lighting_profile == DEEP_SPACE_LIGHTING and cinematic_director.player.body.visible
 

@@ -89,7 +89,8 @@ var _defense_overview_layout := false
 var _defense_backing: StyleBox
 var persistent_focus := false
 var command_dock: HBoxContainer
-var deployment_actions: HBoxContainer
+var inventory_button: Button
+var _inventory_icon: Control
 var _dock_rules: Array[VSeparator] = []
 var _command_contents: HBoxContainer
 var _command_sp: Label
@@ -249,7 +250,7 @@ func _ready() -> void:
 	homeworld_bar = ProgressBar.new()
 	homeworld_bar.name = "HomeworldHealth"
 	homeworld_bar.mouse_filter = MOUSE_FILTER_IGNORE
-	homeworld_bar.custom_minimum_size = Vector2(90, 8)
+	homeworld_bar.custom_minimum_size = Vector2(112, 10)
 	homeworld_bar.size_flags_horizontal = SIZE_EXPAND_FILL
 	homeworld_bar.size_flags_vertical = SIZE_SHRINK_CENTER
 	homeworld_bar.show_percentage = false
@@ -340,13 +341,20 @@ func _ready() -> void:
 	command_dock.add_theme_constant_override("separation", 10)
 	panels[4].add_child(command_dock)
 	command_dock.hide()
-	deployment_actions = HBoxContainer.new()
-	deployment_actions.name = "DeploymentInventory"
-	deployment_actions.mouse_filter = MOUSE_FILTER_IGNORE
-	deployment_actions.add_theme_constant_override("separation", 6)
-	add_child(deployment_actions)
-	deployment_actions.hide()
-	deployment_actions.minimum_size_changed.connect(queue_layout)
+	inventory_button = Button.new()
+	inventory_button.name = "StrategicInventory"
+	inventory_button.custom_minimum_size = Vector2(48,48)
+	inventory_button.accessibility_name = "Inventory"
+	Presentation.Holo.tactical_action(inventory_button, false, Holo.DEFAULT.friendly, true)
+	# Park the defense-only button outside the legacy utility row.
+	add_child(inventory_button)
+	_inventory_icon = Glyph.new()
+	_inventory_icon.kind = "inventory"
+	_inventory_icon.ink = Holo.DEFAULT.friendly
+	_inventory_icon.glyph_scale = 0.63
+	inventory_button.add_child(_inventory_icon)
+	_inventory_icon.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	inventory_button.hide()
 	for index in range(2):
 		var dock_rule := VSeparator.new()
 		dock_rule.mouse_filter = MOUSE_FILTER_IGNORE
@@ -606,6 +614,12 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		ship_readouts.reparent(command_dock, false)
 		resources.reparent(command_dock, false)
 		entries.salvage.reparent(utilities, false)
+		inventory_button.reparent(utilities, false)
+		if not _utility_actions.is_empty():
+			var settings := _utility_actions.back() as Button
+			utilities.move_child(inventory_button, -1)
+			utilities.move_child(entries.salvage, settings.get_index())
+			utilities.move_child(inventory_button, settings.get_index())
 		utilities.reparent(command_dock, false)
 		for group in [ship_readouts, resources, utilities]:
 			group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -658,6 +672,8 @@ func _set_defense_overview_layout(enabled: bool) -> void:
 		ship_readouts.reparent(status, false)
 		resources.reparent(economy, false)
 		utilities.reparent(panels[4], false)
+		inventory_button.hide()
+		inventory_button.reparent(self, false)
 		for group in [ship_readouts, resources, utilities]:
 			group.size_flags_horizontal = Control.SIZE_FILL
 			group.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -913,7 +929,6 @@ func _perform_layout() -> void:
 	reserved.clear()
 	for panel in panels:
 		if panel.visible: reserved.append(panel.get_global_rect().grow(4))
-	_layout_deployment_actions()
 	geometry_changed.emit()
 
 # Keep the layout fixed. Fit the complete row as a single unit only when
@@ -948,21 +963,23 @@ func _layout_command_dock(inset: Vector4) -> void:
 	reserved.clear()
 	for panel in panels:
 		if panel.visible: reserved.append(panel.get_global_rect().grow(4))
-	_layout_deployment_actions()
 	geometry_changed.emit()
 
 
-func _layout_deployment_actions() -> void:
-	if not is_instance_valid(deployment_actions) or not deployment_actions.visible: return
-	var right := panels[4].get_global_rect().end.x
-	if is_instance_valid(_skill_button) and _skill_button.is_visible_in_tree():
-		right = _skill_button.get_global_rect().end.x
-	deployment_actions.scale = Vector2.ONE * dock_scale
-	deployment_actions.size = deployment_actions.get_combined_minimum_size()
-	var extent := deployment_actions.size * deployment_actions.scale
-	var top := panels[4].get_global_rect().position.y
-	deployment_actions.global_position = Vector2(maxf(global_position.x + 12.0, right - extent.x), top - extent.y - 8.0)
-	reserved.append(deployment_actions.get_global_rect().grow(4.0))
+# Availability is driven by the expedition, not the HUD.
+func set_inventory_access(available: bool, enabled: bool, count: int, targeting: bool) -> void:
+	available = available and _defense_overview_layout
+	if inventory_button.visible != available:
+		inventory_button.visible = available
+		queue_layout()
+	inventory_button.disabled = not enabled
+	var caption := "Cancel Ion targeting" if targeting else "Inventory (%d)" % count
+	if inventory_button.tooltip_text != caption:
+		inventory_button.tooltip_text = caption
+		inventory_button.accessibility_name = caption
+	_inventory_icon.visible = not targeting
+	var label := "×" if targeting else ""
+	if inventory_button.text != label: inventory_button.text = label
 
 
 func regions() -> Array[Rect2]:

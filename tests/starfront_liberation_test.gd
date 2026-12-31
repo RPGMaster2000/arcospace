@@ -11,6 +11,8 @@ const Settings = preload("res://resources/presentation/star_system_settings.tres
 const Names = preload("res://scripts/presentation/star_system/astronomical_names.gd")
 const Chart = preload("res://scripts/presentation/star_system/chart_labels.gd")
 const Clearance = preload("res://scripts/expedition/environment_clearance.gd")
+const Environments = preload("res://scripts/prototypes/planetary_environments.gd")
+const Licensed = preload("res://scripts/presentation/star_system/licensed_planets.gd")
 var checks := 0
 var failures := 0
 
@@ -313,7 +315,119 @@ func ground_formation_independence() -> void:
 			"Space battle consumes orbital Shield preparation once")
 
 
+func full_clear_reward() -> void:
+	# Paired sectors have identical strategic state and bonus RNG. Only the
+	# number of secured roads changes, with the same single assault time cost.
+	for weights in [Vector4(0,0,1,0), Vector4(1,0,0,0), Vector4(0,1,0,0), Vector4(0,0,0,1)]:
+		var pair: Array[State] = []
+		var gains: Array[int] = []
+		var healing: Array[int] = []
+		for count in [2,3]:
+			var state := fresh()
+			var invasion = state.defense.invasion
+			invasion.rules = invasion.rules.duplicate()
+			invasion.rules.bonus_weights = weights
+			# Keep the normal strategic clock and prevent random contact during
+			# this exact reward/persistence fixture.
+			quiet(state)
+			var index := int(invasion.planets.keys()[0])
+			arrive(state, index)
+			state.hull = 1
+			var before_hull := state.hull
+			var before_salvage := state.salvage
+			var before_upgrades := state.skills.upgrades
+			state.active_battle = index
+			check(state.record_planetary_result(index, true, count), "Secured %d lanes commits a victory" % count)
+			check(state.skills.upgrades == before_upgrades + int(count == 3), "Only a full clear grants one banked card upgrade")
+			check(state.last_outcome.contains("Full liberation") == (count == 3), "Receipt distinguishes full liberation")
+			gains.append(state.salvage - before_salvage)
+			healing.append(state.hull - before_hull)
+			var snapshot := Save.encode(state)
+			check(not state.record_planetary_result(index, true, count) and Save.encode(state) == snapshot, "No repeated full-clear payment or strategic time")
+			var loaded: State = Save.new().decode(JSON.parse_string(JSON.stringify(snapshot)), state.rules)
+			check(loaded != null and loaded.skills.upgrades == state.skills.upgrades and loaded.pending_choice == state.pending_choice
+				and loaded.salvage == state.salvage, "Continue preserves the extra entitlement and weighted pending reward")
+			if loaded != null:
+				if loaded.pending_choice == "card": check(loaded.choose_card(0), "Pending card choice survives full-clear grant")
+				elif loaded.pending_choice == "upgrade": check(loaded.choose_upgrade(loaded.upgrade_candidates()[0].identity_key()), "Pending ordinary upgrade survives full-clear grant")
+				if count == 3:
+					check(loaded.spend_card_upgrade(loaded.upgrade_candidates()[0].identity_key())
+						and loaded.skills.upgrades == before_upgrades, "Extra entitlement can be spent exactly once")
+			pair.append(state)
+		var ordinary: int = State.Ships.ENEMIES[int(pair[0].planetary_post(pair[0].navigation_origin).deck)].destruction_salvage_reward + maxi(0, pair[0].defense.tuning.victory_salvage_bonus.x)
+		var ruleset: Resource = pair[0].defense.invasion.rules
+		var expected := roundi(pair[0].opening_salvage(ordinary * ruleset.liberation_salvage_multiplier, pair[0].command_collapse(pair[0].navigation_origin)) * 1.30)
+		if weights.z > 0.0:
+			expected += roundi(pair[0].opening_salvage(ordinary * ruleset.additional_salvage_multiplier, pair[0].defense.invasion.collapsed(pair[0].defense)) * 1.30)
+		check(gains[1] == expected and gains[1] > gains[0], "Full clear scales actual salvage including a salvage bonus")
+		if weights.x > 0.0:
+			check(healing[1] == mini(pair[0].hull_capacity() - 1, roundi(pair[0].hull_capacity() * ruleset.restoration_fraction * 1.30)), "Full clear scales actual repair with normal hull cap")
+		var normal_clock: Dictionary = pair[0].defense.invasion.snapshot()
+		var full_clock: Dictionary = pair[1].defense.invasion.snapshot()
+		for key in normal_clock.planets:
+			normal_clock.planets[key].erase("reward")
+			full_clock.planets[key].erase("reward")
+		check(normal_clock == full_clock, "Full clear changes rewards, not committed strategic time or RNG")
+
+	# Old non-grid expeditions still restore their pending card offer and
+	# collect their extra upgrade after the offer, without a new save field.
+	var legacy_rules: Resource = Rules.duplicate(true)
+	var legacy := State.new()
+	legacy.start(0, legacy_rules, 42, {}, State.SkillProgress.LEGACY)
+	legacy.defense.invasion.rules = legacy.defense.invasion.rules.duplicate()
+	legacy.defense.invasion.rules.bonus_weights = Vector4(0,0,0,1)
+	var index := int(legacy.defense.invasion.planets.keys()[0])
+	arrive(legacy, index)
+	legacy.active_battle = index
+	check(legacy.record_planetary_result(index, true, 3) and legacy.pending_choice == "card" and legacy.upgrades_remaining == 1,
+		"Legacy full clear queues one upgrade behind ordinary card selection")
+	var restored: State = Save.new().decode(Save.encode(legacy), legacy.rules)
+	check(restored != null and restored.pending_choice == "card" and restored.upgrades_remaining == 1,
+		"Legacy pending extra upgrade is preserved by existing save codec")
+	if restored != null:
+		check(restored.choose_card(0) and restored.pending_choice == "upgrade" and restored.upgrades_remaining == 1,
+			"Legacy card selection resumes the queued full-clear upgrade")
+		check(restored.choose_upgrade(restored.upgrade_candidates()[0].identity_key()) and restored.pending_choice.is_empty(),
+			"Legacy full-clear upgrade settles once")
+	legacy = State.new()
+	legacy.start(0, legacy_rules, 42, {}, State.SkillProgress.LEGACY)
+	legacy.defense.invasion.rules = legacy.defense.invasion.rules.duplicate()
+	legacy.defense.invasion.rules.bonus_weights = Vector4(0,1,0,0)
+	index = int(legacy.defense.invasion.planets.keys()[0])
+	arrive(legacy, index)
+	legacy.active_battle = index
+	check(legacy.record_planetary_result(index, true, 3) and legacy.pending_choice == "upgrade" and legacy.upgrades_remaining == 2,
+		"Legacy ordinary upgrade and extra upgrade stack without losing either")
+	restored = Save.new().decode(Save.encode(legacy), legacy.rules)
+	check(restored != null and restored.upgrades_remaining == 2, "Legacy two-upgrade event survives Continue")
+	if restored != null:
+		var first: String = restored.upgrade_candidates()[0].identity_key()
+		check(restored.choose_upgrade(first) and restored.upgrades_remaining == 1 and not restored.choose_upgrade(first),
+			"Existing per-event identity upgrade constraint remains intact")
+		check(restored.choose_upgrade(restored.upgrade_candidates()[0].identity_key()) and restored.pending_choice.is_empty(),
+			"Second eligible legacy upgrade completes the reward")
+
+
+func biome_mapping() -> void:
+	var classes := ["frozen", "desert", "volcanic", "terrestrial", "barren", "terrestrial"]
+	for theme in range(classes.size()):
+		check(Environments.chart_theme(classes[theme], theme == 5, "", theme) == theme,
+			"Public procedural fallback retains each of the six authored landfall themes")
+	for kind in Licensed.FAMILIES:
+		if kind == "gas_giant": continue
+		for skin in Licensed.FAMILIES[kind]:
+			check(Environments.SURFACE_THEMES.has(skin), "Every supported solid exterior has a ground mapping: " + skin)
+	check(Environments.chart_theme("terrestrial", true, "eyeball", 5) == 0
+		and Environments.chart_theme("terrestrial", true, "swamp", 5) == 3
+		and Environments.chart_theme("volcanic", false, "irradiated", 2) == 4
+		and Environments.chart_theme("barren", false, "red", 4) == 1
+		and Environments.chart_theme("terrestrial", false, "coral", 3) == 5,
+		"Visible solid texture overrides its broad orbital family with the closest existing biome")
+
+
 func run() -> void:
+	biome_mapping()
+	full_clear_reward()
 	ground_formation_independence()
 	historical_planet_names()
 	opening_generation_variety()
@@ -557,6 +671,25 @@ func run() -> void:
 	host.resume_data = {"state": state, "battle": {}}
 	root.add_child(host)
 	await process_frame
+	# Seed 42's occupied world is temperate. The licensed terrestrial family
+	# includes a visibly coral/pink variant, whose local landfall is alien.
+	# Public CI exercises the identical metadata contract without distributing
+	# the private JPEG. An installed pack exercises the actual material as well.
+	var planet_model: Node3D = host.star_map.objects[index]
+	var original_environment := int(invasion.planet(index).environment)
+	check(original_environment == 3, "Landfall fixture retains its saved temperate environment")
+	var prior_skin := str(planet_model.get_meta("licensed_skin", ""))
+	if prior_skin.is_empty():
+		check(host.star_map.planet_assault_theme(index, original_environment) == original_environment,
+			"Missing private surface uses the saved procedural class")
+	else:
+		check(host.star_map.planet_assault_theme(index, original_environment) == Environments.chart_theme("terrestrial", false, prior_skin, original_environment),
+			"The actual seeded private exterior selects the matching landfall")
+	var coral := Licensed.surface("terrestrial", "coral", false)
+	if coral != null: planet_model.get_node("Surface").material_override = coral
+	planet_model.set_meta("licensed_skin", "coral")
+	check(host.star_map.planet_assault_theme(index, original_environment) == 5,
+		"Actual occupied chart surface metadata selects alien landfall instead of saved temperate")
 	var halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
 	check(halo != null and halo.material_override is ShaderMaterial and halo.material_override.get_shader_parameter("ring_color") == Color("ff6978"), "Occupied strategic planet has a red halo")
 	check(not host.screen.overview_hud.pressure_bar.visible, "Invasion HUD removes the pressure meter")
@@ -576,12 +709,40 @@ func run() -> void:
 	check(host.return_button.text == "Cancel" and host.view.find_children("*", "Button", true, false).any(
 		func(button): return button.text == "Engage Liberation" and not button.disabled),
 		"Liberation offers only the existing assault and cancel intents")
+	var mission_labels: Array = host.view.find_children("*", "Label", true, false)
+	check(mission_labels.any(func(label): return label.text == "Landfall · Alien badlands"),
+		"Liberation briefing describes the visible surface's landfall rather than the old ledger theme")
+	check(mission_labels.any(func(label): return label.text.contains("Secure 2 lanes to guarantee victory") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
+		"Liberation dossier describes both the current victory threshold and full-clear reward")
+	var initial_size := root.size
+	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		root.size = dimensions
+		for tick in 8: await process_frame
+		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(host.screen)
+		for label in mission_labels:
+			if label.has_meta("planetary_info_size"):
+				check(label.get_theme_font_size("font_size") * metrics.scale >= 11.5,
+					"Liberation intelligence remains readable at " + str(dimensions))
+		var engage: Button
+		for button in host.view.find_children("*", "Button", true, false):
+			if button.text == "Engage Liberation": engage = button
+		check(is_instance_valid(engage) and host.screen.scroll.get_global_rect().encloses(engage.get_global_rect())
+			and engage.size.y * metrics.scale >= 39.0,
+			"Liberation action remains visible and touch-sized at " + str(dimensions))
+	root.size = initial_size
+	for tick in 4: await process_frame
 	if DisplayServer.get_name() != "headless":
 		await create_timer(1.2).timeout
-		await RenderingServer.frame_post_draw
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
-		var frame := root.get_texture().get_image()
-		if frame != null and not frame.is_empty(): frame.save_png("res://.godot/testlogs/occupied-world-dossier.png")
+		var old_size := root.size
+		for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+			root.size = dimensions
+			for tick in 8: await process_frame
+			await RenderingServer.frame_post_draw
+			var frame := root.get_texture().get_image()
+			if frame != null and not frame.is_empty():
+				frame.save_png("res://.godot/testlogs/occupied-world-%dx%d-%s.png" % [dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
+		root.size = old_size
 	host._start_planetary(index)
 	var entry_revision: int = host.screen.view_revision
 	host.show_poi(index)
@@ -623,16 +784,31 @@ func run() -> void:
 		check(not is_instance_valid(loading), "Loading input barrier releases after ground scene is ready")
 	await process_frame
 	check(is_instance_valid(host.ground_assault), "Planet encounter opens the actual Planetary Assault scene")
+	var themed_checkpoint: Dictionary = {}
 	if is_instance_valid(host.ground_assault):
 		var assault = host.ground_assault
 		check(not host.capture_hud.notice_label.visible, "Map reinforcement notices retire before assault reveal")
-		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == state.player_pool(), "Scene uses strategic planet and equipped deck")
+		check(assault.planet_name == host.star_map.planet_display_name(index, invasion.planet(index).name) and assault.model.hands.player.card_pool == assault.model.GroundCards.battle_pool(state.player_pool(), state.ship().starting_cards)
+			and assault.player_pool == state.player_pool(), "Scene uses strategic planet and compatible equipped deck without changing ownership")
 		var enemy_profile: Resource = State.Ships.ENEMIES[int(invasion.planet(index).deck)]
-		check(assault.environment_index == invasion.planet(index).environment and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
+		check(assault.environment_index == 5 and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
 			and assault.enemy_profile.ship_name == enemy_profile.ship_name and assault.model.shared.enemy.materials <= enemy_profile.materials
 			and assault.model.lanes[0].checkpoints[0].hull == 8,
-			"Scene uses persisted environment and enemy deck with reduced opening checkpoint Health and reserves")
-		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == int(invasion.planet(index).environment), "Actual planet encounter uses its persisted procedural biome; stock maps remain developer options")
+			"Scene uses the displayed surface theme and persisted enemy deck with reduced opening checkpoint Health and reserves")
+		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == 5 and assault.terrain.valley.field.theme_id == 5
+			and assault.daylight_controller.biome == 5 and int(invasion.planet(index).environment) == original_environment,
+			"Actual occupied world generates the matching terrain and light without rewriting its strategic ledger")
+		check(host.ground_marker.terrain_theme == 5 and host.ground_marker.seed == invasion.planet(index).seed,
+			"Entry marker freezes the visual landfall independently of strategic seed")
+		check(disk.save_data(host.persistence.battle_checkpoint, host.ground_marker), "Resolved landfall writes through the existing save store")
+		themed_checkpoint = disk.load_run()
+		check(not themed_checkpoint.is_empty() and themed_checkpoint.battle.terrain_theme == 5
+			and int(themed_checkpoint.state.planetary_post(index).environment) == original_environment,
+			"Saved marker retains the chosen biome without changing the saved invasion class")
+		var invalid_marker: Dictionary = host.ground_marker.duplicate()
+		invalid_marker.terrain_theme = 6
+		check(not disk.save_data(host.persistence.battle_checkpoint, invalid_marker), "Corrupt landfall theme is rejected")
+		disk.clear_run()
 		check(assault.daylight_button == null, "Normal assault does not show developer daylight control")
 		for frame in range(3): await process_frame
 		var left: Rect2 = assault.resource_rows.player.heading.get_parent().get_global_rect()
@@ -667,10 +843,70 @@ func run() -> void:
 		host.phase = host.Phase.BATTLE
 		await create_timer(0.1).timeout
 		check(invasion.snapshot() == before_clock, "Turn-based thinking and paused scene do not advance strategy")
-		assault.model.outcome = "VICTORY"
-		assault._exit()
-		await create_timer(3.65).timeout
+		var result_camera: Transform3D = host.star_map.camera.transform
+		var result_zoom: float = host.star_map.camera.zoom_scale
+		for lane in [0, 1]:
+			assault.model.lanes[lane].conquered = 2
+			assault.model.local_values("enemy", lane).hull = 0
+		assault.model._settle_lanes()
+		assault._refresh(false)
+		check(assault.model.can_claim_victory() and assault.model.active_lane(2) and assault.model.outcome.is_empty()
+			and assault.exit_button.text == "CLAIM" and not assault.exit_button.disabled,
+			"Actual assault offers the optional claim button without ending the active third lane")
+		assault._present_reinforcements()
+		for lane in [0, 1]:
+			var withdrawal: Tween = assault.groups[lane].withdrawal
+			withdrawal.pause()
+			withdrawal.custom_step(.70)
+		check(not assault.groups[0].player.visible and not assault.groups[1].player.visible
+			and assault.groups[2].player.visible, "Secured formations withdraw, leaving the final formation present")
+		await process_frame
+		check(full.encloses(assault.exit_button.get_global_rect())
+			and not assault.tray.get_global_rect().intersects(assault.exit_button.get_global_rect()),
+			"Optional finish button remains clear of the hand")
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var victory_frame := root.get_texture().get_image()
+			check(victory_frame != null and not victory_frame.is_empty(), "Optional full-clear choice renders a frame")
+			if victory_frame != null and not victory_frame.is_empty():
+				victory_frame.save_png("res://.godot/testlogs/planetary-assault-victory-guaranteed.png")
+		assault._request_exit()
+		await create_timer(5.15).timeout
 		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
+		var receipt = host.find_child("PoIRewardReceipt", true, false)
+		check(is_instance_valid(receipt) and receipt.heading.text == "PLANET LIBERATED"
+			and receipt.detail_labels.any(func(label): return label.text == "2 lanes secured")
+			and not host.star_map.interactive, "Result shows the actual lane count and blocks the chart")
+		if is_instance_valid(receipt):
+			check(receipt.detail_labels.any(func(label): return label.text.contains("Salvage") and state.last_outcome.contains(label.text) and label.get_meta("reward_gain", false)),
+				"Liberation emphasizes the committed salvage amount")
+			check(is_instance_valid(receipt.hero_label) and state.last_outcome.contains(receipt.hero_label.text)
+				and receipt.hero_label.text.contains("Salvage") and receipt.hero_label.get_parent().get_index() == 0,
+				"Liberation leads with the actual committed reward")
+		check(host.star_map.camera.transform.is_equal_approx(result_camera)
+			and is_equal_approx(host.star_map.camera.zoom_scale, result_zoom),
+			"Liberation receipt preserves the chart camera and zoom")
+		if is_instance_valid(receipt):
+			var committed := Save.encode(state)
+			receipt.settings_action.pressed.emit()
+			check(host.settings_button.menu.shade.visible, "Result retains Settings and Save & Quit access")
+			host.settings_button.menu.dismiss()
+			if DisplayServer.get_name() != "headless":
+				var old_size := root.size
+				for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+					root.size = dimensions
+					for frame in 8: await process_frame
+					var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(receipt)
+					check(receipt.actions[0].size.y * metrics.scale >= 39.0,
+						"Result action keeps a touch-sized height after physical resize")
+					await RenderingServer.frame_post_draw
+					root.get_texture().get_image().save_png("res://.godot/testlogs/liberation-result-%dx%d-%s.png" % [dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
+				root.size = old_size
+			receipt.actions[0].pressed.emit()
+			await process_frame
+			await process_frame
+			check(Save.encode(state) == committed, "Dismissing the result does not repeat the committed rewards")
+		await create_timer(3.2).timeout
 		var allied_halo = host.star_map.objects[index].get_node_or_null("OccupationHalo")
 		check(allied_halo != null and allied_halo.material_override is ShaderMaterial and allied_halo.material_override.get_shader_parameter("ring_color") == Color("44b7ff"), "Liberated strategic planet has a blue halo")
 		host.show_poi(index)
@@ -679,6 +915,27 @@ func run() -> void:
 			"Liberated world opens the actual service panel rather than repeating the assault report")
 	host.queue_free()
 	await process_frame
+	if DisplayServer.get_name() == "headless":
+		# The real staged Continue path enters before constructing any chart.
+		# Check both additive new markers and old markers, with no private
+		# texture needed to recover an already-selected active landfall.
+		for resume_case in [themed_checkpoint, checkpoint]:
+			if resume_case.is_empty():
+				check(false, "An assault checkpoint was not saved")
+				continue
+			var resumed = preload("res://scenes/expedition.tscn").instantiate()
+			resumed.persistence_enabled = false
+			resumed.staged = true
+			resumed.resume_data = resume_case
+			root.add_child(resumed)
+			await resumed.prepare_covered()
+			var expected := int(resume_case.battle.get("terrain_theme", original_environment))
+			check(not is_instance_valid(resumed.star_map) and is_instance_valid(resumed.ground_assault)
+				and resumed.ground_assault._terrain_theme() == expected
+				and resumed.ground_marker == resume_case.battle,
+				"Continue restores the committed or legacy landfall theme and exact checkpoint")
+			resumed.queue_free()
+			await process_frame
 	var catalogue = preload("res://scripts/expedition/defense_poi_approaches.gd")
 	check(catalogue.invasion_definitions("derelict_starship")[1].reward.next_battle.shields == 10, "Derelict offers starting Shields")
 	check(catalogue.invasion_definitions("radiation_nebula")[1].reward.hull == -4 and catalogue.invasion_definitions("radiation_nebula")[1].reward.next_battle.energy == 18, "Radiation offers explicit Hull tradeoff")

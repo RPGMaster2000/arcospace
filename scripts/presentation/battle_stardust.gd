@@ -3,9 +3,9 @@ extends MultiMeshInstance3D
 ## Anchor to the arena once, not the camera. No ticking or new particle emitter.
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Graphics = preload("res://scripts/presentation/graphics_quality.gd")
-const FULL_COUNT := 96
-const MOBILE_COUNT := 56
-const POWER_COUNT := 32
+const FULL_COUNT := 192
+const MOBILE_COUNT := 112
+const POWER_COUNT := 64
 const CLEAR_RADIUS := 8.5
 const REST_OPACITY := 0.38
 const CINEMATIC_OPACITY := 0.58
@@ -27,7 +27,7 @@ func configure(camera_pose: Transform3D, cosmetic_seed: int, quality: Graphics) 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = cosmetic_seed ^ 0x4D4F5445
 	var mesh := QuadMesh.new()
-	mesh.size = Vector2.ONE * 0.060
+	mesh.size = Vector2.ONE * 0.030
 	_material = ShaderMaterial.new()
 	_material.shader = preload("res://shaders/stardust.gdshader")
 	_material.set_shader_parameter("world_anchored", true)

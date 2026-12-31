@@ -117,6 +117,7 @@ func _ready() -> void:
 			_show_defense_details())
 	for key in ["normal_font_size","bold_font_size"]: system_details_overlay.body.add_theme_font_size_override(key,18)
 	resized.connect(_request_layout)
+	get_window().size_changed.connect(_request_layout)
 	body.item_rect_changed.connect(_request_layout)
 	model_space.item_rect_changed.connect(_request_layout)
 	sidebar.item_rect_changed.connect(_request_layout)
@@ -335,6 +336,20 @@ func _apply_geometry() -> void:
 				available_height -= child.size.y + view.get_theme_constant("separation")
 		for tile in grid.get_children():
 			tile.minimum_height = maxf(100, available_height / 2)
+	if is_instance_valid(poi_miniature) and poi_miniature.get("_kind") == "occupied_planet":
+		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(self)
+		for info in view.get_children():
+			if info is Label and info.has_meta("planetary_info_size"):
+				var pixels: int = metrics.font_pixels(int(info.get_meta("planetary_info_size")), 12)
+				if info.get_theme_font_size("font_size") != pixels:
+					info.add_theme_font_size_override("font_size", pixels)
+			elif info is Button and info.has_meta("planetary_action"):
+				var target_height: float = metrics.action_height(52.0)
+				if not is_equal_approx(info.custom_minimum_size.y, target_height):
+					info.custom_minimum_size.y = target_height
+				var action_font: int = metrics.font_pixels(20, 12)
+				if info.get_theme_font_size("font_size") != action_font:
+					info.add_theme_font_size_override("font_size", action_font)
 	if compact_focus:
 		_fit_focus()
 		var target_height := 0.0
@@ -1237,10 +1252,10 @@ func add_tactical_briefing(state: Resource, encounter: Dictionary, enemy: Resour
 		if state.poi_effects.mothership == "damage": view.add_child(_label("Research: player card attacks deal +50% damage",15))
 
 
-func present_dossier_model(model_kind: String, seed_value: int, accent: Color) -> void:
+func present_dossier_model(model_kind: String, seed_value: int, accent: Color, planet_surface: MeshInstance3D = null) -> void:
 	poi_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
 	model_space.add_child(poi_miniature)
-	poi_miniature.present(model_kind, seed_value)
+	poi_miniature.present(model_kind, seed_value, null, planet_surface)
 	_mount_dossier_backdrop()
 	# Restore these exact marker alpha values on leaving the dossier.
 	if is_instance_valid(map_layer) and is_instance_valid(map_layer.feedback) and is_instance_valid(map_layer.feedback.player_marker):

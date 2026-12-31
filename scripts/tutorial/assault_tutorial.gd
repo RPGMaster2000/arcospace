@@ -55,7 +55,7 @@ func _process(_delta: float) -> void:
 	match step:
 		Step.OBJECTIVE:
 			anchors["lanes"] = host.lane_stack
-			_show("Planetary Assault", "Clear three checkpoints per lane. Secure two lanes to win or lose two to fail. Your forces are blue.", anchors, [], _advance.bind(Step.LANE))
+			_show("Planetary Assault", "Clear three checkpoints per lane. Secure two to win, or clear all three for bonus rewards. Lose two to fail. Your forces are blue.", anchors, [], _advance.bind(Step.LANE))
 		Step.LANE:
 			for i in host.lane_buttons.size():
 				if host.model.active_lane(i):

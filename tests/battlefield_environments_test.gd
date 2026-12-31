@@ -17,7 +17,20 @@ func check(ok: bool, message: String) -> void:
 func settle() -> void:
 	for i in range(8): await process_frame
 func run() -> void:
+	# Full standalone/headless matrix; hosted GL splits the same three sizes.
+	var sizes := [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540)]
+	if "--split-environments" in OS.get_cmdline_user_args(): sizes = [sizes[0]]
+	await run_cases(sizes, true)
+
+func run_cases(sizes: Array, include_isolation: bool) -> void:
 	var paths: Array = preload("res://scripts/board_3d.gd").BATTLEFIELDS
+	if include_isolation: await check_scene_isolation(paths)
+	await check_matrix(paths, sizes)
+	if include_isolation: await check_modifier_override(paths)
+	print("Battlefield environments: %d checks, %d failures" % [checks,failures])
+	quit(1 if failures else 0)
+
+func check_scene_isolation(paths: Array) -> void:
 	# Inspect scene-local Resources in isolation, including duplicate instances of one scene.
 	for scene in paths + [Planet]:
 		var a = scene.instantiate()
@@ -72,8 +85,11 @@ func run() -> void:
 			check(a.has_node("BackgroundObjects/Planet") and a.get_node("BackgroundObjects/Planet").mesh is SphereMesh, "Orbit landmark is actual stationary spherical geometry")
 		a.queue_free(); b.queue_free()
 		await process_frame
+
+func check_matrix(paths: Array, sizes: Array) -> void:
 	var ui_snapshot: Dictionary = {}
-	for dimensions in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540)]:
+	for dimensions in sizes:
+		var started := Time.get_ticks_msec()
 		root.size = dimensions
 		for selection in range(9):
 			var board = Board.instantiate()
@@ -134,13 +150,44 @@ func run() -> void:
 			var storm = Catalog.modifier_lighting(field.scene_file_path)
 			if storm != null:
 				check(board._lighting_profile == storm and board.lighting_rig != null, "Production uses authored storm profile")
-				board._motion_allowed = true
-				board._update_environment_fill(2.0)
-				check(board._fill_sweep_active, "Production advances the slow storm fill")
-				board._motion_allowed = false
-				board._update_environment_fill(0.0)
-				check(not board._fill_sweep_active and board.lighting_rig.fill.transform == board._lighting_reference.fill.transform,
-					"Production respects minimal motion")
+				if storm.fill_sweep_yaw > 0.0:
+					board._motion_allowed = true
+					board._update_environment_fill(2.0)
+					check(board._fill_sweep_active, "Production advances the slow storm fill")
+					board._motion_allowed = false
+					board._update_environment_fill(0.0)
+					check(not board._fill_sweep_active and board.lighting_rig.fill.transform == board._lighting_reference.fill.transform,
+						"Production respects minimal motion")
+				else:
+					check(not board._fill_sweep_active, "Static stellar profile does not sweep")
+			# Exercise the exact Starfront contact lighting binding on each live
+			# arena with both extreme seeded hues, then restore for normal capture.
+			var rig = board.lighting_rig
+			check(rig != null and board._lighting_profile != null, "All production arenas have a calibrated key/fill rig")
+			if rig != null and board._lighting_profile != null:
+				var profile = board._lighting_profile
+				var light_count := field.find_children("*", "Light3D", true, false).size()
+				var authored: Dictionary = board._lighting_reference.duplicate(true)
+				for tint in ["ff6337", "4d85ff"]:
+					rig.apply_audition(authored, 0)
+					var look := {"star_tint": tint, "orbit": false}
+					preload("res://scripts/presentation/environments/contact_look.gd").apply(board, look)
+					check(rig.key.light_energy >= 3.0 and rig.fill.light_energy >= 0.419
+						and rig.fill.light_energy < rig.key.light_energy * 0.30
+						and rig.world.environment.ambient_light_energy <= 0.12,
+						"Starfront contacts retain directional contrast and readable fill: " + field.scene_file_path)
+					check(rig.key.light_color.is_equal_approx(profile.key_color.lerp(Color.html(tint), 0.30))
+						and rig.fill.light_color.is_equal_approx(profile.fill_color),
+						"Seeded color complements rather than replaces the authored palette")
+					check(not rig.key.shadow_enabled and not rig.fill.shadow_enabled
+						and field.find_children("*", "Light3D", true, false).size() == light_count,
+						"No added lighting cost or shadowmaps")
+				board._lighting_reference = authored
+				rig.apply_audition(authored, 0)
+				if selection == 3:
+					check(rig.key.basis.z.dot(rig.fill.basis.z) < -0.75
+						and profile.local_fill_energy >= 0.14 and profile.local_fill_energy <= 0.25,
+						"Solar Flare has an opposing fill instead of two near-aligned suns")
 			check(board.player_hull == board.player_ship_data.hull_capacity and board.enemy_hull == board.enemy_ship_data.hull_capacity, "Lighting does not change ship stats")
 			for slot in board.card_slots:
 				var card: Control = board.get_node(slot)
@@ -155,6 +202,9 @@ func run() -> void:
 				root.get_texture().get_image().save_png("res://.godot/testlogs/environment-%d-%d.png" % [selection,dimensions.x])
 			board.queue_free()
 			await process_frame
+		print("REGRESSION_METRIC " + JSON.stringify({"phase": "environment-%d" % dimensions.x, "seconds": (Time.get_ticks_msec() - started) / 1000.0}))
+
+func check_modifier_override(paths: Array) -> void:
 	# A normal override must not change an active modifier's presentation selection.
 	var board = Board.instantiate()
 	board.setup_settings = {"modifier":2}
@@ -164,5 +214,3 @@ func run() -> void:
 	check(board.get_node("BattleView/Viewport/Battlefield").scene_file_path == paths[2].resource_path, "Normal override ignored for modifiers")
 	board.queue_free()
 	await process_frame
-	print("Battlefield environments: %d checks, %d failures" % [checks,failures])
-	quit(1 if failures else 0)

@@ -171,9 +171,16 @@ func derelict_arrival() -> void:
 		and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"The reward reveal preserves the camera pose and parks the map")
 	var post_reward_pressure: float = state.defense.pressure
+	var blur_id := 0
 	if is_instance_valid(receipt):
+		if is_instance_valid(receipt._blur_view): blur_id = receipt._blur_view.get_instance_id()
 		check(receipt.detail_labels.size() == 1 and receipt.detail_labels[0].text == state.last_outcome,
 			"The receipt reports the exact committed outcome")
+		check(is_instance_valid(receipt.hero_label) and receipt.hero_label.text == state.last_outcome
+			and receipt.emblem.kind == "salvage", "The committed salvage amount and its glyph form the reward hero")
+		check(is_instance_valid(receipt._blur_view) and receipt._blur_view.size == Vector2i(384, 216)
+			and receipt._blur_view.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED],
+			"Receipt blurs the parked chart once within the existing miniature budget")
 		check(receipt.actions.size() == 1 and receipt.actions[0].text == "CONTINUE" and not host._map_input_allowed(),
 			"Continue is the single reward action; underlying map input is blocked")
 		var original_size := root.size
@@ -189,6 +196,13 @@ func derelict_arrival() -> void:
 			and receipt.get_node_or_null("HolographicScreenReveal") == null,
 			"Reward reveal settles without a continuous animation")
 		await capture("poi-reward-receipt")
+		if DisplayServer.get_name() != "headless":
+			for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+				root.size = dimensions
+				for frame in 8: await process_frame
+				await capture("poi-reward-%dx%d" % [dimensions.x, dimensions.y])
+			root.size = original_size
+			for frame in 4: await process_frame
 		receipt.settings_action.pressed.emit()
 		check(host.settings_button.menu.shade.is_visible_in_tree() and paused
 			and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
@@ -219,6 +233,7 @@ func derelict_arrival() -> void:
 	preferences.set_skip_cinematics(skip)
 	preferences.set_ui_motion(initial_motion)
 	await process_frame
+	check(blur_id != 0 and not is_instance_id_valid(blur_id), "Closing the receipt releases the frozen blur viewport")
 
 func invasion_receipt() -> void:
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -267,7 +282,7 @@ func invasion_receipt() -> void:
 			check(not is_instance_id_valid(miniature_id), "Reward transition releases the ordinary miniature viewport")
 
 		if is_instance_valid(receipt):
-			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0
+			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0 and receipt.emblem.modulate.a == 1.0
 				and receipt.get_node_or_null("HolographicScreenReveal") == null,
 				"Reduced Motion shows a settled, immediately usable receipt")
 			check(host.star_map.camera.transform.is_equal_approx(pose), "Normal PoI receipt does not reframe the camera")
@@ -320,6 +335,76 @@ func travel_to_derelict(host: Node, index: int) -> void:
 		"The live map travel leg arrives at the PoI")
 
 
+func card_receipt() -> void:
+	var rules: Resource = Rules.duplicate(true)
+	rules.game_mode = "defense"
+	rules.log_rolls = false
+	var state := State.new()
+	state.start(0, rules, 1042, {}, State.SkillProgress.LEGACY)
+	var index := -1
+	for slot in state.encounters.size():
+		if state.encounters[slot].kind == "poi" and not state.planet_occupied(slot):
+			index = slot
+			break
+	check(index >= 0, "Card receipt fixture has an available PoI")
+	if index < 0: return
+	state.encounters[index].poi = preload("res://encounters/research_station.tres")
+	state.encounters[index].title = state.encounters[index].poi.title
+	var host := host_for(state)
+	for frame in 8: await process_frame
+	await travel_to_derelict(host, index)
+	var focus_deadline := Time.get_ticks_msec() + 5000
+	while host.screen.focus_transition and Time.get_ticks_msec() < focus_deadline: await process_frame
+	check(not host.screen.focus_transition, "Card reward dossier settles before confirmation")
+	host.approach_buttons[0].pressed.emit()
+	host.confirm_button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 10000
+	while host.phase != host.Phase.REWARD and Time.get_ticks_msec() < deadline: await process_frame
+	check(state.encounters[index].completed and not state.pending_choice.is_empty(),
+		"Committed research approach creates the card entitlement")
+	var saved_entitlement := preload("res://scripts/persistence/expedition_save.gd").encode(state)
+	var restored = preload("res://scripts/persistence/expedition_save.gd").new().decode(
+		JSON.parse_string(JSON.stringify(saved_entitlement)), state.rules)
+	check(restored != null and not restored.pending_choice.is_empty(),
+		"A saved pending card choice remains available")
+	var before := preload("res://scripts/persistence/expedition_save.gd").encode(state)
+	var receipt = host.screen.poi_reward_receipt
+	check(is_instance_valid(receipt) and not host.card_management.shade.visible,
+		"Card rewards show the committed receipt before the existing gallery")
+	if is_instance_valid(receipt):
+		if DisplayServer.get_name() != "headless":
+			await create_timer(0.65).timeout
+			var old_size := root.size
+			for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+				root.size = dimensions
+				for frame in 8: await process_frame
+				await capture("card-reward-fixture-%dx%d" % [dimensions.x, dimensions.y])
+			root.size = old_size
+			for frame in 4: await process_frame
+		receipt.actions[0].pressed.emit()
+		await process_frame
+		await process_frame
+		check(host.card_management.shade.visible and not state.pending_choice.is_empty()
+			and not is_instance_valid(host.screen.poi_reward_receipt),
+			"Continue opens the original pending card choice")
+		if DisplayServer.get_name() != "headless":
+			await create_timer(0.35).timeout
+			await capture("card-reward-gallery")
+		check(preload("res://scripts/persistence/expedition_save.gd").encode(state) == before,
+			"Receipt does not grant, consume or reroll a card choice")
+	host.free()
+	await process_frame
+	if restored != null:
+		var resumed := host_for(restored)
+		for frame in 8: await process_frame
+		resumed.show_outcome()
+		await process_frame
+		check(is_instance_valid(resumed.screen.poi_reward_receipt) and not restored.pending_choice.is_empty(),
+			"Resume retains the committed card receipt and pending entitlement")
+		resumed.free()
+		await process_frame
+
+
 # Real production dossier captures of the nebula and depot, not isolated
 # asset previews. Keep the existing deterministic visit and authoritative costs.
 func capture_additional_dossiers() -> void:
@@ -366,6 +451,30 @@ func capture_additional_dossiers() -> void:
 
 
 func run() -> void:
+	var Receipt = preload("res://scripts/ui/poi_reward_receipt.gd")
+	check(Receipt._primary_reward_index(PackedStringArray(["MISSION COMPLETE", "+10 Salvage"])) == 1,
+		"Reward hero selects the committed amount rather than a status heading")
+	check(Receipt._primary_reward_index(PackedStringArray(["Full liberation · +30% rewards", "+1 Card Upgrade Available"])) == 1,
+		"Reward hero does not mistake a bonus percentage for a committed amount")
+	check(Receipt._primary_reward_index(PackedStringArray(["Navigation survey completed. No Salvage or other rewards."])) == -1,
+		"A no-reward outcome does not become a reward hero")
+	for pair in [["+10 Salvage", "salvage"], ["Ion Pulse acquired", "emp"], ["+5 Shields", "shields"],
+			["Hull repaired", "hull"], ["Free Kinetic Turret", "offense"], ["+1 Skill Point", "boons"], ["Free card upgrade", "card_upgrade"]]:
+		check(Receipt._reward_glyph(pair[0]) == pair[1], "Reward uses its existing matching glyph: " + pair[0])
+	var long_state := fresh()
+	long_state.last_poi_success = 1
+	long_state.last_outcome = "+5 Shields for your next battle\n+3 Materials production · 3 battles\nA deliberately long operational condition remains visible in the outcome without changing its committed wording."
+	var long_receipt = Receipt.new()
+	root.add_child(long_receipt)
+	long_receipt.present(long_state, "Research Station", null, func(_key): pass, func(): pass, func(): pass)
+	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		root.size = dimensions
+		for frame in 4: await process_frame
+		check(long_receipt.detail_labels.size() == 3 and long_receipt.hero_label.text == "+5 Shields for your next battle"
+			and long_receipt.emblem.kind == "shields" and root.get_visible_rect().encloses(long_receipt.panel.get_global_rect())
+			and long_receipt.panel.get_global_rect().encloses(long_receipt.actions[0].get_global_rect()),
+			"Long multi-reward receipt preserves content and action bounds at " + str(dimensions))
+	long_receipt.free()
 	root.size = Vector2i(960,432) if "--phone" in OS.get_cmdline_user_args() else Vector2i(1280,720)
 	if "--baseline" in OS.get_cmdline_user_args(): capture_directory += "-baseline"
 	DirAccess.make_dir_recursive_absolute(capture_directory)
@@ -472,6 +581,7 @@ func run() -> void:
 	await capture_additional_dossiers()
 	await derelict_arrival()
 	await invasion_receipt()
+	await card_receipt()
 	# A real production journey crosses the fuel boundary in one travel command.
 	var state := fresh()
 	state.poi_effects.fuel = 2

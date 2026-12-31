@@ -103,6 +103,7 @@ const CUES = {
 
 var cache := {}
 var bytes := 0
+var roots := ROOTS
 
 static func launch(id: String, style: Resource, fallback: StringName) -> StringName:
 	if id in SIGNATURES: return SIGNATURES[id]
@@ -158,15 +159,17 @@ static func timed(kind: String, details: Dictionary) -> StringName:
 
 func resolve(id: StringName) -> Resource:
 	if not CUES.has(id): return null
+	return resolve_spec(id, CUES[id], "space_")
+
+func resolve_spec(id: StringName, spec: Array, prefix: String) -> Resource:
 	if cache.has(id): return cache[id]
-	var spec: Array = CUES[id]
 	var event := Definition.new()
 	event.event_id = id
 	event.volume_db = spec[1]
 	event.pitch_scale = spec[2]
 	event.pitch_variation = 0.025 if spec[3] < 2 else 0.0
 	event.priority = spec[3]
-	event.replay_group = StringName("space_" + spec[4])
+	event.replay_group = StringName(prefix + spec[4])
 	event.replay_interval = spec[5]
 	for slot in spec[0].split(" "):
 		var stream := _take(slot)
@@ -176,7 +179,7 @@ func resolve(id: StringName) -> Resource:
 
 func _take(slot: String) -> AudioStream:
 	if cache.has(slot): return cache[slot]
-	for root in ROOTS:
+	for root in roots:
 		var path: String = root + slot + ".ogg"
 		if not FileAccess.file_exists(path): continue
 		var file := FileAccess.open(path, FileAccess.READ)

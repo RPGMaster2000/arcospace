@@ -17,3 +17,5 @@ __pycache__/
 /private/space_sfx/
 # Owner-installed licensed planet texture overlay
 /private/planets/
+
+/private/ground_sfx/

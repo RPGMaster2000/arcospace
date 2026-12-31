@@ -70,6 +70,10 @@ func run() -> void:
 		check(result.banner.modulate.a < 1.0 or result.banner.scale != Vector2.ONE,"Title begins in a visibly distinct state")
 		var heading: String = ("MOTHERSHIP DISABLED" if outcome.ends_with("emp") or outcome.ends_with("systems_failure") else "MOTHERSHIP DESTROYED") if boss else ({"emp":"VESSEL DISABLED","defeat":"DEFEAT","draw":"DRAW"}.get(outcome,"VICTORY"))
 		check(result.banner.text == heading,"Correct actual outcome heading: "+outcome)
+		if outcome in ["defeat", "draw"]:
+			check(result.values.size() == 1 and result.values[0].caption.text == "Battles won"
+				and result.values[0].icon.kind == "offense" and result.lines == null and result.details_button == null,
+				"Loss result has only the modern battle count, no salvage or Hull statistics")
 		check(result.burst.electronic == outcome.ends_with("emp"),"EMP uses electronic arcs, never destruction rays")
 		if outcome == "systems_failure": check(result.subtitle.text == "Enemy Systems Disabled","Systems Failure keeps correct identity")
 		var reveal: Tween = result.animation
