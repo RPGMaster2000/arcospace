@@ -20,11 +20,11 @@ The default output is a fresh directory under `~/Arcospace-builds`. Use `--out` 
 | `audition` | Explicit owner-only manifest and separate ZIP. Developer preview banks stay default-off. Never distribute. |
 | `alpha` | Only approved derivatives and reviewed tracked soundtrack. Candidate for tester distribution after platform sign-off. |
 
-The initial private lists and signing pins are intentionally empty. No release rights are inferred from folder membership, ownership, filenames or purchase. Private profiles fail closed until the owner supplies reviewed inputs. The example version 0.1.0 and build 2 follow the current playtest defaults. Confirm the last installed build number before use.
+The initial private lists and signing pins are intentionally empty. No release rights are inferred from folder membership, ownership, filenames or purchase. Private profiles fail closed until the owner supplies reviewed inputs. The example version 0.1.0 and build 2 are placeholders. An existing Android app with a greater version code cannot be updated in place by this build; the latest inspected GitHub debug artifact was build 289. Confirm the highest installed code and the actual trusted certificate, then choose a larger build number before freezing a tester candidate. Do not create or replace a signing key without the owner.
 
 ## Prepare Asset Bundle
 
-1. Keep raw purchases, receipts and working files in the owner's private library. Produce only the runtime derivatives. Use [the existing planet installer](../tools/install_playswap_planets.py) and [PoI installer](../tools/install_playswap_poi.py) locally if starting from the purchased sources. Upload only the selected derivative files to private Drive for automated preparation. Keep the approval evidence separately. Never commit the derivatives, OAuth credentials or generated ZIP.
+1. Keep raw purchases, receipts and working files in the owner's private library. Produce only the runtime derivatives. Use [the existing planet installer](../tools/install_playswap_planets.py) and [PoI installer](../tools/install_playswap_poi.py) locally if starting from the purchased sources. Reuse existing derivative ZIPs as described in the next section, or upload only selected individual derivatives to private Drive for automated preparation. Keep the approval evidence separately. Never commit the derivatives, OAuth credentials or generated ZIP.
 2. In [release/contract.json](../release/contract.json) choose `bundles.alpha` or `bundles.audition`. Each list is complete and independent. For a change increment that profile's numeric string `version`, clear its bundle `sha256`, review the redistribution terms and add one entry per required file. Include any dependencies. Use immutable binary files the owner controls. The following illustrates the fields with placeholders.
 
 ```json
@@ -44,6 +44,53 @@ The initial private lists and signing pins are intentionally empty. No release r
 5. Copy the printed ZIP hash into that profile's `sha256`, review and commit. Repeat separately for audition. Keep the same pin across platforms. Changing any approved path, attribution, license status or file version invalidates the previous ZIP even if the outer hash is re-pinned.
 6. For offline preparation mirror exactly the manifest paths beneath a clean directory, with no ledger, .gdignore, generated .import files, raw packs or extra formats. Run `python tools/alpha_release.py prepare --profile alpha --source D:\Approved` without `--upload`. The output is local. For offline use pass `--bundle D:\Vault\arcospace-alpha-assets-v1.zip` and local editor/template archives to every build. Retain the same versioned inventory even offline. Offline checks bind the bytes to the recorded hash, without checking live Drive metadata.
 
+### Reuse existing private overlay ZIPs (recommended)
+
+The prepared source overlays can stay as ZIPs in Drive: no need to re-upload each installed texture, model or audio take separately. For any one profile, add an optional `archives` object to its bundle specification. Each key is a short lowercase alias; record the exact existing filename (also used for offline preparation), Drive version and full archive checksum, not a Drive ID or share link. Put only the actual owner-private file IDs in the protected `ARC_ARCHIVE_IDS` JSON environment secret, keyed by these aliases. Never commit that mapping.
+
+```json
+{
+  "archives": {
+    "planet_overlay": {
+      "filename": "Arcospace - private Playswap planet overlay (29 variants).zip",
+      "source_version": "3",
+      "sha256": "<64 lowercase hex characters>"
+    }
+  },
+  "files": [
+    {
+      "archive": "planet_overlay",
+      "member": "private/planets/playswap/map/terra-colour.jpg",
+      "path": "private/planets/playswap/map/terra-colour.jpg",
+      "sha256": "<64 lowercase hex characters>",
+      "status": "approved",
+      "license": "<reviewed license and evidence>",
+      "attribution": "<exact required credit>"
+    }
+  ]
+}
+```
+
+These example placeholders are not approvals. The member path must exactly match the runtime destination. For a selected profile, the protected mapping might look like `{"planet_overlay":"<PRIVATE_ID>"}`. Keep archive IDs and credentials out of Git and logs; the build consumes the prepared bundle and does not need this mapping.
+
+To generate a private **candidate** inventory from an existing downloaded ZIP, without assuming redistribution rights:
+
+```powershell
+python tools/alpha_assets.py "D:\Vault\owner-overlay.zip" --version 3 > D:\Vault\candidate.json
+```
+
+Compare its archive hash with Drive metadata, and replace the example version with the real Drive version. The report lists allowlisted runtime paths and individual hashes; every row is unreviewed and has empty license and attribution. Select only required files, set the archive alias on each row, and review the actual license and dependencies before adding entries to the versioned profile manifest. No approval is implied by ownership or a generated inventory.
+
+The preparation step validates owner privacy, the pinned source version and checksum, then downloads each archive once. It rejects unsafe, duplicate/case-conflicting, encrypted, linked, unsupported or oversized entries and bounds expansion; only the explicitly selected, hash-pinned runtime members are read. Safe unselected entries and nonruntime metadata are never copied. An archive source must be used by at least one selected member. Existing individually pinned files remain supported and may be combined with archive sources. Audition-only audio restrictions are unchanged.
+
+For offline preparation put exactly the pinned source archives in a local directory (unlinked files named as in the manifest):
+
+```powershell
+python tools/alpha_release.py prepare --profile audition --source-archives D:\Vault
+```
+
+For mixed individual and archive sources, pass both `--source D:\Approved` (only individually pinned files) and `--source-archives D:\Vault`. This offline route checks archive and member bytes, not live Drive privacy or versions; retain the approved metadata snapshot. The same canonical output ZIP and version pin are used for all targets. Changing an archive pin or any selected row requires a new bundle review.
+
 ### Overlay audit
 
 - Planet paths use `private/planets/playswap/{map,detail}` and the existing colour, emission, clouds, normal, ORM and ring formats. Every selected skin needs its map colour. The loader falls back to public planets when absent.
@@ -55,7 +102,7 @@ The initial private lists and signing pins are intentionally empty. No release r
 
 Use a private My Drive folder in the existing Arcospace library. Require owner-only access for it and the listed sources. No permission writes are implemented. Use an owner-authorized desktop OAuth client with Drive API enabled, offline access and a refresh token. Grant read access to selected files and write access to the chosen folder (for example via Drive file access with the owner's explicit Picker selection). Verify the app can list and create files there. Keep the refresh token in a secret manager and revoke it if compromised. See [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) and [resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads).
 
-Set `ARC_CLIENT_ID`, `ARC_CLIENT_SECRET`, `ARC_REFRESH_TOKEN` and `ARC_DRIVE_FOLDER` as protected **environment** secrets in `alpha-owner` or inject them only into the local process. Use [environment branch restrictions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) for main only and require owner review where available. Never put them into repository-wide secrets, PR jobs, shell history or the project. If environment protection is unavailable, keep credentials local. The workflows restrict private dispatch and reruns to the repository owner on main. Leave `public-fallback` empty.
+Set `ARC_CLIENT_ID`, `ARC_CLIENT_SECRET`, `ARC_REFRESH_TOKEN` and `ARC_DRIVE_FOLDER` (plus `ARC_ARCHIVE_IDS` when using archive sources) as protected **environment** secrets in `alpha-owner` or inject them only into the local process. Use [environment branch restrictions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) for main only and require owner review where available. Never put them into repository-wide secrets, PR jobs, shell history or the project. If environment protection is unavailable, keep credentials local. The workflows restrict private dispatch and reruns to the repository owner on main. Leave `public-fallback` empty.
 
 - Before dispatch select the release commit on main, set the three-part version and increment the build integer once for the whole release. Check the bundle pin and signing settings in that commit.
 - Run **Closed Alpha Release** once with the desired profile. All three jobs check out the event SHA. Windows runs the portable smoke, Android produces the ARM64 APK, and macOS 26 with Xcode 26.6 tests an unsigned simulator app. Simulator builds are test-only. Signed Apple export is a separate local invocation on the same SHA below.

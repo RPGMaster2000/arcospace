@@ -14,8 +14,8 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from alpha_assets import (Drive, Failure, NOTICE, assemble, canonical, digest, inventory,
-                          offline, require, setting, unpack)
+from alpha_assets import (Drive, Failure, NOTICE, EXPANDED_MAX, archive_files, assemble, canonical, digest, inventory,
+                          member_limit, offline, require, setting, unpack)
 from alpha_pack import read_pck
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -284,11 +284,24 @@ def bundle_name(profile, bundle):
 def prepare(args, spec, report, out, drive):
     bundle = spec["bundles"][args.profile]
     rows = inventory(args.profile, bundle)
-    if args.source:
-        files = offline(args.source)
+    direct = {path: row for path, row in rows.items() if "id" in row}
+    source_archives = getattr(args, "source_archives", None)
+    if args.source or source_archives:
+        require(not direct or args.source, "Mixed offline inputs require the direct source directory")
+        require(not bundle.get("archives") or source_archives, "Offline archive sources require --source-archives")
+        files = offline(args.source) if args.source else {}
+        require(files.keys() == direct.keys(), "Unexpected or missing direct offline asset")
+        files.update(archive_files(bundle, rows, directory=source_archives,
+                                   budget=EXPANDED_MAX - sum(len(data) for data in files.values())))
     else:
         source = drive or Drive()
-        files = {path: source.download(r["id"], r["sha256"], r["source_version"]) for path, r in rows.items()}
+        files = {}
+        remaining = EXPANDED_MAX
+        for path, r in sorted(direct.items()):
+            files[path] = source.download(r["id"], r["sha256"], r["source_version"],
+                                          max_bytes=min(member_limit(path), remaining))
+            remaining -= len(files[path])
+        files.update(archive_files(bundle, rows, drive=source, budget=remaining))
     blob, sidecar, _ = assemble(args.profile, bundle, files)
     require(not bundle["sha256"] or digest(blob) == bundle["sha256"], "Pinned version changed")
     report.update(bundle_version=bundle["version"], bundle_sha256=digest(blob))
@@ -309,12 +322,12 @@ def main():
     parser.add_argument("--serial", help="Explicitly install/update and smoke the APK on this adb device")
     parser.add_argument("--out", type=Path, default=Path.home() / "Arcospace-builds")
     parser.add_argument("--upload", action="store_true", help="Save private outputs to owner Drive")
-    for option in ("source", "bundle", "editor", "templates"):
+    for option in ("source", "source-archives", "bundle", "editor", "templates"):
         parser.add_argument("--" + option, type=Path)
     args = parser.parse_args()
-    require(args.profile != "public" or not (args.bundle or args.source or args.upload or args.action == "prepare"),
+    require(args.profile != "public" or not (args.bundle or args.source or args.source_archives or args.upload or args.action == "prepare"),
             "Public fallback cannot access private assets or Drive")
-    require(not (args.source if args.action == "build" else args.bundle), "Wrong offline input for operation")
+    require(not ((args.source or args.source_archives) if args.action == "build" else args.bundle), "Wrong offline input for operation")
     require(not args.serial or (args.action == "build" and args.target == "android" and args.profile != "public"),
             "A device smoke requires a signed APK")
     sha = clean_commit()

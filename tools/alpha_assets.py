@@ -33,7 +33,7 @@ def setting(name):
 
 
 def identifier(value):
-    require(re.fullmatch(r"[a-zA-Z0-9_-]{8,200}", value), "Invalid Drive ID")
+    require(isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_-]{8,200}", value), "Invalid Drive ID")
     return value
 
 
@@ -55,31 +55,207 @@ PREVIEW = r"private/music_preview/(?:alkakrab_0[1238]|torone_explore_03|torone_a
 NOTICE = "alpha-attribution.txt"
 
 
+ARCHIVE_MAX = 256 * 1024 * 1024
+MEMBER_MAX = 32 * 1024 * 1024
+EXPANDED_MAX = 512 * 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 8192
+MAX_EXPANSION_RATIO = 250
+
+
+def runtime_path(path):
+    return any(re.fullmatch(pattern, path) for pattern in (PLANET, POI, BANK, PREVIEW))
+
+
+def safe_member(path):
+    # Reject paths whose normalization could change their meaning on any target.
+    parts = path.split("/")
+    return (path and len(path) <= 512 and all(ord(c) >= 32 and c not in '\\:*?"<>|' for c in path)
+            and all(part not in ("", ".", "..") and part.rstrip(". ") == part
+                    and not re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])", part.split(".")[0])
+                    for part in parts))
+
+
+def archive_specs(bundle):
+    specs = bundle.get("archives", {})
+    require(isinstance(specs, dict) and len(specs) <= 16, "Invalid source archives")
+    filenames = set()
+    for key, spec in specs.items():
+        require(re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", key)
+                and isinstance(spec, dict) and set(spec) == {"filename", "source_version", "sha256"},
+                "Invalid source archive")
+        name = spec["filename"]
+        require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,180}\.zip", name)
+                and safe_member(name) and name.casefold() not in filenames, "Unsafe or duplicate archive filename")
+        filenames.add(name.casefold())
+        require(re.fullmatch(r"[1-9][0-9]*", spec["source_version"])
+                and re.fullmatch("[0-9a-f]{64}", spec["sha256"]), "Missing archive source pin")
+    return specs
+
+
 def inventory(profile, bundle):
     require(profile in ("alpha", "audition") and re.fullmatch(r"[1-9]\d*", bundle["version"]),
             "Invalid bundle profile or version")
+    specs = archive_specs(bundle)
     rows = {}
-    seen = set()
+    seen_paths, seen_ids, seen_members, used = set(), set(), set(), set()
+    common = {"path", "sha256", "status", "license", "attribution"}
     for row in bundle["files"]:
-        require(set(row) == {"id", "source_version", "path", "sha256", "status", "license", "attribution"},
-                "Invalid approval fields")
+        direct = set(row) == common | {"id", "source_version"}
+        packed = set(row) == common | {"archive", "member"}
+        require(direct or packed, "Invalid approval fields")
         path = row["path"]
         audio = re.fullmatch(BANK, path) or re.fullmatch(PREVIEW, path)
-        require(audio or re.fullmatch(PLANET, path) or re.fullmatch(POI, path), "Unsupported asset destination")
-        require(not any(re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])", part.split(".")[0]) for part in path.split("/")), "Reserved asset path")
+        require(runtime_path(path) and safe_member(path), "Unsupported asset destination")
+        require(path.casefold() not in seen_paths, "Duplicate destination")
+        seen_paths.add(path.casefold())
         require(row["status"] == "approved" or (profile == "audition" and row["status"] == "owner-only"),
                 "Missing license approval")
         require(not audio or (profile == "audition" and row["status"] == "owner-only"),
                 "Developer bank is audition-only")
         require(row["license"].strip() and row["attribution"].strip(), "Missing license or attribution")
-        require(re.fullmatch("[0-9a-f]{64}", row["sha256"]) and re.fullmatch("[1-9][0-9]*", row["source_version"]),
-                "Missing source version or hash")
-        keys = {path.casefold(), identifier(row["id"])}
-        require(not keys.intersection(seen), "Duplicate destination or source")
-        seen.update(keys)
+        require(re.fullmatch("[0-9a-f]{64}", row["sha256"]), "Missing source hash")
+        if direct:
+            key = identifier(row["id"])
+            require(re.fullmatch("[1-9][0-9]*", row["source_version"]) and key not in seen_ids,
+                    "Missing source version or duplicate source")
+            seen_ids.add(key)
+        else:
+            key = row["archive"]
+            member = row["member"]
+            require(key in specs and member == path, "Unknown archive or changed member path")
+            require((key, member.casefold()) not in seen_members, "Duplicate archive member")
+            seen_members.add((key, member.casefold()))
+            used.add(key)
         rows[path] = row
-    require(rows, "No approved derivatives in this profile")
+    require(rows and used == specs.keys(), "No approved derivatives or unused archive source")
     return rows
+
+
+def member_limit(path):
+    if re.fullmatch(PREVIEW, path):
+        return 8 * 1024 * 1024
+    if re.fullmatch(BANK, path):
+        return 192 * 1024
+    return MEMBER_MAX
+
+
+def checked_members(z):
+    infos = z.infolist()
+    require(len(infos) <= MAX_ARCHIVE_ENTRIES, "Archive entry limit exceeded")
+    seen, files, directories = {}, {}, {}
+    expanded = 0
+    for info in infos:
+        is_dir = info.is_dir()
+        name = info.orig_filename[:-1] if is_dir else info.orig_filename
+        require(info.orig_filename == info.filename and safe_member(name), "Unsafe archive member")
+        key = name.casefold()
+        require(key not in seen, "Duplicate archive member")
+        require(key not in directories or directories[key] == name, "Conflicting archive parent")
+        seen[key] = name
+        mode = (info.external_attr >> 16) & 0o170000
+        require(mode in (0, 0o040000 if is_dir else 0o100000), "Nonregular archive member")
+        require(not (info.flag_bits & 1) and info.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED),
+                "Unsupported or encrypted archive member")
+        require(0 <= info.file_size <= member_limit(name) and 0 <= info.compress_size <= ARCHIVE_MAX
+                and info.file_size <= max(1, info.compress_size) * MAX_EXPANSION_RATIO,
+                "Archive member size or expansion limit exceeded")
+        expanded += info.file_size
+        require(expanded <= EXPANDED_MAX, "Archive expansion limit exceeded")
+        if is_dir:
+            require(info.file_size == 0, "Invalid archive directory")
+            directories[key] = name
+        else:
+            files[name] = info
+        for parent in range(1, len(name.split("/"))):
+            directory = "/".join(name.split("/")[:parent])
+            folded = directory.casefold()
+            require((folded not in seen or seen[folded] == directory)
+                    and (folded not in directories or directories[folded] == directory), "Conflicting archive parent")
+            directories[folded] = directory
+    require(not directories.keys().intersection(path.casefold() for path in files), "Archive file/directory collision")
+    return files
+
+
+def read_source_archive(blob, selected=None, budget=None):
+    """Read only allowlisted members after validating the entire ZIP directory.
+
+    Passing no selection is an inventory-only candidate scan, not approval.
+    """
+    require(0 < len(blob) <= ARCHIVE_MAX, "Source archive exceeds byte limit")
+    budget = EXPANDED_MAX if budget is None else min(budget, EXPANDED_MAX)
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as z:
+            infos = checked_members(z)
+            names = ({name for name in infos if runtime_path(name)} if selected is None else set(selected))
+            require(names <= infos.keys() and all(runtime_path(name) for name in names), "Missing or unsupported archive member")
+            require(sum(infos[name].file_size for name in names) <= budget, "Selected archive bytes exceed aggregate limit")
+            result = {}
+            total = 0
+            for name in sorted(names):
+                with z.open(infos[name]) as stream:
+                    data = stream.read(member_limit(name) + 1)
+                require(len(data) == infos[name].file_size and len(data) <= member_limit(name),
+                        "Archive member size mismatch")
+                total += len(data)
+                require(total <= budget, "Selected archive bytes exceed limit")
+                result[name] = data
+            return result
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, ValueError, OSError):
+        raise Failure("Invalid source ZIP encoding or checksum") from None
+
+
+def read_local_archive(directory, filename):
+    require(directory.is_dir() and not directory.is_symlink()
+            and not (hasattr(directory, "is_junction") and directory.is_junction()), "Invalid offline archive directory")
+    path = directory / filename
+    require(path.is_file() and not path.is_symlink()
+            and not (hasattr(path, "is_junction") and path.is_junction()), "Missing or linked source archive")
+    require(path.stat().st_size <= ARCHIVE_MAX, "Source archive exceeds byte limit")
+    with path.open("rb") as stream:
+        return stream.read(ARCHIVE_MAX + 1)
+
+
+def archive_files(bundle, rows, directory=None, drive=None, budget=None):
+    specs = archive_specs(bundle)
+    budget = EXPANDED_MAX if budget is None else min(budget, EXPANDED_MAX)
+    require(budget >= 0, "Selected asset size limit exceeded")
+    if not specs:
+        return {}
+    if directory is None:
+        try:
+            mapping = json.loads(setting("ARC_ARCHIVE_IDS"))
+        except (ValueError, TypeError):
+            raise Failure("Invalid protected archive mapping") from None
+        require(isinstance(mapping, dict) and specs.keys() <= mapping.keys(), "Missing protected archive ID")
+        ids = {key: identifier(mapping[key]) for key in specs}
+        require(len(set(ids.values())) == len(ids)
+                and not set(ids.values()).intersection(row["id"] for row in rows.values() if "id" in row),
+                "Duplicate archive or direct source")
+        require(drive is not None, "Source archive requires Drive")
+    result = {}
+    total = 0
+    for key, spec in sorted(specs.items()):
+        blob = (read_local_archive(directory, spec["filename"]) if directory is not None else
+                drive.download(ids[key], spec["sha256"], spec["source_version"], max_bytes=ARCHIVE_MAX))
+        require(digest(blob) == spec["sha256"], "Source archive hash mismatch")
+        selected = {path for path, row in rows.items() if row.get("archive") == key}
+        files = read_source_archive(blob, selected, budget=budget - total)
+        for path, data in files.items():
+            require(digest(data) == rows[path]["sha256"], "Source archive member checksum mismatch")
+            total += len(data)
+            require(total <= budget, "Selected archive bytes exceed aggregate limit")
+            result[path] = data
+    return result
+
+
+def candidate_inventory(path, version):
+    require(re.fullmatch(r"[1-9][0-9]*", version), "Invalid source version")
+    require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._()-]{0,180}\.zip", path.name), "Unsafe archive filename")
+    blob = read_local_archive(path.parent, path.name)
+    files = read_source_archive(blob)
+    return dict(filename=path.name, source_version=version, sha256=digest(blob),
+                files=[dict(member=name, path=name, sha256=digest(data), status="unreviewed",
+                            license="", attribution="") for name, data in sorted(files.items())])
 
 
 def dependencies(files):
@@ -122,12 +298,16 @@ def assemble(profile, bundle, files):
     rows = inventory(profile, bundle)
     require(files.keys() == rows.keys(), "Missing or unexpected asset")
     for path, row in rows.items():
-        require(files[path] and digest(files[path]) == row["sha256"], "Source checksum mismatch")
+        require(files[path] and len(files[path]) <= member_limit(path) and digest(files[path]) == row["sha256"],
+                "Source size or checksum mismatch")
     dependencies(files)
     notice = "\n\n".join(sorted({r["license"] + "\n" + r["attribution"] for r in rows.values()})) + "\n"
+    require(sum(len(data) for data in files.values()) <= EXPANDED_MAX, "Selected assets exceed aggregate limit")
     payload = {**files, NOTICE: notice.encode()}
     manifest = dict(profile=profile, version=bundle["version"], files=[rows[p] for p in sorted(rows)],
                     attribution_sha256=digest(payload[NOTICE]))
+    if bundle.get("archives"):
+        manifest["archives"] = archive_specs(bundle)
     blob = archive({**payload, "manifest.json": canonical(manifest)})
     return blob, canonical(dict(manifest, sha256=digest(blob))), payload
 
@@ -146,12 +326,23 @@ def unpack(profile, bundle, blob):
 
 
 def offline(root):
-    require(root.is_dir() and not root.is_symlink(), "Invalid offline tree")
+    require(root.is_dir() and not root.is_symlink()
+            and not (hasattr(root, "is_junction") and root.is_junction()), "Invalid offline tree")
     files = {}
+    total = 0
     for p in root.rglob("*"):
         require(not p.is_symlink() and not (hasattr(p, "is_junction") and p.is_junction()), "Linked offline file")
         if not p.is_dir():
-            files[p.relative_to(root).as_posix()] = p.read_bytes()
+            path = p.relative_to(root).as_posix()
+            require(p.is_file() and runtime_path(path) and p.stat().st_size <= member_limit(path),
+                    "Unexpected or oversized offline file")
+            limit = min(member_limit(path), EXPANDED_MAX - total)
+            require(p.stat().st_size <= limit, "Offline asset size limit exceeded")
+            with p.open("rb") as stream:
+                data = stream.read(limit + 1)
+            total += len(data)
+            require(len(data) <= member_limit(path) and total <= EXPANDED_MAX, "Offline asset size limit exceeded")
+            files[path] = data
     return files
 
 
@@ -187,12 +378,13 @@ class Drive:
         require(info["ownedByMe"] and not info["shared"] and not info["trashed"], "Require owner-private Drive item")
         return info
 
-    def download(self, key, sha, version=None):
+    def download(self, key, sha, version=None, max_bytes=None):
         info = self.info(key)
         require(info.get("sha256Checksum") == sha and (version is None or info["version"] == version),
                 "Drive source version or checksum changed")
         with self.request(self.API + "/" + key + "?alt=media") as response:
-            result = response.read()
+            result = response.read() if max_bytes is None else response.read(max_bytes + 1)
+        require(max_bytes is None or len(result) <= max_bytes, "Download exceeds byte limit")
         require(digest(result) == sha, "Drive download checksum mismatch")
         return result
 
@@ -218,3 +410,16 @@ class Drive:
             key = json.load(response)["id"]
         require(self.info(key).get("sha256Checksum") == digest(data) and self.find(name) == key,
                 "Drive upload verification failed")
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description="Inventory an owner-private overlay ZIP; no license approvals")
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--version", required=True)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(candidate_inventory(args.archive, args.version), indent=2))
+    except Failure as error:
+        parser.exit(1, str(error) + "\n")
