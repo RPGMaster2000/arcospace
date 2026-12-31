@@ -22,3 +22,6 @@ __pycache__/
 
 /private/ui_sfx/
 /private/starfront_sfx/
+
+# Private owner soundtrack audition (never commit or export).
+/private/music_preview/

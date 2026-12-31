@@ -596,6 +596,7 @@ func run() -> void:
 	scene.help_overlay.dismiss()
 	var music = root.get_node_or_null("Music")
 	check(music != null and music.current_track in music.BATTLE_TRACKS, "Assault starts standard battle music")
+	check(music.current_context == "ground", "Actual ground scene selects its independent soundtrack context")
 	for lane_index in scene.groups.size():
 		var group: Dictionary = scene.groups[lane_index]
 		for side in ["player", "enemy"]:

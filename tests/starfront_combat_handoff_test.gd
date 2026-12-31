@@ -204,6 +204,7 @@ func enter(host: Node, first: bool) -> bool:
 	check(not is_instance_valid(scan) or not scan.is_visible_in_tree(), "The scan never overlays active combat")
 	check(board == host.battle and field == board.get_node("BattleView/Viewport/Battlefield") and not board.cinematic_director.active, "Authorization promotes the original battlefield exactly once")
 	check(not host.star_map.visible and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "The map is parked while combat renders")
+	check(root.get_node("Music").current_context == ("mothership" if host.state.defense.unit_for(host.state.active_battle).get("mothership", false) else "space"), "Actual authorized contact selects its soundtrack context")
 	return true
 
 

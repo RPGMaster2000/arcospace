@@ -216,7 +216,7 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	panel.skip.show()
 	if not skip:
-		board.get_node("/root/Music").play_battle(1.7)
+		board.get_node("/root/Music").play_battle(1.7, "mothership" if owner.defense.unit_for(index).get("mothership", false) else "space")
 		board.opening_music_prepared = true
 		var duration := Choreography.duration(board.engagement_profile)
 		if board.engagement_profile.name in ["rear", "player_rear"]:
