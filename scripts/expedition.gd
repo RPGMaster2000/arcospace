@@ -2401,6 +2401,27 @@ func _planetary_info(text: String, preferred: int) -> Label:
 	return label
 
 
+func _planetary_threat(parent: HBoxContainer, kind: String, caption: String, seconds: float) -> void:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 1)
+	parent.add_child(column)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var tint := Color("ff9098") if seconds <= 5.0 else (Color("ffcb7c") if seconds <= 15.0 else Color("8bc4d9"))
+	var icon := preload("res://scripts/ui/holographic/system_glyph.gd").new()
+	icon.kind = kind
+	icon.ink = tint
+	icon.custom_minimum_size = Vector2(22, 22)
+	row.add_child(icon)
+	var time := _planetary_info("%.1fs" % seconds, 24)
+	time.name = kind.capitalize() + "LaunchTime"
+	time.autowrap_mode = TextServer.AUTOWRAP_OFF
+	time.add_theme_color_override("font_color", tint)
+	row.add_child(time)
+	column.add_child(_planetary_info(caption, 15))
+
+
 func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
@@ -2416,12 +2437,18 @@ func _show_planetary(index: int) -> void:
 	return_button.text = "Cancel"
 	return_button.tooltip_text = "Return to system overview"
 	return_button.accessibility_name = "Cancel liberation and return to chart"
-	view.add_child(_planetary_info("PLANETARY LIBERATION", 18))
 	view.add_child(_planetary_info("SCHEMATIC  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
 	view.add_child(_planetary_info("Landfall · " + AssaultBiomes.NAMES[_planetary_theme(index, post)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
-		view.add_child(_planetary_info(screen.SystemDetails.launch_status(state, post), 18))
+		if state.defense.mothership_destroyed():
+			view.add_child(_planetary_info("Launches stopped", 18))
+		else:
+			var threats := HBoxContainer.new()
+			threats.name = "LaunchThreats"
+			view.add_child(threats)
+			_planetary_threat(threats, "missile", "Missile launch", float(post.missile))
+			_planetary_threat(threats, "fighter", "Possible fighter", float(post.fighter))
 	if post.liberated:
 		view.add_child(_planetary_info("Planetary production stopped.", 16))
 	elif state.defense.complete:
@@ -2435,9 +2462,21 @@ func _show_planetary(index: int) -> void:
 		var enemy_label := _planetary_info("GARRISON  ·  " + enemy.ship_name, 20)
 		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
 		view.add_child(enemy_label)
-		var goal := "Secure %d lanes to guarantee victory. All 3: +30%% rewards and one extra card upgrade." % preload("res://scripts/prototypes/planetary_lanes.gd").LANES_TO_WIN
+		var lanes = preload("res://scripts/prototypes/planetary_lanes.gd")
+		var count: int = lanes.NAMES.size()
+		var bonus_percent := roundi((State.FULL_CLEAR_REWARD_SCALE - 1.0) * 100.0)
+		var bonus_text := "+1 card upgrade" if state.uses_skill_grid() else "+1 upgrade (or salvage)"
+		var goal := "Secure %d of %d lanes for victory. All %d: +%d%% rewards and %s." % [lanes.LANES_TO_WIN, count, count, bonus_percent, bonus_text]
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
-		view.add_child(_planetary_info(goal, 18))
+		var objective := _planetary_info("%d / %d  ·  LIBERATION%s" % [lanes.LANES_TO_WIN, count, " · STOPS LAUNCHES" if not state.defense.mothership_destroyed() else ""], 20)
+		objective.name = "LiberationObjective"
+		objective.add_theme_color_override("font_color", Color("85e1b4"))
+		objective.tooltip_text = goal
+		view.add_child(objective)
+		var bonus := _planetary_info("%d / %d  ·  +%d%% rewards  ·  %s" % [count, count, bonus_percent, bonus_text], 17)
+		bonus.name = "FullVictoryBonus"
+		bonus.add_theme_color_override("font_color", Color("ffda8a"))
+		view.add_child(bonus)
 		view.add_child(_planetary_info("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
 		var loss: int = state.assault_hull_loss()
 		view.add_child(_planetary_info("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))

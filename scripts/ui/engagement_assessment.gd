@@ -114,14 +114,19 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	_doctrine_name = behavior.text
 	_doctrine_description = behavior.tooltip_text
 	behavior.free()
-	var threat: String = Details.contact_arrival(state, state.defense.unit_for(index))
-	urgency = _label(threat.replace("Homeworld in ", "Reaches Homeworld in "), 21, AMBER, Type.Heading)
+	var unit: Dictionary = state.defense.unit_for(index)
+	var threat: String = Details.contact_arrival(state, unit)
+	var urgency_ink := AMBER
+	if not unit.is_empty() and state.defense.invasion != null:
+		var attacks: Dictionary = state.defense.invasion.attacks
+		var seconds: float = float(attacks.get(str(index), state.defense.route_seconds(unit)))
+		urgency_ink = RED if seconds <= 5.0 else (AMBER if seconds <= 15.0 else CYAN)
+	urgency = _label(threat.replace("Homeworld in ", "Reaches Homeworld in "), 21, urgency_ink, Type.Heading)
 	urgency.name = "HomeworldReadout"
 	urgency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	urgency.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	urgency.tooltip_text = urgency.text
 	urgency.visible = not urgency.text.is_empty()
-	lower.add_child(urgency)
 
 	var responses: Array[Dictionary] = state.contact_countermeasures(index)
 	if not responses.is_empty():
@@ -164,6 +169,20 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 		cancel.name = "CancelEngagement"
 		cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cancel.pressed.connect(func(): if not locked: withdrawn.emit())
+	var timer := HBoxContainer.new()
+	timer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	timer.alignment = BoxContainer.ALIGNMENT_CENTER
+	timer.visible = urgency.visible
+	var clock := Glyph.new()
+	clock.kind = "clock"
+	clock.ink = urgency_ink
+	clock.custom_minimum_size = Vector2(26, 26)
+	clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	timer.add_child(clock)
+	urgency.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	urgency.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	timer.add_child(urgency)
+	actions.add_child(timer)
 	enter = _action("Engage Combat", actions, RED, true)
 	enter.name = "CombatEntry"
 	enter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -281,13 +300,13 @@ func _fit_readouts() -> void:
 	# Leave a narrow gutter on small screens; exploit ultrawide rather than
 	# fixing both readouts to an 800px strip regardless of available space.
 	ship_columns.custom_minimum_size.x = minf(1360.0, size.x * 0.88)
-	var action_width := clampf(size.x * 0.24, 136.0, 320.0)
+	var action_width := clampf(size.x * 0.25, 136.0, 370.0)
 	var metrics = Responsive.from_control(self)
 	enter.custom_minimum_size.x = action_width
 	enter.custom_minimum_size.y = metrics.action_height(48.0)
 	enter.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 	if is_instance_valid(cancel):
-		cancel.custom_minimum_size.x = action_width
+		cancel.custom_minimum_size.x = action_width * 0.72
 		cancel.custom_minimum_size.y = metrics.action_height(48.0)
 		cancel.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 	settings.custom_minimum_size = Vector2.ONE * metrics.action_height(48.0)
@@ -295,6 +314,8 @@ func _fit_readouts() -> void:
 	for readout in readouts:
 		for value in [readout.hull, readout.shields] + readout.values:
 			value.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
+		for income in readout.production:
+			income.add_theme_font_size_override("font_size", metrics.font_pixels(16, 10))
 		if readout.emp != null: readout.emp.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
 		if readout.resist != null: readout.resist.add_theme_font_size_override("font_size", metrics.font_pixels(15, 11))
 	if is_instance_valid(dossier_frame):
@@ -303,7 +324,7 @@ func _fit_readouts() -> void:
 		if identity != null:
 			for index in identity.get_child_count():
 				identity.get_child(index).add_theme_font_size_override("font_size",
-					metrics.font_pixels(21 if index == 0 else 15, 14 if index == 0 else 12))
+					metrics.font_pixels(30 if index == 0 else 17, 15 if index == 0 else 12))
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
 
 
@@ -320,8 +341,8 @@ func _fit_dossier() -> void:
 	# Preserve the original voluntary framing when there is room. For a taller
 	# forced panel, fit the hero into the measured gap instead. Modifier details
 	# are an overlay above the art, not another permanent title row.
-	var bottom := minf(size.y * 0.55, lower.position.y - 10.0)
-	var top := maxf(size.y * 0.15, title_band.position.y + subtitle.position.y + subtitle.size.y + 8.0)
+	var bottom := lower.position.y - 8.0
+	var top := maxf(size.y * 0.09, title_band.position.y + subtitle.position.y + subtitle.size.y + 6.0)
 	dossier_frame.offset_top = maxf(0.0, minf(top, bottom))
 	dossier_frame.offset_bottom = maxf(0.0, bottom)
 
@@ -341,6 +362,7 @@ func _build_modifier(setup: RefCounted, subtitle: HBoxContainer) -> void:
 	var kind: int = setup.modifier
 	var tint := _modifier_tint(kind)
 	modifier_button = _action("No hazard" if kind == 0 else Modifiers.NAMES[kind], subtitle, tint, false)
+	modifier_button.visible = kind != 0
 	modifier_button.name = "TacticalModifier"
 	modifier_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	modifier_button.add_theme_color_override("font_color", tint)
@@ -447,35 +469,41 @@ func _ship_panel(parent: HBoxContainer, profile: Resource, identification: Strin
 	hull_row.add_child(gauge)
 	Gauge.attach(gauge, tint, Color("22384b"), Preferences.ui_motion() > 0)
 
+	var defense_row := HBoxContainer.new()
+	defense_row.add_theme_constant_override("separation", 8)
+	column.add_child(defense_row)
+	var shield := _stat_value(defense_row, "shields", Holo.family("shields"), 22)
+	shield.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var emp: Label
 	if player:
-		emp = _stat_value(header, "emp", Holo.DEFAULT.emp_bright, 19)
+		emp = _stat_value(defense_row, "emp", Holo.DEFAULT.emp_bright, 20)
 	var resist: Label
 	if player:
 		resist = _label("", 15, Holo.DEFAULT.emp_bright)
 		resist.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		header.add_child(resist)
+		defense_row.add_child(resist)
 
 	var resources := HBoxContainer.new()
 	resources.add_theme_constant_override("separation", 7)
 	column.add_child(resources)
-	var shield_tile := HBoxContainer.new()
-	shield_tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	resources.add_child(shield_tile)
-	var shield := _stat_value(shield_tile, "shields", Holo.family("shields"), 19)
 	var values: Array[Label] = []
+	var production_values: Array[Label] = []
 	for key in ["materials", "energy", "crew"]:
 		var tile := HBoxContainer.new()
 		tile.add_theme_constant_override("separation", 4)
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		resources.add_child(tile)
-		values.append(_stat_value(tile, key, Holo.family(key), 19))
+		values.append(_stat_value(tile, key, Holo.family(key), 22))
+		var income := _label("", 16, Holo.family(key), Type.Heading)
+		income.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tile.add_child(income)
+		production_values.append(income)
 	var bonus := _label("", 14, tint)
 	bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bonus.max_lines_visible = 2
 	column.add_child(bonus)
 	readouts.append({"column": column, "hull": hull, "gauge": gauge, "shields": shield, "emp": emp,
-		"resist": resist, "values": values, "bonus": bonus})
+		"resist": resist, "values": values, "production": production_values, "bonus": bonus})
 
 
 func _stat_value(parent: HBoxContainer, key: String, tint: Color, font_size: int) -> Label:
@@ -527,8 +555,9 @@ func project(setup: RefCounted) -> void:
 		for j in range(3):
 			var key: String = ["materials", "energy", "crew"][j]
 			var production: String = ["synthesizer", "reactor", "quarters"][j]
-			display.values[j].text = "%d  +%d/t" % [data.get(key), data.get(production)]
-			display.values[j].accessibility_name = key.capitalize() + " " + display.values[j].text
+			display.values[j].text = str(data.get(key))
+			display.production[j].text = "+%d/t" % data.get(production)
+			display.values[j].accessibility_name = key.capitalize() + " " + display.values[j].text + " " + display.production[j].text
 		var bonus_parts: PackedStringArray = []
 		if i == 0:
 			for source in setup.start_adjustments:

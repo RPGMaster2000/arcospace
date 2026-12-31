@@ -122,7 +122,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if kind == "occupied_planet" and is_instance_valid(planet_surface):
-		camera.size = 1.85
+		camera.size = 1.65
 		var overlay := preload("res://scripts/presentation/star_system/assault_corridors.gd").new()
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		overlay.z_index = 3
@@ -154,7 +154,8 @@ func _sync_render() -> void:
 	if not is_instance_valid(viewport): return
 	var shown := is_visible_in_tree()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if shown else SubViewport.UPDATE_DISABLED
-	set_process(shown and animated)
+	# The occupied world remains fixed beneath its surface-bound schematic.
+	set_process(shown and animated and _kind != "occupied_planet")
 
 
 func _draw() -> void:
@@ -179,7 +180,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	if _elapsed < _interval: return
-	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship"]:
+	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship", "occupied_planet"]:
 		model.rotate_y(_elapsed*0.055)
 	_elapsed = 0.0
 	SiteArt.pose(model,_clock)

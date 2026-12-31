@@ -10,3 +10,17 @@ Actual 1280×720 Compatibility-renderer captures from the public fallback on the
 | Reward | [Before](reward-before.png) | [After](reward-after.png) |
 | Liberation Briefing | [Before](liberation-briefing-before.png) | [After](liberation-briefing-after.png) |
 | Liberation Result | [Before](liberation-result-before.png) | [After](liberation-result-after.png) |
+
+## Contact and orbital follow-up
+
+These are fresh public-fallback captures from the actual presentation tests. Compatibility and Forward Mobile ran on a desktop Intel Arc GPU; the small images exercise phone-shaped output, not a physical Android device.
+
+| Screen | Capture |
+| --- | --- |
+| Hostile contact, 1280×720 Compatibility | [Desktop](contact-polish-desktop.webp) |
+| Forced interception, 804×360 Mobile | [Phone-shaped](contact-polish-forced-mobile.webp) |
+| Liberation, 1280×720 Compatibility | [Desktop](liberation-polish-desktop.png) |
+| Liberation, 804×360 Mobile | [Phone-shaped](liberation-polish-mobile.png) |
+| Liberation, 2560×1080 Mobile | [Ultrawide](liberation-polish-ultrawide.png) |
+
+The occupied planet remains still; the marked region and curved lanes are illustrative rather than battlefield intelligence. Compared with the supplied concepts, these captures retain the existing restrained sidebar, compact typography and shared panel skin rather than reproducing the large colored dashboard tiles. Phone legibility, interaction and performance need physical-device review.

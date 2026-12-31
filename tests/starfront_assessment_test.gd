@@ -134,16 +134,18 @@ func contact(intentional: bool) -> void:
 		check(readout.column.find_child("HullGlyph", true, false) != null
 			and readout.column.find_child("ShieldsGlyph", true, false) != null,
 			"Durability uses the chart's readable hull and shield symbols")
-		check(readout.values.size() == 3 and readout.values[0].text.contains("/t"),
-			"Reserves and income remain visible on a single row")
+		check(readout.values.size() == 3 and readout.production.size() == 3
+			and readout.production[0].text.contains("/t"),
+			"Reserves and separately styled income remain visible")
 	check(not panel.urgency.text.contains("integrity") and not panel.urgency.text.contains("%"),
 		"Urgency displays arrival rather than an unrelated Homeworld integrity percentage")
 	var identity: VBoxContainer = panel.dossier_frame.get_node("HostileIdentity")
 	check(identity.get_child(0).text == panel._setup.enemy_profile.ship_name.to_upper(),
 		"Dossier identifies the actual hostile ship")
-	check(panel.readouts[0].shields.get_parent().get_parent() == panel.readouts[0].values[0].get_parent().get_parent()
-		and panel.readouts[1].shields.get_parent().get_parent() == panel.readouts[1].values[0].get_parent().get_parent(),
-		"Both ships display Shields and reserves on the same row")
+	check(panel.readouts[0].shields.get_parent().get_parent() == panel.readouts[0].emp.get_parent().get_parent()
+		and panel.readouts[0].values[0].get_parent().get_parent() == panel.readouts[0].values[1].get_parent().get_parent()
+		and panel.readouts[1].values[0].get_parent().get_parent() == panel.readouts[1].values[1].get_parent().get_parent(),
+		"Player defenses and each ship's reserves share aligned rows")
 	check(panel.settings.text.is_empty() and not panel.settings.owns_menu
 		and panel.settings.get_global_rect().end.x <= screen_rect.end.x
 		and panel.settings.get_global_rect().position.x > screen_rect.get_center().x

@@ -706,14 +706,30 @@ func run() -> void:
 	for frame in range(6): await process_frame
 	check(is_instance_valid(host.screen.poi_miniature) and is_instance_valid(host.screen.dossier_backdrop),
 		"Occupied world opens the same cinematic dossier as other sites")
+	var globe: Node3D = host.screen.poi_miniature.model
+	var globe_rotation := globe.rotation
+	host.screen.poi_miniature._motion_changed(1)
+	host.screen.poi_miniature._process(1.0)
+	check(globe.rotation.is_equal_approx(globe_rotation) and not host.screen.poi_miniature.is_processing(),
+		"Occupied globe stays fixed beneath the assault schematic even with motion enabled")
 	check(host.return_button.text == "Cancel" and host.view.find_children("*", "Button", true, false).any(
 		func(button): return button.text == "Engage Liberation" and not button.disabled),
 		"Liberation offers only the existing assault and cancel intents")
 	var mission_labels: Array = host.view.find_children("*", "Label", true, false)
 	check(mission_labels.any(func(label): return label.text == "Landfall · Alien badlands"),
 		"Liberation briefing describes the visible surface's landfall rather than the old ledger theme")
-	check(mission_labels.any(func(label): return label.text.contains("Secure 2 lanes to guarantee victory") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
-		"Liberation dossier describes both the current victory threshold and full-clear reward")
+	var objective: Label = host.view.find_child("LiberationObjective", true, false)
+	var bonus: Label = host.view.find_child("FullVictoryBonus", true, false)
+	check(is_instance_valid(objective) and objective.text.contains("2 / 3")
+		and is_instance_valid(bonus) and bonus.text.contains("3 / 3") and bonus.text.contains("+30% rewards")
+		and bonus.text.contains("+1 card upgrade"),
+		"Liberation dossier displays the actual victory threshold and full-clear reward")
+	var missile_time: Label = host.view.find_child("MissileLaunchTime", true, false)
+	var fighter_time: Label = host.view.find_child("FighterLaunchTime", true, false)
+	check(is_instance_valid(missile_time) and missile_time.text == "%.1fs" % invasion.planet(index).missile
+		and is_instance_valid(fighter_time) and fighter_time.text == "%.1fs" % invasion.planet(index).fighter
+		and mission_labels.any(func(label): return label.text == "Possible fighter"),
+		"Threat dashboard shows the actual clocks and marks fighter deployment as possible")
 	var initial_size := root.size
 	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
 		root.size = dimensions
