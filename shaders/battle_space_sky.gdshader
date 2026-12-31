@@ -20,6 +20,9 @@ uniform vec3 angular_detail = vec3(0.0);
 // Art-directed negative space, opt-in per packed backdrop. Leave stars alone.
 uniform vec2 cloud_window = vec2(0.0);
 uniform vec2 cloud_black_point = vec2(0.0);
+// The title's ringed-giant panorama has its far arc baked over the planet.
+// This art-specific repair is disabled for every other backdrop.
+uniform bool repair_title_ring = false;
 // Only modern Starfront battles carry a validated bank. Zero strength preserves
 // the authored sky for all other boards and historical combat checkpoints.
 uniform sampler2D system_cloud_texture : source_color, filter_linear_mipmap, repeat_disable;
@@ -70,6 +73,62 @@ vec3 fine_stars(vec2 angle, vec2 coverage) {
 	return ink * (bright + halo);
 }
 
+// Image-space spherical limb fitted to the authored 4096 x 2048 panorama.
+// The source is equirectangular, so an ordinary UV ellipse would miss the limb.
+float title_planet_limb(vec2 uv) {
+	vec2 angles = (uv - vec2(0.5)) * vec2(TAU, -PI);
+	vec3 direction = vec3(sin(angles.x) * cos(angles.y), sin(angles.y), -cos(angles.x) * cos(angles.y));
+	return dot(direction, vec3(-0.00153772, -0.29205132, -0.95640141)) - 0.90521686;
+}
+
+// Follow the local spherical contour during vertical patch transport.
+// Simply clamping a displaced sample to the limb collapses a wide band into
+// one pixel and can drag the filtered rear ring back across the silhouette.
+float title_limb_half_width(float latitude) {
+	const float center_latitude = -0.296372;
+	return acos(clamp((0.90521686 - sin(latitude) * sin(center_latitude)) / (cos(latitude) * cos(center_latitude)), -1.0, 1.0));
+}
+
+vec2 title_surface_sample(vec2 source, float original_y) {
+	const vec2 image_size = vec2(4096.0, 2048.0);
+	const float center_longitude = -0.00160784;
+	float latitude = (0.5 - source.y / image_size.y) * PI;
+	float longitude = (source.x / image_size.x - 0.5) * TAU - center_longitude;
+	float edge = title_limb_half_width(latitude);
+	float original_edge = title_limb_half_width((0.5 - original_y / image_size.y) * PI);
+	float distance_to_limb = original_edge - abs(longitude);
+	float follow = 1.0 - smoothstep(0.005, 0.055, distance_to_limb);
+	longitude += sign(longitude) * (edge - original_edge) * follow;
+	longitude = center_longitude + clamp(longitude, -edge + 0.004, edge - 0.004);
+	return vec2(longitude / TAU + 0.5, source.y / image_size.y);
+}
+
+vec4 repair_title_ring_sample(vec4 original, vec2 uv, vec2 dx, vec2 dy) {
+	const vec2 image_size = vec2(4096.0, 2048.0);
+	vec2 source = uv * image_size;
+	// Allow the limb (not a rectangular cutoff) to determine both ring ends.
+	if (source.x < 1740.0 || source.x > 2375.0 || source.y < 1070.0 || source.y > 1260.0) return original;
+	// Fit the narrow rear arc in source pixels; include its filtered fringes.
+	// The wider foreground arc and the rest of the panorama stay untouched.
+	float x = source.x - 2048.0;
+	float upper = 1143.0 + 0.213 * x + 0.00010 * x * x - 7.0;
+	float lower = 1163.0 + 0.196 * x + 0.00020 * x * x + 9.0;
+	float stripe = smoothstep(upper - 4.0, upper, source.y) * (1.0 - smoothstep(lower, lower + 4.0, source.y));
+	if (stripe <= 0.0) return original;
+	// Cover the filtered ring right up to the silhouette, avoiding a bright stub.
+	float limb = smoothstep(-0.0011, 0.00015, title_planet_limb(uv));
+	if (limb <= 0.0) return original;
+	// Reflect adjoining textured patches into the gap instead of smearing
+	// two fixed rows across it. Each sample varies over both axes, preserving
+	// the fine cloud bands on the illuminated side as well as dark detail.
+	float t = smoothstep(upper, lower, source.y);
+	vec2 above = title_surface_sample(vec2(source.x, upper - 4.0 - max(0.0, source.y - upper) * 0.78), source.y);
+	vec2 below = title_surface_sample(vec2(source.x, lower + 4.0 + max(0.0, lower - source.y) * 0.78), source.y);
+	vec4 top = textureGrad(panorama, above, dx, dy);
+	vec4 bottom = textureGrad(panorama, below, dx, dy);
+	return mix(original, mix(top, bottom, t), stripe * limb);
+}
+
 void fragment() {
 	vec3 world_ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
 	vec3 composed_ray = panorama_basis * world_ray;
@@ -90,6 +149,7 @@ void fragment() {
 	uv.y = clamp(uv.y, 0.001, 0.999);
 	float footprint = exp2(backdrop_grade.z);
 	vec4 sky = textureGrad(panorama, uv, dx * footprint, dy * footprint);
+	if (repair_title_ring) sky = repair_title_ring_sample(sky, uv, dx * footprint, dy * footprint);
 	vec3 clouds = sky.rgb * panorama_tint.rgb * panorama_brightness;
 	if (packed_stars) {
 		float level = dot(clouds, vec3(0.2126, 0.7152, 0.0722));

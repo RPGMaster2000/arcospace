@@ -56,6 +56,64 @@ func check_tracking(showcase: Node3D, initial: Transform3D, lens: float, start: 
 		check(not showcase.camera.basis.is_equal_approx(initial.basis), "Camera pans to follow the departing hull")
 
 
+# Sample the exact title shader on the same enclosed mesh, with a fixed
+# camera aimed at the source planet and no UI on top of the test pixels.
+func title_source_ray(source: Vector2, center: Vector2) -> Vector3:
+	var angle := source / Vector2(4096, 2048) - center
+	var longitude := angle.x * TAU
+	var latitude := -angle.y * PI
+	return Vector3(sin(longitude) * cos(latitude), sin(latitude), -cos(longitude) * cos(latitude))
+
+func title_sample(image: Image, camera: Camera3D, source: Vector2, center: Vector2) -> float:
+	var point := Vector2i(camera.unproject_position(title_source_ray(source, center) * 100.0))
+	var bounds := Rect2i(Vector2i.ONE, image.get_size() - Vector2i(2, 2))
+	check(bounds.has_point(point), "Projected title sample is inside the captured image: " + str(source))
+	if not bounds.has_point(point): return -1.0
+	var sum := 0.0
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			sum += image.get_pixelv(point + Vector2i(x, y)).get_luminance()
+	return sum / 9.0
+
+func check_title_ring(title: MeshInstance3D) -> void:
+	var material: ShaderMaterial = title.material_override
+	check(material.get_shader_parameter("repair_title_ring"), "Title opts into the art-specific rear-ring repair")
+	if DisplayServer.get_name() == "headless": return
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(640, 360)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var sky := MeshInstance3D.new()
+	sky.mesh = title.mesh
+	var probe_material: ShaderMaterial = material.duplicate()
+	sky.material_override = probe_material
+	viewport.add_child(sky)
+	var camera := Camera3D.new()
+	camera.fov = 82.0 # All three preserved-region sample rays fit with a pixel margin.
+	viewport.add_child(camera)
+	var center: Vector2 = material.get_shader_parameter("panorama_center")
+	camera.look_at(title_source_ray(Vector2(2048, 1217), center), Vector3.UP)
+	camera.make_current()
+	probe_material.set_shader_parameter("repair_title_ring", false)
+	await settle()
+	await RenderingServer.frame_post_draw
+	var before := viewport.get_texture().get_image()
+	probe_material.set_shader_parameter("repair_title_ring", true)
+	await settle()
+	await RenderingServer.frame_post_draw
+	var after := viewport.get_texture().get_image()
+	var ring_drop := 0.0
+	for source in [Vector2(1945, 1137), Vector2(1995, 1147), Vector2(2045, 1156)]:
+		ring_drop += title_sample(before, camera, source, center) - title_sample(after, camera, source, center)
+	check(ring_drop / 3.0 > 0.08, "Rear arc no longer crosses the shadowed planet (GPU luminance drop %f)" % (ring_drop / 3.0))
+	for source in [Vector2(1720, 1110), Vector2(2048, 1435), Vector2(2048, 800)]:
+		check(absf(title_sample(before, camera, source, center) - title_sample(after, camera, source, center)) < 0.01,
+			"Exterior arc, foreground arc and starfield unchanged at source pixel " + str(source))
+	check(after.save_png(screenshots + "/02-title-ring-probe.png") == OK, "Capture actual title-ring correction")
+	viewport.queue_free()
+	await process_frame
+
 func run() -> void:
 	if DisplayServer.get_name() != "headless": DirAccess.make_dir_recursive_absolute(screenshots)
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -83,6 +141,7 @@ func run() -> void:
 	check(environment.sky == null and is_instance_valid(title_panorama)
 		and title_panorama.material_override.get_shader_parameter("panorama") == orbit.RINGED_PANORAMA
 		and not orbit.planet.visible, "Both renderers reuse the ringed world panorama without a duplicate planet or sky radiance")
+	await check_title_ring(title_panorama)
 	check(orbit.patrol.position.z > -10.0 and orbit.patrol.position.z < -4.5,
 		"Title patrol has an authored close flyby within ten units")
 	check(menu.showcase.camera.unproject_position(orbit.patrol.global_position).x > root.size.x * 0.5,

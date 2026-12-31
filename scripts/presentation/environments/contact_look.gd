@@ -3,6 +3,12 @@ extends RefCounted
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Settings = preload("res://resources/presentation/star_system_settings.tres")
 const ORBITAL_FILL_GAIN := 0.78
+# Keep seeded tint secondary to the art-directed key/fill relationship. These
+# are shadowless lights: large universal fill floors erase the hull modelling.
+const STELLAR_TINT_GAIN := 0.30
+const MIN_CONTACT_FILL := 0.42
+const MIN_CONTACT_LOCAL_FILL := 0.18
+const MAX_CONTACT_AMBIENT := 0.12
 
 
 # Stable cosmetics from the frozen snapshot, not combat RNG and not the
@@ -34,10 +40,11 @@ static func apply(board: Node, look: Dictionary) -> void:
 		var sun: DirectionalLight3D = field.get_node_or_null("Sun")
 		var fill: DirectionalLight3D = field.get_node_or_null("RimLight")
 		if sun != null:
-			sun.light_color = sun.light_color.lerp(Color.html(look.star_tint), 0.58)
-		if fill != null: fill.light_energy = maxf(fill.light_energy, 0.68)
+			sun.light_color = sun.light_color.lerp(Color.html(look.star_tint), STELLAR_TINT_GAIN)
+		if fill != null and sun != null:
+			fill.light_energy = clampf(fill.light_energy, MIN_CONTACT_FILL, sun.light_energy * 0.25)
 		var environment: Environment = board.lighting_rig.world.environment
-		environment.ambient_light_energy = maxf(environment.ambient_light_energy, 0.20)
+		environment.ambient_light_energy = clampf(environment.ambient_light_energy, 0.09, MAX_CONTACT_AMBIENT)
 		board._lighting_reference = board.lighting_rig.capture_audition()
 	if not look.orbit or not look.has("planet") or board.battle_setup.modifier != 0: return
 	var record: Dictionary = look.planet
