@@ -282,7 +282,9 @@ func _ready() -> void:
 	command_director = CommandDirector.new()
 	command_director.name = "CommandPresentationDirector"
 	add_child(command_director)
-	if not opening_music_prepared: get_node("/root/Music").play_battle(0.36)
+	if not opening_music_prepared:
+		var boss: bool = expedition != null and expedition.is_defense() and expedition.defense.unit_for(expedition_encounter).get("mothership", false)
+		get_node("/root/Music").play_battle(0.36, "mothership" if boss else "space")
 	settings_button = preload("res://scripts/ui/battle_menu.gd").new()
 	if expedition != null and not expedition.developer_test.is_empty():
 		settings_button.developer_one_hit_kill_available = true

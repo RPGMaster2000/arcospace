@@ -825,7 +825,7 @@ func _restart() -> void:
 		cosmetic.randomize()
 		planet_name = Names.system_name(cosmetic.randi(), 1) + " II"
 	var music := get_node_or_null("/root/Music")
-	if music != null: music.play_battle(0.45)
+	if music != null: music.play_battle(0.45, "ground")
 	_refresh(false)
 	if tactical.mobile_engagement:
 		tactical.focus_lane(selected)
