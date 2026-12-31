@@ -442,7 +442,8 @@ func stop_all() -> void:
 
 
 # Opt-in binding at shared UI factories; no tree-wide scanning or generic event bus.
-func bind_button(button: BaseButton) -> void:
+func bind_button(button: BaseButton, confirmation := true) -> void:
+	button.set_meta(&"sfx_confirmation", confirmation)
 	if button.has_meta(&"sfx_bound"):
 		return
 	button.set_meta(&"sfx_bound", true)
@@ -460,10 +461,10 @@ func _queue_confirm(button: BaseButton) -> void:
 	var screen: Node = button.get_tree().current_scene
 	var scope: Node = screen if is_instance_valid(screen) else button
 	# Wait until every pressed callback has supplied its more specific action cue.
-	_confirm_ui.call_deferred(weakref(scope), _ui_confirm_frame)
+	_confirm_ui.call_deferred(weakref(scope), _ui_confirm_frame, bool(button.get_meta(&"sfx_confirmation", true)))
 
 
-func _confirm_ui(scope_ref: WeakRef, input_frame: int) -> void:
+func _confirm_ui(scope_ref: WeakRef, input_frame: int, confirmation := true) -> void:
 	var scope: Node = scope_ref.get_ref() as Node
 	if not is_instance_valid(scope): return
 	for player in players:
@@ -473,7 +474,10 @@ func _confirm_ui(scope_ref: WeakRef, input_frame: int) -> void:
 			and int(player.get_meta(&"priority", 0)) > 0
 		):
 			return
-	play_event(&"ui_confirm", scope)
+	# Ordinary navigation is understated only in the opt-in UI bank.
+	# Keep legacy bindings/stock behavior identical, and primary actions distinct.
+	var cue := &"ui_select" if interface_preview_active() and not confirmation else &"ui_confirm"
+	play_event(&"ui_confirm", scope, 1.0, cue)
 
 
 func _focus_ui(button_ref: WeakRef) -> void:
@@ -504,11 +508,11 @@ static func play(event_id: StringName, scope: Node, gain := 1.0) -> bool:
 	return service.play_event(event_id, scope, gain) if service != null else false
 
 
-static func bind_ui(button: BaseButton) -> void:
+static func bind_ui(button: BaseButton, confirmation := true) -> void:
 	var bind := func():
 		var service: Node = button.get_node_or_null("/root/Sfx")
 		if service != null:
-			service.bind_button(button)
+			service.bind_button(button, confirmation)
 	if button.is_node_ready():
 		bind.call()
 	else:

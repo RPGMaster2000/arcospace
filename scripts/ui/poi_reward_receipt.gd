@@ -205,7 +205,7 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	settings_action.tooltip_text = "Settings and Save & Quit"
 	Holo.tactical_action(settings_action, false, Holo.DEFAULT.muted)
 	Motion.bind_button(settings_action)
-	Sound.bind_ui(settings_action)
+	Sound.bind_ui(settings_action, false)
 	footer.add_child(settings_action)
 	settings_action.pressed.connect(func():
 		if not _submitted and is_visible_in_tree(): settings_requested.call())

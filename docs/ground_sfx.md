@@ -6,16 +6,16 @@ This is an optional developer-only audition, independent of the GDC Space Combat
 
 | Presentation moment | Sound direction |
 | --- | --- |
-| Simultaneous lane volley | Short weighty grounded kinetic bursts and varied reports, once per active lane's actual fire. |
-| Committed orbital attack | Existing authored delivery family distinguishes pulse, heavy beam, arc, rail, shell and plasma; launch runs with the existing tracer. |
-| Committed damage | Physical metallic armor hits and breaks, chassis/rock impacts; stronger contact at larger actual HP loss. No glass. |
+| Simultaneous lane volley | A small family of weighty laser blasts, once per active lane's actual fire. |
+| Committed orbital attack | Existing delivery timing is retained, but all profiles use a restrained laser/blast palette; launch runs with the existing tracer. |
+| Committed damage | Dark bass and broad cinematic impacts; stronger explosions for larger actual HP loss. No glass, dropped bars, barrels, metal plates, bouncing rubble or robotic footsteps. |
 | Checkpoint or formation destroyed | Enemy checkpoint animation owns its explosion; no duplicate explosion from the lethal delta. Allied loss has its own medium destruction report. |
 | Correction/support | Mechanical field repair, armor replenishment, reinforcement arrival, status, extra action. Quiet reserve/production confirmation or loss, using distinct existing positive and negative UI takes. |
 | Progress and bookends | Short machinery as the formation advances, a clear capture or lane loss, a separate victory/defeat/withdrawal cue and restrained arrival accent. |
 
 The sound choices are cosmetic, not gameplay decisions. They use actual committed values and existing reveal/impact/checkpoint timings, never predictive damage or secret actions. Ground-specific event identities prevent cross-bank cooldowns. Both banks share the existing twelve-voice Sfx pool, independent cosmetic RNG, one-shot duration/bytes caps, scoped teardown and volume. Re-locking or switching off ground stops only private ground voices; a restart clears ground tails.
 
-The 58 unique numbered takes consist of 18 dedicated ground edits chosen from the private GDC 2015–2019 collection and 40 unchanged space-preview takes for coherent interface and feedback. Selection uses source descriptions, decoded duration/envelope and verified byte size/available master CRC; final sound quality, loudness, dynamics and phone speaker translation require human audition. Dedicated ground bursts, impacts and mechanical takes are separately trimmed without changing the existing space v2 bank.
+The final first-pass ground palette uses 39 numbered takes from the existing private GDC collection. The owner heard a dropped metal bar; the previous mapping included a rebar drop, plus several other object-specific impacts and mismatched firing cues. These are no longer in the ground combat palette. Routine movement and support retain their separate, quieter mechanical feedback. All four preview banks receive the same bounded short-event loudness matching pass; see [interaction SFX](interaction_sfx.md). Human playback can refine individual cues in main.
 
 ## Private install and verification
 

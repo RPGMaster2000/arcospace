@@ -53,6 +53,15 @@ func run() -> void:
 	var fixture := Ground.new()
 	var required := "--require-private" in OS.get_cmdline_user_args()
 	var prohibited := ["15-033", "15-037", "16-049", "15-076"]
+	# The former rebar-drop/barrel/footstep takes sounded like discrete objects.
+	var laser_boom_slots := ["15-002", "16-045", "17-060", "17-062", "17-063", "18-014"]
+	var impact_slots := ["17-057", "17-058", "17-059", "17-060", "18-011", "18-012"]
+	for cue in Ground.GROUND_CUES:
+		var palette: Array = laser_boom_slots if cue.begins_with("orbital_") or cue == "weapon_kinetic" else (
+			impact_slots if cue in ["armor_hit", "armor_break", "body_hit", "body_heavy", "formation_destroyed", "checkpoint_destroyed", "hull_hit", "shield_hit", "shield_break", "ship_destroyed"] else [])
+		if not palette.is_empty():
+			for slot in Ground.GROUND_CUES[cue][0].split(" "):
+				check(slot in palette, "Restrained ground laser/explosion palette " + cue)
 	for cue in Ground.GROUND_CUES:
 		var spec: Array = Ground.GROUND_CUES[cue]
 		if required:

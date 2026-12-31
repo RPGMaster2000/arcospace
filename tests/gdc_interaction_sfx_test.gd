@@ -77,7 +77,7 @@ func run() -> void:
 	await process_frame
 
 	var required := "--require-private" in OS.get_cmdline_user_args()
-	verify_bank(service._interface_bank, UI.UI_CUES, required, ["upgrade_acquired"])
+	verify_bank(service._interface_bank, UI.UI_CUES, required, ["upgrade_acquired", "ui_confirm"])
 	verify_bank(service._starfront_bank, Chart.STARFRONT_CUES, required, ["reward","purchase","repair","result_negative"])
 	var ui_fixture := fixture(UI.new(), UI.UI_CUES)
 	var chart_fixture := fixture(Chart.new(), Chart.STARFRONT_CUES)
@@ -88,6 +88,27 @@ func run() -> void:
 	check(Sound.starfront(&"departure", root, &"map_departure") and not heard(&"starfront_preview_departure"), "Missing chart take uses stock")
 	service._interface_bank = ui_fixture
 	service._starfront_bank = chart_fixture
+	# Real shared presentation buttons distinguish a normal click from a
+	# primary confirmation; no changes to stock behavior when preview is off.
+	var panel := Node.new()
+	root.add_child(panel)
+	var ordinary := Button.new()
+	var primary := Button.new()
+	panel.add_child(ordinary)
+	panel.add_child(primary)
+	var presentation = load("res://scripts/ui/encounter_presentation.gd")
+	presentation.action(ordinary, false)
+	presentation.action(primary, true)
+	reset()
+	ordinary.pressed.emit()
+	await process_frame
+	check(heard(&"ui_preview_ui_select") and not heard(&"ui_preview_ui_confirm"), "Ordinary UI press uses understated take")
+	reset()
+	primary.pressed.emit()
+	await process_frame
+	check(heard(&"ui_preview_ui_confirm") and not heard(&"ui_preview_ui_select"), "Primary UI press uses definitive confirmation")
+	check(UI.UI_CUES.ui_confirm[0] != UI.UI_CUES.ui_select[0], "Separate confirmation source palette")
+	panel.free()
 	reset()
 	check(Sound.play(&"ui_confirm", root) and heard(&"ui_preview_ui_confirm"), "UI confirmation private")
 	check(Sound.starfront(&"departure", root, &"map_departure") and heard(&"starfront_preview_departure"), "Explicit chart departure private")
