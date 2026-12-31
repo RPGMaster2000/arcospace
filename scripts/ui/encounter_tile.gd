@@ -158,21 +158,19 @@ func set_dossier_readout(price: String, outcome: String, terms: String, lock: St
 			["energy","energy"], ["materials","materials"], ["crew","crew"],
 			["emp","emp"], ["skill point","boons"], ["upgrade","card_upgrade"]]:
 		if lower.contains(pair[0]): glyph_keys.append(pair[1])
-	if not glyph_keys.is_empty() and not outcome.is_empty():
-		var column: VBoxContainer = details.get_parent()
-		var row := HBoxContainer.new()
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 5)
-		column.add_child(row)
-		column.move_child(row, details.get_index())
-		var glyphs := VBoxContainer.new()
-		glyphs.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		glyphs.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		glyphs.add_theme_constant_override("separation", 2)
-		row.add_child(glyphs)
-		for key in glyph_keys: glyphs.add_child(_dossier_glyph(key))
-		details.reparent(row, false)
-		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# One clear leading symbol makes each action scannable while the complete
+	# outcome remains in text (including multi-resource and timed effects).
+	if glyph_keys.is_empty():
+		var title := heading.text.to_lower()
+		if "turret" in title: glyph_keys.append("offense")
+		elif "pulse" in title: glyph_keys.append("emp")
+		elif "suppl" in title: glyph_keys.append("materials")
+	if not glyph_keys.is_empty():
+		var lead := _dossier_glyph(glyph_keys[0])
+		lead.name = "ActionGlyph"
+		lead.custom_minimum_size = Vector2(24, 24)
+		_encounter_heading.add_child(lead)
+		_encounter_heading.move_child(lead, 0)
 	tooltip_text = "\n".join(PackedStringArray([heading.text, price, outcome, terms, lock, duration])).strip_edges()
 	accessibility_name = tooltip_text
 	_queue_measure()

@@ -158,7 +158,7 @@ func contact(intentional: bool) -> void:
 			and not panel.readouts[0].bonus.text.contains("hull_capacity"),
 			"Purchased hull capacity bonus uses player-facing Maximum Hull wording: " + panel.readouts[0].bonus.text)
 		var original_size := root.size
-		for dimensions in [Vector2i(804, 360), Vector2i(2048, 917)]:
+		for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2048, 917), Vector2i(2560, 1080)]:
 			root.size = dimensions
 			for frame in 8: await process_frame
 			check_dossier_bounds(panel, "Forced interception %dx%d" % [dimensions.x, dimensions.y])

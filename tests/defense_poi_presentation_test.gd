@@ -171,9 +171,16 @@ func derelict_arrival() -> void:
 		and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"The reward reveal preserves the camera pose and parks the map")
 	var post_reward_pressure: float = state.defense.pressure
+	var blur_id := 0
 	if is_instance_valid(receipt):
+		if is_instance_valid(receipt._blur_view): blur_id = receipt._blur_view.get_instance_id()
 		check(receipt.detail_labels.size() == 1 and receipt.detail_labels[0].text == state.last_outcome,
 			"The receipt reports the exact committed outcome")
+		check(is_instance_valid(receipt.hero_label) and receipt.hero_label.text == state.last_outcome
+			and receipt.emblem.kind == "salvage", "The committed salvage amount and its glyph form the reward hero")
+		check(is_instance_valid(receipt._blur_view) and receipt._blur_view.size == Vector2i(384, 216)
+			and receipt._blur_view.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED],
+			"Receipt blurs the parked chart once within the existing miniature budget")
 		check(receipt.actions.size() == 1 and receipt.actions[0].text == "CONTINUE" and not host._map_input_allowed(),
 			"Continue is the single reward action; underlying map input is blocked")
 		var original_size := root.size
@@ -226,6 +233,7 @@ func derelict_arrival() -> void:
 	preferences.set_skip_cinematics(skip)
 	preferences.set_ui_motion(initial_motion)
 	await process_frame
+	check(blur_id != 0 and not is_instance_id_valid(blur_id), "Closing the receipt releases the frozen blur viewport")
 
 func invasion_receipt() -> void:
 	var preferences = preload("res://scripts/ui/menu_preferences.gd")
@@ -274,7 +282,7 @@ func invasion_receipt() -> void:
 			check(not is_instance_id_valid(miniature_id), "Reward transition releases the ordinary miniature viewport")
 
 		if is_instance_valid(receipt):
-			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0
+			check(receipt.reveal_motion == null and receipt.panel.modulate.a == 1.0 and receipt.emblem.modulate.a == 1.0
 				and receipt.get_node_or_null("HolographicScreenReveal") == null,
 				"Reduced Motion shows a settled, immediately usable receipt")
 			check(host.star_map.camera.transform.is_equal_approx(pose), "Normal PoI receipt does not reframe the camera")
@@ -443,6 +451,30 @@ func capture_additional_dossiers() -> void:
 
 
 func run() -> void:
+	var Receipt = preload("res://scripts/ui/poi_reward_receipt.gd")
+	check(Receipt._primary_reward_index(PackedStringArray(["MISSION COMPLETE", "+10 Salvage"])) == 1,
+		"Reward hero selects the committed amount rather than a status heading")
+	check(Receipt._primary_reward_index(PackedStringArray(["Full liberation · +30% rewards", "+1 Card Upgrade Available"])) == 1,
+		"Reward hero does not mistake a bonus percentage for a committed amount")
+	check(Receipt._primary_reward_index(PackedStringArray(["Navigation survey completed. No Salvage or other rewards."])) == -1,
+		"A no-reward outcome does not become a reward hero")
+	for pair in [["+10 Salvage", "salvage"], ["Ion Pulse acquired", "emp"], ["+5 Shields", "shields"],
+			["Hull repaired", "hull"], ["Free Kinetic Turret", "offense"], ["+1 Skill Point", "boons"], ["Free card upgrade", "card_upgrade"]]:
+		check(Receipt._reward_glyph(pair[0]) == pair[1], "Reward uses its existing matching glyph: " + pair[0])
+	var long_state := fresh()
+	long_state.last_poi_success = 1
+	long_state.last_outcome = "+5 Shields for your next battle\n+3 Materials production · 3 battles\nA deliberately long operational condition remains visible in the outcome without changing its committed wording."
+	var long_receipt = Receipt.new()
+	root.add_child(long_receipt)
+	long_receipt.present(long_state, "Research Station", null, func(_key): pass, func(): pass, func(): pass)
+	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		root.size = dimensions
+		for frame in 4: await process_frame
+		check(long_receipt.detail_labels.size() == 3 and long_receipt.hero_label.text == "+5 Shields for your next battle"
+			and long_receipt.emblem.kind == "shields" and root.get_visible_rect().encloses(long_receipt.panel.get_global_rect())
+			and long_receipt.panel.get_global_rect().encloses(long_receipt.actions[0].get_global_rect()),
+			"Long multi-reward receipt preserves content and action bounds at " + str(dimensions))
+	long_receipt.free()
 	root.size = Vector2i(960,432) if "--phone" in OS.get_cmdline_user_args() else Vector2i(1280,720)
 	if "--baseline" in OS.get_cmdline_user_args(): capture_directory += "-baseline"
 	DirAccess.make_dir_recursive_absolute(capture_directory)
