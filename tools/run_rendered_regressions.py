@@ -118,7 +118,13 @@ TIMEOUTS = {"starfront_chart_labels_test": 240, "starfront_angle_entrance_test":
             # three battles, FTL, defeat and PoI. Bound the total process as for
             # combat handoff, retaining all internal 20s waits, assertions,
             # completion marker and successful exit requirements.
-            "starfront_presentation_test": 240}
+            "starfront_presentation_test": 240,
+            # Liberation now renders four result sizes, then checks all six
+            # assault palettes and restores the chart. Mobile CI 53013580565
+            # reached the last result capture but exceeded the default 120s
+            # wall-clock limit (previous green run 100.9s). Keep all assertions,
+            # internal waits, completion marker and process exit checks intact.
+            "starfront_liberation_test": 180}
 
 
 def command(godot, project, renderer, name):
