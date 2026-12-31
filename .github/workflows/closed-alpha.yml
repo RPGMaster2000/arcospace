@@ -7,6 +7,11 @@ on:
         required: true
         default: public
         options: [public, alpha, audition]
+      expected_commit:
+        description: Optional exact commit pin (launcher sets this for public smoke)
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -33,6 +38,14 @@ jobs:
       TARGET: ${{ matrix.target }}
       PROFILE: ${{ inputs.profile }}
     steps:
+      - name: Verify the requested commit pin before building
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          if [ -n "$EXPECTED_COMMIT" ] && [ "$EXPECTED_COMMIT" != "$GITHUB_SHA" ]; then
+            echo 'Ref changed after release selection; dispatch again from reviewed main.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}

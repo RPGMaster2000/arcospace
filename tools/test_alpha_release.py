@@ -337,7 +337,7 @@ class AlphaTests(unittest.TestCase):
         self.assertTrue((release.ROOT / "release/.gdignore").exists())
 
     def test_pack_leaks_and_missing_raw_files(self):
-        for name in (TAKE, "PRIVATE/poi/sneak.cfg", "release/contract.json", "owner.jks", "source.zip",
+        for name in (TAKE, "PRIVATE/poi/sneak.cfg", "release/contract.json", "Release.cmd", "release.sh", "owner.jks", "source.zip",
                      "tests/test.gd", ".godot/imported/hidden.ogg-deadbeef.oggvorbisstr"):
             with self.assertRaises(assets.Failure):
                 pack.verify(set(BASE) | {name}, BASE.get, {})

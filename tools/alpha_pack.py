@@ -72,7 +72,8 @@ def verify(names, read, payload):
         if name.startswith(".godot/imported/"):
             require(name.rsplit("-", 1)[-1].split(".")[0] in origins, "Orphan imported asset")
         lower = name.lower().replace("\\", "/")
-        require(not lower.startswith(("tools/", "tests/", "docs/", "release/"))
+        require(lower not in ("release.cmd", "release.sh")
+                and not lower.startswith(("tools/", "tests/", "docs/", "release/"))
                 and not lower.endswith((".keystore", ".jks", ".p12", ".zip", ".gdignore"))
                 and ".." not in lower.split("/"), "Forbidden pack file")
         if "private" in lower.split("/") or name == "alpha-attribution.txt":

@@ -80,8 +80,8 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 
 ## Closed alpha releases
 
-- [Release runbook](docs/closed-alpha-release.md) covers the reviewed [contract](release/contract.json), owner Drive preparation, offline operation, signing, simulator smoke and physical checks. Start with `python tools/alpha_release.py build` on clean Windows.
-- [Prepare Asset Bundle](.github/workflows/prepare-alpha-assets.yml) and [Closed Alpha Release](.github/workflows/closed-alpha.yml) are manual. Keep private inputs out of PR jobs. Run `python -m unittest discover -s tools -p "test_alpha_release.py"` and `python tools/check_alpha_pack.py` for the public pack fixture.
+- [Release runbook](docs/closed-alpha-release.md) covers the reviewed [contract](release/contract.json), owner Drive preparation, offline operation, signing, simulator smoke and physical checks. Use `Release.cmd` (Windows) or `Release.sh` (Mac) for the local interactive menu; `tools/alpha_launcher.py` resolves pinned offline bundles, validates the existing Android key and sequentially delegates to `alpha_release.py`. The command-line public smoke remains `python tools/alpha_release.py build` on clean Windows.
+- [Prepare Asset Bundle](.github/workflows/prepare-alpha-assets.yml) and [Closed Alpha Release](.github/workflows/closed-alpha.yml) are manual. Keep private inputs out of PR jobs. Run `python -m unittest discover -s tools -p "test_alpha*.py"` and `python tools/check_alpha_pack.py` for the public pack fixture.
 
 ## Starfront PoI navigation
 

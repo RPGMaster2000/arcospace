@@ -4,7 +4,21 @@ Use a clean checkout of the reviewed commit. Keep the existing playtest and debu
 
 ## First run
 
-Install Git and 64-bit Python 3.13. On Windows run this from the repository root.
+Install Git and 64-bit Python 3.13. Use the reviewed clean checkout; do not build from an unrelated worktree or discard changes to make the tree clean.
+
+### Convenient local release menu
+
+On Windows double-click `Release.cmd` in the repository root (or run it from CMD). Choose the Windows or Android closed-alpha package, **both together**, a separate owner-only audition, or a credential-free public smoke. On a provisioned Mac run `./Release.sh` (or `python3 tools/alpha_launcher.py`) for simulator and local signed iOS builds. None of these options uploads a release, invites a tester, installs an app, creates a signing key or changes Git history.
+
+The menu reads the exact committed contract and checks the clean commit again before and after each build. It searches Downloads and existing output folders in `~/Arcospace-builds` for the expected versioned bundle filename and verifies its SHA-256. If the bundle isn't present, the menu can prepare it offline from the exact pinned source ZIPs in Downloads or a directory you select; wrong names/hashes stop the operation. Mixed individual sources still use the explicit preparation command below. Owner audition packages are distinct and never distributable. A paired Windows/Android build uses the same commit, contract and bundle, and stops if any pin changes or any stage fails.
+
+For Android, the existing owner key must be at `~/Arcospace-signing/arcospace-alpha.jks` with alias `arcospace-alpha`. The menu looks for JDK 17 and Android SDK 36 in common locations (prefer setting `JAVA_HOME` and `ANDROID_HOME` explicitly). The password prompt is hidden and never stored. Keytool first verifies the exact certificate digest against the contract. The signing key and password are passed to only the relevant Android child process; they are never command arguments or build reports. The launcher does not download the Android SDK, generate credentials or replace a key. On Mac, install/select Xcode; a signed IPA still needs the existing Apple team and installed provisioning profile via `ARC_APPLE_TEAM` and `ARC_APPLE_PROFILE`.
+
+The menu prints the actual completed package path and keeps the reports and checksums beside it in `~/Arcospace-builds`. Review the physical-device sign-off below before sharing compiled packages. No asset ZIP should ever be sent to a tester.
+
+If GitHub CLI (`gh`) is already configured, the menu can dispatch **public smoke only**, with no private inputs or distributable package delivery. The workflow verifies the exact selected main commit before building; if main changes, it fails rather than testing another revision. Private hosted owner-Drive delivery remains a separate explicit operation described below.
+
+For the original noninteractive public Windows smoke from the repository root, use:
 
 ```powershell
 python tools/alpha_release.py build
