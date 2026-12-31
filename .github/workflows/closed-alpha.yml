@@ -1,0 +1,81 @@
+name: Closed Alpha Release
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        required: true
+        default: public
+        options: [public, alpha, audition]
+permissions:
+  contents: read
+concurrency:
+  group: closed-alpha-${{ inputs.profile }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: inputs.profile == 'public' || (github.repository == 'RPGMaster2000/arcospace' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: windows, os: windows-2025}
+          - {target: android, os: ubuntu-24.04}
+          - {target: simulator, os: macos-26}
+    runs-on: ${{ matrix.os }}
+    environment: ${{ inputs.profile == 'public' && 'public-fallback' || 'alpha-owner' }}
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: matrix.target == 'simulator'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer" >> "$GITHUB_ENV"
+      - if: matrix.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17.0.16+8'
+      - if: matrix.target == 'android'
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '13114758'
+          packages: platform-tools
+      - if: matrix.target == 'android'
+        run: |
+          sdk="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$sdk/licenses"
+          cp "$ANDROID_HOME/licenses/"* "$sdk/licenses/"
+          sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+      - name: Build credential-free fallback
+        if: inputs.profile == 'public'
+        run: python tools/alpha_release.py build --target "$TARGET" --out "$RUNNER_TEMP/public"
+      - name: Build and deliver only to owner Drive
+        if: inputs.profile != 'public'
+        env:
+          ARC_CLIENT_ID: ${{ secrets.ARC_CLIENT_ID }}
+          ARC_CLIENT_SECRET: ${{ secrets.ARC_CLIENT_SECRET }}
+          ARC_REFRESH_TOKEN: ${{ secrets.ARC_REFRESH_TOKEN }}
+          ARC_DRIVE_FOLDER: ${{ secrets.ARC_DRIVE_FOLDER }}
+          ARC_KEYSTORE: ${{ matrix.target == 'android' && secrets.ARC_KEYSTORE || '' }}
+          ARC_ALIAS: ${{ matrix.target == 'android' && secrets.ARC_ALIAS || '' }}
+          ARC_PASSWORD: ${{ matrix.target == 'android' && secrets.ARC_PASSWORD || '' }}
+        run: python tools/alpha_release.py build --profile "$PROFILE" --target "$TARGET" --upload
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.profile == 'public'
+        with:
+          name: fallback-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.temp }}/public/
+          retention-days: 7

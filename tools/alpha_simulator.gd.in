@@ -1,0 +1,47 @@
+extends Node
+
+# Staged only for a disposable unsigned simulator build. Never part of device exports.
+func _ready() -> void:
+	call_deferred("_smoke")
+
+
+func _smoke() -> void:
+	for frame in range(10):
+		await get_tree().process_frame
+	var menu = get_tree().current_scene
+	if menu.scene_file_path != "res://scenes/battle_setup.tscn" or menu.start_button == null:
+		return
+	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	for path in @FILES@:
+		var file = "res://" + path
+		match path.get_extension():
+			"ogg":
+				if AudioStreamOggVorbis.load_from_buffer(FileAccess.get_file_as_bytes(file)) == null:
+					return
+			"cfg":
+				if ConfigFile.new().load(file) != OK:
+					return
+			"txt", "bin":
+				continue
+			_:
+				if load(file) == null:
+					return
+	preload("res://scripts/tutorial/tutorial_profile.gd").skip(true)
+	menu._select(0)
+	menu.showcase.skip_cinematics = true
+	menu.showcase._stop_tween()
+	menu.showcase._finish_intro()
+	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
+	menu._selection_ready()
+	await RenderingServer.frame_post_draw
+	menu.start_button.pressed.emit()
+	for frame in range(1800):
+		await get_tree().process_frame
+		var scene = get_tree().current_scene
+		if scene != null and scene.scene_file_path.ends_with("/expedition.tscn") and scene.is_node_ready():
+			if scene.state != null and scene.state.hull > 0:
+				var marker := FileAccess.open("user://alpha-smoke.txt", FileAccess.WRITE)
+				marker.store_string("menu -> expedition")
+				marker.close()
+				return

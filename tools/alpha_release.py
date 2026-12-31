@@ -61,6 +61,8 @@ def configure(project, spec, sha, target, payload):
                 "architectures/armeabi-v7a": False, "package/unique_name": spec["android_id"],
                 "application/short_version": spec["version"], "application/version": str(spec["build"]),
                 "application/bundle_identifier": spec["ios_id"]}
+    if target == "android" and not payload:
+        settings["package/signed"] = False
     if target == "aab":
         settings.update({"gradle_build/use_gradle_build": True, "gradle_build/export_format": 1})
     if target in ("simulator", "device"):
@@ -196,6 +198,8 @@ class Build:
         self.run("Launch portable EXE", installed / "Arcospace.exe", "--headless", "--audio-driver", "Dummy",
                  "--log-file", log, "--quit-after", "60", env=runtime, cwd=installed, timeout=120)
         output = log.read_text(encoding="utf-8")
+        if self.args.profile == "public":
+            (self.out / "startup.log").write_text(output, encoding="utf-8")
         check_log(output)
         require("Godot Engine" in output, "No startup marker")
         self.report["startup"] = "portable headless"
@@ -222,8 +226,11 @@ class Build:
         require(target != "windows" or platform.system() == "Windows", "Windows smoke requires Windows")
         require(target not in ("simulator", "device") or platform.system() == "Darwin", "iOS requires macOS and Xcode")
         require(target != "device" or args.profile == "alpha", "Signed iOS requires approved alpha profile")
-        require(target not in ("android", "aab") or args.profile != "public", "Signed Android requires private profile")
+        require(target != "aab" or args.profile != "public", "AAB requires private profile")
         if args.profile != "public":
+            if target in ("android", "aab"):
+                for name in ("ARC_KEYSTORE", "ARC_ALIAS", "ARC_PASSWORD"):
+                    setting(name)
             report["step"] = "Validate private bundle"
             bundle = self.spec["bundles"][args.profile]
             inventory(args.profile, bundle)
@@ -282,6 +289,7 @@ def main():
     parser.add_argument("action", choices=["prepare", "build"])
     parser.add_argument("--target", choices=PRESETS, default="windows")
     parser.add_argument("--profile", choices=["public", "alpha", "audition"], default="public")
+    parser.add_argument("--serial", help="Explicitly install/update and smoke the APK on this adb device")
     parser.add_argument("--out", type=Path, default=Path.home() / "Arcospace-builds")
     parser.add_argument("--upload", action="store_true", help="Save private outputs to owner Drive")
     for option in ("source", "bundle", "editor", "templates"):
@@ -290,9 +298,12 @@ def main():
     require(args.profile != "public" or not (args.bundle or args.source or args.upload or args.action == "prepare"),
             "Public fallback cannot access private assets or Drive")
     require(not (args.source if args.action == "build" else args.bundle), "Wrong offline input for operation")
+    require(not args.serial or (args.action == "build" and args.target == "android" and args.profile != "public"),
+            "A device smoke requires a signed APK")
     sha = clean_commit()
-    config = (ROOT / "release/contract.json").read_bytes()
+    config = subprocess.check_output(["git", "show", sha + ":release/contract.json"], cwd=ROOT, stderr=subprocess.PIPE)
     spec = json.loads(config)
+    require(spec["android_id"] == "com.example.arcospace", "Unexpected Android identity")
     require(re.fullmatch(r"\d+\.\d+\.\d+", spec["version"]) and 0 < spec["build"] <= 2100000000,
             "Invalid release version or build")
     out = args.out.resolve()

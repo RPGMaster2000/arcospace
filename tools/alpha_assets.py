@@ -3,7 +3,6 @@ import hashlib
 import io
 import json
 import os
-import ntpath
 import re
 import urllib.parse
 import urllib.request
@@ -66,7 +65,7 @@ def inventory(profile, bundle):
         path = row["path"]
         audio = re.fullmatch(BANK, path)
         require(audio or re.fullmatch(PLANET, path) or re.fullmatch(POI, path), "Unsupported asset destination")
-        require(not any(ntpath.isreserved(part) for part in path.split("/")), "Reserved asset path")
+        require(not any(re.fullmatch(r"(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])", part.split(".")[0]) for part in path.split("/")), "Reserved asset path")
         require(row["status"] == "approved" or (profile == "audition" and row["status"] == "owner-only"),
                 "Missing license approval")
         require(not audio or (profile == "audition" and row["status"] == "owner-only"),
@@ -148,7 +147,7 @@ def offline(root):
     require(root.is_dir() and not root.is_symlink(), "Invalid offline tree")
     files = {}
     for p in root.rglob("*"):
-        require(not p.is_symlink() and not p.is_junction(), "Linked offline file")
+        require(not p.is_symlink() and not (hasattr(p, "is_junction") and p.is_junction()), "Linked offline file")
         if not p.is_dir():
             files[p.relative_to(root).as_posix()] = p.read_bytes()
     return files

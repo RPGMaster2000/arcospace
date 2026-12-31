@@ -1,0 +1,33 @@
+name: Prepare Asset Bundle
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        required: true
+        options: [alpha, audition]
+permissions:
+  contents: read
+concurrency:
+  group: prepare-arcospace-assets
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'RPGMaster2000/arcospace' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    environment: alpha-owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate approved derivatives and append bundle to owner Drive
+        env:
+          ARC_CLIENT_ID: ${{ secrets.ARC_CLIENT_ID }}
+          ARC_CLIENT_SECRET: ${{ secrets.ARC_CLIENT_SECRET }}
+          ARC_REFRESH_TOKEN: ${{ secrets.ARC_REFRESH_TOKEN }}
+          ARC_DRIVE_FOLDER: ${{ secrets.ARC_DRIVE_FOLDER }}
+          PROFILE: ${{ inputs.profile }}
+        run: python3 tools/alpha_release.py prepare --profile "$PROFILE" --upload
