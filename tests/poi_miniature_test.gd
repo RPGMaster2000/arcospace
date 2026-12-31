@@ -147,16 +147,25 @@ func run() -> void:
 		var cameras := hostile.viewport.find_children("*", "Camera3D", true, false)
 		var camera: Camera3D = cameras[0] as Camera3D if not cameras.is_empty() else null
 		var hull: Node3D = hostile.model.get_child(0)
+		var local_paint: BaseMaterial3D = hull.get("hull_material")
+		check(local_paint != null and local_paint.emission_enabled and is_equal_approx(local_paint.emission_energy_multiplier, 0.30),
+			profile.ship_name + " receives the local dossier fill")
 		var bounds: AABB = hull.transform * hull.measure_hull()
 		var center: Vector3 = hostile.model.transform * bounds.get_center()
 		var fits := camera != null
+		var occupied := Vector2.ZERO
 		if camera != null:
 			for corner in 8:
 				var point: Vector3 = hostile.model.transform * bounds.get_endpoint(corner)
 				var local: Vector3 = camera.basis.inverse() * (point - center)
-				fits = fits and absf(local.y) <= camera.size * 0.5 * 0.79
-				fits = fits and absf(local.x) <= camera.size * 0.5 * 2.84 * 0.67
-		check(fits, profile.ship_name + " fits the measured hostile frame")
+				var fraction := Vector2(absf(local.x) / (camera.size * 0.5 * 2.84), absf(local.y) / (camera.size * 0.5))
+				occupied = occupied.max(fraction)
+				fits = fits and fraction.y <= 0.88 and fraction.x <= 0.79
+		check(fits and (occupied.x >= 0.70 or occupied.y >= 0.80),
+			profile.ship_name + " fills its measured frame with a safe border")
+		var facing: Vector3 = hostile.model.rotation
+		hostile._process(2.0)
+		check(hostile.model.rotation.is_equal_approx(facing), profile.ship_name + " keeps its measured silhouette during the dossier")
 		hostile.queue_free()
 		await process_frame
 	var map_service := SiteArt.build("fuel_depot", 1234, false)

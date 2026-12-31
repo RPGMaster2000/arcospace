@@ -2395,6 +2395,12 @@ func _planetary_theme(index: int, post: Dictionary) -> int:
 	return fallback
 
 
+func _planetary_info(text: String, preferred: int) -> Label:
+	var label := _label(text, preferred)
+	label.set_meta("planetary_info_size", preferred)
+	return label
+
+
 func _show_planetary(index: int) -> void:
 	var post: Dictionary = state.planetary_post(index)
 	selected_encounter = index
@@ -2410,36 +2416,38 @@ func _show_planetary(index: int) -> void:
 	return_button.text = "Cancel"
 	return_button.tooltip_text = "Return to system overview"
 	return_button.accessibility_name = "Cancel liberation and return to chart"
-	view.add_child(_label("ORBITAL RECONNAISSANCE  ·  LANE SCHEMATIC", 16))
-	view.add_child(_label("LANES  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
-	view.add_child(_label("Landfall · " + AssaultBiomes.NAMES[_planetary_theme(index, post)], 18))
+	view.add_child(_planetary_info("PLANETARY LIBERATION", 18))
+	view.add_child(_planetary_info("SCHEMATIC  ·  NORTH  /  CENTRAL  /  SOUTH", 16))
+	view.add_child(_planetary_info("Landfall · " + AssaultBiomes.NAMES[_planetary_theme(index, post)], 18))
 	var ruleset = state.defense.invasion.rules
 	if not post.liberated:
-		view.add_child(_label(screen.SystemDetails.launch_status(state, post), 16))
+		view.add_child(_planetary_info(screen.SystemDetails.launch_status(state, post), 18))
 	if post.liberated:
-		view.add_child(_label("Planetary production stopped.", 16))
+		view.add_child(_planetary_info("Planetary production stopped.", 16))
 	elif state.defense.complete:
-		view.add_child(_label("System secured. No further assaults are available.", 16))
+		view.add_child(_planetary_info("System secured. No further assaults are available.", 16))
 	elif post.locked or (post.attempts > 0 and not ruleset.retries_enabled):
-		view.add_child(_label("Assault unavailable for this expedition.", 16))
+		view.add_child(_planetary_info("Assault unavailable for this expedition.", 16))
 	elif post.cooldown > 0.0:
-		view.add_child(_label("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
+		view.add_child(_planetary_info("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
 		var enemy: Resource = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
-		var enemy_label := _label("GARRISON  ·  " + enemy.ship_name, 18)
+		var enemy_label := _planetary_info("GARRISON  ·  " + enemy.ship_name, 20)
 		enemy_label.add_theme_color_override("font_color", Color("ffb0ac"))
 		view.add_child(enemy_label)
-		var goal := "Capture %d lanes to liberate this planet. Clear all three for +30%% rewards and an extra card upgrade." % preload("res://scripts/prototypes/planetary_lanes.gd").LANES_TO_WIN
+		var goal := "Secure %d lanes to guarantee victory. All 3: +30%% rewards and one extra card upgrade." % preload("res://scripts/prototypes/planetary_lanes.gd").LANES_TO_WIN
 		if not state.defense.mothership_destroyed(): goal += " Victory stops new launches here."
-		view.add_child(_label(goal, 16))
-		view.add_child(_label("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
+		view.add_child(_planetary_info(goal, 18))
+		view.add_child(_planetary_info("Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), 16))
 		var loss: int = state.assault_hull_loss()
-		view.add_child(_label("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
+		view.add_child(_planetary_info("Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", 16))
 		if not inspecting:
 			var enter: Button = _button("Engage Liberation", _start_planetary.bind(index))
+			enter.set_meta("planetary_action", true)
 			enter.tooltip_text = goal
 			enter.disabled = not state.can_assault(index)
 			_style_combat_entry(enter)
+	screen._request_layout()
 	return_button.show()
 	return_button.disabled = false
 

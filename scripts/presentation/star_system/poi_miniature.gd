@@ -37,8 +37,8 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	var settings := Environment.new()
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("b0c5d8")
-	settings.ambient_light_energy = 0.68
-	if kind == "hostile_ship": settings.ambient_light_energy = 1.45
+	settings.ambient_light_energy = 0.84
+	if kind == "hostile_ship": settings.ambient_light_energy = 2.0
 	environment.environment = settings
 	world.add_child(environment)
 	var random := RandomNumberGenerator.new()
@@ -74,9 +74,14 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	world.add_child(rim)
 	if kind == "hostile_ship":
 		light.light_color = Color("ffd2ad")
-		light.light_energy = 1.8
-		rim.light_color = Color("8bcfff")
-		rim.light_energy = 0.95
+		light.light_energy = 2.8
+		rim.light_color = Color("ffc0a5")
+		rim.light_energy = 1.25
+		var fill := DirectionalLight3D.new()
+		fill.rotation_degrees = Vector3(-12, 35, 0)
+		fill.light_color = Color("d4e7ff")
+		fill.light_energy = 0.8
+		world.add_child(fill)
 	var camera := Camera3D.new()
 	camera.position = Vector3(3.2,2.4,5.8)
 	world.add_child(camera)
@@ -89,6 +94,13 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	if kind == "hostile_ship":
 		# Measure the real body after it has entered the private world.
 		var hull: Node3D = model.get_child(0)
+		# The ship factory duplicates this paint per instance. A small, local
+		# self-fill lifts the dark hull without changing its battle material.
+		var paint: BaseMaterial3D = hull.get("hull_material")
+		if paint != null:
+			paint.emission_enabled = true
+			paint.emission = paint.albedo_color
+			paint.emission_energy_multiplier = 0.30
 		var bounds: AABB = hull.transform * hull.measure_hull()
 		var center: Vector3 = model.transform * bounds.get_center()
 		camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * maxf(5.0, bounds.size.length() * 1.6)
@@ -100,7 +112,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 			var point: Vector3 = model.transform * bounds.get_endpoint(corner)
 			var local: Vector3 = camera.basis.inverse() * (point - center)
 			extent = extent.max(Vector2(absf(local.x), absf(local.y)))
-		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.78, 2.0 * extent.x / (2.84 * 0.66)))
+		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.87, 2.0 * extent.x / (2.84 * 0.78)))
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = viewport.get_texture()
@@ -110,7 +122,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if kind == "occupied_planet" and is_instance_valid(planet_surface):
-		camera.size = 2.2
+		camera.size = 1.85
 		var overlay := preload("res://scripts/presentation/star_system/assault_corridors.gd").new()
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		overlay.z_index = 3
@@ -167,7 +179,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	if _elapsed < _interval: return
-	if _kind not in ["spatial_anomaly","radiation_nebula","unstable_wormhole"]:
+	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship"]:
 		model.rotate_y(_elapsed*0.055)
 	_elapsed = 0.0
 	SiteArt.pose(model,_clock)

@@ -117,6 +117,7 @@ func _ready() -> void:
 			_show_defense_details())
 	for key in ["normal_font_size","bold_font_size"]: system_details_overlay.body.add_theme_font_size_override(key,18)
 	resized.connect(_request_layout)
+	get_window().size_changed.connect(_request_layout)
 	body.item_rect_changed.connect(_request_layout)
 	model_space.item_rect_changed.connect(_request_layout)
 	sidebar.item_rect_changed.connect(_request_layout)
@@ -335,6 +336,20 @@ func _apply_geometry() -> void:
 				available_height -= child.size.y + view.get_theme_constant("separation")
 		for tile in grid.get_children():
 			tile.minimum_height = maxf(100, available_height / 2)
+	if is_instance_valid(poi_miniature) and poi_miniature.get("_kind") == "occupied_planet":
+		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(self)
+		for info in view.get_children():
+			if info is Label and info.has_meta("planetary_info_size"):
+				var pixels: int = metrics.font_pixels(int(info.get_meta("planetary_info_size")), 12)
+				if info.get_theme_font_size("font_size") != pixels:
+					info.add_theme_font_size_override("font_size", pixels)
+			elif info is Button and info.has_meta("planetary_action"):
+				var target_height: float = metrics.action_height(52.0)
+				if not is_equal_approx(info.custom_minimum_size.y, target_height):
+					info.custom_minimum_size.y = target_height
+				var action_font: int = metrics.font_pixels(20, 12)
+				if info.get_theme_font_size("font_size") != action_font:
+					info.add_theme_font_size_override("font_size", action_font)
 	if compact_focus:
 		_fit_focus()
 		var target_height := 0.0

@@ -712,8 +712,25 @@ func run() -> void:
 	var mission_labels: Array = host.view.find_children("*", "Label", true, false)
 	check(mission_labels.any(func(label): return label.text == "Landfall · Alien badlands"),
 		"Liberation briefing describes the visible surface's landfall rather than the old ledger theme")
-	check(mission_labels.any(func(label): return label.text.contains("Capture 2 lanes") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
+	check(mission_labels.any(func(label): return label.text.contains("Secure 2 lanes to guarantee victory") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
 		"Liberation dossier describes both the current victory threshold and full-clear reward")
+	var initial_size := root.size
+	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		root.size = dimensions
+		for tick in 8: await process_frame
+		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(host.screen)
+		for label in mission_labels:
+			if label.has_meta("planetary_info_size"):
+				check(label.get_theme_font_size("font_size") * metrics.scale >= 11.5,
+					"Liberation intelligence remains readable at " + str(dimensions))
+		var engage: Button
+		for button in host.view.find_children("*", "Button", true, false):
+			if button.text == "Engage Liberation": engage = button
+		check(is_instance_valid(engage) and host.screen.scroll.get_global_rect().encloses(engage.get_global_rect())
+			and engage.size.y * metrics.scale >= 39.0,
+			"Liberation action remains visible and touch-sized at " + str(dimensions))
+	root.size = initial_size
+	for tick in 4: await process_frame
 	if DisplayServer.get_name() != "headless":
 		await create_timer(1.2).timeout
 		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs")
@@ -863,6 +880,9 @@ func run() -> void:
 		if is_instance_valid(receipt):
 			check(receipt.detail_labels.any(func(label): return label.text.contains("Salvage") and state.last_outcome.contains(label.text) and label.get_meta("reward_gain", false)),
 				"Liberation emphasizes the committed salvage amount")
+			check(is_instance_valid(receipt.hero_label) and state.last_outcome.contains(receipt.hero_label.text)
+				and receipt.hero_label.text.contains("Salvage") and receipt.hero_label.get_parent().get_index() == 0,
+				"Liberation leads with the actual committed reward")
 		check(host.star_map.camera.transform.is_equal_approx(result_camera)
 			and is_equal_approx(host.star_map.camera.zoom_scale, result_zoom),
 			"Liberation receipt preserves the chart camera and zoom")

@@ -7,6 +7,10 @@ func _ready() -> void:
 
 
 func _draw() -> void:
+	# Thin, static tactical rules keep the ship dominant and add no redraw cost.
+	for fraction in [0.20, 0.50, 0.80]:
+		var y: float = size.y * fraction
+		draw_line(Vector2(12, y), Vector2(size.x - 12, y), Color(1.0, 0.40, 0.35, 0.035), 1.0)
 	var center := size * Vector2(0.52, 0.5)
 	var radius := minf(size.y * 0.43, size.x * 0.14)
 	var ink := Color(0.55, 0.76, 0.88, 0.14)
