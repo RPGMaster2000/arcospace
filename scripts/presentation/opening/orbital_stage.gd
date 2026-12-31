@@ -61,6 +61,7 @@ func configure_background(environment: Environment) -> void:
 		"panorama": RINGED_PANORAMA,
 		"panorama_center": Vector2(0.455, 0.50),
 		"panorama_brightness": 0.90,
+		"repair_title_ring": true,
 		"space_color": Color("050716"),
 	}), Vector3.ZERO)
 	title_panorama.name = "TitlePanorama"

@@ -20,6 +20,9 @@ uniform vec3 angular_detail = vec3(0.0);
 // Art-directed negative space, opt-in per packed backdrop. Leave stars alone.
 uniform vec2 cloud_window = vec2(0.0);
 uniform vec2 cloud_black_point = vec2(0.0);
+// The title's ringed-giant panorama has its far arc baked over the planet.
+// This art-specific repair is disabled for every other backdrop.
+uniform bool repair_title_ring = false;
 // Only modern Starfront battles carry a validated bank. Zero strength preserves
 // the authored sky for all other boards and historical combat checkpoints.
 uniform sampler2D system_cloud_texture : source_color, filter_linear_mipmap, repeat_disable;
@@ -70,6 +73,41 @@ vec3 fine_stars(vec2 angle, vec2 coverage) {
 	return ink * (bright + halo);
 }
 
+// Image-space spherical limb fitted to the authored 4096 x 2048 panorama.
+// The source is equirectangular, so an ordinary UV ellipse would miss the limb.
+float title_planet_limb(vec2 uv) {
+	vec2 angles = (uv - vec2(0.5)) * vec2(TAU, -PI);
+	vec3 direction = vec3(sin(angles.x) * cos(angles.y), sin(angles.y), -cos(angles.x) * cos(angles.y));
+	return dot(direction, vec3(-0.00153772, -0.29205132, -0.95640141)) - 0.90521686;
+}
+
+vec4 repair_title_ring_sample(vec4 original, vec2 uv, vec2 dx, vec2 dy) {
+	const vec2 image_size = vec2(4096.0, 2048.0);
+	vec2 source = uv * image_size;
+	if (source.x < 1770.0 || source.x > 2355.0 || source.y < 1080.0 || source.y > 1250.0) return original;
+	// Fit the narrow rear arc in source pixels; the much wider foreground
+	// arc, stars, illuminated rim and the rest of the panorama stay untouched.
+	float x = source.x - 2048.0;
+	float upper = 1143.0 + 0.213 * x + 0.00010 * x * x;
+	float lower = 1163.0 + 0.196 * x + 0.00020 * x * x;
+	float stripe = smoothstep(upper - 4.0, upper - 1.0, source.y) * (1.0 - smoothstep(lower + 1.0, lower + 4.0, source.y));
+	if (stripe <= 0.0) return original;
+	float limb = smoothstep(-0.00065, 0.0010, title_planet_limb(uv));
+	if (limb <= 0.0) return original;
+	// Restore only the covered planetary pixels from its neighboring bands.
+	// Bias away from a sample that falls outside the curved limb; keep the
+	// same texture gradients so the repaired surface follows the camera.
+	vec2 above = vec2(source.x, upper - 6.0) / image_size;
+	vec2 below = vec2(source.x, lower + 6.0) / image_size;
+	float t = clamp((source.y - upper + 6.0) / (lower - upper + 12.0), 0.0, 1.0);
+	float a = (1.0 - t) * smoothstep(-0.001, 0.002, title_planet_limb(above));
+	float b = t * smoothstep(-0.001, 0.002, title_planet_limb(below));
+	vec4 top = textureGrad(panorama, above, dx, dy);
+	vec4 bottom = textureGrad(panorama, below, dx, dy);
+	vec4 restored = a + b > 0.001 ? (top * a + bottom * b) / (a + b) : mix(top, bottom, t);
+	return mix(original, restored, stripe * limb);
+}
+
 void fragment() {
 	vec3 world_ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
 	vec3 composed_ray = panorama_basis * world_ray;
@@ -90,6 +128,7 @@ void fragment() {
 	uv.y = clamp(uv.y, 0.001, 0.999);
 	float footprint = exp2(backdrop_grade.z);
 	vec4 sky = textureGrad(panorama, uv, dx * footprint, dy * footprint);
+	if (repair_title_ring) sky = repair_title_ring_sample(sky, uv, dx * footprint, dy * footprint);
 	vec3 clouds = sky.rgb * panorama_tint.rgb * panorama_brightness;
 	if (packed_stars) {
 		float level = dot(clouds, vec3(0.2126, 0.7152, 0.0722));
