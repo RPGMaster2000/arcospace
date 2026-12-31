@@ -34,3 +34,15 @@ Fresh captures of the urgency plates, three schematic corridor indicators, victo
 - [2560×1080 Mobile](liberation-dashboard-ultrawide.png)
 
 The outcome plates and countdowns are closer to the supplied direction. The sidebar is still denser and less prominent than the reference; these are desktop GPU renders, and physical-phone legibility and touch remain unverified.
+
+## Split hostile contact and comparison
+
+The voluntary briefing now places the actual enemy on the left and its intelligence and actions on the right. Compare Ships opens a dimmed window with both real telemetry panels, keeping the underlying briefing stationary. Forced interception retains its countermeasures and simultaneous readouts.
+
+- [Contact, 1280×720 Compatibility](contact-split-desktop.webp)
+- [Contact, 804×360 Mobile](contact-split-phone.webp)
+- [Comparison, 1280×720 Compatibility](contact-comparison-desktop.webp)
+- [Comparison, 804×360 Mobile](contact-comparison-phone.webp)
+- [Forced interception, 804×360 Mobile](contact-forced-countermeasures.webp)
+
+These are desktop GPU captures. Compared with the concept, lighting and the intelligence panel remain more restrained; physical phone readability and interaction are not verified.

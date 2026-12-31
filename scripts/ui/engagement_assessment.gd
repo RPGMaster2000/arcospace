@@ -50,6 +50,15 @@ var _faction := ""
 var _doctrine_name := ""
 var _doctrine_description := ""
 var _dossier_fit_queued := false
+var _split_contact := false
+var intelligence: VBoxContainer
+var compare_button: Button
+var footer: HBoxContainer
+var timer: HBoxContainer
+var footer_balance: Control
+var actions: HBoxContainer
+var comparison_shade: Control
+var comparison_close: Button
 
 
 func configure(state: Resource, index: int, setup: RefCounted, faction: String, local_context: String) -> void:
@@ -62,6 +71,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 100
 	var voluntary: bool = state.can_withdraw_contact(index)
+	_split_contact = voluntary
 	title_band = VBoxContainer.new()
 	add_child(title_band)
 	title_band.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -152,14 +162,14 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 			button.pressed.connect(_choose.bind(ordinal))
 			options.append(button)
 
-	var footer := HBoxContainer.new()
+	footer = HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
 	lower.add_child(footer)
-	var balance := Control.new()
-	balance.custom_minimum_size.x = 48
-	balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_child(balance)
-	var actions := HBoxContainer.new()
+	footer_balance = Control.new()
+	footer_balance.custom_minimum_size.x = 48
+	footer_balance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_child(footer_balance)
+	actions = HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_theme_constant_override("separation", 12)
@@ -169,7 +179,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 		cancel.name = "CancelEngagement"
 		cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cancel.pressed.connect(func(): if not locked: withdrawn.emit())
-	var timer := HBoxContainer.new()
+	timer = HBoxContainer.new()
 	timer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	timer.alignment = BoxContainer.ALIGNMENT_CENTER
 	timer.visible = urgency.visible
@@ -251,18 +261,33 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 	dossier_frame.anchor_bottom = 0.0
 	dossier_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
 	dossier_miniature.name = "HostileMiniature"
+	dossier_miniature.contact_portrait = _split_contact
 	dossier_frame.add_child(dossier_miniature)
 	dossier_miniature.present("hostile_ship", 0, profile)
 	var overlay := preload("res://scripts/ui/hostile_dossier_overlay.gd").new()
 	overlay.z_index = 3
 	dossier_frame.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _split_contact:
+		dossier_miniature.anchor_right = 0.57
+		overlay.anchor_right = 0.57
+		intelligence = VBoxContainer.new()
+		intelligence.name = "EnemyIntelligence"
+		intelligence.add_theme_constant_override("separation", 8)
+		intelligence.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dossier_frame.add_child(intelligence)
+		intelligence.anchor_left = 0.57
+		intelligence.offset_left = 14
+		intelligence.offset_right = -14
+		intelligence.offset_top = 12
+		intelligence.offset_bottom = -12
 	var identity := VBoxContainer.new()
 	identity.name = "HostileIdentity"
 	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	identity.z_index = 4
 	identity.position = Vector2(18, 14)
-	dossier_frame.add_child(identity)
+	if _split_contact: intelligence.add_child(identity)
+	else: dossier_frame.add_child(identity)
 	identity.add_child(_label(profile.ship_name.to_upper(), 21, RED, Type.Heading))
 	identity.add_child(_label(_faction.to_upper(), 15, RED, Type.Heading))
 	var detail := _label("CLASS  ·  " + profile.strategic_class.to_upper(), 15, Color("d7e8ee"), Type.Heading)
@@ -273,6 +298,30 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 		doctrine.tooltip_text = _doctrine_description
 		doctrine.accessibility_description = _doctrine_description
 		identity.add_child(doctrine)
+	if _split_contact:
+		panels[1].reparent(intelligence)
+		readouts[1].column.get_child(0).hide()
+		for data in [[readouts[1].hull, "HULL"], [readouts[1].shields, "SHIELDS"]]:
+			var value: Label = data[0]
+			var row := value.get_parent()
+			var caption := _label(data[1], 17, Color("d7e8ee"), Type.Heading)
+			row.add_child(caption)
+			row.move_child(caption, value.get_index())
+		var spacer := Control.new()
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		intelligence.add_child(spacer)
+		compare_button = _action("Compare ships", intelligence, CYAN, false)
+		compare_button.name = "CompareShips"
+		compare_button.toggle_mode = true
+		compare_button.accessibility_name = "Compare player and enemy ship statistics"
+		compare_button.toggled.connect(_set_comparison)
+		compare_button.disabled = locked
+		timer.reparent(intelligence)
+		footer.reparent(intelligence)
+		footer_balance.hide()
+		enter.size_flags_stretch_ratio = 2.0
+		_build_comparison(profile)
 	_fit_readouts()
 	dossier_frame.modulate.a = 0.0 if animated else 1.0
 
@@ -299,9 +348,17 @@ func close_dossier() -> void:
 func _fit_readouts() -> void:
 	# Leave a narrow gutter on small screens; exploit ultrawide rather than
 	# fixing both readouts to an 800px strip regardless of available space.
-	ship_columns.custom_minimum_size.x = minf(1360.0, size.x * 0.88)
+	ship_columns.custom_minimum_size.x = minf(1200.0, size.x * 0.72) if _split_contact else minf(1360.0, size.x * 0.88)
 	var action_width := clampf(size.x * 0.25, 136.0, 370.0)
 	var metrics = Responsive.from_control(self)
+	if _split_contact and is_instance_valid(intelligence):
+		action_width = 0.0
+		enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		compare_button.custom_minimum_size.y = metrics.action_height(48.0)
+		compare_button.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
+		comparison_close.custom_minimum_size.y = metrics.action_height(48.0)
+		comparison_close.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 	enter.custom_minimum_size.x = action_width
 	enter.custom_minimum_size.y = metrics.action_height(48.0)
 	enter.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
@@ -311,21 +368,75 @@ func _fit_readouts() -> void:
 		cancel.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 	settings.custom_minimum_size = Vector2.ONE * metrics.action_height(48.0)
 	for button in options: button.custom_minimum_size.y = metrics.action_height(48.0)
-	for readout in readouts:
+	for index in readouts.size():
+		var readout: Dictionary = readouts[index]
 		for value in [readout.hull, readout.shields] + readout.values:
-			value.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
+			value.add_theme_font_size_override("font_size", metrics.font_pixels(23 if _split_contact and index == 1 else 19, 12))
 		for income in readout.production:
 			income.add_theme_font_size_override("font_size", metrics.font_pixels(16, 10))
 		if readout.emp != null: readout.emp.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
 		if readout.resist != null: readout.resist.add_theme_font_size_override("font_size", metrics.font_pixels(15, 11))
 	if is_instance_valid(dossier_frame):
 		_queue_dossier_fit()
-		var identity := dossier_frame.get_node_or_null("HostileIdentity")
+		var identity := dossier_frame.find_child("HostileIdentity", true, false)
 		if identity != null:
 			for index in identity.get_child_count():
 				identity.get_child(index).add_theme_font_size_override("font_size",
-					metrics.font_pixels(30 if index == 0 else 17, 15 if index == 0 else 12))
+					metrics.font_pixels((40 if _split_contact else 30) if index == 0 else 17, 15 if index == 0 else 12))
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
+
+
+func _build_comparison(profile: Resource) -> void:
+	comparison_shade = Control.new()
+	comparison_shade.name = "ComparisonOverlay"
+	comparison_shade.z_index = 20
+	comparison_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(comparison_shade)
+	comparison_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color("020811d9")
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	comparison_shade.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var plate := PanelContainer.new()
+	plate.name = "ComparisonWindow"
+	plate.add_theme_stylebox_override("panel", Holo.instrument_frame(CYAN, 0.96, 12.0))
+	comparison_shade.add_child(plate)
+	plate.anchor_left = 0.10
+	plate.anchor_right = 0.90
+	plate.anchor_top = 0.26
+	plate.anchor_bottom = 0.74
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	plate.add_child(content)
+	var heading := _label("SHIP COMPARISON", 25, CYAN, Type.Identity)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(heading)
+	ship_columns.reparent(content)
+	ship_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ship_panel(ship_columns, profile, "", RED, false)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(spacer)
+	comparison_close = _action("Close comparison", content, CYAN, false)
+	comparison_close.name = "CloseComparison"
+	comparison_close.pressed.connect(func(): compare_button.button_pressed = false)
+	comparison_shade.hide()
+	project(_setup)
+
+
+func _set_comparison(show_comparison: bool) -> void:
+	if not is_instance_valid(comparison_shade): return
+	comparison_shade.visible = show_comparison and not locked
+	if comparison_shade.visible: comparison_close.grab_focus()
+	elif not locked: compare_button.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(comparison_shade) and comparison_shade.visible and event.is_action_pressed("ui_cancel"):
+		compare_button.button_pressed = false
+		get_viewport().set_input_as_handled()
 
 
 func _queue_dossier_fit() -> void:
@@ -534,7 +645,7 @@ func _action(text: String, parent: Container, tint: Color, primary: bool) -> But
 
 func project(setup: RefCounted) -> void:
 	_setup = setup
-	for i in range(2):
+	for i in range(readouts.size()):
 		var data: RefCounted = setup.player_state if i == 0 else setup.enemy_state
 		var profile: Resource = setup.player_profile if i == 0 else setup.enemy_profile
 		var display := readouts[i]
@@ -587,6 +698,10 @@ func set_locked(value: bool) -> void:
 		_set_modifier_details(false)
 	if is_instance_valid(cancel): cancel.disabled = value
 	for button in options: button.disabled = value
+	if is_instance_valid(compare_button): compare_button.disabled = value
+	if value and is_instance_valid(comparison_shade):
+		compare_button.set_pressed_no_signal(false)
+		comparison_shade.hide()
 
 
 func reveal(animated: bool) -> void:
