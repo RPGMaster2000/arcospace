@@ -64,6 +64,7 @@ var engagement_pursuit_bearing: Variant = null
 var engagement_profile: Dictionary = {}
 var engagement_progress := 0.0
 var engagement_opening_active := false
+var _engagement_sound_cut := -1.0
 var _engagement_controls: Dictionary = {}
 var _engagement_ship_rest: Dictionary = {}
 var victory_transition: CanvasLayer
@@ -310,6 +311,8 @@ func profile_target() -> Dictionary:
 
 
 func _ready() -> void:
+	# Entrance boards own the ships before the full combat controls are authorized.
+	set_meta(&"space_audio_board", true)
 	interface_design = (interface_design if interface_design != null else DEFAULT_INTERFACE).duplicate()
 	drift_profile = (drift_profile if drift_profile != null else DEFAULT_DRIFT).duplicate()
 	_motion_allowed = CardPreferences.ui_motion() > 0
@@ -503,6 +506,8 @@ func _install_active_controls() -> void:
 func authorize_engagement() -> void:
 	if not engagement_preview: return
 	engagement_preview = false
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null: sfx.stop_space(self)
 	for child in _engagement_controls:
 		if is_instance_valid(child):
 			child.visible = _engagement_controls[child][0]
@@ -535,6 +540,11 @@ func present_engagement_shields(setup: RefCounted) -> void:
 # independent starting poses while the authoritative rest transforms stay intact.
 func initialize_engagement_entrance(orbit := 0.0) -> void:
 	engagement_opening_active = true
+	_engagement_sound_cut = -1.0
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.space_preview_active() and CardPreferences.ui_motion() > 0 and not CardPreferences.skip_cinematics():
+		var shots: Array = EngagementChoreography.SHOTS.get(engagement_profile.get("name", ""), [])
+		_engagement_sound_cut = shots[0].until if not shots.is_empty() else 0.5
 	if is_instance_valid(_battle_stardust): _battle_stardust.set_cinematic(not CardPreferences.skip_cinematics())
 	engagement_orbit = orbit
 	engagement_progress = 0.0
@@ -550,6 +560,15 @@ func frame_engagement(orbit: float) -> void:
 
 
 func settle_engagement(progress: float, start_orbit: float) -> void:
+	if engagement_opening_active and _engagement_sound_cut > 0.0:
+		if progress >= 1.0:
+			_engagement_sound_cut = -1.0
+			var sfx := get_node_or_null("/root/Sfx")
+			if sfx != null: sfx.stop_space(self)
+		elif progress > 0.0:
+			if engagement_progress == 0.0: BattleSound.space(&"engine", self)
+			if engagement_progress < _engagement_sound_cut and progress >= _engagement_sound_cut:
+				BattleSound.space(&"maneuver", self)
 	engagement_progress = clampf(progress, 0.0, 1.0)
 	if engagement_progress >= 1.0 and is_instance_valid(_battle_stardust): _battle_stardust.set_cinematic(false)
 	_sample_engagement(engagement_progress, start_orbit * (1.0 - engagement_progress))

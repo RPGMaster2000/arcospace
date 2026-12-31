@@ -1,5 +1,7 @@
 extends Control
 
+const BattleSound = preload("res://scripts/audio/sfx.gd")
+
 const BuildProfile = preload("res://scripts/build_profile.gd")
 
 # Combat renderers share the frozen entry configuration; no independent phenomenon roll.
@@ -276,6 +278,7 @@ func _apply_ship(side: String, data: Resource) -> void:
 
 # Initialize ship stats and expedition overrides before dealing hands and starting turn income.
 func _ready() -> void:
+	set_meta(&"space_audio_board", true)
 	command_director = CommandDirector.new()
 	command_director.name = "CommandPresentationDirector"
 	add_child(command_director)
@@ -702,6 +705,7 @@ func _begin_turn(side: String) -> void:
 		if checkpoint_exit or is_queued_for_deletion(): return
 	resolving_card = false
 	_ui_turn_ready = side == "player" and winner.is_empty()
+	if _ui_turn_ready and turn_number > 1: BattleSound.space(&"turn", self)
 	refresh_display()
 	if winner.is_empty() and side == "enemy":
 		enemy_timer.start()
@@ -1062,6 +1066,7 @@ func _weapon_faction(side: String) -> String:
 func _weapon_context(card: Resource, resolution: RefCounted, side := "") -> Dictionary:
 	var style := CombatWeapons.for_card(card)
 	return {
+		"sound_card": card.identity_key().get_file().get_basename(),
 		"family": (battle_effects.FeedbackProfile.weapon_family(card) if style.delivery == "local" else style.family),
 		"style": style if style.delivery != "local" else null,
 		"faction": _weapon_faction(side),
@@ -1170,6 +1175,8 @@ func _commit_card_resolution(
 	if side == "enemy":
 		shown_name = preload("res://scripts/ui/enemy_card_flavor.gd").title(card, enemy_ship_data)
 	$LastActionLabel.text = "%s %s %s" % [who, action, shown_name]
+	if resolution.armed: BattleSound.space(&"trap_arm", battle_effects)
+	if resolution.extra_action: BattleSound.space(&"extra", battle_effects)
 	if resolution.armed or resolution.disarmed:
 		$LastActionLabel.text = "%s %s a trap" % [who, "armed" if resolution.armed else "disarmed"]
 	elif discard:
@@ -1179,7 +1186,9 @@ func _commit_card_resolution(
 	elif extra_action_requested:
 		$LastActionLabel.text += " — play again"
 	if not resolution.tactic.is_empty():
-		if resolution.tactic.kind != "empty": battle_effects.present_feedback(&"command", side, 1, false)
+		if resolution.tactic.kind != "empty":
+			battle_effects.present_feedback(&"command", side, 1, false)
+			BattleSound.space(&"jam" if resolution.tactic.kind in ["jam", "scramble"] else &"tactic", battle_effects)
 		_notify_tactic(side, resolution.tactic)
 	var reaction_style: CombatWeaponStyle
 	if report.has("trap"):
@@ -1204,6 +1213,15 @@ func _commit_card_resolution(
 				_refill_trap(other, defending_slot)
 	var presentation := {"actor": side, "direct": resolution.direct_damage > 0, "trap_style": reaction_style,
 		"compact": _compact_combat_effects(), "semantic_card": semantic_card}
+	var sfx := get_node_or_null("/root/Sfx")
+	if not semantic_card and not semantic_trap and resolution.presentation != null \
+			and sfx != null and sfx.space_preview_active() and battle_effects.enabled:
+		for accent in BattleSound.SpaceBank.annotate(resolution.presentation.snapshot(), presentation):
+			BattleSound.space(accent, battle_effects)
+		if resolution.direct_damage > 0 and not CardPreferences.battle_vfx():
+			var style := CombatWeapons.for_card(card)
+			var id: String = card.identity_key().get_file().get_basename()
+			BattleSound.space(BattleSound.SpaceBank.launch(id, style, style.sound), battle_effects)
 	var feedback_before := before
 	if semantic_trap:
 		feedback_before = before.duplicate(true)
@@ -2053,10 +2071,12 @@ func _setup_allocation() -> void:
 func _select_allocation(mode: String) -> void:
 	if is_instance_valid(damage_timeline) and not damage_timeline.pending.is_empty():
 		return
+	var changed: bool = hand.allocation_mode != mode
 	if not hand.select_allocation(mode):
 		return
 	if hud != null:
 		hud.close_panels()
+	if changed: BattleSound.space(&"allocate", self)
 	allocation_popup.set_mode(mode)
 
 

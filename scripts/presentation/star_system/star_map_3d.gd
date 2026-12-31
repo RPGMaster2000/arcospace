@@ -11,6 +11,7 @@ signal inspection_dismissed
 signal destination_dismissed
 signal free_move_requested(point: Vector3)
 signal free_arrived
+const Sound = preload("res://scripts/audio/sfx.gd")
 const FrameTiming = preload("res://scripts/ui/frame_capture.gd")
 const StrategicActivity = preload("res://scripts/expedition/strategic_activity.gd")
 const DisplayPolicy = preload("res://scripts/presentation/display_profile.gd")
@@ -1923,6 +1924,7 @@ func ftl_departure(curtain: CanvasLayer) -> bool:
 	camera.close_ship(ship.position, settings.camera_duration, &"ftl")
 	if not await curtain.pause(settings.camera_duration + 0.15):
 		return false
+	if not defense_view.is_empty(): Sound.starfront(&"ftl_departure", self)
 	depart()
 	if not await curtain.pause(maxf(0.0, settings.departure_duration - settings.white_fade_duration)):
 		return false
@@ -2647,6 +2649,7 @@ func finish_missile_interception() -> void:
 	if not is_instance_valid(_intercepted_missile): return
 	var at := _intercepted_missile.position
 	cancel_missile_interception()
+	Sound.starfront(&"missile_neutralized", self)
 	if not is_instance_valid(visual_root) or MotionPreferences.skip_cinematics() or MotionPreferences.ui_motion() == 0: return
 	MissileVisual.destroy(visual_root, at)
 
@@ -2678,6 +2681,7 @@ func flash_strategic_pulse(origin: Vector3, target: Vector3, ion: bool) -> void:
 
 func flash_missile_shots(shots: Array) -> void:
 	if not is_instance_valid(visual_root): return
+	if not shots.is_empty() and is_visible_in_tree() and not defense_view.is_empty(): Sound.starfront(&"turret_fire", self, &"", 0.55)
 	for shot in shots:
 		MissileVisual.shot(visual_root, _defense_point(shot.from), _defense_point(shot.to), shot.destroyed)
 

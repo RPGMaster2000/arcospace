@@ -192,6 +192,8 @@ func _sync_overdrive_ring() -> void:
 
 func cancel_preview() -> void:
 	var board := get_parent()
+	var service := get_node_or_null("/root/Sfx")
+	if service != null and board != null: service.stop_space(board)
 	if is_instance_valid(board) and board.get("ship_events") != null: board.ship_events.clear()
 	if is_instance_valid(board) and is_instance_valid(board.get("cinematic_director")):
 		board.cinematic_director.command_camera.release()
@@ -334,9 +336,12 @@ func present_feedback(kind: StringName, side: String, magnitude := 1, audible :=
 			lifetime, reduced, flight, feedback_profile.artwork.get(kind))
 
 
-## Resolved round events are visual-only and share the existing job/cleanup owner.
+## Resolved round events share the existing job and cleanup owner.
 func play_timed_event(kind: String, side: String, details: Dictionary = {}) -> void:
-	if not enabled or cancelling or not _show_feedback(): return
+	if not enabled or cancelling: return
+	var timed_sound := Sound.SpaceBank.timed(kind, details)
+	if timed_sound != &"": Sound.space(timed_sound, self)
+	if not _show_feedback(): return
 	var target := get_parent().get_node_or_null(player_ship_path if side == "player" else enemy_ship_path) as Node3D
 	var source := get_parent().get_node_or_null(enemy_ship_path if side == "player" else player_ship_path) as Node3D
 	if target == null or source == null: return
@@ -489,6 +494,7 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 	var reaches_hull: bool = context.get("hull_hit", not intercept)
 	var attachments := Attachments.new(actor, target, intercept, reaches_hull, context.get("origin", Vector3.INF)) if effect.physical else null
 	var sound: StringName = context.get("audio_event", profile.sound if profile != null else Weapon.projectile_sound(family))
+	var launch_sound := Sound.SpaceBank.launch(context.get("sound_card",""), profile, sound)
 	actor.get_parent().add_child(effect)
 	effect.hide()
 	active_beam = effect
@@ -560,13 +566,13 @@ func _discharge(timeline: Tween, actor: Node3D, target: Node3D, side: String, de
 		if profile != null: weapon_presented.emit(side, str(family))
 		if family != Weapon.BOARDING:
 			feedback_started.emit(&"discharge", side, magnitude)
-			if audio: Sound.play(sound, self, float(context.get("gain", 1.0))))
+			if audio: Sound.space(launch_sound, self, sound, float(context.get("gain", 1.0))))
 	timeline.tween_method(place, 0.0, 1.0, maxf(0.01, duration - anticipation))
 	timeline.tween_callback(func():
 		var current = reference.get_ref()
 		if current == null or current.is_queued_for_deletion(): return
 		if generation == weapon_generation and family == Weapon.BOARDING and audio and _show_feedback():
-			Sound.play(sound, self, float(context.get("gain", 1.0)))
+			Sound.space(launch_sound, self, sound, float(context.get("gain", 1.0)))
 		if delivery.z > 0.0 and generation == weapon_generation:
 			_release_discharge(current, attachments, delivery.z, generation)
 		else:
@@ -723,12 +729,13 @@ func present_command_reserve(side: String, key: String, amount: int, kind: Strin
 		_stat_delta_popup(icon, amount, false, tr("SPENT"), Holo.family(key))
 		return
 	_stat_delta_popup(icon, amount, false)
+	if amount != 0 and kind in ["transfer", "swap"]: Sound.space(&"transfer", self)
 	if amount > 0:
 		if not delivered: present_feedback(StringName(key), side, amount, false)
 		Sound.play([&"materials_gain", &"energy_gain", &"crew_gain"][index], self)
 		_resource_burst(icon, COLORS[index], false)
 	else:
-		Sound.play(&"resource_drain", self)
+		if amount < 0: Sound.play(&"resource_drain", self)
 		if kind == "drain": present_feedback(&"disruption", side, -amount, false)
 		_pulse_icon(icon, COLORS[index], false)
 
@@ -807,7 +814,14 @@ func _play_changes(
 			var impact_sound := &"hull_hit"
 			if hit_style != null and hit_style.impact in ["blast", "torpedo", "shock", "embers", "breach"]:
 				impact_sound = &"ordnance_impact"
-			Sound.play(&"ship_destroyed" if destroyed and old.hull > 0 else impact_sound, self)
+			var normal := &"ship_destroyed" if destroyed and old.hull > 0 else impact_sound
+			var cue := Sound.SpaceBank.hull(normal, -hull_delta, presentation.get("self_hit") == side,
+				presentation.get("pierced") == side)
+			# The 3D ship owns the final explosion at breakup. Its lethal contact
+			# needs only the bulkhead strike, even at slow cinematic speeds.
+			if normal == &"ship_destroyed" and ship.has_method("animate_destruction"):
+				cue = &"breach"
+			Sound.space(cue, self, normal)
 		elif hull_delta > 0 and plating:
 			present_feedback(&"production", side, hull_delta, true, 0.26, false, false,
 				{"impact": "shock", "color": Color("c4d2ec"), "extent_gain": 0.64, "compact": compact})
@@ -818,7 +832,8 @@ func _play_changes(
 			if impact:
 				present_feedback(&"shield_break" if current.shields == 0 else &"shield_hit", side,
 					-shield_delta, false, 0.0, false, true)
-			Sound.play(&"shield_break" if old.shields > 0 and current.shields == 0 else &"shield_hit", self)
+			var normal := &"shield_break" if old.shields > 0 and current.shields == 0 else &"shield_hit"
+			Sound.space(&"shield_spend" if presentation.get("shield_payment") == side else normal, self, normal)
 		if (
 			hull_delta < 0
 			and (current.shields == 0 or get_parent().modifier.shields_disabled())

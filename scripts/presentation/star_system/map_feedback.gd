@@ -85,9 +85,11 @@ func _ready() -> void:
 func set_travel(active: bool, arrival: bool = false) -> void:
  moving = active
  if active:
-  Sfx.play(&"map_departure",self)
+  if defense_contrast: Sfx.starfront(&"departure",self,&"map_departure")
+  else: Sfx.play(&"map_departure",self)
  elif arrival:
-  Sfx.play(&"map_arrival",self)
+  if defense_contrast: Sfx.starfront(&"arrival",self,&"map_arrival")
+  else: Sfx.play(&"map_arrival",self)
 
 func acknowledge(at: Vector3, radius: float, tint: Color) -> void:
  if pulse_motion and pulse_motion.is_valid(): pulse_motion.kill()
