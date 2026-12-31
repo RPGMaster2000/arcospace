@@ -1,5 +1,8 @@
 extends Node
 
+# Resolve shared resources before the rendered menu requests a threaded prefetch.
+const EXPEDITION := preload("res://scenes/expedition.tscn")
+
 # Staged only for a disposable unsigned simulator build. Never part of device exports.
 func _ready() -> void:
 	call_deferred("_smoke")
@@ -39,8 +42,8 @@ func _smoke() -> void:
 	for frame in range(1800):
 		await get_tree().process_frame
 		var scene = get_tree().current_scene
-		if scene != null and scene.scene_file_path.ends_with("/expedition.tscn") and scene.is_node_ready():
-			if scene.state != null and scene.state.hull > 0:
+		if scene != null and scene.scene_file_path == EXPEDITION.resource_path and scene.is_node_ready():
+			if not scene.has_node("SceneLoadingCover") and scene.state != null and scene.state.hull > 0:
 				var marker := FileAccess.open("user://alpha-smoke.txt", FileAccess.WRITE)
 				marker.store_string("menu -> expedition")
 				marker.close()
