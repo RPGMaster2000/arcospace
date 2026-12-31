@@ -1,0 +1,17 @@
+# Optional GDC UI and Starfront interaction previews
+
+Four independent, default-off switches in Developer Access: **GDC Space Combat SFX**, **GDC Planetary Assault SFX**, **GDC User Interface SFX**, and **GDC Starfront Interaction SFX**. The first two retain their existing private banks. The next two select deliberately different sounds for ordinary UI events and the chart's committed actions. Normal locked play, stock/Qvantor fallback, mute, music, existing engine loop, saves and gameplay remain unchanged.
+
+## Curated presentation
+- UI: short, restrained select/move/confirm/card-selection cues; longer, distinct upgrade reward; heavier panel opening and soft tab/close transitions only upon actual Command Center input.
+- Starfront: departing/arriving, PoI scan, station dock, contact/forced interception, real transaction/repair, resolved PoI/liberation positive/negative result, item deployment, ion/disruption, missile neutralization, visible actual turret shots, Homeworld impact, reinforcement/mothership warning and FTL. Not continuous timers, a silent invalid purchase, or speculative target motion.
+- Sound is keyed to the existing player's actual committed actions or visible presentation boundary; no simulated event timing, new loop, navigation changes or false urgency. Generic UI confirmations remain independent; existing input-frame priority suppression avoids duplicate action clicks. Missing take means the current stock event or silence for a new optional accent.
+
+The UI bank uses 15 takes (142,537 compressed bytes); Starfront 31 takes (474,638 bytes); 21 fresh source recordings were hand selected from the private GDC catalogue, inspected in decoded envelope and trimmed to purposeful onset/tail. A few recordings intentionally share the same audio identity across contexts, but each preview has its own event identifiers, cooldown groups, independent toggle, cache and voice ownership. Subjective listening and physical mobile mix still need owner review. All four keep the shared 12 one-shot voices, bounded per-bank compressed storage and existing master volume.
+
+## Installation
+Extract the owner's private UI/Starfront overlay directly into the Godot project root (or provision the two banks to `user://ui_sfx/` and `user://starfront_sfx/` on an authorized internal device). Match the numbered Ogg files, preserve `.gdignore`, and toggle off/on to clear missed-file cache. Do not commit the originals, edits or private provenance, or provide them as a public asset pack. The full cumulative private preview overlay includes all four banks, for convenience; build distribution still requires verified license/export content.
+
+For reproducible local prep, `python tools/prepare_interaction_sfx.py PATH_TO_PRIVATE_INPUT` uses the authorized GDC master/catalogue, plus the installed space v2 and ground banks. It validates master CRC/size, uses bounded mono 32 kHz Ogg edits and copies shared recordings without altering either combat bank. The private provenance stays in ignored folders.
+
+Run `tests/gdc_interaction_sfx_test.gd` with and without `-- --require-private` using a clean test profile, in addition to the existing space/ground SFX, settings, Command Center, PoI and strategic pulse suites. The live fixture verifies actual valid/invalid pulse transactions, map feedback, tab switching and four-way toggles; public CI uses stock stand-ins. Review timing and quality through actual desktop and phone speakers before enabling any preview by default.

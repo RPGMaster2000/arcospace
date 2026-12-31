@@ -122,7 +122,8 @@ func open(host: Node, contact: int) -> void:
 		map._select_destination(contact)
 		host.capture_hud.dismiss("HOSTILE CONTACT ACQUIRED" if owner.defense.contact_voluntary else "INTERCEPTION IN PROGRESS", "compact" if owner.defense.contact_voluntary else "warning")
 		map.feedback.acknowledge(map.ship.position, 0.8, Color("f5a1a1") if not owner.defense.contact_voluntary else Color("8edbec"))
-		if owner.defense.contact_voluntary: Sfx.play(&"map_arrival", map, 0.64)
+		if owner.defense.contact_voluntary: Sfx.starfront(&"contact", map, &"map_arrival", 0.64)
+		else: Sfx.starfront(&"interception", map, &"", 0.75)
 		if not await _wait(host, 0.60, revision, owner): return
 		var location: Vector3 = map.ship.position.lerp(owner.defense.unit_for(contact).position, 0.5)
 		var offset: Vector3 = camera.global_basis.z * maxf(15.0, camera.global_position.distance_to(location) * 0.80)

@@ -5,6 +5,12 @@ extends Node
 const POOL_SIZE: int = 12
 const SpaceBank = preload("res://scripts/audio/space_bank.gd")
 const GroundBank = preload("res://scripts/audio/ground_bank.gd")
+const InterfaceBank = preload("res://scripts/audio/interface_bank.gd")
+const StarfrontBank = preload("res://scripts/audio/starfront_bank.gd")
+var _interface_requested := false
+var _starfront_requested := false
+var _interface_bank: RefCounted
+var _starfront_bank: RefCounted
 var _ground_requested := false
 var _ground_bank: RefCounted
 var _space_requested := false
@@ -41,6 +47,8 @@ func _ready() -> void:
 	set_volume(float(settings.get_value("sfx", "volume", 1.0)), false)
 	_space_requested = bool(settings.get_value("sfx", "gdc_space", false))
 	_ground_requested = bool(settings.get_value("sfx", "gdc_ground", false))
+	_interface_requested = bool(settings.get_value("sfx", "gdc_interface", false))
+	_starfront_requested = bool(settings.get_value("sfx", "gdc_starfront", false))
 	_qvantor_requested = bool(settings.get_value("sfx", "qvantor_preview", false))
 	refresh_qvantor_access()
 
@@ -179,9 +187,84 @@ static func ground(cue: StringName, scope: Node, fallback := &"", gain := 1.0) -
 	var service := scope.get_node_or_null("/root/Sfx")
 	return service.play_event(fallback, scope, gain, cue) if service != null else false
 
+func interface_requested() -> bool:
+	return _interface_requested
+
+func starfront_requested() -> bool:
+	return _starfront_requested
+
+func interface_preview_active() -> bool:
+	return _interface_requested and BuildProfile.developer_tools()
+
+func starfront_preview_active() -> bool:
+	return _starfront_requested and BuildProfile.developer_tools()
+
+func set_interface_preview(enabled: bool, persist := true) -> Error:
+	var error := _save_presentation_preview("gdc_interface", enabled, persist)
+	if error != OK: return error
+	_interface_requested = enabled
+	_refresh_interaction_previews()
+	return OK
+
+func set_starfront_preview(enabled: bool, persist := true) -> Error:
+	var error := _save_presentation_preview("gdc_starfront", enabled, persist)
+	if error != OK: return error
+	_starfront_requested = enabled
+	_refresh_interaction_previews()
+	return OK
+
+func _save_presentation_preview(key: String, enabled: bool, persist: bool) -> Error:
+	if enabled and not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
+	if not persist: return OK
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("sfx", key, enabled)
+	return settings.save(SETTINGS_PATH)
+
+func _clear_preview_prefix(prefix: String) -> void:
+	for voice in players:
+		if voice.get_meta(&"private_take", false) and str(voice.get_meta(&"event", "")).begins_with(prefix):
+			_release(voice)
+	for key in _last_take.keys():
+		if str(key).begins_with(prefix): _last_take.erase(key)
+	for key in _last_played.keys():
+		if str(key).begins_with(prefix): _last_played.erase(key)
+
+func _refresh_interaction_previews() -> void:
+	var ui_active := interface_preview_active()
+	if ui_active != (_interface_bank != null):
+		_clear_preview_prefix("ui_preview_")
+		_interface_bank = InterfaceBank.new() if ui_active else null
+	var chart_active := starfront_preview_active()
+	if chart_active != (_starfront_bank != null):
+		_clear_preview_prefix("starfront_preview_")
+		_starfront_bank = StarfrontBank.new() if chart_active else null
+
+# Explicit Starfront calls are made only after the actual chart event/commit.
+# A generic UI fallback may still use the independently enabled UI bank.
+func play_starfront(cue: StringName, scope: Node, fallback := &"", gain := 1.0) -> bool:
+	if volume <= 0.0 or gain <= 0.0 or not is_instance_valid(scope) or not scope.is_inside_tree(): return false
+	if _starfront_requested:
+		refresh_qvantor_access()
+		if _starfront_bank != null:
+			var event: Resource = _starfront_bank.resolve(cue)
+			if event != null: return _voice(event, scope, gain, null, true)
+	return play_event(fallback, scope, gain) if fallback != &"" else false
+
+static func starfront(cue: StringName, scope: Node, fallback := &"", gain := 1.0) -> bool:
+	if not is_instance_valid(scope) or not scope.is_inside_tree(): return false
+	var service := scope.get_node_or_null("/root/Sfx")
+	return service.play_starfront(cue, scope, fallback, gain) if service != null else false
+
+static func interface_cue(cue: StringName, scope: Node, fallback := &"", gain := 1.0) -> bool:
+	if not is_instance_valid(scope) or not scope.is_inside_tree(): return false
+	var service := scope.get_node_or_null("/root/Sfx")
+	return service.play_event(fallback, scope, gain, cue) if service != null else false
+
 func refresh_qvantor_access() -> void:
 	_refresh_space()
 	_refresh_ground()
+	_refresh_interaction_previews()
 	var active := qvantor_preview_active()
 	if active and _qvantor_catalog == null:
 		_qvantor_catalog = load(QVANTOR_CATALOG)
@@ -254,6 +337,11 @@ func play_event(event_id: StringName, scope: Node, gain := 1.0, cue := &"") -> b
 					if layer != null: _voice(layer, scope, gain, board, true)
 				# Throttle or voice exhaustion must never retrigger the stock sound.
 				return sounded
+	if _interface_requested and InterfaceBank.UI_CUES.has(cue):
+		refresh_qvantor_access()
+		if _interface_bank != null:
+			var ui_event: Resource = _interface_bank.resolve(cue)
+			if ui_event != null: return _voice(ui_event, scope, gain, null, true)
 	if event_id == &"": return false
 	return _voice(event_for(event_id), scope, gain, board, false)
 

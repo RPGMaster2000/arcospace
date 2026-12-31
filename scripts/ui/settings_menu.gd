@@ -63,6 +63,8 @@ var _titania_hull_toggle: CheckButton
 var _qvantor_toggle: CheckButton
 var _space_toggle: CheckButton
 var _ground_toggle: CheckButton
+var _interface_toggle: CheckButton
+var _starfront_toggle: CheckButton
 var _pin: VBoxContainer
 var _actions: HBoxContainer
 var _header: HBoxContainer
@@ -382,6 +384,26 @@ func _ready() -> void:
 		if _sfx.set_ground_preview(value) != OK:
 			_ground_toggle.set_pressed_no_signal(_sfx.ground_requested()))
 	_advanced_controls.add_child(_ground_toggle)
+	_interface_toggle = CheckButton.new()
+	_interface_toggle.name = "GDCInterfacePreview"
+	_interface_toggle.text = "GDC User Interface SFX"
+	_interface_toggle.tooltip_text = "Preview curated menu, selection, confirmation and upgrade feedback."
+	_interface_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	Presentation.action(_interface_toggle)
+	_interface_toggle.toggled.connect(func(value: bool):
+		if _sfx.set_interface_preview(value) != OK:
+			_interface_toggle.set_pressed_no_signal(_sfx.interface_requested()))
+	_advanced_controls.add_child(_interface_toggle)
+	_starfront_toggle = CheckButton.new()
+	_starfront_toggle.name = "GDCStarfrontPreview"
+	_starfront_toggle.text = "GDC Starfront Interaction SFX"
+	_starfront_toggle.tooltip_text = "Preview strategic travel, PoI, purchases, rewards and threat feedback."
+	_starfront_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
+	Presentation.action(_starfront_toggle)
+	_starfront_toggle.toggled.connect(func(value: bool):
+		if _sfx.set_starfront_preview(value) != OK:
+			_starfront_toggle.set_pressed_no_signal(_sfx.starfront_requested()))
+	_advanced_controls.add_child(_starfront_toggle)
 	_grade_button = _button("Cinematic Grade Lab")
 	_grade_button.tooltip_text = "Live scene-only color grading, local presets and before/after captures."
 	_grade_button.pressed.connect(func():
@@ -793,6 +815,10 @@ func _refresh_developer_controls() -> void:
 	_space_toggle.set_pressed_no_signal(_sfx.space_requested())
 	_ground_toggle.visible = enabled
 	_ground_toggle.set_pressed_no_signal(_sfx.ground_requested())
+	_interface_toggle.visible = enabled
+	_interface_toggle.set_pressed_no_signal(_sfx.interface_requested())
+	_starfront_toggle.visible = enabled
+	_starfront_toggle.set_pressed_no_signal(_sfx.starfront_requested())
 	_qvantor_toggle.visible = enabled
 	_qvantor_toggle.set_pressed_no_signal(_sfx.qvantor_preview_requested())
 	_overdrive_toggle.visible = enabled

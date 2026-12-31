@@ -4,6 +4,7 @@ extends Node
 ## already contains their committed damage; restoration must never replay damage.
 signal finished
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Sound = preload("res://scripts/audio/sfx.gd")
 const Hit = preload("res://scripts/effects/imported_combat_vfx.gd")
 var owner_state: Resource
 var system := -1
@@ -90,8 +91,7 @@ func begin(source: Control, state: Resource, defeat: bool = false, exit_action: 
 	motion.tween_callback(func():
 		number.show()
 		effects.hit_remaining = 1.5
-		var sound := get_node_or_null("/root/Sfx")
-		if sound != null: sound.play_event(&"hull_hit",self))
+		Sound.starfront(&"homeworld_hit", self, &"hull_hit"))
 	if not reduced:
 		for offset in [Vector2(-0.35,0.2),Vector2(0.32,-0.15),Vector2(0.05,0.4)]:
 			motion.tween_callback(impact.bind(home,offset))
