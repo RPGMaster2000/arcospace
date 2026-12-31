@@ -340,7 +340,10 @@ func _apply_geometry() -> void:
 		var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(self)
 		for info in view.find_children("*", "", true, false):
 			if info is Label and info.has_meta("planetary_info_size"):
-				var pixels: int = metrics.font_pixels(int(info.get_meta("planetary_info_size")), 12)
+				var preferred: int = int(info.get_meta("planetary_info_size"))
+				if metrics.output.y >= 600.0:
+					preferred = int(info.get_meta("planetary_desktop_size", preferred))
+				var pixels: int = metrics.font_pixels(preferred, 12)
 				if info.get_theme_font_size("font_size") != pixels:
 					info.add_theme_font_size_override("font_size", pixels)
 			elif info is Button and info.has_meta("planetary_action"):

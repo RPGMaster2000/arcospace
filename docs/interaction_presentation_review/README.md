@@ -24,3 +24,13 @@ These are fresh public-fallback captures from the actual presentation tests. Com
 | Liberation, 2560×1080 Mobile | [Ultrawide](liberation-polish-ultrawide.png) |
 
 The occupied planet remains still; the marked region and curved lanes are illustrative rather than battlefield intelligence. Compared with the supplied concepts, these captures retain the existing restrained sidebar, compact typography and shared panel skin rather than reproducing the large colored dashboard tiles. Phone legibility, interaction and performance need physical-device review.
+
+## Dashboard iteration
+
+Fresh captures of the urgency plates, three schematic corridor indicators, victory and full-clear groups, and icon-led costs:
+
+- [1280×720 Compatibility](liberation-dashboard-desktop.png)
+- [804×360 Mobile](liberation-dashboard-phone.png)
+- [2560×1080 Mobile](liberation-dashboard-ultrawide.png)
+
+The outcome plates and countdowns are closer to the supplied direction. The sidebar is still denser and less prominent than the reference; these are desktop GPU renders, and physical-phone legibility and touch remain unverified.

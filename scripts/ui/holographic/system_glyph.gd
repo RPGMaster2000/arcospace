@@ -42,6 +42,8 @@ func _draw() -> void:
 		draw_texture_rect(ALLOCATION_ICONS[kind], Rect2(Vector2.ZERO, Vector2(24, 24)), false, ink)
 	else:
 		match kind:
+			"lane":
+				_path([Vector2(5, 22), Vector2(5, 3), Vector2(14, 5), Vector2(20, 3), Vector2(20, 13), Vector2(14, 15), Vector2(5, 13)])
 			"missile":
 				_path([Vector2(4, 17), Vector2(8, 10), Vector2(17, 3), Vector2(21, 3), Vector2(21, 7), Vector2(14, 16), Vector2(7, 20), Vector2(4, 17)])
 				draw_arc(Vector2(15, 9), 2.0, 0.0, TAU, 16, ink, 1.5, true)
