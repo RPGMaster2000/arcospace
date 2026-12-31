@@ -706,14 +706,43 @@ func run() -> void:
 	for frame in range(6): await process_frame
 	check(is_instance_valid(host.screen.poi_miniature) and is_instance_valid(host.screen.dossier_backdrop),
 		"Occupied world opens the same cinematic dossier as other sites")
+	var globe: Node3D = host.screen.poi_miniature.model
+	var globe_rotation := globe.rotation
+	host.screen.poi_miniature._motion_changed(1)
+	host.screen.poi_miniature._process(1.0)
+	check(globe.rotation.is_equal_approx(globe_rotation) and not host.screen.poi_miniature.is_processing(),
+		"Occupied globe stays fixed beneath the assault schematic even with motion enabled")
 	check(host.return_button.text == "Cancel" and host.view.find_children("*", "Button", true, false).any(
 		func(button): return button.text == "Engage Liberation" and not button.disabled),
 		"Liberation offers only the existing assault and cancel intents")
 	var mission_labels: Array = host.view.find_children("*", "Label", true, false)
 	check(mission_labels.any(func(label): return label.text == "Landfall · Alien badlands"),
 		"Liberation briefing describes the visible surface's landfall rather than the old ledger theme")
-	check(mission_labels.any(func(label): return label.text.contains("Secure 2 lanes to guarantee victory") and label.text.contains("+30% rewards") and label.text.contains("extra card upgrade")),
-		"Liberation dossier describes both the current victory threshold and full-clear reward")
+	var objective: Label = host.view.find_child("LiberationObjective", true, false)
+	var bonus: Label = host.view.find_child("FullVictoryBonus", true, false)
+	var full_details: Label = host.view.find_child("FullVictoryDetails", true, false)
+	check(is_instance_valid(objective) and objective.text.contains("2 / 3")
+		and is_instance_valid(bonus) and bonus.text.contains("3 / 3")
+		and is_instance_valid(full_details) and full_details.text.contains("+30% rewards")
+		and full_details.text.contains("+1 card upgrade"),
+		"Liberation dossier displays the actual victory threshold and full-clear reward")
+	var missile_time: Label = host.view.find_child("MissileLaunchTime", true, false)
+	var fighter_time: Label = host.view.find_child("FighterLaunchTime", true, false)
+	check(is_instance_valid(missile_time) and missile_time.text == "%.1fs" % invasion.planet(index).missile
+		and is_instance_valid(fighter_time) and fighter_time.text == "%.1fs" % invasion.planet(index).fighter
+		and mission_labels.any(func(label): return label.text == "Possible fighter"),
+		"Threat dashboard shows the actual clocks and marks fighter deployment as possible")
+	var corridors: HBoxContainer = host.view.find_child("SchematicCorridors", true, false)
+	check(is_instance_valid(corridors) and corridors.get_child_count() == 3
+		and mission_labels.any(func(label): return label.accessibility_name == "North schematic corridor")
+		and mission_labels.any(func(label): return label.accessibility_name == "Central schematic corridor")
+		and mission_labels.any(func(label): return label.accessibility_name == "South schematic corridor"),
+		"All three schematic lanes are identified and accessible")
+	var cost: Label = host.view.find_child("AssaultTime", true, false)
+	var risk: Label = host.view.find_child("AssaultHullRisk", true, false)
+	check(is_instance_valid(cost) and cost.text.contains(str(float(invasion.rules.assault_seconds)).trim_suffix(".0"))
+		and is_instance_valid(risk) and (risk.text.contains(str(state.assault_hull_loss())) if state.assault_hull_loss() > 0 else risk.text.contains("No Hull loss"))
+		and risk.text.contains("withdrawal"), "Dashboard retains the actual time and defeat or withdrawal Hull risk")
 	var initial_size := root.size
 	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
 		root.size = dimensions
@@ -723,6 +752,9 @@ func run() -> void:
 			if label.has_meta("planetary_info_size"):
 				check(label.get_theme_font_size("font_size") * metrics.scale >= 11.5,
 					"Liberation intelligence remains readable at " + str(dimensions))
+			if label.accessibility_name.ends_with(" schematic corridor"):
+				check(label.get_parent().get_parent().get_global_rect().encloses(label.get_global_rect()),
+					"Schematic lane label fits its plate at " + str(dimensions))
 		var engage: Button
 		for button in host.view.find_children("*", "Button", true, false):
 			if button.text == "Engage Liberation": engage = button

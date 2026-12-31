@@ -168,6 +168,24 @@ func run() -> void:
 		check(hostile.model.rotation.is_equal_approx(facing), profile.ship_name + " keeps its measured silhouette during the dossier")
 		hostile.queue_free()
 		await process_frame
+		var portrait := Miniature.new()
+		portrait.contact_portrait = true
+		root.add_child(portrait)
+		portrait.present("hostile_ship", 0, profile)
+		var portrait_camera: Camera3D = portrait.viewport.find_children("*", "Camera3D", true, false)[0]
+		var portrait_hull: Node3D = portrait.model.get_child(0)
+		var portrait_bounds: AABB = portrait_hull.transform * portrait_hull.measure_hull()
+		var portrait_center: Vector3 = portrait.model.transform * portrait_bounds.get_center()
+		var aspect := float(portrait.viewport.size.x) / float(portrait.viewport.size.y)
+		var portrait_fits := true
+		for corner in 8:
+			var point: Vector3 = portrait.model.transform * portrait_bounds.get_endpoint(corner)
+			var local: Vector3 = portrait_camera.basis.inverse() * (point - portrait_center)
+			portrait_fits = portrait_fits and absf(local.x) / (portrait_camera.size * 0.5 * aspect) <= 0.87 \
+				and absf(local.y) / (portrait_camera.size * 0.5) <= 0.88
+		check(portrait_fits, profile.ship_name + " fits the split-contact frame")
+		portrait.queue_free()
+		await process_frame
 	var map_service := SiteArt.build("fuel_depot", 1234, false)
 	root.add_child(map_service)
 	var shared := SiteArt._metal(Color("8198ab"))

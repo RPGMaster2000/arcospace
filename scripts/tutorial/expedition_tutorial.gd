@@ -240,7 +240,7 @@ func _update_map(current: String) -> void:
 		if is_instance_valid(assessment) and assessment.locked: return
 		var enter: Control = assessment.enter if is_instance_valid(assessment) else host.screen.find_child("CombatEntry", true, false)
 		if current == "briefing":
-			var summary: Control = assessment.lower if is_instance_valid(assessment) else host.screen.contact_summary
+			var summary: Control = assessment.briefing_anchor() if is_instance_valid(assessment) else host.screen.contact_summary
 			_opening(current, {"map.briefing":summary if is_instance_valid(summary) else host.screen.view})
 		elif is_instance_valid(enter):
 			_opening(current, {"map.enter":enter}, ["map.enter"])

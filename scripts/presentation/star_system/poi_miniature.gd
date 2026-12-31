@@ -10,6 +10,7 @@ const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 var viewport: SubViewport
 var model: Node3D
 var animated := false
+var contact_portrait := false
 var _kind := ""
 var _quality: RefCounted
 var _clock := 0.0
@@ -112,7 +113,9 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 			var point: Vector3 = model.transform * bounds.get_endpoint(corner)
 			var local: Vector3 = camera.basis.inverse() * (point - center)
 			extent = extent.max(Vector2(absf(local.x), absf(local.y)))
-		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.87, 2.0 * extent.x / (2.84 * 0.78)))
+		var aspect := float(viewport.size.x) / float(viewport.size.y)
+		var width_fill := 0.86 if contact_portrait else 0.78
+		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.87, 2.0 * extent.x / (aspect * width_fill)))
 	var picture := TextureRect.new()
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	picture.texture = viewport.get_texture()
@@ -122,7 +125,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if kind == "occupied_planet" and is_instance_valid(planet_surface):
-		camera.size = 1.85
+		camera.size = 1.65
 		var overlay := preload("res://scripts/presentation/star_system/assault_corridors.gd").new()
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		overlay.z_index = 3
@@ -137,7 +140,10 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 
 func _sync_quality() -> void:
 	if not is_instance_valid(viewport) or _quality == null: return
-	viewport.size = (Vector2i(640, 224) if _quality.mobile() else Vector2i(768, 270)) if _kind == "hostile_ship" else (Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE)
+	if _kind == "hostile_ship" and contact_portrait:
+		viewport.size = Vector2i(480, 360) if _quality.mobile() else Vector2i(576, 432)
+	else:
+		viewport.size = (Vector2i(640, 224) if _quality.mobile() else Vector2i(768, 270)) if _kind == "hostile_ship" else (Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE)
 	_interval = 0.25 if _quality.mobile() and _quality.frame_limit() <= 30 else (1.0/8.0 if _quality.mobile() else 0.10)
 	_sync_render()
 
@@ -154,7 +160,8 @@ func _sync_render() -> void:
 	if not is_instance_valid(viewport): return
 	var shown := is_visible_in_tree()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if shown else SubViewport.UPDATE_DISABLED
-	set_process(shown and animated)
+	# The occupied world remains fixed beneath its surface-bound schematic.
+	set_process(shown and animated and _kind != "occupied_planet")
 
 
 func _draw() -> void:
@@ -179,7 +186,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	if _elapsed < _interval: return
-	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship"]:
+	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship", "occupied_planet"]:
 		model.rotate_y(_elapsed*0.055)
 	_elapsed = 0.0
 	SiteArt.pose(model,_clock)
