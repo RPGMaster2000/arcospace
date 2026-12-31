@@ -77,5 +77,8 @@ jobs:
         if: always() && inputs.profile == 'public'
         with:
           name: fallback-${{ matrix.target }}-${{ github.sha }}
-          path: ${{ runner.temp }}/public/
+          path: |
+            ${{ runner.temp }}/public/*/report.json
+            ${{ runner.temp }}/public/*/SHA256SUMS
+            ${{ runner.temp }}/public/*/*.log
           retention-days: 7

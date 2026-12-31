@@ -1,16 +1,14 @@
 """Platform tools run only after the common contract, isolated stage and Godot import."""
 import base64
 import json
-import os
 from pathlib import Path
 import platform
 import plistlib
 import re
-import shutil
 import time
-import zipfile
+import xml.etree.ElementTree as ET
 
-from alpha_assets import require, setting
+from alpha_assets import digest, require, setting
 from alpha_pack import read_android, read_pck
 
 
@@ -35,8 +33,7 @@ def android(b):
     tools = Path(setting("ANDROID_HOME")) / "build-tools/36.1.0"
     windows = platform.system() == "Windows"
     package = b.work / ("Arcospace.aab" if aab else "Arcospace.apk")
-    if aab:
-        b.godot("Install pinned Gradle template", "--install-android-build-template", "--quit")
+    options = ["--install-android-build-template"] if aab else []
     env = b.env.copy()
     key = b.work / "owner.keystore"
     signed = b.args.profile != "public"
@@ -48,7 +45,7 @@ def android(b):
             env.update(GODOT_ANDROID_KEYSTORE_RELEASE_PATH=str(key),
                        GODOT_ANDROID_KEYSTORE_RELEASE_USER=setting("ARC_ALIAS"),
                        GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=setting("ARC_PASSWORD"))
-        b.godot("Export ARM64", "--export-release", "Android", package, env=env)
+        b.godot("Export ARM64", *options, "--export-release", "Android", package, env=env)
     finally:
         key.unlink(missing_ok=True)
     b.report["step"] = "Check Android package"
@@ -56,7 +53,17 @@ def android(b):
     b.report["pack_verified"] = True
     if aab:
         java = Path(setting("JAVA_HOME")) / "bin"
-        result = b.run("Verify JAR signature", java / "jarsigner", "-verify", package)
+        jar = Path(setting("ARC_BUNDLETOOL"))
+        require(digest(jar.read_bytes()) == "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29",
+                "Expected bundletool-all-1.18.3.jar")
+        xml = b.run("Check AAB identity", java / "java", "-jar", jar.resolve(), "dump", "manifest",
+                    "--bundle=" + str(package))
+        manifest = ET.fromstring(xml)
+        ns = "{http://schemas.android.com/apk/res/android}"
+        require(manifest.get("package") == b.spec["android_id"]
+                and manifest.get(ns + "versionCode") == str(b.spec["build"])
+                and manifest.get(ns + "versionName") == b.spec["version"], "AAB identity mismatch")
+        result = b.run("Verify JAR signature", java / "jarsigner", "-J-Duser.language=en", "-verify", package)
         require("jar verified." in result, "Invalid AAB signature")
         cert = b.run("Check AAB certificate", java / "keytool", "-printcert", "-jarfile", package)
         match = re.search(r"SHA256:\s*([0-9A-F:]+)", cert)
@@ -106,10 +113,11 @@ def smoke(b, app, env):
     phones = [device for runtime, items in sorted(devices.items(), reverse=True) if ".iOS-" in runtime
               for device in items if device["name"].startswith("iPhone") and device["state"] == "Shutdown"]
     require(phones, "Install an available iPhone simulator runtime")
-    # Use a fresh clone. Never overwrite an existing simulator installation or save.
+    # Erase only the newly created clone so a previous install cannot satisfy this run.
     udid = sim("clone", phones[0]["udid"], "Arcospace-" + b.work.name)
     require(re.fullmatch("[A-Fa-f0-9-]{36}", udid), "Simulator clone failed")
     try:
+        sim("erase", udid)
         sim("boot", udid)
         sim("bootstatus", udid, "-b")
         sim("install", udid, app)
@@ -125,8 +133,12 @@ def smoke(b, app, env):
             time.sleep(1)
         require(False, "iPhone smoke timed out")
     finally:
-        sim("shutdown", udid)
-        sim("delete", udid)
+        previous = b.report["step"]
+        try:
+            sim("shutdown", udid)
+        finally:
+            sim("delete", udid)
+            b.report["step"] = previous
 
 
 def check_app(b, app):

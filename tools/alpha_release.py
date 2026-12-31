@@ -44,6 +44,16 @@ def checkout(sha, work):
     path.unlink()
 
 
+def soundtrack(project, approval, profile):
+    files = {path.relative_to(project).as_posix(): digest(path.read_bytes())
+             for path in project.rglob("*.mp3")}
+    fingerprint = digest(canonical(files))
+    if profile == "alpha":
+        require(files and approval["status"] == "approved" and approval["sha256"] == fingerprint
+                and approval["attribution"].strip(), "Tracked soundtrack requires review and approval")
+    return fingerprint
+
+
 def configure(project, spec, sha, target, payload):
     def patch(file, changes):
         path = project / file
@@ -246,6 +256,9 @@ class Build:
             report.update(bundle_version=bundle["version"], bundle_sha256=digest(blob))
         report["step"] = "Stage clean commit"
         checkout(report["commit"], self.work)
+        report["soundtrack_sha256"] = soundtrack(self.project, self.spec["soundtrack"], args.profile)
+        if args.profile == "alpha":
+            self.payload[NOTICE] += ("\n" + self.spec["soundtrack"]["attribution"] + "\n").encode()
         configure(self.project, self.spec, report["commit"], target, self.payload)
         self.install()
         if target in ("android", "aab"):
@@ -315,7 +328,7 @@ def main():
                   profile=args.profile, platform=args.target if args.action == "build" else None,
                   godot=spec["godot"], templates_sha256=spec["downloads"]["export_templates.tpz"],
                   signing="unsigned", startup="not run", pack_verified=False, success=False, step=args.action)
-    print("Output", out)
+    print("Output", out, flush=True)
     try:
         drive = Drive() if args.upload else None
         if args.action == "prepare":
@@ -331,9 +344,10 @@ def main():
                 sums.write_text(f"{report['sha256']}  {dest.name}\n", encoding="ascii")
                 if drive:
                     report["step"] = "Private Drive delivery"
-                    drive.put(dest.name, dest.read_bytes())
-                    drive.put(name + ".sha256", sums.read_bytes())
-                    drive.put(name + ".json", canonical(dict(report, success=True)))
+                    label = name + "-" + report["sha256"][:12]
+                    drive.put(label + package.suffix, dest.read_bytes())
+                    drive.put(label + ".sha256", f"{report['sha256']}  {label}{package.suffix}\n".encode())
+                    drive.put(label + ".json", canonical(dict(report, success=True)))
         report["success"] = True
     finally:
         (out / "report.json").write_bytes(canonical(report))

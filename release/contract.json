@@ -11,6 +11,11 @@
     "linux.x86_64.zip": "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4",
     "macos.universal.zip": "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e"
   },
+  "soundtrack": {
+    "status": "unreviewed",
+    "sha256": "",
+    "attribution": ""
+  },
   "bundles": {
     "alpha": {
       "version": "1",

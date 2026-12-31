@@ -1,0 +1,112 @@
+# Closed alpha releases
+
+Use a clean checkout of the reviewed commit. Keep the existing playtest and debug workflows for their original purposes. This pipeline does not publish releases, invite testers or change Drive permissions.
+
+## First run
+
+Install Git and 64-bit Python 3.13. On Windows run this from the repository root.
+
+```powershell
+python tools/alpha_release.py build
+```
+
+This downloads the official Godot 4.7.2 stable editor and matching TPZ (allow several GB of temporary space), checks both SHA-256 values, stages the exact Git archive in a temporary directory, imports, exports and checks the portable ZIP. To reuse verified local downloads add `--editor C:\tools\Godot_v4.7.2-stable_win64.exe.zip --templates C:\tools\Godot_v4.7.2-stable_export_templates.tpz`. Use the platform-specific editor ZIP on other hosts. No Python packages or pre-existing editor settings are required.
+
+The default output is a fresh directory under `~/Arcospace-builds`. Use `--out` for another private directory outside the checkout. The package name includes version, build, commit prefix, profile and target. Keep `report.json`, `SHA256SUMS` and `build.log` together. The Windows ZIP contains the EXE, PCK, runtime DLLs if present and notices. Extract everything before launching. The smoke launches the actual executable headlessly in a fresh user profile, then uses the pinned editor with that same PCK to drive the shipped Starfront start and Continue regression. A passing smoke says nothing about rendered frame rate.
+
+| Profile | Inputs and allowed use |
+| --- | --- |
+| `public` (default) | Git only. Local Windows smoke, unsigned Android package inspection and iPhone simulator testing. Internal verification only. No private credentials or uploads. |
+| `audition` | Explicit owner-only manifest and separate ZIP. Developer preview banks stay default-off. Never distribute. |
+| `alpha` | Only approved derivatives and reviewed tracked soundtrack. Candidate for tester distribution after platform sign-off. |
+
+The initial private lists and signing pins are intentionally empty. No release rights are inferred from folder membership, ownership, filenames or purchase. Private profiles fail closed until the owner supplies reviewed inputs. The example version 0.1.0 and build 2 follow the current playtest defaults. Confirm the last installed build number before use.
+
+## Prepare Asset Bundle
+
+1. Keep raw purchases, receipts and working files in the owner's private library. Produce only the runtime derivatives. Use [the existing planet installer](../tools/install_playswap_planets.py) and [PoI installer](../tools/install_playswap_poi.py) locally if starting from the purchased sources. Upload only the selected derivative files to private Drive for automated preparation. Keep the approval evidence separately. Never commit the derivatives, OAuth credentials or generated ZIP.
+2. In [release/contract.json](../release/contract.json) choose `bundles.alpha` or `bundles.audition`. Each list is complete and independent. For a change increment that profile's numeric string `version`, clear its bundle `sha256`, review the redistribution terms and add one entry per required file. Include any dependencies. Use immutable binary files the owner controls. The following illustrates the fields with placeholders.
+
+```json
+{
+  "id": "DRIVE_BINARY_FILE_ID",
+  "source_version": "3",
+  "path": "private/planets/playswap/map/terra-colour.jpg",
+  "sha256": "<64 lowercase hex characters>",
+  "status": "approved",
+  "license": "<license name, version and review reference>",
+  "attribution": "<exact required credit and license text>"
+}
+```
+
+3. Use the Drive API file metadata fields `id,version,sha256Checksum` for that specific file. Cross-check locally with `(Get-FileHash -Algorithm SHA256 <file>).Hash.ToLowerInvariant()`. Drive version is a decimal string. Metadata or byte changes require a new review. File IDs become public in this repository. Only list opaque IDs for access-controlled files the owner approves for this purpose. No share links. Use `owner-only` for audition-only entries. Never relabel a developer take as approved.
+4. Commit the inventory. After review on main, manually run **Prepare Asset Bundle** for the selected profile, or run `python tools/alpha_release.py prepare --profile alpha --upload` with the owner environment locally. The job fetches each specified binary by ID and checks owner privacy, version and SHA-256 before accepting it. It never enumerates and downloads raw packs. The output is `arcospace-alpha-assets-vN.zip` and a matching JSON sidecar in the existing library. Audition uses a different prefix. The ZIP uses fixed metadata, sorted names, stored bytes, embedded manifest and attribution. The sidecar includes its overall SHA-256. Existing names may only be reused for identical bytes. Keep earlier versions and their Git commits. This is append-only behavior in the tool. A Drive owner can still edit or delete files, so retain a separate protected backup for immutable storage.
+5. Copy the printed ZIP hash into that profile's `sha256`, review and commit. Repeat separately for audition. Keep the same pin across platforms. Changing any approved path, attribution, license status or file version invalidates the previous ZIP even if the outer hash is re-pinned.
+6. For offline preparation mirror exactly the manifest paths beneath a clean directory, with no ledger, .gdignore, generated .import files, raw packs or extra formats. Run `python tools/alpha_release.py prepare --profile alpha --source D:\Approved` without `--upload`. The output is local. For offline use pass `--bundle D:\Vault\arcospace-alpha-assets-v1.zip` and local editor/template archives to every build. Retain the same versioned inventory even offline. Offline checks bind the bytes to the recorded hash, without checking live Drive metadata.
+
+### Overlay audit
+
+- Planet paths use `private/planets/playswap/{map,detail}` and the existing colour, emission, clouds, normal, ORM and ring formats. Every selected skin needs its map colour. The loader falls back to public planets when absent.
+- PoIs use `private/poi/playswap/catalog.cfg`, the referenced map/dossier glTF files, external buffers and textures. The tool checks the dependency closure. Keep the original .bin alongside its glTF for import. Godot bakes it into the scene. The optional hand-edited `private/poi/catalog.cfg` and arbitrary scripts/scenes are outside this approval format.
+- The four developer banks use `user://` before `res://private/{space,ground,ui,starfront}_sfx/YY-NNN.ogg`. Their normal .gdignore installation is unsuitable for export. The clean stage writes a keep importer and explicitly includes only listed takes. The PCK/Android checks compare raw bytes and verify texture/scene remaps and imported payloads. Runtime probes load resources and decode Ogg on Windows and simulator. Use clean device data when checking packaged assets so overrides cannot mask failures.
+- Current main's [music player](../scripts/music.gd) uses eight tracked MP3s. No external music overlay is accepted. Review **each** tracked MP3 and its rights, then use a clean public build's `soundtrack_sha256` in `soundtrack.sha256`, set `status` to `approved` and supply required `attribution`. This is a digest of sorted path and content-hash pairs. Any changed soundtrack requires a fresh review. The game retains existing notices and adds `alpha-attribution.txt` to private packs.
+
+## Owner credentials and manual CI
+
+Use a private My Drive folder in the existing Arcospace library. Require owner-only access for it and the listed sources. No permission writes are implemented. Use an owner-authorized desktop OAuth client with Drive API enabled, offline access and a refresh token. Grant read access to selected files and write access to the chosen folder (for example via Drive file access with the owner's explicit Picker selection). Verify the app can list and create files there. Keep the refresh token in a secret manager and revoke it if compromised. See [Drive scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) and [resumable uploads](https://developers.google.com/workspace/drive/api/guides/manage-uploads).
+
+Set `ARC_CLIENT_ID`, `ARC_CLIENT_SECRET`, `ARC_REFRESH_TOKEN` and `ARC_DRIVE_FOLDER` as protected **environment** secrets in `alpha-owner` or inject them only into the local process. Use [environment branch restrictions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) for main only and require owner review where available. Never put them into repository-wide secrets, PR jobs, shell history or the project. If environment protection is unavailable, keep credentials local. The workflows restrict private dispatch and reruns to the repository owner on main. Leave `public-fallback` empty.
+
+- Before dispatch select the release commit on main, set the three-part version and increment the build integer once for the whole release. Check the bundle pin and signing settings in that commit.
+- Run **Closed Alpha Release** once with the desired profile. All three jobs check out the event SHA. Windows runs the portable smoke, Android produces the ARM64 APK, and macOS 26 with Xcode 26.6 tests an unsigned simulator app. Simulator builds are test-only. Signed Apple export is a separate local invocation on the same SHA below.
+- Public runs retain reports, checksums and logs only. Private runs use temporary runners without asset caches or GitHub artifact uploads. Raw child output is suppressed for private runs. Failed stages and child exit codes remain visible. Successful packages, checksums and reports go to owner Drive with a hash suffix. Local private runs remain local unless `--upload` is set.
+- Compare the **full commit, contract SHA-256, version, build, Godot, template hash, profile and bundle SHA-256** across reports. Reject partial runs or mismatches. Pin inputs and retain output hashes. Platform code signing, timestamps, import products and packaging can vary between builds. Only the prepared asset ZIP promises byte-for-byte reproduction.
+
+## Platform sign-off
+
+### Windows
+
+```powershell
+python tools/alpha_release.py build --profile alpha
+```
+
+Check the output hash with Get-FileHash. Launch the unzipped copy on a separate machine and check graphics, audio and Continue. The portable EXE is unsigned. Keep the existing project and contributor notices with it.
+
+### Android
+
+Use JDK 17, Android platform 36, platform-tools and build-tools 36.1.0. Set absolute `JAVA_HOME` and `ANDROID_HOME`. Use the owner's **existing** update key. Set `ARC_KEYSTORE` to single-line base64 of the keystore, `ARC_ALIAS` to its alias and `ARC_PASSWORD` to its shared store/key password in the owner environment. Godot uses one password. Never commit keystore bytes. Verify the last trusted APK with `apksigner verify --print-certs old.apk` and commit the lowercase certificate SHA-256 without colons in `android_certificate_sha256`. Keep `com.example.arcospace`. A previous debug build signed with a different key cannot update in place. No key is created or replaced.
+
+```powershell
+python tools/alpha_release.py build --profile alpha --target android
+python tools/alpha_release.py build --profile alpha --target android --serial DEVICE_SERIAL
+python tools/alpha_release.py build --profile alpha --target aab
+```
+
+Only `--serial` requests an adb installation. It uses install -r, restarts the activity and checks that it remains resumed. The optional AAB route requires Gradle dependency access and `ARC_BUNDLETOOL` pointing to the [pinned 1.18.3 jar](https://github.com/google/bundletool/releases/tag/1.18.3). It validates the bundle manifest and JAR signature. No store upload occurs.
+
+1. Clean install on a dedicated ARM64 device or fresh profile. Verify the certificate and code, install the signed APK, reach the menu, start normal Starfront, inspect one approved planet and PoI, save, force-stop and Continue. Check an audition bank separately on the owner's test profile only.
+2. On another test profile start with the previous trusted APK. Record ship, sector, Hull, deck and progress. Keep a recoverable device backup or a disposable test save. Update with `adb -s SERIAL install -r new.apk`. Confirm Continue, play one turn, save and relaunch. Check for crashes, load errors and unexpected fallback assets.
+3. On failure retain the installed app and its data. Record the version, signing digest and error. Investigate signature and downgrade errors first. Never uninstall or clear data to force an update. Restore the backed-up profile to a separate device if needed. Retest a forward fix with the same key and a higher build number.
+
+### iOS
+
+Use an Apple Silicon Mac with Xcode 26.6 selected, first-run setup complete and an available shutdown iPhone simulator with its iOS runtime installed. See [Godot's iOS export guide](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html). No Apple account is used for the simulator.
+
+```sh
+python3 tools/alpha_release.py build --target simulator
+python3 tools/alpha_release.py build --profile alpha --target simulator
+python3 tools/alpha_release.py build --profile alpha --target device
+```
+
+The simulator step switches only its staged project to Compatibility. Xcode builds an unsigned app. The job clones a shutdown iPhone, erases only the clone, installs, launches and waits for a new marker from the ready expedition scene after the real menu Start action. The clone is deleted afterward. The simulator-only autoload and dummy team value are absent from device builds.
+
+For a signed device archive use the provisioned owner Mac. Set the registered App ID in `ios_id` **before** freezing the release commit. Provide the existing Apple Distribution certificate with private key in the login keychain and a matching App Store Connect provisioning profile in Xcode. Set `ARC_APPLE_TEAM` and `ARC_APPLE_PROFILE` to the team ID and installed profile name. The command creates a local signed IPA for later TestFlight review. It does not purchase membership, request automatic provisioning or upload. A TestFlight upload and tester distribution each require separate owner authorization. Test Mobile rendering, touch, GPU frame time, memory pressure, suspend/resume and thermals on physical iPhones.
+
+## Checks and troubleshooting
+
+```powershell
+python -m unittest discover -s tools -p "test_*.py" -v
+python tools/check_alpha_pack.py
+```
+
+The second command accepts the same local `--editor` and `--templates` archives. It uses public stand-ins to test the exact overlay paths, pack structure, Godot resource loading and raw audio decoding. It does not certify private licenses or device performance. For a failed release use the first failing step in the report and log. A missing credential, changed source, invalid hash or failed import blocks delivery. Restore the exact input or review a new version. Never bypass validation to ship.

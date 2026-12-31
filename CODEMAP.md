@@ -78,6 +78,11 @@ Use the failure review in [AGENTS.md](AGENTS.md). Report: **first failure → ve
 - A Godot setup or download error before tests run is not evidence that the patch failed. Name the affected job and report the behavior as unverified. Likewise, a green desktop export does not prove phone touch behavior. Keep the public Starfront slice and Developer Testing cases separate.
 - **A passing regression is only as broad as its setup.** [#254](https://github.com/RPGMaster2000/arcospace/pull/254) proved that an already-empty Planetary Assault hand slot can refill at an outgoing turn boundary when a draw is possible. It did not trigger the original failure to refill on the phone or prove that this lifecycle gap caused it. Treat it as a defensive fix. To close the original report, record the affected build, deck and action sequence, then check the same scenario before and after the patch on the affected phone or with a faithful regression.
 
+## Closed alpha releases
+
+- [Release runbook](docs/closed-alpha-release.md) covers the reviewed [contract](release/contract.json), owner Drive preparation, offline operation, signing, simulator smoke and physical checks. Start with `python tools/alpha_release.py build` on clean Windows.
+- [Prepare Asset Bundle](.github/workflows/prepare-alpha-assets.yml) and [Closed Alpha Release](.github/workflows/closed-alpha.yml) are manual. Keep private inputs out of PR jobs. Run `python -m unittest discover -s tools -p "test_alpha_release.py"` and `python tools/check_alpha_pack.py` for the public pack fixture.
+
 ## Starfront PoI navigation
 
 - `scripts/presentation/star_system/poi_catalog.gd` centralizes map/dossier scene paths, wrapper transforms and dossier frame sizes, with an ignored optional `private/poi/catalog.cfg` override. The Starfront chart uses its own compact site variants while the world preview retains its station anchors. Missing optional scenes use existing public art. Trading Outpost and derelict visit vignettes retain their lifecycle while accepting catalogue replacements for their central model.

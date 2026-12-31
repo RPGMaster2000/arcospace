@@ -44,7 +44,7 @@ def read_android(path, payload):
 
 
 def verify(names, read, payload):
-    require({"project.binary", "assets/fonts/OFL.txt"} <= names, "Missing project or license")
+    require({"project.binary", "assets/fonts/OFL.txt", "LICENSE.txt"} <= names, "Missing project or license")
     allowed = set()
     for path, data in payload.items():
         if path.endswith(".bin"):
@@ -64,7 +64,13 @@ def verify(names, read, payload):
             require(name.startswith(".godot/imported/" + Path(path).name + "-" + token + ".")
                     and name in names and read(name), "Missing imported runtime resource")
         allowed.add(metadata)
+    # Imported names lose their source directories. Link each back to a packaged
+    # .import via Godot's source path token, including orphaned audio/textures.
+    origins = {hashlib.md5(("res://" + n[:-7]).encode(), usedforsecurity=False).hexdigest()
+               for n in names if n.endswith(".import")}
     for name in names:
+        if name.startswith(".godot/imported/"):
+            require(name.rsplit("-", 1)[-1].split(".")[0] in origins, "Orphan imported asset")
         lower = name.lower().replace("\\", "/")
         require(not lower.startswith(("tools/", "tests/", "docs/", "release/"))
                 and not lower.endswith((".keystore", ".jks", ".p12", ".zip", ".gdignore"))
