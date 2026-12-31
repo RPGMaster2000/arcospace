@@ -81,16 +81,25 @@ float title_planet_limb(vec2 uv) {
 	return dot(direction, vec3(-0.00153772, -0.29205132, -0.95640141)) - 0.90521686;
 }
 
-// Keep patch sampling just inside the fitted spherical limb even when the
-// vertical source offset would otherwise pass through the bright atmosphere.
-vec2 title_surface_sample(vec2 source) {
+// Follow the local spherical contour during vertical patch transport.
+// Simply clamping a displaced sample to the limb collapses a wide band into
+// one pixel and can drag the filtered rear ring back across the silhouette.
+float title_limb_half_width(float latitude) {
+	const float center_latitude = -0.296372;
+	return acos(clamp((0.90521686 - sin(latitude) * sin(center_latitude)) / (cos(latitude) * cos(center_latitude)), -1.0, 1.0));
+}
+
+vec2 title_surface_sample(vec2 source, float original_y) {
 	const vec2 image_size = vec2(4096.0, 2048.0);
 	const float center_longitude = -0.00160784;
-	const float center_latitude = -0.296372;
 	float latitude = (0.5 - source.y / image_size.y) * PI;
-	float longitude = (source.x / image_size.x - 0.5) * TAU;
-	float edge = acos(clamp((0.90521686 - sin(latitude) * sin(center_latitude)) / (cos(latitude) * cos(center_latitude)), -1.0, 1.0));
-	longitude = center_longitude + clamp(longitude - center_longitude, -edge + 0.0015, edge - 0.0015);
+	float longitude = (source.x / image_size.x - 0.5) * TAU - center_longitude;
+	float edge = title_limb_half_width(latitude);
+	float original_edge = title_limb_half_width((0.5 - original_y / image_size.y) * PI);
+	float distance_to_limb = original_edge - abs(longitude);
+	float follow = 1.0 - smoothstep(0.005, 0.055, distance_to_limb);
+	longitude += sign(longitude) * (edge - original_edge) * follow;
+	longitude = center_longitude + clamp(longitude, -edge + 0.004, edge - 0.004);
 	return vec2(longitude / TAU + 0.5, source.y / image_size.y);
 }
 
@@ -113,8 +122,8 @@ vec4 repair_title_ring_sample(vec4 original, vec2 uv, vec2 dx, vec2 dy) {
 	// two fixed rows across it. Each sample varies over both axes, preserving
 	// the fine cloud bands on the illuminated side as well as dark detail.
 	float t = smoothstep(upper, lower, source.y);
-	vec2 above = title_surface_sample(vec2(source.x, upper - 4.0 - max(0.0, source.y - upper) * 0.78));
-	vec2 below = title_surface_sample(vec2(source.x, lower + 4.0 + max(0.0, lower - source.y) * 0.78));
+	vec2 above = title_surface_sample(vec2(source.x, upper - 4.0 - max(0.0, source.y - upper) * 0.78), source.y);
+	vec2 below = title_surface_sample(vec2(source.x, lower + 4.0 + max(0.0, lower - source.y) * 0.78), source.y);
 	vec4 top = textureGrad(panorama, above, dx, dy);
 	vec4 bottom = textureGrad(panorama, below, dx, dy);
 	return mix(original, mix(top, bottom, t), stripe * limb);
