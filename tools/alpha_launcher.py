@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import warnings
 
 from alpha_assets import ARCHIVE_MAX, EXPANDED_MAX, Failure, archive_specs, canonical, digest, inventory, require
@@ -261,6 +262,16 @@ def verify_signing_key(key, password, java_home, expected, host):
         require(result.returncode == 0, "Android key password or alias rejected")
         match = re.search(r"SHA256:\s*([A-Fa-f0-9:]+)", result.stdout)
         require(match and match[1].replace(":", "").lower() == expected, "Android key certificate does not match the reviewed pin")
+        # Listing the public certificate only authenticates the store. A
+        # local, discarded CSR proves the same password also unlocks the key.
+        with tempfile.TemporaryDirectory(prefix="arc-signing-check-") as temporary:
+            request = Path(temporary) / "check.csr"
+            proof = subprocess.run([str(keytool), "-certreq", "-keystore", str(key),
+                                    "-alias", SIGNING_ALIAS, "-storepass:env", "ARC_PASSWORD",
+                                    "-keypass:env", "ARC_PASSWORD", "-file", str(request)],
+                                   env=env, capture_output=True, text=True, timeout=30)
+            require(proof.returncode == 0 and request.is_file() and request.stat().st_size > 0,
+                    "Android private key must use the same password as its keystore")
     finally:
         env.pop("ARC_PASSWORD", None)
 
@@ -278,14 +289,19 @@ def checked_report(out, before, commit, profile, target, contract_hash, bundle_h
                 and report.get("profile") == profile and report.get("platform") == target
                 and report.get("contract_sha256") == contract_hash
                 and report.get("bundle_sha256") == bundle_hash):
-            reports.append(path)
+            reports.append((path, report))
     require(len(reports) == 1, "Could not identify exactly one matching successful build report")
-    folder = reports[0]
+    folder, report = reports[0]
     suffix = {"windows": ".zip", "android": ".apk", "simulator": ".zip", "device": ".ipa"}[target]
     packages = list(folder.glob("Arcospace-*" + suffix))
     require(len(packages) == 1 and regular_file(packages[0])
             and (folder / "SHA256SUMS").is_file(), "Build report has no corresponding package or checksum")
-    return packages[0]
+    package = packages[0]
+    sha = file_hash(package)
+    require(report.get("sha256") == sha
+            and (folder / "SHA256SUMS").read_text(encoding="ascii").strip() == f"{sha}  {package.name}",
+            "Built package bytes do not match the report and checksum file")
+    return package
 
 
 def run_local(profile, targets, spec, commit, home=None, host=None, run=run_pipeline):

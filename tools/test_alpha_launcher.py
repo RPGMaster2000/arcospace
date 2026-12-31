@@ -155,12 +155,19 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("-storepass:env", args)
             self.assertEqual(env["ARC_PASSWORD"], secret)
             captured.update(env)
+            if "-certreq" in args:
+                self.assertIn("-keypass:env", args)
+                Path(args[args.index("-file") + 1]).write_text("mock CSR", encoding="ascii")
             return result
         with patch.object(launcher.subprocess, "run", side_effect=verify):
             launcher.verify_signing_key(self.home / "key.jks", secret, str(java), expected, "Windows")
             result.stdout = "SHA256: " + ":".join(["BB"] * 32)
             with self.assertRaisesRegex(assets.Failure, "certificate"):
                 launcher.verify_signing_key(self.home / "key.jks", secret, str(java), expected, "Windows")
+            result.stdout = "SHA256: " + ":".join(["AA"] * 32)
+            with patch.object(launcher.subprocess, "run", side_effect=[result, Mock(returncode=1)]):
+                with self.assertRaisesRegex(assets.Failure, "same password"):
+                    launcher.verify_signing_key(self.home / "key.jks", secret, str(java), expected, "Windows")
         self.assertEqual(os.environ, original)
         self.assertEqual(captured["ARC_PASSWORD"], secret)
 
@@ -175,11 +182,13 @@ class LauncherTests(unittest.TestCase):
             snapshots.append((args, dict(env)))
             folder = self.out / target
             folder.mkdir()
+            package = folder / ("Arcospace-test.zip" if target == "windows" else "Arcospace-test.apk")
+            package.write_bytes(b"mock package")
+            sha = launcher.file_hash(package)
             report = dict(success=True, commit=COMMIT, profile="alpha", platform=target,
-                          bundle_sha256=self.bundle["sha256"], contract_sha256=expected_hash)
+                          bundle_sha256=self.bundle["sha256"], contract_sha256=expected_hash, sha256=sha)
             (folder / "report.json").write_text(json.dumps(report), encoding="utf-8")
-            (folder / "SHA256SUMS").touch()
-            (folder / ("Arcospace-test.zip" if target == "windows" else "Arcospace-test.apk")).touch()
+            (folder / "SHA256SUMS").write_text(f"{sha}  {package.name}\n", encoding="ascii")
 
         text = io.StringIO()
         with patch.object(launcher, "check_commit") as check, \
@@ -200,6 +209,22 @@ class LauncherTests(unittest.TestCase):
         for args, _ in snapshots:
             self.assertEqual(args[args.index("--bundle") + 1], str(self.bundle_path))
             self.assertNotIn(password, args)
+
+    def test_package_report_rejects_modified_output(self):
+        folder = self.out / "built"
+        folder.mkdir()
+        package = folder / "Arcospace-test.zip"
+        package.write_bytes(b"original")
+        sha = launcher.file_hash(package)
+        report = dict(success=True, commit=COMMIT, profile="alpha", platform="windows",
+                      bundle_sha256=self.bundle["sha256"], contract_sha256="contract", sha256=sha)
+        (folder / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        (folder / "SHA256SUMS").write_text(f"{sha}  {package.name}\n", encoding="ascii")
+        self.assertEqual(launcher.checked_report(self.out, set(), COMMIT, "alpha", "windows", "contract",
+                                                self.bundle["sha256"]), package)
+        package.write_bytes(b"modified")
+        with self.assertRaisesRegex(assets.Failure, "checksum"):
+            launcher.checked_report(self.out, set(), COMMIT, "alpha", "windows", "contract", self.bundle["sha256"])
 
     def test_ci_is_public_only_and_pins_exact_commit(self):
         args = launcher.ci_command("gh", COMMIT, COMMIT)
