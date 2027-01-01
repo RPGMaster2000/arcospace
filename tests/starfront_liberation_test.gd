@@ -336,10 +336,19 @@ func full_clear_reward() -> void:
 			var before_hull := state.hull
 			var before_salvage := state.salvage
 			var before_upgrades := state.skills.upgrades
+			var before_points := state.skills.unspent
+			var report := {}
 			state.active_battle = index
-			check(state.record_planetary_result(index, true, count), "Secured %d lanes commits a victory" % count)
+			check(state.record_planetary_result(index, true, count, report), "Secured %d lanes commits a victory" % count)
 			check(state.skills.upgrades == before_upgrades + int(count == 3), "Only a full clear grants one banked card upgrade")
 			check(state.last_outcome.contains("Full liberation") == (count == 3), "Receipt distinguishes full liberation")
+			check(report.salvage == state.salvage - before_salvage and report.hull == state.hull - before_hull
+				and report.skill_points == state.skills.unspent - before_points
+				and report.card_upgrades == state.skills.upgrades - before_upgrades
+				and report.full_clear == (count == 3)
+				and report.card_selection == (state.pending_choice == "card")
+				and report.immediate_upgrade == (state.pending_choice == "upgrade"),
+				"Presentation receives exact committed gains and choice, never parsed sentences")
 			gains.append(state.salvage - before_salvage)
 			healing.append(state.hull - before_hull)
 			var snapshot := Save.encode(state)
@@ -425,9 +434,81 @@ func biome_mapping() -> void:
 		"Visible solid texture overrides its broad orbital family with the closest existing biome")
 
 
+func liberation_receipt_variants() -> void:
+	var Prefs = preload("res://scripts/ui/menu_preferences.gd")
+	var Receipt = preload("res://scripts/ui/liberation_receipt.gd")
+	var previous_motion: int = Prefs.ui_motion()
+	var previous_skip: bool = Prefs.skip_cinematics()
+	Prefs.set_skip_cinematics(false)
+	Prefs.set_ui_motion(2)
+	for won in [true, false]:
+		var state := fresh()
+		quiet(state)
+		var invasion = state.defense.invasion
+		invasion.rules = invasion.rules.duplicate()
+		invasion.rules.bonus_weights = Vector4(0,0,0,1)
+		var index := int(invasion.planets.keys()[0])
+		arrive(state, index)
+		state.active_battle = index
+		var report: Dictionary = {}
+		check(state.record_planetary_result(index, won, 3 if won else 1, report), "Real full-clear or defeat result commits")
+		report["mothership_warning"] = true
+		var before := Save.encode(state)
+		var receipt = Receipt.new()
+		root.add_child(receipt)
+		receipt.present_liberation(report, "Proxima Centauri", ["secured", "secured", "secured"] if won else ["lost", "secured", "lost"],
+			null, 42, null, func(): pass, func(): pass)
+		await process_frame
+		check(receipt.warning.text == "MOTHERSHIP ADVANCING ON HOMEWORLD", "Critical warning visible independently of rewards")
+		check(receipt._revealing and receipt.reveal_motion != null, "Cinematic motion starts a bounded result reveal")
+		receipt._finish_reveal()
+		check(not receipt._revealing and receipt.quantity_labels[0].text == Receipt._number(report.salvage if won else report.hull),
+			"Skipping the reveal immediately settles actual quantities")
+		check(receipt.result_data == report and Save.encode(state) == before, "Presentation never mutates the committed transaction")
+		if won:
+			check(receipt.bonus_label.text.contains("+30% REWARDS") and receipt.lane_labels[5].text == "SECURED"
+				and receipt.reward_names.any(func(item): return item.text == "CARD CHOICE")
+				and receipt.reward_names.any(func(item): return item.text == "CARD UPGRADES"),
+				"Full-clear bonus, extra upgrade and actual card selection are distinct")
+		else:
+			check(not is_instance_valid(receipt.bonus_label) and receipt.consequence.text == "PLANET REMAINS OCCUPIED"
+				and receipt.reward_names.size() == 1 and receipt.reward_names[0].text == "SHIP HULL LOST"
+				and receipt.lane_labels[1].text == "LOST" and receipt.lane_labels[3].text == "SECURED",
+				"Defeat shows only actual hull loss and correctly distinguishes lost lanes")
+		var old_size := root.size
+		for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(1608, 720), Vector2i(2560, 1080)]:
+			root.size = dimensions
+			for frame in 5: await process_frame
+			check(root.get_visible_rect().encloses(receipt.panel.get_global_rect())
+				and receipt.panel.get_global_rect().encloses(receipt.actions[0].get_global_rect()),
+				"Full/defeat receipt and Continue fit " + str(dimensions))
+			var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(receipt)
+			check(receipt.actions[0].size.y * metrics.scale >= 39.0, "Full/defeat Continue remains touch-sized")
+			if DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png("res://.godot/testlogs/liberation-%s-%dx%d-%s.png" %
+					["full" if won else "defeat", dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
+		root.size = old_size
+		receipt.queue_free()
+		await process_frame
+	Prefs.set_ui_motion(0)
+	var static_receipt = Receipt.new()
+	root.add_child(static_receipt)
+	static_receipt.present_liberation({"won": true, "full_clear": false, "secured": 2, "salvage": 14, "hull": 0,
+		"skill_points": 2, "card_upgrades": 0, "immediate_upgrade": false, "card_selection": false, "mothership_warning": false},
+		"Test world", ["secured", "", "secured"], null, 42, null, func(): pass, func(): pass)
+	check(static_receipt.reveal_motion == null and static_receipt.quantity_labels[0].text == "+14"
+		and not static_receipt.portrait.is_processing(), "Reduced Motion shows settled rewards and a static world")
+	static_receipt.queue_free()
+	await process_frame
+	Prefs.set_ui_motion(previous_motion)
+	Prefs.set_skip_cinematics(previous_skip)
+
+
 func run() -> void:
 	biome_mapping()
 	full_clear_reward()
+	await liberation_receipt_variants()
 	ground_formation_independence()
 	historical_planet_names()
 	opening_generation_variety()
@@ -905,16 +986,18 @@ func run() -> void:
 		assault._request_exit()
 		await create_timer(5.15).timeout
 		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
-		var receipt = host.find_child("PoIRewardReceipt", true, false)
+		var receipt = host.find_child("LiberationReceipt", true, false)
 		check(is_instance_valid(receipt) and receipt.heading.text == "PLANET LIBERATED"
-			and receipt.detail_labels.any(func(label): return label.text == "2 lanes secured")
+			and receipt.lane_summary.text == "2 / 3 LANES SECURED"
 			and not host.star_map.interactive, "Result shows the actual lane count and blocks the chart")
 		if is_instance_valid(receipt):
-			check(receipt.detail_labels.any(func(label): return label.text.contains("Salvage") and state.last_outcome.contains(label.text) and label.get_meta("reward_gain", false)),
-				"Liberation emphasizes the committed salvage amount")
-			check(is_instance_valid(receipt.hero_label) and state.last_outcome.contains(receipt.hero_label.text)
-				and receipt.hero_label.text.contains("Salvage") and receipt.hero_label.get_parent().get_index() == 0,
-				"Liberation leads with the actual committed reward")
+			check(receipt.reward_names[0].text == "SALVAGE" and receipt.quantities[0] == receipt.result_data.salvage
+				and receipt.quantities[0] > 0, "Liberation leads with the actual committed salvage")
+			check(receipt.lane_labels[1].text == "SECURED" and receipt.lane_labels[3].text == "SECURED"
+				and receipt.lane_labels[5].text == "UNSECURED", "Actual North, Central and South outcomes shown")
+			check(not is_instance_valid(receipt.bonus_label) and receipt.consequence.text == "HOSTILE LAUNCHES STOPPED",
+				"Ordinary clear has no false full-clear bonus or duplicate report sentences")
+
 		check(host.star_map.camera.transform.is_equal_approx(result_camera)
 			and is_equal_approx(host.star_map.camera.zoom_scale, result_zoom),
 			"Liberation receipt preserves the chart camera and zoom")
@@ -931,6 +1014,9 @@ func run() -> void:
 					var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(receipt)
 					check(receipt.actions[0].size.y * metrics.scale >= 39.0,
 						"Result action keeps a touch-sized height after physical resize")
+					check(root.get_visible_rect().encloses(receipt.panel.get_global_rect())
+						and receipt.panel.get_global_rect().encloses(receipt.actions[0].get_global_rect()),
+						"Liberation receipt fits the physical output and Continue remains within it")
 					await RenderingServer.frame_post_draw
 					root.get_texture().get_image().save_png("res://.godot/testlogs/liberation-result-%dx%d-%s.png" % [dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
 				root.size = old_size

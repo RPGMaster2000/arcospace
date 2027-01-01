@@ -92,12 +92,12 @@ func run() -> void:
 	service._interface_bank = ui_fixture
 	service._starfront_bank = chart_fixture
 	reset()
-	var receipt_state := State.new()
-	receipt_state.start(0, Rules, 44, {}, State.SkillProgress.GRID)
-	var receipt = load("res://scripts/ui/poi_reward_receipt.gd").new()
+	var receipt = load("res://scripts/ui/liberation_receipt.gd").new()
 	root.add_child(receipt)
-	receipt.present(receipt_state, "Test planet", null, Callable(), func(): pass, func(): pass,
-		"PLANET LIBERATED", "+10 Salvage", 1)
+	receipt.present_liberation({"won": true, "secured": 2, "full_clear": false, "salvage": 10,
+		"hull": 0, "skill_points": 1, "card_upgrades": 0, "immediate_upgrade": false,
+		"card_selection": false, "mothership_warning": false},
+		"Test planet", ["secured", "secured", ""], null, 44, null, func(): pass, func(): pass)
 	check(heard(&"starfront_preview_liberation_reward") and not heard(&"result_reveal"), "Real liberation receipt plays one quiet event, no generic loot reveal")
 	check(service.players.any(func(p): return p.playing and p.get_meta(&"event") == &"starfront_preview_liberation_reward" and p.volume_db <= -25.0), "Receipt cue includes quiet event gain")
 	receipt.free()

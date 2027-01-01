@@ -98,12 +98,18 @@ const LIBERATION_CARD := "Free card selection"
 const FULL_CLEAR_REWARD_SCALE := 1.30
 
 
-func record_planetary_result(index: int, won: bool, secured_lanes := 2) -> bool:
+func record_planetary_result(index: int, won: bool, secured_lanes := 2, receipt: Dictionary = {}) -> bool:
 	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
 	if won and secured_lanes not in [2, 3]: return false
 	var post := planetary_post(index)
 	if not defense.invasion.can_assault(index): return false
 	var config: Resource = defense.invasion.rules
+	# Optional, ephemeral presentation payload. Capture gains at the reward
+	# transaction, before strategic time can affect other ledger values.
+	var previous_salvage := salvage
+	var previous_hull := hull
+	var previous_points := skills.unspent
+	var previous_upgrades := skills.upgrades if uses_skill_grid() else upgrades_remaining
 	active_battle = -1
 	post.attempts += 1
 	var title: String = post.name
@@ -130,6 +136,18 @@ func record_planetary_result(index: int, won: bool, secured_lanes := 2) -> bool:
 		var damage := assault_hull_loss()
 		hull = maxi(1, hull - damage)
 		last_outcome = "%s remains occupied · -%d ship Hull" % [title, damage]
+	receipt.assign({
+		"won": won, "secured": secured_lanes,
+		"full_clear": won and secured_lanes == 3,
+		"salvage": salvage - previous_salvage,
+		"hull": hull - previous_hull,
+		"skill_points": skills.unspent - previous_points,
+		"card_upgrades": (skills.upgrades if uses_skill_grid() else upgrades_remaining) - previous_upgrades,
+		"card_selection": won and post.reward == LIBERATION_CARD,
+		# Modern grids can receive the separately weighted immediate upgrade
+		# in addition to banked progression upgrades.
+		"immediate_upgrade": won and uses_skill_grid() and post.reward == LIBERATION_UPGRADE,
+	})
 	poi_effects.completed_battle()
 	_commit_activity_time(config.assault_seconds)
 	if not won:
