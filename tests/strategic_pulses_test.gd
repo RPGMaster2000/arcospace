@@ -135,6 +135,14 @@ func run() -> void:
 	check(host.ion_button.is_visible_in_tree() and host.disruption_button.is_visible_in_tree(), "Inventory shows stocked consumables")
 	check(not host._map_input_allowed() and host.decoy_confirmation.initiate.disabled, "Opening inventory blocks travel without selecting an item")
 	var inventory = host.decoy_confirmation
+	var lessons = preload("res://scripts/tutorial/tutorial_lessons.gd")
+	for pair in [["installation", host.turret_button], ["decoy", host.decoy_button]]:
+		var item: Button = pair[1]
+		item.pressed.emit()
+		var instructions: String = lessons.CONTEXT[pair[0]][1]
+		check(instructions.contains("Inventory") and instructions.contains(inventory.slots[item].caption)
+			and instructions.contains(inventory.initiate.text),
+			"Deployment lesson names the inventory item and its action: " + pair[0])
 	var stored_ion := ui_state.pulse_count(P.ION)
 	host.turret_button.pressed.emit()
 	if ui_state.turret_inventory == 0:

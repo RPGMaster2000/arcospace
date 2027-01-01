@@ -361,6 +361,7 @@ func _hero(icon_key: String, value: String, descriptor: String, tint: Color) -> 
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
 	var label := _reward_label(value, "value" if value.contains("/") else "hero", row, tint)
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_reward_label(descriptor, "value", column, Holo.DEFAULT.text)
 

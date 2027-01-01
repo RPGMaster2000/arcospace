@@ -129,6 +129,16 @@ func opening() -> bool:
 		root.push_input(contact, true)
 	if not await hint("opening.briefing"): return false
 	check(host.state.defense.contact == target, "Real travel establishes contact")
+	check(guide.focus.allowed.is_empty(), "Briefing lesson restricts interaction to its own actions")
+	var briefing_copy: String = guide.focus._content.get_child(0).text
+	check(briefing_copy.contains("enemy") and briefing_copy.contains("Hull") and briefing_copy.contains("Shields") and not briefing_copy.contains("Compare the two ships"),
+		"Restricted briefing describes visible enemy information rather than asking for an unavailable comparison")
+	for dimensions in [Vector2i(804, 360), Vector2i(1280, 720), Vector2i(2560, 1080)]:
+		root.size = dimensions
+		for frame in 3: await process_frame
+		check(root.get_visible_rect().encloses(guide.focus._panel.get_global_rect()), "Briefing lesson fits output %s" % dimensions)
+		await capture("briefing-%dx%d" % [dimensions.x, dimensions.y])
+	root.size = Vector2i(1280, 720)
 	await capture("tactical-briefing")
 	await click(guide.focus._actions.get_child(0))
 	if not await hint("opening.enter"): return false
@@ -264,6 +274,9 @@ func progression() -> bool:
 		if not await hint("opening." + step): return false
 		await click(guide.focus._actions.get_child(0))
 	if not await hint("opening.develop"): return false
+	var develop_action: Button = guide.focus.resolve(&"receipt.develop")
+	check(is_instance_valid(develop_action) and guide.focus._content.get_child(0).text.contains(develop_action.text),
+		"Development lesson names the actual highlighted action")
 	await click(guide.focus.resolve(&"receipt.develop"))
 	if not await hint("opening.skill_open"): return false
 	await capture("skills-overview")

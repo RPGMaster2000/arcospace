@@ -116,6 +116,8 @@ func invasion_lessons() -> void:
 	if invasion == null: return
 	var host := open(state)
 	await lesson(host, "occupied_planet")
+	var planet_copy: String = host.tutorial.focus._content.get_child(0).text
+	check(planet_copy.contains("Engage Liberation"), "Planet lesson names the occupied dossier action")
 	var marker: Control = host.tutorial.focus.resolve("context.target")
 	var selected := -1
 	for key in invasion.planets:
