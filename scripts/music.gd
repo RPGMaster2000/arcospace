@@ -35,6 +35,7 @@ var _preview_bank: RefCounted
 var current_context := ""
 var preview_take := ""
 var _rotation_elapsed := 0.0
+var _sound_test_owner := 0
 
 
 func _ready() -> void:
@@ -249,9 +250,25 @@ func set_volume(value: float, persist: bool = true) -> void:
 
 func _apply_mute() -> void:
 	if is_instance_valid(player):
-		player.stream_paused = not enabled
+		player.stream_paused = not enabled or _sound_test_owner != 0
 	if outgoing != null:
-		outgoing.stream_paused = not enabled
+		outgoing.stream_paused = not enabled or _sound_test_owner != 0
+
+
+# The developer desk owns its separate voice. Temporarily pause the normal
+# voices and any existing fade, retaining position, track and mute settings.
+func begin_sound_test(owner: Node) -> void:
+	if not BuildProfile.developer_tools() or not is_instance_valid(owner) or not owner.is_inside_tree() or _sound_test_owner != 0: return
+	_sound_test_owner = owner.get_instance_id()
+	if fade_tween != null: fade_tween.pause()
+	_apply_mute()
+
+
+func end_sound_test(owner_id: int) -> void:
+	if owner_id != _sound_test_owner: return
+	_sound_test_owner = 0
+	if fade_tween != null: fade_tween.play()
+	_apply_mute()
 
 
 func preview_requested() -> bool:
@@ -290,6 +307,7 @@ func refresh_preview_access() -> void:
 
 
 func _process(delta: float) -> void:
+	if _sound_test_owner != 0: return
 	_rotation_elapsed += delta
 	if _rotation_elapsed < 0.10: return
 	_rotation_elapsed = 0.0
