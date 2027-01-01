@@ -109,7 +109,7 @@ def configure(project, spec, sha, target, payload):
     for bank in ("space", "ground", "ui", "starfront"):
         if any(path.startswith(f"private/{bank}_sfx/") for path in payload):
             text = text.replace(f", private/{bank}_sfx/*", "")
-    # Music remains owner audition-only.
+    # Only the reviewed soundtrack rows (or explicit owner audition) are staged.
     if any(path.startswith("private/music_preview/") for path in payload):
         text = text.replace(", private/music_preview/*", "")
     presets.write_text(text, encoding="utf-8", newline="\n")

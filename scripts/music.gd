@@ -8,8 +8,8 @@ const BuildProfile = preload("res://scripts/build_profile.gd")
 const PreviewBank = preload("res://scripts/audio/music_preview.gd")
 const PREVIEW_FADE := 1.6
 # Logical cues remain stable for scene ownership, result timing and settings.
-# No bundled soundtrack is cleared for distribution. A future approved music
-# change can populate this map without changing the existing cue contracts.
+# Old tracked placeholders are removed. Approved installed music uses the
+# bank below; result cues stay silent.
 const TRACKS = {
 	"starsystem": "",
 	"battle1": "",
@@ -50,12 +50,13 @@ func _ready() -> void:
 	set_volume(float(settings.get_value("music", "volume", 1.0)), false)
 	_apply_mute()
 	_preview_active = preview_active()
-	if _preview_active: _preview_bank = _new_preview_bank()
+	_preview_bank = _new_preview_bank()
 	set_process(false)
 
 
 func _new_preview_bank() -> RefCounted:
 	var bank := PreviewBank.new()
+	bank.allow_owner_boss = preview_active()
 	var settings := ConfigFile.new()
 	if settings.load(SETTINGS_PATH) == OK:
 		var prior := str(settings.get_value("music", "starfront_last_take", ""))
@@ -116,8 +117,7 @@ func crossfade_to(track: String, seconds: float, restart := false, context := ""
 
 
 func play_starmap() -> void:
-	if preview_active(): crossfade_to("starsystem", PREVIEW_FADE)
-	else: play_track("starsystem")
+	crossfade_to("starsystem", PREVIEW_FADE)
 
 
 func play_battle(fade_seconds := 0.0, context := "space") -> void:
@@ -193,12 +193,12 @@ func _start_track(track: String, context := "") -> void:
 	player.stop()
 	player.stream = null
 	_apply_mute()
-	if preview_active() and _preview_bank != null and not track.is_empty():
+	if _preview_bank != null and not track.is_empty():
 		var take: Dictionary = _preview_bank.next_take(current_context)
 		if not take.is_empty():
 			preview_take = take.id
 			if current_context == "starsystem": _remember_starfront_take(preview_take)
-			# All owner audition tracks are level-matched offline. Keep the existing Music bus slider.
+			# All installed soundtrack tracks are level-matched offline. Keep the existing Music bus slider.
 			player.volume_db = BASE_VOLUME_DB
 			player.stream = take.stream
 			player.play(0.0)
@@ -297,12 +297,14 @@ func refresh_preview_access() -> void:
 	var active := preview_active()
 	if active == _preview_active: return
 	_preview_active = active
-	_preview_bank = _new_preview_bank() if active else null
-	# Relocking must release the private voice immediately. Keep the logical
-	# silent result and other contexts without private music uninterrupted.
-	if not current_track.is_empty() and (not preview_take.is_empty() or (active and PreviewBank.POOLS.has(current_context))):
+	if _preview_bank == null:
+		_preview_bank = _new_preview_bank()
+	_preview_bank.allow_owner_boss = active
+	# The only restricted take is the separate boss recording. Relocking
+	# replaces that track immediately, leaving ordinary music uninterrupted.
+	if not current_track.is_empty() and current_context == "mothership":
 		play_track(current_track, true, current_context)
-	elif not active and outgoing != null and outgoing.stream is AudioStreamOggVorbis:
+	elif not active and outgoing != null and outgoing.playing:
 		_cancel_fade()
 
 
@@ -311,10 +313,7 @@ func _process(delta: float) -> void:
 	_rotation_elapsed += delta
 	if _rotation_elapsed < 0.10: return
 	_rotation_elapsed = 0.0
-	if not preview_active():
-		refresh_preview_access()
-		set_process(false)
-		return
+	refresh_preview_access()
 	if not enabled or not player.playing or fade_tween != null or preview_take.is_empty(): return
 	if current_context not in ["starsystem", "space"]: return
 	if player.stream.get_length() - player.get_playback_position() <= PREVIEW_FADE:

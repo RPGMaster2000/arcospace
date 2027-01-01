@@ -287,8 +287,8 @@ func check_public_settings(settings: CanvasLayer) -> void:
 	settings.music_volume.value = volume
 	settings._credits_button.pressed.emit()
 	await settle()
-	check(settings._credits.is_visible_in_tree() and settings._credits.get_child_count() == 4,
-		"Credits and both attribution links remain accessible without developer unlock")
+	check(settings._credits.is_visible_in_tree() and settings._credits.get_child_count() == 9,
+		"Credits, imagery and soundtrack attribution links remain accessible without developer unlock")
 	settings._credits_button.pressed.emit()
 	check(not settings._credits.visible, "Credits collapse out of the default menu")
 	settings.dismiss()

@@ -33,18 +33,14 @@ func _run() -> void:
 			fixture_paths.append(path)
 			var file := FileAccess.open(path, FileAccess.WRITE)
 			file.store_buffer(silence)
-	# Default/locked cues are silent; only owner-enabled previews play recordings.
+	# Normal/locked playback must work without the old audition flag.
 	BuildProfile.lock()
 	music.set_preview(false, false)
-	check(music.set_preview(true, false) == ERR_UNAUTHORIZED, "Preview requires developer access")
-	music.play_title()
-	check(music.current_track == "title" and music.player.stream == null and not music.player.playing, "Locked title selects a silent cue")
-	BuildProfile.unlock(BuildProfile.DEVELOPER_PIN)
-	check(music.set_preview(true, false) == OK, "Developer can enable soundtrack preview")
+	check(music.set_preview(true, false) == ERR_UNAUTHORIZED, "Only separate boss audition requires developer access")
 	if not installed:
 		music._preview_bank.roots = [FIXTURE_ROOT]
 	music.play_track("title", true)
-	check(music.preview_take == "alkakrab_01" and music.player.stream is AudioStreamOggVorbis and music.player.stream.loop, "Title selects its looping OGG")
+	check(music.preview_take == "alkakrab_01" and music.player.stream is AudioStreamOggVorbis and music.player.stream.loop, "Locked title selects its looping OGG")
 	var title_voice = music.player
 	var title_stream = music.player.stream
 	music.play_ship_selection()
@@ -84,8 +80,7 @@ func _run() -> void:
 	persisted.load(music.SETTINGS_PATH)
 	check(persisted.get_value("music", "starfront_last_take", "") == last_map_take, "Successful map take is saved for the next app launch")
 	music.play_result(true)
-	music.set_preview(false, false)
-	music.set_preview(true, false)
+	music._preview_bank = music._new_preview_bank()
 	music._preview_bank.roots = [FIXTURE_ROOT]
 	music.play_starmap()
 	var pool: Array = PreviewBank.POOLS.starsystem
@@ -97,7 +92,15 @@ func _run() -> void:
 	music.play_battle(0.0, "ground")
 	check(music.preview_take == "zhanko_rescue" and not music.player.stream.loop, "Ground uses full score with natural ending")
 	music.play_battle(0.0, "mothership")
-	check(music.preview_take == "torone_boss" and music.player.stream.loop, "Mothership uses its own loop")
+	check(music.preview_take in PreviewBank.POOLS.space and music.player.stream.loop, "Locked mothership uses cleared action loop")
+	BuildProfile.unlock(BuildProfile.DEVELOPER_PIN)
+	check(music.set_preview(true, false) == OK, "Developer can enable separate boss audition")
+	check(music.preview_take == "torone_boss" and music.player.stream.loop, "Owner audition uses separate boss loop")
+	BuildProfile.lock()
+	music.refresh_preview_access()
+	check(music.preview_take in PreviewBank.POOLS.space and music.player.playing, "Relock immediately replaces the restricted boss track")
+	BuildProfile.unlock(BuildProfile.DEVELOPER_PIN)
+	music.refresh_preview_access()
 	music.play_result(true, 1)
 	check(music.preview_take.is_empty() and music.current_track == "victory_special" and music.player.stream == null and not music.player.playing, "Existing victory cue timing preserved without recording")
 	music.play_result(false)
@@ -113,7 +116,7 @@ func _run() -> void:
 	BuildProfile.lock()
 	settings._refresh_developer_controls()
 	check(not settings._music_preview_toggle.visible and not music.preview_active(), "Relock hides preview and revokes access")
-	check(music.preview_take.is_empty() and music.player.stream == null and music.outgoing.stream == null and not music.player.playing and not music.outgoing.playing, "Relock immediately releases both private voices")
+	check(music.preview_take == "alkakrab_01" and music.player.playing and music.outgoing.stream == null, "Relock preserves standard title playback")
 	BuildProfile.unlock(BuildProfile.DEVELOPER_PIN)
 	music.set_preview(false, false)
 	music.set_preview(true, false)

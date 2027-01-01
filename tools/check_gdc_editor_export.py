@@ -46,8 +46,10 @@ def check(godot):
         changed = "private/ground_sfx/16-045.ogg"
         extra = "private/ui_sfx/19-049.ogg"
         music = "private/music_preview/alkakrab_01.ogg"
+        boss = "private/music_preview/torone_boss.ogg"
+        mutated_music = "private/music_preview/torone_action_01.ogg"
         missing = "private/starfront_sfx/19-049.ogg"
-        for path in [approved, changed, extra, music]:
+        for path in [approved, changed, extra, music, boss, mutated_music]:
             dest = project / path
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(sample)
@@ -59,7 +61,11 @@ def check(godot):
                                      (changed, "0" * 64, "approved"),
                                      (missing, pin, "approved"),
                                      (extra, pin, "owner-only"),
-                                     (music, pin, "owner-only")]]
+                                     (music, pin, "approved"),
+                                     (boss, pin, "approved"),
+                                     (mutated_music, "0" * 64, "approved")]]
+        for row in rows:
+            row.update(license="fixture license", attribution="fixture credit")
         (project / "release/contract.json").write_text(json.dumps({"bundles": {"alpha": {"files": rows}}}))
         env = dict(os.environ, HOME=str(work), XDG_DATA_HOME=str(work / "data"),
                    XDG_CONFIG_HOME=str(work / "config"), XDG_CACHE_HOME=str(work / "cache"))
@@ -73,10 +79,11 @@ def check(godot):
         pack = work / "normal.pck"
         logs = run("--export-pack", "Windows Desktop", str(pack))
         assert "GDC export: 1 approved sound takes included." in logs, logs
+        assert "Soundtrack export: 1 approved music takes included." in logs
         assert "rejected changed or invalid take" in logs
         with pack.open("rb") as stream:
-            read_pck(stream, {approved: sample, "alpha-attribution.txt": NOTE})
-        print("GDC normal editor export: exact approved take present, changed/unknown/owner-only/music absent.")
+            read_pck(stream, {approved: sample, music: sample, "alpha-attribution.txt": NOTE + b"\nfixture license\nfixture credit\n"})
+        print("GDC normal editor export: approved sound and music present; changed/unknown/owner-only and boss absent.")
 
 
 if __name__ == "__main__":

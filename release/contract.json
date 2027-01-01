@@ -18,8 +18,8 @@
   },
   "bundles": {
     "alpha": {
-      "version": "2",
-      "sha256": "6a24d3b9429c922d0ad40974278ada77f3c701cee235532e9988593659f114b2",
+      "version": "3",
+      "sha256": "5fd25c03ad66def80dc0909f3265f233be7c0bfeaccb5b46ccdf4b17e54e113c",
       "archives": {
         "planet": {
           "filename": "Arcospace - private Playswap planet overlay (29 variants).zip",
@@ -35,6 +35,11 @@
           "filename": "Arcospace - private GDC all four previews v5.zip",
           "source_version": null,
           "sha256": "fac7e2bd964b13752da93a336ddbcd9fc14294897a310ba80487e2439025ddf4"
+        },
+        "music": {
+          "filename": "Arcospace - private soundtrack preview v1.zip",
+          "source_version": null,
+          "sha256": "fa534ab14977402c3ba691511078d6152c33a7bcdd30507d46481f3e95e97a8d"
         }
       },
       "files": [
@@ -3672,6 +3677,78 @@
           "sha256": "ff136b7c34fec86ab773c96d5495159ee533222c9ee38b8ac8d1e4026b65d0d2",
           "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
           "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/alkakrab_01.ogg",
+          "path": "private/music_preview/alkakrab_01.ogg",
+          "sha256": "1d7231cfc71c88a59c7b874dbd133896a0b7147a236c829ba0fc73f16c940a9b",
+          "license": "Alkakrab Free Sci-Fi Game Music Pack: creator explicitly permits commercial game use. https://alkakrab.itch.io/free-sci-fi-game-music-pack (creator license PDF not available in extracted overlay; retain pack terms).",
+          "attribution": "Music by alkakrab; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/alkakrab_02.ogg",
+          "path": "private/music_preview/alkakrab_02.ogg",
+          "sha256": "e9b999b1a44b46eda81ba0afd71be93c420c315075e67e59bcd5b4f89ad4b7bf",
+          "license": "Alkakrab Free Sci-Fi Game Music Pack: creator explicitly permits commercial game use. https://alkakrab.itch.io/free-sci-fi-game-music-pack (creator license PDF not available in extracted overlay; retain pack terms).",
+          "attribution": "Music by alkakrab; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/alkakrab_03.ogg",
+          "path": "private/music_preview/alkakrab_03.ogg",
+          "sha256": "acd45c740fc6a2f13dd399dbd58b1dcb9abd35d7c89a9a591d68a3d8c646cd58",
+          "license": "Alkakrab Free Sci-Fi Game Music Pack: creator explicitly permits commercial game use. https://alkakrab.itch.io/free-sci-fi-game-music-pack (creator license PDF not available in extracted overlay; retain pack terms).",
+          "attribution": "Music by alkakrab; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/alkakrab_08.ogg",
+          "path": "private/music_preview/alkakrab_08.ogg",
+          "sha256": "63704804db3ed9d1df1fdb505695a662e49da4c436b9e9187a93c250e919c16f",
+          "license": "Alkakrab Free Sci-Fi Game Music Pack: creator explicitly permits commercial game use. https://alkakrab.itch.io/free-sci-fi-game-music-pack (creator license PDF not available in extracted overlay; retain pack terms).",
+          "attribution": "Music by alkakrab; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/torone_action_01.ogg",
+          "path": "private/music_preview/torone_action_01.ogg",
+          "sha256": "a007abc8de00915affbce9d459488b096b5dbe16e206a4ef743b13696ad01a20",
+          "license": "Chris \"Torone\" CB, Music loops pack 2 - Sci-Fi. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ ; source https://torone.itch.io/music-loops-pack-2-sci-fi",
+          "attribution": "Music by Chris \"Torone\" CB; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/torone_action_02.ogg",
+          "path": "private/music_preview/torone_action_02.ogg",
+          "sha256": "f727a5c8b0329b3c075d999c089204b4913ee69eb1edd908b78535727fe1f554",
+          "license": "Chris \"Torone\" CB, Music loops pack 2 - Sci-Fi. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ ; source https://torone.itch.io/music-loops-pack-2-sci-fi",
+          "attribution": "Music by Chris \"Torone\" CB; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/torone_explore_03.ogg",
+          "path": "private/music_preview/torone_explore_03.ogg",
+          "sha256": "8eb072d5ca47d4a6fd9945b226b994c96fa71c793806986d71db6924a280b2eb",
+          "license": "Chris \"Torone\" CB, Music loops pack 2 - Sci-Fi. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ ; source https://torone.itch.io/music-loops-pack-2-sci-fi",
+          "attribution": "Music by Chris \"Torone\" CB; loop gain adjusted and encoded to Vorbis.",
+          "status": "approved"
+        },
+        {
+          "archive": "music",
+          "member": "private/music_preview/zhanko_rescue.ogg",
+          "path": "private/music_preview/zhanko_rescue.ogg",
+          "sha256": "cf45ffd59c0fc5cb75c12c3b376de94215d9a851eee5bf721b371887333dc97f",
+          "license": "Zhanko, Epic Battle Music Pack: creator explicitly permits royalty-free commercial gameplay use. https://zhankoepic.itch.io/epic-battle-music-pack-customizable-stems-for-game-devs",
+          "attribution": "Rescue Mission (Orchestra & Synth) by Zhanko; gain adjusted and encoded to Vorbis.",
           "status": "approved"
         }
       ]

@@ -409,8 +409,8 @@ func _ready() -> void:
 	_advanced_controls.add_child(_starfront_toggle)
 	_music_preview_toggle = CheckButton.new()
 	_music_preview_toggle.name = "LicensedMusicPreview"
-	_music_preview_toggle.text = "Licensed Soundtrack Preview"
-	_music_preview_toggle.tooltip_text = "Audition the optional owner-installed music. Missing tracks use the original soundtrack."
+	_music_preview_toggle.text = "Owner Boss Music Audition"
+	_music_preview_toggle.tooltip_text = "Audition the unapproved separate boss track on the owner device only. Standard music is always available when installed."
 	_music_preview_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	Presentation.action(_music_preview_toggle)
 	_music_preview_toggle.toggled.connect(func(value: bool):
@@ -461,6 +461,21 @@ func _ready() -> void:
 		cliffs.uri = "https://esawebb.org/images/weic2205a/"
 		cliffs.custom_minimum_size.y = Holo.DEFAULT.touch_height
 		_credits.add_child(cliffs)
+		var music_credit := Label.new()
+		music_credit.text = "Music by alkakrab · Chris (Torone) CB · Zhanko. Torone Sci-Fi loops: CC BY 4.0; gain adjusted and encoded to Vorbis."
+		music_credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_credits.add_child(music_credit)
+		for entry in [
+			["Alkakrab soundtrack", "https://alkakrab.itch.io/free-sci-fi-game-music-pack"],
+			["Torone soundtrack", "https://torone.itch.io/music-loops-pack-2-sci-fi"],
+			["Creative Commons Attribution 4.0", "https://creativecommons.org/licenses/by/4.0/"],
+			["Zhanko soundtrack", "https://zhankoepic.itch.io/epic-battle-music-pack-customizable-stems-for-game-devs"]
+		]:
+			var music_link := LinkButton.new()
+			music_link.text = entry[0]
+			music_link.uri = entry[1]
+			music_link.custom_minimum_size.y = Holo.DEFAULT.touch_height
+			_credits.add_child(music_link)
 	_pin = preload("res://scripts/ui/developer_pin.gd").new()
 	_column.add_child(_pin)
 	_pin.hide()
