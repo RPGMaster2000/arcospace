@@ -67,6 +67,9 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	drive.failure_multiplier = 1.0 - player.ftl_resistance
 	drive.rng.seed = seed_value * 131 + kind
 	var use_emp: bool = player.ship_name != "Titania"
+	var support: Dictionary = audit.get("support", {})
+	var support_hits := 0
+	var permanent_capacity: int = audit.get("permanent_capacity", player.hull_capacity)
 	for side in range(2):
 		hands[side].rng.seed = seed_value * 101 + side
 		hands[side].card_pool.assign([player, enemy][side].starting_cards)
@@ -116,6 +119,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 		if audit.get("route_study", false) and audit.has("battle_setup"):
 			drive.charge = mini(drive.charge_target, int(audit.battle_setup.emp_charge))
 			drive.disabled_turns = int(audit.battle_setup.emp_offline)
+			if audit.has("support") and audit.battle_setup.chasedown_charge_cap:
+				drive.charge = mini(drive.charge, maxi(0, drive.charge_target - 2))
 		use_emp = audit.emp
 	if Persistent.uses_history(hands[0].card_pool) or Persistent.uses_history(hands[1].card_pool):
 		for combatant in states: combatant.combat_history = Persistent.history()
@@ -171,11 +176,15 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			var notice: String = modifier.begin_round(round_number)
 			if kind == 1 and not notice.is_empty():
 				modifier.asteroid_strike(states[0], states[1])
-				if drive.take_hull_damage(Board.permanent_damage(before_hull, states[0].hull, player.hull_capacity)):
+				if drive.take_hull_damage(Board.permanent_damage(before_hull, states[0].hull, permanent_capacity)):
 					disruptions += 1
 			result = outcome(states, clock)
-			if not result.is_empty():
-				break
+			if not result.is_empty(): break
+			if not support.is_empty() and round_number > 1 and (round_number - 1) % int(support.interval) == 0:
+				Modifier.shielded_hit(states[1], support.damage)
+				support_hits += 1
+				result = outcome(states, clock)
+				if not result.is_empty(): break
 			drive.begin_player_turn()
 		var scheduled := Execution.begin_turn(states[side], states[1-side], modifier.shields_disabled())
 		if int(scheduled.get("direct_damage", 0)) > 0:
@@ -183,7 +192,7 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 				activity.scheduled_damage += int(scheduled.direct_damage)
 			else:
 				var prior: int = scheduled.target_before
-				var loss: int = Board.permanent_damage(prior, prior - int(scheduled.target), player.hull_capacity)
+				var loss: int = Board.permanent_damage(prior, prior - int(scheduled.target), permanent_capacity)
 				gross_damage += loss
 				if drive.take_hull_damage(loss): disruptions += 1
 			result = outcome(states, clock)
@@ -225,6 +234,8 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 					_count_card(stats, card, "held_turns")
 					if card != null and Execution.can_play(card, false, actor): _count_card(stats, card, "affordable")
 		# EMP is legal before taking an action and can save an expiring ship.
+		if side == 0 and audit.has("emp_policy"):
+			use_emp = audit.emp_policy.call(states[0], Execution.Traps.public_ship(states[1]))
 		if side == 0 and use_emp and drive.can_warp():
 			result = "emp_escape"
 			break
@@ -246,7 +257,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 			for index in range(2):
 				states[index].systems_failure_remaining = clock.remaining[names[index]]
 			if side == 0:
-				hands[0].select_allocation("systems" if Rules.systems_failure_triggered(states[0]) else audit.get("allocation", "balanced"))
+				var allocation: String = audit.get("allocation", "balanced")
+				if audit.has("allocate"):
+					allocation = audit.allocate.call(states[0], Execution.Traps.public_ship(states[1]), modifier.forecast_context())
+				hands[0].select_allocation("systems" if Rules.systems_failure_triggered(states[0]) else allocation)
 			var context: Dictionary = modifier.forecast_context() if modern else {}
 			var advantage: String = audit.get("attack_advantage", "") if side == 0 else ""
 			if not advantage.is_empty(): context.attack_advantage = advantage
@@ -343,12 +357,15 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 				var report: Dictionary = resolution.hull_damage
 				var amount: int = report.get(key, 0)
 				var prior: int = report.get(key + "_before", before_hull)
-				gross_damage += Board.permanent_damage(prior, prior - amount, player.hull_capacity)
-				if drive.take_hull_damage(Board.permanent_damage(prior, prior - amount, player.hull_capacity)):
+				gross_damage += Board.permanent_damage(prior, prior - amount, permanent_capacity)
+				if drive.take_hull_damage(Board.permanent_damage(prior, prior - amount, permanent_capacity)):
 					disruptions += 1
 			if modern:
 				if side == 0:
 					_count_card(stats, card, "discarded" if move.discard else "played")
+					if audit.has("emp_policy") and not move.discard:
+						if card.upgrade_level > 0: _count_card(stats, card, "upgraded")
+						_count_card(stats, card, "sacrifice", card.effects.get("hull_sacrifice", 0))
 					if not move.discard:
 						_count_card(stats, card, "target_hull", resolution.hull_damage.get("target", 0))
 						_count_card(stats, card, "shield_gain", maxi(0, states[0].shields - old_shields))
@@ -419,6 +436,10 @@ func play_match(player: Resource, enemy: Resource, kind: int, seed_value: int, a
 	assert(modern or not (player.ship_name == "Titania" and result == "emp_escape"))
 	var record := {"player": player.ship_name, "enemy": enemy.ship_name, "rank": enemy.enemy_rank, "modifier": Modifier.NAMES[kind], "seed": seed_value, "outcome": result, "rounds": rounds, "actions": actions, "emp_disruptions": disruptions, "failure_activations": activations}
 	if audit.has("pilot"):
+		if audit.has("emp_policy"):
+			record.support_hits = support_hits
+			record.charge = drive.charge
+			record.reserves = Rules.RESOURCES.map(func(key): return states[0][key])
 		record.protected_builds = protected_builds
 		record.enemy_production = Rules.PRODUCTION.map(func(key): return states[1][key])
 		record.final_hull = [states[0].hull, states[1].hull]
