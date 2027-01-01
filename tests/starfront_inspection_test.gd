@@ -66,6 +66,8 @@ func run() -> void:
 	touch(at, true)
 	await create_timer(0.55).timeout
 	check(host.inspecting and host.selected_encounter == poi, "Long touch opens the existing PoI preview")
+	var inventory_button: Button = host.screen.overview_hud.inventory_button
+	check(inventory_button.is_visible_in_tree() and inventory_button.disabled, "Read-only PoI inspection retains the disabled inventory launcher")
 	var post: Dictionary = host.state.planetary_post(poi)
 	if not post.is_empty():
 		check(host.title.text == map.planet_display_name(poi,post.name), "Long touch identifies the occupied planet in its preview")
@@ -102,6 +104,7 @@ func run() -> void:
 		touch(outside, false)
 		await create_timer(1.0).timeout
 	check(not host.inspecting and host.phase == host.Phase.OVERVIEW, "Tapping outside dismisses inspection")
+	check(inventory_button.is_visible_in_tree() and not inventory_button.disabled, "Returning to the chart enables the existing inventory launcher")
 	# The Trading Outpost must also have a discoverable exit while inspected.
 	var service: int = host.state.SERVICE_INDEX
 	if host.state.can_visit(service):
@@ -127,6 +130,7 @@ func run() -> void:
 	await create_timer(0.55).timeout
 	check(host.inspecting and host.view_kind == "preview", "Mouse hold opens enemy inspection without contact")
 	var hud: Control = host.screen.overview_hud
+	check(inventory_button.is_visible_in_tree() and inventory_button.disabled, "Enemy inspection retains the disabled inventory launcher")
 	check(hud._defense_overview_layout and hud.panels[4].is_visible_in_tree()
 		and hud.objective_panel.is_visible_in_tree(), "Read-only enemy inspection keeps the tactical command dock")
 	var enter: Node = host.screen.find_child("CombatEntry", true, false)

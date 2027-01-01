@@ -3662,12 +3662,16 @@ func _update_decoy_controls() -> void:
 	if not decoy_camera.is_empty() and not _deployment_available():
 		_cancel_decoy()
 	if ion_targeting and not _pulse_map_available(State.Pulses.ION): _cancel_ion_targeting()
-	var show_inventory: bool = state != null and state.is_defense() and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting
+	# The persistent command dock owns the launcher whenever it is mounted.
+	# Travel or read-only focus disables inventory actions rather than moving
+	# the remaining dock controls. The HUD still hides its unmounted layout.
+	var show_inventory: bool = state != null and state.is_defense() and not state.run_ended and phase != Phase.EXITED
+	var can_open_inventory: bool = show_inventory and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting
 	var count := 0
 	if show_inventory:
 		count = state.decoys + state.turret_inventory + state.pulse_count(State.Pulses.DISRUPTION) + state.pulse_count(State.Pulses.ION)
 	screen.overview_hud.set_inventory_access(show_inventory,
-		ion_targeting or (show_inventory and decoy_camera.is_empty() and _map_input_allowed()), count, ion_targeting)
+		ion_targeting or (can_open_inventory and decoy_camera.is_empty() and _map_input_allowed()), count, ion_targeting)
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
 	var bottom: float = star_map.size.y - 18.0
 	for region: Rect2 in star_map.hud_regions:
