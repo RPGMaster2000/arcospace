@@ -16,9 +16,19 @@ The original guided enemy-briefing prompt requested a two-ship comparison while 
 
 [Skill summary before](readiness-review/skill-before.webp) · [after](readiness-review/skill-after.webp): the real Command Center at 1280×720. The screenshot run reported X11 shared-memory errors while multiple windows were active; the individual frames were inspected, and the focused UI regression passed separately.
 
+## Follow-up verification on #414
+
+On the public fallback build, the compact skill-grid regression also passed with Godot 4.7.2 Forward Mobile on Vulkan llvmpipe. The seed 19 short pinch profile at 1608×720 measured median map draw calls of 103 stationary, 100 while zooming and 105 during travel with zoom (652, 686 and 686 across all viewports). One checked save took 23 ms at dispatch. A 4.39 s worst travel frame on this shared software renderer warrants a device trace. The sample does not isolate a cause or predict phone frame times.
+
+The equipment hints previously pointed to retired map buttons. They now follow Inventory → Kinetic Turret or Tactical Decoy → Deploy, with the same route in Game Reference. The occupied-planet lesson names Engage Liberation and explains when to claim victory. Compare the 804×360 Compatibility captures [before](readiness-review/planet-before.webp) and [after](readiness-review/planet-after.webp). The new checks failed on the previous copy and passed after the change in `strategic_pulses_test.gd` and `guided_context_test.gd`.
+
+An offline diagnostic extended the existing `tools/combat_depth.gd` pilot past the mothership through surviving threats. It ran mixed, liberation and rush routes for all six ships on seeds 1, 5, 19 and 42. Of 72 simulations, 13 secured the system, 58 ended in losses and one combat drew. Each ship secured the system at least once. Titania on seed 5 cleared all three lanes on both planets and finished with 92 Homeworld integrity. Across routes, 28 liberation wins secured two lanes and six secured all three. Six used the early claim action on the player turn.
+
+The probe checked 138 JSON save round trips for Hull, Salvage, pending choice, earned Skill Points and completion, and checked rejection of repeated victory transactions. It used the real expedition and lane models with simulated card play and result handoff. This was an ad hoc diagnostic, not a balance estimate, a UI playthrough or a substitute for restarting the game from disk.
+
 ## Still required before release sign-off
 
 - Complete uninterrupted first-player expeditions with multiple seeds and ships, including Titania; exercise both two- and three-lane liberation, different services and rewards, strategic equipment, the mothership and surviving threats, defeat, and a new expedition. Check Save & Continue at combat and reward screens on the target device.
-- Inspect all major screens and long content on a physical Android landscape phone, desktop and ultrawide. The local rendered checks used software Compatibility; they do not establish Mobile renderer or physical-device performance, touch feel, thermals or memory behavior.
+- Inspect all major screens and long content on a physical Android landscape phone, desktop and ultrawide. The local renderers used software rasterization. They cannot establish device performance, touch feel, thermals or memory behavior.
 - Listen to all four private SFX toggles independently and the owner-only soundtrack preview on actual audio hardware. Verify #413's music continuity by listening; do not include private recordings in public packages.
 - Follow [closed-alpha-release.md](closed-alpha-release.md) for signing, private bundle and platform gates. No signed Android/iOS device package or iOS simulator was built in this audit, and no tester distribution was authorized.
