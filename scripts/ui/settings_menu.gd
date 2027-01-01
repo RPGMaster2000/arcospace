@@ -370,7 +370,7 @@ func _ready() -> void:
 	_space_toggle = CheckButton.new()
 	_space_toggle.name = "GDCSpacePreview"
 	_space_toggle.text = "GDC Space Combat SFX"
-	_space_toggle.tooltip_text = "Preview private space battle sounds. Missing recordings use the current audio."
+	_space_toggle.tooltip_text = "Developer A/B: disable the standard space battle bank to compare stock sounds."
 	_space_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	Presentation.action(_space_toggle)
 	_space_toggle.toggled.connect(func(value: bool):
@@ -380,7 +380,7 @@ func _ready() -> void:
 	_ground_toggle = CheckButton.new()
 	_ground_toggle.name = "GDCGroundPreview"
 	_ground_toggle.text = "GDC Planetary Assault SFX"
-	_ground_toggle.tooltip_text = "Preview curated ground combat sounds independently of space battles."
+	_ground_toggle.tooltip_text = "Developer A/B: compare stock ground combat sounds."
 	_ground_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	Presentation.action(_ground_toggle)
 	_ground_toggle.toggled.connect(func(value: bool):
@@ -390,7 +390,7 @@ func _ready() -> void:
 	_interface_toggle = CheckButton.new()
 	_interface_toggle.name = "GDCInterfacePreview"
 	_interface_toggle.text = "GDC User Interface SFX"
-	_interface_toggle.tooltip_text = "Preview curated menu, selection, confirmation and upgrade feedback."
+	_interface_toggle.tooltip_text = "Developer A/B: compare stock interface audio."
 	_interface_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	Presentation.action(_interface_toggle)
 	_interface_toggle.toggled.connect(func(value: bool):
@@ -400,7 +400,7 @@ func _ready() -> void:
 	_starfront_toggle = CheckButton.new()
 	_starfront_toggle.name = "GDCStarfrontPreview"
 	_starfront_toggle.text = "GDC Starfront Interaction SFX"
-	_starfront_toggle.tooltip_text = "Preview strategic travel, PoI, purchases, rewards and threat feedback."
+	_starfront_toggle.tooltip_text = "Developer A/B: compare stock Starfront audio."
 	_starfront_toggle.custom_minimum_size.y = Holo.DEFAULT.touch_height
 	Presentation.action(_starfront_toggle)
 	_starfront_toggle.toggled.connect(func(value: bool):

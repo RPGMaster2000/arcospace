@@ -41,19 +41,35 @@ func run() -> void:
 	var original := ConfigFile.new()
 	original.load(Prefs.PATH)
 	Dev.lock()
+	# Old optional-preview flags cannot keep the standard mix disabled.
+	var legacy := ConfigFile.new()
+	legacy.set_value("sfx", "gdc_space", false)
+	legacy.set_value("sfx", "gdc_ground", false)
+	legacy.set_value("sfx", "gdc_interface", false)
+	legacy.set_value("sfx", "gdc_starfront", false)
+	legacy.save(Prefs.PATH)
+	var migrated := Sound.new()
+	root.add_child(migrated)
+	check(migrated.space_preview_active() and migrated.ground_preview_active()
+		and migrated.interface_preview_active() and migrated.starfront_preview_active()
+		and migrated.space_requested() and migrated.ground_requested()
+		and migrated.interface_requested() and migrated.starfront_requested(),
+		"Legacy opt-in flags do not disable standard mix on startup")
+	migrated.free()
 	service.set_volume(1.0, false)
-	service.set_space_preview(false, false)
-	check(service.set_space_preview(true, false) == ERR_UNAUTHORIZED, "Developer lock gates GDC")
+	check(service.space_preview_active() and service._space_bank != null, "Standard GDC space bank active in locked play")
+	check(service.set_space_preview(false, false) == ERR_UNAUTHORIZED, "Developer lock gates A/B override")
 	var settings = load("res://scripts/ui/settings_menu.gd").new()
 	root.add_child(settings)
 	check(not settings._space_toggle.visible, "Checkbox hidden in ordinary play")
 	Dev.unlock(Dev.DEVELOPER_PIN)
 	settings._refresh_developer_controls()
 	check(settings._space_toggle.visible, "Developer checkbox visible")
+	settings._space_toggle.button_pressed = false
 	settings._space_toggle.button_pressed = true
 	var config := ConfigFile.new()
 	config.load(Prefs.PATH)
-	check(config.get_value("sfx", "gdc_space", false) and service.space_requested(), "Real checkbox persists opt-in")
+	check(config.get_value("sfx", "gdc_space_enabled", false) and service.space_requested(), "Real checkbox persists opt-in")
 	settings.queue_free()
 	await process_frame
 	var bank = service._space_bank
@@ -138,7 +154,7 @@ func run() -> void:
 	original.save(Prefs.PATH)
 	Dev.lock()
 	service.refresh_qvantor_access()
-	check(service._space_bank == null and private_voices().is_empty(), "Relock immediately releases bank")
+	check(service.space_preview_active() and service._space_bank != null and private_voices().is_empty(), "Relock retains standard bank without stale scene voices")
 	print("Space SFX: %d checks, %d failures" % [checks, failures])
 	quit(int(failures > 0))
 

@@ -32,8 +32,8 @@ def plans(host):
             "1": ("Windows closed alpha ZIP", "alpha", ("windows",)),
             "2": ("Android closed alpha APK", "alpha", ("android",)),
             "3": ("Windows + Android closed alpha (same commit and bundle)", "alpha", ("windows", "android")),
-            "4": ("Windows owner audition ONLY", "audition", ("windows",)),
-            "5": ("Android owner audition ONLY", "audition", ("android",)),
+            "4": ("Windows owner music audition ONLY", "audition", ("windows",)),
+            "5": ("Android owner music audition ONLY", "audition", ("android",)),
             "6": ("Public Windows smoke (no private assets)", "public", ("windows",)),
             **common,
         }
@@ -42,14 +42,14 @@ def plans(host):
             "1": ("iPhone simulator closed alpha (test only)", "alpha", ("simulator",)),
             "2": ("Signed local iOS IPA (no TestFlight upload)", "alpha", ("device",)),
             "3": ("Android closed alpha APK", "alpha", ("android",)),
-            "4": ("iPhone simulator owner audition ONLY", "audition", ("simulator",)),
-            "5": ("Android owner audition ONLY", "audition", ("android",)),
+            "4": ("iPhone simulator owner music audition ONLY", "audition", ("simulator",)),
+            "5": ("Android owner music audition ONLY", "audition", ("android",)),
             "6": ("Public iPhone simulator smoke (no private assets)", "public", ("simulator",)),
             **common,
         }
     return {
         "1": ("Android closed alpha APK", "alpha", ("android",)),
-        "5": ("Android owner audition ONLY", "audition", ("android",)),
+        "5": ("Android owner music audition ONLY", "audition", ("android",)),
         "6": ("Public Android smoke (unsigned)", "public", ("android",)),
         **common,
     }

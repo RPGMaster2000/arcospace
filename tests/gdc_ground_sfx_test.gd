@@ -34,19 +34,20 @@ func run() -> void:
 	original.load(Prefs.PATH)
 	Dev.lock()
 	service.set_volume(1.0, false)
-	service.set_ground_preview(false, false)
-	service.set_space_preview(false, false)
-	check(service.set_ground_preview(true, false) == ERR_UNAUTHORIZED, "Developer lock gates ground preview")
+	check(service.ground_preview_active() and service._ground_bank != null, "Standard GDC ground bank active in locked play")
+	check(service.set_ground_preview(false, false) == ERR_UNAUTHORIZED, "Developer lock gates ground A/B override")
 	var settings = load("res://scripts/ui/settings_menu.gd").new()
 	root.add_child(settings)
 	check(not settings._ground_toggle.visible, "Ground checkbox hidden in ordinary play")
 	Dev.unlock(Dev.DEVELOPER_PIN)
+	service.set_space_preview(false, false)
+	service.set_ground_preview(false, false)
 	settings._refresh_developer_controls()
 	check(settings._ground_toggle.visible and settings._space_toggle.visible, "Independent developer options")
 	settings._ground_toggle.button_pressed = true
 	var config := ConfigFile.new()
 	config.load(Prefs.PATH)
-	check(config.get_value("sfx", "gdc_ground", false) and not service.space_requested(), "Ground opt-in leaves space unchanged")
+	check(config.get_value("sfx", "gdc_ground_enabled", false) and not service.space_requested(), "Ground opt-in leaves space unchanged")
 	settings.queue_free()
 	await process_frame
 	var real = service._ground_bank
@@ -126,7 +127,7 @@ func run() -> void:
 	original.save(Prefs.PATH)
 	Dev.lock()
 	service.refresh_qvantor_access()
-	check(service._ground_bank == null, "Relock releases private ground bank")
+	check(service.ground_preview_active() and service._ground_bank != null, "Relock restores normal ground bank")
 	for child in root.get_node("Music").get_children():
 		if child is AudioStreamPlayer: child.stop()
 	await create_timer(0.25).timeout

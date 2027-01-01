@@ -1,7 +1,7 @@
 extends "res://scripts/audio/space_bank.gd"
 ## Strategic one-shots only. Scope and commitment are selected by existing
 ## Starfront presentation owners; no added engines, per-frame cues or music.
-const STARFRONT_ROOTS = ["user://starfront_sfx/", "res://private/starfront_sfx/"]
+const STARFRONT_ROOTS = ["res://private/starfront_sfx/", "user://starfront_sfx/"]
 const STARFRONT_CUES = {
 	"departure": ["16-112 19-057", -10, 0.91, 1, "travel", 0.4],
 	"arrival": ["19-061 19-060", -11, 0.96, 1, "arrival", 0.4],
@@ -10,7 +10,7 @@ const STARFRONT_CUES = {
 	"contact": ["18-017 19-034", -9, 0.95, 1, "contact", 0.5],
 	"interception": ["18-016 19-042", -8, 0.92, 2, "warning", 0.5],
 	"reward": ["18-023 19-056", -7, 0.95, 2, "reward", 0.45],
-	"liberation_reward": ["19-056", -16, 0.95, 2, "reward", 0.45],
+	"liberation_reward": ["19-049", -19, 0.95, 2, "reward", 0.45],
 	"result_negative": ["19-050 18-035", -9, 0.95, 1, "reward", 0.45],
 	"purchase": ["19-049 18-025", -9, 0.95, 1, "purchase", 0.35],
 	"repair": ["19-012 19-052", -8, 1.0, 1, "repair", 0.35],
@@ -33,3 +33,6 @@ func _init() -> void:
 func resolve(id: StringName) -> Resource:
 	if not STARFRONT_CUES.has(id): return null
 	return resolve_spec(StringName("starfront_preview_" + str(id)), STARFRONT_CUES[id], "starfront_preview_")
+
+static func liberation_reward_gain() -> float:
+	return 0.45

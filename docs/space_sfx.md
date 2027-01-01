@@ -1,6 +1,6 @@
 # GDC Space Combat SFX
 
-**Developer Testing → Settings → GDC Space Combat SFX** enables a local experiment. The default is off. The developer lock overrides a saved preference. A release or public checkout needs no files, network access, extra buses or new audio nodes. A missing primary uses the current event, including Qvantor if separately requested. A missing optional layer is silent. Throttling never retries through another bank.
+The GDC banks are the standard sound effects when installed. No developer unlock or toggle is needed. Developer Access retains independent A/B controls (all default on); normal locked play always uses the standard banks. A public checkout without the private files falls back to stock audio or an independently enabled developer Qvantor bank, and absent supplemental cues are silent. No extra buses, gameplay effects or new audio nodes.
 
 ## Review and provenance
 
@@ -30,7 +30,7 @@ Use [Sonniss GDC bundle terms](https://sonniss.com/gdc-bundle-license/). These a
 
 1. Outside Git, preserve each original WAV under its curated name below `2015/` through `2019/`. Place the five corresponding original catalogues beside these directories as `2015.csv` through `2019.csv` (2018–2019 have a different column order, handled by the preparer). Alternatively supply `masters/YY-NNN.wav` and an `index.json` keyed by slot with `source`, `orig`, `file`, `url`, integer `size` and hex `crc` (empty if absent).
 2. In a private Python environment install NumPy and SoundFile with Vorbis support. Run `python tools/prepare_space_sfx.py PATH_TO_PRIVATE_INPUT`. The tool checks file sizes and available CRCs, applies trims, band limiting, mono conversion, 32 kHz resampling, short fades and peak/RMS limits. It creates the ignored `private/space_sfx/.gdignore` before writing any Ogg files. Preserve that marker. Leave the source WAVs untouched.
-3. For editor runs the project reads those Ogg files directly. For a licensed internal build, provision only the selected numbered Ogg files to the app's private `user://space_sfx/` directory on the test device. This directory has priority. Keep them out of export presets, public packages and CI. Toggle off and back on to clear cached misses after installation.
+3. For editor runs the project reads the numbered Ogg files directly. Standard Godot exports automatically add only the checksum-pinned approved GDC files via the editor export plugin; Release.cmd uses the approved alpha bundle. Installed project/PCK audio takes precedence over user overrides. Restart after extracting the packs. Never publish loose recordings; public CI runs without them.
 4. Regenerate both public tables with `godot --headless --path . --script res://tools/space_sfx_matrix.gd`. Confirm the public diff contains no private content.
 
 ## Verification

@@ -1,6 +1,6 @@
 extends "res://scripts/audio/space_bank.gd"
 ## Short unobtrusive inputs, distinct positive progression and panel transitions.
-const UI_ROOTS = ["user://ui_sfx/", "res://private/ui_sfx/"]
+const UI_ROOTS = ["res://private/ui_sfx/", "user://ui_sfx/"]
 const UI_CUES = {
 	"ui_select": ["15-080 15-085", -19, 0.92, 0, "select", 0.075],
 	"ui_confirm": ["19-049", -13, 0.94, 0, "confirm", 0.12],

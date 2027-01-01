@@ -362,8 +362,8 @@ func depart() -> void:
 	phase_tween.parallel().tween_method(_lift_departure.bind(start), 0.0, 1.0, duration * 0.205).set_trans(Tween.TRANS_SINE)
 	phase_tween.parallel().tween_method(_set_thrust, 0.48, 0.72, duration * 0.205)
 	phase_tween.tween_callback(func(): Sound.play(&"ship_departure", self))
-	# Add two seconds of visible travel and one second of fade at authored
-	# speed, scaling proportionally for accelerated test/preview fixtures.
+	# Keep the longer visible departure and fade timing, scaling
+	# proportionally for accelerated test/preview fixtures.
 	var factor := duration / 8.65
 	var travel := duration * 0.229 + 2.0 * factor
 	var fade := duration * 0.065 + 1.0 * factor
@@ -388,7 +388,9 @@ func _lift_departure(amount: float, start: Vector3) -> void:
 
 
 func _follow_departure(amount: float, start: Vector3) -> void:
-	var track := 1.3 + amount * 8.0 + amount * amount * 11.0
+	# Preserve the 1.3-unit clamp-release pose, then double the
+	# accelerating travel over the existing flight and fade duration.
+	var track := 1.3 + 2.0 * (amount * 8.0 + amount * amount * 11.0)
 	var basis: Basis = hangar.berth_frame(selected_index).basis
 	# Continue smoothly along the open berth, without vertical lift.
 	var at := start + basis * Vector3(0, 0, track)

@@ -43,6 +43,10 @@ window/frame_pacing/android/swappy_mode=0
 
 import/use_multiple_threads=false
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/arcospace_audio_export/plugin.cfg")
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

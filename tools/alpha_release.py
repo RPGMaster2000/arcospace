@@ -58,6 +58,7 @@ def soundtrack(project, approval, profile):
 
 
 def configure(project, spec, sha, target, payload):
+    (project / ".arcospace-release-staged").touch()
     def patch(file, changes):
         path = project / file
         text = path.read_text(encoding="utf-8")
@@ -103,7 +104,12 @@ def configure(project, spec, sha, target, payload):
         extra.append(NOTICE)
     presets = project / "export_presets.cfg"
     text = presets.read_text(encoding="utf-8").replace('include_filter="', 'include_filter="' + ", ".join(extra) + ", ")
-    # Only the approved audition subset can reach this temporary stage.
+    # Only byte-verified staged bank files are present. Normal editor exports
+    # instead use the pinned GDC export plugin without changing the source ZIPs.
+    for bank in ("space", "ground", "ui", "starfront"):
+        if any(path.startswith(f"private/{bank}_sfx/") for path in payload):
+            text = text.replace(f", private/{bank}_sfx/*", "")
+    # Music remains owner audition-only.
     if any(path.startswith("private/music_preview/") for path in payload):
         text = text.replace(", private/music_preview/*", "")
     presets.write_text(text, encoding="utf-8", newline="\n")

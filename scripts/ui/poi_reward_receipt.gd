@@ -212,7 +212,15 @@ func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 	_fit()
 	_queue_fit()
 	_focus_primary.call_deferred()
-	if outcome == 1: Holo.audio(Holo.DEFAULT.reward_sound, self)
+	if result_success >= 0:
+		# Explicit liberation result owns exactly one cue. Never layer the
+		# loud generic loot reveal on top of it.
+		if outcome == 1:
+			Sound.starfront(&"liberation_reward", self, &"ui_select", Sound.StarfrontBank.liberation_reward_gain())
+		else:
+			Sound.starfront(&"result_negative", self)
+	elif outcome == 1:
+		Holo.audio(Holo.DEFAULT.reward_sound, self)
 	# Only the receipt panel and its details fade, not the parked map.
 	# Reduced Motion and Skip Cinematics settle at once.
 	var seconds := 0.0 if Preferences.skip_cinematics() else Motion.duration(0.52, true)

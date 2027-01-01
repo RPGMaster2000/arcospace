@@ -2,7 +2,7 @@ extends RefCounted
 ## Private Vorbis takes. IDs are catalogue year and one-based data row.
 ## No path lookup is performed until the gated space preview is requested.
 const Definition = preload("res://scripts/audio/sound_event.gd")
-const ROOTS = ["user://space_sfx/", "res://private/space_sfx/"]
+const ROOTS = ["res://private/space_sfx/", "user://space_sfx/"]
 const LIMIT = 6 * 1024 * 1024
 const MAX_TAKE = 192 * 1024
 const SIGNATURES = {
