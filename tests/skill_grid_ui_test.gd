@@ -81,12 +81,59 @@ func run() -> void:
 	drag.relative = Vector2(30, 20)
 	canvas._gui_input(drag)
 	check(canvas.pan == pan_before + drag.relative, "Mouse drag pans without purchasing a node")
+	await verify_stationary_chrome(screen, state)
 	await reward_showcase(screen, state)
 	await aligned_layout_and_resume(screen, state)
 	screen.queue_free()
 	await process_frame
 	print("Skill grid UI: %d failures" % failures)
 	quit(1 if failures else 0)
+
+
+func verify_stationary_chrome(screen: CanvasLayer, state: Resource) -> void:
+	var canvas = screen.canvas
+	var backdrop := canvas.get_node_or_null("GraphBackdrop") as Control
+	var sweep := canvas.get_node_or_null("GraphScanlines") as Control
+	check(backdrop != null and sweep != null, "Graph art and ambient sweep are separate presentation layers")
+	if backdrop == null or sweep == null: return
+	var old_motion := Prefs.ui_motion()
+	var snapshot := Save.encode(state)
+	var node: Dictionary = State.SkillGraph.nodes()["thunderbolt/energy"]
+	var artwork: Rect2 = canvas._blueprint_rect(canvas.BLUEPRINTS.thunderbolt)
+	var original_pos: Vector2 = canvas._point(node)
+	var original_transform: Transform2D = backdrop.get_global_transform()
+	var backdrop_bounds: Rect2 = backdrop.get_rect()
+	canvas.magnify(1.2, Vector2(70, 100))
+	canvas.pan += Vector2(28, -12)
+	canvas.queue_redraw()
+	check(canvas._point(node).distance_to(original_pos) > 2.0,
+		"Pan and cursor-centered zoom move actual graph nodes")
+	check(canvas._blueprint_rect(canvas.BLUEPRINTS.thunderbolt) == artwork
+		and backdrop.get_rect() == backdrop_bounds and backdrop.get_global_transform() == original_transform,
+		"Ship diagram stays fixed to the graph window while its nodes are panned and zoomed")
+	canvas.focus_on(node.id)
+	check(canvas._blueprint_rect(canvas.BLUEPRINTS.thunderbolt) == artwork,
+		"Focusing a committed node does not move the ship diagram")
+	check(sweep.mouse_filter == Control.MOUSE_FILTER_IGNORE and backdrop.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and canvas.clip_contents and sweep.get_rect() == Rect2(Vector2.ZERO, canvas.size),
+		"Scanlines remain clipped to the graph and cannot steal taps or pinches")
+	Prefs.set_ui_motion(1)
+	check(canvas.is_processing(), "Visible graph starts its decorative sweep")
+	var phase: float = canvas._sweep_elapsed
+	await create_timer(0.1).timeout
+	check(canvas._sweep_elapsed > phase, "Sweep progresses across the stationary graph window")
+	screen.shade.hide()
+	check(not canvas.is_processing(), "Hidden Engineering view stops sweep processing")
+	screen.shade.show()
+	check(canvas.is_processing(), "Returning to the graph resumes the sweep")
+	Prefs.set_ui_motion(0)
+	check(not canvas.is_processing() and canvas.scan == 1.0,
+		"Reduced Motion immediately stops the ambient sweep and any decorative registration")
+	var stopped: float = canvas._sweep_elapsed
+	await create_timer(0.1).timeout
+	check(canvas._sweep_elapsed == stopped, "Disabled sweep performs no animation work")
+	check(Save.encode(state) == snapshot, "Stationary graph art and ambient animation never modify progression")
+	Prefs.set_ui_motion(old_motion)
 
 
 func reward_showcase(screen: CanvasLayer, state: Resource) -> void:

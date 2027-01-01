@@ -22,6 +22,10 @@ const BLUEPRINTS := {
 }
 const TOOL_CLEARANCE := 44.0
 const RESUME_ZOOM := 1.32
+# Cosmetic sweep is intentionally slower than the entry registration.
+const SWEEP_SECONDS := 4.8
+const SWEEP_REST_SECONDS := 2.2
+const SWEEP_DRAW_STEP := 1.0 / 24.0
 enum NodeState { DORMANT, REACHABLE, AVAILABLE, PURCHASED, START }
 const ENERGIZED := Color("66e8dd")
 const CHOICE_INK := Color("ffd692")
@@ -47,7 +51,12 @@ var flash := 0.0:
 var scan := 1.0:
 	set(value):
 		scan = value
-		queue_redraw()
+		if is_instance_valid(_scan_layer): _scan_layer.queue_redraw()
+var _backdrop: Control
+var _scan_layer: Control
+var _sweep_elapsed := 0.0
+var _sweep_tick := 0.0
+var _sweep_drawn := false
 var zoom := 1.0
 var press := Vector2.ZERO
 var mouse_down := false
@@ -63,16 +72,68 @@ var pulse := 1.0:
 
 func _ready() -> void:
 	clip_contents = true
+	# Screen-fixed background and cosmetic sweep are drawn by their own
+	# canvas items behind the interactive graph. Neither inherits its pan/zoom,
+	# and a sweep tick never rebuilds the node/link draw list.
+	_backdrop = _chrome_layer("GraphBackdrop")
+	_backdrop.draw.connect(_draw_backdrop)
+	_scan_layer = _chrome_layer("GraphScanlines")
+	_scan_layer.draw.connect(_draw_scanlines)
+	Motion.Preferences.events.ui_motion_changed.connect(_refresh_motion.unbind(1))
+	visibility_changed.connect(_refresh_motion)
+	_refresh_motion()
 	focus_mode = Control.FOCUS_ALL
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
 	mouse_exited.connect(_hover.bind(""))
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	resized.connect(queue_redraw)
+	resized.connect(_redraw_window)
 	visibility_changed.connect(func():
 		if not is_visible_in_tree():
 			mouse_down = false
 			fingers.clear())
+
+
+func _chrome_layer(layer_name: String) -> Control:
+	var layer := Control.new()
+	layer.name = layer_name
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.focus_mode = Control.FOCUS_NONE
+	layer.show_behind_parent = true
+	add_child(layer, false, Node.INTERNAL_MODE_FRONT)
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return layer
+
+
+func _redraw_window() -> void:
+	_backdrop.queue_redraw()
+	_scan_layer.queue_redraw()
+	queue_redraw()
+
+
+func _refresh_motion() -> void:
+	var enabled := is_visible_in_tree() and state != null and Motion.duration(1.0, true) > 0.0
+	set_process(enabled)
+	_scan_layer.visible = enabled
+	if enabled:
+		_scan_layer.queue_redraw()
+	else:
+		Motion.stop(self, &"grid_scan")
+		Motion.restore_panel(self)
+		scan = 1.0
+		_sweep_elapsed = 0.0
+		_sweep_tick = 0.0
+		_sweep_drawn = false
+
+
+func _process(delta: float) -> void:
+	# No work while this graph is hidden or decorative motion is disabled.
+	_sweep_elapsed = fposmod(_sweep_elapsed + delta, SWEEP_SECONDS + SWEEP_REST_SECONDS)
+	_sweep_tick += delta
+	if _sweep_tick < SWEEP_DRAW_STEP: return
+	_sweep_tick = fposmod(_sweep_tick, SWEEP_DRAW_STEP)
+	if scan >= 1.0 and (_sweep_elapsed < SWEEP_SECONDS or _sweep_drawn):
+		_scan_layer.queue_redraw()
 
 
 func display(id: String) -> void:
@@ -91,8 +152,11 @@ func display(id: String) -> void:
 	Motion.restore_panel(self)
 	Motion.stop(self, &"grid_scan")
 	scan = 1.0
+	_sweep_elapsed = 0.0
+	_sweep_tick = 0.0
+	_refresh_motion()
 	var duration := Motion.duration(0.20, true)
-	if duration > 0.0 and is_inside_tree():
+	if duration > 0.0 and is_visible_in_tree():
 		modulate.a = 0.40
 		var flicker := Motion.start(self, &"panel")
 		flicker.tween_property(self, "modulate:a", 0.92, duration * 0.32)
@@ -102,7 +166,7 @@ func display(id: String) -> void:
 		Motion.start(self, &"grid_scan").tween_property(self, "scan", 1.0, 0.65)
 	if region.is_empty() and not unlock_pending.is_empty():
 		_flash_unlocked()
-	queue_redraw()
+	_redraw_window()
 
 
 func focus_on(id: String) -> void:
@@ -184,43 +248,74 @@ func _overview_point(id: String) -> Vector2:
 	return size / 2.0 + Vector2.from_angle(angle) * size * Vector2(0.32, 0.35)
 
 
+func _ink() -> Color:
+	return Color(Graph.Catalog.REGIONS[region].color) if not region.is_empty() else Color("4cabc1")
+
+
 func _draw() -> void:
-	var accent := Color(Graph.Catalog.REGIONS[region].color) if not region.is_empty() else Color("4cabc1")
-	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND.lerp(accent, 0.075 if not region.is_empty() else 0.0))
+	if state == null: return
+	if region.is_empty(): _overview()
+	else: _tree()
+
+
+func _draw_backdrop() -> void:
+	var accent := _ink()
+	_backdrop.draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND.lerp(accent, 0.075 if not region.is_empty() else 0.0))
 	for x in range(0, int(size.x), 26):
-		draw_line(Vector2(x, 0), Vector2(x, size.y), Color(accent, 0.065))
+		_backdrop.draw_line(Vector2(x, 0), Vector2(x, size.y), Color(accent, 0.065))
 	for y in range(0, int(size.y), 26):
-		draw_line(Vector2(0, y), Vector2(size.x, y), Color(accent, 0.065))
-	if state == null:
-		return
-	if region.is_empty():
-		_overview()
-	else:
-		_blueprint(accent)
-		_tree()
+		_backdrop.draw_line(Vector2(0, y), Vector2(size.x, y), Color(accent, 0.065))
+	if state != null and not region.is_empty(): _blueprint(accent)
+
+
+func _blueprint_area() -> Rect2:
+	# Window coordinates only. The artwork does not follow graph origin,
+	# pan, zoom, focus_anchor or selected node.
+	return Rect2(Vector2(10.0, TOOL_CLEARANCE), Vector2(maxf(1.0, size.x - 20.0), maxf(1.0, size.y - TOOL_CLEARANCE)))
+
+
+func _blueprint_rect(texture: Texture2D) -> Rect2:
+	var area := _blueprint_area()
+	var extent: Vector2 = texture.get_size()
+	extent *= minf(area.size.x / extent.x, area.size.y / extent.y)
+	return Rect2(area.get_center() - extent * 0.5, extent)
 
 
 func _blueprint(accent: Color) -> void:
-	# Static, precomputed silhouette of the actual ship. One cheap texture
-	# behind the graph; no live 3D viewport, particle system or always-on tween.
-	var center := _graph_center()
-	var available := Vector2(maxf(1.0, size.x - 20), maxf(1.0, size.y - TOOL_CLEARANCE))
+	# Precomputed silhouette, one cheap texture behind the graph.
 	if BLUEPRINTS.has(region):
 		var texture: Texture2D = BLUEPRINTS[region]
-		var extent: Vector2 = texture.get_size()
-		extent *= minf(available.x / extent.x, available.y / extent.y)
-		draw_texture_rect(texture, Rect2(center - extent * 0.5, extent), false, Color(accent, 0.15))
+		_backdrop.draw_texture_rect(texture, _blueprint_rect(texture), false, Color(accent, 0.15))
 	else:
-		var radius := minf(available.x, available.y) * 0.38
+		var area := _blueprint_area()
+		var center := area.get_center()
+		var radius := minf(area.size.x, area.size.y) * 0.38
 		for ratio in [0.30, 0.58, 0.82, 1.0]:
-			draw_arc(center, radius * ratio, 0.0, TAU, 64, Color(accent, 0.12), 1.2, true)
+			_backdrop.draw_arc(center, radius * ratio, 0.0, TAU, 64, Color(accent, 0.12), 1.2, true)
 		for index in 8:
 			var dir := Vector2.from_angle(index * TAU / 8.0)
-			draw_line(center + dir * radius * 0.3, center + dir * radius, Color(accent, 0.10), 1.0, true)
-	if scan < 1.0:
-		var x := lerpf(0.0, size.x, scan)
-		draw_rect(Rect2(x - 9, TOOL_CLEARANCE, 18, maxf(0.0, size.y - TOOL_CLEARANCE)), Color(accent, 0.045))
-		draw_line(Vector2(x, TOOL_CLEARANCE), Vector2(x, size.y), Color(accent, 0.16), 1.0, true)
+			_backdrop.draw_line(center + dir * radius * 0.3, center + dir * radius, Color(accent, 0.10), 1.0, true)
+
+
+func _draw_scanlines() -> void:
+	var height := maxf(0.0, size.y - TOOL_CLEARANCE)
+	var progress := scan if scan < 1.0 else _sweep_elapsed / SWEEP_SECONDS
+	_sweep_drawn = progress < 1.0 and height > 0.0 and size.x > 0.0
+	if not _sweep_drawn: return
+	# A few very faint trailing strips and brighter hairlines travel left to
+	# right through the chart's content only. Explicit edge clamps keep all
+	# draw calls within the scissored graph window and out of its toolbar.
+	var accent := _ink().lightened(0.25)
+	var lead := lerpf(-4.0, size.x + 36.0, progress)
+	for strip: Vector3 in [Vector3(-32.0, 30.0, 0.022), Vector3(-13.0, 11.0, 0.034), Vector3(-3.0, 3.0, 0.055)]:
+		var left := clampf(lead + strip.x, 0.0, size.x)
+		var right := clampf(lead + strip.x + strip.y, 0.0, size.x)
+		if right > left:
+			_scan_layer.draw_rect(Rect2(left, TOOL_CLEARANCE, right - left, height), Color(accent, strip.z))
+	for line: Vector2 in [Vector2(0.0, 0.13), Vector2(-7.0, 0.07), Vector2(-18.0, 0.045)]:
+		var x := lead + line.x
+		if x >= 0.5 and x <= size.x - 0.5:
+			_scan_layer.draw_rect(Rect2(x - 0.5, TOOL_CLEARANCE, 1.0, height), Color(accent, line.y))
 
 
 func _overview() -> void:

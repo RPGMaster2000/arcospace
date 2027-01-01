@@ -2,6 +2,8 @@ extends "res://scripts/audio/space_bank.gd"
 ## Battle-only professional ground palette; shares the bounded Vorbis loader.
 ## Distinct names and replay groups keep A/B, cooldowns and variant history isolated.
 const GROUND_ROOTS = ["user://ground_sfx/", "res://private/ground_sfx/"]
+# Retired 17-112 remains in the pinned v5 owner archive for backwards
+# compatibility; it is no longer played as a ground victory cue.
 const GROUND_CUES = {
 	"weapon_kinetic": ["15-002 17-062 16-045", -5, 0.92, 1, "volley", 0.12],
 	"orbital_beam": ["16-045 17-062 18-014", -5, 0.9, 1, "launch", 0.10],
@@ -20,7 +22,7 @@ const GROUND_CUES = {
 	"reinforcements": ["19-052 18-040 18-003", -8, 0.96, 1, "reinforce", 0.32],
 	"lane_secured": ["18-023 19-045", -7, 0.97, 2, "lane", 0.5],
 	"lane_lost": ["19-050 18-035", -8, 0.93, 2, "lane", 0.5],
-	"victory": ["17-112 18-023", -6, 0.9, 2, "result", 0.6],
+	"victory": ["19-049", -13, 0.94, 2, "result", 0.6],
 	"defeat": ["16-035 18-035", -7, 0.85, 2, "result", 0.6],
 	"withdrawal": ["19-036", -10, 0.90, 1, "result", 0.6],
 	"arrival": ["16-112", -10, 0.95, 1, "arrival", 0.6],
@@ -69,3 +71,8 @@ static func committed_hit(loss: int) -> StringName:
 
 static func outcome_cue(outcome: String) -> StringName:
 	return &"victory" if outcome == "VICTORY" else (&"withdrawal" if outcome.is_empty() else &"defeat")
+
+
+static func outcome_gain(outcome: String) -> float:
+	# Quiet both the optional bank and its existing stock fallback on victory.
+	return 0.65 if outcome == "VICTORY" else 1.0

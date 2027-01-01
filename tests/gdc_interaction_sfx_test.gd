@@ -79,6 +79,8 @@ func run() -> void:
 	var required := "--require-private" in OS.get_cmdline_user_args()
 	verify_bank(service._interface_bank, UI.UI_CUES, required, ["upgrade_acquired", "ui_confirm"])
 	verify_bank(service._starfront_bank, Chart.STARFRONT_CUES, required, ["reward","purchase","repair","result_negative"])
+	var liberation: Array = Chart.STARFRONT_CUES.get("liberation_reward", [])
+	check(liberation.size() >= 2 and liberation[0] == "19-056" and liberation[1] <= -16, "Liberation reward has a quiet distinct cue")
 	var ui_fixture := fixture(UI.new(), UI.UI_CUES)
 	var chart_fixture := fixture(Chart.new(), Chart.STARFRONT_CUES)
 	service._interface_bank.cache[&"ui_preview_ui_confirm"] = null
@@ -88,6 +90,9 @@ func run() -> void:
 	check(Sound.starfront(&"departure", root, &"map_departure") and not heard(&"starfront_preview_departure"), "Missing chart take uses stock")
 	service._interface_bank = ui_fixture
 	service._starfront_bank = chart_fixture
+	reset()
+	check(Sound.starfront(&"liberation_reward", root) and heard(&"starfront_preview_liberation_reward"), "Actual receipt cue uses its own private event")
+	check(service.players.any(func(p): return p.playing and p.get_meta(&"event") == &"starfront_preview_liberation_reward" and p.volume_db <= -16.0), "Receipt cue is quieter without changing other rewards")
 	# Real shared presentation buttons distinguish a normal click from a
 	# primary confirmation; no changes to stock behavior when preview is off.
 	var panel := Node.new()

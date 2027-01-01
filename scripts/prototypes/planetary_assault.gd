@@ -1307,7 +1307,7 @@ func _player_order(slot: int, discard: bool) -> void:
 		busy = false
 		_show_phase("ALLIED EXTRA ACTION" if result.get("extra", false) else (model.outcome if not model.outcome.is_empty() else "ALLIED COMMAND"))
 		if not model.outcome.is_empty():
-			Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal")
+			Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal", Sound.GroundBank.outcome_gain(model.outcome))
 			_finish_expedition_result()
 		return
 	await _next_round()
@@ -1385,7 +1385,7 @@ func _next_round() -> void:
 	_set_hand_retracted(false)
 	_show_phase("ALLIED COMMAND" if model.outcome.is_empty() else model.outcome)
 	if not model.outcome.is_empty():
-		Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal")
+		Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal", Sound.GroundBank.outcome_gain(model.outcome))
 		_finish_expedition_result()
 
 func _finish_expedition_result() -> void:
@@ -1398,7 +1398,7 @@ func _request_exit() -> void:
 	if model.can_claim_victory():
 		if busy or result_sent or not model.claim_victory(): return
 		_show_phase(model.outcome)
-		Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal")
+		Sound.ground(Sound.GroundBank.outcome_cue(model.outcome), self, &"result_reveal", Sound.GroundBank.outcome_gain(model.outcome))
 		if expedition_mode:
 			_finish_expedition_result()
 			return
