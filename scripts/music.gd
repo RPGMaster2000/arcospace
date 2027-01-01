@@ -49,8 +49,30 @@ func _ready() -> void:
 	set_volume(float(settings.get_value("music", "volume", 1.0)), false)
 	_apply_mute()
 	_preview_active = preview_active()
-	if _preview_active: _preview_bank = PreviewBank.new()
+	if _preview_active: _preview_bank = _new_preview_bank()
 	set_process(false)
+
+
+func _new_preview_bank() -> RefCounted:
+	var bank := PreviewBank.new()
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH) == OK:
+		var prior := str(settings.get_value("music", "starfront_last_take", ""))
+		if prior in PreviewBank.POOLS.starsystem:
+			bank.last_take["starsystem"] = prior
+	return bank
+
+
+func _remember_starfront_take(take_id: String) -> void:
+	# Only save a successfully decoded take, so a missing bank cannot advance
+	# the rotation. Re-read shared settings to preserve other current options.
+	var settings := ConfigFile.new()
+	var error := settings.load(SETTINGS_PATH)
+	if error != OK and error != ERR_FILE_NOT_FOUND: return
+	if settings.get_value("music", "starfront_last_take", "") == take_id: return
+	settings.set_value("music", "starfront_last_take", take_id)
+	if settings.save(SETTINGS_PATH) != OK:
+		push_warning("Could not save Starfront music rotation")
 
 
 func _make_player() -> AudioStreamPlayer:
@@ -174,6 +196,7 @@ func _start_track(track: String, context := "") -> void:
 		var take: Dictionary = _preview_bank.next_take(current_context)
 		if not take.is_empty():
 			preview_take = take.id
+			if current_context == "starsystem": _remember_starfront_take(preview_take)
 			# All owner audition tracks are level-matched offline. Keep the existing Music bus slider.
 			player.volume_db = BASE_VOLUME_DB
 			player.stream = take.stream
@@ -257,7 +280,7 @@ func refresh_preview_access() -> void:
 	var active := preview_active()
 	if active == _preview_active: return
 	_preview_active = active
-	_preview_bank = PreviewBank.new() if active else null
+	_preview_bank = _new_preview_bank() if active else null
 	# Relocking must release the private voice immediately. Keep the logical
 	# silent result and other contexts without private music uninterrupted.
 	if not current_track.is_empty() and (not preview_take.is_empty() or (active and PreviewBank.POOLS.has(current_context))):

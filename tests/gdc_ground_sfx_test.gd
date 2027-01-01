@@ -76,6 +76,7 @@ func run() -> void:
 	check(real.bytes <= Ground.LIMIT, "Private bank memory cap")
 	print("Ground private bytes checked ", real.bytes)
 
+	check(Ground.GROUND_CUES.victory[0] == "19-049" and Ground.GROUND_CUES.victory[1] <= -13, "Liberation victory uses understated confirmation instead of fanfare")
 	var ground := Node.new()
 	root.add_child(ground)
 	ground.set_meta(&"ground_audio_board", true)
@@ -87,6 +88,10 @@ func run() -> void:
 	check(Sound.ground(&"body_hit", ground, &"hull_hit") and not heard(&"body_hit"), "Missing replacement uses stock")
 	check(not Sound.ground(&"advance", root), "Non-board supplement stays silent")
 	service._ground_bank = fixture
+	reset()
+	check(Sound.ground(Ground.outcome_cue("VICTORY"), ground, &"result_reveal", Ground.outcome_gain("VICTORY")) and heard(&"victory"), "Actual victory event plays the replacement cue")
+	check(service.players.any(func(p): return p.playing and p.get_meta(&"event") == &"ground_victory" and p.volume_db <= -16.0), "Victory voice incorporates the quiet gain")
+	check(Ground.outcome_gain("DEFEAT") == 1.0, "Defeat retains its authored level")
 	reset()
 	check(Sound.play(&"weapon_kinetic", ground) and heard(&"weapon_kinetic"), "Ground maps existing event")
 	check(not Sound.play(&"weapon_kinetic", ground), "Ground throttle does not leak fallback")

@@ -56,6 +56,7 @@ func _run() -> void:
 	check(music.current_track == "title" and music.player.stream == title_stream, "Returning to title keeps the opening music")
 	music.play_track("shipselect", true)
 	check(music.preview_take == "alkakrab_01" and music.player.stream.loop, "Direct drydock cue uses the looping title pool")
+	music._preview_bank.last_take.erase("starsystem")
 	music.play_track("starsystem", true)
 	check(music.preview_take == "alkakrab_02", "First Starfront take plays")
 	var first = music.player.stream
@@ -78,6 +79,17 @@ func _run() -> void:
 	for frame in 4: await process_frame
 	music._process(0.2)
 	check(music.preview_take != prior_take and music.player.playing, "Near-end playback advances the rotation automatically")
+	var last_map_take: String = music.preview_take
+	var persisted := ConfigFile.new()
+	persisted.load(music.SETTINGS_PATH)
+	check(persisted.get_value("music", "starfront_last_take", "") == last_map_take, "Successful map take is saved for the next app launch")
+	music.play_result(true)
+	music.set_preview(false, false)
+	music.set_preview(true, false)
+	music._preview_bank.roots = [FIXTURE_ROOT]
+	music.play_starmap()
+	var pool: Array = PreviewBank.POOLS.starsystem
+	check(music.preview_take == pool[(pool.find(last_map_take) + 1) % pool.size()], "Recreated bank resumes the next map take on entry")
 	music.play_battle(0.0, "space")
 	check(music.preview_take == "torone_action_01", "Space uses action 1")
 	music.play_battle(0.0, "space")
