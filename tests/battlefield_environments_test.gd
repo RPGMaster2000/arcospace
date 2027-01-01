@@ -49,7 +49,10 @@ func check_scene_isolation(paths: Array) -> void:
 		if look != null:
 			var rig := Rig.new(a.get_node("WorldEnvironment"), a.get_node("Sun"), a.get_node("RimLight"))
 			rig.apply(look)
-			check(rig.key.light_energy >= 3.0 and rig.fill.light_energy < rig.key.light_energy * 0.30
+			var key_ok: bool = rig.key.light_energy >= 3.0
+			if scene.resource_path == Planet.resource_path:
+				key_ok = rig.key.light_energy >= 2.3 and rig.key.light_energy <= 2.5
+			check(key_ok and rig.fill.light_energy < rig.key.light_energy * 0.30
 				and rig.world.environment.ambient_light_energy <= 0.12, "Cinematic contrast remains directional: " + scene.resource_path)
 			if look.fill_sweep_yaw > 0.0:
 				var rest := rig.capture_audition()
@@ -182,7 +185,7 @@ func check_matrix(paths: Array, sizes: Array) -> void:
 					# The orbital key now follows the visible planet's phase, so
 					# its old high-energy grazing key would flatten front-lit hulls.
 					# Require a bounded, still-directional exposure specific to orbit.
-					var key_ok := rig.key.light_energy >= 3.0
+					var key_ok: bool = rig.key.light_energy >= 3.0
 					if field.scene_file_path == Planet.resource_path:
 						key_ok = rig.key.light_energy >= 2.3 and rig.key.light_energy <= 2.5 \
 							and profile.local_fill_energy >= 0.5 and profile.local_fill_energy <= 0.6

@@ -595,11 +595,15 @@ func arena(kind: int) -> void:
 		else:
 			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
 		var rig = board.lighting_rig
-		check(rig != null and rig.key.light_energy >= 3.0 and rig.fill.light_energy < rig.key.light_energy * 0.30
+		# The newly positioned orbital key uses less energy to preserve
+		# visible-front hull detail, not less directional contrast.
+		var key_ok: bool = rig != null and (rig.key.light_energy >= 2.3 and rig.key.light_energy <= 2.5 if kind == 0 else rig.key.light_energy >= 3.0)
+		check(key_ok and rig.fill.light_energy < rig.key.light_energy * 0.30
 			and rig.world.environment.ambient_light_energy <= 0.12,
 			"Actual Starfront contact preserves directional lighting contrast")
 		for light in board._visibility_lights:
-			check(light.light_energy >= 0.18 and light.light_energy <= 0.22 and not light.shadow_enabled,
+			var fill_ok: bool = (light.light_energy >= 0.50 and light.light_energy <= 0.60) if kind == 0 else (light.light_energy >= 0.18 and light.light_energy <= 0.22)
+			check(fill_ok and not light.shadow_enabled,
 				"Contact hull fills keep dark surfaces readable without flattening their highlights")
 		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")
 		var panel = host.engagement.panel
