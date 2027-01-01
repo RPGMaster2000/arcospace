@@ -75,7 +75,7 @@ class AlphaTests(unittest.TestCase):
         self.bundle["sha256"] = assets.digest(blob)
         self.assertEqual(assets.unpack("alpha", self.bundle, blob)[TAKE], self.files[TAKE])
 
-    def test_reviewed_alpha_has_only_mapped_gdc_and_no_music(self):
+    def test_reviewed_alpha_has_only_mapped_gdc_and_cleared_music(self):
         rows = assets.inventory("alpha", self.spec["bundles"]["alpha"])
         mapped = set()
         import re
@@ -86,7 +86,13 @@ class AlphaTests(unittest.TestCase):
             for take in re.findall(r"\b\d\d-\d\d\d\b", source):
                 mapped.add(f"private/{bank}_sfx/{take}.ogg")
         self.assertEqual({path for path in rows if re.fullmatch(assets.BANK, path)}, mapped)
-        self.assertFalse(any(re.fullmatch(assets.PREVIEW, path) for path in rows))
+        music = {path for path in rows if re.fullmatch(assets.PREVIEW, path)}
+        expected = {f"private/music_preview/{name}.ogg" for name in (
+            "alkakrab_01", "alkakrab_02", "alkakrab_03", "alkakrab_08",
+            "torone_action_01", "torone_action_02", "torone_explore_03", "zhanko_rescue")}
+        self.assertEqual(music, expected)
+        self.assertTrue(all(rows[path]["status"] == "approved" for path in music))
+        self.assertTrue(all("https://" in rows[path]["license"] for path in music))
 
     def test_preview_remains_audition_only(self):
         item = self.bundle["files"][1]

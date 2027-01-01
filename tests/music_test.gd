@@ -17,6 +17,7 @@ func _run() -> void:
 	var original: bool = music.enabled
 	music.set_preview(false, false)
 	BuildProfile.lock()
+	music._preview_bank.roots = ["user://nonexistent_music_fixture/"]
 	music.play_starmap()
 	check(music.current_track == "starsystem", "Star system track selected")
 	check(is_equal_approx(db_to_linear(music.player.volume_db - music.BASE_VOLUME_DB), 1.5), "Star system music is fifty percent louder")

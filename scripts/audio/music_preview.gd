@@ -1,6 +1,6 @@
 extends RefCounted
-## Owner-installed music audition only. No private audio is imported or exported.
-const ROOTS := ["user://music_preview/", "res://private/music_preview/"]
+## Installed soundtrack. The separately licensed boss take remains developer-only.
+const ROOTS := ["res://private/music_preview/", "user://music_preview/"]
 const MAX_BYTES := 8 * 1024 * 1024
 const POOLS := {
 	"title": ["alkakrab_01"],
@@ -11,14 +11,18 @@ const POOLS := {
 }
 var last_take: Dictionary = {}
 var roots := ROOTS
+var allow_owner_boss := false
 
 
 # Sequential rotation avoids immediate repeats and never consumes gameplay RNG.
 # No cache of private music; only the two actual voices retain streams.
 func next_take(context: String) -> Dictionary:
 	var pool: Array = POOLS.get(context, [])
+	if context == "mothership":
+		pool = POOLS.mothership + POOLS.space if allow_owner_boss else POOLS.space
 	if pool.is_empty(): return {}
 	var previous := pool.find(last_take.get(context, ""))
+	if context == "mothership" and allow_owner_boss: previous = -1
 	for offset in range(1, pool.size() + 1):
 		var id: String = pool[(previous + offset) % pool.size()]
 		for root in roots:

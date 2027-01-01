@@ -115,8 +115,10 @@ def inventory(profile, bundle):
         seen_paths.add(path.casefold())
         require(row["status"] == "approved" or (profile == "audition" and row["status"] == "owner-only"),
                 "Missing license approval")
-        require(not music or (profile == "audition" and row["status"] == "owner-only"),
-                "Music preview is audition-only")
+        require(not music or (profile == "audition" and row["status"] == "owner-only")
+                or (profile == "alpha" and row["status"] == "approved"
+                    and not path.endswith("/torone_boss.ogg")),
+                "Separate boss music remains audition-only")
         require(row["license"].strip() and row["attribution"].strip(), "Missing license or attribution")
         require(re.fullmatch("[0-9a-f]{64}", row["sha256"]), "Missing source hash")
         if direct:
