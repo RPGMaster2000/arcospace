@@ -204,6 +204,9 @@ func select_cue(index: int) -> void:
 		if group == 1 and cue_id == "victory":
 			gain_db += linear_to_db(Catalog.Ground.outcome_gain("VICTORY"))
 			explanation.text += " Includes the quieter liberation victory presentation gain."
+		if group == 3 and cue_id == "liberation_reward":
+			gain_db += linear_to_db(Catalog.Starfront.liberation_reward_gain())
+			explanation.text += " Includes the quiet receipt presentation gain."
 		for id in str(spec[0]).split(" "):
 			var stream: AudioStream = private_bank._take(id)
 			_append_take(id, stream, gain_db, float(spec[2]))

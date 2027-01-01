@@ -1,7 +1,7 @@
 extends "res://scripts/audio/space_bank.gd"
 ## Battle-only professional ground palette; shares the bounded Vorbis loader.
 ## Distinct names and replay groups keep A/B, cooldowns and variant history isolated.
-const GROUND_ROOTS = ["user://ground_sfx/", "res://private/ground_sfx/"]
+const GROUND_ROOTS = ["res://private/ground_sfx/", "user://ground_sfx/"]
 # Retired 17-112 remains in the pinned v5 owner archive for backwards
 # compatibility; it is no longer played as a ground victory cue.
 const GROUND_CUES = {

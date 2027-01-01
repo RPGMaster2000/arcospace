@@ -64,11 +64,29 @@ class AlphaTests(unittest.TestCase):
             with self.assertRaises(assets.Failure):
                 assets.assemble("audition", self.bundle, files)
 
-    def test_no_developer_audio_even_if_relabelled(self):
-        for status in ("owner-only", "approved", "unverified"):
+    def test_gdc_sound_effect_requires_positive_approval(self):
+        for status in ("owner-only", "unverified"):
             self.bundle["files"][1]["status"] = status
             with self.assertRaises(assets.Failure):
                 assets.inventory("alpha", self.bundle)
+        self.bundle["files"][1]["status"] = "approved"
+        self.assertIn(TAKE, assets.inventory("alpha", self.bundle))
+        blob, _, _ = assets.assemble("alpha", self.bundle, self.files)
+        self.bundle["sha256"] = assets.digest(blob)
+        self.assertEqual(assets.unpack("alpha", self.bundle, blob)[TAKE], self.files[TAKE])
+
+    def test_reviewed_alpha_has_only_mapped_gdc_and_no_music(self):
+        rows = assets.inventory("alpha", self.spec["bundles"]["alpha"])
+        mapped = set()
+        import re
+        for bank in ("space", "ground", "ui", "starfront"):
+            script = "interface" if bank == "ui" else bank
+            source = (release.ROOT / f"scripts/audio/{script}_bank.gd").read_text()
+            source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
+            for take in re.findall(r"\b\d\d-\d\d\d\b", source):
+                mapped.add(f"private/{bank}_sfx/{take}.ogg")
+        self.assertEqual({path for path in rows if re.fullmatch(assets.BANK, path)}, mapped)
+        self.assertFalse(any(re.fullmatch(assets.PREVIEW, path) for path in rows))
 
     def test_preview_remains_audition_only(self):
         item = self.bundle["files"][1]
@@ -193,12 +211,14 @@ class AlphaTests(unittest.TestCase):
         edited["archives"]["owner_art"]["filename"] = "../unsafe.zip"
         with self.assertRaises(assets.Failure):
             assets.inventory("audition", edited)
-        for status in ("approved", "owner-only"):
-            edited = copy.deepcopy(bundle)
-            for row in edited["files"]:
-                row["status"] = status
-            with self.assertRaises(assets.Failure):
-                assets.inventory("alpha", edited)
+        edited = copy.deepcopy(bundle)
+        for row in edited["files"]:
+            row["status"] = "owner-only"
+        with self.assertRaises(assets.Failure):
+            assets.inventory("alpha", edited)
+        for row in edited["files"]:
+            row["status"] = "approved"
+        self.assertIn(TAKE, assets.inventory("alpha", edited))
 
     def test_mixed_direct_and_archive_offline_inputs(self):
         blob, bundle = self.archive_bundle({PLANET: self.files[PLANET]})

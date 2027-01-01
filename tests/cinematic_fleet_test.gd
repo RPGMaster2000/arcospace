@@ -35,6 +35,10 @@ func check_hangar_clearance(showcase: Node3D) -> void:
 			showcase._follow_departure(float(step) / 80.0, start)
 			check(is_equal_approx(mount.global_position.y, start.y), "Flight is level")
 			collision = hull_intersects_berth(bay, model, local_hull) or collision
+			if step in [0, 40, 80]:
+				var distance: float = [1.3, 14.8, 39.3][int(step / 40.0)]
+				var expected: Vector3 = start + hangar.berth_frame(index).basis * Vector3(0, 0, distance)
+				check(mount.global_position.is_equal_approx(expected), "Twice-speed radial flight follows authored curve: " + mount.name)
 			if step in [0, 20, 40, 60, 80]:
 				check_gantry_sightline(showcase, mount, index, "departure %d" % step)
 		check(not collision, "Parked hull and swept radial launch clear their berth: " + mount.name)

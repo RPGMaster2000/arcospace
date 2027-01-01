@@ -18,8 +18,8 @@
   },
   "bundles": {
     "alpha": {
-      "version": "1",
-      "sha256": "78da1ef7845628fdf92ee83eb8f85ed8e1efc8240ad140de175f04bbbddd732a",
+      "version": "2",
+      "sha256": "6a24d3b9429c922d0ad40974278ada77f3c701cee235532e9988593659f114b2",
       "archives": {
         "planet": {
           "filename": "Arcospace - private Playswap planet overlay (29 variants).zip",
@@ -30,6 +30,11 @@
           "filename": "Arcospace - private Playswap PoI overlay.zip",
           "source_version": null,
           "sha256": "c5d7818db91fc965b235251492a68ae294da769ae3bcd8de01a5e34109235aca"
+        },
+        "gdc": {
+          "filename": "Arcospace - private GDC all four previews v5.zip",
+          "source_version": null,
+          "sha256": "fac7e2bd964b13752da93a336ddbcd9fc14294897a310ba80487e2439025ddf4"
         }
       },
       "files": [
@@ -2164,6 +2169,1509 @@
           "sha256": "a6103092babd5bbf53eebdd330fe52fd0740ea0b444364bc1e4679e711f56906",
           "license": "Playswap Space Pack packaged-project license (purchased source LICENSE.txt reviewed 2026-12-31). Personal/commercial use and modification permitted; ship only in compiled or packaged projects; no standalone asset redistribution, NFT use or false authorship.",
           "attribution": "Assets by Playswap; credit appreciated, not required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/15-002.ogg",
+          "path": "private/ground_sfx/15-002.ogg",
+          "sha256": "7f85ab64e4894aed0fd6678d8287e88c262aec2681eb9fe5018dbf93b17c8303",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/15-080.ogg",
+          "path": "private/ground_sfx/15-080.ogg",
+          "sha256": "55cd01d41e41de859160cc69d78dc8eec667a0adcdcff713efdd4977528ca953",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/15-085.ogg",
+          "path": "private/ground_sfx/15-085.ogg",
+          "sha256": "b4bf5f19be690cf86c81ecb95d1181a6cdba8993e16b989c6c78935e74545d0a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/15-091.ogg",
+          "path": "private/ground_sfx/15-091.ogg",
+          "sha256": "febf63178e72db97cbdf57321415bce7f19d927a7662f1517cdb26d5b92d83bb",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/15-119.ogg",
+          "path": "private/ground_sfx/15-119.ogg",
+          "sha256": "21e532ee17c0fe2bfce5c5a92d8866e159dc0873fd7f85848800f42096ed6c6e",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-035.ogg",
+          "path": "private/ground_sfx/16-035.ogg",
+          "sha256": "bc7d49f31455d795bfc8e60ed85eeadb6b5fa85e7ba6d3771011cb01672839e7",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-045.ogg",
+          "path": "private/ground_sfx/16-045.ogg",
+          "sha256": "dd360ea5592899089177d78a0559f9d135c7fe8ef1ea63a17604270761e5be1f",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-053.ogg",
+          "path": "private/ground_sfx/16-053.ogg",
+          "sha256": "c91f1c0b295a8b95f7f7f2f33b8aa498daae2c09c7bbae241a7627a4792ff873",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-056.ogg",
+          "path": "private/ground_sfx/16-056.ogg",
+          "sha256": "cde41464cc1095b6ea22e0a56cd11f07d2f3c59ba7a39a1a139e2a72e039b2bd",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-079.ogg",
+          "path": "private/ground_sfx/16-079.ogg",
+          "sha256": "18fa5329f5b5ba6fdcf411f82ab3a973d46aedc4712190debce636cd8de2dbca",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-086.ogg",
+          "path": "private/ground_sfx/16-086.ogg",
+          "sha256": "2d7fd2178d47ed515db1dee7b24335ab2cf97ad63303ebc94edc90349a2b543d",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-091.ogg",
+          "path": "private/ground_sfx/16-091.ogg",
+          "sha256": "f8b038184d9f0e8710d3eb827227121fedc513e59e728b3617c71188de0cd397",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/16-112.ogg",
+          "path": "private/ground_sfx/16-112.ogg",
+          "sha256": "7fc6e3057186ef83c53512f26869a49daa8e8c59bf49b8648402b167769e6c8f",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-023.ogg",
+          "path": "private/ground_sfx/17-023.ogg",
+          "sha256": "443a35a670283c36fd9e0c642170625c46ef1670cc3cb33ee30df144bafe470c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-025.ogg",
+          "path": "private/ground_sfx/17-025.ogg",
+          "sha256": "f074f3d056d89199ba66dd67d9670a411bff9d50bfd10afd258bf020ac2fd636",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-057.ogg",
+          "path": "private/ground_sfx/17-057.ogg",
+          "sha256": "2c75a0c47d347b3c7e2a89ac3584da0c237344a00b2c54a31bc5ef59756fb804",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-058.ogg",
+          "path": "private/ground_sfx/17-058.ogg",
+          "sha256": "92217a8bbdf370d8a1d0e5e0b79a4f032fbe631cf5d194d7c1a250a5d550e1f8",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-059.ogg",
+          "path": "private/ground_sfx/17-059.ogg",
+          "sha256": "6acbe2b072afa821fac7de0b8c34933806e0389523bf2d7969baf5cf9796428f",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-060.ogg",
+          "path": "private/ground_sfx/17-060.ogg",
+          "sha256": "a16d488ccf0c9187af1da1041180fc9423136226cb4473ed3ac9230b61de8c87",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-061.ogg",
+          "path": "private/ground_sfx/17-061.ogg",
+          "sha256": "de48fe83a34fbb7375e9fc16f6a51aa8b6f5965d7cb837b3d30c533292e1edeb",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-062.ogg",
+          "path": "private/ground_sfx/17-062.ogg",
+          "sha256": "ad7f5fadfa5c8c6f54444be1cae250e22e3287bafe658d8c2c8918c9d20c3a13",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/17-063.ogg",
+          "path": "private/ground_sfx/17-063.ogg",
+          "sha256": "a4267e28f1fcce6194a4d5fe189e77cb337ecfd8d51a7a009e4b0cdea8de3997",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-003.ogg",
+          "path": "private/ground_sfx/18-003.ogg",
+          "sha256": "70c1389d26ff6fc18e309f854b21facbaf8252e168b09570fd00eb61627b9ea3",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-011.ogg",
+          "path": "private/ground_sfx/18-011.ogg",
+          "sha256": "0d08421f513362ad1e7de06ea0af1be18b88dad54124de74e8c3b77c65360a51",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-012.ogg",
+          "path": "private/ground_sfx/18-012.ogg",
+          "sha256": "749e173963af5e9a2ef7a020c7f12726cdfc1c740dbc4e817ce681e8a08f8c11",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-014.ogg",
+          "path": "private/ground_sfx/18-014.ogg",
+          "sha256": "362ba7a970425838c923d8aaefed28ac287d73c759cda112b9afa2994d7146f1",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-023.ogg",
+          "path": "private/ground_sfx/18-023.ogg",
+          "sha256": "d7eb2845e93d70f724b033b8247da55e68066f9fe7b7e5a45d48ec464d01a636",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-035.ogg",
+          "path": "private/ground_sfx/18-035.ogg",
+          "sha256": "87f4273a25f62df493c6f912452eaacb40f10268e685a27652fbb96b345ef316",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-040.ogg",
+          "path": "private/ground_sfx/18-040.ogg",
+          "sha256": "ead3bcbdabe49167109235f76f14d0971cadcf3326df651e46a27512281b21a0",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/18-049.ogg",
+          "path": "private/ground_sfx/18-049.ogg",
+          "sha256": "617f28ca93dcc9bcc2a033e9ed0b165cfab81ffe470f83dcf7a586842c0fadeb",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-012.ogg",
+          "path": "private/ground_sfx/19-012.ogg",
+          "sha256": "b71ceab672302cdd55b3d04fb720131c5d70dfb65f6dc054c78a64ca1e3ebf96",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-032.ogg",
+          "path": "private/ground_sfx/19-032.ogg",
+          "sha256": "c7e9a4691346b28aa094603c6c38a6209a92bd1272ea73793182a9e96d63628b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-036.ogg",
+          "path": "private/ground_sfx/19-036.ogg",
+          "sha256": "ac5748078f6958e34cce5c8bacea52ed96aa7f9c19799f48c9a40721e2d1e29f",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-045.ogg",
+          "path": "private/ground_sfx/19-045.ogg",
+          "sha256": "e3d1667e299e3cf2c94d9825e6c713170c2cd610077eb6b27cc5b87bc91680af",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-049.ogg",
+          "path": "private/ground_sfx/19-049.ogg",
+          "sha256": "a8e325316753e7f16faa753ff7a988bc4f0412876d4a1e7de53d89e26c4404e6",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-050.ogg",
+          "path": "private/ground_sfx/19-050.ogg",
+          "sha256": "9118dc05f6a7dad76cf3afb3033c2a6f1f56ba6deb14351e683f18d97d8026d7",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-052.ogg",
+          "path": "private/ground_sfx/19-052.ogg",
+          "sha256": "100dce280e1bc2dba7d572e4ddb52035fa8f3b990a4a7d023d212da78a380cb2",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ground_sfx/19-056.ogg",
+          "path": "private/ground_sfx/19-056.ogg",
+          "sha256": "f92d43487d8f8b11013c63dbdcae22366ae71141518742feb998548a2e2b5ca8",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-002.ogg",
+          "path": "private/space_sfx/15-002.ogg",
+          "sha256": "f367d654d9e94aac12b7259c6caad919906d7d0b755d5a5e1d50306652731c9c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-003.ogg",
+          "path": "private/space_sfx/15-003.ogg",
+          "sha256": "040fcd6ed09f8802aafd8139742a466543e1fdc6340ddb2a38dbd63f13137b4f",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-007.ogg",
+          "path": "private/space_sfx/15-007.ogg",
+          "sha256": "b228f6423b7097adbed14f0572120f50ff51a1bf2767c07cd151fc2bc1a30b4c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-010.ogg",
+          "path": "private/space_sfx/15-010.ogg",
+          "sha256": "e7882d4328442a29b72ddfc63690321ecff9a3cc520d57d847fcccdd5a33ce2e",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-013.ogg",
+          "path": "private/space_sfx/15-013.ogg",
+          "sha256": "cde024f27cd7dc485b0bb9871c05cc05f5c2c7bad3430050937a43ae70588efc",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-034.ogg",
+          "path": "private/space_sfx/15-034.ogg",
+          "sha256": "8a021f8e64cb316b2d7031186b31c9fbc048ec69c277e0ebc944ac64855c96e1",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-035.ogg",
+          "path": "private/space_sfx/15-035.ogg",
+          "sha256": "bf61f129426825fd00bc9cc8b79a28d49a99262b8580ef8ce8a35c67114e8b1d",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-036.ogg",
+          "path": "private/space_sfx/15-036.ogg",
+          "sha256": "5af9d8a740caffd439c697eac68b258e55a779aaa1be5b57a57a78880ea31185",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-053.ogg",
+          "path": "private/space_sfx/15-053.ogg",
+          "sha256": "04a77bf4716c24e57b30e478184e0071b08a8594fdce9b982a32c86f665309e8",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-056.ogg",
+          "path": "private/space_sfx/15-056.ogg",
+          "sha256": "63a38db9386438f68fdde1328c453471d782306d81683fe621cdcb383d372c15",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-060.ogg",
+          "path": "private/space_sfx/15-060.ogg",
+          "sha256": "040a08b2030bf338753a8160b70e5470c6d955ad42edda9430252a50ff7f5c24",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-078.ogg",
+          "path": "private/space_sfx/15-078.ogg",
+          "sha256": "d3b03616e849a4c96099348ce7f2e5abf6f50a17d315815fb3b07af23df8621e",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-079.ogg",
+          "path": "private/space_sfx/15-079.ogg",
+          "sha256": "c500458705988141ade47a68d3be3521be5c349badd4a44643abaa8c5013595a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-080.ogg",
+          "path": "private/space_sfx/15-080.ogg",
+          "sha256": "2f3f06d3d64555f03ac49e528500c39b8adb29e670611e9ecc44953476282441",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-085.ogg",
+          "path": "private/space_sfx/15-085.ogg",
+          "sha256": "4c563bb019e68fcbc4905c878db212c8a1a471e1e44e1b1651f466af82066d0a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-087.ogg",
+          "path": "private/space_sfx/15-087.ogg",
+          "sha256": "9aa61d05fb5ff0a45f055414c8c91d1004b960a2f881f38f7c11dfa1f7998350",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-091.ogg",
+          "path": "private/space_sfx/15-091.ogg",
+          "sha256": "bce450b9421cabee8aac3746146c03da7530c51aa06feed2bec3f6fa9aab3246",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-092.ogg",
+          "path": "private/space_sfx/15-092.ogg",
+          "sha256": "d6ec7306fe3c20c801264ee5f24d0b402c0f04859b87bc1b7496f5c137895e83",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-119.ogg",
+          "path": "private/space_sfx/15-119.ogg",
+          "sha256": "debfdf93e7622a2f99072ecb03bff96410e8725834e15a60bd1bc92686bdd963",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/15-122.ogg",
+          "path": "private/space_sfx/15-122.ogg",
+          "sha256": "91a95883e9841b9e6ba08b59122de4f74b5eb764c6a970ed22951d1bebe9a16c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-006.ogg",
+          "path": "private/space_sfx/16-006.ogg",
+          "sha256": "c33b86aa5a6bb5853b9047190367d25c82a83d511a08a478478be908b811a008",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-022.ogg",
+          "path": "private/space_sfx/16-022.ogg",
+          "sha256": "493882e44a06e148ba0b391c6d76957992b879a3598255777ebb9390df8f4577",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-023.ogg",
+          "path": "private/space_sfx/16-023.ogg",
+          "sha256": "d6ecec0e64951ccaa13282201e68377cc1a3a03a20a8a38aa0e20d1bf70447a6",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-026.ogg",
+          "path": "private/space_sfx/16-026.ogg",
+          "sha256": "67069a5cc1630f8521a3a62d6ba465e8475f8555382ac480be78c5d357f46a9b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-027.ogg",
+          "path": "private/space_sfx/16-027.ogg",
+          "sha256": "26228088cfb739f30182bc2f0cf6349b7fc0ba34eacd7c5f70caaf3a260c7a5d",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-031.ogg",
+          "path": "private/space_sfx/16-031.ogg",
+          "sha256": "99e074d6824d65bf78096f04d71cd009176a4a950b66f1160bcc1c58f353a89b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-032.ogg",
+          "path": "private/space_sfx/16-032.ogg",
+          "sha256": "ec989c56dea75767e89fdb1ab430d0179f9dcd06c4a7d555b4df329084476066",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-033.ogg",
+          "path": "private/space_sfx/16-033.ogg",
+          "sha256": "cbd6e2f2e8169905fcc197f9065f33b61a5f73d854413f05057804907edea757",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-034.ogg",
+          "path": "private/space_sfx/16-034.ogg",
+          "sha256": "c0ebf2ac35df6d3b41980f2fb8357f989bd43d3c7218ab9ed622b923958dc64c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-035.ogg",
+          "path": "private/space_sfx/16-035.ogg",
+          "sha256": "a3123d1dc50bf1a62b94b18f866d31fe75e4011e773443592140cad274f0fe41",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-038.ogg",
+          "path": "private/space_sfx/16-038.ogg",
+          "sha256": "56cf0bbd5c35a10a67cd08c2e00d7d69aa48e98a0f811012e0922196eb86af85",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-039.ogg",
+          "path": "private/space_sfx/16-039.ogg",
+          "sha256": "306c3e29ff33cc94647a60311c09ff8e7577d24cbbca55e3bc8fd8df7a68e75a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-040.ogg",
+          "path": "private/space_sfx/16-040.ogg",
+          "sha256": "d781f22574391dbc6d636f87419b3aac5d7fe9d4b7c89d96860991859b3d0100",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-044.ogg",
+          "path": "private/space_sfx/16-044.ogg",
+          "sha256": "5e9341e970f48380a694d87ec0d2bc36e5af106c51e275c9d3a9b0255494399b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-045.ogg",
+          "path": "private/space_sfx/16-045.ogg",
+          "sha256": "007ed77ebda433241aabde76cfb61adea582529a9efddd4696d70b2743a47c93",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-046.ogg",
+          "path": "private/space_sfx/16-046.ogg",
+          "sha256": "cc2ec49371e69076881359ae4dbce2beddd402b7c99a9b4410e4c8dbf0fa912c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-047.ogg",
+          "path": "private/space_sfx/16-047.ogg",
+          "sha256": "b59ff55180f4dc1b10102a8dac9f74a7c65dc1557225221f548b3a91088bea81",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-048.ogg",
+          "path": "private/space_sfx/16-048.ogg",
+          "sha256": "3c1afab820213c1ef51e1d4bec9ea3007970cce4689957e0608d8b17ad9d8ee0",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-053.ogg",
+          "path": "private/space_sfx/16-053.ogg",
+          "sha256": "727bf25a8e6b48866557ae6b9387ee99f02d15e6faf03deb841d58edc7ac8c3c",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-056.ogg",
+          "path": "private/space_sfx/16-056.ogg",
+          "sha256": "11dc902059a437b4955e18c50e10c9b48babe263d1bdc053572c29ddb74d8fd0",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-065.ogg",
+          "path": "private/space_sfx/16-065.ogg",
+          "sha256": "a18c72bd9fd72d96c8bc6ddc260b47b56a0dac29b11df8a98261151cfcb031e1",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-079.ogg",
+          "path": "private/space_sfx/16-079.ogg",
+          "sha256": "bc2d887b25cc4e91c735978978636ed5df3a433b329ed6342f5198ff99c16840",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-086.ogg",
+          "path": "private/space_sfx/16-086.ogg",
+          "sha256": "c3f2c31f75f8b213c6147541e9677e9c61a59ce44ba4fe42b21431d1dc6597ef",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-090.ogg",
+          "path": "private/space_sfx/16-090.ogg",
+          "sha256": "4d67f272da6a13ece3c142bc993d0831dbd989b86a8259059c22152f7fd6b004",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-091.ogg",
+          "path": "private/space_sfx/16-091.ogg",
+          "sha256": "595c7b7d266394523a6f42aa19ea23d543af835ac6ee810c2b0ec72945ffe1f5",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-092.ogg",
+          "path": "private/space_sfx/16-092.ogg",
+          "sha256": "77871d062785cb3317c8735da379bd5cf15f1f7341534889fe9d492c0ea5b6fd",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-100.ogg",
+          "path": "private/space_sfx/16-100.ogg",
+          "sha256": "484b9375c7bbb4de18489440bbbdfc9b21b8d54b684db22c8bc5f7672daa9ad9",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-110.ogg",
+          "path": "private/space_sfx/16-110.ogg",
+          "sha256": "5f3250b7d8bbb47289d820d03135f806d5bae615a188f3115912e95d0132e7a3",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/16-112.ogg",
+          "path": "private/space_sfx/16-112.ogg",
+          "sha256": "cd74e79c4d91117459a2cd35493ea8126b8fb1c20eb4f6876dc557343cdb00bc",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-008.ogg",
+          "path": "private/space_sfx/17-008.ogg",
+          "sha256": "a56d3074f633295c7bfc7aec5cbd241ad50a9ef122efd981178d2a383de68e24",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-021.ogg",
+          "path": "private/space_sfx/17-021.ogg",
+          "sha256": "770696ebe469741aba16f8d95d867c552ee59116593ec918f101635acfaf3eb6",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-057.ogg",
+          "path": "private/space_sfx/17-057.ogg",
+          "sha256": "f66a298e6b70d48787d64bca6e0f5755703067881a87bb4a9ef10e382b3087f1",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-058.ogg",
+          "path": "private/space_sfx/17-058.ogg",
+          "sha256": "7987e978f1aa984c89615dd0cb998a010dfeb640a55de755d6753be76ee763eb",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-059.ogg",
+          "path": "private/space_sfx/17-059.ogg",
+          "sha256": "a88aec6f233d63a24ebf082498a1dc043012a2d9f213bbf0fcd41d9dc415c011",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-060.ogg",
+          "path": "private/space_sfx/17-060.ogg",
+          "sha256": "e5b885c49f81976e45ced055853c71fc0b663f10f6878d2dcd81556d81f00aff",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-061.ogg",
+          "path": "private/space_sfx/17-061.ogg",
+          "sha256": "358e0da3759dd66491b89168d9522e5c5bb468d013c107531fdc56f12b863965",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-062.ogg",
+          "path": "private/space_sfx/17-062.ogg",
+          "sha256": "429b6a882c9792f4d5cdc3e5cb1fbcd9c749d793b2a7b1d73c22855e1b736a5a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-063.ogg",
+          "path": "private/space_sfx/17-063.ogg",
+          "sha256": "a728087be0ed361e6c4b9229e6c8e68316e76b4a339636eb0594dbc25c4fdca3",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-070.ogg",
+          "path": "private/space_sfx/17-070.ogg",
+          "sha256": "110da0ffb616b2480727f289afa416f405993bc6fcbe4a97e6a5ecb2a85d529b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-073.ogg",
+          "path": "private/space_sfx/17-073.ogg",
+          "sha256": "0d80a5407f35184fcd11d2a4dc5568998b73a52cbdd2230b3a9134bbc7c70cdd",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-075.ogg",
+          "path": "private/space_sfx/17-075.ogg",
+          "sha256": "a024777dd3a24b72b8267940d6ff54c2dfc68323f6a416f2f25fab0ff9edf8c6",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-094.ogg",
+          "path": "private/space_sfx/17-094.ogg",
+          "sha256": "53528a433497141aabe9f56c5325ea5e7a13a81244316ba303fc7131cb853033",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/17-112.ogg",
+          "path": "private/space_sfx/17-112.ogg",
+          "sha256": "d5aea5f885cbdf00dfdbed4c9de7ec804ee9f80d6e005b706a20ef42e6a1937b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-011.ogg",
+          "path": "private/space_sfx/18-011.ogg",
+          "sha256": "3db19f885fc91510e218eaf72e4604cde7dc03a5c336cb9f5232027788c68b1b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-012.ogg",
+          "path": "private/space_sfx/18-012.ogg",
+          "sha256": "046a6473f59359f324f98f9be80762304d1b9a00a4939e978291abc4f8d4a9e6",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-013.ogg",
+          "path": "private/space_sfx/18-013.ogg",
+          "sha256": "3afee8fc71ce5fd6b1ddf8eff85ce7336d27c6e86eb0c878b9307eb9b1036e60",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-014.ogg",
+          "path": "private/space_sfx/18-014.ogg",
+          "sha256": "57984f92775aadc32cef9c16b5733c213cfba1e04165fa23f2cc7e8404aad410",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-023.ogg",
+          "path": "private/space_sfx/18-023.ogg",
+          "sha256": "35a7f23d15a40b624ab693bb755f80522822eed33b1cf97a60a0b2f9ebb06ea0",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-035.ogg",
+          "path": "private/space_sfx/18-035.ogg",
+          "sha256": "4ba4e90d54020a93b679f6201176f1d4bac37907c51cc1e710f3e64d48ed4697",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-040.ogg",
+          "path": "private/space_sfx/18-040.ogg",
+          "sha256": "2c3320da2c8543a002f0b53274466b73a00ad3193aa19c8c907045e0e2649c91",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-045.ogg",
+          "path": "private/space_sfx/18-045.ogg",
+          "sha256": "b9630b9fdf0e21ffe4d7aef21efbfe621d2b97b0d55c0f38ebb0016b0e4d7490",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/18-049.ogg",
+          "path": "private/space_sfx/18-049.ogg",
+          "sha256": "4dd89b4a182351e52209c2034b4fb138c075b6781f7b0e7f0d41441f4284c295",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-012.ogg",
+          "path": "private/space_sfx/19-012.ogg",
+          "sha256": "0d2281572a43776426c1ad5142c0b9b8fd93091754b0e0d86833add62a453434",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-017.ogg",
+          "path": "private/space_sfx/19-017.ogg",
+          "sha256": "716f8b15c7dc967fd7b812be4b3e2c48059187dc3f2abd6d3158246aaa7a28c8",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-018.ogg",
+          "path": "private/space_sfx/19-018.ogg",
+          "sha256": "cd3fda881aee8ba2e4318ccabfafea1f0b54ceceee3ae7bcd289193e71ad234a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-019.ogg",
+          "path": "private/space_sfx/19-019.ogg",
+          "sha256": "3f154f2dab7688da392fe1a51ac316944d46de76fbfcaf2ee501d47b05c4aad2",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-021.ogg",
+          "path": "private/space_sfx/19-021.ogg",
+          "sha256": "9aa3694eaf6a2cb1f1817b025363369c0c2820872b53a796b758f517d0788575",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-022.ogg",
+          "path": "private/space_sfx/19-022.ogg",
+          "sha256": "76f33fac2c8536249995a993a78dedfdd1e072ba1b81d9589dde55335c31e516",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-032.ogg",
+          "path": "private/space_sfx/19-032.ogg",
+          "sha256": "fbe3f705df51470bcedead81d05f27620dd2a5a64b9b5bb99a4c582520c83642",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-036.ogg",
+          "path": "private/space_sfx/19-036.ogg",
+          "sha256": "b3be44d1a32a1f56bae2b5607f0ae129fc3d88460dd993574df05a209cf8489d",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-045.ogg",
+          "path": "private/space_sfx/19-045.ogg",
+          "sha256": "4c4f97629c44090445a03a45a4978bec5536ae3cc30a4b8b2b4e1c7605377606",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-049.ogg",
+          "path": "private/space_sfx/19-049.ogg",
+          "sha256": "5b9a1253d43af024c560b39fd9e2418d615fad85d847016337f601aaf32ba176",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-050.ogg",
+          "path": "private/space_sfx/19-050.ogg",
+          "sha256": "16e0f7ce19072cda4591b0fddd7ae91a1f0c71b487744b375b6cebe10c3d3aae",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-052.ogg",
+          "path": "private/space_sfx/19-052.ogg",
+          "sha256": "288de47e89a66f6ad675d2bb73af8c29061b662ee29c197846e32027ea09a473",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-056.ogg",
+          "path": "private/space_sfx/19-056.ogg",
+          "sha256": "b3e1a5dca577fa4cc5faf877cae563608f2a49cf33ec8cc2beacf1116a299271",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-057.ogg",
+          "path": "private/space_sfx/19-057.ogg",
+          "sha256": "8c8c5021feecb4f53ba4e56cfa6e46b4e99acf365010e39db9af38a0bd519755",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/space_sfx/19-069.ogg",
+          "path": "private/space_sfx/19-069.ogg",
+          "sha256": "696c34bbd47a695e4bbbd5421f22f3bcfbefa3f694d7b241139595796cdbedcf",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/15-053.ogg",
+          "path": "private/starfront_sfx/15-053.ogg",
+          "sha256": "e2dc2f5b333a677ef79d6449419305183c4e5de9897a9d52fb295c2e528030b2",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/15-056.ogg",
+          "path": "private/starfront_sfx/15-056.ogg",
+          "sha256": "af1e6d62027a9f720e72d36aa9517ee5503643a25438aa152f2693a0bbdf9529",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/16-046.ogg",
+          "path": "private/starfront_sfx/16-046.ogg",
+          "sha256": "6d4fd462d26bcd42234eb7feff79e55883b003c8bd329b81a035d9c64b2c9fa3",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/16-068.ogg",
+          "path": "private/starfront_sfx/16-068.ogg",
+          "sha256": "d001c4e7e97908620fc38ff90f68b3e25d3aab4f8e808d15d37e91bf2fb8d4f8",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/16-112.ogg",
+          "path": "private/starfront_sfx/16-112.ogg",
+          "sha256": "26c7f83e7344e608da40168713c6a15d32d7f5959fb2890951cc569aec91224a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/17-025.ogg",
+          "path": "private/starfront_sfx/17-025.ogg",
+          "sha256": "e126cd01fc6659b89dd55dcd4b3a98a714c565a963ed367ac77e4d913872cf81",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/17-056.ogg",
+          "path": "private/starfront_sfx/17-056.ogg",
+          "sha256": "c07da3ab3be1c95f661a1a96ae0510a93de9fc526ce119e666454daeb89edb73",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/17-059.ogg",
+          "path": "private/starfront_sfx/17-059.ogg",
+          "sha256": "c7c38e8fc55ba5b3d599344e1263c0dde78a21c5fdb2a1e31592ac0272031a75",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/17-073.ogg",
+          "path": "private/starfront_sfx/17-073.ogg",
+          "sha256": "8e1c1795474983bc3578787479349a7b62455c4effa6a19ff1ef82174d07a627",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-003.ogg",
+          "path": "private/starfront_sfx/18-003.ogg",
+          "sha256": "2541136d0c004d25136d8174f74579c5e9fa2acbd6340f6abed12764f466a71a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-011.ogg",
+          "path": "private/starfront_sfx/18-011.ogg",
+          "sha256": "57a9412a9d4dfa78bdcda2227ef0f5ff69538090b707de76fa87e42416bf56c3",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-016.ogg",
+          "path": "private/starfront_sfx/18-016.ogg",
+          "sha256": "333630f7f623270bf37f8b98c7881e4c9312ba31d1e5c94dc7b2bef8aa3d1eab",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-017.ogg",
+          "path": "private/starfront_sfx/18-017.ogg",
+          "sha256": "90d0d486c91d459571de7e3213d1d41e7f18662a86a14125aad700b64064edfb",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-019.ogg",
+          "path": "private/starfront_sfx/18-019.ogg",
+          "sha256": "ad4621ab6633afc740aea1084f07ce82a9a85eead2212d8f6aa68f3a55a4b270",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-023.ogg",
+          "path": "private/starfront_sfx/18-023.ogg",
+          "sha256": "d203b5458a112b201cff285070bba31a78cf5bc1e5560d628f7787094ade3841",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-025.ogg",
+          "path": "private/starfront_sfx/18-025.ogg",
+          "sha256": "8496b2fc84d7e38671850ce80140419e7d8676df85d74364b9b28129313f2fc0",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-035.ogg",
+          "path": "private/starfront_sfx/18-035.ogg",
+          "sha256": "7f7c445e699641b38d8e52a103cce1ba955ce72c4d3e8fb339cbc71a55e252eb",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/18-040.ogg",
+          "path": "private/starfront_sfx/18-040.ogg",
+          "sha256": "98d1c1c1c8b31a303b2f4e8f83e3306dd027609f6275df51e211f9cea898bfbf",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-012.ogg",
+          "path": "private/starfront_sfx/19-012.ogg",
+          "sha256": "9279c50ed77467888d77658cec1c89962b7f08fa1e418e740ec7a2bbc35ad1cc",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-034.ogg",
+          "path": "private/starfront_sfx/19-034.ogg",
+          "sha256": "dca346476a024c946d419df33d8f1813effa27135918a102a96193648c0d93b0",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-036.ogg",
+          "path": "private/starfront_sfx/19-036.ogg",
+          "sha256": "74ec333b243b056cba05756b11b7e27f041d56784f6c63b43290103f1b002e97",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-039.ogg",
+          "path": "private/starfront_sfx/19-039.ogg",
+          "sha256": "777b0d91606d31b3cd16793a18844da737dbe81c59b308b3a919ae0935adb52d",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-042.ogg",
+          "path": "private/starfront_sfx/19-042.ogg",
+          "sha256": "c269c26fe3f6d4ca22363835cb9c8b0172dbc013658cf5bae30b467bd2fcc297",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-049.ogg",
+          "path": "private/starfront_sfx/19-049.ogg",
+          "sha256": "9cf26cca0f03444dffea809bfc25cca88adf1f8470728acc7411245c1cbe3fca",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-050.ogg",
+          "path": "private/starfront_sfx/19-050.ogg",
+          "sha256": "cd95b2fa96e31f4abdf5a6797818370881f1983ad42840c26a25af43393b0e59",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-052.ogg",
+          "path": "private/starfront_sfx/19-052.ogg",
+          "sha256": "581888cfc66c24e56eea48a47af1ca31c500065a1468945f3d6a22b317b0c477",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-056.ogg",
+          "path": "private/starfront_sfx/19-056.ogg",
+          "sha256": "8f2327a35060d10880fc67cf931a83de15022dc55c7ebe15c48d618611ed98ef",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-057.ogg",
+          "path": "private/starfront_sfx/19-057.ogg",
+          "sha256": "c6ddcf31ac91abf92a32be7f94c7da20b0cd7c9bdf0b8262d7776becf4b4148e",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-060.ogg",
+          "path": "private/starfront_sfx/19-060.ogg",
+          "sha256": "ab293cfdca607a43069ae582e5ceba9ec958e3afe292f1b481a14f551f8d825d",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-061.ogg",
+          "path": "private/starfront_sfx/19-061.ogg",
+          "sha256": "e4fa69cf04004a859e0bffffbdecc11ad12eb1a027ceba7dabd397c6855540d4",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/starfront_sfx/19-069.ogg",
+          "path": "private/starfront_sfx/19-069.ogg",
+          "sha256": "f08f0c9b8579f85f62e1387531f4c5a0807e96e1fec67ae39638764932cb1d3a",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/15-080.ogg",
+          "path": "private/ui_sfx/15-080.ogg",
+          "sha256": "301422d6b4f5b655aab31c86faa831e9950da82a673105a2a51b736e8a34307f",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/15-085.ogg",
+          "path": "private/ui_sfx/15-085.ogg",
+          "sha256": "ba938c85fcaff5745d9c210dbedceb17fb1d3905225cf3756f22a6d125fffe2b",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/18-023.ogg",
+          "path": "private/ui_sfx/18-023.ogg",
+          "sha256": "d55b7bd6c42575b60b5ee9b5bd318aba48aa2696a3db8078743cd69a4ea1ca83",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/18-026.ogg",
+          "path": "private/ui_sfx/18-026.ogg",
+          "sha256": "19b2acc674b9bf4eed70e8f0627add2e83eb451319b379c22dec7aa5b3611913",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/18-043.ogg",
+          "path": "private/ui_sfx/18-043.ogg",
+          "sha256": "5086f764a67fe7fc17e7829f3c638adf9394a242b65d92469c90e65162580321",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/19-045.ogg",
+          "path": "private/ui_sfx/19-045.ogg",
+          "sha256": "7ff169dd1de148a8766aaf5652ddb561c3ca0011549ba061e118b23422524973",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/19-049.ogg",
+          "path": "private/ui_sfx/19-049.ogg",
+          "sha256": "d176dd57af3935667c91b0a1078a13b0799ffe9c17f57559238273dd528c56da",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/19-054.ogg",
+          "path": "private/ui_sfx/19-054.ogg",
+          "sha256": "199fa05f26f60b15c22bd08fbfa0647e0e08156be0708fbfc36bbb810de1ed5e",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/19-056.ogg",
+          "path": "private/ui_sfx/19-056.ogg",
+          "sha256": "6064f663d8537031522cb22ce07ec1c8a2c4892950a1c62ce594c24b431a7a24",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/19-059.ogg",
+          "path": "private/ui_sfx/19-059.ogg",
+          "sha256": "dc704a36ba8ee85f225f4eb2c61b510a7d92b0fe4bd2f0394f657e790977b3ec",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
+          "status": "approved"
+        },
+        {
+          "archive": "gdc",
+          "member": "private/ui_sfx/19-060.ogg",
+          "path": "private/ui_sfx/19-060.ogg",
+          "sha256": "ff136b7c34fec86ab773c96d5495159ee533222c9ee38b8ac8d1e4026b65d0d2",
+          "license": "Sonniss #GameAudioGDC license v2.0 (27 Aug 2026); synchronized game use only; no standalone distribution. https://sonniss.com/gdc-bundle-license/",
+          "attribution": "Audio source: Sonniss GDC bundle; no attribution required.",
           "status": "approved"
         }
       ]

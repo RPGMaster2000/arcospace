@@ -109,14 +109,14 @@ def inventory(profile, bundle):
         packed = set(row) == common | {"archive", "member"}
         require(direct or packed, "Invalid approval fields")
         path = row["path"]
-        audio = re.fullmatch(BANK, path) or re.fullmatch(PREVIEW, path)
+        music = re.fullmatch(PREVIEW, path)
         require(runtime_path(path) and safe_member(path), "Unsupported asset destination")
         require(path.casefold() not in seen_paths, "Duplicate destination")
         seen_paths.add(path.casefold())
         require(row["status"] == "approved" or (profile == "audition" and row["status"] == "owner-only"),
                 "Missing license approval")
-        require(not audio or (profile == "audition" and row["status"] == "owner-only"),
-                "Developer bank is audition-only")
+        require(not music or (profile == "audition" and row["status"] == "owner-only"),
+                "Music preview is audition-only")
         require(row["license"].strip() and row["attribution"].strip(), "Missing license or attribution")
         require(re.fullmatch("[0-9a-f]{64}", row["sha256"]), "Missing source hash")
         if direct:

@@ -7,13 +7,13 @@ const SpaceBank = preload("res://scripts/audio/space_bank.gd")
 const GroundBank = preload("res://scripts/audio/ground_bank.gd")
 const InterfaceBank = preload("res://scripts/audio/interface_bank.gd")
 const StarfrontBank = preload("res://scripts/audio/starfront_bank.gd")
-var _interface_requested := false
-var _starfront_requested := false
+var _interface_requested := true
+var _starfront_requested := true
 var _interface_bank: RefCounted
 var _starfront_bank: RefCounted
-var _ground_requested := false
+var _ground_requested := true
 var _ground_bank: RefCounted
-var _space_requested := false
+var _space_requested := true
 var _space_bank: RefCounted
 var _last_take := {}
 const SETTINGS_PATH = preload("res://scripts/ui/menu_preferences.gd").PATH
@@ -45,10 +45,11 @@ func _ready() -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
 	set_volume(float(settings.get_value("sfx", "volume", 1.0)), false)
-	_space_requested = bool(settings.get_value("sfx", "gdc_space", false))
-	_ground_requested = bool(settings.get_value("sfx", "gdc_ground", false))
-	_interface_requested = bool(settings.get_value("sfx", "gdc_interface", false))
-	_starfront_requested = bool(settings.get_value("sfx", "gdc_starfront", false))
+	# Retire old opt-in flags; new developer-only A/B settings default to the standard GDC mix.
+	_space_requested = bool(settings.get_value("sfx", "gdc_space_enabled", true))
+	_ground_requested = bool(settings.get_value("sfx", "gdc_ground_enabled", true))
+	_interface_requested = bool(settings.get_value("sfx", "gdc_interface_enabled", true))
+	_starfront_requested = bool(settings.get_value("sfx", "gdc_starfront_enabled", true))
 	_qvantor_requested = bool(settings.get_value("sfx", "qvantor_preview", false))
 	refresh_qvantor_access()
 
@@ -99,15 +100,15 @@ func space_requested() -> bool:
 	return _space_requested
 
 func space_preview_active() -> bool:
-	return _space_requested and BuildProfile.developer_tools()
+	return _space_requested or not BuildProfile.developer_tools()
 
 
 func set_space_preview(enabled: bool, persist := true) -> Error:
-	if enabled and not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
+	if not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
 	if persist:
 		var settings := ConfigFile.new()
 		settings.load(SETTINGS_PATH)
-		settings.set_value("sfx", "gdc_space", enabled)
+		settings.set_value("sfx", "gdc_space_enabled", enabled)
 		var error := settings.save(SETTINGS_PATH)
 		if error != OK: return error
 	_space_requested = enabled
@@ -146,14 +147,14 @@ func ground_requested() -> bool:
 	return _ground_requested
 
 func ground_preview_active() -> bool:
-	return _ground_requested and BuildProfile.developer_tools()
+	return _ground_requested or not BuildProfile.developer_tools()
 
 func set_ground_preview(enabled: bool, persist := true) -> Error:
-	if enabled and not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
+	if not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
 	if persist:
 		var settings := ConfigFile.new()
 		settings.load(SETTINGS_PATH)
-		settings.set_value("sfx", "gdc_ground", enabled)
+		settings.set_value("sfx", "gdc_ground_enabled", enabled)
 		var error := settings.save(SETTINGS_PATH)
 		if error != OK: return error
 	_ground_requested = enabled
@@ -194,27 +195,27 @@ func starfront_requested() -> bool:
 	return _starfront_requested
 
 func interface_preview_active() -> bool:
-	return _interface_requested and BuildProfile.developer_tools()
+	return _interface_requested or not BuildProfile.developer_tools()
 
 func starfront_preview_active() -> bool:
-	return _starfront_requested and BuildProfile.developer_tools()
+	return _starfront_requested or not BuildProfile.developer_tools()
 
 func set_interface_preview(enabled: bool, persist := true) -> Error:
-	var error := _save_presentation_preview("gdc_interface", enabled, persist)
+	var error := _save_presentation_preview("gdc_interface_enabled", enabled, persist)
 	if error != OK: return error
 	_interface_requested = enabled
 	_refresh_interaction_previews()
 	return OK
 
 func set_starfront_preview(enabled: bool, persist := true) -> Error:
-	var error := _save_presentation_preview("gdc_starfront", enabled, persist)
+	var error := _save_presentation_preview("gdc_starfront_enabled", enabled, persist)
 	if error != OK: return error
 	_starfront_requested = enabled
 	_refresh_interaction_previews()
 	return OK
 
 func _save_presentation_preview(key: String, enabled: bool, persist: bool) -> Error:
-	if enabled and not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
+	if not BuildProfile.developer_tools(): return ERR_UNAUTHORIZED
 	if not persist: return OK
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS_PATH)
@@ -244,7 +245,7 @@ func _refresh_interaction_previews() -> void:
 # A generic UI fallback may still use the independently enabled UI bank.
 func play_starfront(cue: StringName, scope: Node, fallback := &"", gain := 1.0) -> bool:
 	if volume <= 0.0 or gain <= 0.0 or not is_instance_valid(scope) or not scope.is_inside_tree(): return false
-	if _starfront_requested:
+	if starfront_preview_active():
 		refresh_qvantor_access()
 		if _starfront_bank != null:
 			var event: Resource = _starfront_bank.resolve(cue)
@@ -317,14 +318,14 @@ func play_event(event_id: StringName, scope: Node, gain := 1.0, cue := &"") -> b
 		return false
 	if cue == &"": cue = event_id
 	var ground_owner := ground_board(scope) if GroundBank.GROUND_CUES.has(cue) else null
-	if ground_owner != null and _ground_requested:
+	if ground_owner != null and ground_preview_active():
 		refresh_qvantor_access()
 		if _ground_bank != null:
 			var ground_event: Resource = _ground_bank.resolve(cue)
 			if ground_event != null:
 				return _voice(ground_event, scope, gain, ground_owner, true)
 	var board := space_board(scope) if SpaceBank.CUES.has(cue) else null
-	if board != null and _space_requested:
+	if board != null and space_preview_active():
 		refresh_qvantor_access()
 		if _space_bank != null:
 			var private_event: Resource = _space_bank.resolve(cue)
@@ -337,7 +338,7 @@ func play_event(event_id: StringName, scope: Node, gain := 1.0, cue := &"") -> b
 					if layer != null: _voice(layer, scope, gain, board, true)
 				# Throttle or voice exhaustion must never retrigger the stock sound.
 				return sounded
-	if _interface_requested and InterfaceBank.UI_CUES.has(cue):
+	if interface_preview_active() and InterfaceBank.UI_CUES.has(cue):
 		refresh_qvantor_access()
 		if _interface_bank != null:
 			var ui_event: Resource = _interface_bank.resolve(cue)
@@ -474,7 +475,7 @@ func _confirm_ui(scope_ref: WeakRef, input_frame: int, confirmation := true) -> 
 			and int(player.get_meta(&"priority", 0)) > 0
 		):
 			return
-	# Ordinary navigation is understated only in the opt-in UI bank.
+	# Ordinary navigation is understated in the standard GDC UI bank.
 	# Keep legacy bindings/stock behavior identical, and primary actions distinct.
 	var cue := &"ui_select" if interface_preview_active() and not confirmation else &"ui_confirm"
 	play_event(&"ui_confirm", scope, 1.0, cue)

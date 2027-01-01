@@ -86,6 +86,8 @@ func run() -> void:
 	check(parked_model.scale.is_equal_approx(authored_scale * menu.showcase.HANGAR_SHIP_SCALE), "Selected ship is enlarged before launch")
 	var launch_start: Vector3 = menu.showcase.selected_model.global_position
 	menu._start()
+	var departure_camera: Transform3D = menu.showcase.camera.transform
+	var departure_fov: float = menu.showcase.camera.fov
 	var version: int = store.revision
 	menu._start()
 	menu._navigate(1)
@@ -103,6 +105,10 @@ func run() -> void:
 	var clamps: Node3D = menu.showcase.hangar.clamps[2]
 	check(clamps.get_child(0).position.x < -menu.showcase.hangar.CLAMP_X and is_equal_approx(mount.global_position.y, launch_start.y) and mount.global_position.distance_to(launch_start) > 0.03, "Clamps release and level forward motion begins in the active berth")
 	await menu.showcase.departure_finished
+	var expected_end: Vector3 = launch_start + menu.showcase.hangar.berth_frame(2).basis * Vector3(0, 0, 39.3)
+	check(mount.global_position.is_equal_approx(expected_end), "Doubled forward travel reaches the exact endpoint before handoff")
+	check(menu.showcase.camera.position.is_equal_approx(departure_camera.origin) and is_equal_approx(menu.showcase.camera.fov, departure_fov)
+		and not menu.showcase.camera.basis.is_equal_approx(departure_camera.basis), "Faster launch pans from the same stationary camera and lens")
 	check(menu.showcase.hangar.visible and mount.get_parent() == menu.showcase.get_node("Fleet"),
 		"Drydock departure hands off without a second orbital shot")
 	check(menu.showcase.curtain.color.a > 0.99 and parked_model.scale.is_equal_approx(authored_scale * menu.showcase.HANGAR_SHIP_SCALE),
