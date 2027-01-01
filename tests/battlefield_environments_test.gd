@@ -107,6 +107,13 @@ func check_matrix(paths: Array, sizes: Array) -> void:
 			var field: Node3D = board.get_node("BattleView/Viewport/Battlefield")
 			check(field.scene_file_path in ([paths[0].resource_path, Planet.resource_path] if selection == 0 else [Planet.resource_path if selection == 8 else paths[selection].resource_path]), "Normal battles randomize deep space/planet; modifier and explicit arenas remain correct")
 			check(board.modifier.kind == (0 if selection == 8 else selection), "Visual variant never introduces a modifier")
+			if field.scene_file_path == Planet.resource_path:
+				var body: MeshInstance3D = field.get_node("BackgroundObjects/Planet")
+				var source: Vector3 = body.material_override.get_shader_parameter("sun_direction")
+				var key: DirectionalLight3D = field.get_node("Sun")
+				check(source.is_equal_approx(key.global_basis.z)
+					and source.dot((board._authored_pose.origin - body.global_position).normalized()) < -0.38,
+					"Authored standalone orbit has an actual sun-aligned crescent")
 			var initial_sky: ShaderMaterial = board.backdrop.material_override
 			var initial_panorama: Variant = initial_sky.get_shader_parameter("panorama")
 			var original_gain: Variant = initial_sky.get_shader_parameter("system_cloud_gain")

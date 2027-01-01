@@ -50,13 +50,24 @@ void fragment() {
 		AO_LIGHT_AFFECT = 0.0;
 		RIM = stellar_rim_intensity * response.y;
 		RIM_TINT = 0.65;
-		float stylized = detail ? 0.55 : starfront_crescent;
-		ALBEDO *= mix(1.0, mix(0.56, 1.15, day), stylized);
-		vec3 bounce = pigment * (0.32 * starfront_fill_tint) * (0.30 + 0.70 * fill) * (1.0 - day);
-		vec3 limb = atmosphere_tint * edge * (0.05 + 0.16 * day);
-		EMISSION += (bounce * planet_bounce_gain + limb) * (detail ? 0.8 : starfront_fill_gain * stylized);
-		if (has_emission) {
-			EMISSION += texture(surface_emission, UV).rgb * mix(0.85, 0.13, day);
+		if (orbital_crescent) {
+			// Detailed owner skins can have extensive emission maps (e.g.
+			// city/colony worlds). Keep their identity but not a luminous disk.
+			EMISSION += pigment * (0.008 + 0.075 * response.x);
+			EMISSION += mix(atmosphere_tint, orbital_sun_tint, 0.52)
+				* edge * (0.012 + 0.53 * response.x);
+			if (has_emission) {
+				EMISSION += texture(surface_emission, UV).rgb * mix(0.045, 0.012, response.x);
+			}
+		} else {
+			float stylized = detail ? 0.55 : starfront_crescent;
+			ALBEDO *= mix(1.0, mix(0.56, 1.15, day), stylized);
+			vec3 bounce = pigment * (0.32 * starfront_fill_tint) * (0.30 + 0.70 * fill) * (1.0 - day);
+			vec3 limb = atmosphere_tint * edge * (0.05 + 0.16 * day);
+			EMISSION += (bounce * planet_bounce_gain + limb) * (detail ? 0.8 : starfront_fill_gain * stylized);
+			if (has_emission) {
+				EMISSION += texture(surface_emission, UV).rgb * mix(0.85, 0.13, day);
+			}
 		}
 	}
 	ALBEDO *= planet_exposure;

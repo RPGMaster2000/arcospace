@@ -22,7 +22,7 @@ void fragment() {
 		// Existing shell only: thin directional scattering, not an opaque haze
 		// over the entire disk. A faint reflected rim retains the night silhouette.
 		float limb = pow(1.0 - max(dot(normalize(NORMAL), normalize(VIEW)), 0.0), 3.0);
-		fresnel *= mix(0.035, 1.35, sunward);
+		fresnel *= orbital_crescent ? mix(0.018, 1.45, sunward) : mix(0.035, 1.35, sunward);
 		ALBEDO = color_1 + fresnel;
 		EMISSION = emit ? fresnel : vec3(0.0);
 		ALPHA = alpha * mix(0.18, 1.0, sunward) * mix(0.08, 1.0, limb);
