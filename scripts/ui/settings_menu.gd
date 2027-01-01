@@ -66,6 +66,8 @@ var _ground_toggle: CheckButton
 var _interface_toggle: CheckButton
 var _starfront_toggle: CheckButton
 var _music_preview_toggle: CheckButton
+var _sound_test_button: Button
+var _sound_test: Control
 var _pin: VBoxContainer
 var _actions: HBoxContainer
 var _header: HBoxContainer
@@ -416,6 +418,11 @@ func _ready() -> void:
 			_music_preview_toggle.set_pressed_no_signal(_music.preview_requested()))
 	_music.preview_changed.connect(func(value: bool): _music_preview_toggle.set_pressed_no_signal(value))
 	_advanced_controls.add_child(_music_preview_toggle)
+	_sound_test_button = _button("Sound Test")
+	_sound_test_button.name = "SoundTest"
+	_sound_test_button.tooltip_text = "Listen to each installed mapped sound and soundtrack take without changing gameplay or preferences."
+	_sound_test_button.pressed.connect(_open_sound_test)
+	_advanced_controls.add_child(_sound_test_button)
 	_grade_button = _button("Cinematic Grade Lab")
 	_grade_button.tooltip_text = "Live scene-only color grading, local presets and before/after captures."
 	_grade_button.pressed.connect(func():
@@ -711,6 +718,9 @@ func present() -> void:
 
 
 func _request_dismiss() -> void:
+	if is_instance_valid(_sound_test):
+		_sound_test.close()
+		return
 	if _save_confirmation_open():
 		save_quit_confirmation.cancel()
 		return
@@ -721,6 +731,7 @@ func _request_dismiss() -> void:
 
 
 func dismiss() -> void:
+	if is_instance_valid(_sound_test): _sound_test.close()
 	_touch_index = -1
 	_touch_slider = null
 	_resolution_dragging = false
@@ -814,6 +825,7 @@ func _sync_graphics() -> void:
 
 
 func _refresh_developer_controls() -> void:
+	if not BuildProfile.developer_tools() and is_instance_valid(_sound_test): _sound_test.close()
 	if not BuildProfile.developer_tools(): get_node("/root/DisplayProfile").quality.set_adaptive(false)
 	_sync_graphics()
 	var enabled := BuildProfile.developer_tools()
@@ -848,6 +860,22 @@ func _refresh_developer_controls() -> void:
 	if _launch_test.is_valid():
 		main_menu_button.visible = enabled
 		main_menu_button.disabled = not enabled
+
+
+func _open_sound_test() -> void:
+	if not BuildProfile.developer_tools() or not shade.visible or is_instance_valid(_sound_test): return
+	_sound_test = preload("res://scripts/ui/sound_test.gd").new()
+	_sound_test.closed.connect(_close_sound_test)
+	panel.hide()
+	shade.add_child(_sound_test)
+
+
+func _close_sound_test() -> void:
+	_sound_test = null
+	if is_instance_valid(panel):
+		panel.show()
+		_fit()
+		if _sound_test_button.is_visible_in_tree(): _sound_test_button.grab_focus()
 
 
 func _force_ftue() -> void:
@@ -1019,7 +1047,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# The checkpoint modal owns cancellation and keyboard focus while visible.
 	# Its two focus neighbours trap Tab/arrow navigation instead of Settings.
-	if _save_confirmation_open(): return
+	if _save_confirmation_open() or is_instance_valid(_sound_test): return
 	if HoloMotion.window_closing(shade):
 		get_viewport().set_input_as_handled()
 		return
