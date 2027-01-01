@@ -45,6 +45,17 @@ func _run() -> void:
 		music._preview_bank.roots = [FIXTURE_ROOT]
 	music.play_track("title", true)
 	check(music.preview_take == "alkakrab_01" and music.player.stream is AudioStreamOggVorbis and music.player.stream.loop, "Title selects its looping OGG")
+	var title_voice = music.player
+	var title_stream = music.player.stream
+	music.play_ship_selection()
+	check(music.current_track == "shipselect" and music.current_context == "title" and music.preview_take == "alkakrab_01", "Drydock retains the title preview context")
+	check(music.player == title_voice and music.player.stream == title_stream and music.player.playing and music.fade_tween == null, "Drydock continues the same voice without a fade or reload")
+	music.play_ship_selection()
+	check(music.player.stream == title_stream, "Repeated selection-ready requests do not reload title music")
+	music.play_title()
+	check(music.current_track == "title" and music.player.stream == title_stream, "Returning to title keeps the opening music")
+	music.play_track("shipselect", true)
+	check(music.preview_take == "alkakrab_01" and music.player.stream.loop, "Direct drydock cue uses the looping title pool")
 	music.play_track("starsystem", true)
 	check(music.preview_take == "alkakrab_02", "First Starfront take plays")
 	var first = music.player.stream

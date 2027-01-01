@@ -103,11 +103,22 @@ func play_battle(fade_seconds := 0.0, context := "space") -> void:
 
 
 func play_title() -> void:
-	play_track("title")
+	_play_opening("title")
 
 
 func play_ship_selection() -> void:
-	play_track("shipselect")
+	_play_opening("shipselect")
+
+
+func _play_opening(track: String) -> void:
+	# Title and drydock have separate scene cues but share the same music.
+	# Preserve the active voice, playback position and mute across the camera move.
+	if current_track in ["title", "shipselect"] and current_context == "title":
+		if track != current_track:
+			if fade_tween != null: _cancel_fade()
+			current_track = track
+		return
+	play_track(track)
 
 
 func fade_title(seconds: float) -> void:
@@ -152,7 +163,7 @@ func play_track(track: String, restart: bool = false, context := "") -> void:
 
 func _start_track(track: String, context := "") -> void:
 	current_track = track
-	current_context = context if not context.is_empty() else ("space" if track in BATTLE_TRACKS else track)
+	current_context = context if not context.is_empty() else ("space" if track in BATTLE_TRACKS else ("title" if track == "shipselect" else track))
 	preview_take = ""
 	set_process(false)
 	player.volume_db = BASE_VOLUME_DB + linear_to_db(1.5) if track == "starsystem" else BASE_VOLUME_DB

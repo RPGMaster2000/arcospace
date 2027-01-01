@@ -30,11 +30,11 @@ func run() -> void:
 	menu.info_overlay.dismiss()
 	menu.showcase.camera_transition_duration = 0.05
 	await touch(center, true)
-	check(root.get_node("Music").fade_tween != null or root.get_node("Music").current_track in ["", "shipselect"], "Tap leaving title starts or completes music fade")
+	check(root.get_node("Music").current_track == "shipselect" and root.get_node("Music").current_context == "title" and root.get_node("Music").fade_tween == null, "Tap leaving title preserves the opening music without a fade")
 	await touch(center, false)
 	await create_timer(0.7).timeout
 	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Second screen tap opens selection through viewport GUI")
-	check(root.get_node("Music").current_track == "shipselect", "Arrival at fleet starts ship-selection music")
+	check(root.get_node("Music").current_track == "shipselect" and root.get_node("Music").current_context == "title", "Arrival at fleet retains the opening music context")
 	var overlay = menu.info_overlay
 	overlay.show_text("Long reference topic\n".repeat(60))
 	await process_frame

@@ -131,7 +131,7 @@ func _ready() -> void:
 
 func _update_chrome() -> void:
 	if showcase.phase == showcase.Phase.CAMERA_TRANSITION:
-		get_node("/root/Music").crossfade_to("shipselect", 0.08 if showcase.reduced_motion() else showcase.camera_transition_duration)
+		get_node("/root/Music").play_ship_selection()
 	skip_button.visible = showcase.phase == showcase.Phase.LAUNCHING and not showcase.reduced_motion()
 	var interactive: bool = showcase.phase in [showcase.Phase.PRESS_TO_PLAY, showcase.Phase.SHIP_SELECTION]
 	settings_button.visible = interactive
