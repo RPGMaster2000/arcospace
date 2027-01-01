@@ -179,7 +179,14 @@ func check_matrix(paths: Array, sizes: Array) -> void:
 					rig.apply_audition(authored, 0)
 					var look := {"star_tint": tint, "orbit": false}
 					preload("res://scripts/presentation/environments/contact_look.gd").apply(board, look)
-					check(rig.key.light_energy >= 3.0 and rig.fill.light_energy >= 0.419
+					# The orbital key now follows the visible planet's phase, so
+					# its old high-energy grazing key would flatten front-lit hulls.
+					# Require a bounded, still-directional exposure specific to orbit.
+					var key_ok := rig.key.light_energy >= 3.0
+					if field.scene_file_path == Planet.resource_path:
+						key_ok = rig.key.light_energy >= 2.3 and rig.key.light_energy <= 2.5 \
+							and profile.local_fill_energy >= 0.5 and profile.local_fill_energy <= 0.6
+					check(key_ok and rig.fill.light_energy >= 0.419
 						and rig.fill.light_energy < rig.key.light_energy * 0.30
 						and rig.world.environment.ambient_light_energy <= 0.12,
 						"Starfront contacts retain directional contrast and readable fill: " + field.scene_file_path)

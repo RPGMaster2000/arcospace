@@ -121,8 +121,9 @@ func visibility_checks(board: Node, label: String) -> void:
 	var crop := Rect2i(center - Vector2i(65, 40), Vector2i(130, 80))
 	if accents.is_empty():
 		# Retain the original broad-fill regression for the unchanged arenas.
-		check(difference(unlit.get_region(crop), lit.get_region(crop)) > .005,
-			"Ship fill adds measurable shaping to the rendered hull")
+		var shaping := difference(unlit.get_region(crop), lit.get_region(crop))
+		check(shaping > .005,
+			"Ship fill adds measurable shaping to the rendered hull (%s, delta %.5f)" % [label, shaping])
 	else:
 		check(accents.size() == 2 and light.light_energy <= .2,
 			"Deep Space replaces broad fill with two localized hull accents")
