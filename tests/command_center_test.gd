@@ -424,10 +424,14 @@ func verify_command_motion(center: CanvasLayer) -> void:
 	var departing: Array = center.activation_parts.duplicate()
 	check(old != null and old.is_valid() and departing.has(center.grid.canvas) and departing.has(center.grid.sidebar),
 		"Engineering tab flickers the live grid and sidebar")
+	check(center.grid.canvas.is_processing() and center.grid.canvas.get_node("GraphScanlines").visible,
+		"Opening actual Engineering starts its independent decorative scan")
 	center.archive_initialized = false
 	center.select_tab(2)
 	check(not old.is_valid() and departing.all(func(part): return part.modulate.a == 1.0),
 		"Rapid tab switching cancels the previous flicker and restores its opacity")
+	check(not center.grid.canvas.is_processing() and not center.grid.canvas.get_node("GraphScanlines").visible,
+		"Switching to Tactical Archive stops Engineering's ambient processing")
 	var archive_scan = center.archive.shade.get_node_or_null(Motion.ScreenReveal.NODE_NAME)
 	check(archive_scan == null or not archive_scan.visible, "Embedded archive does not mount a second full-duration scan")
 	check(center.activation_parts.has(center.archive.gallery) and center.activation_parts.has(center.archive.toolbar),
@@ -436,6 +440,9 @@ func verify_command_motion(center: CanvasLayer) -> void:
 	Prefs.set_ui_motion(0)
 	check(center.activation_tween == null and animated.all(func(part): return part.modulate.a == 1.0),
 		"Reduced Motion interrupts flicker and restores all visible groups")
+	center.select_tab(1)
+	check(not center.grid.canvas.is_processing() and not center.grid.canvas.get_node("GraphScanlines").visible,
+		"Reduced Motion leaves the real Engineering window static")
 	center.select_tab(0)
 	check(center.activation_parts.is_empty() and center.status.modulate.a == 1.0,
 		"Reduced Motion leaves the next page immediately readable")

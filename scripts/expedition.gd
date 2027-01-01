@@ -2688,7 +2688,7 @@ func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	receipt.present(state, world_name, frozen, Callable(),
 		func(): receipt.queue_free(), settings_button.menu.present,
 		"PLANET LIBERATED" if won else "ASSAULT DEFEATED", result_text, 1 if won else 0)
-	Sound.starfront(&"reward" if won else &"result_negative", receipt)
+	Sound.starfront(&"liberation_reward" if won else &"result_negative", receipt)
 	if won: get_node("/root/Music").play_result(true)
 	await receipt.tree_exited
 	overlay.queue_free()
