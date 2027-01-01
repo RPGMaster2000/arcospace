@@ -31,6 +31,14 @@ func run() -> void:
 	check(root.get_visible_rect().encloses(screen.sidebar.get_global_rect()), "Grid sidebar fits the compact viewport")
 	await tap(canvas.position + canvas._overview_point("orion"), canvas, true)
 	check(screen.region == "orion" and "orion" not in state.skills.disciplines, "Touch can inspect a locked discipline")
+	for frame in 5: await process_frame
+	var progress: Label
+	for label in screen.content.find_children("*", "Label", true, false):
+		if label.text == "0 / 19" and label.get_meta("reward_font", "") == "value":
+			progress = label
+			break
+	check(is_instance_valid(progress) and progress.get_line_count() == 1,
+		"Discipline progress remains on one readable line")
 	screen._overview()
 	await tap(canvas.position + canvas._overview_point("thunderbolt"), canvas, false)
 	check(screen.region == "thunderbolt", "Mouse opens a detailed tree")
@@ -92,6 +100,14 @@ func reward_showcase(screen: CanvasLayer, state: Resource) -> void:
 	screen._select("thunderbolt/energy")
 	check(screen.reward_kind == "stat" and Reward.permanent_value(state,"energy") == state.ship().energy + 2
 		and not screen.details.has_node("PurchaseNode"), "Purchased stat displays current value and no purchase action")
+	for frame in 5: await process_frame
+	var stat_value: Label
+	for label in screen.content.find_children("*", "Label", true, false):
+		if label.text == "+2" and label.get_meta("reward_font", "") == "hero":
+			stat_value = label
+			break
+	check(is_instance_valid(stat_value) and stat_value.get_line_count() == 1,
+		"Stat reward amount remains on one readable line")
 	state.pending_bonuses["energy"] = 20
 	check(Reward.permanent_value(state,"energy") == state.ship().energy + 2, "Temporary battle preparation is excluded from permanent preview")
 	state.pending_bonuses.erase("energy")

@@ -22,7 +22,7 @@ const OPENING := {
 	"rewards_salvage":["Salvage","Spend Salvage on station services and strategic purchases.","rewards_skills"],
 	"rewards_skills":["Skill Points","Spend Skill Points in Engineering for lasting improvements.","rewards_hull"],
 	"rewards_hull":["Hull remaining","Hull damage carries into the expedition. Repair when needed.","develop"],
-	"develop":["Develop Ship","Select Develop Ship to open Engineering.",""],
+	"develop":["Command Center","Select Command Center to open Engineering.",""],
 	"skill_open":["Engineering","Spend Skill Points to improve your ship and unlock card upgrades.","skill_region"],
 	"skill_region":["Fleet Command","Select Endeavour’s starting discipline.",""],
 	"skill_node":["Skill nodes","Select a connected, available node to see its cost and reward.",""],

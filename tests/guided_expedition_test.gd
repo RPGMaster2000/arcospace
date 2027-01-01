@@ -274,6 +274,9 @@ func progression() -> bool:
 		if not await hint("opening." + step): return false
 		await click(guide.focus._actions.get_child(0))
 	if not await hint("opening.develop"): return false
+	var develop_action: Button = guide.focus.resolve(&"receipt.develop")
+	check(is_instance_valid(develop_action) and guide.focus._content.get_child(0).text.contains(develop_action.text),
+		"Development lesson names the actual highlighted action")
 	await click(guide.focus.resolve(&"receipt.develop"))
 	if not await hint("opening.skill_open"): return false
 	await capture("skills-overview")
