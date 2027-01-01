@@ -1165,7 +1165,9 @@ func _show_star_map(resume_travel: bool = true, budget: BuildBudget = null) -> v
 		_refresh_defense_hud()
 		if new_system and state.defense.convoy != null and state.defense.convoy.traveling():
 			capture_hud.dismiss("Evacuation underway · %d hostile pursuers" % state.defense.convoy.pursuers.size())
-		if state.defense.reveal_pending: _reveal_mothership.call_deferred()
+		# A covered return owns the presentation until the iris finishes.
+		# Queue the reveal from its completion instead of dropping it in BATTLE_ENTRY.
+		if state.defense.reveal_pending and not transition.iris_covered(): _reveal_mothership.call_deferred()
 		if phase == Phase.OVERVIEW and state.defense.invasion != null and state.defense.invasion.warning_pending:
 			state.defense.invasion.warning_pending = false
 			capture_hud.dismiss("Mothership advancing on Homeworld", "warning")
@@ -2407,6 +2409,7 @@ func _present_starfront_return() -> void:
 		map.interactive = true
 		phase = Phase.OVERVIEW
 		_update_decoy_controls()
+		if state.is_defense() and state.defense.reveal_pending: _reveal_mothership.call_deferred()
 	if animated:
 		map.feedback.acknowledge(at, 1.0, Color("8edbec"))
 	_starfront_handoff = StarfrontHandoff.new()
