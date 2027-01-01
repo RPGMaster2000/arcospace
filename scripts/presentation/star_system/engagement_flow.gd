@@ -8,6 +8,7 @@ const Guided = preload("res://scripts/tutorial/guided_battle.gd")
 const Sfx = preload("res://scripts/audio/sfx.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Choreography = preload("res://scripts/presentation/star_system/engagement_choreography.gd")
+const Iris = preload("res://scripts/presentation/opening/optical_iris.gd")
 
 var board: Node
 var panel: Assessment
@@ -208,12 +209,28 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	board.project_engagement(setup)
 	Sfx.play(&"ui_confirm", panel, 0.82)
 	scan.dismiss(not skip)
-	await panel.retract(not skip, "COMBAT AUTHORIZED" if choices.is_empty() else choices[response].title.to_upper())
+	var message: String = "COMBAT AUTHORIZED" if choices.is_empty() else choices[response].title.to_upper()
+	if not skip:
+		# Lock the actual dossier but keep its hero visible as the aperture
+		# contracts. The contact-acquisition frozen frame is not affected.
+		panel.set_locked(true)
+		panel.context.text = message
+		await host.transition.optical_iris(false, 0.52, Iris.control_uv.bind(panel.dossier_miniature, Vector2(0.5, 0.5)))
+		if not _current(host, revision, owner): return
+	await panel.retract(false, message)
 	if not _current(host, revision, owner): return
 	panel.close_dossier()
 	board.initialize_engagement_entrance()
 	board.get_node("BattleView").show()
 	board.get_node("BattleView/Viewport").render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Keep the opaque aperture until the already-configured battlefield
+	# has had a render opportunity. No new board or checkpoint is created.
+	if not skip and host.transition.iris_covered():
+		for frame in 2:
+			await host.get_tree().process_frame
+			if not _current(host, revision, owner): return
+		await host.transition.optical_iris(true, 0.55, Iris.battle_ship_uv.bind(board))
+		if not _current(host, revision, owner): return
 	panel.skip.show()
 	if not skip:
 		board.get_node("/root/Music").play_battle(1.7, "mothership" if owner.defense.unit_for(index).get("mothership", false) else "space")

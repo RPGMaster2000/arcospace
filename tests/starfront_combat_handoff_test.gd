@@ -3,6 +3,7 @@ extends SceneTree
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Expedition = preload("res://scenes/expedition.tscn")
+const Iris = preload("res://scripts/presentation/opening/optical_iris.gd")
 var failures := 0
 var checks := 0
 
@@ -27,7 +28,66 @@ func until(condition: Callable, message: String) -> bool:
 	return success
 
 
+func check_iris_frame(transition: CanvasLayer, openness: float, anchor: Vector2, message: String) -> void:
+	var material: ShaderMaterial = transition.curtain.material as ShaderMaterial
+	check(material != null and material.shader == Iris.SHADER and transition.curtain.visible,
+		message + " uses its original single curtain")
+	if material == null: return
+	check(is_equal_approx(float(material.get_shader_parameter("openness")), openness)
+		and (material.get_shader_parameter("anchor") as Vector2).is_equal_approx(anchor),
+		message + " samples the projected anchor and exact aperture state")
+	check(is_equal_approx(float(material.get_shader_parameter("aspect")), transition.curtain.size.aspect()),
+		message + " uses the actual curtain aspect")
+
+
+func iris_contract() -> void:
+	var background := ColorRect.new()
+	background.color = Color("e94220")
+	root.add_child(background)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if DisplayServer.get_name() != "headless":
+		root.size = Vector2i(1608, 720)
+		for frame in 3: await process_frame
+	var transition := preload("res://scripts/presentation/star_system/white_transition.gd").new()
+	root.add_child(transition)
+	var anchor := Vector2(0.31, 0.62)
+	transition.optical_iris(false, 1.0, func(): return anchor)
+	check_iris_frame(transition, 1.0, anchor, "Departure endpoint")
+	transition.motion.pause()
+	transition.motion.custom_step(0.5)
+	check_iris_frame(transition, 0.5, anchor, "Mid-close")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		var center := frame.get_pixelv(Vector2i(Vector2(frame.get_size()) * anchor))
+		var covered := frame.get_pixelv(frame.get_size() - Vector2i(5, 5))
+		check(center.r > 0.6 and center.r > center.b * 2.0 and covered.r < 0.2,
+			"Actual renderer reveals the off-axis source and covers the opposite corner")
+	transition.motion.custom_step(0.6)
+	check(transition.iris_covered(), "A fully closed iris stays opaque for the scene swap")
+	anchor = Vector2(0.73, 0.40)
+	transition.optical_iris(true, 1.0, func(): return anchor)
+	check_iris_frame(transition, 0.0, anchor, "Arrival endpoint")
+	transition.motion.pause()
+	transition.motion.custom_step(0.5)
+	check_iris_frame(transition, 0.5, anchor, "Mid-open")
+	transition.motion.custom_step(0.6)
+	check(not transition.curtain.visible and transition.curtain.material == null,
+		"Opened iris removes its shader and input blocker")
+	transition.optical_iris(false, 1.0, func(): return anchor)
+	transition.cancel()
+	check(not transition.curtain.visible and transition.curtain.material == null,
+		"Cancelled iris cannot strand a curtain or stale shader")
+	transition.fade(1.0, 1.0)
+	check(transition.curtain.material == null, "Ordinary transitions remain uniform fades")
+	transition.cancel()
+	transition.free()
+	background.free()
+	await process_frame
+
+
 func run() -> void:
+	await iris_contract()
 	var loading_script = preload("res://scripts/presentation/opening/loading_cover.gd")
 	var gate: CanvasLayer = loading_script.mount(root, "PLANETARY ASSAULT", "Preparing terrain and ground forces")
 	check(gate.visible and gate.process_mode == Node.PROCESS_MODE_ALWAYS
@@ -176,6 +236,7 @@ func arrive(host: Node, index: int, voluntary: bool) -> bool:
 		return false
 	var summary: Control = host.engagement.panel
 	check(not observed.loading, "No generic loading overlay appears anywhere in enemy contact")
+	check(host.transition.curtain.material == null, "Contact acquisition never triggers the optical iris")
 	check(host.state.defense.contact == index and host.state.defense.contact_voluntary == voluntary,
 		"Actual navigation records the contact and its real origin")
 	check(summary.context.text.contains("HOSTILE CONTACT" if voluntary else "FORCED INTERCEPTION"), "Assessment communicates encounter intent")
@@ -196,12 +257,31 @@ func enter(host: Node, first: bool) -> bool:
 	if DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics():
 		check(host.phase == host.Phase.BATTLE_ENTRY, "Touch starts the authorization cinematic")
 		check(host.engagement.panel.locked, "Engage locks the dossier during the transition")
-		await create_timer(1.0).timeout
-		await capture("maneuver-first" if first else "maneuver-repeat")
+		var closing: Tween = host.transition.motion
+		check_iris_frame(host.transition, 1.0, Iris.control_uv(host.engagement.panel.dossier_miniature), "Engage close")
+		closing.pause()
+		closing.custom_step(0.26)
+		check_iris_frame(host.transition, 0.5, Iris.control_uv(host.engagement.panel.dossier_miniature), "Engage closes around dossier ship")
+		if first: await capture("engage-iris-close")
+		closing.play()
+		if await until(func(): return host.transition.motion != closing and host.transition.curtain.material is ShaderMaterial and board.get_node("BattleView").visible, "Battle opens under the ship-centered iris"):
+			var opening: Tween = host.transition.motion
+			opening.pause()
+			# One rendered frame may already have advanced the opening;
+			# sample its actual progress instead of relying on wall time.
+			opening.custom_step(0.16)
+			var progress: float = host.transition.curtain.material.get_shader_parameter("openness")
+			check(progress > 0.0 and progress < 1.0, "Combat iris is visibly intermediate")
+			check_iris_frame(host.transition, progress, Iris.battle_ship_uv(board), "Combat iris follows actual visible hull")
+			if first: await capture("engage-iris-open")
+			opening.play()
+		if await until(func(): return host.engagement.camera_motion != null, "Maneuver starts only after the iris clears"):
+			await capture("maneuver-first" if first else "maneuver-repeat")
 	host._enter_battle(host.state.defense.contact)
 	if not await until(func(): return host.phase == host.Phase.BATTLE and board._ui_turn_ready, "Entry settles into the normal live turn"):
 		return false
 	check(not is_instance_valid(scan) or not scan.is_visible_in_tree(), "The scan never overlays active combat")
+	check(host.transition.curtain.material == null and not host.transition.curtain.visible, "No iris remains on live combat")
 	check(board == host.battle and field == board.get_node("BattleView/Viewport/Battlefield") and not board.cinematic_director.active, "Authorization promotes the original battlefield exactly once")
 	check(not host.star_map.visible and host.star_map.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "The map is parked while combat renders")
 	check(root.get_node("Music").current_context == ("mothership" if host.state.defense.unit_for(host.state.active_battle).get("mothership", false) else "space"), "Actual authorized contact selects its soundtrack context")
@@ -222,9 +302,29 @@ func finish_victory(host: Node, index: int) -> bool:
 	if not await until(func(): return result.visible and action.is_visible_in_tree() and not action.disabled and not board._presentation_locked() and not board.battle_effects.busy, "The actual victory result is readable before return"):
 		return false
 	tap(action)
+	if DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics():
+		check(host.phase == host.Phase.BATTLE_ENTRY and host.battle == board, "Continue closes over the actual battle before retiring it")
+		var closing: Tween = host.transition.motion
+		check_iris_frame(host.transition, 1.0, Iris.battle_ship_uv(board), "Victory close")
+		closing.pause()
+		closing.custom_step(0.23)
+		check_iris_frame(host.transition, 0.5, Iris.battle_ship_uv(board), "Victory closes around real ship")
+		await capture("return-iris-close")
+		closing.play()
+		if await until(func(): return host.transition.motion != closing and host.transition.curtain.material is ShaderMaterial and host.star_map.visible, "Chart opens under the ship-centered iris"):
+			check(not host.star_map.interactive and not is_instance_valid(host.battle), "Only the chart renders during its locked reveal")
+			var opening: Tween = host.transition.motion
+			opening.pause()
+			opening.custom_step(0.18)
+			var progress: float = host.transition.curtain.material.get_shader_parameter("openness")
+			check(progress > 0.0 and progress < 1.0, "Return iris is visibly intermediate")
+			check_iris_frame(host.transition, progress, Iris.map_ship_uv(map), "Arrival follows actual map ship")
+			await capture("return-iris-open")
+			opening.play()
 	if not await until(func(): return host.phase == host.Phase.OVERVIEW and host.star_map.visible and host.star_map.interactive, "Continue returns to a live, responsive Starfront"):
 		return false
 	check(host.star_map == map and map.ship.position.is_equal_approx(start), "The same map restores the ship at the actual encounter position")
+	check(host.transition.curtain.material == null and not host.transition.curtain.visible, "Return leaves no iris or blocked input")
 	check(map.camera.viewing == &"overview" and map.camera.overview_yaw == yaw and map.camera.zoom_target == zoom,
 		"Return restores the overview camera context")
 	check(host.state.encounters[index].completed and host.state.defense.contact < 0 and not host.state.navigation.leg_active,
