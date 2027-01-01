@@ -8,7 +8,7 @@ const OPENING := {
 	"homeworld":["Homeworld integrity","At zero integrity the Homeworld falls and your expedition ends, even if your ship survives.","poi"],
 	"poi":["Points of Interest","Visit these locations for resources, discoveries and other rewards.","intercept"],
 	"intercept":["First contact","Select the highlighted hostile to intercept it.",""],
-	"briefing":["Enemy briefing","Compare the two ships, their starting systems, and the battlefield conditions before authorizing combat.","enter"],
+	"briefing":["Enemy briefing","Review the enemy's Hull, Shields and resources before authorizing combat.","enter"],
 	"enter":["Enter combat","Select Engage Combat to authorize the opening maneuver.",""],
 	"turns":["Take turns","Play or discard a card. Your opponent acts next unless a card grants Play Again.","victory_hull"],
 	"victory_hull":["Destroy the enemy","Reduce enemy Hull to zero to win.","victory_emp"],
