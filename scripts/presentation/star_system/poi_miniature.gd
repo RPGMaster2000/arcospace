@@ -11,6 +11,7 @@ var viewport: SubViewport
 var model: Node3D
 var animated := false
 var contact_portrait := false
+var liberation_portrait := false
 var _kind := ""
 var _quality: RefCounted
 var _clock := 0.0
@@ -26,6 +27,7 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	visibility_changed.connect(_sync_render)
 	viewport = SubViewport.new()
 	Foreground.configure(viewport)
+	if liberation_portrait: viewport.size = Vector2i(480, 480)
 	add_child(viewport)
 	var display := get_node_or_null("/root/DisplayProfile")
 	if display != null:
@@ -51,6 +53,20 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 		surface.position = Vector3.ZERO
 		var diameter := maxf(0.001, surface.mesh.get_aabb().size.length())
 		surface.scale = Vector3.ONE * (2.4 / diameter)
+		model.add_child(surface)
+	elif kind == "occupied_planet" and liberation_portrait:
+		# When there is no chart surface (e.g. legacy/headless entry), use
+		# a neutral schematic rather than invent a distinct planet type.
+		model = Node3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.69
+		sphere.height = 1.38
+		var surface := MeshInstance3D.new()
+		surface.mesh = sphere
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("426776")
+		material.roughness = 0.9
+		surface.material_override = material
 		model.add_child(surface)
 	elif kind == "hostile_ship" and ship_profile != null:
 		model = Models.ship(ship_profile)
@@ -124,7 +140,9 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	add_child(picture)
 	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if kind == "occupied_planet" and is_instance_valid(planet_surface):
+	if kind == "occupied_planet" and liberation_portrait:
+		camera.size = 1.75
+	elif kind == "occupied_planet" and is_instance_valid(planet_surface):
 		camera.size = 1.65
 		var overlay := preload("res://scripts/presentation/star_system/assault_corridors.gd").new()
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -140,7 +158,9 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 
 func _sync_quality() -> void:
 	if not is_instance_valid(viewport) or _quality == null: return
-	if _kind == "hostile_ship" and contact_portrait:
+	if liberation_portrait:
+		viewport.size = Vector2i(320, 320) if _quality.mobile() else Vector2i(480, 480)
+	elif _kind == "hostile_ship" and contact_portrait:
 		viewport.size = Vector2i(480, 360) if _quality.mobile() else Vector2i(576, 432)
 	else:
 		viewport.size = (Vector2i(640, 224) if _quality.mobile() else Vector2i(768, 270)) if _kind == "hostile_ship" else (Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE)
@@ -161,7 +181,7 @@ func _sync_render() -> void:
 	var shown := is_visible_in_tree()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if shown else SubViewport.UPDATE_DISABLED
 	# The occupied world remains fixed beneath its surface-bound schematic.
-	set_process(shown and animated and _kind != "occupied_planet")
+	set_process(shown and animated and (_kind != "occupied_planet" or liberation_portrait))
 
 
 func _draw() -> void:
@@ -186,7 +206,9 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	if _elapsed < _interval: return
-	if _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship", "occupied_planet"]:
+	if liberation_portrait:
+		model.rotate_y(_elapsed * 0.16)
+	elif _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship", "occupied_planet"]:
 		model.rotate_y(_elapsed*0.055)
 	_elapsed = 0.0
 	SiteArt.pose(model,_clock)
