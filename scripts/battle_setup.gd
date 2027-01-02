@@ -25,6 +25,8 @@ const SkillProgress = preload("res://scripts/expedition/skill_progression.gd")
 @export_range(0.05, 12) var opening_arrival_duration := 6.5
 @export_range(0.05, 1) var continue_fade_duration: float = 0.18
 var transition_tween: Tween
+var title_reveal_tween: Tween
+var title_reveal_running := false
 var launch_data: Dictionary = {}
 var save_store = Save.new()
 var saved_run: Dictionary = {}
@@ -63,7 +65,6 @@ var expedition_scene: PackedScene
 func _enter_tree() -> void:
 	$World/Viewport/MainMenu3D.skip_cinematics = Preferences.skip_cinematics()
 	$World/Viewport/MainMenu3D.explicit_title_menu = true
-	$World/Viewport/MainMenu3D.title_vertical_position = 0.19
 
 
 func profile_section() -> String:
@@ -131,14 +132,22 @@ func _ready() -> void:
 	exit_button.pressed.connect(_exit_game)
 	back_button.pressed.connect(_return_to_title)
 	start_button.pressed.connect(_request_new)
-	for button in [deck_button, start_button, previous_ship, next_ship, back_button,
-			continue_button, new_game_button, title_settings_button, database_button, exit_button]:
-		Presentation.action(button, button in [start_button, continue_button], Holo.STRATEGIC)
-	# Continue is the only amber title action; unavailable saves stay visibly disabled.
-	var amber := Color("ff9a49")
-	Holo.action(continue_button, amber, true, Holo.STRATEGIC)
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		continue_button.add_theme_color_override(state, Color("ffd2a3"))
+	for button in [deck_button, start_button, previous_ship, next_ship, back_button]:
+		Presentation.action(button, button == start_button, Holo.STRATEGIC)
+	for button in _title_buttons():
+		# Keep native hit targets and keyboard focus, but use text alone.
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_override("font", Holo.DISPLAY_FONT)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		var amber := button == continue_button
+		button.add_theme_color_override("font_color", Color("ffab65") if amber else Color("e6f4f8"))
+		button.add_theme_color_override("font_disabled_color", Color("98734e") if amber else Holo.STRATEGIC.muted)
+		for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			button.add_theme_color_override(state, Color("ffddb4") if amber else Color("83f4ff"))
+		button.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.07, 0.75))
+		button.add_theme_constant_override("outline_size", 2)
+		Sound.bind_ui(button, amber)
 	for panel in [$Selection/Information, $Selection/ActionBox]:
 		panel.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
 	$Selection.hide()
@@ -154,16 +163,56 @@ func _update_chrome() -> void:
 	skip_button.visible = showcase.phase == showcase.Phase.LAUNCHING and not showcase.reduced_motion()
 	var title_active: bool = showcase.phase == showcase.Phase.PRESS_TO_PLAY
 	var selection_active: bool = showcase.phase == showcase.Phase.SHIP_SELECTION
-	$TitleActions.visible = title_active
+	$TitleActions.visible = title_active and showcase.title_menu_revealed
 	settings_button.visible = selection_active
 	if title_active:
 		get_node("/root/Music").play_title()
 		_refresh_title_actions()
-		if continue_button.disabled: new_game_button.grab_focus()
-		else: continue_button.grab_focus()
+		if showcase.title_menu_revealed and not title_reveal_running:
+			_finish_title_menu()
 	elif not selection_active and showcase.phase != showcase.Phase.LAUNCHING:
 		HoloMotion.stop($Selection, &"panel")
 		$Selection.hide()
+
+
+func _title_buttons() -> Array[Button]:
+	return [continue_button, new_game_button, title_settings_button, database_button, exit_button]
+
+
+func _finish_title_menu() -> void:
+	title_reveal_running = false
+	showcase.logo.modulate.a = 0.0
+	showcase.prompt.hide()
+	$TitleActions.modulate.a = 1.0
+	for button in _title_buttons(): button.disabled = false
+	_refresh_title_actions()
+	if continue_button.disabled: new_game_button.grab_focus()
+	else: continue_button.grab_focus()
+
+
+func _reveal_title_menu() -> void:
+	if showcase.phase != showcase.Phase.PRESS_TO_PLAY or showcase.title_menu_revealed: return
+	showcase.title_menu_revealed = true
+	# On a slow frame or held touch, the original press cannot launch a button.
+	# The real actions become interactive only after the presentation settles.
+	title_reveal_running = true
+	var menu: Control = $TitleActions
+	for button in _title_buttons(): button.disabled = true
+	menu.modulate.a = 0.0
+	menu.show()
+	Sound.play(&"ui_confirm", self)
+	if showcase.reduced_motion():
+		_finish_title_menu()
+		return
+	title_reveal_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	title_reveal_tween.tween_property(showcase.logo, "modulate:a", 0.42, 0.08)
+	title_reveal_tween.parallel().tween_property(showcase.prompt, "modulate:a", 0.0, 0.10)
+	title_reveal_tween.tween_property(showcase.logo, "modulate:a", 0.64, 0.06)
+	title_reveal_tween.tween_property(showcase.logo, "modulate:a", 0.0, 0.12)
+	title_reveal_tween.tween_property(menu, "modulate:a", 0.68, 0.12)
+	title_reveal_tween.tween_property(menu, "modulate:a", 0.44, 0.07)
+	title_reveal_tween.tween_property(menu, "modulate:a", 1.0, 0.14)
+	title_reveal_tween.tween_callback(_finish_title_menu)
 
 
 func _refresh_title_actions() -> void:
@@ -279,21 +328,22 @@ func _layout() -> void:
 	heading.offset_left = 0
 	heading.offset_right = 0
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Title controls occupy a compact stack below the wordmark instead of
-	# treating arbitrary touches as a request to begin a new expedition.
+	# Replace the original left-aligned wordmark with a text-only action stack.
 	var menu: VBoxContainer = $TitleActions
 	var menu_width := clampf(size.x * 0.28, 206.0, 320.0)
-	var button_height := clampf(size.y * 0.083, 40.0, 56.0)
+	var button_height := clampf(size.y * 0.083, 44.0, 56.0)
 	var spacing := 5 if compact else 9
 	var menu_height := 5.0 * button_height + 4.0 * spacing
 	menu.add_theme_constant_override("separation", spacing)
-	menu.offset_left = -menu_width / 2.0
-	menu.offset_right = menu_width / 2.0
-	menu.offset_top = minf(size.y * 0.32, size.y - menu_height - 12.0)
+	menu.anchor_left = showcase.logo.anchor_left
+	menu.anchor_right = showcase.logo.anchor_left
+	menu.offset_left = 0.0
+	menu.offset_right = menu_width
+	menu.offset_top = maxf(8.0, minf(size.y * (showcase.title_vertical_position - 0.0875), size.y - menu_height - 12.0))
 	menu.offset_bottom = menu.offset_top + menu_height
 	for button in [continue_button, new_game_button, title_settings_button, database_button, exit_button]:
 		button.custom_minimum_size.y = button_height
-		button.add_theme_font_size_override("font_size", 17 if compact else 24)
+		button.add_theme_font_size_override("font_size", 19 if compact else 28)
 
 
 func _select(index: int) -> void:
@@ -429,6 +479,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if showcase.phase in [showcase.Phase.INTRO_BACKGROUND, showcase.Phase.INTRO_LOGO]:
 		if pressed:
 			showcase.advance()
+			get_viewport().set_input_as_handled()
+	elif showcase.phase == showcase.Phase.PRESS_TO_PLAY and not showcase.title_menu_revealed:
+		if pressed:
+			_reveal_title_menu()
 			get_viewport().set_input_as_handled()
 
 

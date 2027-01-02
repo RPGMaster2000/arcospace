@@ -152,7 +152,20 @@ func run() -> void:
 	root.size = Vector2i(1280,720)
 	await settle()
 	menu.showcase.camera_transition_duration = 0.1
-	menu.showcase.advance()
+	menu._reveal_title_menu()
+	menu.title_reveal_tween.pause()
+	menu.title_reveal_tween.custom_step(0.10)
+	check(menu.showcase.logo.modulate.a > 0.0 and menu.showcase.logo.modulate.a < 1.0 and menu.new_game_button.disabled, "Wordmark flickers out while actions are disabled")
+	await capture("02-title-flicker")
+	menu.title_reveal_tween.custom_step(0.8)
+	check(not menu.title_reveal_running and is_zero_approx(menu.showcase.logo.modulate.a) and menu.new_game_button.is_visible_in_tree() and not menu.new_game_button.disabled, "Completed flicker replaces title with usable text actions")
+	await capture("02-title-actions")
+	root.size = Vector2i(804,360)
+	await settle()
+	await capture("02-title-actions-phone")
+	root.size = Vector2i(1280,720)
+	await settle()
+	menu.new_game_button.pressed.emit()
 	# Advance the actual production tween, rather than awaiting a transient
 	# signal which might already have fired during slow rendering.
 	menu.showcase.phase_tween.pause()

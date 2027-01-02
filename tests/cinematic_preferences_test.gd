@@ -21,12 +21,12 @@ func run() -> void:
 	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "First event never double-advances")
 	key.echo = true
 	menu._unhandled_input(key)
-	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Held-key repeats ignored")
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and not menu.showcase.title_menu_revealed, "Held-key repeats ignored")
 	var emulated := InputEventMouseButton.new()
 	emulated.device = InputEvent.DEVICE_ID_EMULATION
 	emulated.pressed = true
 	menu._unhandled_input(emulated)
-	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Synthetic mouse cannot duplicate a touch")
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and not menu.showcase.title_menu_revealed, "Synthetic mouse cannot duplicate a touch")
 	var settings = menu.settings_button.menu
 	settings.present()
 	settings.cinematics_toggle.button_pressed = true
@@ -45,7 +45,10 @@ func run() -> void:
 	await process_frame
 	menu = load("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(menu)
-	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and menu.showcase.logo.modulate.a == 1.0, "Re-entry skips fades and displays title menu")
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and menu.showcase.logo.modulate.a == 1.0, "Re-entry skips fades and displays the title wordmark")
+	check(not menu.get_node("TitleActions").visible and menu.showcase.prompt.visible, "Reduced intro still waits for deliberate menu reveal")
+	menu._unhandled_input(key)
+	check(menu.get_node("TitleActions").visible and not menu.title_reveal_running and is_zero_approx(menu.showcase.logo.modulate.a), "Skip Cinematics reveals menu immediately on a new key press")
 	menu.new_game_button.pressed.emit()
 	await menu.showcase.selection_ready
 	check(menu.get_node("Selection").visible, "Short camera transition unlocks selection")
@@ -57,7 +60,9 @@ func run() -> void:
 	menu = load("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(menu)
 	check(not menu.showcase.skip_cinematics and menu.showcase.reduced_motion(), "Reduced motion also bypasses cinematic camera movement")
-	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Reduced motion preserves the title action")
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and not menu.get_node("TitleActions").visible, "Reduced motion preserves the title action")
+	menu._unhandled_input(key)
+	check(menu.get_node("TitleActions").visible and not menu.title_reveal_running, "Reduced Motion skips decorative flicker")
 	menu.queue_free()
 	await process_frame
 	Preferences.set_ui_motion(previous_motion)

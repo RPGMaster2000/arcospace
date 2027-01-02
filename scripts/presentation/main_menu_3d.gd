@@ -43,6 +43,7 @@ var phase: Phase = Phase.INTRO_BACKGROUND:
 var phase_tween: Tween
 var skip_cinematics := false
 var explicit_title_menu := false
+var title_menu_revealed := false
 var _title_fov := 43.0
 var launch_shortened := false
 var _departure_committed := false
@@ -132,7 +133,7 @@ func _process(delta: float) -> void:
 	if phase <= Phase.PRESS_TO_PLAY:
 		orbit.idle(delta)
 		camera.position = title_anchor.position + Vector3(sin(_elapsed * 0.13) * 0.70, sin(_elapsed * 0.19) * 0.20, 0)
-		if phase == Phase.PRESS_TO_PLAY:
+		if phase == Phase.PRESS_TO_PLAY and not title_menu_revealed:
 			prompt.modulate.a = 0.82 + cos(_elapsed * 2.15) * 0.14
 	elif phase == Phase.SHIP_SELECTION and selected_model != null:
 		hangar.idle(delta)
@@ -145,9 +146,9 @@ func _stop_tween() -> void:
 
 func _finish_intro() -> void:
 	curtain.color.a = 0
-	logo.modulate.a = 1
+	logo.modulate.a = 0.0 if title_menu_revealed else 1.0
 	prompt.modulate.a = 1
-	prompt.visible = not explicit_title_menu
+	prompt.visible = not title_menu_revealed
 	phase = Phase.PRESS_TO_PLAY
 
 
@@ -188,7 +189,8 @@ func return_to_title() -> void:
 		camera.transform = title_anchor.transform
 		camera.fov = _title_fov)
 	Transitions.tint(phase_tween, curtain, Color(Transitions.NIGHT, 0), seconds * 0.58)
-	phase_tween.parallel().tween_property(logo, "modulate:a", 1.0, seconds * 0.58)
+	if explicit_title_menu: title_menu_revealed = true
+	else: phase_tween.parallel().tween_property(logo, "modulate:a", 1.0, seconds * 0.58)
 	phase_tween.tween_callback(_finish_intro)
 
 

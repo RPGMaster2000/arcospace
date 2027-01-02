@@ -69,6 +69,9 @@ func run() -> void:
 		menu.showcase._stop_tween()
 		for phase in [menu.showcase.Phase.PRESS_TO_PLAY, menu.showcase.Phase.SHIP_SELECTION]:
 			menu.showcase.phase = phase
+			if phase == menu.showcase.Phase.PRESS_TO_PLAY:
+				menu._reveal_title_menu()
+				while menu.title_reveal_running: await process_frame
 			menu.get_node("Selection").visible = phase == menu.showcase.Phase.SHIP_SELECTION
 			menu._layout()
 			await process_frame

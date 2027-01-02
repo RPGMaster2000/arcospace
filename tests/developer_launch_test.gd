@@ -351,11 +351,10 @@ func verify_menu() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	menu.showcase.skip_cinematics = true
-	for attempt in 3:
-		if menu.title_settings_button.is_visible_in_tree():
-			break
+	if menu.showcase.phase != menu.showcase.Phase.PRESS_TO_PLAY:
 		menu.showcase.advance()
-		await process_frame
+	menu._reveal_title_menu()
+	await process_frame
 	if not menu.title_settings_button.is_visible_in_tree():
 		check(false, "Settings are available at the title menu")
 		return
