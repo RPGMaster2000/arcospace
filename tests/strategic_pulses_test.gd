@@ -3,6 +3,7 @@ const State = preload("res://scripts/expedition_state.gd")
 const Rules = preload("res://encounters/expedition_rules.tres")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Details = preload("res://scripts/ui/system_details.gd")
+const WindowWait = preload("res://tests/window_transition_wait.gd")
 const P = State.Pulses
 const CAPTURES := "res://.godot/testlogs/strategic-pulses"
 var checks := 0
@@ -122,8 +123,6 @@ func run() -> void:
 	var ui_state := fresh(44)
 	var ui_unit := moving(ui_state)
 	put_in_range(ui_state, ui_unit)
-	ui_state.grant_pulse(P.ION)
-	ui_state.grant_pulse(P.DISRUPTION)
 	var host = load("res://scenes/expedition.tscn").instantiate()
 	host.persistence_enabled = false
 	host.play_system_intro = false
@@ -131,6 +130,31 @@ func run() -> void:
 	root.add_child(host)
 	for frame in 5: await process_frame
 	host._update_decoy_controls()
+	var launcher: Button = host.screen.overview_hud.inventory_button
+	check(launcher.is_visible_in_tree() and not launcher.disabled and launcher.tooltip_text == "Inventory (0)",
+		"Empty inventory keeps the same enabled launcher")
+	var before_inventory := Save.encode(ui_state)
+	for pressed in [true, false]:
+		var tap := InputEventScreenTouch.new()
+		tap.index = 0
+		tap.position = launcher.get_global_rect().get_center()
+		tap.pressed = pressed
+		root.push_input(tap, true)
+		await process_frame
+	check(host.decoy_confirmation.shade.visible, "Touch opens empty inventory")
+	await process_frame
+	check(launcher.is_visible_in_tree() and launcher.disabled, "Inventory modal keeps dock mounted but blocks a second activation")
+	host.ion_button.pressed.emit()
+	check(host.decoy_confirmation.initiate.disabled and host.decoy_confirmation.heading.text.contains("Out of stock."),
+		"Empty inventory explains the item but cannot deploy it")
+	host.decoy_confirmation.dismiss()
+	await WindowWait.until_closed(host.decoy_confirmation.shade)
+	check(Save.encode(ui_state) == before_inventory and not ui_state.navigation.leg_active,
+		"Empty inventory touch and close do not mutate the run")
+	ui_state.grant_pulse(P.ION)
+	ui_state.grant_pulse(P.DISRUPTION)
+	host._update_decoy_controls()
+	check(launcher.tooltip_text == "Inventory (2)" and launcher.is_visible_in_tree(), "New stock updates the caption without replacing the launcher")
 	host.screen.overview_hud.inventory_button.pressed.emit()
 	check(host.ion_button.is_visible_in_tree() and host.disruption_button.is_visible_in_tree(), "Inventory shows stocked consumables")
 	check(not host._map_input_allowed() and host.decoy_confirmation.initiate.disabled, "Opening inventory blocks travel without selecting an item")
@@ -172,6 +196,13 @@ func run() -> void:
 	host.decoy_confirmation.initiate.pressed.emit()
 	check(ui_state.pulse_count(P.DISRUPTION) == 0 and ui_state.defense.pulses.slow > 0, "Map disruption commits")
 	await capture("disruption-fired")
+	await process_frame
+	check(launcher.is_visible_in_tree() and not launcher.disabled and launcher.tooltip_text == "Inventory (0)",
+		"Consuming the last item keeps inventory accessible")
+	host.screen.hide_for_battle()
+	await process_frame
+	check(not launcher.is_visible_in_tree() and launcher.get_parent() == host.screen.overview_hud,
+		"Deliberate battle handoff unmounts and hides the launcher")
 	host.queue_free()
 	await process_frame
 	# Exercise real outpost tiles and confirmation, not only model purchase.
