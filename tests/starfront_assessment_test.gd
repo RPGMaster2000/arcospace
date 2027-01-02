@@ -175,21 +175,29 @@ func check_dossier_bounds(panel: Control, description: String) -> void:
 	var readouts: Rect2 = panel.ship_columns.get_global_rect()
 	check(frame.position.y >= title.get_global_rect().end.y - 1.0,
 		description + " dossier below hazard control")
-	if is_instance_valid(panel.comparison_shade) and panel.comparison_shade.visible:
+	if not is_instance_valid(panel.intelligence) or not is_instance_valid(panel.comparison_shade):
+		check(false, description + " must use the shared split dossier and comparison")
+		return
+	var intel: Rect2 = panel.intelligence.get_global_rect()
+	check(frame.grow(1.0).encloses(intel) and not miniature.intersects(intel)
+		and intel.grow(1.0).encloses(panel.panels[1].get_global_rect()),
+		description + " enemy intelligence fits beside the portrait: " + str([frame, intel, panel.panels[1].get_global_rect()]))
+	if panel.comparison_shade.visible:
 		check(panel.comparison_shade.get_node("ComparisonWindow").get_global_rect().grow(1.0).encloses(readouts),
 			description + " comparison readouts stay inside their modal window")
 	else:
-		check(frame.end.y <= readouts.position.y - 1.0 and not miniature.intersects(readouts),
-			description + " model and dossier end above vessel readouts: " + str([frame, miniature, readouts]))
+		check(not panel.panels[0].is_visible_in_tree() and panel.panels[1].is_visible_in_tree(),
+			description + " only enemy telemetry appears until comparison opens")
 	check(frame.size.y > 0.0 and frame.grow(1.0).encloses(miniature),
 		description + " miniature remains inside nonempty dossier")
 	var identity: Control = panel.dossier_frame.find_child("HostileIdentity", true, false)
 	check(panel.dossier_frame.clip_contents and frame.grow(1.0).encloses(identity.get_global_rect()),
 		description + " clipped art and identity remain in the measured space")
-	for readout in panel.readouts:
-		if readout.emp != null and not is_instance_valid(panel.comparison_shade):
-			check(not miniature.intersects(readout.emp.get_global_rect()),
-				description + " player EMP remains unobstructed")
+	if not panel.options.is_empty():
+		check(frame.end.y <= panel.lower.get_global_rect().position.y + 1.0
+			and panel.lower.get_global_rect().encloses(panel.compare_button.get_global_rect()),
+			description + " preparation and comparison controls stay outside the portrait")
+
 
 
 func contact(intentional: bool) -> void:
@@ -239,6 +247,11 @@ func contact(intentional: bool) -> void:
 		"Hostile dossier settles through a uniform fade, without a swipe")
 	var before: Dictionary = Save.encode(state)
 	var snapshot: Dictionary = state.defense.snapshot()
+	check(is_instance_valid(panel.intelligence) and is_instance_valid(panel.compare_button) and is_instance_valid(panel.comparison_shade), "Both contact types start with the shared split dossier")
+	if not is_instance_valid(panel.intelligence) or not is_instance_valid(panel.compare_button) or not is_instance_valid(panel.comparison_shade):
+		host.queue_free()
+		await process_frame
+		return
 	if intentional:
 		check(is_instance_valid(panel.compare_button) and not panel.comparison_shade.visible
 			and panel.panels[1].get_parent() == panel.intelligence,
@@ -352,18 +365,40 @@ func contact(intentional: bool) -> void:
 			check_dossier_bounds(panel, "Forced interception %dx%d" % [dimensions.x, dimensions.y])
 			check(root.get_visible_rect().encloses(panel.enter.get_global_rect()),
 				"Forced authorization reachable at %dx%d" % [dimensions.x, dimensions.y])
+			var metrics = preload("res://scripts/ui/responsive_metrics.gd").from_control(panel)
 			for button in panel.options:
-				check(root.get_visible_rect().encloses(button.get_global_rect()),
-					"Countermeasure reachable at %dx%d" % [dimensions.x, dimensions.y])
+				check(root.get_visible_rect().encloses(button.get_global_rect()) and button.size.y * metrics.scale >= 39.0,
+					"Countermeasure remains touch-sized and reachable at %dx%d" % [dimensions.x, dimensions.y])
+			check(root.get_visible_rect().encloses(panel.compare_button.get_global_rect())
+				and panel.compare_button.size.y * metrics.scale >= 39.0,
+				"Forced comparison remains reachable at " + str(dimensions))
 			await capture("forced-%dx%d" % [dimensions.x, dimensions.y])
+			panel.compare_button.button_pressed = true
+			for frame in 8: await process_frame
+			check_dossier_bounds(panel, "Forced comparison " + str(dimensions))
+			check(panel.panels[0].is_visible_in_tree() and panel.panels[2].is_visible_in_tree()
+				and root.get_visible_rect().encloses(panel.comparison_close.get_global_rect()),
+				"Forced comparison exposes both projected ships and reachable Close")
+			await capture("forced-comparison-%dx%d" % [dimensions.x, dimensions.y])
+			panel.comparison_close.pressed.emit()
+			for frame in 4: await process_frame
+			check(not panel.comparison_shade.visible and Save.encode(state) == before,
+				"Closing forced comparison preserves the uncommitted contact")
 		root.size = original_size
 		for frame in 8: await process_frame
+		panel.compare_button.button_pressed = true
+		for frame in 8: await process_frame
+	# Comparison was opened after the forced resize loop; measure its live rect.
+	readouts = panel.ship_columns.get_global_rect()
 	var a_panel: Rect2 = panel.panels[0].get_global_rect()
-	var b_panel: Rect2 = panel.panels[2 if intentional else 1].get_global_rect()
-	check(panel.panels.size() == (3 if intentional else 2) and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
+	var b_panel: Rect2 = panel.panels[2].get_global_rect()
+	check(panel.panels.size() == 3 and screen_rect.encloses(readouts) and readouts.size.x <= screen_rect.size.x * 0.90,
 		"Two compact vessel panels take less than the full screen width")
 	check(absf(a_panel.size.x - b_panel.size.x) < 2.0 and absf(a_panel.size.y - b_panel.size.y) < 2.0,
 		"Both vessel panels have equal dimensions")
+	if not intentional:
+		panel.comparison_close.pressed.emit()
+		for frame in 4: await process_frame
 	check(screen_rect.encloses(panel.modifier_button.get_global_rect()) and not panel.modifier_details.visible,
 		"Modifier starts as a single button at compact landscape size")
 	panel.modifier_button.button_pressed = true
@@ -432,6 +467,12 @@ func contact(intentional: bool) -> void:
 		var projected: RefCounted = panel._setup
 		check(projected.player_state.shields == base.player_state.shields + 4 and projected.player_state.energy == base.player_state.energy - 3, "Historical Red Alert projects its real opening tradeoff")
 		check(Save.encode(state) == before, "Countermeasure choice changes only projected values")
+		panel.compare_button.button_pressed = true
+		for frame in 8: await process_frame
+		check(panel.readouts[0].shields.text == str(projected.player_state.shields)
+			and panel.readouts[0].values[1].text == str(projected.player_state.energy),
+			"Comparison immediately reflects selected preparation's actual tradeoff")
+		panel.comparison_close.pressed.emit()
 		for frame in 4: await process_frame
 		check_dossier_bounds(panel, "Forced interception after selection")
 		root.size = Vector2i(804, 360)
