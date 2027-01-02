@@ -320,6 +320,35 @@ static func hit_time(relative: Vector3, velocity: Vector3, radius: float, limit:
 	if discriminant < 0: return INF
 	var t: float = (-b - sqrt(discriminant)) / (2*a)
 	return t if t >= 0 and t <= limit else INF
+func _record_contact(unit: Dictionary, player: Vector3, player_velocity: Vector3, enemy_velocity: Vector3) -> void:
+	contact = unit.encounter
+	# Modern non-pursuing contacts are optional, even if they intersect an
+	# unrelated route. A dedicated hunter can force contact.
+	contact_voluntary = invasion != null and target_kind(unit) != "player"
+	contact_response = -1
+	contact_bearing = approach_bearing(player_velocity, unit.position - player)
+	contact_pursuit_bearing = pursuit_bearing(player_velocity, enemy_velocity, player - unit.position)
+
+
+# The normal sweep is triggered by distance actually travelled. A selected
+# target already at the player's position needs no positive-time span at all.
+# Never apply this to an incidental overlap or a target outside this tolerance.
+func claim_exact_arrival_contact(index: int, player: Vector3) -> bool:
+	if invasion == null or complete or failed() or contact >= 0 or missiles.pending >= 0:
+		return false
+	if missiles.active.has(index):
+		if player.distance_to(missiles.position(missiles.active[index], home)) > Routes.EPSILON:
+			return false
+		missiles.resolve({"kind": "intercept", "id": index}, self)
+		return true
+	var unit := unit_for(index)
+	if unit.is_empty() or not available(unit) or player.distance_to(unit.position) > Routes.EPSILON:
+		return false
+	_record_contact(unit, player, Vector3.ZERO, Vector3.ZERO)
+	contact_voluntary = not unit.get("punitive", false)
+	return true
+
+
 # Both player movement and committed activity costs use this same clock.
 # Activity time advances the fleet without initiating chained stationary battles.
 func target_kind(unit: Dictionary) -> String:
@@ -828,15 +857,9 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			if _offer_convoy_pursuit(reserve): result.evacuation.append({"type":"pursuit"})
 			continue
 		if event_kind == "contact":
-			contact = event_unit.encounter
-			# Modern non-pursuing contacts are optional, even if they
-			# intersect an unrelated route. A dedicated hunter can force contact.
-			contact_voluntary = invasion != null and target_kind(event_unit) != "player"
-			contact_response = -1
-			result.contact = contact
 			result.position = from + player_velocity * elapsed
-			contact_bearing = approach_bearing(player_velocity, event_unit.position - result.position)
-			contact_pursuit_bearing = pursuit_bearing(player_velocity, contact_velocity, result.position - event_unit.position)
+			_record_contact(event_unit, result.position, player_velocity, contact_velocity)
+			result.contact = contact
 			if carry: deferred_seconds += maxf(0.0, seconds - elapsed)
 			break
 		if invasion != null:

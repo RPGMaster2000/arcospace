@@ -1184,6 +1184,15 @@ func visit(index: int) -> void:
 	if phase == Phase.EXITED or transitioning:
 		return
 	if index >= State.Defense.Missiles.FIRST_ID:
+		if phase == Phase.TRAVELING and state.is_defense():
+			_sample_navigation_position(true)
+			if phase != Phase.TRAVELING: return
+			_checkpoint_navigation_position()
+			if state.claim_exact_arrival_contact(index):
+				star_map.apply_navigation_position(State.Defense.point(state.navigation.position))
+				phase = Phase.OVERVIEW
+				_show_missile(index)
+				return
 		_free_arrived()
 		return
 	var moving_hostile: bool = state.is_defense() and not state.defense.unit_for(index).is_empty()
@@ -1201,7 +1210,15 @@ func visit(index: int) -> void:
 			star_map.travel(index)
 		return
 	if moving_hostile:
-		# The target has moved or arrived. Only a swept contact opens combat.
+		# A zero-distance route can end at an already overlapping enemy
+		# without a positive movement sample for the swept clock.
+		if state.claim_exact_arrival_contact(index):
+			star_map.apply_navigation_position(State.Defense.point(state.navigation.position))
+			map_destination = index
+			phase = Phase.OVERVIEW
+			show_battle_preview(index, "Contact you selected")
+			return
+		# Otherwise the target has moved or arrived; only a swept contact opens combat.
 		state.arrive_destination(index)
 		map_destination = -1
 		phase = Phase.OVERVIEW
