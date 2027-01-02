@@ -15,7 +15,7 @@ void fragment() {
 		ALBEDO *= stellar_surface_gain(response.x, 1.0);
 		AO = mix(stellar_dark_fill, 1.0, response.x);
 		AO_LIGHT_AFFECT = 0.0;
-		EMISSION = cloud.rgb * (detail ? 0.045 : 0.025) * (1.0 - response.x);
+		EMISSION = orbital_crescent ? cloud.rgb * 0.018 * response.x : cloud.rgb * (detail ? 0.045 : 0.025) * (1.0 - response.x);
 	}
 	ALPHA = cloud.a * (detail ? 0.83 : 0.78);
 	ALBEDO *= planet_exposure;

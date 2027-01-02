@@ -20,6 +20,9 @@ void fragment() {
 		AO *= mix(stellar_dark_fill, 1.0, response.x);
 		RIM = stellar_rim_intensity * response.y;
 		RIM_TINT = 0.65;
+		if (orbital_crescent) {
+			EMISSION += mix(rim_color.rgb, orbital_sun_tint, 0.65) * pow(response.y, 1.8) * 0.48;
+		}
 	} else {
 		EMISSION = rim_color.rgb * pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0) * rim_intensity;
 	}

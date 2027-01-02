@@ -3,6 +3,7 @@ extends SceneTree
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const Save = preload("res://scripts/persistence/expedition_save.gd")
 const Setup = preload("res://scripts/combat/battle_setup.gd")
+const ContactLook = preload("res://scripts/presentation/environments/contact_look.gd")
 var failures := 0
 var checks := 0
 
@@ -25,7 +26,131 @@ func capture(label: String) -> void:
 	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/engagement")
 	root.get_texture().get_image().save_webp("res://.godot/testlogs/engagement/" + label + "-" + RenderingServer.get_current_rendering_method() + ".webp")
 
+func crescent_geometry() -> void:
+	var pose := Transform3D(Basis.from_euler(Vector3(-0.15, 0.4, 0.0)), Vector3(3, 5, 10))
+	var variation := {}
+	var fov := rad_to_deg(2.0 * atan(tan(deg_to_rad(56.0) * 0.5) / (1280.0 / 395.0)))
+	for seed_value in range(96):
+		var art := ContactLook.orbital_composition({"seed": seed_value})
+		var center: Vector3 = pose.origin + pose.basis * Vector3(art.side * art.distance * art.edge * 0.37, art.distance * art.height, -art.distance)
+		var direction := ContactLook.orbital_sun_direction(pose, center, art, 49.25, fov)
+		var phase := direction.dot((pose.origin - center).normalized())
+		# Orthographic projected phase fraction is (1 + dot(view,sun))/2.
+		# A deliberately negative phase leaves substantially over half dark;
+		# the margin accommodates nearby battle director camera variations.
+		check(direction.is_normalized() and phase >= ContactLook.ORBITAL_PHASE_MIN - 0.001
+			and phase <= ContactLook.ORBITAL_PHASE_MAX + 0.001
+			and direction == ContactLook.orbital_sun_direction(pose, center, art, 49.25, fov),
+			"Seeded orbital source gives a deterministic 19–30% illuminated disk")
+		for aspect in [1.50, 16.0/9.0, 2.24]:
+			var normals := ContactLook.visible_surface_normals(pose, center, 49.25, fov, aspect)
+			var fraction := ContactLook.illuminated_fraction(normals, direction)
+			check(normals.size() > 0 and fraction >= 0.05 and fraction <= 0.48,
+				"Seeded cropped planet keeps more than half of the visible disk dark with lit rim")
+		variation[int(art.vertical)] = true
+	check(variation.size() == 2, "Sun can illuminate either upper or lower limb")
+
+
+func crescent_pixels() -> void:
+	if DisplayServer.get_name() == "headless": return
+	# Actual licensed-surface shader with a deliberately excessive bright
+	# synthetic emission texture (no private assets in hosted CI). Compare
+	# identical view, key, fill and material with the orbital switch off/on.
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(256, 256)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var world := WorldEnvironment.new()
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color.BLACK
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("7ea1d8")
+	environment.ambient_light_energy = 0.09
+	world.environment = environment
+	viewport.add_child(world)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.5
+	camera.position = Vector3(0, 0, 4)
+	viewport.add_child(camera)
+	camera.current = true
+	var direction := Vector3(0.65, 0.55, -0.5).normalized()
+	var key := DirectionalLight3D.new()
+	key.light_energy = 3.55
+	viewport.add_child(key)
+	key.look_at(-direction)
+	var fill := DirectionalLight3D.new()
+	fill.light_energy = 0.43
+	viewport.add_child(fill)
+	fill.look_at(Vector3(-0.6, -0.35, -0.75))
+	var image := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	image.fill(Color("cabea0"))
+	var paint := ImageTexture.create_from_image(image)
+	image.fill(Color.WHITE)
+	var emissive := ImageTexture.create_from_image(image)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shaders/licensed_planet_surface.gdshader")
+	material.set_shader_parameter("surface_color", paint)
+	material.set_shader_parameter("surface_emission", emissive)
+	material.set_shader_parameter("has_emission", true)
+	material.set_shader_parameter("detail", true)
+	material.set_shader_parameter("stellar_lighting_enabled", true)
+	material.set_shader_parameter("stellar_position", direction * ContactLook.STAR_DISTANCE)
+	material.set_shader_parameter("stellar_dark_fill", 0.56)
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 64
+	sphere.rings = 32
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = sphere
+	mesh.material_override = material
+	viewport.add_child(mesh)
+	for frame in range(4): await process_frame
+	await RenderingServer.frame_post_draw
+	var previous: Image = viewport.get_texture().get_image()
+	material.set_shader_parameter("orbital_crescent", true)
+	material.set_shader_parameter("stellar_dark_fill", ContactLook.ORBITAL_NIGHT_FILL)
+	for frame in range(4): await process_frame
+	await RenderingServer.frame_post_draw
+	var current: Image = viewport.get_texture().get_image()
+	var dark_sum := 0.0
+	var old_dark_sum := 0.0
+	var lit_sum := 0.0
+	var dark_samples := 0
+	var lit_samples := 0
+	for x in range(31,225,4):
+		for y in range(31,225,4):
+			var xy := Vector2((x + 0.5 - 128.0) / 102.4, (128.0 - y - 0.5) / 102.4)
+			var r2 := xy.length_squared()
+			if r2 > 0.94: continue
+			var normal := Vector3(xy.x, xy.y, sqrt(1.0-r2))
+			var elevation := normal.dot(direction)
+			if elevation < -0.25:
+				dark_sum += current.get_pixel(x,y).get_luminance()
+				old_dark_sum += previous.get_pixel(x,y).get_luminance()
+				dark_samples += 1
+			elif elevation > 0.30:
+				lit_sum += current.get_pixel(x,y).get_luminance()
+				lit_samples += 1
+	var night := dark_sum / maxf(1, dark_samples)
+	var old_night := old_dark_sum / maxf(1, dark_samples)
+	var day := lit_sum / maxf(1, lit_samples)
+	check(dark_samples > lit_samples and lit_samples > 16 and night < old_night * 0.50 and night < day * 0.48,
+		"GPU samples: emissive night hemisphere is subdued and actual crescent remains bright (old %.3f, night %.3f, day %.3f)" % [old_night, night, day])
+	DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/engagement")
+	var suffix := RenderingServer.get_current_rendering_method() + ".png"
+	previous.save_png("res://.godot/testlogs/engagement/orbital-before-" + suffix)
+	current.save_png("res://.godot/testlogs/engagement/orbital-crescent-" + suffix)
+	viewport.queue_free()
+	await process_frame
+
+
 func run() -> void:
+	crescent_geometry()
+	await crescent_pixels()
 	var motion := Preferences.ui_motion()
 	var skip := Preferences.skip_cinematics()
 	for intentional in [true, false]:
@@ -429,8 +554,8 @@ func arena(kind: int) -> void:
 			invalid_location.local_presentation.near_trade_station = "true"
 			check(not state.EnvironmentData.valid_snapshot(invalid_location), "Reject a malformed station proximity in a saved contact")
 			var surface_material: ShaderMaterial = contact_planet.get_node("ContactPlanetAppearance/Surface").material_override
-			var settings := preload("res://resources/presentation/star_system_settings.tres")
-			check(is_equal_approx(surface_material.get_shader_parameter("stellar_dark_fill"), settings.dark_side_fill * 0.78), "Orbital planet dark-side fill is reduced without changing map materials")
+			check(surface_material.get_shader_parameter("orbital_crescent") and is_equal_approx(surface_material.get_shader_parameter("stellar_dark_fill"), ContactLook.ORBITAL_NIGHT_FILL),
+				"Actual orbit opts into low night-side surface and emission response")
 			var skin: String = setup.environment.local_presentation.planet.get("licensed_skin", "")
 			if not skin.is_empty():
 				var appearance := contact_planet.get_node("ContactPlanetAppearance")
@@ -443,6 +568,24 @@ func arena(kind: int) -> void:
 			var distance: float = scene_art.distance
 			var expected := pose.origin + pose.basis * Vector3(scene_art.side * distance * scene_art.edge * 0.37, scene_art.height * distance, -distance)
 			check(contact_planet.global_position.is_equal_approx(expected), "Actual orbital arena uses the frozen seeded composition")
+			var body_mesh: MeshInstance3D = contact_planet.get_node("ContactPlanetAppearance/Surface")
+			var world_radius: float = body_mesh.mesh.radius * body_mesh.global_basis.get_scale().x
+			var sun := field.get_node("Sun") as DirectionalLight3D
+			var star_position: Vector3 = surface_material.get_shader_parameter("stellar_position")
+			var direction := (star_position - contact_planet.global_position).normalized()
+			check(sun.global_basis.z.is_equal_approx(direction)
+				and direction.dot((pose.origin-contact_planet.global_position).normalized()) < -0.38,
+				"Actual key and planet terminator share a fixed back-quarter source")
+			for aspect in [1.50, 16.0/9.0, 2.24]:
+				var normals := ContactLook.visible_surface_normals(pose, contact_planet.global_position, world_radius, board.baseline_fov, aspect)
+				check(ContactLook.illuminated_fraction(normals, direction) <= 0.50,
+					"Actual authored cropped combat planet retains a predominantly dark side")
+
+			for mesh in contact_planet.get_node("ContactPlanetAppearance").find_children("*", "MeshInstance3D", true, false):
+				if mesh.material_override is ShaderMaterial:
+					check(mesh.material_override.get_shader_parameter("orbital_crescent")
+						and mesh.material_override.get_shader_parameter("stellar_position") == star_position,
+						"Surface, clouds and atmosphere share the same orbital source")
 			var camera: Camera3D = board.battle_camera
 			var center := camera.unproject_position(contact_planet.global_position)
 			var edge := camera.unproject_position(contact_planet.global_position + camera.global_basis.x * 47.0)
@@ -452,11 +595,15 @@ func arena(kind: int) -> void:
 		else:
 			check(field.scene_file_path == board.BATTLEFIELDS[kind].resource_path, "Hazard selects its original production arena")
 		var rig = board.lighting_rig
-		check(rig != null and rig.key.light_energy >= 3.0 and rig.fill.light_energy < rig.key.light_energy * 0.30
+		# The newly positioned orbital key uses less energy to preserve
+		# visible-front hull detail, not less directional contrast.
+		var key_ok: bool = rig != null and (rig.key.light_energy >= 2.3 and rig.key.light_energy <= 2.5 if kind == 0 else rig.key.light_energy >= 3.0)
+		check(key_ok and rig.fill.light_energy < rig.key.light_energy * 0.30
 			and rig.world.environment.ambient_light_energy <= 0.12,
 			"Actual Starfront contact preserves directional lighting contrast")
 		for light in board._visibility_lights:
-			check(light.light_energy >= 0.18 and light.light_energy <= 0.22 and not light.shadow_enabled,
+			var fill_ok: bool = (light.light_energy >= 0.50 and light.light_energy <= 0.60) if kind == 0 else (light.light_energy >= 0.18 and light.light_energy <= 0.22)
+			check(fill_ok and not light.shadow_enabled,
 				"Contact hull fills keep dark surfaces readable without flattening their highlights")
 		check(board.modifier.kind == 0 and board.hand.cards.is_empty(), "Preview does not initialize environmental scheduler")
 		var panel = host.engagement.panel
@@ -472,6 +619,7 @@ func arena(kind: int) -> void:
 		if await until(func(): return is_instance_valid(host.battle) and host.battle._ui_turn_ready):
 			check(host.battle == board and board.modifier.kind == kind and not board.modifier.active, "Authorization initializes actual hazard once")
 			check(board.battle_setup.environment == setup.environment and state.EnvironmentData.valid_snapshot(host._battle_marker.environment), "Entry checkpoint preserves frozen environmental intelligence")
+			if kind == 0: await capture("planetary-orbit-engaged-crescent")
 		else: check(false, "Environment battle becomes interactive")
 	host.queue_free()
 	await process_frame

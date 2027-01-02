@@ -111,7 +111,13 @@ void fragment() {
 		AO_LIGHT_AFFECT = 0.0;
 		RIM = stellar_rim_intensity * response.y;
 		RIM_TINT = 0.65;
-		if (starfront_crescent > 0.0) {
+		if (orbital_crescent) {
+			// Lava and other emissive palettes remain identifiable but do not
+			// lift the entire night hemisphere. Highlight the sunward limb.
+			EMISSION *= mix(0.038, 0.28, response.x);
+			EMISSION += color.rgb * (0.006 + 0.065 * response.x);
+			EMISSION += mix(color.rgb, orbital_sun_tint, 0.72) * pow(response.y, 1.8) * 0.48;
+		} else if (starfront_crescent > 0.0) {
 			vec3 n = normalize(NORMAL);
 			vec3 toward_star = normalize((VIEW_MATRIX * vec4(stellar_position, 1.0)).xyz - VERTEX);
 			vec3 fill_dir = normalize(mat3(VIEW_MATRIX) * vec3(0.72, 0.60, -0.52));

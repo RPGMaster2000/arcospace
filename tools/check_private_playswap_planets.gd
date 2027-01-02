@@ -2,6 +2,7 @@ extends SceneTree
 const Planets = preload("res://scripts/presentation/star_system/planet_models.gd")
 const Licensed = Planets.Licensed
 const Settings = preload("res://resources/presentation/star_system_settings.tres")
+const ContactLook = preload("res://scripts/presentation/environments/contact_look.gd")
 var checks := 0
 var failures := 0
 func _initialize() -> void: call_deferred("run")
@@ -35,6 +36,15 @@ func run() -> void:
 		check(detail.get_shader_parameter("surface_color") != null and detail.get_shader_parameter("has_normal") and detail.get_shader_parameter("has_orm"), skin+" detailed texture maps")
 		check(battle.get_node("Surface").mesh.radial_segments >= 96, skin+" smooth orbital silhouette")
 		check(map.get_node("Surface").material_override != detail, skin+" independent map and battle material")
+		var star := Vector3(8000, 4000, -6000)
+		for layer in battle.find_children("*", "MeshInstance3D", true, false):
+			ContactLook._calibrate_surface(layer, star, Color("ffe4bf"))
+			check(layer.material_override.get_shader_parameter("orbital_crescent")
+				and layer.material_override.get_shader_parameter("stellar_position") == star,
+				skin+" actual detailed surface/cloud/atmosphere uses combat crescent")
+		check(mat.get_shader_parameter("orbital_crescent") != true, skin+" strategic map retains its original lighting")
+		if skin in ["city", "colony"]:
+			check(detail.get_shader_parameter("has_emission"), skin+" original licensed emission map remains attached")
 		if Licensed.texture(skin,"clouds",false) != null:
 			check(map.has_node("Surface/LicensedClouds") and battle.has_node("Surface/LicensedClouds"), skin+" textured cloud shell")
 		map.free()
