@@ -1184,6 +1184,15 @@ func visit(index: int) -> void:
 	if phase == Phase.EXITED or transitioning:
 		return
 	if index >= State.Defense.Missiles.FIRST_ID:
+		if phase == Phase.TRAVELING and state.is_defense():
+			_sample_navigation_position(true)
+			if phase != Phase.TRAVELING: return
+			_checkpoint_navigation_position()
+			if state.claim_exact_arrival_contact(index):
+				star_map.apply_navigation_position(State.Defense.point(state.navigation.position))
+				phase = Phase.OVERVIEW
+				_show_missile(index)
+				return
 		_free_arrived()
 		return
 	var moving_hostile: bool = state.is_defense() and not state.defense.unit_for(index).is_empty()
@@ -1201,7 +1210,15 @@ func visit(index: int) -> void:
 			star_map.travel(index)
 		return
 	if moving_hostile:
-		# The target has moved or arrived. Only a swept contact opens combat.
+		# A zero-distance route can end at an already overlapping enemy
+		# without a positive movement sample for the swept clock.
+		if state.claim_exact_arrival_contact(index):
+			star_map.apply_navigation_position(State.Defense.point(state.navigation.position))
+			map_destination = index
+			phase = Phase.OVERVIEW
+			show_battle_preview(index, "Contact you selected")
+			return
+		# Otherwise the target has moved or arrived; only a swept contact opens combat.
 		state.arrive_destination(index)
 		map_destination = -1
 		phase = Phase.OVERVIEW
@@ -2516,11 +2533,9 @@ func _show_planetary(index: int) -> void:
 			_planetary_threat(threats, "fighter", "Possible fighter", float(post.fighter))
 	if post.liberated:
 		view.add_child(_planetary_info("Planetary production stopped.", 16))
-	elif state.defense.complete:
-		view.add_child(_planetary_info("System secured. No further assaults are available.", 16))
 	elif post.locked or (post.attempts > 0 and not ruleset.retries_enabled):
 		view.add_child(_planetary_info("Assault unavailable for this expedition.", 16))
-	elif post.cooldown > 0.0:
+	elif post.cooldown > 0.0 and not state.defense.complete:
 		view.add_child(_planetary_info("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
 		var enemy: Resource = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
@@ -2582,7 +2597,8 @@ func _show_planetary(index: int) -> void:
 		var full_details := _planetary_info("+%d%% rewards · %s" % [bonus_percent, bonus_text], 15)
 		full_details.name = "FullVictoryDetails"
 		full.add_child(full_details)
-		_planetary_cost("clock", "Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), Color("8be7f0"))
+		var time_quote := "System secured · no strategic time" if state.defense.complete else "Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0")
+		_planetary_cost("clock", time_quote, Color("8be7f0"))
 		var loss: int = state.assault_hull_loss()
 		_planetary_cost("hull", "Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", Color("ff9098"))
 		if not inspecting:

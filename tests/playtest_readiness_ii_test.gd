@@ -327,7 +327,7 @@ func wait_for_switch(previous: int) -> bool:
 
 func verify_ending_return(ending, balance: int) -> void:
 	var panel = ending.playtest_milestone
-	check(panel.body.text.contains("Continue Expedition") and panel.body.text.contains("New Expedition"),
+	check(panel.body.text.contains("Continue reopens") and panel.body.text.contains("New Game"),
 		"Ending explains how to revisit results or play again")
 	var previous: int = ending.get_instance_id()
 	panel.save_quit_button.pressed.emit()
@@ -339,17 +339,16 @@ func verify_ending_return(ending, balance: int) -> void:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
-	menu.showcase.advance()
 	await settle()
-	check(menu.start_button.text == "CONTINUE EXPEDITION" and menu.begin_button.visible,
+	check(menu.continue_button.text == "CONTINUE" and not menu.continue_button.disabled and menu.new_game_button.is_visible_in_tree(),
 		"Return to Title preserves the save and offers a new expedition")
 	previous = menu.get_instance_id()
-	menu.start_button.pressed.emit()
-	menu.start_button.pressed.emit()
+	menu.continue_button.pressed.emit()
+	menu.continue_button.pressed.emit()
 	if not await wait_for_switch(previous): return
 	var resumed = current_scene
 	check(resumed.playtest_milestone.shade.visible and resumed.playtest_milestone.starfront_ending
 		and resumed.state.starfront_playtest_complete and resumed.state.system_number == 1
 		and resumed.state.salvage == balance and not resumed._map_input_allowed(),
-		"Continue from drydock reopens the same summary without another reward")
+		"Continue from title reopens the same summary without another reward")
 	await retire_expedition(resumed)

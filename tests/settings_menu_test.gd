@@ -58,9 +58,12 @@ func run() -> void:
 	current_scene = menu
 	if menu.showcase.phase in [menu.showcase.Phase.INTRO_BACKGROUND, menu.showcase.Phase.INTRO_LOGO]: menu.showcase.advance()
 	await settle()
-	if "--quit-probe" in OS.get_cmdline_user_args():
-		menu.settings_button.pressed.emit()
-		menu.settings_button.menu.quit_button.pressed.emit()
+	if "--quit-probe" in OS.get_cmdline_user_args() or "--title-exit-probe" in OS.get_cmdline_user_args():
+		if "--title-exit-probe" in OS.get_cmdline_user_args():
+			await activate(menu.exit_button)
+		else:
+			await activate(menu.title_settings_button)
+			menu.settings_button.menu.quit_button.pressed.emit()
 		await create_timer(0.2).timeout
 		push_error("Quit Game did not terminate the process")
 		quit(1)
@@ -78,13 +81,13 @@ func run() -> void:
 	for dimensions in [Vector2i(1280,720), Vector2i(1680,720), Vector2i(960,540), Vector2i(686,384)]:
 		root.size = dimensions
 		await settle()
-		check(root.get_visible_rect().encloses(menu.settings_button.get_global_rect()), "Selection gear fits")
-		await activate(menu.settings_button, dimensions.x == 960)
+		check(menu.title_settings_button.is_visible_in_tree() and root.get_visible_rect().encloses(menu.title_settings_button.get_global_rect()), "Title Settings fits")
+		await activate(menu.title_settings_button, dimensions.x == 960)
 		var settings = menu.settings_button.menu
 		check(settings.shade.visible and paused, "Settings opens and pauses gameplay")
 		var drydock: SubViewport = menu.get_node("World/Viewport")
 		check(drydock.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED],
-			"Settings retains the last drydock texture without continuous submissions")
+			"Settings retains the last title texture without continuous submissions")
 		check(not settings.main_menu_button.disabled and settings.main_menu_button.text == "Developer Testing",
 			"Title settings offer Developer Testing instead of returning to the same menu")
 		check(music.player.can_process(), "Music remains active while gameplay is paused")
@@ -108,10 +111,24 @@ func run() -> void:
 			check(paused and not settings.HoloMotion.window_closing(settings.shade), "Reopening interrupts close without losing pause ownership")
 			root.push_input(escape, true)
 		await WindowWait.until_closed(settings.shade)
-		check(drydock.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Dismissal restores the active drydock")
+		check(drydock.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Dismissal restores the active title viewport")
 		await settle()
 		check(not paused and not settings.shade.visible, "Escape closes settings and restores play")
 		music.play_starmap()
+	# The drydock retains its compact gear and uses the same modal/pause owner.
+	# Exercise the real New Game button and the alternate Settings entry point.
+	menu.showcase.skip_cinematics = true
+	await activate(menu.new_game_button, true)
+	var selection_deadline := Time.get_ticks_msec() + 5000
+	while menu.showcase.phase != menu.showcase.Phase.SHIP_SELECTION and Time.get_ticks_msec() < selection_deadline:
+		await process_frame
+	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION and menu.settings_button.is_visible_in_tree(), "New Game reaches the visible drydock gear")
+	await activate(menu.settings_button, true)
+	check(menu.settings_button.menu.shade.visible and paused, "Drydock gear opens the same settings")
+	var dock_view: SubViewport = menu.get_node("World/Viewport")
+	check(dock_view.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED], "Drydock settings parks the background")
+	menu.settings_button.menu.dismiss()
+	check(not paused and dock_view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "Drydock settings returns pause and viewport ownership")
 	# Respect an existing pause and release our own pause if the owner is freed.
 	paused = true
 	menu.settings_button.menu.present()
@@ -194,7 +211,13 @@ func run() -> void:
 		"--headless", "--path", ProjectSettings.globalize_path("res://"),
 		"--script", "res://tests/settings_menu_test.gd", "--", "--quit-probe"
 	], output, true)
-	check(exit_code == 0, "Quit Game terminates a real native game process")
+	check(exit_code == 0, "Settings Quit Game terminates a real native game process")
+	output.clear()
+	exit_code = OS.execute(OS.get_executable_path(), [
+		"--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/settings_menu_test.gd", "--", "--title-exit-probe"
+	], output, true)
+	check(exit_code == 0, "Title Exit Game terminates a real native game process")
 	current_scene.free()
 	print("Settings: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

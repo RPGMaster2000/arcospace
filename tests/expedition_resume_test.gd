@@ -162,23 +162,23 @@ func run() -> void:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
-	menu.showcase.logo.modulate.a = 0.0
-	menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
-	menu._selection_ready()
 	await process_frame
-	check(menu.scene_file_path.ends_with("battle_setup.tscn") and menu.start_button.text == "CONTINUE EXPEDITION", "Main menu promotes Continue")
+	check(menu.scene_file_path.ends_with("battle_setup.tscn") and menu.continue_button.text == "CONTINUE" and not menu.continue_button.disabled, "Main menu promotes Continue directly")
 	for dimensions in [Vector2i(1280, 720), Vector2i(686, 384)]:
 		root.size = dimensions
 		menu._layout()
 		await process_frame
 		await process_frame
-		check(not menu.begin_button.get_global_rect().intersects(menu.start_button.get_global_rect()), "Continue and New Expedition fit both landscape sizes")
+		check(not menu.new_game_button.get_global_rect().intersects(menu.continue_button.get_global_rect()), "Continue and New Expedition fit both landscape sizes")
 	root.size = Vector2i(1280, 720)
 	menu._layout()
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://continue-expedition.png")
 	var before: String = FileAccess.get_file_as_string(store.path)
+	menu.new_game_button.pressed.emit()
+	await menu.showcase.selection_ready
+	check(FileAccess.get_file_as_string(store.path) == before, "Entering drydock does not overwrite the save")
 	menu._request_new()
 	check(menu.overwrite_confirmation.visible and FileAccess.get_file_as_string(store.path) == before, "New run asks before overwriting")
 	DirAccess.make_dir_absolute(store.path + ".tmp")
@@ -188,7 +188,10 @@ func run() -> void:
 	check(menu.save_notice.visible and menu.save_notice.dialog_text.contains("previous") and menu.save_notice.get_ok_button().custom_minimum_size.y >= 48,
 		"Dry dock explains the protected checkpoint and offers a touch-sized dismissal")
 	menu.save_notice.hide()
-	menu._continue_expedition()
+	menu.back_button.pressed.emit()
+	while menu.showcase.phase != menu.showcase.Phase.PRESS_TO_PLAY: await process_frame
+	check(FileAccess.get_file_as_string(store.path) == before, "Returning to title preserves prior checkpoint")
+	menu.continue_button.pressed.emit()
 	while current_scene == menu: await process_frame
 	while current_scene.has_node("SceneLoadingCover"): await process_frame
 	host = current_scene

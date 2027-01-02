@@ -37,6 +37,10 @@ var animated: Array[Control] = []
 var disabled_states: Dictionary = {}
 var fit_queued := false
 var burst: ResultBurst
+var mothership_panel: Panel
+var command_seal: CommandSeal
+var ship_name: Label
+var command_status: Label
 var title_progress := 0.0:
 	set(value):
 		title_progress = value
@@ -64,6 +68,40 @@ class ResultBurst extends Control:
 			for i in range(24):
 				var direction := Vector2.from_angle(TAU*i/24.0)
 				draw_line(center+direction*(radius+6),center+direction*(radius+lerpf(24,4,progress)),color,2.0,true)
+
+# Same restrained ring-to-confirmed-cyan language as the liberation receipt.
+# A command seal is symbolic: the actual defeated vessel is named beneath it.
+# No viewport, real-time background shader or gameplay randomness.
+class CommandSeal extends Control:
+	var progress := 0.0:
+		set(value):
+			progress = value
+			queue_redraw()
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+	func _draw() -> void:
+		var center := size * 0.5
+		var r := minf(size.x, size.y) * 0.40
+		var ink := Color("ff817c").lerp(Color("7fe5e6"), smoothstep(0.10, 0.68, progress))
+		draw_circle(center, r, Color(ink, 0.055), true, -1.0, true)
+		draw_arc(center, r * 0.81, 0, TAU, 96, Color(ink, 0.22), 1.0, true)
+		for index in 4:
+			var start := -PI/2 + float(index) * TAU/4
+			draw_arc(center, r, start + 0.10, start + TAU/4 - 0.10, 36, ink, 2.4, true)
+		for index in 32:
+			var ray := Vector2.from_angle(float(index) * TAU/32)
+			draw_line(center + ray * (r + 3), center + ray * (r + (10 if index % 4 == 0 else 6)), Color(ink, 0.54), 1.0, true)
+		var pulse := r * lerpf(0.60, 1.14, progress)
+		draw_arc(center, pulse, 0.0, TAU, 72, Color(ink, sin(progress * PI) * 0.45), 2.0, true)
+		# Telegraph a closed command target turning into a confirmation stamp.
+		var mark := PackedVector2Array([center + Vector2(-0.31, 0.01) * r,
+			center + Vector2(-0.10, 0.24) * r, center + Vector2(0.36, -0.28) * r])
+		if progress > 0.35:
+			draw_polyline(mark, Color(ink, smoothstep(0.35, 0.70, progress)), maxf(2.4, r * 0.045), true)
+		else:
+			draw_arc(center, r * 0.35, 0, TAU, 32, ink, 2.0, true)
+
 
 func set_summary(data: Dictionary) -> void:
 	if started: return
@@ -97,7 +135,11 @@ func set_summary(data: Dictionary) -> void:
 		"skill_points":int(data.get("skill_points_earned",0)), "skills_available":int(data.get("skill_points_available",0)),
 		"can_develop":bool(data.get("can_develop",false)), "details":data.rewards_text,
 		"resource_bonus":int(data.get("resource_bonus_earned",0)), "shield_bonus":int(data.get("shield_bonus_earned",0)),
-		"recorded":bool(data.result_recorded)}
+		"recorded":bool(data.result_recorded),
+		"mothership":bool(data.get("mothership_destroyed", false)) and data.winner == "player" and not data.get("homeworld_lost", false),
+		"boss_name":str(data.get("enemy_name", "Mothership")),
+		"command_collapse":bool(data.get("command_collapse", false)),
+		"system_secured":bool(data.system_secured), "result_cause":str(data.result_cause)}
 
 func label(text: String, font_size: int) -> Label:
 	var node := Label.new()
@@ -139,7 +181,14 @@ func play() -> void:
 	burst.victory = summary.victory
 	add_child(burst)
 	burst.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	banner = label($Panel/Title.text,56)
+	if summary.get("mothership", false):
+		# Keep the regular battlefield finish and the existing result actions.
+		burst.hide()
+		_build_mothership_frame()
+	var heading_text: String = $Panel/Title.text
+	if is_instance_valid(mothership_panel):
+		heading_text = "MOTHERSHIP DISABLED" if summary.emp or summary.result_cause == "systems_failure" else "MOTHERSHIP DESTROYED"
+	banner = label(heading_text,56)
 	banner.add_theme_color_override("font_color",burst.accent)
 	banner.name = "ResultBanner"
 	add_child(banner)
@@ -149,6 +198,9 @@ func play() -> void:
 	subtitle = label(summary.cause,20 if str(summary.cause).contains("\n") else 24)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(subtitle)
+	if is_instance_valid(mothership_panel):
+		var method := "EMP pulse" if summary.emp else ("Systems failure" if summary.result_cause == "systems_failure" else "Hull destroyed")
+		subtitle.text = method.to_upper()
 	rewards = GridContainer.new()
 	rewards.columns = 4
 	rewards.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -162,6 +214,8 @@ func play() -> void:
 		if summary.skill_points > 0: entries.insert(1, ["✦","Skill Points earned","skill_points",true])
 		if summary.upgrades_earned > 0: entries.insert(1, ["✦","Card upgrades earned","upgrades_earned",true])
 		elif summary.upgrades > 0: entries.insert(1, ["✦","Card upgrades available","upgrades",false])
+		if is_instance_valid(mothership_panel):
+			entries = entries.filter(func(entry): return entry[2] == "hull" or int(summary.get(entry[2], 0)) > 0)
 	for entry in entries:
 		var tile := PanelContainer.new()
 		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -170,7 +224,7 @@ func play() -> void:
 		match entry[2]:
 			"earned", "skill_points", "upgrades", "upgrades_earned": tint = Holo.DEFAULT.reward
 			"hull": tint = Holo.DEFAULT.hull
-		tile.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		tile.add_theme_stylebox_override("panel", Holo.instrument_frame(tint, 0.38, 6.0) if is_instance_valid(mothership_panel) else StyleBoxEmpty.new())
 		rewards.add_child(tile)
 		var column := VBoxContainer.new()
 		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -229,6 +283,9 @@ func play() -> void:
 		develop_button.disabled = true
 		animated.append(develop_button)
 	animated.append_array([banner,identity_icon,subtitle])
+	if is_instance_valid(mothership_panel):
+		animated.append_array([mothership_panel, ship_name, command_status])
+		identity_icon.hide()
 	if is_instance_valid(lines): animated.append(lines)
 	fit()
 	resized.connect(queue_fit)
@@ -240,6 +297,11 @@ func play() -> void:
 		animation.tween_property($Shade, "color:a", 0.9, 0.35).set_delay(lead)
 	animation.tween_property(self,"title_progress",1.0,title_move_duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_delay(lead)
 	animation.tween_property(burst,"progress",1.0,0.7)
+	if is_instance_valid(mothership_panel):
+		animation.tween_property(mothership_panel, "modulate:a", 1.0, 0.36).set_delay(lead)
+		animation.tween_property(command_seal, "progress", 1.0, 1.15).set_delay(lead)
+		animation.tween_property(ship_name, "modulate:a", 1.0, 0.36).set_delay(0.18 + lead)
+		animation.tween_property(command_status, "modulate:a", 1.0, 0.48).set_delay(0.80 + lead)
 	animation.tween_callback(Effects.reveal.bind(identity_icon,SETTINGS,line_fade_duration,0.7)).set_delay(0.20 + lead)
 	animation.tween_callback(Effects.reveal.bind(subtitle,SETTINGS,line_fade_duration,0.96)).set_delay(0.30 + lead)
 	for i in values.size():
@@ -260,6 +322,30 @@ func play() -> void:
 	animation.chain().tween_callback(finish)
 	skip_button.grab_focus()
 	if Preferences.skip_cinematics() or Preferences.ui_motion() == 0: skip.call_deferred()
+
+func _build_mothership_frame() -> void:
+	mothership_panel = Panel.new()
+	mothership_panel.name = "MothershipReceipt"
+	mothership_panel.mouse_filter = MOUSE_FILTER_IGNORE
+	var frame := Holo.instrument_frame(Color("7fe5e6"), 0.96, 17.0)
+	frame.bg_color = Color("0d1e30")
+	mothership_panel.add_theme_stylebox_override("panel", frame)
+	add_child(mothership_panel)
+	command_seal = CommandSeal.new()
+	command_seal.name = "CommandSeal"
+	mothership_panel.add_child(command_seal)
+	ship_name = label(summary.boss_name.to_upper(), 24)
+	ship_name.add_theme_color_override("font_color", Holo.DEFAULT.text)
+	mothership_panel.add_child(ship_name)
+	command_status = label("COMMAND COLLAPSE" if summary.command_collapse else "MOTHERSHIP NEUTRALIZED", 20)
+	if summary.system_secured:
+		command_status.text += "  ·  SYSTEM SECURED"
+	else:
+		command_status.text += "  ·  CLEAR REMAINING THREATS"
+	command_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	command_status.add_theme_color_override("font_color", Color("7fe5e6"))
+	add_child(command_status)
+
 
 func _build_bonus_receipt() -> void:
 	bonus_panel = VBoxContainer.new()
@@ -315,11 +401,20 @@ func queue_fit() -> void:
 
 func position_title() -> void:
 	if not is_instance_valid(banner): return
-	banner.position = Vector2(24,lerpf(size.y*0.29,size.y*0.14,title_progress))
+	if is_instance_valid(mothership_panel):
+		var body := mothership_panel.get_rect()
+		banner.position = Vector2(body.position.x + body.size.x * 0.34, body.position.y + body.size.y * lerpf(0.08, 0.045, title_progress))
+	else:
+		banner.position = Vector2(24,lerpf(size.y*0.29,size.y*0.14,title_progress))
 
 func fit() -> void:
 	fit_queued = false
 	if not is_instance_valid(banner): return
+	var compact := size.y < 530 or size.x < 760
+	if is_instance_valid(mothership_panel):
+		_fit_mothership(compact)
+		_fit_actions()
+		return
 	var heading_size := clampi(roundi(minf(size.y*0.085,size.x*0.055)),48,68)
 	if banner.get_theme_font_size("font_size") != heading_size:
 		banner.add_theme_font_size_override("font_size",heading_size)
@@ -331,7 +426,6 @@ func fit() -> void:
 	subtitle.position = Vector2(24,size.y*0.28)
 	subtitle.size = Vector2(size.x-48,46)
 	rewards.columns = values.size() if not summary.victory or size.x >= 620 else 2
-	var compact := size.y < 530 or size.x < 760
 	for row in values:
 		if row.icon is Label:
 			row.icon.add_theme_font_size_override("font_size", 20 if compact else 26)
@@ -359,6 +453,9 @@ func fit() -> void:
 		lines.position = Vector2(24,size.y*0.63)
 		lines.size = Vector2(size.x-48,32)
 		details_button.position = Vector2((size.x-160)*0.5 - (86 if summary.can_develop else 0),size.y*0.70)
+	_fit_actions()
+
+func _fit_actions() -> void:
 	if is_instance_valid(develop_button):
 		var primary: Button = $Panel/Continue
 		if summary.victory and primary in controls and develop_button.size.x + primary.size.x + 36.0 <= size.x:
@@ -373,6 +470,43 @@ func fit() -> void:
 			node.position.x = develop_button.position.x + develop_button.size.x + 12.0
 		node.pivot_offset = node.size*0.5
 
+
+func _fit_mothership(compact: bool) -> void:
+	var width := minf(size.x * 0.94, 1440)
+	var height := size.y * 0.70
+	var body := Rect2((size.x - width) * 0.5, size.y * 0.095, width, height)
+	mothership_panel.position = body.position
+	mothership_panel.size = body.size
+	var left_width := width * 0.32
+	var right_x := body.position.x + width * 0.34
+	var right_width := width * 0.63
+	command_seal.position = Vector2(14, 4)
+	command_seal.size = Vector2(left_width - 20, height * 0.72)
+	ship_name.size = Vector2(left_width - 20, height * 0.22)
+	ship_name.position = Vector2(10, height * 0.72)
+	ship_name.add_theme_font_size_override("font_size", 17 if compact else 24)
+	ship_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.add_theme_font_size_override("font_size", clampi(roundi(right_width / 20.0), 22, 46))
+	banner.size = Vector2(right_width, height * 0.17)
+	banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner.pivot_offset = banner.size * 0.5
+	position_title()
+	subtitle.add_theme_font_size_override("font_size", 16 if compact else 22)
+	subtitle.position = Vector2(right_x, body.position.y + height * 0.23)
+	subtitle.size = Vector2(right_width, height * 0.12)
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	command_status.position = Vector2(right_x, body.position.y + height * 0.75)
+	command_status.size = Vector2(right_width, height * 0.21)
+	command_status.add_theme_font_size_override("font_size", 16 if compact else 22)
+	for row in values:
+		row.icon.custom_minimum_size = Vector2.ONE * (32 if compact else 48)
+		row.caption.add_theme_font_size_override("font_size", 13 if compact else 16)
+		row.caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.node.add_theme_font_size_override("font_size", 24 if compact else 32)
+	rewards.columns = values.size()
+	rewards.position = Vector2(right_x, body.position.y + height * 0.40)
+	rewards.size = Vector2(right_width, 0)
+
 func display_count(value: float, node: Label, earned: bool) -> void:
 	if is_instance_valid(node): node.text = ("%+d" if earned and value > 0 else "%d") % roundi(value)
 
@@ -386,6 +520,7 @@ func finish() -> void:
 		display_count(item.target, item.node, item.earned)
 	title_progress = 1.0
 	burst.progress = 1.0
+	if is_instance_valid(command_seal): command_seal.progress = 1.0
 	fit()
 	for button in disabled_states:
 		if is_instance_valid(button): button.disabled = disabled_states[button]

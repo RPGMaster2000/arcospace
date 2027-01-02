@@ -756,8 +756,12 @@ static func _valid_environment_marker(battle: Dictionary, data: Dictionary) -> b
 		# Optional cosmetic entry theme; legacy markers keep the saved world type.
 		if battle.has("terrain_theme") and not _integer(battle.terrain_theme, 0, 5): return false
 		var post: Dictionary = data.get("defense", {}).get("invasion", {}).get("planets", {}).get(str(int(battle.get("index", -1))), {})
-		return not post.is_empty() and not post.liberated and not post.locked and float(post.cooldown) <= 0.0 \
-			and str(battle.get("seed", "")) == post.seed and int(battle.index) == int(data.navigation_origin)
+		# Completed orbital defense freezes the threat clocks; the garrison
+		# remains playable before FTL, including old saved retry cooldowns.
+		var secured: bool = data.get("defense", {}).get("complete", false)
+		return not data.get("starfront_playtest_complete", false) and not post.is_empty() and not post.liberated and not post.locked \
+			and (secured or float(post.cooldown) <= 0.0) and str(battle.get("seed", "")) == post.seed \
+			and int(battle.index) == int(data.navigation_origin)
 	if not battle.has("environment"): return true
 	var snapshot: Variant = battle.environment
 	if not EnvironmentData.valid_snapshot(snapshot): return false

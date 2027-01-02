@@ -110,6 +110,80 @@ func check_liberation_checkpoint(seed_value: int, expected: String, full := fals
 	store.clear_run()
 
 
+# The air/space victory criterion must not strand the occupied ground garrison.
+# Start a real failed landfall while the mother still lives, then commit a real
+# boss result after the deployed fleet is neutralized.
+func post_clear_liberation() -> void:
+	var state := fresh(42)
+	var fleet = state.defense
+	var invasion = fleet.invasion
+	invasion.rules = invasion.rules.duplicate()
+	invasion.rules.bonus_weights = Vector4(0, 0, 1, 0)
+	for post in invasion.planets.values():
+		post.missile = 100.0
+		post.fighter = 100.0
+	for unit in fleet.units:
+		if unit.mothership or unit.status != "active": continue
+		state.encounters[unit.encounter].completed = true
+		fleet.neutralize(unit.encounter, false)
+	var index := int(invasion.planets.keys()[0])
+	var post: Dictionary = invasion.planet(index)
+	state.update_navigation_position(State.Defense.wire(fleet.anchors[index]))
+	state.arrive_destination(index)
+	state.active_battle = index
+	check(state.record_planetary_result(index, false) and post.cooldown == invasion.rules.retry_seconds, "Pre-clear failure preserves the ordinary strategic retry cooldown")
+	win_mother(state, false)
+	check(fleet.complete and fleet.secured_reward_claimed and state.can_jump() and not invasion.all_liberated(), "Space victory unlocks optional FTL while occupied planets remain")
+	state.update_navigation_position(State.Defense.wire(fleet.anchors[index]))
+	state.arrive_destination(index)
+	check(state.can_assault(index), "Existing occupied world can be assaulted directly after system secure even with a frozen strategic cooldown")
+	var checkpoint_data := Save.encode(state)
+	var disk := Save.new()
+	disk.path = "user://post-clear-assault.json"
+	disk.clear_run()
+	var marker := {"index": index, "seed": post.seed, "planetary": true, "terrain_theme": post.environment}
+	check(disk.save_run(state, marker), "Secured system accepts the actual planetary entry checkpoint")
+	var saved: Dictionary = disk.load_run()
+	check(saved.has("state") and saved.state.can_assault(index) and saved.battle.planetary
+		and saved.state.defense.complete and saved.state.defense.secured_reward_claimed
+		and JSON.stringify(Save.encode(saved.state)) == JSON.stringify(checkpoint_data), "Post-clear landfall remains resumable without replaying system reward")
+	disk.clear_run()
+	var old_hull: int = state.hull
+	var risk := state.assault_hull_loss()
+	state.active_battle = index
+	check(state.record_planetary_result(index, false), "Post-clear withdrawal or defeat still settles")
+	check(state.hull == old_hull - risk and not post.liberated and state.can_assault(index), "Secured system can retry without a frozen cooldown, retaining Hull penalty")
+	var before_salvage := state.salvage
+	var before_integrity: int = fleet.integrity
+	var missile_next: int = fleet.missiles.next_id
+	var post_clock := Vector2(post.missile, post.fighter)
+	var receipt: Dictionary = {}
+	state.active_battle = index
+	check(state.record_planetary_result(index, true, 3, receipt), "Full planetary liberation commits after space victory")
+	check(post.liberated and not state.can_assault(index) and receipt.get("full_clear", false)
+		and receipt.get("salvage", 0) > 0 and state.salvage == before_salvage + int(receipt.get("salvage", 0)),
+		"Post-clear liberation awards only its actual earned ground rewards")
+	check(fleet.integrity == before_integrity and fleet.missiles.active.is_empty()
+		and fleet.units.all(func(unit): return not fleet.available(unit))
+		and fleet.secured_reward_claimed and state.skills.completed_system == 1
+		and fleet.missiles.next_id == missile_next and Vector2(post.missile, post.fighter) == post_clock, "No pressure, launches or second system-completion reward return")
+	check(not state.record_planetary_result(index, true, 3), "Duplicate post-clear ground reward is rejected")
+	var restored := Save.new().decode(Save.encode(state), Rules) as State
+	check(restored != null and restored.defense.complete and restored.planetary_post(index).liberated
+		and restored.salvage == state.salvage, "Committed post-clear liberation survives save/Continue")
+	var second := int(invasion.planets.keys()[1])
+	state.update_navigation_position(State.Defense.wire(fleet.anchors[second]))
+	state.arrive_destination(second)
+	check(state.can_assault(second) and state.can_jump(), "Second occupied world remains optional rather than required for FTL")
+	state.starfront_playtest_complete = true
+	check(not state.can_assault(second), "Committed public FTL ending cannot reopen ground combat")
+	state.starfront_playtest_complete = false
+	invasion.rules.retries_enabled = false
+	state.active_battle = second
+	check(state.record_planetary_result(second, false) and invasion.planet(second).locked and not state.can_assault(second),
+		"Explicitly disabled retries remain locked after securing the system")
+
+
 func pursuit_checks() -> void:
 	var invasion := preload("res://scripts/expedition/starfront_invasion.gd")
 	var fixture := preload("res://tests/starfront_pursuit_fixture.gd")
@@ -207,6 +281,7 @@ func pursuit_checks() -> void:
 				"Reused fighter slots roll a new role at each actual launch, not at every update")
 
 func run() -> void:
+	post_clear_liberation()
 	pursuit_checks()
 	await check_liberation_checkpoint(1, "card")
 	await check_liberation_checkpoint(5, "upgrade")

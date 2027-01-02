@@ -73,7 +73,10 @@ static func evacuation_details(state: Resource) -> PackedStringArray:
 
 
 static func defense_objective(state: Resource) -> String:
-	if state.can_jump(): return "System secured. Select FTL Jump to depart."
+	if state.can_jump():
+		if state.defense.invasion != null and state.defense.invasion.planets.keys().any(func(key): return state.defense.invasion.can_assault(int(key), true)):
+			return "System secured. Liberate remaining occupied planets or select FTL Jump to depart."
+		return "System secured. Select FTL Jump to depart."
 	if state.defense.complete:
 		if not state.arsenal.random_offers.is_empty(): return "System secured. Finish Random Arsenal at the Trading Outpost to unlock FTL."
 		return "System secured. Finish pending decisions to unlock FTL."

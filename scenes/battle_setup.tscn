@@ -122,38 +122,62 @@ size_flags_vertical = 0
 theme_override_constants/separation = 12
 mouse_filter = 2
 
-[node name="Actions" type="HBoxContainer" parent="Selection"]
-anchor_left = 0.12
+[node name="ActionBox" type="PanelContainer" parent="Selection"]
+anchor_left = 0.75
 anchor_top = 1.0
-anchor_right = 0.88
+anchor_right = 0.96
 anchor_bottom = 1.0
-offset_top = -74.0
-offset_bottom = -18.0
-theme_override_constants/separation = 14
+offset_top = -170.0
+offset_bottom = -12.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Panel")
 
-[node name="ViewDeck" type="Button" parent="Selection/Actions"]
+[node name="Actions" type="VBoxContainer" parent="Selection/ActionBox"]
 layout_mode = 2
-size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Start" type="Button" parent="Selection/ActionBox/Actions"]
+layout_mode = 2
+size_flags_vertical = 3
+text = "SELECT SHIP"
+
+[node name="ViewDeck" type="Button" parent="Selection/ActionBox/Actions"]
+layout_mode = 2
 text = "STARTING DECK"
 
-[node name="Begin" type="Button" parent="Selection/Actions"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "NEW EXPEDITION"
-
-[node name="Start" type="Button" parent="Selection/Actions"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "BEGIN EXPEDITION"
-
-[node name="Legend" type="Button" parent="."]
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -170.0
+[node name="Back" type="Button" parent="Selection"]
+offset_left = 12.0
 offset_top = 12.0
-offset_right = -76.0
+offset_right = 60.0
 offset_bottom = 60.0
-text = "GAME REFERENCE"
+text = "←"
+tooltip_text = "Return to title"
+
+[node name="TitleActions" type="VBoxContainer" parent="."]
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+theme_override_constants/separation = 7
+
+[node name="Continue" type="Button" parent="TitleActions"]
+layout_mode = 2
+text = "CONTINUE"
+
+[node name="NewGame" type="Button" parent="TitleActions"]
+layout_mode = 2
+text = "NEW GAME"
+
+[node name="Settings" type="Button" parent="TitleActions"]
+layout_mode = 2
+text = "SETTINGS"
+
+[node name="Database" type="Button" parent="TitleActions"]
+layout_mode = 2
+text = "DATABASE"
+
+[node name="Exit" type="Button" parent="TitleActions"]
+layout_mode = 2
+text = "EXIT GAME"
 
 [node name="Transition" type="ColorRect" parent="."]
 visible = false

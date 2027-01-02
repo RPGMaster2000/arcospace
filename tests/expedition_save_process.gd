@@ -106,7 +106,7 @@ func run() -> void:
 			var menu = load("res://scenes/battle_setup.tscn").instantiate()
 			menu.save_store = store
 			root.add_child(menu)
-			assert(menu.start_button.text == "BEGIN EXPEDITION")
+			assert(menu.continue_button.disabled and menu.start_button.text == "SELECT SHIP")
 			DirAccess.remove_absolute(EXPECTED)
 	print("Fresh-process phase passed: ", mode)
 	quit()

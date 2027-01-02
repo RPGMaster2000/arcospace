@@ -235,6 +235,196 @@ func map_path() -> void:
 	host.queue_free()
 	await process_frame
 
+# Use the same native touch release path as Android, not a direct visit
+# call that would bypass navigation and the broken zero-length projection.
+func tap(at: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = 0
+		event.position = at
+		event.pressed = pressed
+		root.push_input(event, true)
+		await process_frame
+
+
+func until(condition: Callable) -> bool:
+	var deadline := Time.get_ticks_msec() + 5000
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	return condition.call()
+
+
+func revisit_dossier() -> void:
+	root.content_scale_size = Vector2i(1280, 720)
+	root.size = Vector2i(1280, 720)
+	var host = Host.instantiate()
+	host.persistence_enabled = false
+	host.play_system_intro = false
+	host.rules = host.rules.duplicate(true)
+	host.rules.debug_seed = 1042
+	root.add_child(host)
+	await create_timer(0.9).timeout
+	var state: State = host.state
+	var map = host.star_map
+	quiet(state)
+	map.sync_defense(state.defense_map_view())
+	var poi := -1
+	for key in state.defense.anchors:
+		if state.encounter_at(key).kind == "poi" and not state.planet_occupied(key):
+			poi = key
+			break
+	check(poi >= 0, "Generated system has an ordinary PoI to revisit")
+	if poi < 0:
+		host.queue_free()
+		await process_frame
+		return
+	for index in [state.SERVICE_INDEX, poi]:
+		# Begin a small real approach from a clear point beside the destination.
+		# The subsequent revisit uses exactly the recorded arrival coordinates.
+		var berth: Vector3 = map.objects[index].position + Vector3(map._orbit_radius(index), 0.15, 0)
+		var origin := berth + Vector3.RIGHT * 0.1
+		state.update_navigation_position(State.Defense.wire(origin))
+		map.apply_navigation_position(origin)
+		await create_timer(0.5).timeout
+		var point: Vector2 = map.markers[index].get_global_rect().get_center()
+		check(map.nearest_marker(point) == index and map._zoom_enabled(), "Destination marker is genuinely touch-selectable")
+		await tap(point)
+		var arrived := await until(func(): return host.phase == host.Phase.DESTINATION and host.selected_encounter == index)
+		check(arrived and state.navigation_origin == index and not state.navigation.leg_active, "First tap commits normal arrival before allowing interaction")
+		if not arrived:
+			host.queue_free()
+			await process_frame
+			return
+		var position: Vector3 = map.ship.position
+		var snapshot: Dictionary = state.defense.snapshot()
+		check(position.is_equal_approx(berth) and position != origin, "First visit actually travels to the berth")
+		# Leave the dossier, without resolving any actions or moving the ship.
+		check(host.return_button.is_visible_in_tree() and not host.return_button.disabled, "Real dossier exit is available")
+		host.return_button.pressed.emit()
+		check(await until(func(): return host.phase == host.Phase.OVERVIEW and map._zoom_enabled()), "Back returns to interactive chart")
+		await process_frame
+		point = map.markers[index].get_global_rect().get_center()
+		check(map.nearest_marker(point) == index, "Same marker remains selectable from the same berth")
+		await tap(point)
+		arrived = await until(func(): return host.phase == host.Phase.DESTINATION and host.selected_encounter == index)
+		check(arrived, "Retapping the same destination opens the dossier without moving away first")
+		check(not map.traveling and not state.navigation.leg_active and state.travel_destination == -1 and state.navigation_origin == index,
+			"Zero-length journey completes and releases navigation ownership")
+		check(map.ship.position == position and State.Defense.point(state.navigation.position) == position and state.defense.snapshot() == snapshot,
+			"Same-location revisit neither moves nor advances strategic time")
+		check(not is_instance_valid(map.route_projection) or not map.route_projection.visible, "Zero-length revisit leaves no route overlay")
+		if not arrived:
+			host.queue_free()
+			await process_frame
+			return
+		check(host.screen.allows_activation(), "Immediate revisit has active interaction controls")
+		if index == state.SERVICE_INDEX:
+			check(is_instance_valid(host.outpost_screen), "Trading outpost reopens its actual interactive service screen")
+		else:
+			var option: Button
+			for button in host.approach_buttons:
+				if not button.disabled:
+					option = button
+					break
+			check(is_instance_valid(option), "Revisited ordinary PoI has an unlocked approach")
+			if is_instance_valid(option):
+				option.pressed.emit()
+				check(host.confirmation.shade.visible, "Revisited PoI opens its actual confirmation without travelling")
+				host.confirmation.dismiss()
+		host.return_button.pressed.emit()
+		await until(func(): return host.phase == host.Phase.OVERVIEW and map._zoom_enabled())
+	# The projection owns its copy: clearing even a degenerate route must
+	# not erase the authoritative path the caller is about to consume.
+	var degenerate := PackedVector3Array([map.ship.position, map.ship.position])
+	map._project_route(degenerate)
+	check(degenerate.size() == 2, "Clearing a zero-distance ribbon preserves the caller's route")
+	host.queue_free()
+	await process_frame
+
+func zero_distance_threat(missile: bool) -> void:
+	var host = Host.instantiate()
+	host.persistence_enabled = false
+	host.play_system_intro = false
+	host.rules = host.rules.duplicate(true)
+	host.rules.debug_seed = 1042
+	root.add_child(host)
+	await create_timer(0.9).timeout
+	var state: State = host.state
+	var map = host.star_map
+	var fleet = state.defense
+	for post in fleet.invasion.planets.values():
+		post.missile = 100.0
+		post.fighter = 100.0
+	var index: int
+	var at: Vector3
+	if missile:
+		quiet(state)
+		# Use a real strategic launch with a clear direct route; checkpoint the
+		# player at the missile's live point between the planet and Homeworld.
+		var launch: Vector3
+		var found := false
+		for post_index in fleet.invasion.planets:
+			var candidate: Vector3 = fleet.anchors[int(post_index)]
+			if fleet.navigation_path(candidate, fleet.home).size() == 2:
+				launch = candidate
+				found = true
+				break
+		check(found, "Generated system has an unobstructed missile route")
+		if not found:
+			host.queue_free()
+			await process_frame
+			return
+		index = fleet.missiles.next_id
+		fleet.missiles.launch_from(launch, fleet)
+		var launched: Dictionary = fleet.missiles.active[index]
+		launched.remaining *= 0.5
+		at = fleet.missiles.position(launched, fleet.home)
+	else:
+		index = 0
+		var unit: Dictionary = fleet.unit_for(index)
+		at = unit.position
+	state.update_navigation_position(State.Defense.wire(at))
+	map.apply_navigation_position(at)
+	if not missile:
+		check(state.grant_pulse(State.Pulses.ION) and state.fire_pulse(State.Pulses.ION, index), "Real ion pulse immobilizes the selected fighter")
+	map.sync_defense(state.defense_map_view())
+	await create_timer(0.5).timeout
+	check(fleet.intercept_point(index, at).distance_to(at) <= Routes.EPSILON, "Selected threat has an actual zero-length intercept path")
+	check(not state.claim_exact_arrival_contact(index), "Coincident threats cannot open a contact without a selected navigation leg")
+	var hull: int = state.hull
+	var integrity: int = fleet.integrity
+	var pressure: float = fleet.pressure
+	var missiles_before: Dictionary = fleet.missiles.snapshot(fleet.home)
+	var unit_positions: Array = fleet.units.map(func(unit): return unit.position)
+	var pulses_before: Dictionary = fleet.pulses.snapshot()
+	var point: Vector2 = map.markers[index].get_global_rect().get_center()
+	check(map.nearest_marker(point) == index and map._zoom_enabled(), "Exact-contact threat marker is genuinely touch-selectable")
+	await tap(point)
+	var deadline := Time.get_ticks_msec() + 18000
+	while host.phase != host.Phase.DESTINATION and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(host.phase == host.Phase.DESTINATION, "One zero-distance threat tap opens a real contact")
+	check(not state.navigation.leg_active and state.travel_destination == -1 and state.navigation_origin == state.FREE_DESTINATION,
+		"Exact contact settles authoritative navigation before presenting")
+	check(State.Defense.point(state.navigation.position) == at and state.hull == hull
+		and fleet.integrity == integrity and fleet.pressure == pressure
+		and fleet.units.map(func(unit): return unit.position) == unit_positions and fleet.pulses.snapshot() == pulses_before,
+		"Exact contact neither teleports the player nor advances time, enemies or active pulses")
+	if missile:
+		missiles_before.pending = index
+		check(fleet.contact < 0 and fleet.missiles.snapshot(fleet.home) == missiles_before,
+			"Missile selection claims the real pending missile without advancing it")
+		check(host.selected_encounter == index and host.approach_buttons.size() == 3 and not host.approach_buttons[0].disabled,
+			"The normal missile dossier offers Direct Interception")
+	else:
+		check(fleet.contact == index and fleet.contact_voluntary and state.can_withdraw_contact(index)
+			and fleet.contact_bearing == null and fleet.contact_pursuit_bearing == null and fleet.missiles.snapshot(fleet.home) == missiles_before,
+			"Exact hostile contact is voluntary with no invented movement bearing")
+		check(is_instance_valid(host.engagement.panel), "The normal combat assessment opens at the same location")
+	host.queue_free()
+	await process_frame
+
+
 func run() -> void:
 	graph()
 	movers()
@@ -242,6 +432,13 @@ func run() -> void:
 	var previous := Preferences.ui_motion()
 	Preferences.set_ui_motion(1)
 	await map_path()
+	var previous_skip := Preferences.skip_cinematics()
+	Preferences.set_skip_cinematics(true)
+	Preferences.set_ui_motion(0)
+	await revisit_dossier()
+	await zero_distance_threat(false)
+	await zero_distance_threat(true)
+	Preferences.set_skip_cinematics(previous_skip)
 	Preferences.set_ui_motion(previous)
 	root.get_node("Music").play_track("", true)
 	root.get_node("Sfx").stop_all()
