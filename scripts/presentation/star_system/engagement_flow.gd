@@ -207,7 +207,7 @@ func authorize(host: Node, battle_seed := -1) -> void:
 	skip = not animated()
 	panel.project(setup)
 	board.project_engagement(setup)
-	Sfx.play(&"ui_confirm", panel, 0.82)
+	if skip: Sfx.play(&"ui_confirm", panel, 0.82)
 	scan.dismiss(not skip)
 	var message: String = "COMBAT AUTHORIZED" if choices.is_empty() else choices[response].title.to_upper()
 	if not skip:

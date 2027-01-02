@@ -50,7 +50,7 @@ var _faction := ""
 var _doctrine_name := ""
 var _doctrine_description := ""
 var _dossier_fit_queued := false
-var _split_contact := false
+var _voluntary := false
 var intelligence: VBoxContainer
 var compare_button: Button
 var footer: HBoxContainer
@@ -71,7 +71,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	z_index = 100
 	var voluntary: bool = state.can_withdraw_contact(index)
-	_split_contact = voluntary
+	_voluntary = voluntary
 	title_band = VBoxContainer.new()
 	add_child(title_band)
 	title_band.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -143,7 +143,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 		countermeasure_caption = _label("", 18, CYAN, Type.Heading)
 		countermeasure_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lower.add_child(countermeasure_caption)
-		countermeasure_caption.text = "COUNTERMEASURES  |  Choose one starting adjustment for this battle"
+		countermeasure_caption.text = "CHOOSE PREPARATION"
 		var choices := HBoxContainer.new()
 		choices.add_theme_constant_override("separation", 6)
 		lower.add_child(choices)
@@ -261,33 +261,31 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 	dossier_frame.anchor_bottom = 0.0
 	dossier_miniature = preload("res://scripts/presentation/star_system/poi_miniature.gd").new()
 	dossier_miniature.name = "HostileMiniature"
-	dossier_miniature.contact_portrait = _split_contact
+	dossier_miniature.contact_portrait = true
 	dossier_frame.add_child(dossier_miniature)
 	dossier_miniature.present("hostile_ship", 0, profile)
 	var overlay := preload("res://scripts/ui/hostile_dossier_overlay.gd").new()
 	overlay.z_index = 3
 	dossier_frame.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	if _split_contact:
-		dossier_miniature.anchor_right = 0.57
-		overlay.anchor_right = 0.57
-		intelligence = VBoxContainer.new()
-		intelligence.name = "EnemyIntelligence"
-		intelligence.add_theme_constant_override("separation", 8)
-		intelligence.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dossier_frame.add_child(intelligence)
-		intelligence.anchor_left = 0.57
-		intelligence.offset_left = 14
-		intelligence.offset_right = -14
-		intelligence.offset_top = 12
-		intelligence.offset_bottom = -12
+	dossier_miniature.anchor_right = 0.57
+	overlay.anchor_right = 0.57
+	intelligence = VBoxContainer.new()
+	intelligence.name = "EnemyIntelligence"
+	intelligence.add_theme_constant_override("separation", 8)
+	intelligence.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dossier_frame.add_child(intelligence)
+	intelligence.anchor_left = 0.57
+	intelligence.offset_left = 14
+	intelligence.offset_right = -14
+	intelligence.offset_top = 12
+	intelligence.offset_bottom = -12
 	var identity := VBoxContainer.new()
 	identity.name = "HostileIdentity"
 	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	identity.z_index = 4
 	identity.position = Vector2(18, 14)
-	if _split_contact: intelligence.add_child(identity)
-	else: dossier_frame.add_child(identity)
+	intelligence.add_child(identity)
 	identity.add_child(_label(profile.ship_name.to_upper(), 21, RED, Type.Heading))
 	identity.add_child(_label(_faction.to_upper(), 15, RED, Type.Heading))
 	var detail := _label("CLASS  ·  " + profile.strategic_class.to_upper(), 15, Color("d7e8ee"), Type.Heading)
@@ -298,30 +296,36 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 		doctrine.tooltip_text = _doctrine_description
 		doctrine.accessibility_description = _doctrine_description
 		identity.add_child(doctrine)
-	if _split_contact:
-		panels[1].reparent(intelligence)
-		readouts[1].column.get_child(0).hide()
-		for data in [[readouts[1].hull, "HULL"], [readouts[1].shields, "SHIELDS"]]:
-			var value: Label = data[0]
-			var row := value.get_parent()
-			var caption := _label(data[1], 17, Color("d7e8ee"), Type.Heading)
-			row.add_child(caption)
-			row.move_child(caption, value.get_index())
-		var spacer := Control.new()
-		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		intelligence.add_child(spacer)
-		compare_button = _action("Compare ships", intelligence, CYAN, false)
-		compare_button.name = "CompareShips"
-		compare_button.toggle_mode = true
-		compare_button.accessibility_name = "Compare player and enemy ship statistics"
-		compare_button.toggled.connect(_set_comparison)
-		compare_button.disabled = locked
+	panels[1].reparent(intelligence)
+	readouts[1].column.get_child(0).hide()
+	for data in [[readouts[1].hull, "HULL"], [readouts[1].shields, "SHIELDS"]]:
+		var value: Label = data[0]
+		var row := value.get_parent()
+		var caption := _label(data[1], 17, Color("d7e8ee"), Type.Heading)
+		row.add_child(caption)
+		row.move_child(caption, value.get_index())
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intelligence.add_child(spacer)
+	# Forced choices remain in the full-width lower strip. Comparison stays
+	# accessible beside Engage without reducing the height of the portrait.
+	compare_button = _action("Compare ships", intelligence if _voluntary else actions, CYAN, false)
+	compare_button.name = "CompareShips"
+	compare_button.toggle_mode = true
+	compare_button.accessibility_name = "Compare player and enemy ship statistics"
+	compare_button.toggled.connect(_set_comparison)
+	compare_button.disabled = locked
+	if _voluntary:
 		timer.reparent(intelligence)
 		footer.reparent(intelligence)
 		footer_balance.hide()
 		enter.size_flags_stretch_ratio = 2.0
-		_build_comparison(profile)
+	else:
+		actions.move_child(compare_button, 0)
+		compare_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		footer_balance.hide()
+	_build_comparison(profile)
 	_fit_readouts()
 	dossier_frame.modulate.a = 0.0 if animated else 1.0
 
@@ -329,7 +333,7 @@ func present_dossier(frame: Texture2D, profile: Resource, animated: bool) -> voi
 # The guided briefing must highlight the live telemetry, not the former
 # lower stack once its children have been moved into the split dossier.
 func briefing_anchor() -> Control:
-	if _split_contact and is_instance_valid(intelligence):
+	if is_instance_valid(intelligence):
 		return panels[1]
 	return lower
 
@@ -356,13 +360,14 @@ func close_dossier() -> void:
 func _fit_readouts() -> void:
 	# Leave a narrow gutter on small screens; exploit ultrawide rather than
 	# fixing both readouts to an 800px strip regardless of available space.
-	ship_columns.custom_minimum_size.x = minf(1200.0, size.x * 0.72) if _split_contact else minf(1360.0, size.x * 0.88)
+	ship_columns.custom_minimum_size.x = minf(1200.0, size.x * 0.72)
 	var action_width := clampf(size.x * 0.25, 136.0, 370.0)
 	var metrics = Responsive.from_control(self)
-	if _split_contact and is_instance_valid(intelligence):
-		action_width = 0.0
-		enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if is_instance_valid(intelligence):
+		if _voluntary:
+			action_width = 0.0
+			enter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		compare_button.custom_minimum_size.y = metrics.action_height(48.0)
 		compare_button.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 		comparison_close.custom_minimum_size.y = metrics.action_height(48.0)
@@ -375,11 +380,13 @@ func _fit_readouts() -> void:
 		cancel.custom_minimum_size.y = metrics.action_height(48.0)
 		cancel.add_theme_font_size_override("font_size", metrics.font_pixels(17, 15))
 	settings.custom_minimum_size = Vector2.ONE * metrics.action_height(48.0)
-	for button in options: button.custom_minimum_size.y = metrics.action_height(48.0)
+	for button in options:
+		button.custom_minimum_size.y = metrics.action_height(48.0)
+		button.add_theme_font_size_override("font_size", metrics.font_pixels(17, 12))
 	for index in readouts.size():
 		var readout: Dictionary = readouts[index]
 		for value in [readout.hull, readout.shields] + readout.values:
-			value.add_theme_font_size_override("font_size", metrics.font_pixels(23 if _split_contact and index == 1 else 19, 12))
+			value.add_theme_font_size_override("font_size", metrics.font_pixels(23 if index == 1 else 19, 12))
 		for income in readout.production:
 			income.add_theme_font_size_override("font_size", metrics.font_pixels(16, 10))
 		if readout.emp != null: readout.emp.add_theme_font_size_override("font_size", metrics.font_pixels(19, 12))
@@ -390,7 +397,7 @@ func _fit_readouts() -> void:
 		if identity != null:
 			for index in identity.get_child_count():
 				identity.get_child(index).add_theme_font_size_override("font_size",
-					metrics.font_pixels((40 if _split_contact else 30) if index == 0 else 17, 15 if index == 0 else 12))
+					metrics.font_pixels(40 if index == 0 else 17, 15 if index == 0 else 12))
 	modifier_details.custom_minimum_size.x = minf(460.0, maxf(0.0, size.x - 56.0))
 
 
@@ -412,8 +419,8 @@ func _build_comparison(profile: Resource) -> void:
 	comparison_shade.add_child(plate)
 	plate.anchor_left = 0.10
 	plate.anchor_right = 0.90
-	plate.anchor_top = 0.26
-	plate.anchor_bottom = 0.74
+	plate.anchor_top = 0.26 if _voluntary else 0.15
+	plate.anchor_bottom = 0.74 if _voluntary else 0.85
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
 	plate.add_child(content)
@@ -691,7 +698,7 @@ func project(setup: RefCounted) -> void:
 func _choose(index: int) -> void:
 	if locked: return
 	selected = index
-	countermeasure_caption.text = "PREPARATION SELECTED  |  " + _state.rules.chasedown_responses[index].title
+	countermeasure_caption.text = "SELECTED  ·  " + _state.rules.chasedown_responses[index].title
 	if index == 1: countermeasure_caption.text += "  |  EMP charge capped before activation"
 	response_selected.emit(index)
 

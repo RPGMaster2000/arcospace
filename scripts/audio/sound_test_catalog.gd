@@ -40,6 +40,7 @@ const CONTEXT := {
 	"panel_open": "Interface panel opens.", "panel_close": "Interface panel closes.", "tab_change": "Interface tab changes.",
 	"map_departure": "Map travel starts.", "map_engine": "Map engine loop; audition as one shot.", "map_arrival": "Map travel ends.",
 	"departure": "Committed Starfront travel starts.", "arrival": "Travel arrives at its destination.", "poi_open": "Point of interest is opened.",
+	"optical_transfer": "Ship-centered holographic iris closes for Engage or return; once per transfer.",
 	"station_dock": "Ship docks at a station.", "contact": "Enemy contact detected.", "interception": "Incoming threat intercept warning.", "reward": "Committed positive PoI reward.",
 	"result_negative": "Negative PoI outcome.", "purchase": "Confirmed station purchase.", "repair": "Confirmed station repair.",
 	"turret_deploy": "Kinetic turret deployed.", "decoy_deploy": "Decoy deployed.", "ion_pulse": "Ion pulse reaches its target.", "disruption_pulse": "Disruption pulse activated.",
