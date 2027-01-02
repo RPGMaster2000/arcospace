@@ -11,6 +11,7 @@ signal defense_advanced(events: Dictionary)
 signal defense_activity_updated(events: Dictionary)
 signal warzone_advanced(target_lost: bool)
 const Defense = preload("res://scripts/expedition/defense_state.gd")
+const InterceptionPreparations = preload("res://scripts/expedition/interception_preparations.gd")
 const CampaignSupport = preload("res://scripts/expedition/campaign_support.gd")
 const Warzone = preload("res://scripts/expedition/warzone_state.gd")
 const CombatPreparation = preload("res://scripts/combat/combat_preparation.gd")
@@ -267,7 +268,7 @@ func _advance_strategy(seconds: float, from: Vector3, to: Vector3, carry: bool, 
 	# Capture the player's intent before the contact closes the navigation leg.
 	if events.contact >= 0:
 		events.requested_contact = travel_destination == events.contact
-		defense.contact_voluntary = events.requested_contact and not defense.unit_for(events.contact).get("punitive", false)
+		defense.contact_voluntary = (events.requested_contact or defense.contact_voluntary) and not defense.unit_for(events.contact).get("punitive", false)
 	if events.contact >= 0 or events.missile_contact >= 0 or defense.failed() or target_lost:
 		navigation.checkpoint_position(Defense.wire(events.position))
 		navigation.stop()
@@ -587,6 +588,8 @@ func refresh_defense_bodies() -> void:
 		SystemLayout.planetary_radii(encounters, system_variation.get("planet_scales", {})),
 		preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances), system_variation, environmental_instances, SystemLayout.planetary_types(encounters))
 	defense.decorative_bodies = visual.planets.slice(1).filter(func(body): return body.encounter == -1)
+	defense._pursuit_obstacles.clear()
+	defense._unit_routes.clear()
 
 
 func battle_location(index: int) -> Array:
@@ -1227,6 +1230,8 @@ func _generate_system(initial_test_launch: bool) -> bool:
 				not extreme and system_variation.get("version") == 2)
 	if is_defense() and defense.planet_layout_version == 0 and not preview.is_empty() and preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances) == preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(solar_records):
 		defense.decorative_bodies = preview.planets.slice(1).filter(func(body): return body.encounter == -1)
+		defense._pursuit_obstacles.clear()
+		defense._unit_routes.clear()
 	else:
 		refresh_defense_bodies()
 
@@ -1652,6 +1657,9 @@ func contact_countermeasures(index: int) -> Array[Dictionary]:
 		# Preserve the explicitly authored opening exercise; its starting values
 		# and guaranteed hand are part of the tutorial contract.
 		if system_number == 1 and battles_won == 0 and guided.get("encounter", -1) == index: return []
+		var unit: Dictionary = defense.unit_for(index)
+		if InterceptionPreparations.generated_for(unit):
+			return InterceptionPreparations.hand(seed_used, system_number, index, int(unit.pursuit_launches))
 		return rules.chasedown_responses
 	return []
 
@@ -2592,7 +2600,7 @@ func preview_battle_setup(index: int, enemy_data: Resource = null, environment: 
 	configure_player_start(setup, extra)
 	if not countermeasure.is_empty():
 		setup.player_state.hull = maxi(1, setup.player_state.hull + int(countermeasure.get("hull", 0)))
-		setup.chasedown_charge_cap = response == 1
+		setup.chasedown_charge_cap = InterceptionPreparations.caps_emp(countermeasure, response)
 		var applied := extra.duplicate()
 		for key in RESOURCES + ["shields"]:
 			if extra.has(key): applied[key] = starting_value(ship(), key, int(extra[key])) - starting_value(ship(), key)

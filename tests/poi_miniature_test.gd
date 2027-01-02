@@ -175,15 +175,45 @@ func run() -> void:
 		var portrait_camera: Camera3D = portrait.viewport.find_children("*", "Camera3D", true, false)[0]
 		var portrait_hull: Node3D = portrait.model.get_child(0)
 		var portrait_bounds: AABB = portrait_hull.transform * portrait_hull.measure_hull()
-		var portrait_center: Vector3 = portrait.model.transform * portrait_bounds.get_center()
 		var aspect := float(portrait.viewport.size.x) / float(portrait.viewport.size.y)
 		var portrait_fits := true
-		for corner in 8:
-			var point: Vector3 = portrait.model.transform * portrait_bounds.get_endpoint(corner)
-			var local: Vector3 = portrait_camera.basis.inverse() * (point - portrait_center)
-			portrait_fits = portrait_fits and absf(local.x) / (portrait_camera.size * 0.5 * aspect) <= 0.87 \
-				and absf(local.y) / (portrait_camera.size * 0.5) <= 0.88
-		check(portrait_fits, profile.ship_name + " fits the split-contact frame")
+		var fixed_camera: Transform3D = portrait_camera.global_transform
+		var fixed_size := portrait_camera.size
+		# Test actual transformed corners all the way around every real enemy.
+		for yaw_step in 72:
+			portrait._set_contact_angle(TAU * yaw_step / 72.0)
+			var portrait_center: Vector3 = portrait.model.transform * portrait_bounds.get_center()
+			portrait_fits = portrait_fits and portrait_center.length() < 0.001
+			for corner in 8:
+				var point: Vector3 = portrait.model.transform * portrait_bounds.get_endpoint(corner)
+				var local: Vector3 = portrait_camera.basis.inverse() * (point - portrait_center)
+				portrait_fits = portrait_fits and absf(local.x) / (portrait_camera.size * 0.5 * aspect) <= 0.87 \
+					and absf(local.y) / (portrait_camera.size * 0.5) <= 0.88
+		check(portrait_fits and portrait_camera.global_transform == fixed_camera and portrait_camera.size == fixed_size,
+			profile.ship_name + " fits its full turn without drift, clipping or camera pumping")
+		var still := portrait.model.rotation.y
+		portrait._process(2.0)
+		check(is_equal_approx(portrait.model.rotation.y, still), profile.ship_name + " remains still under Reduced Motion")
+		var old_skip := Preferences.skip_cinematics()
+		Preferences.set_skip_cinematics(false)
+		Preferences.set_ui_motion(1)
+		check(portrait.is_processing(), profile.ship_name + " spins while visible")
+		portrait._process(1.0)
+		check(is_equal_approx(portrait.model.rotation.y, fposmod(still + Miniature.CONTACT_SPIN_RATE, TAU)),
+			profile.ship_name + " uses the Command Center's slow turn rate")
+		var prior := portrait.model.rotation.y
+		# Exercise the real touch-drag entry point; no state or camera movement.
+		var drag := InputEventScreenDrag.new()
+		drag.relative = Vector2(30, 0)
+		portrait._gui_input(drag)
+		check(not portrait.contact_spin and not portrait.is_processing()
+			and is_equal_approx(portrait.model.rotation.y, fposmod(prior + 0.27, TAU)),
+			profile.ship_name + " can be dragged just like the Command Center")
+		Preferences.set_ui_motion(0)
+		Preferences.set_skip_cinematics(old_skip)
+		portrait.hide()
+		check(portrait.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			profile.ship_name + " stops rendering when hidden")
 		portrait.queue_free()
 		await process_frame
 	var map_service := SiteArt.build("fuel_depot", 1234, false)

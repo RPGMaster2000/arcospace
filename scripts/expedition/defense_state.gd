@@ -46,6 +46,8 @@ var contact_voluntary := false
 var contact_bearing: Variant = null
 var contact_pursuit_bearing: Variant = null
 const PURSUIT_REAR_LIMIT := 135.0
+const PLAYER_PURSUIT_INTERVAL := 0.5
+var pursuit_refresh_remaining := 0.0
 var contact_response := -1
 var withdrawn_contact := -1
 var reinforcement_remaining: float = 0.0
@@ -60,6 +62,7 @@ func deploy(configuration: Resource, angle: float, indices: Array, poi_indices: 
 		planetary: Array = [], orbit_seed: int = 0, diversified: bool = false,
 		planet_sizes: Dictionary = {}, clearance: float = 0.0) -> void:
 	_route_obstacles.clear()
+	_pursuit_obstacles.clear()
 	_unit_routes.clear()
 	tuning = configuration
 	v2 = diversified
@@ -323,6 +326,7 @@ func target_kind(unit: Dictionary) -> String:
 	if unit.get("holding", false): return "holding"
 	if not decoy.is_empty() and decoy.affected.has(unit.encounter): return "decoy"
 	if convoy != null and convoy.traveling() and convoy.pursuers.has(unit.encounter): return "convoy"
+	if invasion != null and unit.get("player_pursuit", false): return "player"
 	return "homeworld"
 
 
@@ -331,6 +335,7 @@ func target_for(unit: Dictionary) -> Vector3:
 		"decoy": return point(decoy.position)
 		"convoy": return convoy.guidance(unit.position, _speed(unit))
 		"holding": return unit.position
+		"player": return point(unit.pursuit_goal)
 	if invasion != null: return invasion.home_target(self, unit)
 	if unit.get("punitive", false):
 		return home + (unit.route_origin - home).normalized() * 4.7
@@ -475,6 +480,33 @@ func _base_speed(unit: Dictionary) -> float:
 # Static gameplay geometry is shared by the player and hostile units.
 var _route_obstacles: Array = []
 var _unit_routes: Dictionary = {}
+var _pursuit_obstacles: Array = []
+
+func pursuit_obstacles() -> Array:
+	if _pursuit_obstacles.is_empty():
+		_pursuit_obstacles = route_obstacles().duplicate()
+		for body in decorative_bodies:
+			_pursuit_obstacles.append({"position": body.position, "radius": float(body.radius) * 1.553 + Routes.MARGIN})
+	return _pursuit_obstacles
+
+func set_pursuit_goal(unit: Dictionary, player: Vector3) -> void:
+	var obstacles := pursuit_obstacles()
+	player.y = 0.0
+	var goal := Routes.outside(player, obstacles, unit.position)
+	# If neighboring disks overlap, never route to an invalid point.
+	if not Layout.bounds(layout_expansion).has_point(Routes.flat(goal)) or not Routes.clear_segment(goal, goal, obstacles):
+		goal = unit.position
+	unit.pursuit_goal = wire(goal)
+
+func _refresh_player_pursuits(player: Vector3) -> bool:
+	var active := false
+	for unit in units:
+		if available(unit) and unit.get("player_pursuit", false):
+			active = true
+			if pursuit_refresh_remaining <= 0.000001: set_pursuit_goal(unit, player)
+	if active and pursuit_refresh_remaining <= 0.000001:
+		pursuit_refresh_remaining = PLAYER_PURSUIT_INTERVAL
+	return active
 
 func route_obstacles() -> Array:
 	if _route_obstacles.is_empty():
@@ -507,7 +539,14 @@ func _unit_path(unit: Dictionary) -> PackedVector3Array:
 		if Geometry3D.get_closest_point_to_segment(at, path[0], path[1]).distance_to(at) < Routes.EPSILON:
 			_unit_routes[id] = path
 			return path
-	path = navigation_path(at, target)
+	path = Routes.path(at, target, pursuit_obstacles(), Layout.bounds(layout_expansion))
+	if unit.get("player_pursuit", false):
+		# Refuse any route with an obstructed segment. In particular no
+		# allowed-end exception through the celestial target is accepted.
+		for i in range(1, path.size()):
+			if not Routes.clear_segment(path[i - 1], path[i], pursuit_obstacles()):
+				path = PackedVector3Array([at])
+				break
 	_unit_routes[id] = path
 	return path
 
@@ -583,6 +622,10 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		var event_time: float = span
 		var event_unit: Dictionary = {}
 		var event_kind: String = ""
+		var hunting := invasion != null and _refresh_player_pursuits(from + player_velocity * elapsed)
+		if hunting and pursuit_refresh_remaining <= event_time:
+			event_time = pursuit_refresh_remaining
+			event_kind = "pursuit_refresh"
 		var contact_velocity := Vector3.ZERO
 		if pulses.next_boundary() <= event_time:
 			event_time = pulses.next_boundary()
@@ -625,12 +668,14 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		for unit in units:
 			if not available(unit): continue
 			var pursuing := target_kind(unit) == "convoy"
+			var hunting_player := target_kind(unit) == "player"
 			var final_target := target_for(unit)
 			var target: Vector3 = _unit_waypoint(unit)
 			var waypoint := invasion != null and not target.is_equal_approx(final_target)
 			var speed: float = _speed(unit)
 			var velocity: Vector3 = (target - unit.position).normalized() * speed
 			var arrival: float = unit.position.distance_to(target) / speed if speed > 0 and (not waypoint or not target.is_equal_approx(unit.position)) else INF
+			if hunting_player and target.is_equal_approx(unit.position): arrival = INF
 			if pursuing:
 				# Solve the actual relative swept contact against the live
 				# convoy, limiting prediction to the current uniform leg.
@@ -653,7 +698,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 				if diverted and arrival == event_time and event_kind in ["contact", "decoy_end"]: continue
 				event_time = arrival
 				event_unit = unit
-				event_kind = "waypoint" if waypoint else ("decoy_end" if diverted else ("convoy_attack" if pursuing else "arrival"))
+				event_kind = "waypoint" if waypoint else ("decoy_end" if diverted else ("convoy_attack" if pursuing else ("pursuit_wait" if hunting_player else "arrival")))
 			if not decoy.is_empty() and not unit.mothership and speed > 0 and not decoy.affected.has(unit.encounter):
 				var entry := hit_time(unit.position - point(decoy.position), velocity, decoy.radius, minf(event_time, arrival))
 				if is_finite(entry) and (entry < event_time or event_kind.is_empty()):
@@ -677,6 +722,7 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		for unit in units:
 			if available(unit):
 				unit.position = unit.position.move_toward(_unit_waypoint(unit), _speed(unit) * event_time)
+		if hunting: pursuit_refresh_remaining = maxf(0.0, pursuit_refresh_remaining - event_time)
 		if pulses.advance(event_time): result.pulse_changed = true
 		if convoy != null:
 			convoy.travel_span(event_time)
@@ -700,9 +746,9 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 		if poi_effects != null: poi_effects.advance_seconds(event_time)
 		if revealed and not was_revealed: result.revealed = true
 		if event_kind.is_empty(): break
-		if event_kind in ["pressure", "poi_expiry", "pulse_expiry", "waypoint"]: continue
+		if event_kind in ["pressure", "poi_expiry", "pulse_expiry", "waypoint", "pursuit_refresh", "pursuit_wait"]: continue
 		if event_kind == "invasion":
-			invasion.resolve(invasion_event, self, result)
+			invasion.resolve(invasion_event, self, result, from + player_velocity * elapsed)
 			if failed():
 				result.position = from + player_velocity * elapsed
 				break
@@ -783,7 +829,9 @@ func advance_time(seconds: float, from: Vector3, to: Vector3, carry: bool = fals
 			continue
 		if event_kind == "contact":
 			contact = event_unit.encounter
-			contact_voluntary = false
+			# Modern non-pursuing contacts are optional, even if they
+			# intersect an unrelated route. A dedicated hunter can force contact.
+			contact_voluntary = invasion != null and target_kind(event_unit) != "player"
 			contact_response = -1
 			result.contact = contact
 			result.position = from + player_velocity * elapsed
@@ -829,6 +877,7 @@ func intercept_point(index: int, player: Vector3) -> Vector3:
 		return _intercept(missiles.position(missiles.active[index], home), home, missiles.speed(tuning, invasion), player)
 	if unit.is_empty() or not available(unit): return player
 	if invasion != null:
+		if unit.get("player_pursuit", false): return unit.position
 		if _speed(unit) <= 0.0: return unit.position
 		var path := _unit_path(unit).duplicate()
 		path[0] = unit.position
@@ -918,6 +967,7 @@ func snapshot() -> Dictionary:
 	if not pulses.snapshot().is_empty(): data.pulses = pulses.snapshot()
 	if invasion != null:
 		data.invasion = invasion.snapshot()
+		if pursuit_refresh_remaining > 0.0: data.pursuit_refresh_remaining = pursuit_refresh_remaining
 		if invasion.collapsed(self): data.command_collapse = true
 		if planet_layout_version > 0: data.planet_layout_version = planet_layout_version
 		data.erase("pressure")
@@ -940,6 +990,7 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		system: int = 1, punitive_profile: Resource = null, invasion_rules: Resource = null) -> bool:
 	if not data is Dictionary: return false
 	_route_obstacles.clear()
+	_pursuit_obstacles.clear()
 	_unit_routes.clear()
 	if not data.get("v2", false) is bool: return false
 	v2 = data.get("v2", false)
@@ -947,6 +998,10 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		if not v2 or invasion_rules == null: return false
 		invasion = Invasion.new()
 		invasion.rules = invasion_rules
+	var refresh: Variant = data.get("pursuit_refresh_remaining", 0.0)
+	if not (refresh is int or refresh is float) or not is_finite(float(refresh)) or refresh < 0 or refresh > PLAYER_PURSUIT_INTERVAL: return false
+	if invasion == null and refresh != 0.0: return false
+	pursuit_refresh_remaining = float(refresh)
 	if not number(data.get("planet_layout_version", 0), 0, 5): return false
 	planet_layout_version = int(data.get("planet_layout_version", 0))
 	if planet_layout_version > 0 and invasion == null: return false
@@ -983,6 +1038,12 @@ func restore(data: Variant, configuration: Resource, encounters: Array, expansio
 		if unit.get("status") not in ["active", "reserve", "neutralized", "arrived", "secured"]: return false
 		if not unit.get("reinforcement", false) is bool or not unit.get("spawned", false) is bool: return false
 		if not unit.get("punitive", false) is bool or not unit.get("holding", false) is bool: return false
+		if not unit.get("player_pursuit", false) is bool or not number(unit.get("pursuit_launches", 0), 0, 1000000): return false
+		if unit.has("pursuit_launches") and (invasion == null or unit.mothership or not unit.get("reinforcement", false) or not unit.get("spawned", false)): return false
+		if unit.get("player_pursuit", false):
+			if int(unit.get("pursuit_launches", 0)) <= 0 or not Navigation.valid_point(unit.get("pursuit_goal"), false): return false
+			if absf(float(unit.pursuit_goal[0])) > limit or absf(float(unit.pursuit_goal[2])) > limit or absf(float(unit.pursuit_goal[1])) > 0.001: return false
+		elif unit.has("pursuit_goal"): return false
 		var punitive: bool = unit.get("punitive", false)
 		if punitive:
 			if convoy == null or unit.get("encounter") != convoy.punitive_index or unit.mothership or unit.reinforcement:

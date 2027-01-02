@@ -16,6 +16,7 @@ const Details = preload("res://scripts/ui/system_details.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
 const SettingsButton = preload("res://scripts/ui/settings_button.gd")
 const Responsive = preload("res://scripts/ui/responsive_metrics.gd")
+const Preparations = preload("res://scripts/expedition/interception_preparations.gd")
 const CYAN := Color("87dff5")
 const RED := Color("f6a0a9")
 const AMBER := Color("ffd098")
@@ -26,6 +27,7 @@ var cancel: Button
 var skip: Button
 var settings: Button
 var options: Array[Button] = []
+var _responses: Array[Dictionary] = []
 var selected := -1
 var locked := true
 var readouts: Array[Dictionary] = []
@@ -138,8 +140,8 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 	urgency.tooltip_text = urgency.text
 	urgency.visible = not urgency.text.is_empty()
 
-	var responses: Array[Dictionary] = state.contact_countermeasures(index)
-	if not responses.is_empty():
+	_responses = state.contact_countermeasures(index)
+	if not _responses.is_empty():
 		countermeasure_caption = _label("", 18, CYAN, Type.Heading)
 		countermeasure_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lower.add_child(countermeasure_caption)
@@ -148,8 +150,8 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 		choices.add_theme_constant_override("separation", 6)
 		lower.add_child(choices)
 		var group := ButtonGroup.new()
-		for ordinal in range(responses.size()):
-			var response: Dictionary = responses[ordinal]
+		for ordinal in range(_responses.size()):
+			var response: Dictionary = _responses[ordinal]
 			var effect: String = state.describe_modifiers(response.get("modifiers", {}))
 			if int(response.get("hull", 0)) != 0:
 				effect += "  |  %+d Hull" % int(response.hull)
@@ -158,7 +160,7 @@ func configure(state: Resource, index: int, setup: RefCounted, faction: String, 
 			button.toggle_mode = true
 			button.button_group = group
 			button.tooltip_text = "Player starting values for this battle. Consumed or depleted normally."
-			if ordinal == 1: button.tooltip_text += " EMP charge is capped below immediate activation."
+			if Preparations.caps_emp(response, ordinal): button.tooltip_text += " EMP charge is capped below immediate activation."
 			button.pressed.connect(_choose.bind(ordinal))
 			options.append(button)
 
@@ -696,10 +698,11 @@ func project(setup: RefCounted) -> void:
 
 
 func _choose(index: int) -> void:
-	if locked: return
+	if locked or index < 0 or index >= _responses.size(): return
 	selected = index
-	countermeasure_caption.text = "SELECTED  ·  " + _state.rules.chasedown_responses[index].title
-	if index == 1: countermeasure_caption.text += "  |  EMP charge capped before activation"
+	var response := _responses[index]
+	countermeasure_caption.text = "SELECTED  ·  " + response.title
+	if Preparations.caps_emp(response, index): countermeasure_caption.text += "  |  EMP charge capped before activation"
 	response_selected.emit(index)
 
 

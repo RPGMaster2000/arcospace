@@ -17,6 +17,10 @@ var _quality: RefCounted
 var _clock := 0.0
 var _elapsed := 0.0
 var _interval := 0.10
+var _contact_center := Vector3.ZERO
+var contact_spin := true
+var _contact_dragging := false
+const CONTACT_SPIN_RATE := 0.075 # Same rate as the Command Center DiagnosticBay.
 
 
 func present(kind: String, seed_value: int, ship_profile: Resource = null, planet_surface: MeshInstance3D = null) -> void:
@@ -69,8 +73,12 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 		surface.material_override = material
 		model.add_child(surface)
 	elif kind == "hostile_ship" and ship_profile != null:
-		model = Models.ship(ship_profile)
+		model = Models.ship(ship_profile, false, not contact_portrait)
 		model.rotation_degrees.y = 25.0
+		if contact_portrait:
+			mouse_filter = Control.MOUSE_FILTER_STOP
+			focus_mode = Control.FOCUS_ALL
+			tooltip_text = "Drag or use Left and Right to rotate the ship"
 	elif kind == "incoming_missile":
 		model = MissileVisual.build(true)
 		model.rotation_degrees.y = 65.0
@@ -90,9 +98,9 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	rim.light_energy = 0.75
 	world.add_child(rim)
 	if kind == "hostile_ship":
-		light.light_color = Color("ffd2ad")
+		light.light_color = Color("d4e4f5") if contact_portrait else Color("ffd2ad")
 		light.light_energy = 2.8
-		rim.light_color = Color("ffc0a5")
+		rim.light_color = Color("77bfff") if contact_portrait else Color("ffc0a5")
 		rim.light_energy = 1.25
 		var fill := DirectionalLight3D.new()
 		fill.rotation_degrees = Vector3(-12, 35, 0)
@@ -120,7 +128,16 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 			paint.emission_energy_multiplier = 0.30
 		var bounds: AABB = hull.transform * hull.measure_hull()
 		var center: Vector3 = model.transform * bounds.get_center()
-		camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * maxf(5.0, bounds.size.length() * 1.6)
+		var camera_distance := maxf(5.0, bounds.size.length() * 1.6)
+		if contact_portrait:
+			# The real model stays fully shaded, as in the Command Center's
+			# DiagnosticBay. Rotate about the measured hull center, not its origin.
+			_contact_center = bounds.get_center()
+			_set_contact_angle(-0.37)
+			center = Vector3.ZERO
+			camera.position = Vector3(3.5, 5.2, 7.0).normalized() * camera_distance
+		else:
+			camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * camera_distance
 		camera.look_at(center)
 		# Fit the actual projected hull rather than assuming every enemy has the
 		# same proportions. Keep room for the identity readout and the frame.
@@ -129,6 +146,13 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 			var point: Vector3 = model.transform * bounds.get_endpoint(corner)
 			var local: Vector3 = camera.basis.inverse() * (point - center)
 			extent = extent.max(Vector2(absf(local.x), absf(local.y)))
+		if contact_portrait:
+			# Exact envelope of the local AABB under any yaw: every corner
+			# stays inside its horizontal radius and vertical half-height.
+			# No camera pumping or clipping when a long hull turns end-on.
+			var radius := Vector2(bounds.size.x, bounds.size.z).length() * 0.5
+			var up: Vector3 = camera.basis.y
+			extent = Vector2(radius, radius * Vector2(up.x, up.z).length() + bounds.size.y * 0.5 * absf(up.y))
 		var aspect := float(viewport.size.x) / float(viewport.size.y)
 		var width_fill := 0.86 if contact_portrait else 0.78
 		camera.size = maxf(0.1, maxf(2.0 * extent.y / 0.87, 2.0 * extent.x / (aspect * width_fill)))
@@ -165,6 +189,8 @@ func _sync_quality() -> void:
 	else:
 		viewport.size = (Vector2i(640, 224) if _quality.mobile() else Vector2i(768, 270)) if _kind == "hostile_ship" else (Vector2i(640, 360) if _quality.mobile() else Foreground.SIZE)
 	_interval = 0.25 if _quality.mobile() and _quality.frame_limit() <= 30 else (1.0/8.0 if _quality.mobile() else 0.10)
+	if _kind == "hostile_ship" and contact_portrait and _interval < 0.25:
+		_interval = 1.0 / (12.0 if _quality.mobile() else 24.0)
 	_sync_render()
 
 
@@ -181,7 +207,10 @@ func _sync_render() -> void:
 	var shown := is_visible_in_tree()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if shown else SubViewport.UPDATE_DISABLED
 	# The occupied world remains fixed beneath its surface-bound schematic.
-	set_process(shown and animated and (_kind != "occupied_planet" or liberation_portrait))
+	var rotating_contact := _kind == "hostile_ship" and contact_portrait
+	set_process(shown and animated and (not rotating_contact or contact_spin)
+		and (_kind != "occupied_planet" or liberation_portrait))
+	if not shown: _contact_dragging = false
 
 
 func _draw() -> void:
@@ -206,7 +235,9 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	if _elapsed < _interval: return
-	if liberation_portrait:
+	if _kind == "hostile_ship" and contact_portrait:
+		if animated and contact_spin: _set_contact_angle(model.rotation.y + _elapsed * CONTACT_SPIN_RATE)
+	elif liberation_portrait:
 		model.rotate_y(_elapsed * 0.16)
 	elif _kind not in ["spatial_anomaly", "radiation_nebula", "unstable_wormhole", "hostile_ship", "occupied_planet"]:
 		model.rotate_y(_elapsed*0.055)
@@ -214,6 +245,33 @@ func _process(delta: float) -> void:
 	SiteArt.pose(model,_clock)
 	Catalogue.pose(model,_clock)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _set_contact_angle(angle: float) -> void:
+	model.rotation.y = fposmod(angle, TAU)
+	model.position = -(model.basis * _contact_center)
+
+
+func rotate_contact(angle: float) -> void:
+	if _kind != "hostile_ship" or not contact_portrait or not is_instance_valid(model) or not is_visible_in_tree(): return
+	contact_spin = false
+	_set_contact_angle(model.rotation.y + angle)
+	_sync_render()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _kind != "hostile_ship" or not contact_portrait: return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_contact_dragging = event.pressed
+		if _contact_dragging: grab_focus()
+	elif event is InputEventMouseMotion and _contact_dragging:
+		rotate_contact(event.relative.x * 0.009)
+	elif event is InputEventScreenDrag:
+		rotate_contact(event.relative.x * 0.009)
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
+		rotate_contact(-0.15 if event.is_action_pressed("ui_left") else 0.15)
+	else: return
+	accept_event()
 
 
 func _exit_tree() -> void:

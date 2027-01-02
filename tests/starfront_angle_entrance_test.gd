@@ -234,8 +234,14 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	for frame in 6: await process_frame
 	var state: Resource = host.state
 	var map = host.star_map
-	if enemy_profile != null: state.encounters[0].enemy_data = enemy_profile
-	var unit: Dictionary = state.defense.unit_for(0)
+	var contact_index: int = 0 if voluntary or bearing == null else preload("res://tests/starfront_pursuit_fixture.gd").launch(state.defense)
+	check(contact_index >= 0, label + ": actual hunter fixture")
+	if contact_index < 0:
+		host.queue_free()
+		await process_frame
+		return
+	if enemy_profile != null: state.encounters[contact_index].enemy_data = enemy_profile
+	var unit: Dictionary = state.defense.unit_for(contact_index)
 	var start: Vector3 = unit.position
 	if label == "rear":
 		# Use a real strategic orbit for the main rear capture, while the
@@ -258,10 +264,10 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	map.sync_defense(state.defense_map_view())
 	if bearing == null:
 		# A historical committed contact carries no approach field.
-		state.defense.contact = 0
+		state.defense.contact = contact_index
 		host.show_system()
 	elif voluntary:
-		map.travel(0)
+		map.travel(contact_index)
 	else:
 		map.travel_to_position(start + Vector3.RIGHT * 4.0)
 	# First cold Vulkan assessment builds the production board and waits for
@@ -276,13 +282,13 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 	var committed := true
 	if cold_software:
 		committed = await until(func(): return state.defense.contact >= 0)
-		check(committed and state.defense.contact == 0, label + ": authoritative contact commits within normal 20s bound")
+		check(committed and state.defense.contact == contact_index, label + ": authoritative contact commits within normal 20s bound")
 		print("Angle %s contact [%d ms]: contact=%d phase=%d" % [label, Time.get_ticks_msec() - started, state.defense.contact, host.phase])
 	var ready := false
 	if committed:
 		ready = await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel), 45000 if cold_software else 20000)
 	print("Angle %s assessment [%d ms]: ready=%s contact=%d phase=%d board=%s panel=%s" % [label, Time.get_ticks_msec() - started, ready, state.defense.contact, host.phase, is_instance_valid(host.engagement.board), is_instance_valid(host.engagement.panel)])
-	check(ready and state.defense.contact == 0, label + ": actual contact reaches assessment")
+	check(ready and state.defense.contact == contact_index, label + ": actual contact reaches assessment")
 	if not ready:
 		host.queue_free()
 		await process_frame

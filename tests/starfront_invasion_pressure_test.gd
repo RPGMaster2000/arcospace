@@ -110,7 +110,104 @@ func check_liberation_checkpoint(seed_value: int, expected: String, full := fals
 	store.clear_run()
 
 
+func pursuit_checks() -> void:
+	var invasion := preload("res://scripts/expedition/starfront_invasion.gd")
+	var fixture := preload("res://tests/starfront_pursuit_fixture.gd")
+	var routes := preload("res://scripts/expedition/poi_navigation.gd")
+	var rolls := 0
+	for seed_value in range(2500):
+		if invasion.rolls_player_pursuit(str(seed_value), 14, 1): rolls += 1
+	check(rolls >= 450 and rolls <= 550, "Independent seeded launch selection is approximately 20 percent: %d/2500" % rolls)
+	var normal := fresh(42)
+	var ordinary: Dictionary = normal.defense.unit_for(0)
+	var near: Vector3 = ordinary.position + Vector3.RIGHT
+	normal.navigation.checkpoint_position(State.Defense.wire(near))
+	var contact := normal._advance_strategy(0.1, near, near, false)
+	check(contact.contact == 0 and not contact.requested_contact and normal.can_withdraw_contact(0),
+		"An incidental regular contact opens only an optional, cancellable engagement")
+	check(normal.withdraw_contact(0), "Optional regular contact can be declined")
+	for seed_value in [1, 2, 5, 7, 9, 12, 16, 19, 23, 26, 31, 35, 38, 42, 67, 85]:
+		var state := fresh(seed_value)
+		var fleet = state.defense
+		check(fleet.units.all(func(unit): return not unit.get("player_pursuit", false)),
+			"Initial wave and reserves never pursue before actual launches")
+		var index: int = fixture.launch(fleet)
+		check(index >= 0, "A seeded actual planetary launch produces a hunter")
+		if index < 0: continue
+		var unit: Dictionary = fleet.unit_for(index)
+		check(unit.reinforcement and unit.spawned and unit.player_pursuit and unit.pursuit_launches == 1
+			and fleet.target_kind(unit) == "player", "Hunter identity belongs to the actual spawned fighter")
+		check(is_equal_approx(fleet._speed(unit), 1.0 / fleet.tuning.seconds_per_distance),
+			"Hunter matches the actual player map travel speed")
+		var other_side: Vector3 = routes.outside(-unit.position, fleet.pursuit_obstacles(), unit.position)
+		fleet.set_pursuit_goal(unit, other_side)
+		var path: PackedVector3Array = fleet._unit_path(unit)
+		check(path.size() >= 2, "Hunter has a route to the other side of the system")
+		for i in range(1, path.size()):
+			check(routes.clear_segment(path[i - 1], path[i], fleet.pursuit_obstacles()),
+				"Every hunter segment clears the star, chart planets, and decorative planets")
+		# Exercise the authoritative movement clock on the actual first leg.
+		if path.size() > 1:
+			var before_move: Vector3 = unit.position
+			var seconds := minf(0.2, before_move.distance_to(path[1]) / fleet._speed(unit) * 0.5)
+			var expected: Vector3 = before_move.move_toward(path[1], fleet._speed(unit) * seconds)
+			fleet.pursuit_refresh_remaining = 0.0
+			fleet.advance_time(seconds, other_side, other_side, true)
+			check(unit.position.is_equal_approx(expected) and routes.clear_segment(before_move, unit.position, fleet.pursuit_obstacles()),
+				"Real hunter movement consumes the safe first leg at the configured speed")
+		# Save the real launched role and current steering target.
+		var wire: Dictionary = JSON.parse_string(JSON.stringify(Save.encode(state)))
+		var restored: State = Save.new().decode(wire, state.rules)
+		check(restored != null and restored.defense.unit_for(index).player_pursuit
+			and State.Defense.point(restored.defense.unit_for(index).pursuit_goal).is_equal_approx(State.Defense.point(unit.pursuit_goal)),
+			"Continue preserves the hunter role and its route target")
+		if restored == null: continue
+		var at: Vector3 = unit.position
+		var player: Vector3 = at + Vector3.RIGHT
+		state.navigation.checkpoint_position(State.Defense.wire(player))
+		var arrival := state._advance_strategy(0.1, player, player, false)
+		check(arrival.contact == index and not arrival.requested_contact and not state.can_withdraw_contact(index),
+			"An unsolicited actual hunter contact is mandatory")
+		# A deliberately selected hunter is still a voluntary engagement.
+		restored.travel_destination = index
+		restored.navigation.checkpoint_position(State.Defense.wire(player))
+		var selected := restored._advance_strategy(0.1, player, player, false)
+		check(selected.contact == index and restored.can_withdraw_contact(index),
+			"Deliberately approaching a hunter remains voluntary")
+	# A hunter held at its goal during an activity may not cause homeworld
+	# damage or hang the swept event loop, and resumes pursuit afterward.
+	var stationary := fresh(42)
+	var hunter: int = fixture.launch(stationary.defense)
+	if hunter >= 0:
+		var fleet = stationary.defense
+		var unit: Dictionary = fleet.unit_for(hunter)
+		var at: Vector3 = unit.position
+		fleet.set_pursuit_goal(unit, at)
+		var activity: Dictionary = fleet.advance_time(1.7, at, at, true)
+		check(is_equal_approx(activity.elapsed, 1.7) and unit.status == "active" and fleet.contact < 0,
+			"Activity time leaves arrived-at-player hunters active without a fictitious homeworld strike")
+		fleet.pulses.ion[str(hunter)] = 1.0
+		check(is_zero_approx(fleet._speed(unit)), "Ion interception still immobilizes dedicated hunters")
+		fleet.pulses.ion.clear()
+		fleet.place_decoy(at + Vector3.RIGHT)
+		check(fleet.target_kind(unit) == "decoy", "Existing decoy can temporarily divert a hunter")
+		fleet.clear_decoy()
+		check(fleet.target_kind(unit) == "player", "Hunter resumes pursuing after the decoy")
+		var planet: int = -1
+		for key in fleet.invasion.planets:
+			if hunter in fleet.invasion.planets[key].fighters: planet = int(key)
+		if planet >= 0:
+			var post: Dictionary = fleet.invasion.planet(planet)
+			fleet.neutralize(hunter)
+			stationary.encounters[hunter].completed = true
+			var second_role: bool = invasion.rolls_player_pursuit(post.seed, hunter, 2)
+			var events := {"spawned": []}
+			fleet.invasion.resolve({"kind": "fighter", "planet": planet}, fleet, events, at)
+			check(events.spawned.has(hunter) and unit.pursuit_launches == 2 and unit.player_pursuit == second_role,
+				"Reused fighter slots roll a new role at each actual launch, not at every update")
+
 func run() -> void:
+	pursuit_checks()
 	await check_liberation_checkpoint(1, "card")
 	await check_liberation_checkpoint(5, "upgrade")
 	await check_liberation_checkpoint(1, "card", true)
@@ -153,6 +250,11 @@ func run() -> void:
 			"Seed %d: one early fighter by six strategic seconds, second remains a reserve" % seed_value)
 		var second := advance(state, 6.0)
 		check(second.spawned.has(ids[1]), "Seed %d: later planet deploys by twelve strategic seconds" % seed_value)
+		for index in first.spawned + second.spawned:
+			var launched: Dictionary = fleet.unit_for(index)
+			check(fleet.Routes.clear_segment(launched.route_origin, launched.route_origin, fleet.pursuit_obstacles()),
+				"Actual fighter launch berth stays outside all celestial collision disks")
+			check(launched.pursuit_launches == 1, "Each actual launch rolls its role once")
 		check(fleet.missiles.active.is_empty(), "Seed %d: missiles follow the first reinforcement wave" % seed_value)
 		advance(state, 4.0)
 		check(fleet.missiles.next_id == fleet.missiles.FIRST_ID + 2, "Seed %d: both occupied planets launch by sixteen strategic seconds" % seed_value)
