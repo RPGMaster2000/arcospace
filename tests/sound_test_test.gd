@@ -74,6 +74,8 @@ func run() -> void:
 	desk.select_group(3)
 	desk.select_cue(Catalog.definitions(3).keys().find("liberation_reward"))
 	check(is_equal_approx(desk.variants[0].gain, float(Catalog.Starfront.STARFRONT_CUES.liberation_reward[1]) + linear_to_db(Catalog.Starfront.liberation_reward_gain())), "Receipt audition includes its actual quiet gain")
+	desk.select_cue(Catalog.definitions(3).keys().find("optical_transfer"))
+	check(is_equal_approx(desk.variants[0].gain, float(Catalog.Starfront.STARFRONT_CUES.optical_transfer[1]) + linear_to_db(Catalog.Starfront.optical_transfer_gain())), "Iris audition includes its actual quiet gain")
 	# Inject the existing stock fixture into the desk's independent private loader.
 	desk.select_group(0)
 	var ids: Array = Catalog.definitions(0).keys()

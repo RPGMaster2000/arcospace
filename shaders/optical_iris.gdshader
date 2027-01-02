@@ -24,13 +24,23 @@ void fragment() {
 	float cover = smoothstep(-0.006, 0.006, edge);
 	float glint = 1.0 - smoothstep(0.0015, 0.0058, abs(edge));
 	float feather = 1.0 - smoothstep(0.007, 0.032, abs(edge));
-	// Short mechanically segmented trim and one quieter concentric register.
+	// Broken concentric registration tracks and a narrow, holographic scan field.
 	float segment = smoothstep(0.04, 0.13, abs(face));
 	float outer = (1.0 - smoothstep(0.001, 0.003, abs(edge - 0.027))) * segment;
 	float blade_tone = (0.5 + 0.5 * cos(face * blades + 0.35)) * (1.0 - smoothstep(0.018, 0.15, max(edge, 0.0)));
 	float active = smoothstep(0.0, 0.10, openness) * (1.0 - smoothstep(0.90, 1.0, openness));
-	vec3 ink = mix(plate.rgb, accent.rgb, active * (0.11 * blade_tone + 0.15 * feather + 0.15 * outer + 0.58 * glint));
-	float alpha = max(cover, active * (0.24 * feather + 0.52 * glint));
+	float tick = smoothstep(0.82, 0.97, cos(angle * 48.0 + phase));
+	float register_tick = (1.0 - smoothstep(0.006, 0.010, abs(edge - 0.052))) * tick;
+	float inner_trace = (1.0 - smoothstep(0.001, 0.003, abs(edge + 0.016))) * segment;
+	// Progress-driven scan lines; no free-running clock or scene texture.
+	// Keep the solid covered field dark and let the visible hull remain clear.
+	float scanline = smoothstep(0.80, 0.99, sin((p.y * 150.0 + openness * 5.0) * TAU));
+	float scan_band = (1.0 - smoothstep(0.015, 0.12, abs(edge - 0.06))) * scanline;
+	float veil = (1.0 - smoothstep(0.0, 0.19, max(edge, 0.0))) * cover;
+	vec3 ink = mix(plate.rgb, accent.rgb, active * (0.10 * blade_tone + 0.14 * feather
+		+ 0.17 * outer + 0.60 * glint + 0.28 * register_tick + 0.18 * inner_trace
+		+ 0.10 * scan_band * veil));
+	float alpha = max(cover, active * (0.24 * feather + 0.52 * glint + 0.20 * inner_trace));
 	// Explicit endpoints: fully covered before ownership handoff, fully clear
 	// at the end, even with an off-axis anchor or atypical aspect ratio.
 	if (openness <= 0.0) {
