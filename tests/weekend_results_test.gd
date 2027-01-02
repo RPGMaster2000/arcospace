@@ -68,7 +68,14 @@ func run() -> void:
 			check(state.defense.complete and not result.subtitle.text.contains("Mothership"), "Final fighter keeps its own identity when securing Starfront")
 		if outcome == "return_loss":
 			check(state.run_ended and result.subtitle.text.contains("Homeworld"), "Battle win distinguishes Homeworld defeat during committed time")
-		if boss: check(result.subtitle.text.contains("remaining"), "Mothership win explains remaining threats")
+		if boss:
+			var method := "EMP PULSE" if outcome.ends_with("emp") else ("SYSTEMS FAILURE" if outcome.ends_with("systems_failure") else "HULL DESTROYED")
+			check(result.subtitle.text == method, "Mothership receipt identifies the actual defeat method")
+			check(is_instance_valid(result.command_status) and result.command_status.is_visible_in_tree()
+				and result.command_status.modulate.a > 0.99
+				and result.command_status.text.contains("CLEAR REMAINING THREATS")
+				and not result.command_status.text.contains("SYSTEM SECURED"),
+				"Mothership win explains remaining threats in the visible command status")
 		check(result.banner.text == heading,"Correct heading for "+outcome)
 		if boss: check(not state.system_objective_complete() and state.defense.mothership_destroyed(), "Mothership victory leaves system cleanup pending")
 		check(result.summary.earned == state.salvage-balance and result.summary.balance == state.salvage,"Summary uses committed earned reward and balance")
