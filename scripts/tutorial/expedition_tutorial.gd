@@ -168,7 +168,7 @@ func _show(key: String, title: String, body: String, anchors: Dictionary,
 	var actions: Array[Dictionary] = []
 	if next.is_valid(): actions.append({"text":"Next" if key.begins_with("opening.") else "Got it", "run":next, "role":Holo.ActionRole.PRIMARY})
 	if key.begins_with("context."):
-		actions.append({"text":"Game Reference", "run":_reference.bind(key.trim_prefix("context."))})
+		actions.append({"text":"Database", "run":_reference.bind(key.trim_prefix("context."))})
 	else:
 		actions.append({"text":"Settings", "run":_settings})
 	actions.append({"text":"Skip Tutorial", "run":_skip})

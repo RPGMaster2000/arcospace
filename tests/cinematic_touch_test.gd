@@ -20,20 +20,24 @@ func run() -> void:
 	current_scene = menu
 	await process_frame
 	check(root.get_node("Music").current_track == "title", "Title screen plays title music")
-	var center := Vector2(640, 350)
+	var center := Vector2(100, 350)
 	await touch(center, true)
 	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Android tap finishes fades without double advance")
 	await touch(center, false)
-	await touch(menu.get_node("Legend").get_global_rect().get_center(), true)
-	await touch(menu.get_node("Legend").get_global_rect().get_center(), false)
-	check(menu.info_overlay.shade.visible and menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Legend tap is not consumed by intro")
+	await touch(menu.database_button.get_global_rect().get_center(), true)
+	await touch(menu.database_button.get_global_rect().get_center(), false)
+	check(menu.info_overlay.shade.visible and menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Database tap is not consumed by intro")
 	menu.info_overlay.dismiss()
 	menu.showcase.camera_transition_duration = 0.05
 	await touch(center, true)
-	check(root.get_node("Music").current_track == "shipselect" and root.get_node("Music").current_context == "title" and root.get_node("Music").fade_tween == null, "Tap leaving title preserves the opening music without a fade")
 	await touch(center, false)
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Empty title area cannot start a new game")
+	var new_game_point: Vector2 = menu.new_game_button.get_global_rect().get_center()
+	await touch(new_game_point, true)
+	await touch(new_game_point, false)
+	check(root.get_node("Music").current_track == "shipselect" and root.get_node("Music").current_context == "title" and root.get_node("Music").fade_tween == null, "Tap leaving title preserves the opening music without a fade")
 	await create_timer(0.7).timeout
-	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Second screen tap opens selection through viewport GUI")
+	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "New Game opens selection through viewport GUI")
 	check(root.get_node("Music").current_track == "shipselect" and root.get_node("Music").current_context == "title", "Arrival at fleet retains the opening music context")
 	var overlay = menu.info_overlay
 	overlay.show_text("Long reference topic\n".repeat(60))
@@ -87,6 +91,11 @@ func run() -> void:
 				and menu.ship_stats[family][2].text == "+%d/t" % profile.get(producer),
 				"Reserve and producer income reflect the selected ship")
 		check(stats.get_global_rect().end.y <= info.get_global_rect().end.y + 1.0, "All ship telemetry fits vertically")
+		var actions: Control = menu.get_node("Selection/ActionBox")
+		check(info.get_global_rect().end.x <= actions.get_global_rect().position.x and root.get_visible_rect().encloses(actions.get_global_rect()), "Action panel is beside statistics and inside screen")
+		check(actions.get_global_rect().encloses(menu.start_button.get_global_rect()) and actions.get_global_rect().encloses(menu.deck_button.get_global_rect()), "Both actions fit their own panel")
+		check(menu.start_button.size.y > menu.deck_button.size.y and menu.start_button.get_global_rect().end.y <= menu.deck_button.get_global_rect().position.y, "Select Ship is the larger upper action")
+		check(not menu.back_button.get_global_rect().intersects(menu.previous_ship.get_global_rect()) and not menu.settings_button.get_global_rect().intersects(menu.next_ship.get_global_rect()), "Upper corner controls remain separate from ship navigation")
 	menu._select(1)
 	await process_frame
 	check(menu.get_node("Selection/Information/Margin/Scroll").scroll_vertical == 0, "Changing ships preserves top alignment")
@@ -100,6 +109,32 @@ func run() -> void:
 	check(not menu.deck_viewer.shade.visible, "Starting Deck closes without changing the selection")
 	check(menu.showcase.hangar.visible and not menu.showcase.orbit.visible, "Hangar lights are active while the orbital stage is hidden")
 	check(menu.showcase.hangar.docking_lights[1].emission_energy_multiplier > menu.showcase.hangar.docking_lights[0].emission_energy_multiplier, "Bay selection illuminates its own dock")
+	var old_ship: int = menu.selected_ship
+	var save_before := FileAccess.get_file_as_string(menu.save_store.path) if FileAccess.file_exists(menu.save_store.path) else ""
+	await touch(menu.back_button.get_global_rect().get_center(), true)
+	await touch(menu.back_button.get_global_rect().get_center(), false)
+	await create_timer(0.7).timeout
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and menu.get_node("TitleActions").visible and not menu.get_node("Selection").visible, "Back icon restores the title without a launch")
+	check(not menu.showcase.hangar.visible and menu.showcase.orbit.visible and menu.showcase.camera.fov == menu.showcase._title_fov, "Return restores orbital scene and title lens")
+	check(root.get_node("Music").current_track == "title" and root.get_node("Music").current_context == "title", "Back preserves title music")
+	check(save_before == (FileAccess.get_file_as_string(menu.save_store.path) if FileAccess.file_exists(menu.save_store.path) else ""), "Browsing and returning never overwrites checkpoint")
+	for dimensions in [Vector2i(1280,720), Vector2i(804,360), Vector2i(686,384), Vector2i(2048,917)]:
+		root.size = dimensions
+		for frame in range(4): await process_frame
+		var previous: Button
+		for button in [menu.continue_button, menu.new_game_button, menu.title_settings_button, menu.database_button, menu.exit_button]:
+			check(button.is_visible_in_tree() and root.get_visible_rect().encloses(button.get_global_rect()), "Title action within viewport: " + button.text)
+			if previous != null: check(previous.get_global_rect().end.y <= button.get_global_rect().position.y, "Title buttons remain ordered and separated")
+			previous = button
+		check(menu.continue_button.disabled, "Continue disabled with no saved expedition")
+		check(menu.continue_button.get_theme_stylebox("normal").border_color.r > 0.9 and menu.continue_button.get_theme_stylebox("normal").border_color.b < 0.4, "Continue uses orange accent")
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/title-menu")
+			root.get_texture().get_image().save_webp("res://.godot/testlogs/title-menu/title-%dx%d.webp" % [dimensions.x, dimensions.y], false)
+	menu.new_game_button.pressed.emit()
+	await create_timer(0.7).timeout
+	check(menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION and menu.selected_ship == old_ship, "Re-entering drydock retains highlighted ship")
 	menu.queue_free()
 	await process_frame
 	print("Cinematic touch: %d failures" % failures)

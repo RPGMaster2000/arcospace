@@ -164,8 +164,8 @@ func _build_ui() -> void:
 	heading_row.add_child(skill_button)
 	skill_button.hide()
 	legend = Button.new()
-	legend.text = "Reference"
-	legend.tooltip_text = "Game Reference"
+	legend.text = "Database"
+	legend.tooltip_text = "Database"
 	legend.custom_minimum_size = Vector2(100, 44)
 	Presentation.action(legend, false, Holo.STRATEGIC)
 	heading_row.add_child(legend)
