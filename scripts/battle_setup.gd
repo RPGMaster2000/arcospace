@@ -115,6 +115,7 @@ func _ready() -> void:
 	previous_ship.pressed.connect(_navigate.bind(-1))
 	next_ship.pressed.connect(_navigate.bind(1))
 	saved_run = save_store.load_run()
+	_refresh_title_actions()
 	TutorialProfile.events.changed.connect(_selection_availability)
 	_selection_availability()
 	overwrite_confirmation = preload("res://scripts/ui/replace_expedition_dialog.gd").new()
