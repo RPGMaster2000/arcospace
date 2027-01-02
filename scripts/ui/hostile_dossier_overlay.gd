@@ -1,32 +1,28 @@
 extends Control
-## Decorative engineering registration grid. No gameplay readouts.
+## Diagnostic projection plate behind the real rotating hull. No invented stats.
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The transparent 3D portrait is already z=2. Keep the floor behind it.
+	z_index = 1
 	resized.connect(queue_redraw)
 
 
 func _draw() -> void:
-	var r := Rect2(Vector2(15, 15), size - Vector2(30, 30))
-	if r.size.x < 40 or r.size.y < 40: return
-	var minor := Color(0.44, 0.75, 0.88, 0.045)
-	var major := Color(0.44, 0.75, 0.88, 0.11)
-	var center := r.get_center()
-	# Window-fixed Cartesian rules echo the Command Center's chart plate.
-	var pitch := clampf(r.size.y / 10.0, 18.0, 42.0)
-	var x := center.x
-	while x <= r.end.x:
-		draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), major if is_equal_approx(x, center.x) else minor, 1.0)
-		if x > center.x: draw_line(Vector2(center.x * 2.0 - x, r.position.y), Vector2(center.x * 2.0 - x, r.end.y), minor, 1.0)
-		x += pitch
-	var y := center.y
-	while y <= r.end.y:
-		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), major if is_equal_approx(y, center.y) else minor, 1.0)
-		if y > center.y: draw_line(Vector2(r.position.x, center.y * 2.0 - y), Vector2(r.end.x, center.y * 2.0 - y), minor, 1.0)
-		y += pitch
+	var center := size * Vector2(0.50, 0.66)
+	var radius := Vector2(size.x * 0.42, size.y * 0.19)
+	var ink := Color("518398")
+	# Echo the Command Center diagnostic bay's perspective grid and ring.
+	for i in range(-9, 10):
+		var x := center.x + i * size.x / 16
+		draw_line(Vector2(x, size.y * 0.34), Vector2(center.x + (x-center.x)*2.5, size.y), Color(ink,0.12))
 	for i in range(1, 10):
-		var at := r.position.x + r.size.x * float(i) / 10.0
-		draw_line(Vector2(at, r.end.y - 5.0), Vector2(at, r.end.y), major, 1.0)
-	for i in range(1, 8):
-		var at := r.position.y + r.size.y * float(i) / 8.0
-		draw_line(Vector2(r.position.x, at), Vector2(r.position.x + 5.0, at), major, 1.0)
+		var y := size.y * (0.34 + pow(i/9.0, 1.7)*0.66)
+		draw_line(Vector2(0,y), Vector2(size.x,y), Color(ink,0.13))
+	for factor in [1.0, 0.96, 0.72]:
+		var points := PackedVector2Array()
+		for i in 97: points.append(center + Vector2.from_angle(TAU*i/96.0) * radius * factor)
+		draw_polyline(points, Color(ink,0.58 if factor == 1.0 else 0.26),1.5,true)
+	for i in 60:
+		var vec := Vector2.from_angle(TAU*i/60.0) * radius
+		draw_line(center+vec, center+vec*(1.055 if i%5 == 0 else 1.018), Color("75abb9"),1.2,true)

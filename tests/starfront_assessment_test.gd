@@ -387,6 +387,18 @@ func contact(intentional: bool) -> void:
 	host.settings_button.menu.dismiss()
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
 	await capture(("voluntary-desktop" if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else "voluntary") if intentional else "forced")
+	if intentional and DisplayServer.get_name() != "headless":
+		# Render two actual hull orientations at the unchanged portrait camera,
+		# then restore the live pose before exercising the contact actions.
+		var portrait = panel.dossier_miniature
+		var previous: float = portrait.model.rotation.y
+		for pose in [0.0, PI * 0.5]:
+			portrait._set_contact_angle(pose)
+			portrait.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			for frame in 2: await process_frame
+			await capture("contact-rotation-%d" % roundi(rad_to_deg(pose)))
+		portrait._set_contact_angle(previous)
+		portrait.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	if intentional:
 		if DisplayServer.get_name() != "headless":
 			var original_size := root.size
