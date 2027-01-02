@@ -268,7 +268,7 @@ func _advance_strategy(seconds: float, from: Vector3, to: Vector3, carry: bool, 
 	# Capture the player's intent before the contact closes the navigation leg.
 	if events.contact >= 0:
 		events.requested_contact = travel_destination == events.contact
-		defense.contact_voluntary = events.requested_contact and not defense.unit_for(events.contact).get("punitive", false)
+		defense.contact_voluntary = (events.requested_contact or defense.contact_voluntary) and not defense.unit_for(events.contact).get("punitive", false)
 	if events.contact >= 0 or events.missile_contact >= 0 or defense.failed() or target_lost:
 		navigation.checkpoint_position(Defense.wire(events.position))
 		navigation.stop()
@@ -588,6 +588,8 @@ func refresh_defense_bodies() -> void:
 		SystemLayout.planetary_radii(encounters, system_variation.get("planet_scales", {})),
 		preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances), system_variation, environmental_instances, SystemLayout.planetary_types(encounters))
 	defense.decorative_bodies = visual.planets.slice(1).filter(func(body): return body.encounter == -1)
+	defense._pursuit_obstacles.clear()
+	defense._unit_routes.clear()
 
 
 func battle_location(index: int) -> Array:
@@ -1228,6 +1230,8 @@ func _generate_system(initial_test_launch: bool) -> bool:
 				not extreme and system_variation.get("version") == 2)
 	if is_defense() and defense.planet_layout_version == 0 and not preview.is_empty() and preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(environmental_instances) == preload("res://scripts/expedition/environment_clearance.gd").solar_clearance(solar_records):
 		defense.decorative_bodies = preview.planets.slice(1).filter(func(body): return body.encounter == -1)
+		defense._pursuit_obstacles.clear()
+		defense._unit_routes.clear()
 	else:
 		refresh_defense_bodies()
 

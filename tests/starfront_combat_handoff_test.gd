@@ -182,7 +182,7 @@ func run() -> void:
 		host = await fresh()
 		if await arrive(host, 0, false) and await enter(host, true):
 			if reduced: await resume_battle(host)
-			else: await finish_victory(host, 0)
+			else: await finish_victory(host, host.state.active_battle)
 		if is_instance_valid(host): host.queue_free()
 		await process_frame
 	Preferences.set_skip_cinematics(skip)
@@ -214,6 +214,11 @@ func next_contact(host: Node) -> int:
 
 func arrive(host: Node, index: int, voluntary: bool) -> bool:
 	var map = host.star_map
+	if not voluntary:
+		index = preload("res://tests/starfront_pursuit_fixture.gd").launch(host.state.defense)
+		check(index >= 0, "Forced contact has a real post-opening hunter")
+		if index < 0: return false
+		map.sync_defense(host.state.defense_map_view())
 	var unit: Dictionary = host.state.defense.unit_for(index)
 	var enemy: Vector3 = unit.position
 	var start := enemy + Vector3(1.0, 0, 0)

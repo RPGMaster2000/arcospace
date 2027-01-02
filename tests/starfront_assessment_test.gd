@@ -200,6 +200,45 @@ func check_dossier_bounds(panel: Control, description: String) -> void:
 
 
 
+# Independently calculate the effect of this selected authored tradeoff from
+# the unmodified opening preview. Do not compare two calls to the same builder:
+# preserve production, capacity, skill/Arsenal bonuses and enemy unchanged.
+func check_generated_preparation(state: Resource, base: RefCounted, projected: RefCounted, option: Dictionary) -> void:
+	var expected: Dictionary = base.player_state.snapshot()
+	for key in ["materials", "energy", "crew", "shields"]:
+		var unmodified: int = int(state.ship().get(key))
+		var saved_penalty: int = absi(int(state.pending_penalties.get(key, 0)))
+		var delta: int = int(option.modifiers.get(key, 0))
+		var new_penalty: int = saved_penalty + maxi(0, -delta)
+		if key != "shields":
+			var limit: int = floori(unmodified * 0.5)
+			saved_penalty = mini(saved_penalty, limit)
+			new_penalty = mini(new_penalty, limit)
+		var bonus: int = int(state.pending_bonuses.get(key, 0))
+		expected[key] += maxi(0, unmodified + bonus + maxi(0, delta) - new_penalty) - maxi(0, unmodified + bonus - saved_penalty)
+	expected.hull = maxi(1, int(expected.hull) + int(option.hull))
+	check(projected.player_state.snapshot() == expected, "%s projects exactly its resource and Hull adjustments, with remaining player stats unchanged" % option.title)
+	check(projected.enemy_state.snapshot() == base.enemy_state.snapshot(), "%s leaves enemy telemetry unchanged" % option.title)
+	check(projected.emp_charge == base.emp_charge + int(option.modifiers.get("emp_pulse_charge", 0))
+		and projected.chasedown_charge_cap == option.modifiers.has("emp_pulse_charge"),
+		"%s applies the real EMP bonus and caps by option identity" % option.title)
+
+
+func check_preparation_readouts(panel: Control, projected: RefCounted) -> void:
+	var readout: Dictionary = panel.readouts[0]
+	check(readout.hull.text == "%d/%d" % [projected.player_state.hull, projected.player_state.hull_capacity]
+		and readout.shields.text == str(projected.player_state.shields),
+		"Comparison immediately reflects selected preparation's actual durability")
+	for i in range(3):
+		var key: String = ["materials", "energy", "crew"][i]
+		check(readout.values[i].text == str(projected.player_state.get(key)),
+			"Comparison immediately reflects selected preparation's actual " + key)
+	var target: int = projected.player_profile.ftl_turns + projected.emp_requirement_bonus
+	var charge: int = clampi(projected.emp_charge, 0, target)
+	if projected.chasedown_charge_cap: charge = mini(charge, maxi(0, target - 2))
+	check(readout.emp.text == "EMP %d/%d" % [charge, target], "Comparison shows actual capped EMP preview")
+
+
 func contact(intentional: bool) -> void:
 	root.size = (Vector2i(1280, 720) if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else Vector2i(686, 384)) if intentional else Vector2i(800, 450)
 	var host = preload("res://scenes/expedition.tscn").instantiate()
@@ -217,7 +256,14 @@ func contact(intentional: bool) -> void:
 		state.grant_skill_points(4)
 		for skill in ["thunderbolt/energy", "thunderbolt/shields", "thunderbolt/hull_capacity", "thunderbolt/materials"]:
 			check(state.purchase_skill(skill), "Real skill-grid progression: " + skill)
-	var unit: Dictionary = state.defense.unit_for(0)
+	var contact_index: int = 0 if intentional else preload("res://tests/starfront_pursuit_fixture.gd").launch(state.defense)
+	check(contact_index >= 0, "Dedicated pursuit fixture launches a real post-opening fighter")
+	if contact_index < 0:
+		host.queue_free()
+		await process_frame
+		return
+	map.sync_defense(state.defense_map_view())
+	var unit: Dictionary = state.defense.unit_for(contact_index)
 	var enemy: Vector3 = unit.position
 	var start := enemy + Vector3(1.0, 0, 0)
 	state.navigation.checkpoint_position([start.x, start.y, start.z])
@@ -229,7 +275,7 @@ func contact(intentional: bool) -> void:
 		if await until(func(): return host.engagement.active() and host.engagement.board == null): await capture("contact-acquired")
 		if await until(func(): return is_instance_valid(host.engagement.board) and host.engagement.cover == null): await capture("establishing")
 	var reached := await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel))
-	check(reached and state.defense.contact == 0, "Swept travel opens battle-quality contact assessment")
+	check(reached and state.defense.contact == contact_index, "Swept travel opens battle-quality contact assessment")
 	if not reached:
 		host.queue_free()
 		await process_frame
@@ -422,6 +468,33 @@ func contact(intentional: bool) -> void:
 	host.settings_button.menu.dismiss()
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
 	await capture(("voluntary-desktop" if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else "voluntary") if intentional else "forced")
+	if DisplayServer.get_name() != "headless":
+		# Expose the real portrait rather than photographing the comparison
+		# modal. Freeze automatic rotation for exact capture angles.
+		var comparison_was_open: bool = panel.comparison_shade.visible
+		if comparison_was_open:
+			panel.compare_button.button_pressed = false
+			for frame in 4: await process_frame
+		var portrait = panel.dossier_miniature
+		check(not panel.comparison_shade.visible and portrait.is_visible_in_tree()
+			and portrait.contact_portrait, "Rotation capture exposes the actual contact portrait")
+		var previous: float = portrait.model.rotation.y
+		var previous_spin: bool = portrait.contact_spin
+		portrait.contact_spin = false
+		portrait._sync_render()
+		for pose in [0.0, PI * 0.5]:
+			portrait._set_contact_angle(pose)
+			portrait.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			for frame in 2: await process_frame
+			await capture("%s-rotation-%d" % ["contact" if intentional else "forced", roundi(rad_to_deg(pose))])
+		portrait._set_contact_angle(previous)
+		portrait.contact_spin = previous_spin
+		portrait._sync_render()
+		if comparison_was_open:
+			panel.compare_button.button_pressed = true
+			for frame in 4: await process_frame
+		check(panel.comparison_shade.visible == comparison_was_open
+			and Save.encode(state) == before, "Rotation captures restore the comparison and expedition")
 	if intentional:
 		if DisplayServer.get_name() != "headless":
 			var original_size := root.size
@@ -461,24 +534,41 @@ func contact(intentional: bool) -> void:
 		check(await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel)), "A later deliberate approach opens a new assessment")
 	else:
 		host.engagement.withdraw(host)
-		check(host.engagement.board == board and state.defense.contact == 0, "Forced interception cannot be cancelled")
-		var base: RefCounted = state.preview_battle_setup(0)
+		check(host.engagement.board == board and state.defense.contact == contact_index, "Forced interception cannot be cancelled")
+		var base: RefCounted = state.preview_battle_setup(contact_index)
+		var choices: Array[Dictionary] = state.contact_countermeasures(contact_index)
+		check(choices.size() == 4 and choices[3].id == "hold_course", "Actual pursuit presents the generated hand and Hold Course")
+		var seen := {}
+		var longest: int = 0
+		var longest_length: int = 0
+		for i in range(choices.size()):
+			var option: Dictionary = choices[i]
+			seen[option.id] = true
+			check(panel.options[i].text.begins_with(option.title + "\n"), "Displayed choice matches the saved launch hand")
+			var length: int = String(option.title).length() + (40 if option.modifiers.has("emp_pulse_charge") else 0)
+			if length > longest_length:
+				longest = i
+				longest_length = length
+		check(seen.size() == 4, "Generated preparations offer distinct choices")
 		panel.options[0].pressed.emit()
 		var projected: RefCounted = panel._setup
-		check(projected.player_state.shields == base.player_state.shields + 4 and projected.player_state.energy == base.player_state.energy - 3, "Historical Red Alert projects its real opening tradeoff")
+		check(panel.selected == 0 and panel.countermeasure_caption.text.contains(choices[0].title), "First selection identifies the actual generated preparation")
+		check_generated_preparation(state, base, projected, choices[0])
 		check(Save.encode(state) == before, "Countermeasure choice changes only projected values")
 		panel.compare_button.button_pressed = true
 		for frame in 8: await process_frame
-		check(panel.readouts[0].shields.text == str(projected.player_state.shields)
-			and panel.readouts[0].values[1].text == str(projected.player_state.energy),
-			"Comparison immediately reflects selected preparation's actual tradeoff")
+		check_preparation_readouts(panel, projected)
 		panel.comparison_close.pressed.emit()
 		for frame in 4: await process_frame
 		check_dossier_bounds(panel, "Forced interception after selection")
 		root.size = Vector2i(804, 360)
 		for frame in 8: await process_frame
-		panel.options[1].pressed.emit()
+		panel.options[longest].pressed.emit()
 		for frame in 8: await process_frame
+		check_generated_preparation(state, base, panel._setup, choices[longest])
+		check(panel.countermeasure_caption.text.contains(choices[longest].title)
+			and panel.countermeasure_caption.text.contains("capped") == choices[longest].modifiers.has("emp_pulse_charge"),
+			"Compact caption reflects the actual longest choice, including the EMP-cap explanation when relevant")
 		check_dossier_bounds(panel, "Compact forced contact with long selected countermeasure caption")
 		check(Save.encode(state) == before, "Compact countermeasure reflow remains presentation-only")
 		await capture("forced-selected-804x360")
@@ -501,18 +591,27 @@ func contact(intentional: bool) -> void:
 		state = host.state
 		panel = host.engagement.panel
 		board = host.engagement.board
-		check(panel.selected == -1 and state.defense.contact_response == -1 and state.active_battle < 0 and not state.can_withdraw_contact(0), "Continue preserves forced contact without applying or stacking an uncommitted choice")
-		check(panel._setup.player_state.shields == base.player_state.shields and panel._setup.player_state.energy == base.player_state.energy, "Resumed preview reconstructs the original opening statistics")
+		check(panel.selected == -1 and state.defense.contact_response == -1 and state.active_battle < 0 and not state.can_withdraw_contact(contact_index), "Continue preserves forced contact without applying or stacking an uncommitted choice")
+		check(state.contact_countermeasures(contact_index) == choices, "Continue regenerates the same three preparations in the exact saved launch order")
+		check(panel._setup.player_state.snapshot() == base.player_state.snapshot()
+			and panel._setup.emp_charge == base.emp_charge and panel._setup.chasedown_charge_cap == base.chasedown_charge_cap,
+			"Resumed preview reconstructs all original opening statistics")
 		panel.options[2].pressed.emit()
 		projected = panel._setup
-		check(projected.player_state.hull == maxi(1, base.player_state.hull - 3) and projected.player_state.energy == base.player_state.energy + 5, "Exclusive Overcharge Weapons replaces the projected choice")
+		check(panel.selected == 2 and panel.countermeasure_caption.text.contains(choices[2].title), "Exclusive third preparation replaces the projected choice")
+		check_generated_preparation(state, base, projected, choices[2])
 		await capture("countermeasure")
 		var field: Node = board.get_node("BattleView/Viewport/Battlefield")
 		panel.enter.pressed.emit()
 		panel.enter.pressed.emit()
 		check(await until(func(): return is_instance_valid(host.battle) and host.battle._ui_turn_ready), "Authorization starts exactly one active turn")
 		check(host.battle == board and board.get_node("BattleView/Viewport/Battlefield") == field and not board.engagement_preview, "Same deployed arena is promoted into combat")
-		check(state.defense.contact_response == 2 and board.starting_player_hull == projected.player_state.hull and board.battle_setup.player_state.energy == projected.player_state.energy, "Committed setup matches selected preview exactly")
+		check(state.defense.contact_response == 2 and board.starting_player_hull == projected.player_state.hull
+			and board.battle_setup.player_state.snapshot() == projected.player_state.snapshot()
+			and board.battle_setup.enemy_state.snapshot() == projected.enemy_state.snapshot()
+			and board.battle_setup.emp_charge == projected.emp_charge
+			and board.battle_setup.chasedown_charge_cap == projected.chasedown_charge_cap,
+			"Committed setup matches every selected preview statistic and the EMP cap exactly")
 		check(state.pending_bonuses.is_empty() and board.hand.cards.size() == board.card_slots.size(), "Initialization consumes bonuses and deals one opening hand")
 		await capture("combat")
 	host.queue_free()
