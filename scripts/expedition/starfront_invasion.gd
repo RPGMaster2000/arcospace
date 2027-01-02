@@ -13,6 +13,14 @@ const COLLAPSE_SPEED := 0.8
 const COLLAPSE_PRODUCTION := 0.75
 const COLLAPSE_SHIELDS := 0.75
 const COLLAPSE_LOOT := 0.75
+const PLAYER_PURSUIT_CHANCE := 0.20
+
+# Independent deterministic roll per actual launch, including reused slots;
+# the existing invasion production/weather/encounter RNG is untouched.
+static func rolls_player_pursuit(seed_value: String, encounter: int, launch: int) -> bool:
+	var roll := RandomNumberGenerator.new()
+	roll.seed = hash("%s:%d:%d:player-pursuit" % [seed_value, encounter, launch])
+	return roll.randf() < PLAYER_PURSUIT_CHANCE
 var opening_relief := false
 var rules: Resource
 var planets := {}
@@ -105,6 +113,8 @@ func reward(value: int, disarray := false) -> int:
 func speed(fleet: RefCounted, unit: Dictionary) -> float:
 	if attacks.has(str(unit.encounter)): return 0.0
 	if unit.mothership: return fleet.tuning.player_speed * rules.mothership_speed if fleet.mothership_advancing else 0.0
+	if unit.get("player_pursuit", false):
+		return (1.0 / fleet.tuning.seconds_per_distance) * (COLLAPSE_SPEED if collapsed(fleet) else 1.0)
 	return fleet.tuning.player_speed * rules.fighter_speed * (COLLAPSE_SPEED if collapsed(fleet) else 1.0)
 
 func home_target(fleet: RefCounted, unit: Dictionary) -> Vector3:
@@ -146,7 +156,22 @@ func advance(seconds: float) -> void:
 			post[clock] = maxf(0.0, float(post[clock]) - seconds)
 	for key in attacks: attacks[key] = maxf(0.0, float(attacks[key]) - seconds)
 
-func resolve(action: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
+func fighter_berth(fleet: RefCounted, index: int, preferred: Vector3) -> Variant:
+	var obstacles: Array = fleet.pursuit_obstacles()
+	var bounds: Rect2 = Layout.bounds(fleet.layout_expansion)
+	var center: Vector3 = fleet.anchors[index]
+	var direction := (preferred - center).normalized()
+	var radius := 1.6
+	for obstacle in obstacles:
+		if obstacle.position.is_equal_approx(center):
+			radius = maxf(radius, float(obstacle.radius) + 0.06)
+	for alternate in range(16):
+		var candidate := center + direction.rotated(Vector3.UP, TAU * float(alternate) / 16.0) * radius
+		if bounds.has_point(fleet.Routes.flat(candidate)) and fleet.Routes.clear_segment(candidate, candidate, obstacles):
+			return candidate
+	return null
+
+func resolve(action: Dictionary, fleet: RefCounted, result: Dictionary, player: Vector3) -> void:
 	if action.kind == "attack":
 		var unit: Dictionary = fleet.unit_for(action.unit)
 		# Old saves may contain stationed fighters. Resolve their pending strike once.
@@ -164,8 +189,18 @@ func resolve(action: Dictionary, fleet: RefCounted, result: Dictionary) -> void:
 		for index in post.fighters:
 			var unit: Dictionary = fleet.unit_for(int(index))
 			if unit.status not in ["reserve", "neutralized", "arrived"]: continue
-			unit.position = origin
-			unit.route_origin = origin
+			var launch := int(unit.get("pursuit_launches", 0)) + 1
+			var hunter := rolls_player_pursuit(str(post.seed), int(index), launch)
+			# A planet's old 1.6-unit berth may lie inside its scaled
+			# surface. Every new fighter deploys outside celestial geometry.
+			var launch_point: Variant = fighter_berth(fleet, action.planet, origin)
+			if launch_point == null: continue
+			unit.position = launch_point
+			unit.route_origin = launch_point
+			unit.pursuit_launches = launch
+			unit.player_pursuit = hunter
+			unit.erase("pursuit_goal")
+			if hunter: fleet.set_pursuit_goal(unit, player)
 			unit.status = "active"
 			unit.spawned = true
 			fleet.encounter_ledger[int(index)].completed = false
