@@ -33,7 +33,8 @@ func _ready() -> void:
 	hide()
 
 func project(path: PackedVector3Array) -> void:
-	points = path
+	# A zero-length revisit clears the ribbon without clearing the movement path.
+	points = path.duplicate()
 	distance = Routes.length(path)
 	consumed = 0.0
 	_reduced = Preferences.ui_motion() == 0

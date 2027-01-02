@@ -1670,6 +1670,23 @@ func can_navigate() -> bool:
 	return (not is_defense() or defense == null or (defense.contact < 0 and defense.missiles.pending < 0)) and not run_ended and hull > 0 and active_battle < 0 and pending_choice.is_empty() and not chasedown_unresolved()
 
 
+# Resolve only an authorized, explicitly selected threat at the actual
+# navigation checkpoint, e.g. an ion-stunned ship already at the ship's berth.
+# Ordinary contacts remain the responsibility of the swept strategic clock.
+func claim_exact_arrival_contact(index: int) -> bool:
+	if not is_defense() or not navigation.leg_active or navigation.position.size() != 3 \
+			or not can_navigate() or not can_visit(index): return false
+	if travel_destination != (FREE_DESTINATION if has_missile(index) else index): return false
+	if not defense.claim_exact_arrival_contact(index, Defense.point(navigation.position)): return false
+	navigation.stop()
+	chasedown_roll_policy.reset_leg()
+	travel_destination = -1
+	pending_destination = -1
+	navigation_origin = FREE_DESTINATION
+	progress_committed.emit()
+	return true
+
+
 func begin_travel(destination: int, forced_roll: float = -1.0) -> bool:
 	if not can_navigate() or not can_visit(destination): return false
 	if is_defense() and defense.withdrawn_contact == destination: defense.withdrawn_contact = -1
