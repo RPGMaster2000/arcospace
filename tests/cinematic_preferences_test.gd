@@ -45,8 +45,8 @@ func run() -> void:
 	await process_frame
 	menu = load("res://scenes/battle_setup.tscn").instantiate()
 	root.add_child(menu)
-	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and menu.showcase.logo.modulate.a == 1.0, "Re-entry skips fades and retains Press to Play")
-	menu._unhandled_input(key)
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and menu.showcase.logo.modulate.a == 1.0, "Re-entry skips fades and displays title menu")
+	menu.new_game_button.pressed.emit()
 	await menu.showcase.selection_ready
 	check(menu.get_node("Selection").visible, "Short camera transition unlocks selection")
 	menu.queue_free()

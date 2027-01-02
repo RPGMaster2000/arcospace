@@ -112,7 +112,7 @@ static func sections(font: Font) -> Dictionary:
 
 static func text(font: Font, section: String = "") -> String:
 	var chapters := sections(font)
-	var title := "[font_size=28][b]GAME REFERENCE[/b][/font_size]"
+	var title := "[font_size=28][b]DATABASE[/b][/font_size]"
 	if chapters.has(section):
 		var chapter: Array = chapters[section]
 		return "%s\n\n[b]%s[/b]\n%s\n\n[url=index]All topics[/url]" % [

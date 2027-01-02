@@ -48,15 +48,22 @@ const BuildBudget = preload("res://scripts/presentation/opening/build_budget.gd"
 var expedition_prefetch: BuildBudget
 var expedition_scene: PackedScene
 @onready var showcase = $World/Viewport/MainMenu3D
-@onready var deck_button: Button = $Selection/Actions/ViewDeck
-@onready var begin_button: Button = $Selection/Actions/Begin
+@onready var deck_button: Button = $Selection/ActionBox/Actions/ViewDeck
+@onready var back_button: Button = $Selection/Back
+@onready var continue_button: Button = $TitleActions/Continue
+@onready var new_game_button: Button = $TitleActions/NewGame
+@onready var title_settings_button: Button = $TitleActions/Settings
+@onready var database_button: Button = $TitleActions/Database
+@onready var exit_button: Button = $TitleActions/Exit
 @onready var previous_ship: Button = $Selection/Previous
 @onready var next_ship: Button = $Selection/Next
-@onready var start_button: Button = $Selection/Actions/Start
+@onready var start_button: Button = $Selection/ActionBox/Actions/Start
 
 
 func _enter_tree() -> void:
 	$World/Viewport/MainMenu3D.skip_cinematics = Preferences.skip_cinematics()
+	$World/Viewport/MainMenu3D.explicit_title_menu = true
+	$World/Viewport/MainMenu3D.title_vertical_position = 0.19
 
 
 func profile_section() -> String:
@@ -80,7 +87,8 @@ func _ready() -> void:
 		if enabled and showcase.phase in [showcase.Phase.INTRO_BACKGROUND, showcase.Phase.INTRO_LOGO]: showcase.advance())
 	info_overlay = preload("res://scripts/ui/info_overlay.gd").new()
 	add_child(info_overlay)
-	$Legend.pressed.connect(info_overlay.show_legend)
+	database_button.pressed.connect(info_overlay.show_legend)
+	title_settings_button.pressed.connect(settings_button.menu.present)
 	deck_viewer = preload("res://scripts/ui/deck_viewer.gd").new()
 	add_child(deck_viewer)
 	deck_button.pressed.connect(func(): deck_viewer.show_ship(Ships.PLAYERS[selected_ship]))
@@ -117,11 +125,21 @@ func _ready() -> void:
 	if not save_store.error.is_empty() or not save_store.warning.is_empty():
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else save_store.warning
 		save_notice.popup_centered.call_deferred(Vector2i(520, 180))
-	begin_button.visible = not saved_run.is_empty()
-	begin_button.pressed.connect(_request_new)
-	start_button.pressed.connect(_primary_action)
-	for button in [deck_button, begin_button, start_button, $Legend, previous_ship, next_ship]: Presentation.action(button, button == start_button, Holo.STRATEGIC)
-	$Selection/Information.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
+	continue_button.pressed.connect(_continue_expedition)
+	new_game_button.pressed.connect(_open_drydock)
+	exit_button.pressed.connect(_exit_game)
+	back_button.pressed.connect(_return_to_title)
+	start_button.pressed.connect(_request_new)
+	for button in [deck_button, start_button, previous_ship, next_ship, back_button,
+			continue_button, new_game_button, title_settings_button, database_button, exit_button]:
+		Presentation.action(button, button in [start_button, continue_button], Holo.STRATEGIC)
+	# Continue is the only amber title action; unavailable saves stay visibly disabled.
+	var amber := Color("ff9a49")
+	Holo.action(continue_button, amber, true, Holo.STRATEGIC)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		continue_button.add_theme_color_override(state, Color("ffd2a3"))
+	for panel in [$Selection/Information, $Selection/ActionBox]:
+		panel.add_theme_stylebox_override("panel", Holo.frame("compact", Color.TRANSPARENT, "", Holo.STRATEGIC))
 	$Selection.hide()
 	_update_chrome()
 	get_node("/root/DisplayProfile").quality.changed.connect(_fit_density)
@@ -133,9 +151,39 @@ func _update_chrome() -> void:
 	if showcase.phase == showcase.Phase.CAMERA_TRANSITION:
 		get_node("/root/Music").play_ship_selection()
 	skip_button.visible = showcase.phase == showcase.Phase.LAUNCHING and not showcase.reduced_motion()
-	var interactive: bool = showcase.phase in [showcase.Phase.PRESS_TO_PLAY, showcase.Phase.SHIP_SELECTION]
-	settings_button.visible = interactive
-	$Legend.visible = interactive
+	var title_active: bool = showcase.phase == showcase.Phase.PRESS_TO_PLAY
+	var selection_active: bool = showcase.phase == showcase.Phase.SHIP_SELECTION
+	$TitleActions.visible = title_active
+	settings_button.visible = selection_active
+	if title_active:
+		get_node("/root/Music").play_title()
+		_refresh_title_actions()
+		if continue_button.disabled: new_game_button.grab_focus()
+		else: continue_button.grab_focus()
+	elif not selection_active and showcase.phase != showcase.Phase.LAUNCHING:
+		HoloMotion.stop($Selection, &"panel")
+		$Selection.hide()
+
+
+func _refresh_title_actions() -> void:
+	continue_button.disabled = saved_run.is_empty()
+	continue_button.tooltip_text = "No saved expedition" if continue_button.disabled else "Resume your saved expedition"
+
+
+func _open_drydock() -> void:
+	if showcase.phase == showcase.Phase.PRESS_TO_PLAY:
+		showcase.advance()
+
+
+func _return_to_title() -> void:
+	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
+	if get_tree().paused or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
+	showcase.return_to_title()
+
+
+func _exit_game() -> void:
+	if showcase.phase == showcase.Phase.PRESS_TO_PLAY:
+		get_tree().quit()
 
 
 func _selection_ready() -> void:
@@ -143,7 +191,8 @@ func _selection_ready() -> void:
 	$Selection.show()
 	HoloMotion.reveal($Selection, Holo.DEFAULT.transition_seconds)
 	showcase.select_ship(selected_ship, true)
-	start_button.grab_focus()
+	if start_button.disabled: next_ship.grab_focus()
+	else: start_button.grab_focus()
 
 
 func _fit_density() -> void:
@@ -158,10 +207,12 @@ func _layout() -> void:
 	# One aligned instrument strip: identity/summary, survivability, economy.
 	# A wider phone gets real space for the data rather than a 16:9 panel
 	# floating in empty margins. The remaining height belongs to the ship.
-	var info_width := minf(size.x * 0.90, size.y * 2.12)
-	var info_height := clampf(size.y * (0.26 if compact else 0.235), 125.0, 188.0 if compact else 170.0)
-	var action_height := 48.0 if compact else 56.0
-	var footer := action_height + 24.0
+	var strip_width := minf(size.x * 0.94, size.y * 2.45)
+	var info_height := clampf(size.y * (0.32 if compact else 0.22), 128.0, 174.0)
+	var gap := 8.0 if compact else 14.0
+	var action_width := clampf(strip_width * 0.22, 126.0, 238.0)
+	var info_width := strip_width - action_width - gap
+	var footer := 12.0
 	var info: Control = $Selection/Information
 	info.anchor_top = 1.0
 	info.anchor_bottom = 1.0
@@ -169,19 +220,19 @@ func _layout() -> void:
 	info.offset_bottom = -footer
 	info.anchor_left = 0.5
 	info.anchor_right = 0.5
-	info.offset_left = -info_width / 2.0
-	info.offset_right = info_width / 2.0
-	var actions: Control = $Selection/Actions
+	info.offset_left = -strip_width / 2.0
+	info.offset_right = info.offset_left + info_width
+	var actions: Control = $Selection/ActionBox
 	actions.anchor_left = 0.5
 	actions.anchor_right = 0.5
-	actions.offset_left = -info_width / 2.0
-	actions.offset_right = info_width / 2.0
-	actions.offset_top = -action_height - 12.0
-	actions.offset_bottom = -12.0
+	actions.offset_left = info.offset_right + gap
+	actions.offset_right = strip_width / 2.0
+	actions.offset_top = info.offset_top
+	actions.offset_bottom = info.offset_bottom
 	var showcase_bottom := 1.0 - (footer + info_height) / maxf(size.y, 1.0)
 	showcase.set_showcase_bottom(showcase_bottom)
 	for arrow in [previous_ship, next_ship]:
-		arrow.anchor_top = 0.12
+		arrow.anchor_top = maxf(0.12, 72.0 / maxf(size.y, 1.0))
 		arrow.anchor_bottom = showcase_bottom - 0.025
 	previous_ship.anchor_left = 0.02
 	previous_ship.anchor_right = 0.085
@@ -190,45 +241,58 @@ func _layout() -> void:
 	$Selection/Heading.add_theme_font_size_override("font_size", heading_size)
 	$Selection/Heading.add_theme_font_override("font", Holo.DISPLAY_FONT)
 	var columns: HBoxContainer = $Selection/Information/Margin/Scroll/Column
-	columns.add_theme_constant_override("separation", 12 if compact else 22)
+	columns.add_theme_constant_override("separation", 8 if compact else 14)
+	$Selection/Information/Margin.add_theme_constant_override("margin_left", 7 if compact else 12)
+	$Selection/Information/Margin.add_theme_constant_override("margin_right", 7 if compact else 12)
+	$Selection/Information/Margin.add_theme_constant_override("margin_top", 4 if compact else 8)
+	$Selection/Information/Margin.add_theme_constant_override("margin_bottom", 4 if compact else 8)
 	var identity: Control = columns.get_node("Identity")
 	var stats: Control = columns.get_node("Stats")
-	identity.size_flags_stretch_ratio = 1.43 if compact else 1.10
+	identity.size_flags_stretch_ratio = 1.35 if compact else 1.10
 	stats.size_flags_stretch_ratio = 2.05
 	var metrics = Responsive.from_control(self)
 	var name_label: Label = identity.get_node("Name")
 	name_label.add_theme_font_override("font", Holo.DISPLAY_FONT)
-	name_label.add_theme_font_size_override("font_size", metrics.font_pixels(25 if compact else 33, 17.0))
-	identity.get_node("Role").add_theme_font_size_override("font_size", metrics.font_pixels(15 if compact else 18, 12.0))
-	identity.get_node("Description").add_theme_font_size_override("font_size", metrics.font_pixels(14 if compact else 16, 11.0))
+	name_label.add_theme_font_size_override("font_size", metrics.font_pixels(19 if compact else 30, 16.0))
+	identity.get_node("Role").add_theme_font_size_override("font_size", metrics.font_pixels(13 if compact else 16, 11.0))
+	identity.get_node("Description").add_theme_font_size_override("font_size", metrics.font_pixels(12 if compact else 15, 11.0))
 	for label in _stat_headers:
-		label.add_theme_font_size_override("font_size", metrics.font_pixels(13 if compact else 15, 10.0))
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(11 if compact else 14, 10.0))
 	for label in _stat_captions:
-		label.add_theme_font_size_override("font_size", metrics.font_pixels(15 if compact else 17, 11.0))
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(12 if compact else 16, 11.0))
 	for label in _stat_values:
-		label.add_theme_font_size_override("font_size", metrics.font_pixels(21 if compact else 25, 14.0))
-	for button in [deck_button, begin_button, start_button]:
-		button.add_theme_font_size_override("font_size", (14 if size.x < 800 else 16) if compact else 21)
+		label.add_theme_font_size_override("font_size", metrics.font_pixels(16 if compact else 24, 14.0))
+	deck_button.custom_minimum_size.y = 42.0 if compact else 46.0
+	start_button.custom_minimum_size.y = 55.0 if compact else 64.0
+	deck_button.add_theme_font_size_override("font_size", 13 if compact else 17)
+	start_button.add_theme_font_size_override("font_size", 17 if compact else 23)
+	back_button.add_theme_font_size_override("font_size", 28)
 	settings_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	settings_button.offset_left = -62
 	settings_button.offset_right = -14
 	settings_button.offset_top = 12
 	settings_button.offset_bottom = 60
-	# The caption's themed minimum width exceeds its old fixed 94-pixel slot.
-	var reference: Button = $Legend
-	reference.text = "REFERENCE" if compact else "GAME REFERENCE"
-	reference.add_theme_font_size_override("font_size", 16 if compact else 18)
-	reference.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	reference.offset_right = settings_button.offset_left - 12
-	reference.offset_left = reference.offset_right - reference.get_combined_minimum_size().x
-	reference.offset_top = 12
-	reference.offset_bottom = 60
 	var heading: Label = $Selection/Heading
-	heading.anchor_left = 0.0 if compact else 0.2
-	heading.anchor_right = 1.0 if compact else 0.8
-	heading.offset_left = 20.0 if compact else 0.0
-	heading.offset_right = reference.offset_left - 16.0 if compact else 0.0
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if compact else HORIZONTAL_ALIGNMENT_CENTER
+	heading.anchor_left = 0.12
+	heading.anchor_right = 0.88
+	heading.offset_left = 0
+	heading.offset_right = 0
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Title controls occupy a compact stack below the wordmark instead of
+	# treating arbitrary touches as a request to begin a new expedition.
+	var menu: VBoxContainer = $TitleActions
+	var menu_width := clampf(size.x * 0.28, 206.0, 320.0)
+	var button_height := clampf(size.y * 0.083, 40.0, 56.0)
+	var spacing := 5 if compact else 9
+	var menu_height := 5.0 * button_height + 4.0 * spacing
+	menu.add_theme_constant_override("separation", spacing)
+	menu.offset_left = -menu_width / 2.0
+	menu.offset_right = menu_width / 2.0
+	menu.offset_top = minf(size.y * 0.32, size.y - menu_height - 12.0)
+	menu.offset_bottom = menu.offset_top + menu_height
+	for button in [continue_button, new_game_button, title_settings_button, database_button, exit_button]:
+		button.custom_minimum_size.y = button_height
+		button.add_theme_font_size_override("font_size", 17 if compact else 24)
 
 
 func _select(index: int) -> void:
@@ -265,15 +329,10 @@ func _selection_availability() -> void:
 	var description: Label = $Selection/Information/Margin/Scroll/Column/Identity/Description
 	description.text = ship.summary
 	description.tooltip_text = requirement if not allowed else ""
-	# Preserve the full doctrine description in the fixed-height dossier.
-	# Put the actual unlock condition on the action the player cannot use.
-	begin_button.text = "NEW EXPEDITION" if allowed else "UNLOCK: ENDEAVOUR SYSTEM 1"
-	start_button.text = "CONTINUE EXPEDITION" if not saved_run.is_empty() else (
-		"BEGIN EXPEDITION" if allowed else "UNLOCK: ENDEAVOUR SYSTEM 1")
-	start_button.disabled = saved_run.is_empty() and not allowed
-	begin_button.disabled = not allowed
-	start_button.tooltip_text = requirement if start_button.disabled else ""
-	begin_button.tooltip_text = requirement if not allowed else ""
+	# Ship selection is separate from resuming the saved expedition.
+	start_button.text = "SELECT SHIP" if allowed else "LOCKED\nEndeavour S1"
+	start_button.disabled = not allowed
+	start_button.tooltip_text = requirement if not allowed else "Launch a new expedition with this ship"
 
 
 func _build_ship_stats() -> void:
@@ -306,9 +365,9 @@ func _stat_section(parent: HBoxContainer, title: String) -> VBoxContainer:
 
 func _stat_readout(parent: VBoxContainer, title: String, icon: String, tint: Color, extra := false) -> Array[Label]:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 3)
 	parent.add_child(row)
-	Telemetry.icon(row, icon, tint, 18)
+	Telemetry.icon(row, icon, tint, 15)
 	var caption := Telemetry.caption(row, title, 17, Holo.STRATEGIC.text)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var value := Telemetry.caption(row, "", 25, tint, true)
@@ -357,15 +416,16 @@ static func _title_system_key(event: InputEvent) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(presentation_lab) or _title_system_key(event): return
+	if get_tree().paused or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
 	if event.is_action_pressed("ui_cancel"):
+		_return_to_title()
 		get_viewport().set_input_as_handled()
 		return
-	if get_tree().paused or deck_viewer.shade.visible or info_overlay.shade.visible or overwrite_confirmation.visible or save_notice.visible: return
 	if event is InputEventKey and event.echo: return
 	if event is InputEventJoypadMotion and not Input.is_action_just_pressed("ui_left") and not Input.is_action_just_pressed("ui_right"): return
 	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION: return
 	var pressed: bool = (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.pressed
-	if showcase.phase in [showcase.Phase.INTRO_BACKGROUND, showcase.Phase.INTRO_LOGO, showcase.Phase.PRESS_TO_PLAY]:
+	if showcase.phase in [showcase.Phase.INTRO_BACKGROUND, showcase.Phase.INTRO_LOGO]:
 		if pressed:
 			showcase.advance()
 			get_viewport().set_input_as_handled()
@@ -375,14 +435,13 @@ func read_settings() -> Dictionary:
 	return {"player_ship": selected_ship, "modifier": 0}
 
 
-func _primary_action() -> void:
-	if saved_run.is_empty(): _request_new()
-	else: _continue_expedition()
-
-
 func _set_actions_enabled(enabled: bool) -> void:
-	for button in [start_button, begin_button, deck_button, previous_ship, next_ship, settings_button, $Legend]: button.disabled = not enabled
-	if enabled: _selection_availability()
+	for button in [start_button, deck_button, previous_ship, next_ship, settings_button, back_button,
+			continue_button, new_game_button, title_settings_button, database_button, exit_button]:
+		button.disabled = not enabled
+	if enabled:
+		_selection_availability()
+		_refresh_title_actions()
 
 
 func _request_new() -> void:
@@ -468,7 +527,7 @@ func _launch_developer_test(configuration: Dictionary) -> void:
 
 
 func _continue_expedition() -> void:
-	if showcase.phase != showcase.Phase.SHIP_SELECTION: return
+	if showcase.phase not in [showcase.Phase.PRESS_TO_PLAY, showcase.Phase.SHIP_SELECTION]: return
 	var loaded: Dictionary = save_store.load_run()
 	if loaded.is_empty():
 		save_notice.dialog_text = save_store.error if not save_store.error.is_empty() else "No active expedition remains."

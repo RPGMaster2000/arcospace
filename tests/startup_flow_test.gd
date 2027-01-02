@@ -119,9 +119,9 @@ func run() -> void:
 		menu.map_reveal_duration = 0.001
 		menu.showcase._stop_tween()
 		menu.showcase._finish_intro()
-		menu.showcase.logo.modulate.a = 0.0
-		menu.showcase.phase = menu.showcase.Phase.SHIP_SELECTION
-		menu._selection_ready()
+		menu.new_game_button.pressed.emit()
+		await menu.showcase.selection_ready
+		await settle()
 		var viewport: SubViewport = menu.get_node("World/Viewport")
 		check(menu.showcase.models.size() == 6, "Preview contains camera, lighting and model")
 		check(await preview_has_ship(viewport), "Preview has visible ship pixels: " + Ships.PLAYERS[index].ship_name)
@@ -173,10 +173,8 @@ func run() -> void:
 			resume.map_reveal_duration = 0.001
 			resume.showcase._stop_tween()
 			resume.showcase._finish_intro()
-			resume.showcase.phase = resume.showcase.Phase.SHIP_SELECTION
-			resume._selection_ready()
-			check(resume.start_button.text == "CONTINUE EXPEDITION", "Packed export detects the saved expedition")
-			resume.start_button.pressed.emit()
+			check(resume.continue_button.text == "CONTINUE" and not resume.continue_button.disabled and resume.continue_button.is_visible_in_tree(), "Packed export detects the saved expedition directly on the title")
+			resume.continue_button.pressed.emit()
 			if not await WindowWait.scene_ready(self, "expedition.tscn"):
 				check(false, "Packed Continue reaches the ready expedition")
 				quit(1)
