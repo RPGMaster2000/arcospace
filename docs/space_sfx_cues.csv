@@ -28,7 +28,7 @@ rail_snap,16-047 17-021,-11,1.13,0,flight,0.17,
 plasma_travel,16-092 15-036,-10,0.87,0,flight,0.17,
 beam_body,16-039,-13,0.67,0,flight,0.2,
 shield_hit,19-021 18-012,-6,0.94,1,shield,0.095,field_fall
-shield_break,18-011 19-069,-5,0.91,2,break,0.25,field_fall
+shield_break,stock:shield_break_01,-7,1.0,2,break,0.25,
 field_fall,19-032,-10,0.94,0,residue,0.3,
 shield_restore,18-040 16-091,-9,1.04,1,restore,0.23,
 shield_spend,18-049 15-092,-9,0.94,1,payment,0.1,

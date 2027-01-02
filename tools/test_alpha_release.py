@@ -75,7 +75,7 @@ class AlphaTests(unittest.TestCase):
         self.bundle["sha256"] = assets.digest(blob)
         self.assertEqual(assets.unpack("alpha", self.bundle, blob)[TAKE], self.files[TAKE])
 
-    def test_reviewed_alpha_has_only_mapped_gdc_and_cleared_music(self):
+    def test_reviewed_alpha_has_only_mapped_or_explicitly_retired_gdc_and_cleared_music(self):
         rows = assets.inventory("alpha", self.spec["bundles"]["alpha"])
         mapped = set()
         import re
@@ -85,7 +85,16 @@ class AlphaTests(unittest.TestCase):
             source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
             for take in re.findall(r"\b\d\d-\d\d\d\b", source):
                 mapped.add(f"private/{bank}_sfx/{take}.ogg")
-        self.assertEqual({path for path in rows if re.fullmatch(assets.BANK, path)}, mapped)
+        # The approved v3 payload is immutable for existing owner installations.
+        # This single retired collapse take remains pinned for compatibility,
+        # but must no longer appear in any live bank mapping. Do not admit
+        # arbitrary unmapped files or change the archive hash for this cue swap.
+        retired = "private/space_sfx/18-011.ogg"
+        self.assertEqual(self.spec["bundles"]["alpha"]["version"], "3")
+        self.assertNotIn(retired, mapped)
+        self.assertEqual(rows[retired]["status"], "approved")
+        self.assertEqual(rows[retired]["sha256"], "3db19f885fc91510e218eaf72e4604cde7dc03a5c336cb9f5232027788c68b1b")
+        self.assertEqual({path for path in rows if re.fullmatch(assets.BANK, path)}, mapped | {retired})
         music = {path for path in rows if re.fullmatch(assets.PREVIEW, path)}
         expected = {f"private/music_preview/{name}.ogg" for name in (
             "alkakrab_01", "alkakrab_02", "alkakrab_03", "alkakrab_08",
