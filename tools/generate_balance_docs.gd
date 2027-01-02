@@ -290,7 +290,7 @@ detours grant War Effort.
 	)
 	text += row(
 		[
-			"Tactical victory",
+			"Hull Recovery Bonus",
 			(
 				"+%d each starting Materials/Energy/Crew next battle if finish Hull exceeds starting Hull (plating can qualify); escapes eligible; additive stacking"
 				% Board.TACTICAL_RESOURCES
@@ -300,7 +300,7 @@ detours grant War Effort.
 	)
 	text += row(
 		[
-			"Strategic victory",
+			"Production Advantage Bonus",
 			(
 				"+%d starting Shields next battle if final total production exceeds enemy total; escapes eligible; additive stacking"
 				% Board.STRATEGIC_SHIELDS

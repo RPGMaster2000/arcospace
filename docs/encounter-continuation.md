@@ -12,7 +12,7 @@ Hull amount no longer wins a battle, for either ship. Enemy destruction, Systems
 
 The expanded result panel reports the current full-round number, victory method, accumulated player hull damage, and initial→remaining hull. Hull damage counts real damage including self-damage and asteroids; repairs do not reduce the accumulated total. Shield loss is excluded and the label explicitly says Hull damage.
 
-Normal victory is destroying the enemy, defeating it through Systems Failure, or escaping by FTL. Tactical victory requires ending with strictly more hull than the encounter started with, including carried hull as the baseline. It grants +5 Materials, Energy and Crew before next encounter income. Strategic victory compares summed Synthesizer+Reactor+Quarters against the enemy's total at victory, strictly higher, and grants +10 shields above the next encounter's reset shield value. Both bonuses stack and apply to escape, destruction and Systems Failure wins. Draws/defeats earn neither. The bonus constants in board.gd are marked TUNE.
+Normal victory is destroying the enemy, defeating it through Systems Failure, or escaping by FTL. Hull Recovery Bonus requires ending with strictly more hull than the encounter started with, including carried hull as the baseline. It grants +5 Materials, Energy and Crew before next encounter income. Production Advantage Bonus compares summed Synthesizer+Reactor+Quarters against the enemy's total at victory, strictly higher, and grants +10 shields above the next encounter's reset shield value. Both bonuses stack and apply to escape, destruction and Systems Failure wins. Draws/defeats earn neither. The bonus constants in board.gd are marked TUNE.
 
 Rewards are passed separately from setup values, so they expire after the immediately following encounter and cannot permanently inflate starting resources/shields. New encounters snapshot hull anew and clear the damage tally. Play Again and Battle Setup grant no continuation rewards.
 
@@ -24,4 +24,4 @@ Defeating the enemy by destruction or Systems Failure grants the existing destru
 
 Expedition players can repair permanent Hull on the star map after returning from battle. The Hull panel previews the cost of 1 Salvage per Hull, bounded by available Salvage and missing permanent Hull.
 
-Combat result Hull and earned tactical and strategic bonuses are frozen at the result. Field repairs contribute to the Hull baseline for the next encounter.
+Combat result Hull and earned Hull Recovery and Production Advantage bonuses are frozen at the result. Field repairs contribute to the Hull baseline for the next encounter.

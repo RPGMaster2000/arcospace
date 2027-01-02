@@ -2775,6 +2775,7 @@ func record_battle(result: BattleResult) -> bool:
 		if elite_bonus > 0:
 			add_modifiers({"materials": elite_bonus, "energy": elite_bonus, "crew": elite_bonus})
 		if result.earned_tactical:
+			result.awarded_resource_bonus = result.tactical_resources
 			add_modifiers(
 				{
 					"materials": result.tactical_resources,
@@ -2783,6 +2784,7 @@ func record_battle(result: BattleResult) -> bool:
 				}
 			)
 		if result.earned_strategic:
+			result.awarded_shield_bonus = result.strategic_shields
 			add_modifiers({"shields": result.strategic_shields})
 		var count: int = battle_upgrade_count(result)
 		if uses_skill_grid():

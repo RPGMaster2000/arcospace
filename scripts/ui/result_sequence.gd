@@ -2,6 +2,7 @@ extends Control
 
 signal develop_requested
 
+const BattleResult = preload("res://scripts/combat/battle_result.gd")
 const Holo = preload("res://scripts/ui/holographic/skin.gd")
 const SystemGlyph = preload("res://scripts/ui/holographic/system_glyph.gd")
 const HoloMotion = preload("res://scripts/ui/holographic/motion.gd")
@@ -23,6 +24,9 @@ var lines: VBoxContainer
 var subtitle: Label
 var rewards: GridContainer
 var details_button: Button
+var bonus_panel: VBoxContainer
+var bonus_caption: Label
+var bonus_tiles: Array[Dictionary] = []
 var develop_button: Button
 var skip_button: Button
 var details_overlay: CanvasLayer
@@ -92,6 +96,7 @@ func set_summary(data: Dictionary) -> void:
 		"upgrades":int(data.get("upgrades_available",0)), "upgrades_earned":int(data.get("card_upgrades_earned",0)),
 		"skill_points":int(data.get("skill_points_earned",0)), "skills_available":int(data.get("skill_points_available",0)),
 		"can_develop":bool(data.get("can_develop",false)), "details":data.rewards_text,
+		"resource_bonus":int(data.get("resource_bonus_earned",0)), "shield_bonus":int(data.get("shield_bonus_earned",0)),
 		"recorded":bool(data.result_recorded)}
 
 func label(text: String, font_size: int) -> Label:
@@ -188,6 +193,8 @@ func play() -> void:
 		display_count(initial,value,entry[3])
 		values.append({"initial":initial,"duration":0.86 if hull_count else 0.52,"node":value,"icon":icon,"column":tile,"caption":caption,"target":int(summary.get(entry[2],0)),"earned":entry[3]})
 		animated.append(tile)
+	if summary.victory and (summary.resource_bonus > 0 or summary.shield_bonus > 0):
+		_build_bonus_receipt()
 	if summary.can_develop:
 		develop_button = Button.new()
 		develop_button.text = "Command Center" if summary.victory else "Develop Ship"
@@ -240,6 +247,8 @@ func play() -> void:
 		var delay := 0.42+i*0.13 + lead
 		animation.tween_callback(Effects.reveal.bind(item.column,SETTINGS,line_fade_duration,0.78)).set_delay(delay)
 		animation.tween_method(display_count.bind(item.node,item.earned),float(item.initial),float(item.target),float(item.duration)).set_delay(delay)
+	if is_instance_valid(bonus_panel):
+		animation.tween_callback(Effects.reveal.bind(bonus_panel,SETTINGS,line_fade_duration,0.96)).set_delay(0.95 + lead)
 	if is_instance_valid(lines):
 		animation.tween_callback(Effects.reveal.bind(lines,SETTINGS,line_fade_duration,0.96)).set_delay(1.05 + lead)
 	for node in controls:
@@ -251,6 +260,52 @@ func play() -> void:
 	animation.chain().tween_callback(finish)
 	skip_button.grab_focus()
 	if Preferences.skip_cinematics() or Preferences.ui_motion() == 0: skip.call_deferred()
+
+func _build_bonus_receipt() -> void:
+	bonus_panel = VBoxContainer.new()
+	bonus_panel.name = "NextBattleBonuses"
+	bonus_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bonus_panel.add_theme_constant_override("separation", 2)
+	add_child(bonus_panel)
+	bonus_caption = label("NEXT BATTLE BONUSES", 15)
+	bonus_caption.add_theme_color_override("font_color", Holo.DEFAULT.edge)
+	bonus_panel.add_child(bonus_caption)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bonus_panel.add_child(row)
+	if summary.resource_bonus > 0:
+		_bonus_tile(row, "materials", BattleResult.RESOURCE_BONUS_NAME,
+			"+%d each · Materials, Energy, Crew" % summary.resource_bonus, Holo.DEFAULT.reward)
+	if summary.shield_bonus > 0:
+		_bonus_tile(row, "shields", BattleResult.SHIELD_BONUS_NAME,
+			"+%d Starting Shields" % summary.shield_bonus, Holo.DEFAULT.friendly)
+	animated.append(bonus_panel)
+
+
+func _bonus_tile(row: HBoxContainer, kind: String, title: String, amount: String, tint: Color) -> void:
+	var tile := HBoxContainer.new()
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_theme_constant_override("separation", 6)
+	row.add_child(tile)
+	var icon := SystemGlyph.new()
+	icon.kind = kind
+	icon.ink = tint
+	icon.custom_minimum_size = Vector2.ONE * 32
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tile.add_child(icon)
+	var text := VBoxContainer.new()
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.add_theme_constant_override("separation", 0)
+	tile.add_child(text)
+	var title_label := label(title, 17)
+	title_label.add_theme_color_override("font_color", tint)
+	text.add_child(title_label)
+	var amount_label := label(amount, 16)
+	text.add_child(amount_label)
+	bonus_tiles.append({"tile": tile, "title": title_label, "amount": amount_label, "icon": icon})
+
 
 # Wrapped labels can report narrow initial minimums until width settles.
 func queue_fit() -> void:
@@ -292,6 +347,14 @@ func fit() -> void:
 		rewards.position = Vector2((size.x - width) * 0.5, size.y * 0.40)
 		rewards.size = Vector2(width, 96 if compact else 128)
 		values[0].node.add_theme_font_size_override("font_size", 40 if compact else 52)
+	if is_instance_valid(bonus_panel):
+		bonus_caption.add_theme_font_size_override("font_size", 12 if compact else 15)
+		for tile in bonus_tiles:
+			tile.title.add_theme_font_size_override("font_size", 13 if compact else 17)
+			tile.amount.add_theme_font_size_override("font_size", 12 if compact else 16)
+			tile.icon.custom_minimum_size = Vector2.ONE * (24 if compact else 32)
+		bonus_panel.size = Vector2(size.x * 0.94, 0)
+		bonus_panel.position = Vector2(size.x * 0.03, maxf(rewards.position.y + rewards.size.y + 4.0, size.y * 0.60))
 	if is_instance_valid(lines):
 		lines.position = Vector2(24,size.y*0.63)
 		lines.size = Vector2(size.x-48,32)

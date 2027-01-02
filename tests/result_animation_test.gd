@@ -24,7 +24,7 @@ func run() -> void:
 	Preferences.set_battle_vfx(false)
 	Preferences.set_skip_cinematics(false)
 	for outcome in ["hull","systems_failure","emp","mothership","mothership_emp","defeat","draw","maxed"]:
-		root.size = Vector2i(960,540) if outcome == "emp" else Vector2i(1280,720)
+		root.size = Vector2i(804,360) if outcome == "emp" else Vector2i(1280,720)
 		var rules: Resource = Rules.duplicate(true)
 		rules.game_mode = "defense"
 		rules.log_rolls = false
@@ -45,6 +45,11 @@ func run() -> void:
 		root.add_child(board)
 		board.enemy_timer.stop()
 		if board.battle_effects.busy: await board.battle_effects.finished
+		# Earn both with actual combat state on an ordinary EMP win and on
+		# the boss (whose authored transaction intentionally withholds bonuses).
+		if outcome in ["emp", "mothership", "mothership_emp"]:
+			board.player_hull = board.starting_player_hull + 1
+			board.player_reactor = board.enemy_reactor + board.enemy_synthesizer + board.enemy_quarters + 1
 		if outcome.ends_with("emp"):
 			board.ftl.charge = board.ftl.charge_target
 			board._warp_out()
@@ -115,6 +120,30 @@ func run() -> void:
 		for button in result.disabled_states: check(not button.disabled,"Existing actions are enabled after reveal")
 		check(not result.skip_button.visible,"Skip cannot obscure completed actions")
 		check(Save.encode(state) == saved,"Animation, Skip and refresh never mutate authoritative state")
+		if outcome == "emp":
+			check(board.awarded_resource_bonus == 5 and board.awarded_shield_bonus == 10
+				and int(state.pending_bonuses.get("materials",0)) == 5 and int(state.pending_bonuses.get("energy",0)) == 5
+				and int(state.pending_bonuses.get("crew",0)) == 5 and int(state.pending_bonuses.get("shields",0)) == 10,
+				"Ordinary EMP victory actually queues both starting bonuses")
+			check(is_instance_valid(result.bonus_panel) and result.bonus_tiles.size() == 2
+				and result.bonus_tiles[0].title.text == "Hull Recovery Bonus" and result.bonus_tiles[0].amount.text.contains("+5 each")
+				and result.bonus_tiles[1].title.text == "Production Advantage Bonus" and result.bonus_tiles[1].amount.text.contains("+10 Starting Shields"),
+				"Result shows the real committed next-battle amounts")
+			for dimensions in [Vector2i(804,360), Vector2i(1280,720), Vector2i(2048,917)]:
+				root.size = dimensions
+				for frame in range(5): await process_frame
+				var bonus_rect: Rect2 = result.bonus_panel.get_global_rect()
+				check(result.get_global_rect().grow(1.0).encloses(bonus_rect)
+					and not bonus_rect.intersects(result.rewards.get_global_rect())
+					and not bonus_rect.intersects(result.get_node("Panel/Continue").get_global_rect()),
+					"Bonus receipt fits without covering rewards or Continue: " + str(dimensions))
+				await capture("bonuses-%dx%d" % [dimensions.x,dimensions.y])
+		elif boss:
+			check(board.earned_tactical and board.earned_strategic
+				and board.awarded_resource_bonus == 0 and board.awarded_shield_bonus == 0 and result.bonus_panel == null,
+				"Boss result never advertises withheld bonuses despite qualifying")
+		elif outcome in ["defeat", "draw"]:
+			check(result.bonus_panel == null, "Loss and draw never show next-battle bonuses")
 		check(result.summary.upgrades == 0 if outcome.ends_with("emp") else true,"EMP invents no upgrade availability")
 		if outcome == "maxed":
 			check(result.summary.upgrades == 0 and state.pending_choice == "battle_reward","Exhausted upgrade pool still offers acquisition")
