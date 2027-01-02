@@ -2439,13 +2439,14 @@ func sync_defense(snapshot: Dictionary) -> void:
 		objects[index].visible = active
 		markers[index].disabled = not active
 		var tooltip := "Mothership · Neutralize it, then clear remaining threats to unlock FTL" if unit.mothership else "Incoming attacker → HOMEWORLD"
-		var hunter: bool = unit.get("target_kind") == "convoy"
+		var hunter: bool = unit.get("target_kind") in ["convoy", "player"]
 		if hunter != markers[index].has_meta("evacuation_pursuit"):
 			if hunter: markers[index].set_meta("evacuation_pursuit", true)
 			else: markers[index].remove_meta("evacuation_pursuit")
 			markers[index].set_objective("➤" if hunter else "")
 		match unit.get("target_kind"):
 			"convoy": tooltip = "Pursuing evacuation convoy · ETA %.1fs" % unit.convoy_eta
+			"player": tooltip = "Pursuing your ship · Can force interception"
 			"decoy": tooltip = "Diverted toward tactical decoy"
 			"holding": tooltip = "Punitive elite · Holding near Homeworld"
 		var disarray: bool = snapshot.get("command_collapse", false) and not unit.mothership

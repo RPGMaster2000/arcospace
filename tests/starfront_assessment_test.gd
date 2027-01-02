@@ -217,7 +217,14 @@ func contact(intentional: bool) -> void:
 		state.grant_skill_points(4)
 		for skill in ["thunderbolt/energy", "thunderbolt/shields", "thunderbolt/hull_capacity", "thunderbolt/materials"]:
 			check(state.purchase_skill(skill), "Real skill-grid progression: " + skill)
-	var unit: Dictionary = state.defense.unit_for(0)
+	var contact_index: int = 0 if intentional else preload("res://tests/starfront_pursuit_fixture.gd").launch(state.defense)
+	check(contact_index >= 0, "Dedicated pursuit fixture launches a real post-opening fighter")
+	if contact_index < 0:
+		host.queue_free()
+		await process_frame
+		return
+	map.sync_defense(state.defense_map_view())
+	var unit: Dictionary = state.defense.unit_for(contact_index)
 	var enemy: Vector3 = unit.position
 	var start := enemy + Vector3(1.0, 0, 0)
 	state.navigation.checkpoint_position([start.x, start.y, start.z])
@@ -229,7 +236,7 @@ func contact(intentional: bool) -> void:
 		if await until(func(): return host.engagement.active() and host.engagement.board == null): await capture("contact-acquired")
 		if await until(func(): return is_instance_valid(host.engagement.board) and host.engagement.cover == null): await capture("establishing")
 	var reached := await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel))
-	check(reached and state.defense.contact == 0, "Swept travel opens battle-quality contact assessment")
+	check(reached and state.defense.contact == contact_index, "Swept travel opens battle-quality contact assessment")
 	if not reached:
 		host.queue_free()
 		await process_frame
@@ -461,8 +468,8 @@ func contact(intentional: bool) -> void:
 		check(await until(func(): return host.phase == host.Phase.DESTINATION and is_instance_valid(host.engagement.panel)), "A later deliberate approach opens a new assessment")
 	else:
 		host.engagement.withdraw(host)
-		check(host.engagement.board == board and state.defense.contact == 0, "Forced interception cannot be cancelled")
-		var base: RefCounted = state.preview_battle_setup(0)
+		check(host.engagement.board == board and state.defense.contact == contact_index, "Forced interception cannot be cancelled")
+		var base: RefCounted = state.preview_battle_setup(contact_index)
 		panel.options[0].pressed.emit()
 		var projected: RefCounted = panel._setup
 		check(projected.player_state.shields == base.player_state.shields + 4 and projected.player_state.energy == base.player_state.energy - 3, "Historical Red Alert projects its real opening tradeoff")
@@ -501,7 +508,7 @@ func contact(intentional: bool) -> void:
 		state = host.state
 		panel = host.engagement.panel
 		board = host.engagement.board
-		check(panel.selected == -1 and state.defense.contact_response == -1 and state.active_battle < 0 and not state.can_withdraw_contact(0), "Continue preserves forced contact without applying or stacking an uncommitted choice")
+		check(panel.selected == -1 and state.defense.contact_response == -1 and state.active_battle < 0 and not state.can_withdraw_contact(contact_index), "Continue preserves forced contact without applying or stacking an uncommitted choice")
 		check(panel._setup.player_state.shields == base.player_state.shields and panel._setup.player_state.energy == base.player_state.energy, "Resumed preview reconstructs the original opening statistics")
 		panel.options[2].pressed.emit()
 		projected = panel._setup
