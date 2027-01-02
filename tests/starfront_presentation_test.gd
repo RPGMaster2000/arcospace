@@ -195,8 +195,11 @@ func run() -> void:
 		check(not map.defense_effects.histories.has(index) and not map.defense_effects.plumes.has(index), "EMP immediately releases hostile trail and exhaust")
 		board._continue_encounter()
 		stage("first EMP committed")
-		await create_timer(1.4).timeout
-		check(map.objects[2].visible and not host.state.defense.reveal_pending and host.phase == host.Phase.OVERVIEW, "Post-combat mothership reveal completes once")
+		# The result return iris and then the reveal animation both own the map.
+		if not await wait_until(func(): return map.objects[2].visible and not host.state.defense.reveal_pending and overview_ready(host), "Post-combat mothership reveal completes once"):
+			await abort_fixture(host)
+			return
+		check(not host.transition.iris_covered(), "Mothership reveal never strands the return curtain")
 		map.travel(2)
 		for frame in range(400):
 			await create_timer(0.02).timeout

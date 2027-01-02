@@ -2,6 +2,7 @@ extends CanvasLayer
 # Scene-owned curtain survives replacement of the map UI by the battle child.
 # Owns one cancellable fade/delay at a time; interrupted waiters return false.
 signal settled
+const Iris = preload("res://scripts/presentation/opening/optical_iris.gd")
 var curtain: ColorRect
 var motion: Tween
 var revision: int = 0
@@ -23,6 +24,7 @@ func block() -> void:
 
 func fade(opacity: float, duration: float) -> bool:
 	cancel(false)
+	curtain.material = null
 	var request: int = revision
 	block()
 	motion = create_tween()
@@ -33,6 +35,38 @@ func fade(opacity: float, duration: float) -> bool:
 		return false
 	if opacity == 0:
 		curtain.hide()
+		curtain.color = Color(1, 1, 1, 0)
+	return true
+
+
+func iris_covered() -> bool:
+	return is_instance_valid(curtain) and curtain.visible and curtain.material is ShaderMaterial \
+		and curtain.material.shader == Iris.SHADER \
+		and is_equal_approx(float(curtain.material.get_shader_parameter("openness")), 0.0)
+
+
+# Close and open the same scene-owned curtain around projected ship anchors.
+# Like fade()/pause(), revision cancellation wakes waiters; loading readiness
+# and the actual battle/map ownership transfer remain with the caller.
+func optical_iris(opening: bool, duration: float, anchor: Callable) -> bool:
+	cancel(false)
+	var request := revision
+	var shader := Iris.material_for(curtain)
+	curtain.color = Iris.PLATE
+	var start := 0.0 if opening else 1.0
+	var finish := 1.0 if opening else 0.0
+	var sample := func(value: float):
+		Iris.set_frame(curtain, shader, anchor.call() if anchor.is_valid() else Vector2(0.5, 0.5), value)
+	sample.call(start)
+	block()
+	motion = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	motion.tween_method(sample, start, finish, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.tween_callback(settled.emit)
+	await settled
+	if request != revision or not is_inside_tree(): return false
+	if opening:
+		curtain.hide()
+		curtain.material = null
 		curtain.color = Color(1, 1, 1, 0)
 	return true
 
@@ -52,6 +86,7 @@ func cancel(clear: bool = true) -> void:
 	if motion and motion.is_valid():
 		motion.kill()
 	if clear and is_instance_valid(curtain):
+		curtain.material = null
 		curtain.color = Color(1, 1, 1, 0)
 		curtain.hide()
 	settled.emit()

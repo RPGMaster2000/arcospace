@@ -57,36 +57,7 @@ func _exit_tree() -> void:
 func present(state: Resource, poi_name: String, frozen_map: Texture2D,
 		attribute: Callable, continue_requested: Callable, settings_requested: Callable,
 		result_heading := "", result_text := "", result_success := -1) -> void:
-	# A parked viewport texture is deliberately a GPU reference: no readback,
-	# copied skybox, animated 3D view, or change to camera zoom/framing.
-	var background := ColorRect.new()
-	background.color = Color("071220")
-	_fullscreen(background, 0)
-	if frozen_map != null:
-		# The same bounded bokeh treatment as the PoI dossier, rendered only
-		# once from the parked map. No readback or continuously active 3D view.
-		_blur_view = SubViewport.new()
-		_blur_view.size = Vector2i(384, 216)
-		_blur_view.disable_3d = true
-		_blur_view.world_2d = World2D.new()
-		_blur_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-		add_child(_blur_view)
-		var source := TextureRect.new()
-		source.texture = frozen_map
-		source.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		var blur := ShaderMaterial.new()
-		blur.shader = preload("res://shaders/derelict_map_blur.gdshader")
-		source.material = blur
-		_blur_view.add_child(source)
-		source.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		var still := TextureRect.new()
-		still.texture = _blur_view.get_texture()
-		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_fullscreen(still, 1)
-	var shade := ColorRect.new()
-	shade.color = Color(0.018, 0.036, 0.061, 0.74)
-	_fullscreen(shade, 2)
+	_add_background(frozen_map)
 	# These remain neutral when the previous operation was not a success.
 	var outcome: int = state.last_poi_success if result_success < 0 else result_success
 	if outcome == 0: accent = Holo.DEFAULT.warning
@@ -274,6 +245,39 @@ func _focus_primary() -> void:
 		actions[0].grab_focus()
 
 
+func _add_background(frozen_map: Texture2D) -> void:
+	# A parked viewport texture is deliberately a GPU reference: no readback,
+	# copied skybox, animated 3D view, or change to camera zoom/framing.
+	var background := ColorRect.new()
+	background.color = Color("071220")
+	_fullscreen(background, 0)
+	if frozen_map != null:
+		# The same bounded bokeh treatment as the PoI dossier, rendered only
+		# once from the parked map. No readback or continuously active 3D view.
+		_blur_view = SubViewport.new()
+		_blur_view.size = Vector2i(384, 216)
+		_blur_view.disable_3d = true
+		_blur_view.world_2d = World2D.new()
+		_blur_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(_blur_view)
+		var source := TextureRect.new()
+		source.texture = frozen_map
+		source.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var blur := ShaderMaterial.new()
+		blur.shader = preload("res://shaders/derelict_map_blur.gdshader")
+		source.material = blur
+		_blur_view.add_child(source)
+		source.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		var still := TextureRect.new()
+		still.texture = _blur_view.get_texture()
+		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_fullscreen(still, 1)
+	var shade := ColorRect.new()
+	shade.color = Color(0.018, 0.036, 0.061, 0.74)
+	_fullscreen(shade, 2)
+
+
 func _fullscreen(control: Control, index: int) -> void:
 	control.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(control)
@@ -302,7 +306,7 @@ func _add_button(parent: Container, text: String, tint: Color, callback: Callabl
 	parent.add_child(button)
 	actions.append(button)
 	button.pressed.connect(func():
-		if _submitted or not is_inside_tree() or not is_visible_in_tree() or not _scroll.allows_activation(): return
+		if _submitted or not is_inside_tree() or not is_visible_in_tree() or (is_instance_valid(_scroll) and not _scroll.allows_activation()): return
 		_submitted = true
 		for action in actions: action.disabled = true
 		callback.call())

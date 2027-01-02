@@ -36,7 +36,7 @@ func reveal_assessment(animated: bool, duration: float, direction := 1.0) -> voi
 	motion.tween_method(_set_progress, 0.0, 1.0, duration if animated else ACCESSIBLE_SECONDS)
 
 
-func present_return(message: String, animated: bool) -> void:
+func present_return(message: String, animated: bool, tint_fade := true) -> void:
 	plate.hide()
 	var tint := ColorRect.new()
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -62,8 +62,10 @@ func present_return(message: String, animated: bool) -> void:
 	notice.anchor_top = 0.22
 	notice.anchor_bottom = 0.22
 	motion = create_tween()
-	if animated:
+	if animated and tint_fade:
 		motion.tween_method(_set_progress, 0.0, 1.0, RETURN_SECONDS)
+	else:
+		tint.hide()
 	motion.tween_callback(tint.hide)
 	motion.tween_interval(2.4)
 	if animated: motion.tween_property(notice, "modulate:a", 0.0, 0.20)

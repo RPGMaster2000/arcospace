@@ -592,11 +592,18 @@ func run() -> void:
 	var origin: Vector3 = host.star_map.ship.position
 	var destination: Vector3 = origin + Vector3.RIGHT * 4
 	var pressure: float = state.defense.pressure
+	var inventory_button: Button = host.screen.overview_hud.inventory_button
+	check(inventory_button.is_visible_in_tree() and not inventory_button.disabled, "Inventory available on the stationary chart")
 	host.star_map.travel_to_position(destination)
+	await process_frame
+	check(host.star_map.traveling and host.phase == host.Phase.TRAVELING and inventory_button.is_visible_in_tree()
+		and inventory_button.disabled, "Inventory remains mounted, but cannot open while travelling")
 	var deadline := Time.get_ticks_msec() + 10000
 	while host.star_map.traveling and Time.get_ticks_msec() < deadline:
 		await process_frame
 	check(not host.star_map.traveling and host.star_map.ship.position.distance_to(destination) < 0.001, "Production journey finishes past fuel exhaustion")
+	await process_frame
+	check(inventory_button.is_visible_in_tree() and not inventory_button.disabled, "Inventory automatically re-enables after arrival")
 	check(state.poi_effects.fuel == 0, "Actual movement consumes finite fuel and returns to normal speed")
 	check(absf(state.defense.pressure-pressure-4*state.defense.tuning.seconds_per_distance) < 0.001, "Faster physical travel does not discount strategic time per distance")
 	host.free()
