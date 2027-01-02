@@ -1,5 +1,16 @@
 # Cinematic opening and expedition launch
 
+## Title and drydock navigation
+
+The title presents Continue, New Game, Settings, Database and Exit Game in that
+order. Continue is orange when available and restores the saved ship directly,
+without entering drydock. New Game browses ships without modifying the save.
+Drydock has an upper-left return arrow and a separate panel beside the compact
+ship telemetry: Select Ship (primary) above Starting Deck. Only Select Ship
+can commit a new expedition, and replacing an existing checkpoint still requires
+confirmation. Returning to the title restores the ringed-planet scene and the
+same opening music without restarting playback.
+
 ## Orbital drydock
 
 Ship selection now takes place outside a hexagonal orbital station. Each of the

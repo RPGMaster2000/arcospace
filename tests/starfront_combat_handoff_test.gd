@@ -185,6 +185,18 @@ func run() -> void:
 			else: await finish_victory(host, host.state.active_battle)
 		if is_instance_valid(host): host.queue_free()
 		await process_frame
+	# Real boss engagement enters and returns through the same map controller.
+	# Reduced motion keeps the additional full-board scenario inexpensive.
+	Preferences.set_skip_cinematics(true)
+	Preferences.set_ui_motion(0)
+	host = await fresh()
+	var boss_index: int = host.state.defense.mothership_index()
+	host.state.defense.revealed = true
+	host.star_map.sync_defense(host.state.defense_map_view())
+	if await arrive(host, boss_index, true) and await enter(host, true):
+		await finish_victory(host, boss_index)
+	host.queue_free()
+	await process_frame
 	Preferences.set_skip_cinematics(skip)
 	Preferences.set_ui_motion(motion)
 	root.get_node("Music").play_track("", true)
@@ -307,6 +319,9 @@ func finish_victory(host: Node, index: int) -> bool:
 	var action: Button = result.get_node("Panel/Continue")
 	if not await until(func(): return result.visible and action.is_visible_in_tree() and not action.disabled and not board._presentation_locked() and not board.battle_effects.busy, "The actual victory result is readable before return"):
 		return false
+	if host.state.defense.unit_for(index).get("mothership", false):
+		check(is_instance_valid(result.mothership_panel) and not result.running
+			and result.command_seal.progress == 1.0, "Mothership receipt settles before returning to Starfront")
 	tap(action)
 	if DisplayServer.get_name() != "headless" and Preferences.ui_motion() > 0 and not Preferences.skip_cinematics():
 		check(host.phase == host.Phase.BATTLE_ENTRY and host.battle == board, "Continue closes over the actual battle before retiring it")

@@ -77,7 +77,8 @@ func poi_display_name(index: int) -> String:
 
 
 func can_assault(index: int) -> bool:
-	return not planetary_post(index).is_empty() and not defense.complete and can_visit(index) and navigation_origin == index and defense.invasion.can_assault(index)
+	return not planetary_post(index).is_empty() and not starfront_playtest_complete and not defense.failed() \
+		and can_visit(index) and navigation_origin == index and defense.invasion.can_assault(index, defense.complete)
 
 func planetary_start_values() -> Dictionary:
 	var setup := BattleSetup.new()
@@ -100,10 +101,10 @@ const FULL_CLEAR_REWARD_SCALE := 1.30
 
 
 func record_planetary_result(index: int, won: bool, secured_lanes := 2, receipt: Dictionary = {}) -> bool:
-	if active_battle != index or run_ended or planetary_post(index).is_empty(): return false
+	if active_battle != index or run_ended or starfront_playtest_complete or planetary_post(index).is_empty(): return false
 	if won and secured_lanes not in [2, 3]: return false
 	var post := planetary_post(index)
-	if not defense.invasion.can_assault(index): return false
+	if not defense.invasion.can_assault(index, defense.complete) or defense.failed(): return false
 	var config: Resource = defense.invasion.rules
 	# Optional, ephemeral presentation payload. Capture gains at the reward
 	# transaction, before strategic time can affect other ledger values.
@@ -119,6 +120,7 @@ func record_planetary_result(index: int, won: bool, secured_lanes := 2, receipt:
 		var full_clear: bool = secured_lanes == 3
 		var scale := FULL_CLEAR_REWARD_SCALE if full_clear else 1.0
 		post.liberated = true
+		post.cooldown = 0.0
 		var ordinary: int = Ships.ENEMIES[int(post.deck)].destruction_salvage_reward + maxi(0, defense.tuning.victory_salvage_bonus.x)
 		var reward: int = roundi(opening_salvage(ordinary * config.liberation_salvage_multiplier, command_collapse(index)) * scale)
 		salvage += reward
@@ -139,6 +141,7 @@ func record_planetary_result(index: int, won: bool, secured_lanes := 2, receipt:
 		last_outcome = "%s remains occupied · -%d ship Hull" % [title, damage]
 	receipt.assign({
 		"won": won, "secured": secured_lanes,
+		"launches_already_stopped": defense.mothership_destroyed(),
 		"full_clear": won and secured_lanes == 3,
 		"salvage": salvage - previous_salvage,
 		"hull": hull - previous_hull,
@@ -152,7 +155,7 @@ func record_planetary_result(index: int, won: bool, secured_lanes := 2, receipt:
 	poi_effects.completed_battle()
 	_commit_activity_time(config.assault_seconds)
 	if not won:
-		post.cooldown = maxf(0.0, config.retry_seconds)
+		post.cooldown = 0.0 if defense.complete else maxf(0.0, config.retry_seconds)
 		post.locked = not config.retries_enabled
 	progress_committed.emit()
 	return true

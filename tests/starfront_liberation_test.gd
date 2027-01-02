@@ -856,7 +856,51 @@ func run() -> void:
 			if frame != null and not frame.is_empty():
 				frame.save_png("res://.godot/testlogs/occupied-world-%dx%d-%s.png" % [dimensions.x, dimensions.y, RenderingServer.get_current_rendering_method()])
 		root.size = old_size
-	host._start_planetary(index)
+	# Keep the entire pre-boss dossier/launch-clock matrix above. Then commit
+	# a real boss result and enter the remaining garrison with FTL already ready.
+	quiet(state)
+	var boss: int = fleet.mothership_index()
+	fleet.contact = boss
+	check(state.prepare_battle(boss) != null, "Remaining garrison fixture can engage the mothership")
+	var boss_result := Result.new()
+	boss_result.encounter_index = boss
+	boss_result.system_number = state.system_number
+	boss_result.result_id = 10001
+	boss_result.winner = "player"
+	boss_result.player_hull = state.hull
+	boss_result.battles_won = state.battles_won + 1
+	check(state.record_battle(boss_result) and fleet.complete and fleet.secured_reward_claimed, "Real boss result secures space without liberating the planet")
+	state.active_battle = -1
+	# Honour any ordinary system-completion choice rather than bypassing it.
+	for boon in state.boons.pending.duplicate(): check(state.assign_boon_resource(boon, "energy"), "System-completion boon resolves through the ordinary choice")
+	invasion.rules = invasion.rules.duplicate()
+	invasion.rules.bonus_weights = Vector4(0, 0, 1, 0)
+	arrive(state, index)
+	check(state.can_assault(index) and state.can_jump() and state.planet_occupied(index), "Orbital FTL and optional post-clear assault are both available")
+	host.show_poi(index)
+	for frame in 8: await process_frame
+	var after_boss_action: Button
+	for button in host.view.find_children("*", "Button", true, false):
+		if button.text == "Engage Liberation": after_boss_action = button
+	check(is_instance_valid(after_boss_action) and not after_boss_action.disabled
+		and host.view.find_child("LaunchThreats", true, false) == null
+		and host.view.find_child("AssaultTime", true, false).text.contains("no strategic time"),
+		"Post-clear briefing retains the real assault action without misleading launch clocks or time")
+	if DisplayServer.get_name() != "headless":
+		var old_size := root.size
+		root.size = Vector2i(804, 360)
+		for frame in 8: await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.godot/testlogs/occupied-world-post-clear-804x360-%s.png" % RenderingServer.get_current_rendering_method())
+		root.size = old_size
+		for frame in 4: await process_frame
+	# A dossier reveal may span many frames on software Vulkan or only a
+	# fraction of a wall-clock tenth in headless mode. Wait for its actual gate.
+	var action_deadline := Time.get_ticks_msec() + 5000
+	while not host.screen.allows_activation() and Time.get_ticks_msec() < action_deadline: await process_frame
+	check(host.screen.allows_activation(), "Post-clear dossier releases its actual action gate")
+	if is_instance_valid(after_boss_action): after_boss_action.pressed.emit()
+	else: check(false, "Post-clear assault action missing")
 	var entry_revision: int = host.screen.view_revision
 	host.show_poi(index)
 	check((host.transitioning or host.phase == host.Phase.BATTLE) and host.screen.view_revision == entry_revision, "Repeated planet tap cannot replace an assault in transit")
@@ -906,7 +950,7 @@ func run() -> void:
 		var enemy_profile: Resource = State.Ships.ENEMIES[int(invasion.planet(index).deck)]
 		check(assault.environment_index == 5 and assault.enemy_profile.starting_cards == enemy_profile.starting_cards
 			and assault.enemy_profile.ship_name == enemy_profile.ship_name and assault.model.shared.enemy.materials <= enemy_profile.materials
-			and assault.model.lanes[0].checkpoints[0].hull == 8,
+			and assault.model.lanes[0].checkpoints[0].hull == 8 and assault.command_collapse,
 			"Scene uses the displayed surface theme and persisted enemy deck with reduced opening checkpoint Health and reserves")
 		check(is_instance_valid(assault.terrain.valley) and assault._terrain_theme() == 5 and assault.terrain.valley.field.theme_id == 5
 			and assault.daylight_controller.biome == 5 and int(invasion.planet(index).environment) == original_environment,
@@ -985,7 +1029,7 @@ func run() -> void:
 				victory_frame.save_png("res://.godot/testlogs/planetary-assault-victory-guaranteed.png")
 		assault._request_exit()
 		await create_timer(5.15).timeout
-		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated, "Assault victory commits ownership and restores strategic control")
+		check(state.active_battle < 0 and not is_instance_valid(host.ground_assault) and invasion.planet(index).liberated and state.defense.complete and state.defense.secured_reward_claimed, "Post-clear assault victory commits ownership and restores strategic control")
 		var receipt = host.find_child("LiberationReceipt", true, false)
 		check(is_instance_valid(receipt) and receipt.heading.text == "PLANET LIBERATED"
 			and receipt.lane_summary.text == "2 / 3 LANES SECURED"
@@ -995,8 +1039,8 @@ func run() -> void:
 				and receipt.quantities[0] > 0, "Liberation leads with the actual committed salvage")
 			check(receipt.lane_labels[1].text == "SECURED" and receipt.lane_labels[3].text == "SECURED"
 				and receipt.lane_labels[5].text == "UNSECURED", "Actual North, Central and South outcomes shown")
-			check(not is_instance_valid(receipt.bonus_label) and receipt.consequence.text == "HOSTILE LAUNCHES STOPPED",
-				"Ordinary clear has no false full-clear bonus or duplicate report sentences")
+			check(not is_instance_valid(receipt.bonus_label) and receipt.consequence.text == "GARRISON SECURED",
+				"Ordinary post-clear victory has no false full-clear bonus or claim of stopping existing launches")
 
 		check(host.star_map.camera.transform.is_equal_approx(result_camera)
 			and is_equal_approx(host.star_map.camera.zoom_scale, result_zoom),

@@ -2533,11 +2533,9 @@ func _show_planetary(index: int) -> void:
 			_planetary_threat(threats, "fighter", "Possible fighter", float(post.fighter))
 	if post.liberated:
 		view.add_child(_planetary_info("Planetary production stopped.", 16))
-	elif state.defense.complete:
-		view.add_child(_planetary_info("System secured. No further assaults are available.", 16))
 	elif post.locked or (post.attempts > 0 and not ruleset.retries_enabled):
 		view.add_child(_planetary_info("Assault unavailable for this expedition.", 16))
-	elif post.cooldown > 0.0:
+	elif post.cooldown > 0.0 and not state.defense.complete:
 		view.add_child(_planetary_info("Retry available in %d strategic seconds" % ceili(post.cooldown), 16))
 	else:
 		var enemy: Resource = State.DeveloperLaunch.enemy(state, State.Ships.ENEMIES[int(post.deck)], index, _faction_profile())
@@ -2599,7 +2597,8 @@ func _show_planetary(index: int) -> void:
 		var full_details := _planetary_info("+%d%% rewards · %s" % [bonus_percent, bonus_text], 15)
 		full_details.name = "FullVictoryDetails"
 		full.add_child(full_details)
-		_planetary_cost("clock", "Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0"), Color("8be7f0"))
+		var time_quote := "System secured · no strategic time" if state.defense.complete else "Assault time · %s strategic seconds" % str(float(ruleset.assault_seconds)).trim_suffix(".0")
+		_planetary_cost("clock", time_quote, Color("8be7f0"))
 		var loss: int = state.assault_hull_loss()
 		_planetary_cost("hull", "Defeat or withdrawal · Lose %d ship Hull" % loss if loss > 0 else "Defeat or withdrawal · No Hull loss", Color("ff9098"))
 		if not inspecting:

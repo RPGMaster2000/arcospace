@@ -140,7 +140,8 @@ func present_liberation(result: Dictionary, world_name: String, statuses: Array,
 		if result.hull > 0: _add_reward(reward_row, "hull", "HULL RESTORED", result.hull, CYAN)
 	else:
 		_add_reward(reward_row, "hull", "SHIP HULL LOST", result.hull, HOSTILE)
-	consequence = _label("HOSTILE LAUNCHES STOPPED" if won else "PLANET REMAINS OCCUPIED", Typography.Command, accent)
+	var victory_consequence := "GARRISON SECURED" if result.get("launches_already_stopped", false) else "HOSTILE LAUNCHES STOPPED"
+	consequence = _label(victory_consequence if won else "PLANET REMAINS OCCUPIED", Typography.Command, accent)
 	right_column.add_child(consequence)
 	if result.mothership_warning:
 		warning = _label("MOTHERSHIP ADVANCING ON HOMEWORLD", Typography.Command, HOSTILE)

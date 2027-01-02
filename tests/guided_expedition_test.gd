@@ -39,7 +39,7 @@ func run() -> void:
 	var menu = await open_menu()
 	check(not menu.start_button.disabled, "Endeavour is available")
 	await click(menu.next_ship)
-	check(menu.start_button.disabled and menu.get_node("Selection/Information/Margin/Scroll/Column/Identity/Name").text.contains("LOCKED"),
+	check(menu.start_button.disabled and menu.start_button.text.contains("Endeavour S1") and menu.get_node("Selection/Information/Margin/Scroll/Column/Identity/Name").text.contains("LOCKED"),
 		"Other ships stay visible and identify their restriction")
 	await capture("01-locked-fleet")
 	menu.settings_button.menu.skip_tutorials.set_pressed(true)
@@ -90,7 +90,7 @@ func open_menu() -> Control:
 	menu.white_fade_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
-	menu.showcase.advance()
+	menu.new_game_button.pressed.emit()
 	await wait_for(func(): return menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Title enters the drydock")
 	check(not menu.showcase.prompt.visible and is_zero_approx(menu.showcase.logo.modulate.a), "Title clears before ship selection")
 	for frame in 6: await process_frame
@@ -252,11 +252,9 @@ func resume_battle() -> bool:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
-	menu.showcase.advance()
-	await wait_for(func(): return menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Title enters the drydock")
-	check(not menu.showcase.prompt.visible and is_zero_approx(menu.showcase.logo.modulate.a), "Title clears before ship selection")
+	check(menu.continue_button.is_visible_in_tree() and not menu.continue_button.disabled, "Saved opening can continue immediately from the title")
 	var menu_id := menu.get_instance_id()
-	await click(menu.start_button)
+	await click(menu.continue_button)
 	if not await wait_for(func(): return not get_tree_paused() and current_scene.get_instance_id() != menu_id,
 			"Continue resumes the saved opening battle"):
 		return false
