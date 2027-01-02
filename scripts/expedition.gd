@@ -2666,11 +2666,15 @@ func _start_planetary(index: int, already_covered := false) -> void:
 
 func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	if phase == Phase.EXITED or not is_instance_valid(ground_assault): return
+	var lane_statuses: Array[String] = []
+	for lane in ground_assault.model.lanes:
+		lane_statuses.append(str(lane.status))
 	ground_assault.hide()
 	ground_assault.queue_free()
 	ground_assault = null
 	ground_marker.clear()
-	if not state.record_planetary_result(index, won, secured_lanes):
+	var result: Dictionary = {}
+	if not state.record_planetary_result(index, won, secured_lanes, result):
 		state.active_battle = -1
 		show_system()
 		return
@@ -2691,27 +2695,22 @@ func _finish_planetary(won: bool, index: int, secured_lanes := 2) -> void:
 	var overlay := CanvasLayer.new()
 	overlay.layer = 150
 	add_child(overlay)
-	var result_text: String = state.last_outcome
-	var world_name: String = str(state.planetary_post(index).get("name", "PLANETARY LIBERATION"))
+	var post: Dictionary = state.planetary_post(index)
+	var world_name: String = str(post.get("name", "PLANETARY LIBERATION"))
+	var surface: MeshInstance3D
 	if is_instance_valid(star_map):
-		var historical := world_name
-		if not historical.is_empty():
-			world_name = star_map.planet_display_name(index, historical)
-			result_text = result_text.replace(historical, world_name)
-	if result_text.begins_with(world_name + "\n"):
-		result_text = result_text.substr(world_name.length() + 1)
-	result_text = "%d lanes secured\n%s" % [secured_lanes, result_text]
-	if won: result_text += "\nHostile launches from this planet have ceased."
+		world_name = star_map.planet_display_name(index, world_name)
+		var world: Node3D = star_map.objects.get(index)
+		if is_instance_valid(world): surface = world.get_node_or_null("Surface") as MeshInstance3D
+	result["mothership_warning"] = state.defense.invasion.warning_pending
 	if state.defense.invasion.warning_pending:
-		result_text = "MOTHERSHIP ADVANCING ON HOMEWORLD\n" + result_text
 		state.defense.invasion.warning_pending = false
 		if persistence_enabled: _save_progress()
-	var receipt := preload("res://scripts/ui/poi_reward_receipt.gd").new()
+	var receipt := preload("res://scripts/ui/liberation_receipt.gd").new()
 	overlay.add_child(receipt)
 	var frozen: Texture2D = star_map.viewport.get_texture() if is_instance_valid(star_map) else null
-	receipt.present(state, world_name, frozen, Callable(),
-		func(): receipt.queue_free(), settings_button.menu.present,
-		"PLANET LIBERATED" if won else "ASSAULT DEFEATED", result_text, 1 if won else 0)
+	receipt.present_liberation(result, world_name, lane_statuses, surface, int(post.seed), frozen,
+		func(): receipt.queue_free(), settings_button.menu.present)
 	if won: get_node("/root/Music").play_result(true)
 	await receipt.tree_exited
 	overlay.queue_free()
@@ -3707,12 +3706,16 @@ func _update_decoy_controls() -> void:
 	if not decoy_camera.is_empty() and not _deployment_available():
 		_cancel_decoy()
 	if ion_targeting and not _pulse_map_available(State.Pulses.ION): _cancel_ion_targeting()
-	var show_inventory: bool = state != null and state.is_defense() and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting
+	# The persistent command dock owns the launcher whenever it is mounted.
+	# Travel or read-only focus disables inventory actions rather than moving
+	# the remaining dock controls. The HUD still hides its unmounted layout.
+	var show_inventory: bool = state != null and state.is_defense() and not state.run_ended and phase != Phase.EXITED
+	var can_open_inventory: bool = show_inventory and phase == Phase.OVERVIEW and view_kind == "system" and not inspecting
 	var count := 0
 	if show_inventory:
 		count = state.decoys + state.turret_inventory + state.pulse_count(State.Pulses.DISRUPTION) + state.pulse_count(State.Pulses.ION)
 	screen.overview_hud.set_inventory_access(show_inventory,
-		ion_targeting or (show_inventory and decoy_camera.is_empty() and _map_input_allowed()), count, ion_targeting)
+		ion_targeting or (can_open_inventory and decoy_camera.is_empty() and _map_input_allowed()), count, ion_targeting)
 	if decoy_camera.is_empty() or not is_instance_valid(star_map.decoy_preview): return
 	var bottom: float = star_map.size.y - 18.0
 	for region: Rect2 in star_map.hud_regions:
