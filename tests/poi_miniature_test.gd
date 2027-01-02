@@ -184,6 +184,20 @@ func run() -> void:
 			portrait_fits = portrait_fits and absf(local.x) / (portrait_camera.size * 0.5 * aspect) <= 0.87 \
 				and absf(local.y) / (portrait_camera.size * 0.5) <= 0.88
 		check(portrait_fits, profile.ship_name + " fits the split-contact frame")
+		check(portrait_camera.global_basis.z.dot(Vector3.UP) > 0.999
+			and portrait.model.rotation.is_zero_approx(), profile.ship_name + " uses its actual top-down engineering silhouette")
+		check(portrait._blueprint_material != null and portrait._blueprint_material.shader == Miniature.Blueprint
+			and not portrait._blueprint_material.get_shader_parameter("scan_enabled"),
+			profile.ship_name + " uses a static technical portrait under reduced motion")
+		Preferences.set_ui_motion(1)
+		check(not portrait.is_processing() and portrait.viewport.render_target_update_mode == SubViewport.UPDATE_ONCE
+			and portrait._blueprint_material.get_shader_parameter("scan_enabled") == (not Preferences.skip_cinematics()),
+			profile.ship_name + " animates the scan without repeating 3D viewport rendering")
+		Preferences.set_ui_motion(0)
+		portrait.hide()
+		check(portrait.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			profile.ship_name + " parks the blueprint when hidden")
+
 		portrait.queue_free()
 		await process_frame
 	var map_service := SiteArt.build("fuel_depot", 1234, false)

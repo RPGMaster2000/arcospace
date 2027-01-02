@@ -1,5 +1,5 @@
 extends Control
-## A static presentation overlay with no gameplay readouts.
+## Decorative engineering registration grid. No gameplay readouts.
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -7,20 +7,26 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	# Thin, static tactical rules keep the ship dominant and add no redraw cost.
-	for fraction in [0.20, 0.50, 0.80]:
-		var y: float = size.y * fraction
-		draw_line(Vector2(12, y), Vector2(size.x - 12, y), Color(1.0, 0.40, 0.35, 0.035), 1.0)
-	var center := size * Vector2(0.52, 0.5)
-	var radius := minf(size.y * 0.43, size.x * 0.14)
-	var ink := Color(0.55, 0.76, 0.88, 0.14)
-	draw_arc(center, radius, 0.0, TAU, 96, ink, 1.0, true)
-	draw_arc(center, radius * 0.75, 0.0, TAU, 72, Color(ink, 0.08), 1.0, true)
-	for i in 36:
-		var angle := TAU * float(i) / 36.0
-		var direction := Vector2.from_angle(angle)
-		draw_line(center + direction * radius, center + direction * (radius + 4.0), ink, 1.0)
-	for i in 32:
-		var x := fposmod(float(i * 83 + 17), 997.0) / 997.0
-		var y := fposmod(float(i * 139 + 61), 991.0) / 991.0
-		draw_circle(Vector2(x * size.x, y * size.y), 0.8, Color(0.67, 0.82, 1.0, 0.32))
+	var r := Rect2(Vector2(15, 15), size - Vector2(30, 30))
+	if r.size.x < 40 or r.size.y < 40: return
+	var minor := Color(0.44, 0.75, 0.88, 0.045)
+	var major := Color(0.44, 0.75, 0.88, 0.11)
+	var center := r.get_center()
+	# Window-fixed Cartesian rules echo the Command Center's chart plate.
+	var pitch := clampf(r.size.y / 10.0, 18.0, 42.0)
+	var x := center.x
+	while x <= r.end.x:
+		draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), major if is_equal_approx(x, center.x) else minor, 1.0)
+		if x > center.x: draw_line(Vector2(center.x * 2.0 - x, r.position.y), Vector2(center.x * 2.0 - x, r.end.y), minor, 1.0)
+		x += pitch
+	var y := center.y
+	while y <= r.end.y:
+		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), major if is_equal_approx(y, center.y) else minor, 1.0)
+		if y > center.y: draw_line(Vector2(r.position.x, center.y * 2.0 - y), Vector2(r.end.x, center.y * 2.0 - y), minor, 1.0)
+		y += pitch
+	for i in range(1, 10):
+		var at := r.position.x + r.size.x * float(i) / 10.0
+		draw_line(Vector2(at, r.end.y - 5.0), Vector2(at, r.end.y), major, 1.0)
+	for i in range(1, 8):
+		var at := r.position.y + r.size.y * float(i) / 8.0
+		draw_line(Vector2(r.position.x, at), Vector2(r.position.x + 5.0, at), major, 1.0)

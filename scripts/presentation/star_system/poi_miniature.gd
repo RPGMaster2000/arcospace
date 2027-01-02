@@ -6,6 +6,7 @@ const Catalogue = preload("res://scripts/presentation/star_system/poi_catalog.gd
 const Models = preload("res://scripts/presentation/star_system/destination_models.gd")
 const Foreground = preload("res://scripts/presentation/star_system/encounter_foreground.gd")
 const Preferences = preload("res://scripts/ui/menu_preferences.gd")
+const Blueprint = preload("res://shaders/hostile_blueprint.gdshader")
 
 var viewport: SubViewport
 var model: Node3D
@@ -17,6 +18,7 @@ var _quality: RefCounted
 var _clock := 0.0
 var _elapsed := 0.0
 var _interval := 0.10
+var _blueprint_material: ShaderMaterial
 
 
 func present(kind: String, seed_value: int, ship_profile: Resource = null, planet_surface: MeshInstance3D = null) -> void:
@@ -69,8 +71,8 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 		surface.material_override = material
 		model.add_child(surface)
 	elif kind == "hostile_ship" and ship_profile != null:
-		model = Models.ship(ship_profile)
-		model.rotation_degrees.y = 25.0
+		model = Models.ship(ship_profile, false, not contact_portrait)
+		model.rotation_degrees.y = 0.0 if contact_portrait else 25.0
 	elif kind == "incoming_missile":
 		model = MissileVisual.build(true)
 		model.rotation_degrees.y = 65.0
@@ -120,8 +122,15 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 			paint.emission_energy_multiplier = 0.30
 		var bounds: AABB = hull.transform * hull.measure_hull()
 		var center: Vector3 = model.transform * bounds.get_center()
-		camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * maxf(5.0, bounds.size.length() * 1.6)
-		camera.look_at(center)
+		var camera_distance := maxf(5.0, bounds.size.length() * 1.6)
+		if contact_portrait:
+			# Match the engineering diagram's top-down silhouette, orienting
+			# long axes horizontally using the actual authored hull bounds.
+			camera.position = center + Vector3.UP * camera_distance
+			camera.look_at(center, Vector3.FORWARD if bounds.size.x >= bounds.size.z else Vector3.RIGHT)
+		else:
+			camera.position = center + Vector3(3.2, 2.0, 5.8).normalized() * camera_distance
+			camera.look_at(center)
 		# Fit the actual projected hull rather than assuming every enemy has the
 		# same proportions. Keep room for the identity readout and the frame.
 		var extent := Vector2.ZERO
@@ -137,6 +146,10 @@ func present(kind: String, seed_value: int, ship_profile: Resource = null, plane
 	picture.texture = viewport.get_texture()
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	Foreground.configure_picture(picture)
+	if kind == "hostile_ship" and contact_portrait:
+		_blueprint_material = ShaderMaterial.new()
+		_blueprint_material.shader = Blueprint
+		picture.material = _blueprint_material
 	add_child(picture)
 	picture.z_index = 2
 	picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -170,6 +183,8 @@ func _sync_quality() -> void:
 
 func _motion_changed(profile: int) -> void:
 	animated = profile > 0 and not Preferences.skip_cinematics()
+	if is_instance_valid(_blueprint_material):
+		_blueprint_material.set_shader_parameter("scan_enabled", animated)
 	if not animated and is_instance_valid(model):
 		SiteArt.pose(model,0.0)
 		Catalogue.pose(model,0.0)
@@ -181,7 +196,10 @@ func _sync_render() -> void:
 	var shown := is_visible_in_tree()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if shown else SubViewport.UPDATE_DISABLED
 	# The occupied world remains fixed beneath its surface-bound schematic.
-	set_process(shown and animated and (_kind != "occupied_planet" or liberation_portrait))
+	# A blueprint is static geometry; its light sweep is 2D and does not
+	# request repeating renders of the private ship viewport.
+	set_process(shown and animated and not is_instance_valid(_blueprint_material)
+		and (_kind != "occupied_planet" or liberation_portrait))
 
 
 func _draw() -> void:
