@@ -335,7 +335,11 @@ func contact(label: String, bearing: Variant, expected: String, voluntary: bool,
 		panel.show()
 	host.engagement.authorize(host, 1932)
 	if label.ends_with("-mid-skip"):
-		var moving := await until(func(): return board.engagement_progress >= 0.32 and board.engagement_preview)
+		# This path also waits for an actual first battlefield frame and the iris.
+		# Use the same established cold-software limit as the recorded maneuver.
+		var skip_started := Time.get_ticks_msec()
+		var moving := await until(func(): return board.engagement_progress >= 0.32 and board.engagement_preview, 45000 if cold_software else 20000)
+		print("Angle %s skip maneuver [%d ms]: progress=%.3f preview=%s" % [label, Time.get_ticks_msec() - skip_started, board.engagement_progress, board.engagement_preview])
 		check(moving, label + ": live skip reaches the actual maneuver")
 		if moving: panel.skip_requested.emit()
 	var animate := record and DisplayServer.get_name() != "headless"
