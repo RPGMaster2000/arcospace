@@ -171,10 +171,10 @@ func run() -> void:
 			menu.showcase.select_ship(index, true)
 			await settle()
 			var bounds: Rect2 = root.get_visible_rect()
-			for button in [menu.start_button, menu.deck_button, menu.previous_ship, menu.next_ship, menu.settings_button]:
+			for button in [menu.start_button, menu.deck_button, menu.previous_ship, menu.next_ship, menu.settings_button, menu.back_button]:
 				check(bounds.encloses(button.get_global_rect()), "Controls fit " + str(dimensions))
 			check(not menu.previous_ship.get_global_rect().intersects(menu.deck_button.get_global_rect()), "Navigation avoids footer")
-			check(menu.get_node("Selection/Information").get_global_rect().end.y < menu.start_button.get_global_rect().position.y, "Information and actions separated")
+			check(menu.get_node("Selection/Information").get_global_rect().end.x <= menu.get_node("Selection/ActionBox").get_global_rect().position.x, "Information and actions separated horizontally")
 			var information: Control = menu.get_node("Selection/Information")
 			var column: Control = information.get_node("Margin/Scroll/Column")
 			for label: Label in column.find_children("*", "Label", true, false):

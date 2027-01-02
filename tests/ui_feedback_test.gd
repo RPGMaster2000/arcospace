@@ -72,10 +72,10 @@ func run() -> void:
 			menu.get_node("Selection").visible = phase == menu.showcase.Phase.SHIP_SELECTION
 			menu._layout()
 			await process_frame
-			var legend: Control = menu.get_node("Legend")
-			var gear: Control = menu.settings_button
-			check(not legend.get_global_rect().intersects(gear.get_global_rect()), "Reference and gear are separate: " + str(dimensions))
-			check(root.get_visible_rect().encloses(legend.get_global_rect()) and root.get_visible_rect().encloses(gear.get_global_rect()), "Both controls fit: " + str(dimensions))
+			var first: Control = menu.database_button if phase == menu.showcase.Phase.PRESS_TO_PLAY else menu.back_button
+			var second: Control = menu.title_settings_button if phase == menu.showcase.Phase.PRESS_TO_PLAY else menu.settings_button
+			check(not first.get_global_rect().intersects(second.get_global_rect()), "Navigation and settings are separate: " + str(dimensions))
+			check(root.get_visible_rect().encloses(first.get_global_rect()) and root.get_visible_rect().encloses(second.get_global_rect()), "Both controls fit: " + str(dimensions))
 			await capture("menu-%d-%d" % [dimensions.x, phase])
 		menu.free()
 	root.size = Vector2i(1280,720)

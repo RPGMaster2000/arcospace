@@ -352,32 +352,32 @@ func verify_menu() -> void:
 	current_scene = menu
 	menu.showcase.skip_cinematics = true
 	for attempt in 3:
-		if menu.settings_button.visible:
+		if menu.title_settings_button.is_visible_in_tree():
 			break
 		menu.showcase.advance()
 		await process_frame
-	if not menu.settings_button.visible:
+	if not menu.title_settings_button.is_visible_in_tree():
 		check(false, "Settings are available at the title menu")
 		return
 	menu.continue_fade_duration = 0.02
 	menu.map_reveal_duration = 0.02
 	menu._select(2)
-	await click(menu.settings_button)
+	await click(menu.title_settings_button)
 	var tutorial := preload("res://scripts/tutorial/tutorial_profile.gd")
 	check(tutorial.reset_for_testing() == OK and not tutorial.fleet_unlocked(), "FTUE reset locks the fleet")
 	menu.settings_button.menu._refresh_developer_controls()
 	var unlock := menu.settings_button.menu.find_child("UnlockTestFleet", true, false) as Button
-	check(unlock != null and not unlock.disabled and unlock.is_visible_in_tree() and menu.begin_button.disabled, "Locked fleet and developer unlock button are visible")
+	check(unlock != null and not unlock.disabled and unlock.is_visible_in_tree() and menu.start_button.disabled, "Locked fleet and developer unlock button are visible")
 	if unlock != null:
 		menu.settings_button.menu._settings_scroll.ensure_control_visible(unlock)
 		await process_frame
 		await click(unlock)
-		check(tutorial.fleet_unlocked() and not tutorial.skipped() and not tutorial.opening_complete() and not menu.begin_button.disabled, "Fleet unlock enables ship selection independently of FTUE")
+		check(tutorial.fleet_unlocked() and not tutorial.skipped() and not tutorial.opening_complete() and not menu.start_button.disabled, "Fleet unlock enables ship selection independently of FTUE")
 		var reset_button: Button = menu.settings_button.menu._force_ftue_button
 		menu.settings_button.menu._settings_scroll.ensure_control_visible(reset_button)
 		await process_frame
 		await click(reset_button)
-		check(not tutorial.fleet_unlocked() and not unlock.disabled and menu.begin_button.disabled, "Force FTUE restores the lock and re-enables the unlock button")
+		check(not tutorial.fleet_unlocked() and not unlock.disabled and menu.start_button.disabled, "Force FTUE restores the lock and re-enables the unlock button")
 	check(menu.settings_button.menu.find_child("TitaniaSiegePreview", true, false) == null, "Obsolete Siege experiment toggle is gone")
 	var hull_toggle := menu.settings_button.menu.find_child("TitaniaHullPreview", true, false) as CheckButton
 	check(hull_toggle != null and hull_toggle.is_visible_in_tree() and not hull_toggle.button_pressed, "Title developer settings shows Hull Doctrine, default off")
