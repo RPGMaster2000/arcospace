@@ -77,7 +77,9 @@ static func presence(group: int, roots: Array) -> Vector2i:
 			for id in pool: ids[id] = true
 	else:
 		for spec in definitions(group).values():
-			for id in str(spec[0]).split(" "): ids[id] = true
+			for id in str(spec[0]).split(" "):
+				# The bundled fracture is not an installed private file.
+				if id != Space.BUNDLED_SHATTER: ids[id] = true
 	var present := 0
 	for id in ids:
 		for directory in roots:
@@ -105,6 +107,8 @@ static func bank(group: int) -> RefCounted:
 	return null
 
 static func context(group: int, id: String) -> String:
+	if group == 0 and id == "shield_break":
+		return "Original bundled electronic fracture when a shield reaches zero. No additional collapse tail."
 	if group == 1 and GROUND_CONTEXT.has(id): return GROUND_CONTEXT[id]
 	if group == 4: return MUSIC_CONTEXT.get(id, id.capitalize()) + " soundtrack."
 	return CONTEXT.get(id, id.replace("_", " ").capitalize() + " event in " + GROUPS[group] + ".")

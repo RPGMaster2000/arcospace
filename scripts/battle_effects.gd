@@ -833,7 +833,9 @@ func _play_changes(
 				present_feedback(&"shield_break" if current.shields == 0 else &"shield_hit", side,
 					-shield_delta, false, 0.0, false, true)
 			var normal := &"shield_break" if old.shields > 0 and current.shields == 0 else &"shield_hit"
-			Sound.space(&"shield_spend" if presentation.get("shield_payment") == side else normal, self, normal)
+			var paid: bool = presentation.get("shield_payment") == side
+			# A shield payment has no hostile collapse, even in a stock-only build.
+			Sound.space(&"shield_spend" if paid else normal, self, &"shield_hit" if paid else normal)
 		if (
 			hull_delta < 0
 			and (current.shields == 0 or get_parent().modifier.shields_disabled())

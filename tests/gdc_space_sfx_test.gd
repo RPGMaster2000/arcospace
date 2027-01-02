@@ -90,7 +90,17 @@ func run() -> void:
 					check(take.get_length() / float(spec[2]) >= 0.85, "Sustained feedback for " + id)
 		for slot in spec[0].split(" "):
 			check(not slot in prohibited, "No retired glass source for " + id)
-			fixture.cache[slot] = service.catalog.find_event(&"hull_hit").streams[0]
+			if slot != Bank.BUNDLED_SHATTER:
+				fixture.cache[slot] = service.catalog.find_event(&"hull_hit").streams[0]
+	var fracture = bank.resolve(&"shield_break")
+	var stock_fracture: AudioStream = service.catalog.find_event(&"shield_break").streams[0]
+	check(fracture != null and fracture.streams.size() == 1
+		and fracture.streams[0] == stock_fracture
+		and is_equal_approx(fracture.streams[0].get_length(), 0.53)
+		and is_equal_approx(fracture.volume_db, -7.0)
+		and is_equal_approx(fracture.pitch_scale, 1.0)
+		and Bank.CUES.shield_break.size() == 6,
+		"Standard shield collapse uses the short original electronic fracture without a layered tail")
 	check(bank.bytes <= Bank.LIMIT, "Bank within compressed byte cap")
 	print("Space SFX private bytes checked ", bank.bytes)
 	var board := Node.new()
@@ -178,12 +188,41 @@ func battle_checks() -> void:
 	check(private_voices().is_empty(), "No actual change is silent")
 	after.enemy.shields = 4
 	fx.play_changes(before, after, "", "", 0, true)
-	check(heard(&"shield_hit") and not heard(&"hull_hit"), "Absorption has no Hull strike")
+	check(heard(&"shield_hit") and not heard(&"shield_break") and not heard(&"hull_hit"), "Ordinary absorption has no shatter or Hull strike")
 	reset()
 	after.enemy.shields = 0
 	after.enemy.hull -= 3
 	fx.play_changes(before, after, "", "", 0, true, false, {"pierced":"enemy"})
 	check(heard(&"shield_break") and heard(&"pierce"), "Committed split contact")
+	var fractures := private_voices().filter(func(p): return p.get_meta(&"event") == &"shield_break")
+	check(fractures.size() == 1 and fractures[0].stream is AudioStreamWAV
+		and is_equal_approx(fractures[0].stream.get_length(), 0.53)
+		and not heard(&"field_fall") and not heard(&"shield_hit"), "One original fracture, no extra field tail on actual collapse")
+	reset()
+	fx.play_changes(after, after)
+	check(not heard(&"shield_break"), "Already depleted shield never replays the collapse")
+	reset()
+	var payment := before.duplicate(true)
+	payment.player.shields = 0
+	fx.play_changes(before, payment, "", "", 0, true, false, {"shield_payment":"player"})
+	check(heard(&"shield_spend") and not heard(&"shield_break"), "Shield sacrifice keeps its payment cue")
+	reset()
+	var original_bank = service._space_bank
+	var empty_bank := Bank.new()
+	empty_bank.roots = []
+	service._space_bank = empty_bank
+	fx.play_changes(before, payment, "", "", 0, true, false, {"shield_payment":"player"})
+	check(service.players.any(func(p): return p.playing and p.get_meta(&"event") == &"shield_hit")
+		and not service.players.any(func(p): return p.playing and p.get_meta(&"event") == &"shield_break"),
+		"Stock-only shield payment does not use the collapse cue")
+	reset()
+	fx.play_changes(before, after, "", "", 0, true, false, {"pierced":"enemy"})
+	check(heard(&"shield_break") and not heard(&"field_fall"), "Ordinary play without any private recordings still uses the short fracture")
+	Sound.space_board(fx).set_meta(&"space_audio_skip", true)
+	reset()
+	check(not Sound.space(&"shield_break", fx, &"shield_break"), "Skip suppresses the bundled fracture even without private recordings")
+	Sound.space_board(fx).set_meta(&"space_audio_skip", false)
+	service._space_bank = original_bank
 	reset()
 	after.enemy.hull = 0
 	fx.play_changes(before, after, "", "", 0, true)

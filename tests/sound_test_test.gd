@@ -76,6 +76,12 @@ func run() -> void:
 	check(is_equal_approx(desk.variants[0].gain, float(Catalog.Starfront.STARFRONT_CUES.liberation_reward[1]) + linear_to_db(Catalog.Starfront.liberation_reward_gain())), "Receipt audition includes its actual quiet gain")
 	desk.select_cue(Catalog.definitions(3).keys().find("optical_transfer"))
 	check(is_equal_approx(desk.variants[0].gain, float(Catalog.Starfront.STARFRONT_CUES.optical_transfer[1]) + linear_to_db(Catalog.Starfront.optical_transfer_gain())), "Iris audition includes its actual quiet gain")
+	# Audition the same bundled fracture played by normal space combat.
+	desk.select_group(0)
+	desk.select_cue(Catalog.definitions(0).keys().find("shield_break"))
+	check(desk.variants.size() == 1 and desk.variants[0].stream == sfx.catalog.find_event(&"shield_break").streams[0]
+		and is_equal_approx(desk.variants[0].gain, -7.0) and is_equal_approx(desk.variants[0].pitch, 1.0)
+		and not desk.explanation.text.contains("Runtime also layers"), "Shield collapse audition uses the original short single take")
 	# Inject the existing stock fixture into the desk's independent private loader.
 	desk.select_group(0)
 	var ids: Array = Catalog.definitions(0).keys()

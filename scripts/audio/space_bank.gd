@@ -5,6 +5,8 @@ const Definition = preload("res://scripts/audio/sound_event.gd")
 const ROOTS = ["res://private/space_sfx/", "user://space_sfx/"]
 const LIMIT = 6 * 1024 * 1024
 const MAX_TAKE = 192 * 1024
+const BUNDLED_SHATTER := "stock:shield_break_01"
+const BUNDLED_SHATTER_PATH := "res://assets/sound/sfx/shield_break_01.wav"
 const SIGNATURES = {
 	"reactor_overload":"reactor", "32_antimatter_lance":"antimatter",
 	"38_cataclysm_protocol":"cataclysm", "42_overloaded_warhead":"warhead",
@@ -47,7 +49,9 @@ const CUES = {
 	"plasma_travel":["16-092 15-036",-10,0.87,0,"flight",0.17],
 	"beam_body":["16-039",-13,0.67,0,"flight",0.2],
 	"shield_hit":["19-021 18-012",-6,0.94,1,"shield",0.095,"field_fall"],
-	"shield_break":["18-011 19-069",-5,0.91,2,"break",0.25,"field_fall"],
+	# Keep the already-approved 18-011 take in the pinned installation;
+	# only the normal shield-collapse routing changes, not the private asset pack.
+	"shield_break":[BUNDLED_SHATTER,-7,1.0,2,"break",0.25],
 	"field_fall":["19-032",-10,0.94,0,"residue",0.3],
 	"shield_restore":["18-040 16-091",-9,1.04,1,"restore",0.23],
 	"shield_spend":["18-049 15-092",-9,0.94,1,"payment",0.1],
@@ -179,6 +183,12 @@ func resolve_spec(id: StringName, spec: Array, prefix: String) -> Resource:
 
 func _take(slot: String) -> AudioStream:
 	if cache.has(slot): return cache[slot]
+	if slot == BUNDLED_SHATTER:
+		# The original bundled electronic fracture is available even without
+		# private audio. It still uses the scoped bank voice/skip ownership.
+		var fracture := load(BUNDLED_SHATTER_PATH) as AudioStream
+		cache[slot] = fracture
+		return fracture
 	for root in roots:
 		var path: String = root + slot + ".ogg"
 		if not FileAccess.file_exists(path): continue

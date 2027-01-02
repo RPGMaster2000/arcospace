@@ -284,7 +284,7 @@ func run() -> void:
 	reset_audio()
 	after.enemy.shields = 0
 	board.battle_effects.play_changes(before, after)
-	check(heard(&"shield_break"), "Shield collapse delta")
+	check(active(&"shield_break") == 1, "Shield collapse delta plays one voice")
 	reset_audio()
 	after = before.duplicate(true)
 	after.player.hull -= 2
