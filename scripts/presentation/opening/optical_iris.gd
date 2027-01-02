@@ -2,6 +2,7 @@ extends RefCounted
 ## Pure presentation helper: the host owns transition timing, loading,
 ## focus and pause. Normalize actual 3D projections, not a fixed screen point.
 const SHADER = preload("res://shaders/optical_iris.gdshader")
+const DURATION_SCALE := 1.30
 const PLATE := Color("07121f")
 
 

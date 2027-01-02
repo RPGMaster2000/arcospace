@@ -5,6 +5,7 @@ const STARFRONT_ROOTS = ["res://private/starfront_sfx/", "user://starfront_sfx/"
 const STARFRONT_CUES = {
 	"departure": ["16-112 19-057", -10, 0.91, 1, "travel", 0.4],
 	"arrival": ["19-061 19-060", -11, 0.96, 1, "arrival", 0.4],
+	"optical_transfer": ["19-039", -15, 1.05, 1, "optical_transfer", 0.18],
 	"poi_open": ["18-019 19-039", -13, 1.0, 0, "scan", 0.45],
 	"station_dock": ["19-036 19-060", -10, 0.96, 1, "dock", 0.5],
 	"contact": ["18-017 19-034", -9, 0.95, 1, "contact", 0.5],
@@ -36,3 +37,6 @@ func resolve(id: StringName) -> Resource:
 
 static func liberation_reward_gain() -> float:
 	return 0.45
+
+static func optical_transfer_gain() -> float:
+	return 0.62

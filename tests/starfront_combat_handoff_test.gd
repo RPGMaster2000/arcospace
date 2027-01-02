@@ -41,6 +41,7 @@ func check_iris_frame(transition: CanvasLayer, openness: float, anchor: Vector2,
 
 
 func iris_contract() -> void:
+	check(Iris.DURATION_SCALE >= 1.2 and Iris.DURATION_SCALE <= 1.4, "Iris duration is modestly extended, not a long loading animation")
 	var background := ColorRect.new()
 	background.color = Color("e94220")
 	root.add_child(background)
@@ -54,7 +55,7 @@ func iris_contract() -> void:
 	transition.optical_iris(false, 1.0, func(): return anchor)
 	check_iris_frame(transition, 1.0, anchor, "Departure endpoint")
 	transition.motion.pause()
-	transition.motion.custom_step(0.5)
+	transition.motion.custom_step(0.5 * Iris.DURATION_SCALE)
 	check_iris_frame(transition, 0.5, anchor, "Mid-close")
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -63,15 +64,15 @@ func iris_contract() -> void:
 		var covered := frame.get_pixelv(frame.get_size() - Vector2i(5, 5))
 		check(center.r > 0.6 and center.r > center.b * 2.0 and covered.r < 0.2,
 			"Actual renderer reveals the off-axis source and covers the opposite corner")
-	transition.motion.custom_step(0.6)
+	transition.motion.custom_step(0.6 * Iris.DURATION_SCALE)
 	check(transition.iris_covered(), "A fully closed iris stays opaque for the scene swap")
 	anchor = Vector2(0.73, 0.40)
 	transition.optical_iris(true, 1.0, func(): return anchor)
 	check_iris_frame(transition, 0.0, anchor, "Arrival endpoint")
 	transition.motion.pause()
-	transition.motion.custom_step(0.5)
+	transition.motion.custom_step(0.5 * Iris.DURATION_SCALE)
 	check_iris_frame(transition, 0.5, anchor, "Mid-open")
-	transition.motion.custom_step(0.6)
+	transition.motion.custom_step(0.6 * Iris.DURATION_SCALE)
 	check(not transition.curtain.visible and transition.curtain.material == null,
 		"Opened iris removes its shader and input blocker")
 	transition.optical_iris(false, 1.0, func(): return anchor)
@@ -260,7 +261,7 @@ func enter(host: Node, first: bool) -> bool:
 		var closing: Tween = host.transition.motion
 		check_iris_frame(host.transition, 1.0, Iris.control_uv(host.engagement.panel.dossier_miniature), "Engage close")
 		closing.pause()
-		closing.custom_step(0.26)
+		closing.custom_step(0.26 * Iris.DURATION_SCALE)
 		check_iris_frame(host.transition, 0.5, Iris.control_uv(host.engagement.panel.dossier_miniature), "Engage closes around dossier ship")
 		if first: await capture("engage-iris-close")
 		closing.play()
@@ -307,7 +308,7 @@ func finish_victory(host: Node, index: int) -> bool:
 		var closing: Tween = host.transition.motion
 		check_iris_frame(host.transition, 1.0, Iris.battle_ship_uv(board), "Victory close")
 		closing.pause()
-		closing.custom_step(0.23)
+		closing.custom_step(0.23 * Iris.DURATION_SCALE)
 		check_iris_frame(host.transition, 0.5, Iris.battle_ship_uv(board), "Victory closes around real ship")
 		await capture("return-iris-close")
 		closing.play()
