@@ -422,6 +422,33 @@ func contact(intentional: bool) -> void:
 	host.settings_button.menu.dismiss()
 	check(Save.encode(state) == before, "Settings access cannot advance the paused contact")
 	await capture(("voluntary-desktop" if OS.has_environment("ARCOSPACE_DOSSIER_DESKTOP") else "voluntary") if intentional else "forced")
+	if DisplayServer.get_name() != "headless":
+		# Expose the real portrait rather than photographing the comparison
+		# modal. Freeze automatic rotation for exact capture angles.
+		var comparison_was_open: bool = panel.comparison_shade.visible
+		if comparison_was_open:
+			panel.compare_button.button_pressed = false
+			for frame in 4: await process_frame
+		var portrait = panel.dossier_miniature
+		check(not panel.comparison_shade.visible and portrait.is_visible_in_tree()
+			and portrait.contact_portrait, "Rotation capture exposes the actual contact portrait")
+		var previous: float = portrait.model.rotation.y
+		var previous_spin: bool = portrait.contact_spin
+		portrait.contact_spin = false
+		portrait._sync_render()
+		for pose in [0.0, PI * 0.5]:
+			portrait._set_contact_angle(pose)
+			portrait.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			for frame in 2: await process_frame
+			await capture("%s-rotation-%d" % ["contact" if intentional else "forced", roundi(rad_to_deg(pose))])
+		portrait._set_contact_angle(previous)
+		portrait.contact_spin = previous_spin
+		portrait._sync_render()
+		if comparison_was_open:
+			panel.compare_button.button_pressed = true
+			for frame in 4: await process_frame
+		check(panel.comparison_shade.visible == comparison_was_open
+			and Save.encode(state) == before, "Rotation captures restore the comparison and expedition")
 	if intentional:
 		if DisplayServer.get_name() != "headless":
 			var original_size := root.size
