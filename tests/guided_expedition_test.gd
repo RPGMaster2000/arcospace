@@ -90,6 +90,7 @@ func open_menu() -> Control:
 	menu.white_fade_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
+	menu._reveal_title_menu()
 	menu.new_game_button.pressed.emit()
 	await wait_for(func(): return menu.showcase.phase == menu.showcase.Phase.SHIP_SELECTION, "Title enters the drydock")
 	check(not menu.showcase.prompt.visible and is_zero_approx(menu.showcase.logo.modulate.a), "Title clears before ship selection")
@@ -252,6 +253,7 @@ func resume_battle() -> bool:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
+	menu._reveal_title_menu()
 	check(menu.continue_button.is_visible_in_tree() and not menu.continue_button.disabled, "Saved opening can continue immediately from the title")
 	var menu_id := menu.get_instance_id()
 	await click(menu.continue_button)

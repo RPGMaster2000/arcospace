@@ -162,6 +162,7 @@ func run() -> void:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
+	menu._reveal_title_menu()
 	await process_frame
 	check(menu.scene_file_path.ends_with("battle_setup.tscn") and menu.continue_button.text == "CONTINUE" and not menu.continue_button.disabled, "Main menu promotes Continue directly")
 	for dimensions in [Vector2i(1280, 720), Vector2i(686, 384)]:

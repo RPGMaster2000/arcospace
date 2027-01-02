@@ -339,6 +339,7 @@ func verify_ending_return(ending, balance: int) -> void:
 	menu.map_reveal_duration = 0.001
 	menu.showcase._stop_tween()
 	menu.showcase._finish_intro()
+	menu._reveal_title_menu()
 	await settle()
 	check(menu.continue_button.text == "CONTINUE" and not menu.continue_button.disabled and menu.new_game_button.is_visible_in_tree(),
 		"Return to Title preserves the save and offers a new expedition")

@@ -119,6 +119,7 @@ func run() -> void:
 		menu.map_reveal_duration = 0.001
 		menu.showcase._stop_tween()
 		menu.showcase._finish_intro()
+		menu._reveal_title_menu()
 		menu.new_game_button.pressed.emit()
 		await menu.showcase.selection_ready
 		await settle()
@@ -173,6 +174,7 @@ func run() -> void:
 			resume.map_reveal_duration = 0.001
 			resume.showcase._stop_tween()
 			resume.showcase._finish_intro()
+			resume._reveal_title_menu()
 			check(resume.continue_button.text == "CONTINUE" and not resume.continue_button.disabled and resume.continue_button.is_visible_in_tree(), "Packed export detects the saved expedition directly on the title")
 			resume.continue_button.pressed.emit()
 			if not await WindowWait.scene_ready(self, "expedition.tscn"):

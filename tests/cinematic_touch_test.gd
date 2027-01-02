@@ -20,10 +20,23 @@ func run() -> void:
 	current_scene = menu
 	await process_frame
 	check(root.get_node("Music").current_track == "title", "Title screen plays title music")
-	var center := Vector2(100, 350)
+	var center := Vector2(1150, 350)
 	await touch(center, true)
 	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Android tap finishes fades without double advance")
 	await touch(center, false)
+	check(is_equal_approx(menu.showcase.logo.anchor_top, 0.37) and menu.showcase.logo.modulate.a == 1.0 and menu.showcase.prompt.visible, "Original left-aligned title wordmark and prompt appear before actions")
+	check(not menu.get_node("TitleActions").visible, "Initial touch does not reveal or activate title actions")
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/title-menu")
+		root.get_texture().get_image().save_webp("res://.godot/testlogs/title-menu/title-wordmark.webp", false)
+	# Reveal with an actual touch at the future New Game hit target. Neither
+	# this press nor release may activate the newly appearing action.
+	var reveal_point: Vector2 = menu.new_game_button.get_global_rect().get_center()
+	await touch(reveal_point, true)
+	await touch(reveal_point, false)
+	while menu.title_reveal_running: await process_frame
+	check(menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY and menu.get_node("TitleActions").visible and is_zero_approx(menu.showcase.logo.modulate.a) and not menu.showcase.prompt.visible, "One deliberate tap replaces the wordmark with the menu but does not open drydock")
 	await touch(menu.database_button.get_global_rect().get_center(), true)
 	await touch(menu.database_button.get_global_rect().get_center(), false)
 	check(menu.info_overlay.shade.visible and menu.showcase.phase == menu.showcase.Phase.PRESS_TO_PLAY, "Database tap is not consumed by intro")
@@ -127,7 +140,13 @@ func run() -> void:
 			if previous != null: check(previous.get_global_rect().end.y <= button.get_global_rect().position.y, "Title buttons remain ordered and separated")
 			previous = button
 		check(menu.continue_button.disabled, "Continue disabled with no saved expedition")
-		check(menu.continue_button.get_theme_stylebox("normal").border_color.r > 0.9 and menu.continue_button.get_theme_stylebox("normal").border_color.b < 0.4, "Continue uses orange accent")
+		var amber: Color = menu.continue_button.get_theme_color("font_color")
+		check(amber.r > 0.9 and amber.b < 0.5, "Continue uses orange text")
+		for button in menu.get_node("TitleActions").get_children():
+			for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+				check(button.get_theme_stylebox(state) is StyleBoxEmpty, "Title buttons are text-only in all states")
+			check(button.alignment == HORIZONTAL_ALIGNMENT_LEFT and button.size.y >= 44, "Left-aligned text maintains a touch target")
+		check(absf(menu.get_node("TitleActions").position.x - menu.size.x * 0.072) < 2.0, "Actions occupy the original wordmark column")
 		if DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute("res://.godot/testlogs/title-menu")

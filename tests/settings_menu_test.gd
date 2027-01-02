@@ -57,6 +57,8 @@ func run() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	if menu.showcase.phase in [menu.showcase.Phase.INTRO_BACKGROUND, menu.showcase.Phase.INTRO_LOGO]: menu.showcase.advance()
+	menu._reveal_title_menu()
+	while menu.title_reveal_running: await process_frame
 	await settle()
 	if "--quit-probe" in OS.get_cmdline_user_args() or "--title-exit-probe" in OS.get_cmdline_user_args():
 		if "--title-exit-probe" in OS.get_cmdline_user_args():
