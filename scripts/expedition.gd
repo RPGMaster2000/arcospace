@@ -41,6 +41,7 @@ var _poi_card_receipt_key := ""
 var _warzone_victory_seen := 0
 var _strategic_shutdown := false
 const StarfrontHandoff = preload("res://scripts/presentation/star_system/combat_handoff.gd")
+const OpticalIris = preload("res://scripts/presentation/opening/optical_iris.gd")
 var _starfront_handoff: StarfrontHandoff
 const EngagementFlow = preload("res://scripts/presentation/star_system/engagement_flow.gd")
 const LoadingCover = preload("res://scripts/presentation/opening/loading_cover.gd")
@@ -1164,7 +1165,9 @@ func _show_star_map(resume_travel: bool = true, budget: BuildBudget = null) -> v
 		_refresh_defense_hud()
 		if new_system and state.defense.convoy != null and state.defense.convoy.traveling():
 			capture_hud.dismiss("Evacuation underway · %d hostile pursuers" % state.defense.convoy.pursuers.size())
-		if state.defense.reveal_pending: _reveal_mothership.call_deferred()
+		# A covered return owns the presentation until the iris finishes.
+		# Queue the reveal from its completion instead of dropping it in BATTLE_ENTRY.
+		if state.defense.reveal_pending and not transition.iris_covered(): _reveal_mothership.call_deferred()
 		if phase == Phase.OVERVIEW and state.defense.invasion != null and state.defense.invasion.warning_pending:
 			state.defense.invasion.warning_pending = false
 			capture_hud.dismiss("Mothership advancing on Homeworld", "warning")
@@ -2372,6 +2375,7 @@ func _present_starfront_return() -> void:
 	var receipt := _starfront_return
 	_starfront_return = {}
 	if receipt.owner != state or receipt.system != state.system_number or not is_instance_valid(star_map):
+		if transition.iris_covered(): transition.cancel()
 		return
 	var map = star_map
 	var camera = map.camera
@@ -2386,11 +2390,31 @@ func _present_starfront_return() -> void:
 	if map.markers.has(receipt.index) and state.can_visit(receipt.index):
 		map._select_destination(receipt.index)
 	var animated := _animate_starfront_handoff()
+	var used_iris: bool = transition.iris_covered()
+	if used_iris:
+		# The camera and real returned ship are ready. Keep input blocked
+		# until the aperture has opened on this initialized map frame.
+		var revision := _presentation_revision
+		var owner: Resource = state
+		phase = Phase.BATTLE_ENTRY
+		map.interactive = false
+		for frame in 2:
+			await get_tree().process_frame
+			if not _presentation_current(revision, owner): return
+		if animated:
+			await transition.optical_iris(true, 0.60, OpticalIris.map_ship_uv.bind(map))
+			if not _presentation_current(revision, owner): return
+		else:
+			transition.cancel()
+		map.interactive = true
+		phase = Phase.OVERVIEW
+		_update_decoy_controls()
+		if state.is_defense() and state.defense.reveal_pending: _reveal_mothership.call_deferred()
 	if animated:
 		map.feedback.acknowledge(at, 1.0, Color("8edbec"))
 	_starfront_handoff = StarfrontHandoff.new()
 	add_child(_starfront_handoff)
-	_starfront_handoff.present_return(receipt.message, animated)
+	_starfront_handoff.present_return(receipt.message, animated, not used_iris)
 
 
 # The saved invasion environment remains the procedural fallback and the
@@ -2762,6 +2786,7 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 		source = battle
 	if not is_instance_valid(source) or source != battle or phase == Phase.EXITED or not is_inside_tree() or is_queued_for_deletion():
 		return
+	if source.has_meta("starfront_returning"): return
 	var index: int = state.active_battle
 	state.active_battle = -1
 	if source.starfront_handoff and source.expedition_result_committed and not state.run_ended:
@@ -2773,6 +2798,21 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 		source.lethal_music_pending = false
 		source.result_music_started = true
 		get_node("/root/Music").play_result(true, source.enemy_ship_data.enemy_rank if source.enemy_ship_data != null else 0)
+	# Only a direct return to the same chart gets the two-sided iris.
+	# Legacy pending rewards, Develop Ship and chained contacts keep their
+	# existing flows. The battle result has already committed.
+	var direct_return: bool = source.starfront_handoff and source.expedition_result_committed \
+		and not state.run_ended and not develop and state.hull > 0 \
+		and state.pending_choice.is_empty() and state.boons.pending.is_empty() \
+		and not state.chasedown_unresolved() and state.defense.contact < 0 \
+		and state.defense.missiles.pending < 0 and is_instance_valid(star_map)
+	if direct_return and _animate_starfront_handoff():
+		var revision := _presentation_revision
+		var owner: Resource = state
+		source.set_meta("starfront_returning", true)
+		phase = Phase.BATTLE_ENTRY
+		await transition.optical_iris(false, 0.46, OpticalIris.battle_ship_uv.bind(source))
+		if not _presentation_current(revision, owner) or not is_instance_valid(source) or source != battle: return
 	# Keep the already-committed battle solely as a presentation backdrop while
 	# mandatory upgrades or the optional Develop Ship screen are resolved.
 	if not source.starfront_handoff and source.victory_ready and source.cinematic_director.allowed() and _uses_3d_map() and not state.run_ended:
@@ -2786,7 +2826,12 @@ func _battle_finished(source: Node = null, develop := false) -> void:
 	else:
 		_remove_battle()
 	phase = Phase.OVERVIEW
-	show_system()
+	if direct_return and transition.iris_covered():
+		await show_system(true)
+		# A redirected result must not inherit the opaque battle curtain.
+		if phase != Phase.BATTLE_ENTRY and transition.iris_covered(): transition.cancel()
+	else:
+		show_system()
 
 
 func _discard_return_board() -> void:
