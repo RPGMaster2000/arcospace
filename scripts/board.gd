@@ -1912,6 +1912,8 @@ func _display_snapshot() -> Dictionary:
 		"mothership_destroyed": (expedition != null and expedition.is_defense()
 			and expedition.defense != null and winner == "player"
 			and expedition.defense.unit_for(expedition.active_battle).get("mothership", false)),
+		"command_collapse": expedition != null and expedition.is_defense() and expedition.defense != null
+			and expedition.defense.invasion != null and expedition.defense.invasion.collapsed(expedition.defense),
 		"in_expedition": expedition != null,
 		"pending_choice": expedition.pending_choice if expedition != null else "",
 		"next_modifier_name": modifier.NAMES[next_modifier] if next_modifier >= 0 else "",

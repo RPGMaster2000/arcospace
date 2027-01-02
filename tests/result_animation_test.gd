@@ -75,6 +75,14 @@ func run() -> void:
 		check(result.banner.modulate.a < 1.0 or result.banner.scale != Vector2.ONE,"Title begins in a visibly distinct state")
 		var heading: String = ("MOTHERSHIP DISABLED" if outcome.ends_with("emp") or outcome.ends_with("systems_failure") else "MOTHERSHIP DESTROYED") if boss else ({"emp":"VESSEL DISABLED","defeat":"DEFEAT","draw":"DRAW"}.get(outcome,"VICTORY"))
 		check(result.banner.text == heading,"Correct actual outcome heading: "+outcome)
+		check(is_instance_valid(result.mothership_panel) == boss, "Only a successful mothership battle mounts the dedicated receipt")
+		if boss:
+			check(result.ship_name.text == board.enemy_ship_data.ship_name.to_upper()
+				and result.command_status.text.contains("COMMAND COLLAPSE") == state.defense.invasion.collapsed(state.defense),
+				"Boss receipt identifies the actual vessel and authoritative collapse")
+			check(result.command_seal.progress < 1.0, "Command seal begins in its unrevealed state")
+			check(result.values.all(func(row): return not row.earned or row.target > 0),
+				"Boss receipt only advertises positive earned rewards")
 		if outcome in ["defeat", "draw"]:
 			check(result.values.size() == 1 and result.values[0].caption.text == "Battles won"
 				and result.values[0].icon.kind == "offense" and result.lines == null and result.details_button == null,
@@ -142,6 +150,22 @@ func run() -> void:
 			check(board.earned_tactical and board.earned_strategic
 				and board.awarded_resource_bonus == 0 and board.awarded_shield_bonus == 0 and result.bonus_panel == null,
 				"Boss result never advertises withheld bonuses despite qualifying")
+			check(is_equal_approx(result.command_seal.progress, 1.0)
+				and result.command_status.text.contains("CLEAR REMAINING THREATS")
+				and result.subtitle.text == ("EMP PULSE" if outcome.ends_with("emp") else "HULL DESTROYED"),
+				"Skip and completion settle the same real boss result and method")
+			for dimensions in [Vector2i(804,360), Vector2i(1280,720), Vector2i(2048,917)]:
+				root.size = dimensions
+				for frame in range(5): await process_frame
+				var bounds: Rect2 = result.mothership_panel.get_global_rect().grow(1.0)
+				var reward_rect: Rect2 = result.rewards.get_global_rect()
+				check(bounds.encloses(result.banner.get_global_rect()) and bounds.encloses(result.ship_name.get_global_rect())
+					and bounds.encloses(reward_rect) and bounds.encloses(result.command_status.get_global_rect())
+					and not reward_rect.intersects(result.command_status.get_global_rect())
+					and not result.banner.get_global_rect().intersects(result.subtitle.get_global_rect())
+					and not bounds.intersects(result.get_node("Panel/Continue").get_global_rect()),
+					"Mothership receipt fits in the visible frame without covering Continue: " + str(dimensions))
+				await capture("boss-%s-%dx%d" % [outcome, dimensions.x, dimensions.y])
 		elif outcome in ["defeat", "draw"]:
 			check(result.bonus_panel == null, "Loss and draw never show next-battle bonuses")
 		check(result.summary.upgrades == 0 if outcome.ends_with("emp") else true,"EMP invents no upgrade availability")
