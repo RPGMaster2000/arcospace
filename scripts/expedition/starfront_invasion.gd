@@ -84,9 +84,12 @@ func planet(index: int) -> Dictionary:
 func all_liberated() -> bool:
 	return not planets.is_empty() and planets.values().all(func(post): return post.liberated)
 
-func can_assault(index: int) -> bool:
+# Securing orbital space freezes strategic time. An optional garrison
+# cannot be stranded behind a retry clock that will never tick again.
+func can_assault(index: int, system_secured := false) -> bool:
 	var post := planet(index)
-	return not post.is_empty() and not post.liberated and not post.locked and post.cooldown <= 0.0 and (post.attempts == 0 or rules.retries_enabled)
+	return not post.is_empty() and not post.liberated and not post.locked \
+		and (system_secured or post.cooldown <= 0.0) and (post.attempts == 0 or rules.retries_enabled)
 
 func consider_advancement(fleet: RefCounted) -> void:
 	if not fleet.mothership_advancing and not fleet.mothership_destroyed() and (defeats >= rules.advancement_defeats or all_liberated()):

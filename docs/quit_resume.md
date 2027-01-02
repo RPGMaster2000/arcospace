@@ -1,10 +1,12 @@
 # Single-slot Quit & Resume
 
 Arcospace automatically maintains one active expedition at
-`user://expedition_save.json`. Continue Expedition is the main menu's primary
-action when this file contains a valid active run. New Expedition requires an
-explicit abandonment confirmation, then initializes and durably writes the new
-run before replacing the current scene. A failed write leaves the old run intact.
+`user://expedition_save.json`. Continue is the title menu's amber primary
+action when this file contains a valid active run (disabled when there is no
+checkpoint). New Game opens drydock without changing the saved run. Select Ship
+asks for explicit abandonment confirmation when a checkpoint exists, then initializes
+and durably writes the new run before departure. The upper-left Back arrow simply
+returns to the title. A failed write leaves the old run intact.
 
 ## Boundaries and format
 

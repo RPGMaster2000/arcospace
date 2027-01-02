@@ -30,7 +30,7 @@ func run() -> void:
 	current_scene = menu
 	await create_timer(2.48).timeout
 	await frame("01-title")
-	press(KEY_ENTER)
+	click(menu.new_game_button)
 	await menu.showcase.selection_ready
 	await create_timer(0.65).timeout
 	await frame("02-hangar")

@@ -42,6 +42,8 @@ var phase: Phase = Phase.INTRO_BACKGROUND:
 		phase_changed.emit()
 var phase_tween: Tween
 var skip_cinematics := false
+var explicit_title_menu := false
+var _title_fov := 43.0
 var launch_shortened := false
 var _departure_committed := false
 var _elapsed := 0.0
@@ -82,6 +84,7 @@ func _ready() -> void:
 		phase = Phase.SHIP_SELECTION
 		return
 	camera.transform = title_anchor.transform
+	_title_fov = camera.fov
 	orbit.configure_background($WorldEnvironment.environment)
 	$Title/Logo/Text.text = title_text
 	$Title/Logo/Image.texture = logo_texture
@@ -144,7 +147,7 @@ func _finish_intro() -> void:
 	curtain.color.a = 0
 	logo.modulate.a = 1
 	prompt.modulate.a = 1
-	prompt.show()
+	prompt.visible = not explicit_title_menu
 	phase = Phase.PRESS_TO_PLAY
 
 
@@ -168,6 +171,25 @@ func advance() -> void:
 		phase_tween.tween_callback(func():
 			phase = Phase.SHIP_SELECTION
 			selection_ready.emit())
+
+
+func return_to_title() -> void:
+	if phase != Phase.SHIP_SELECTION: return
+	if camera_tween != null: camera_tween.kill()
+	_stop_tween()
+	phase = Phase.CAMERA_TRANSITION
+	var seconds := 0.08 if reduced_motion() else camera_transition_duration
+	phase_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	Transitions.tint(phase_tween, curtain, Transitions.NIGHT, seconds * 0.42)
+	phase_tween.tween_callback(func():
+		hangar.hide()
+		$Fleet.hide()
+		orbit.set_active(true)
+		camera.transform = title_anchor.transform
+		camera.fov = _title_fov)
+	Transitions.tint(phase_tween, curtain, Color(Transitions.NIGHT, 0), seconds * 0.58)
+	phase_tween.parallel().tween_property(logo, "modulate:a", 1.0, seconds * 0.58)
+	phase_tween.tween_callback(_finish_intro)
 
 
 func _show_hangar() -> void:
