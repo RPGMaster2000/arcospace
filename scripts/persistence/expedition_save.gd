@@ -387,7 +387,10 @@ func _decode_checkpoint(data: Variant, configuration: Resource = Rules) -> Resou
 		if not state.defense.restore(data.defense, configuration.defense_tuning, entries, state.layout_expansion, int(data.system_number), elite, configuration.starfront_rules):
 			return null
 		if not state.pulse_inventory.is_empty() and state.defense.invasion == null: return null
-		if state.defense.contact_response >= configuration.chasedown_responses.size(): return null
+		var response_count: int = configuration.chasedown_responses.size()
+		if State.InterceptionPreparations.generated_for(state.defense.unit_for(state.defense.contact)):
+			response_count = State.InterceptionPreparations.CHOICE_COUNT
+		if state.defense.contact_response >= response_count: return null
 		if state.turret_inventory > 0 and State.Defense.Installations.purchased_count(state.defense.turrets) + state.turret_inventory > 2: return null
 		if later and not _valid_defense_geometry(state): return null
 		if not migrated_reserves.is_empty(): state.defense.add_reserves(migrated_reserves)

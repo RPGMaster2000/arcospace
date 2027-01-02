@@ -11,6 +11,7 @@ signal defense_advanced(events: Dictionary)
 signal defense_activity_updated(events: Dictionary)
 signal warzone_advanced(target_lost: bool)
 const Defense = preload("res://scripts/expedition/defense_state.gd")
+const InterceptionPreparations = preload("res://scripts/expedition/interception_preparations.gd")
 const CampaignSupport = preload("res://scripts/expedition/campaign_support.gd")
 const Warzone = preload("res://scripts/expedition/warzone_state.gd")
 const CombatPreparation = preload("res://scripts/combat/combat_preparation.gd")
@@ -1652,6 +1653,9 @@ func contact_countermeasures(index: int) -> Array[Dictionary]:
 		# Preserve the explicitly authored opening exercise; its starting values
 		# and guaranteed hand are part of the tutorial contract.
 		if system_number == 1 and battles_won == 0 and guided.get("encounter", -1) == index: return []
+		var unit: Dictionary = defense.unit_for(index)
+		if InterceptionPreparations.generated_for(unit):
+			return InterceptionPreparations.hand(seed_used, system_number, index, int(unit.pursuit_launches))
 		return rules.chasedown_responses
 	return []
 
@@ -2592,7 +2596,7 @@ func preview_battle_setup(index: int, enemy_data: Resource = null, environment: 
 	configure_player_start(setup, extra)
 	if not countermeasure.is_empty():
 		setup.player_state.hull = maxi(1, setup.player_state.hull + int(countermeasure.get("hull", 0)))
-		setup.chasedown_charge_cap = response == 1
+		setup.chasedown_charge_cap = InterceptionPreparations.caps_emp(countermeasure, response)
 		var applied := extra.duplicate()
 		for key in RESOURCES + ["shields"]:
 			if extra.has(key): applied[key] = starting_value(ship(), key, int(extra[key])) - starting_value(ship(), key)
