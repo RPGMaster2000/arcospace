@@ -45,6 +45,7 @@ func run() -> void:
 				result.escaped_by_ftl = mode == "escape"
 				result.winner = "enemy" if mode == "loss" else "player"
 				result.earned_tactical = tactical
+				result.earned_strategic = tactical
 				var defeated_elite: bool = profile.enemy_rank == 1 and mode in ["destruction","systems"]
 				var expected: int = profile.destruction_salvage_reward
 				if defeated_elite: expected *= 2
@@ -62,7 +63,28 @@ func run() -> void:
 				check(state.pending_bonuses == bonuses, "No repeated bonus")
 				var resource_bonus: int = (3 if defeated_elite else 0) + (5 if tactical and mode != "loss" else 0)
 				for key in State.RESOURCES: check(state.modifier_value(key) == resource_bonus, "Elite stacks with tactical bonus for " + key)
+				check(result.awarded_resource_bonus == (5 if tactical and mode != "loss" else 0)
+					and result.awarded_shield_bonus == (10 if tactical and mode != "loss" else 0)
+					and state.modifier_value("shields") == result.awarded_shield_bonus,
+					"Receipt reports only the carryover actually queued, apart from elite resources")
 				check(state.pressure == (0 if mode == "loss" else 1), "Regular completion increases pressure exactly once")
+	# A reduced authoritative result (as in allied support) must not display
+	# the standard amount merely because its eligibility flags are true.
+	var reduced = State.new()
+	reduced.start(0, Rules, 9005)
+	reduced.encounters[0] = {"kind":"battle","enemy":0,"enemy_data":load("res://ships/enemy/marauder_vanguard.tres"),"completed":false}
+	reduced.active_battle = 0
+	var reduced_result = make_result()
+	reduced_result.encounter_index = reduced.active_battle
+	reduced_result.system_number = reduced.system_number
+	reduced_result.escaped_by_ftl = true
+	reduced_result.earned_tactical = true
+	reduced_result.earned_strategic = true
+	reduced_result.tactical_resources = 2
+	reduced_result.strategic_shields = 5
+	check(reduced.record_battle(reduced_result) and reduced_result.awarded_resource_bonus == 2
+		and reduced_result.awarded_shield_bonus == 5 and reduced.modifier_value("materials") == 2
+		and reduced.modifier_value("shields") == 5, "Reduced carryover receipt matches actual transaction")
 	var tuned = State.new()
 	tuned.start(0, Rules.duplicate(), 9002)
 	tuned.rules.elite_resource_bonus = 0

@@ -124,6 +124,8 @@ var _trap_shield_preview: Dictionary = {}
 var result_music_started: bool = false
 var earned_tactical: bool = false
 var earned_strategic: bool = false
+var awarded_resource_bonus: int = 0
+var awarded_shield_bonus: int = 0
 var result_hull: int = 0
 ## TUNE: Salvage per destroyed enemy.
 const DESTRUCTION_SALVAGE: int = 10
@@ -1893,6 +1895,8 @@ func _display_snapshot() -> Dictionary:
 		"nebula_miss_rate": modifier.miss_rate if modifier.kind == 4 else 0,
 		"attack_advantage": battle_environment.get("mothership_advantage", ""),
 		"rewards_text": victory_description(),
+		"resource_bonus_earned": awarded_resource_bonus,
+		"shield_bonus_earned": awarded_shield_bonus,
 		"strategic_summary": strategic_summary,
 		"salvage_earned": result_salvage_gained,
 		"skill_points_earned": earned_skill_points,
@@ -1952,9 +1956,9 @@ func _other_combat_effects() -> Dictionary:
 		player.append(rift)
 		enemy.append(rift)
 	if pending_resource_bonus > 0:
-		player.append(rows.row("Tactical victory", "Starting resources +%d each" % pending_resource_bonus, "Applied", "resource_store", skin.reward))
+		player.append(rows.row(BattleResult.RESOURCE_BONUS_NAME, "Starting resources +%d each" % pending_resource_bonus, "Applied", "resource_store", skin.reward))
 	if pending_shield_bonus > 0:
-		player.append(rows.row("Strategic victory", "Starting Shields +%d" % pending_shield_bonus, "Applied", "shield", skin.friendly))
+		player.append(rows.row(BattleResult.SHIELD_BONUS_NAME, "Starting Shields +%d" % pending_shield_bonus, "Applied", "shield", skin.friendly))
 	if battle_setup != null:
 		for title in battle_setup.start_adjustments:
 			for key in battle_setup.start_adjustments[title]:
@@ -2143,10 +2147,12 @@ func victory_description() -> String:
 			bonuses.append("Elite: " + _resource_reward_text(elite_bonus))
 	elif not escaped_by_ftl:
 		lines.append("🪨 +%d Salvage" % DESTRUCTION_SALVAGE)
-	if tactical_victory():
-		bonuses.append("Tactical: " + _resource_reward_text(result.tactical_resources))
-	if strategic_victory():
-		bonuses.append("Strategic: 🛡️ +%d" % result.strategic_shields)
+	var resource_bonus := awarded_resource_bonus if result_recorded else (result.tactical_resources if tactical_victory() else 0)
+	var shield_bonus := awarded_shield_bonus if result_recorded else (result.strategic_shields if strategic_victory() else 0)
+	if resource_bonus > 0:
+		bonuses.append(BattleResult.RESOURCE_BONUS_NAME + ": " + _resource_reward_text(resource_bonus))
+	if shield_bonus > 0:
+		bonuses.append(BattleResult.SHIELD_BONUS_NAME + ": 🛡️ +%d" % shield_bonus)
 	if not bonuses.is_empty():
 		if expedition != null:
 			bonuses[0] = "Next battle · " + bonuses[0]
@@ -2185,12 +2191,17 @@ func _record_result() -> void:
 			salvage += expedition.victory_salvage(battle_result())
 		elif expedition == null and not escaped_by_ftl:
 			salvage += DESTRUCTION_SALVAGE
+	if expedition == null and winner == "player":
+		awarded_resource_bonus = TACTICAL_RESOURCES if earned_tactical else 0
+		awarded_shield_bonus = STRATEGIC_SHIELDS if earned_strategic else 0
 	if expedition != null:
 		var result := battle_result()
 		var before_sp: int = expedition.skills.unspent
 		var before_upgrades: int = expedition.skills.upgrades
 		if expedition.record_battle(result):
 			expedition_result_committed = true
+			awarded_resource_bonus = result.awarded_resource_bonus
+			awarded_shield_bonus = result.awarded_shield_bonus
 			salvage = result.salvage
 			salvage_rewards = result.salvage_rewards
 			if expedition.uses_skill_grid():

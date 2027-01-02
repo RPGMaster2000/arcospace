@@ -18,12 +18,12 @@ func run() -> void:
 	board.player_hull = 30
 	board.winner = "player"
 	check(not board.tactical_victory() and not board.strategic_victory(), "Ties never earn bonuses")
-	check(not board.victory_description().contains("Tactical") and not board.victory_description().contains("Strategic"), "Unearned bonuses omitted")
+	check(not board.victory_description().contains("Hull Recovery Bonus") and not board.victory_description().contains("Production Advantage Bonus"), "Unearned bonuses omitted")
 	board.player_hull += 1
-	check(board.victory_description().contains("Tactical") and not board.victory_description().contains("Strategic"), "Only tactical shown when earned")
+	check(board.victory_description().contains("Hull Recovery Bonus") and not board.victory_description().contains("Production Advantage Bonus"), "Only tactical shown when earned")
 	board.player_hull -= 1
 	board.player_reactor += 1
-	check(not board.victory_description().contains("Tactical") and board.victory_description().contains("Strategic"), "Only strategic shown when earned")
+	check(not board.victory_description().contains("Hull Recovery Bonus") and board.victory_description().contains("Production Advantage Bonus"), "Only strategic shown when earned")
 	board.player_reactor -= 1
 	board.winner = ""
 	var warhead = load("res://cards/42_overloaded_warhead.tres")
@@ -38,7 +38,7 @@ func run() -> void:
 	board.refresh_display()
 	check(board.tactical_victory() and board.strategic_victory(), "FTL earns both rewards with qualifying state")
 	check(board.get_node("MatchResult/Panel/Details").text.contains("Turn 7") and board.get_node("MatchResult/Panel/Details").text.contains("Damage taken: 4"), "Compact details retain damage despite healing")
-	check(board.victory_description().contains("Tactical") and board.victory_description().contains("Strategic") and board.victory_description().split("\n").size() == 3, "Both earned bonuses fit three concise lines")
+	check(board.victory_description().contains("Hull Recovery Bonus") and board.victory_description().contains("Production Advantage Bonus") and board.victory_description().split("\n").size() == 3, "Both earned bonuses fit three concise lines")
 	board._continue_encounter()
 	await process_frame
 	board = current_scene
@@ -71,8 +71,11 @@ func run() -> void:
 	board.result_hull = board.player_hull
 	board.earned_tactical = true
 	board.earned_strategic = true
+	# Synthetic historical receipt fixture: set the actual awarded snapshot too.
+	board.awarded_resource_bonus = board.TACTICAL_RESOURCES
+	board.awarded_shield_bonus = board.STRATEGIC_SHIELDS
 	var description: String = board.victory_description()
-	check(description.contains("+40 Salvage") and description.contains("Elite:") and description.contains("Tactical:") and description.contains("Strategic:"), "Compact expedition summary keeps all earned rewards")
+	check(description.contains("+40 Salvage") and description.contains("Elite:") and description.contains("Hull Recovery Bonus:") and description.contains("Production Advantage Bonus:"), "Compact expedition summary keeps all earned rewards")
 	check(description.split("\n").size() == 4 and description.contains("Upgrade 3 cards") and not description.contains("Not earned"), "Maximum reward summary includes upgrades in four lines")
 	var bonuses_before: Dictionary = expedition.pending_bonuses.duplicate()
 	board._record_result()
